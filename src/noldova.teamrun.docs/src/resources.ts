@@ -15,7 +15,6 @@ export class Resources {
   public static readonly websiteLabel: string = "TeamRun website";
   public static readonly downloadLink: string = "https://teamrun.noldova.com/download/";
   public static readonly downloadLabel: string = "Download";
-  public static readonly feedbackLink: string = "https://github.com/noldova-com/teamrun/issues";
   public static readonly privacyLink: string = "https://teamrun.noldova.com/privacy/";
   public static readonly privacyLabel: string = "Privacy";
   public static readonly repositoryLink: string = "https://github.com/noldova-com/teamrun";
