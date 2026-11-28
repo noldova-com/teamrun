@@ -433,12 +433,26 @@ describe("DocsShellComponent", () => {
   });
 
   describe("the menu", () => {
-    it("lists every page of the catalog once, in its order, under the Start, Working in chats, Organization, Tools, Providers and Reference groups", async () => {
+    it.each(["Light", "Dark"])("draws its group labels quiet in the %s mode, in the kit's text-faint at 0.8125rem, fainter than the page links under them", async mode => {
+      DocsFixture.setMode(mode);
+      const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-docs-menu");
+      const probe = nav.appendChild(document.createElement("span"));
+      probe.style.color = "var(--nol-text-faint)";
+      const faint = getComputedStyle(probe).color;
+      probe.remove();
+      const labels = DocsFixture.all(nav, "nol-section-header");
+
+      expect(labels.map(t => [getComputedStyle(t).color, Number.parseFloat(getComputedStyle(t).fontSize) / DocsFixture.rem()])).toEqual(Array(labels.length).fill([faint, 0.8125]));
+      expect(getComputedStyle(DocsFixture.one(nav, ".nol-docs-menu-link")).color).not.toBe(faint);
+    });
+
+    it("lists every page of the catalog once, in its order, the Start group first with no label of its own, then under the Working in chats, Organization, Tools, Providers and Reference labels", async () => {
       const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-docs-menu");
       const lists = DocsFixture.all(nav, ".nol-docs-menu-list");
 
-      expect(DocsFixture.all(nav, "nol-section-header").map(t => t.textContent.trim())).toEqual(["Start", "Working in chats", "Organization", "Tools", "Providers", "Reference"]);
-      expect(DocsFixture.all(nav, "nol-section-header").map(t => [t.getAttribute("role"), t.getAttribute("aria-level")])).toEqual(Array(6).fill(["heading", "2"]));
+      expect(DocsFixture.all(nav, "nol-section-header").map(t => t.textContent.trim())).toEqual(["Working in chats", "Organization", "Tools", "Providers", "Reference"]);
+      expect(DocsFixture.all(nav, "nol-section-header").map(t => [t.getAttribute("role"), t.getAttribute("aria-level")])).toEqual(Array(5).fill(["heading", "2"]));
+      expect(nav.firstElementChild).toBe(lists[0]);
       expect(lists.map(t => DocsFixture.all(t, "a").map(u => u.textContent.trim()))).toEqual([
         ["TeamRun", "Getting started", "Install", "Find your way around"],
         ["Chats", "Write to your teammates", "Teammates", "Permissions and plans", "Following and approving the work", "Projects and folders"],
@@ -451,12 +465,12 @@ describe("DocsShellComponent", () => {
       expect(DocsFixture.all(nav, ":scope > a")).toEqual([]);
     });
 
-    it("starts the menu with its first group header and puts the kit's 12px space above each of the others, beside the menu's 4px gap on a desktop", async () => {
+    it("starts the menu with the Start group's list and puts the kit's 12px space above each group header after it, beside the menu's 4px gap on a desktop", async () => {
       await DocsFixture.viewAsync(DocsFixture.DESKTOP_WIDTH, DocsFixture.DESKTOP_HEIGHT);
-      const headers = DocsFixture.all(DocsFixture.host(await renderAsync("/")), "#nol-docs-menu nol-section-header");
-      const others = headers.slice(1);
+      const host = DocsFixture.host(await renderAsync("/"));
+      const others = DocsFixture.all(host, "#nol-docs-menu nol-section-header");
 
-      expect(headers[0]?.previousElementSibling).toBeNull();
+      expect(DocsFixture.one(host, "#nol-docs-menu").firstElementChild?.classList.contains("nol-docs-menu-list")).toBe(true);
       expect(others.map(t => Number.parseFloat(getComputedStyle(t).marginTop))).toEqual(others.map(() => 12));
       expect(others.map(t => t.previousElementSibling?.tagName)).toEqual(others.map(() => "UL"));
       expect(others.map(t => t.getBoundingClientRect().top - (t.previousElementSibling?.getBoundingClientRect().bottom ?? Number.NaN))).toEqual(others.map(() => expect.closeTo(16, 1)));
@@ -899,19 +913,19 @@ describe("DocsShellComponent", () => {
       expect(Math.abs(download.right - list.getBoundingClientRect().right) / rem).toBeLessThanOrEqual(0.01);
     });
 
-    it("starts the search box, the menu's first group label and the list's title on one line, the labels at the top of their capitals, and keeps them there as the page scrolls", async () => {
+    it("starts the search box, the menu's first link and the list's title on one line, the list's title at the top of its capitals, and keeps them there as the page scrolls", async () => {
       const host = await deskAsync();
       const rem = DocsFixture.rem();
       const header = Number.parseFloat(document.documentElement.style.getPropertyValue("--nol-docs-header-height"));
-      const start = DocsFixture.one(host, "#nol-docs-menu > nol-section-header");
+      const start = DocsFixture.one(host, "#nol-docs-menu .nol-docs-menu-link");
       const band = DocsFixture.one(host, ".nol-docs-main-search");
       const tops = (): readonly number[] => [
         DocsFixture.one(host, "nol-docs-search input").getBoundingClientRect().top,
-        start.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(start).paddingTop),
+        start.getBoundingClientRect().top,
         DocsFixture.one(host, ".nol-docs-outline-title").getBoundingClientRect().top
       ];
 
-      expect([start, DocsFixture.one(host, ".nol-docs-outline-title")].map(t => getComputedStyle(t).getPropertyValue("text-box-trim"))).toEqual(["trim-start", "trim-start"]);
+      expect(getComputedStyle(DocsFixture.one(host, ".nol-docs-outline-title")).getPropertyValue("text-box-trim")).toBe("trim-start");
       expect(tops().map(t => Math.abs(t - header - 1.5 * rem) <= 0.5)).toEqual([true, true, true]);
       window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" });
       await DocsFixture.untilAsync(() => expect(window.scrollY).toBeGreaterThan(0));

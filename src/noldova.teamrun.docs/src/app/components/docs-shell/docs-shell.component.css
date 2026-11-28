@@ -120,11 +120,6 @@
     border-block-end: none;
   }
 
-  .nol-docs-menu > nol-section-header:first-child {
-    margin-block-start: calc((var(--nol-line-label) - var(--nol-section-header-height)) / 2);
-    text-box: trim-start cap alphabetic;
-  }
-
   .nol-docs-main {
     grid-area: 1 / 2;
     padding: 0 var(--nol-space-6) var(--nol-space-6);
