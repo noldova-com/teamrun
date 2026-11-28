@@ -145,6 +145,7 @@ export class ProviderKindRegistryFactoryTests {
     Assert.areEqual(windows ? Resources.opencodeWindowsInstallCommand : Resources.opencodePosixInstallCommand, after[4]!.installCommand);
     Assert.areEqual(windows ? Resources.cursorWindowsInstallCommand : Resources.cursorPosixInstallCommand, after[5]!.installCommand);
     Assert.areEqual(JSON.stringify([windows ? Resources.piWindowsInstallCommand : Resources.piPosixInstallCommand, null]), JSON.stringify([after[7]!.installCommand, after[7]!.subscribeUrl]));
+    Assert.areEqual(windows ? Resources.museWindowsInstallCommand : Resources.musePosixInstallCommand, after[8]?.installCommand);
     Assert.areEqual("https://claude.com/pricing,https://x.ai/grok,https://opencode.ai,https://cursor.com/pricing",
       [after[1]!.subscribeUrl, after[2]!.subscribeUrl, after[4]!.subscribeUrl, after[5]!.subscribeUrl].join(","));
   }
