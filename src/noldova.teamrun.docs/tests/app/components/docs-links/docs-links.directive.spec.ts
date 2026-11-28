@@ -173,13 +173,13 @@ describe("DocsLinksDirective", () => {
 
   it("lists every release on Changelog newest first, the released version at its top, each under its version's heading with its date, and links TeamRun's GitHub releases", () => {
     const notes = textOf("changelog");
-    const releases = [...notes.matchAll(/^## (.+)\n\n(.*)$/gmu)].map(t => [String(t[1]), String(t[2])]);
-    const versions = releases.map(t => t[0]);
+    const releases = [...notes.matchAll(/^## (.+)\n\n(.*)$/gmu)].map(t => ({ version: String(t[1]), date: String(t[2]) }));
+    const versions = releases.map(t => t.version);
     const newest = (a: string, b: string): number => b.localeCompare(a, "en", { numeric: true });
 
     expect([versions[0], notes.match(/^## /gmu)?.length]).toEqual([releasedVersion, versions.length]);
     expect(versions).toEqual([...versions].sort(newest));
-    expect(releases.filter(t => !/^\*[A-Z][a-z]+ \d{1,2}, \d{4}\*$/u.test(t[1]))).toEqual([]);
+    expect(releases.filter(t => !/^\*[A-Z][a-z]+ \d{1,2}, \d{4}\*$/u.test(t.date))).toEqual([]);
     expect(notes.includes("](https://github.com/noldova-com/teamrun/releases)")).toBe(true);
   });
 
