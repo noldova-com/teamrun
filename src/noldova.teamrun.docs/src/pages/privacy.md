@@ -63,7 +63,7 @@ While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, th
 | push or pull in a chat's folder | that folder's Git remotes |
 | open a page in the browser | that page |
 
-Providers TeamRun doesn't install itself, such as OpenCode, fx, Pi and Muse Code, have their own install command, which TeamRun opens in a terminal for OpenCode, fx and Pi, and which you run yourself for Muse Code; it connects where its maker says.
+Providers TeamRun doesn't install itself, such as OpenCode, fx, Pi and Muse Code, have their own install command, which TeamRun opens in a terminal; it connects where its maker says.
 
 ## Each provider's own service
 
