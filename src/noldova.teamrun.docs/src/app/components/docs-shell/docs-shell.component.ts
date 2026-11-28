@@ -79,7 +79,6 @@ export class DocsShellComponent {
     new SiteLinkGroup(Resources.connectGroupLabel, [
       new SiteLink(Resources.repositoryLabel, Resources.repositoryLink, false, Resources.repositoryIcon),
       new SiteLink(Resources.xLabel, Resources.xLink, false, Resources.xIcon, true),
-      new SiteLink(Resources.feedbackLabel, Resources.feedbackLink),
       new SiteLink(Resources.privacyLabel, Resources.privacyLink)
     ])
   ]);

@@ -158,7 +158,7 @@ describe("DocsShellComponent", () => {
       expect(DocsFixture.all(footer, ".nol-site-footer-group").map(t => [t.getAttribute("aria-label"),
         ...DocsFixture.all(t, "a").map(u => `${u.textContent.trim() || `[${String(u.getAttribute("aria-label"))}]`}${u.querySelector(".nol-site-footer-link-icon") === null ? "" : "*"} ${String(u.getAttribute("href"))}`)])).toEqual([
         ["Product", "Download https://teamrun.noldova.com/download/", "Documentation /", "Changelog /changelog"],
-        ["Connect", "GitHub* https://github.com/noldova-com/teamrun", "[X]* https://x.com/noldova", "Feedback & support on GitHub https://github.com/noldova-com/teamrun/issues",
+        ["Connect", "GitHub* https://github.com/noldova-com/teamrun", "[X]* https://x.com/noldova",
           "Privacy https://teamrun.noldova.com/privacy/"]
       ]);
       expect(DocsFixture.one(footer, ".nol-site-footer-line").textContent).toBe("Less copying between agents.\nMore work done.");
