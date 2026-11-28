@@ -6,46 +6,59 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Provider } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { provideRouter } from "@angular/router";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
-import "@noldova/context.core";
-
 import { DocsPageComponent } from "../../../../src/app/components/docs-page/docs-page.component";
-import { DocsCatalog } from "../../../../src/app/models/docs-catalog";
-import { Resources } from "../../../../src/resources";
+import { DocsGroup } from "../../../../src/app/enums/docs-group";
+import { DocsPage } from "../../../../src/app/models/docs-page";
 import { DocsFixture } from "../../../fixtures/docs.fixture";
 
 describe("DocsPageComponent", () => {
-  const home = DocsCatalog.home;
-  const linkCount = (home.text.match(/\]\(https:\/\//gu) ?? []).length;
-
-  const linksAsync = async (providers: readonly Provider[]): Promise<readonly (string | null)[]> => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideMarkdown(), ...providers] });
+  const renderAsync = async (text: string): Promise<HTMLElement> => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideMarkdown()] });
     const fixture = TestBed.createComponent(DocsPageComponent);
-    fixture.componentRef.setInput("page", home);
+    fixture.componentRef.setInput("page", new DocsPage("Shots", "shots", DocsGroup.Start, "shots", text));
     await fixture.whenStable();
-    const host = DocsFixture.host(fixture);
-    await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, "a.nol-markdown-link").length).toBe(linkCount));
-    return DocsFixture.all(host, "a.nol-markdown-link").map(t => t.getAttribute("href"));
+    return DocsFixture.host(fixture);
   };
 
-  afterEach(() => DocsFixture.resetAsync());
+  const shots = (host: HTMLElement): readonly string[][] => DocsFixture.all(host, "img").map(t => [String(t.getAttribute("src")), t.className]);
 
-  it("links the website at production as the page writes it", async () => {
-    const links = await linksAsync([]);
-
-    expect([links.includes("https://teamrun.noldova.com/download/"), links.includes(`${Resources.siteLink}getting-started`), links.includes(Resources.repositoryLink)])
-      .toEqual([true, true, true]);
+  afterEach(async () => {
+    await DocsFixture.resetAsync();
   });
 
-  for (const stage of ["sandbox", "staging"] as const)
-    it(`links the website at the ${stage} stage, and the docs site's own pages and TeamRun's repository as the page writes them`, async () => {
-      const links = await linksAsync([DocsFixture.stageAt(`teamrun.${stage}.noldova.dev`)]);
+  it("gives a screenshot its dark twin beside it, and marks a twin that fails to load missing", async () => {
+    const host = await renderAsync("![A shot](/screenshots/a-shot.png)");
+    await DocsFixture.untilAsync(() => expect(shots(host)).toEqual([
+      ["/screenshots/a-shot.png", "nol-docs-shot nol-docs-shot-light"],
+      ["/screenshots/a-shot-dark.png", "nol-docs-shot nol-docs-shot-dark"]
+    ]));
 
-      expect([links.includes(`https://teamrun.${stage}.noldova.com/download/`), links.includes(`${Resources.siteLink}getting-started`), links.includes(Resources.repositoryLink),
-        links.some(t => t?.startsWith("https://teamrun.noldova.com") ?? false)]).toEqual([true, true, true, false]);
-    });
+    DocsFixture.one(host, ".nol-docs-shot-dark").dispatchEvent(new Event("error"));
+
+    expect(shots(host)).toEqual([
+      ["/screenshots/a-shot.png", "nol-docs-shot nol-docs-shot-light"],
+      ["/screenshots/a-shot-dark.png", "nol-docs-shot nol-docs-shot-dark nol-docs-shot-missing"]
+    ]);
+  });
+
+  it("shows the dark twin alone on a dark page, and the light screenshot in its place once the twin fails to load", async () => {
+    DocsFixture.setMode("Dark");
+    const host = await renderAsync("![A shot](/screenshots/a-shot.png)");
+    const shown = (): readonly string[] => DocsFixture.all(host, "img").filter(t => getComputedStyle(t).display !== "none").map(t => String(t.getAttribute("src")));
+    await DocsFixture.untilAsync(() => expect(shown()).toEqual(["/screenshots/a-shot-dark.png"]));
+
+    DocsFixture.one(host, ".nol-docs-shot-dark").dispatchEvent(new Event("error"));
+
+    expect(shown()).toEqual(["/screenshots/a-shot.png"]);
+  });
+
+  it("gives an image that is not a PNG screenshot no dark twin", async () => {
+    const host = await renderAsync("![A drawing](/brand/drawing.svg)");
+
+    await DocsFixture.untilAsync(() => expect(shots(host)).toEqual([["/brand/drawing.svg", "nol-docs-shot nol-docs-shot-light"]]));
+  });
 });

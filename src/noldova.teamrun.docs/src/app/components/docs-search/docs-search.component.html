@@ -6,14 +6,23 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<input #searchInput nol-text-field class="nol-docs-search-field" type="search" role="combobox" aria-autocomplete="list" autocomplete="off" [attr.aria-label]="resources.searchLabel"
+<span class="nol-docs-search-glyph material-symbols-rounded" aria-hidden="true">{{ resources.searchGlyph }}</span>
+<input #searchInput class="nol-docs-search-field" type="search" role="combobox" aria-autocomplete="list" autocomplete="off" [attr.aria-label]="resources.searchLabel"
   [attr.aria-expanded]="isOpen()" [attr.aria-controls]="isOpen() ? listId : null" [attr.aria-activedescendant]="activeId()" [placeholder]="resources.searchLabel" [value]="query()"
   (input)="type(field().nativeElement.value)" (keydown)="press($event)" />
 @if (isOpen()) {
   <ul #resultsList class="nol-docs-search-results" role="listbox" [id]="listId" [attr.aria-label]="resources.searchResultsLabel">
-    @for (page of results(); track page.path; let index = $index) {
+    @for (result of results(); track result.page.path; let index = $index) {
       <li class="nol-docs-search-option" role="option" [id]="optionId(index)" [attr.aria-selected]="index === active()" (mouseenter)="active.set(index)">
-        <a class="nol-docs-search-result" tabindex="-1" [routerLink]="page.link" (click)="clear()">{{ page.title }}</a>
+        <a class="nol-docs-search-result" tabindex="-1" [routerLink]="result.page.link" [fragment]="result.fragment ?? undefined" (click)="clear()">
+          <span class="nol-docs-search-title">{{ result.page.title }}</span>
+          @if (result.heading; as heading) {
+            <span class="nol-docs-search-section">{{ heading }}</span>
+          }
+          @if (result.snippet.length > 0) {
+            <span class="nol-docs-search-snippet">@for (part of result.snippet; track $index) {@if (part.isMatch) {<mark class="nol-docs-search-match">{{ part.text }}</mark>} @else {{{ part.text }}}}</span>
+          }
+        </a>
       </li>
     } @empty {
       <li class="nol-docs-search-empty" role="option" aria-disabled="true">{{ resources.searchEmpty }}</li>

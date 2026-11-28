@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DOCUMENT, DestroyRef, type WritableSignal, afterNextRender, inject, input, signal } from "@angular/core";
+import { Component, DOCUMENT, DestroyRef, ElementRef, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, inject, input, signal, viewChild } from "@angular/core";
 import { NavigationEnd, Router, RouterLink } from "@angular/router";
 
 import "@noldova/context.core";
@@ -14,10 +14,11 @@ import "@noldova/context.core";
 import { Resources } from "../../../resources";
 import { DocsOutline } from "../../models/docs-outline";
 import type { DocsOutlineEntry } from "../../models/docs-outline-entry";
+import { DocsScrollContainDirective } from "../docs-scroll-contain/docs-scroll-contain.directive";
 
 @Component({
   selector: "nol-docs-on-this-page",
-  imports: [RouterLink],
+  imports: [DocsScrollContainDirective, RouterLink],
   templateUrl: "./docs-on-this-page.component.html",
   styleUrl: "./docs-on-this-page.component.css"
 })
@@ -25,6 +26,10 @@ export class DocsOnThisPageComponent {
   private static readonly READING_EDGE: number = 1;
   private static readonly END_SLACK: number = 1;
   private static readonly READER_INPUTS: readonly string[] = ["wheel", "keydown", "pointerdown", "touchstart"];
+  private static readonly MARKER_TOP: string = "--nol-docs-outline-marker-top";
+  private static readonly MARKER_HEIGHT: string = "--nol-docs-outline-marker-height";
+  private static readonly CURRENT_LINK: string = ".nol-docs-outline-current";
+  private static readonly PIXELS: string = "px";
 
   private readonly document: Document = inject(DOCUMENT);
   private readonly router: Router = inject(Router);
@@ -35,6 +40,8 @@ export class DocsOnThisPageComponent {
   protected readonly entries: WritableSignal<readonly DocsOutlineEntry[]> = signal([]);
   protected readonly current: WritableSignal<DocsOutlineEntry | null> = signal(null);
   protected readonly pageLink: WritableSignal<string> = signal(Resources.homeLink);
+  private readonly list: Signal<ElementRef<HTMLUListElement> | undefined> = viewChild("list", { read: ElementRef });
+  private readonly marker: Signal<ElementRef<HTMLLIElement> | undefined> = viewChild("marker", { read: ElementRef });
 
   public readonly content = input.required<HTMLElement>();
 
@@ -69,6 +76,19 @@ export class DocsOnThisPageComponent {
       });
       this.arrive(this.router.url);
     });
+    afterRenderEffect(() => {
+      this.current();
+      this.entries();
+      this.placeMarker();
+    });
+    afterRenderEffect(onCleanup => {
+      const list = this.list()?.nativeElement;
+      if (Object.isUndefined(list))
+        return;
+      const sizes = new ResizeObserver(() => this.placeMarker());
+      sizes.observe(list);
+      onCleanup(() => sizes.disconnect());
+    });
   }
 
   protected follow(entry: DocsOutlineEntry): void {
@@ -99,6 +119,15 @@ export class DocsOnThisPageComponent {
     this.fragmentToReach = null;
     this.heldHeading = entry.heading;
     entry.heading.scrollIntoView();
+  }
+
+  private placeMarker(): void {
+    const link = this.list()?.nativeElement.querySelector<HTMLElement>(DocsOnThisPageComponent.CURRENT_LINK) ?? null;
+    const marker = this.marker()?.nativeElement;
+    if (Object.isNull(link) || Object.isUndefined(marker))
+      return;
+    marker.style.setProperty(DocsOnThisPageComponent.MARKER_TOP, `${link.offsetTop}${DocsOnThisPageComponent.PIXELS}`);
+    marker.style.setProperty(DocsOnThisPageComponent.MARKER_HEIGHT, `${link.offsetHeight}${DocsOnThisPageComponent.PIXELS}`);
   }
 
   private markCurrent(): void {

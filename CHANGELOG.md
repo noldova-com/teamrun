@@ -3,8 +3,19 @@
 **Scope:** What each released version of TeamRun holds, newest first.
 
 A pull request that changes what a person gets adds its entry under `## Unreleased`, and the release names its version over the entries it ships, with `npm run set-version`, as the [README](README.md#releases) says.
+The pull request that then names the version here on `main` also adds the release's notes for people who use the app to the documentation site's Changelog, [src/noldova.teamrun.docs/src/pages/changelog.md](src/noldova.teamrun.docs/src/pages/changelog.md), which the website's Changelog link opens.
 
 ## Unreleased
+
+### Fixed
+
+- **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
+
+## 0.0.11
+
+### Fixed
+
+- **Organization:** updating from a version before organizations, 0.0.8 or earlier, no longer makes My organization with every teammate placed under you: an organization is made only for departments you already had, and every other teammate joins none, as on a new install, which now starts with no organization (#277).
 
 ## 0.0.10
 

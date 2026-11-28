@@ -4,7 +4,7 @@ TeamRun is a desktop app for working with AI agents as a team.
 People chat with agents from several AI providers, give them teammates' roles, organize them into units with leaders, and follow and approve their work in one place.
 The product word is "chat": every text a person sees says "chat" or "chats", never "conversation", and new work uses it from the start.
 
-It is built on [Noldova Desktop](https://github.com/noldova-com/desktop) and targets Windows and Linux on x64 and ARM64, and macOS on both Apple Silicon and Intel.
+It is built on [Noldova Desktop](https://github.com/noldova-com/desktop) and targets Windows and Linux on x64 and ARM64, and macOS on both Apple silicon and Intel.
 To report a bug or ask for a change, open an issue in this repository, as the organization's [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says.
 Report a security problem privately, as its [security policy](https://github.com/noldova-com/.github/blob/main/SECURITY.md) says.
 
@@ -303,13 +303,12 @@ The answer comes back the same way, and a chain of such messages, with the hand-
 ## Documentation site
 
 TeamRun's documentation site, for people who use the app, is the private workspace `src/noldova.teamrun.docs`, served at teamrun.noldova.dev, with its staging at teamrun.staging.noldova.dev and its sandbox at teamrun.sandbox.noldova.dev.
-Its header and footer are the UI kit's site header and footer for a documentation site, the header showing the latest released version of [CHANGELOG.md](CHANGELOG.md) and the kit's theme switch, saved under `noldova-theme` as on every Noldova site; below 48rem a bar under the header opens the menu of pages, apart from the header's own menu.
-Each page is a Markdown file in `src/noldova.teamrun.docs/src/pages/`, listed in the menu's order in `src/app/models/docs-catalog.ts`; Release notes link to the website's changelog, teamrun.noldova.com/releases/, rather than keep a second list.
-Its links to TeamRun's website, in the header, the footer and the pages, follow the stage the site is served at, through the UI kit's `SiteStageService`, so the sandbox and staging send a visitor to the website's sandbox and staging; its links to its own pages and to other sites are written as production writes them.
+Its header and footer are the UI kit's site header and footer for a documentation site, the header showing the latest released version of [CHANGELOG.md](CHANGELOG.md) and the kit's theme switch, saved under `noldova-theme` as on every Noldova site, and the footer the website's own, with X as its mark alone; below 48rem a bar under the header opens the menu of pages, apart from the header's own menu.
+Each page is a Markdown file in `src/noldova.teamrun.docs/src/pages/`, listed in the menu's order in `src/app/models/docs-catalog.ts`; its Changelog, `src/pages/changelog.md`, holds each release's notes for people who use the app, newest first, and the website's Changelog link opens it.
 A page kept off the site until it is ready waits in `src/noldova.teamrun.docs/drafts/`, outside the menu, the search and the build.
 `npm run build:docs` builds the static, prerendered site into `_build/docs/browser`, and `npm run test:docs` installs Playwright's headless Chromium, as the Angular tests do, runs its tests with coverage, checks their JSON report, `_build/docs-tests.json`, so that every spec file reported and no two tests share a name, then opens every page the menu links; CI runs it in its "Docs site tests" job.
 
-The "Docs" workflow, `.github/workflows/docs.yml`, runs on each push to `main`, as the UI kit's does: it builds the site with the organization's shared `docs-image.yml`, pinned at the `.github` repository's v2.51.2, whose image keeps no request log, running `npm ci --no-audit --no-fund && npm run build:docs`, into the image `ghcr.io/noldova-com/teamrun-angular-docs`, tagged with the commit, then moves the image's `latest` label to it, which the sandbox follows.
+The "Docs" workflow, `.github/workflows/docs.yml`, runs on each push to `main`, as the UI kit's does: it builds the site with the organization's shared `docs-image.yml`, pinned at the `.github` repository's v2.54.0, whose image keeps no request log, running `npm ci --no-audit --no-fund && npm run build:docs`, into the image `ghcr.io/noldova-com/teamrun-angular-docs`, tagged with the commit, then moves the image's `latest` label to it, which the sandbox follows.
 The header shows the latest version [CHANGELOG.md](CHANGELOG.md) names as released at that commit.
 
 The "Deploy" workflow, `.github/workflows/deploy.yml`, started by hand on `main` with `staging` or `production` and a TeamRun release tag, such as `teamrun-0.0.10`, reads that release in noldova-com/downloads, takes the one teamrun commit its "Built from" line names, checks that `main` holds it, finds the image tagged with that commit, waits on the `deploy-staging` or `deploy-production` environment, and moves that label to it, which staging or production follows; it refuses to run while the environment doesn't exist, since a run would create it unprotected:
@@ -338,6 +337,8 @@ The build stamps the root `package.json`'s version on every package, and the rel
 It lists the root `LICENSE`, the package's `README.md`, the module files the TeamRun package ships, and every file a package's own `scripts/build.ts` names with `--inputs`.
 
 [CHANGELOG.md](CHANGELOG.md) says what each version changed.
+Alongside it, a release adds its notes for people who use the app to the documentation site's Changelog, `src/noldova.teamrun.docs/src/pages/changelog.md`, newest first: `## <version>`, an italic date line, a one-line summary, then points that each start in bold.
+They go in the pull request that names the version in CHANGELOG.md, since the docs tests require the page's top version to be the latest one CHANGELOG.md names as released; the website's Changelog link opens that page.
 
 `desktop.supportedTargets` in `app/package.json`, the targets an official build calls supported, lists Linux x64 and arm64, Windows x64 and arm64, and macOS x64 and arm64.
 The installed app checks `desktop.product.updateFeed` in `app/package.json`, `https://updates.teamrun.noldova.com/`, for updates.
@@ -352,7 +353,7 @@ Every pull request into `main` must pass both checks before it merges.
 | Check / Linked issue | The organization's shared check, which `.github/workflows/require-linked-issue.yml` calls from its `check` job, named "Check": the PR description has a standalone `Issue: #N`, `Issue #N` or closing reference, such as `Closes #N`, that names an issue in this repository. |
 | All targets | The shared build and test, with every target's job, the Linux x64 Angular tests and the end-to-end test on each target, the Angular tests and app on every other target, the docs site's tests, and the unsigned package passed. |
 
-The "Build and test" job calls the organization's shared `build-and-test.yml` workflow at the `.github` repository's v2.51.2, the version its `uses:` lines pin and a pin PR moves here too, which runs each target in a job of its own, such as "Build and test / Windows x64": it builds and runs `npm test -- --skip-test-details --skip-coverage-details` with `NOLDOVA_SEPARATE_TEST=angular`, which leaves the Angular tests and coverage out.
+The "Build and test" job calls the organization's shared `build-and-test.yml` workflow at the `.github` repository's v2.54.0, the version its `uses:` lines pin and a pin PR moves here too, which runs each target in a job of its own, such as "Build and test / Windows x64": it builds and runs `npm test -- --skip-test-details --skip-coverage-details` with `NOLDOVA_SEPARATE_TEST=angular`, which leaves the Angular tests and coverage out.
 Its "Separate test" job runs `npm run test:angular`, the Angular tests and coverage alone, on Linux x64, and its end-to-end jobs, one per target, such as "End-to-end test (Windows x64)", run the [end-to-end test](#end-to-end-test).
 On every other target, "<target>, Angular tests and app" installs and builds, runs `npm run test:angular`, and then installs and builds the app; the unsigned package installs and builds the app on Linux x64.
 "Docs site tests" installs and builds on Linux x64, then runs `npm run test:docs`, which builds the [documentation site](#documentation-site) and runs its tests, their report check and the built-site check; the site is static and the same on every system, so it runs on Linux only, and when its tests fail it keeps their report, `_build/docs-tests.json`, and the failed specs' screenshots as its artifact `docs-tests-<attempt>` for 14 days.

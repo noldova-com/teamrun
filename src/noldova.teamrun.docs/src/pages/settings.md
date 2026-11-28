@@ -61,7 +61,7 @@ A change applies from the next Run.
 **Choose default teammate** sets the provider, model and effort a new chat starts with.
 Until you choose one, a new chat starts from the last message you sent.
 
-The default teammate also answers a message sent from the teamrun command that names no teammate.
+The default teammate also answers a message sent from the [command line](command-line.md#send-a-message) that names no teammate.
 
 ## Teammates and providers
 
@@ -70,9 +70,10 @@ The default teammate also answers a message sent from the teamrun command that n
 - **Manage providers** opens the providers TeamRun uses on this computer.
   See [Providers](providers.md).
 - **Manage MCP servers** opens the shared MCP servers you add, and the ones each provider's own configuration names, which stay off until you switch them on for that provider.
-  See [Tools](tools.md).
+  See [MCP servers](mcp-servers.md).
 - **Manage computer use** lists the apps, and the screen, you allowed a chat to control.
   Revoke an app, and the chat's next input to it is refused; revoke the screen, and the chat's next session asks for it again.
+  See [Computer use](computer-use.md).
 
 **Compact idle Claude chats**, on by default: a Claude chat with a large context, 150,000 tokens or more, is compacted 54 minutes after its last turn, while Claude's one-hour prompt cache still holds it.
 Your next message then starts from a summary instead of paying to write the whole chat to the cache again.
@@ -89,23 +90,32 @@ Turning it off stops every outside session at once.
 Choose another when this one is in use.
 
 **Connect outside agents** shows the address and token to copy into the outside agent's MCP settings, and **Reset token**, which stops every outside session until it has the new token.
+See [Outside agents](outside-sessions.md).
 
 ## Data
 
 **Data folder** is where TeamRun keeps its database.
 **Show in folder** shows the database file in your system's file manager.
-The teamrun command uses the same folder.
+The [command line](command-line.md) uses the same folder.
 What TeamRun keeps there is on [Privacy and network](privacy.md).
 
 ## What each provider can do
 
 Settings also has a page **What each provider can do**: pick a provider, and it shows each ability TeamRun knows, whether it works, or why it doesn't yet.
-See [Provider features](provider-features.md).
+See [What each provider can do](provider-features.md).
 
 ## Settings of the app around TeamRun
 
 - **Check for updates** chooses when TeamRun looks for a newer version.
   Its choices are on [Install](install.md#updates).
-- Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Projects view.
+- Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Explorer.
   A change shows at once.
   By default they are `h:mm a`, such as 6:00 PM, and `MMM d, yyyy, h:mm a`.
+- **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it.
+  See [Computer use](computer-use.md).
+- **Open a link you click**, **In the app's browser** by default, or **In your browser**: where a link you click in the app opens; Ctrl+click (Cmd+click on macOS) opens it in the other place.
+  **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
+  A provider's sign-in page always opens in your own browser.
+- **GitHub** is where you sign in to GitHub.
+  See [Git and GitHub](git.md).
+- Light and dark mode, and the accent colour, follow the app's appearance settings.

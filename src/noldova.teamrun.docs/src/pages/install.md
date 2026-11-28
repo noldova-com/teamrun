@@ -7,9 +7,9 @@ Download it from [teamrun.noldova.com/download](https://teamrun.noldova.com/down
 
 | System | Oldest version | Processors |
 |---|---|---|
-| Windows | Windows 10+ on x64 or Windows 11 on ARM64 | x64 and ARM64 |
-| macOS | macOS 13+ | Apple silicon and Intel |
-| Linux | Debian 11 / Ubuntu 20.04+ or glibc 2.31+ | x64 and ARM64 |
+| Windows | Windows 10 on x64, Windows 11 on ARM64 | x64 and ARM64 |
+| macOS | macOS 13 Ventura | Apple silicon and Intel |
+| Linux | Debian 11, Ubuntu 20.04, or another distribution with glibc 2.31 or newer | x64 and ARM64 |
 
 Windows 10 on ARM64 isn't supported.
 
@@ -32,7 +32,7 @@ Two kinds of package are offered, each for x64 and ARM64:
 - **AppImage:** a single file.
   Make it executable, then open it.
 - **.deb:** for Debian, Ubuntu and the distributions based on them.
-  Install it with your package manager, such as `sudo apt install ./TeamRun-<version>-linux-x64.deb`.
+  Install it with your package manager, such as `sudo apt install ./TeamRun-0.0.11-linux-x64.deb`.
 
 Both are signed for TeamRun's update feed with TeamRun's own key, which the app checks before it installs an update; there is no signature to check by hand.
 To check a download, compare it with its `.sha256` file, which sits beside it on the release.
@@ -40,19 +40,36 @@ To check a download, compare it with its `.sha256` file, which sits beside it on
 ## Checking a download
 
 Every file on a release has a `.sha256` file beside it with the file's SHA-256 hash.
-To compute your download's hash:
+Compute your download's hash, then compare the result with the hash in that file.
 
-- Windows, in PowerShell: `Get-FileHash <file> -Algorithm SHA256`
-- macOS: `shasum -a 256 <file>`
-- Linux: `sha256sum <file>`
+Windows, in PowerShell
+
+```powershell
+Get-FileHash .\TeamRun-0.0.11-windows-x64.exe -Algorithm SHA256
+```
+
+macOS, in Terminal
+
+```zsh
+shasum -a 256 TeamRun-0.0.11-macos-arm64.pkg
+```
+
+Linux, in a terminal
+
+```bash
+sha256sum TeamRun-0.0.11-linux-x64.deb
+```
 
 ## Updates
 
-TeamRun looks for a newer version by itself, and a newer version downloads in the background; installing it waits for you.
+TeamRun looks for a newer version by itself, and a newer version downloads in the background.
+Installing it waits for you: choose **Restart to update**, in the status bar or the tray's menu.
+The update stays ready across restarts until you do, and closing TeamRun never installs it.
 
 Settings' **Check for updates** chooses when it looks:
 
 - **Automatically**, the default: 30 seconds after TeamRun starts, then every 10 minutes.
+  Checking by hand moves the next check 10 minutes on.
 - **Only at start**: once, 30 seconds after TeamRun starts.
 - **Only when I ask**: only when you choose Check for updates.
 

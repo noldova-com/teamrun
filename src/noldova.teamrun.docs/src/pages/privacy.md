@@ -6,6 +6,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 ## What TeamRun keeps
 
 - **Your chats, teammates and settings** are in TeamRun's database on your computer.
+  This computer's own settings, such as **Check for updates** and the tray's, are kept in its device folder instead.
   Before an update installs, TeamRun keeps a backup of it, and keeps the last three.
 - **No provider's sign-in.**
   Each provider's own tool keeps its sign-in.
@@ -13,7 +14,18 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **What a sign-in check answers:** whether a provider is signed in, and the email or user name, plan, organization and sign-in method where the provider's tool gives them.
   For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
 - **Each reply** keeps which provider, model, effort and speed answered it, but not your email, plan, organization or sign-in method, so signing out or removing a provider leaves none of them in a chat.
-- **Values you type for a local ACP command,** such as a key it needs, are kept in your system's secret store and given only to that command.
+- **Secrets you give TeamRun:** a local ACP command's values, an MCP server's saved secrets and its sign-in tokens are kept in your system's secret store, never in TeamRun's database.
+- **Your own MCP servers:** TeamRun reads your providers' MCP settings to list them, and keeps only the servers' names.
+- **Earlier copies:** deleted data can stay in the database file's free space, and in its last three backups, until it's written over.
+
+### Where it's kept
+
+TeamRun's data folder, `.noldova/teamrun` in your home folder, holds the database, attachments, the folders of chats without a project, the pages teammates show you, the providers' profile folders, and the tools TeamRun installed.
+Secrets are in your system's secret store, as above.
+
+What belongs to this computer is in a device folder of its own, in your system's local application data: `Noldova/TeamRun` on Windows and macOS, `noldova/teamrun` on Linux.
+It holds this computer's random identity and last appearance, the tray and update settings, the date of the last update check marked `daily`, and each installation's record.
+**Show in folder**, in Settings › TeamRun › **Data folder**, shows the database.
 
 ## What TeamRun sends to Noldova
 
@@ -25,12 +37,18 @@ Only its update checks, to `updates.teamrun.noldova.com`:
 - Settings' **Check for updates** decides when: **Automatically**, **Only at start**, or **Only when I ask**, which sends a check only when you choose Check for updates.
 - An update itself downloads from GitHub's release file hosts, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`.
 
-Beyond that daily count, TeamRun sends no usage data, and it sends no crash reports.
-When a window crashes, TeamRun offers to reload it or to open its log folder; nothing is sent.
+That check, with its once-a-day count, is all TeamRun sends Noldova: no crash reports, and nothing of your chats.
+When a window stops responding, TeamRun offers to wait or reload it; when its page stops, it offers to reload it or quit, and offers its log folder if it stops again within 10 seconds of a reload.
+Nothing is sent.
+
+## What stays on your computer
+
+- **Outside sessions** listen only on your own computer, `127.0.0.1`, and only while you turn them on.
+- **Pages** teammates show you are served on `127.0.0.1` too, with a key that changes each time TeamRun starts.
 
 ## Checks TeamRun makes on its own
 
-The same **Check for updates** setting also lets TeamRun check for newer versions of the providers' tools it installed, and of the ACP agents you added from the registry.
+The same **Check for updates** setting also lets TeamRun check for newer versions of Claude Code, Codex and GitHub Copilot, and of the ACP agents you added from the registry.
 Until Noldova Desktop has read your choice as the app starts, TeamRun counts it as **Automatically**, so these checks can run at start-up; set it to **Only when I ask** and they run only when you choose **Check for updates** in Settings' Providers tab.
 
 | What TeamRun checks | TeamRun connects to |
@@ -63,7 +81,7 @@ While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, th
 | push or pull in a chat's folder | that folder's Git remotes |
 | open a page in the browser | that page |
 
-Providers TeamRun doesn't install itself, such as OpenCode, fx, Pi and Muse Code, have their own install command, which TeamRun opens in a terminal for OpenCode, fx and Pi, and which you run yourself for Muse Code; it connects where its maker says.
+Providers TeamRun doesn't install itself, such as OpenCode, fx, Pi and Muse Code, have their own install command, which TeamRun opens in a terminal; it connects where its maker says.
 
 ## Each provider's own service
 

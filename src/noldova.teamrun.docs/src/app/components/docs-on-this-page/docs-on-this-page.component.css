@@ -17,11 +17,13 @@
 
 .nol-docs-outline-title {
   margin: 0;
+  text-box: trim-start cap alphabetic;
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
 }
 
 .nol-docs-outline-list {
+  position: relative;
   display: grid;
   margin: 0;
   padding: 0;
@@ -31,7 +33,7 @@
 .nol-docs-outline-link {
   display: block;
   padding: var(--nol-space-1) var(--nol-space-2);
-  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-border);
+  border-inline-start: calc(var(--nol-border-width) * 2) solid transparent;
   color: var(--nol-text-muted);
   overflow-wrap: break-word;
   text-decoration: none;
@@ -51,8 +53,25 @@
 }
 
 .nol-docs-outline-current {
-  border-inline-start-color: var(--nol-accent);
   color: var(--nol-text-strong);
+}
+
+.nol-docs-outline-marker {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--nol-border-width) * 2);
+  block-size: var(--nol-docs-outline-marker-height, 0px);
+  background-color: var(--nol-accent);
+  pointer-events: none;
+  transition: translate 150ms ease-out, block-size 150ms ease-out;
+  translate: 0 var(--nol-docs-outline-marker-top, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nol-docs-outline-marker {
+    transition: none;
+  }
 }
 
 @media (min-width: 75rem) {
@@ -75,11 +94,18 @@
   .nol-docs-outline-list {
     min-height: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
 }
 
 @media (forced-colors: active) {
+  .nol-docs-outline-marker {
+    display: none;
+  }
+
+  .nol-docs-outline-link {
+    border-inline-start-color: Canvas;
+  }
+
   .nol-docs-outline-current {
     border-inline-start-color: Highlight;
   }

@@ -1,0 +1,75 @@
+# Permissions and plans
+
+A permission mode says how much a teammate may do without asking you first: read only, change files, run commands, or everything.
+Each provider has its own modes, under its own names, and TeamRun offers exactly those.
+**Plan first** goes one step further: the teammate writes a plan, and changes nothing until you approve it.
+
+## Choose a mode
+
+There are two places:
+
+- **For this chat:** the permission button beside the picker opens **Permissions in this chat**.
+  It lists the provider's modes with what each allows, marks the default, and offers **Plan first**.
+  When a teammate answers in the chat, its last row, such as **Change Codex's default…**, opens the teammate to change its default.
+- **As the teammate's default, everywhere:** **Permission mode** in the teammate's dialog; see [Teammates](teammates.md#add-a-teammate).
+
+![Permissions in this chat open, with Codex's modes, the default marked, and Plan first](/screenshots/permissions-menu.png)
+
+The button shows a shield; a checklist while Plan first is on; and a warning sign while the teammate runs in an unrestricted mode.
+TeamRun's own tools follow the chat's mode too.
+
+## Each provider's modes
+
+| Provider | Modes (the default in bold) |
+|---|---|
+| Claude Code | Auto, Manual, **Accept edits**, Plan (read-only), Bypass permissions (unrestricted) |
+| Codex | Read Only, **Default**, Plan (read-only), Full Access (unrestricted) |
+| GitHub Copilot | **Agent**, Plan (read-only), Autopilot (unrestricted), Allow All (unrestricted) |
+| Grok | **Default**, Plan (read-only), Ask (read-only), Always-approve (unrestricted) |
+| OpenCode | **Build**, Plan (read-only), Allow All (unrestricted) |
+| Cursor | **Agent**, Ask (read-only), Plan (read-only), Allow all (unrestricted) |
+| fx | **Auto**, Ask, Full access (unrestricted) |
+| Pi | **Ask first**, Read only, Allow all (unrestricted) |
+| Antigravity | **Default**, Auto Edit, YOLO (unrestricted) |
+| Muse Code and ACP agents | The modes the agent itself lists. |
+
+Two of these are TeamRun's own:
+
+- Cursor has no mode that asks nothing, so its **Allow all** is TeamRun's: Cursor runs in Agent, and TeamRun allows each of its requests.
+- Pi has no permission system of its own, so all three of its modes are TeamRun's.
+
+## Unrestricted modes
+
+Choosing a mode that lifts the provider's restrictions asks you first, such as **Use Bypass permissions?**: the provider won't ask you before it acts, so choose it only for work you'd let it do unattended.
+
+Even in an unrestricted mode, two things always wait for you:
+
+- a request TeamRun rates as high risk;
+- access to the screen or to an app, for computer use.
+
+Only you can choose an unrestricted mode: a teammate's message can't start a turn in one.
+
+## Read-only modes
+
+In a read-only mode, such as Plan, Ask or Read Only, the teammate can look but not change anything.
+TeamRun's own tools that would change something are refused there, not asked about.
+
+## Plan first
+
+When the provider has a plan mode and the chosen mode isn't read-only, **Permissions in this chat** offers **Plan first**: "Plans for your approval before it changes anything".
+
+With it on:
+
+1. Each teammate first works in its provider's plan mode, which changes nothing, and ends with a plan.
+2. You read the plan in the reply, and approve it, or write back to have it plan again.
+3. Once approved, that teammate goes on in its usual mode.
+
+Plan first holds for each teammate on its own: once one teammate's plan is approved, its later replies run as usual, while the others in the chat still plan first.
+Turning Plan first on again makes every teammate plan first again.
+
+How each provider shows its plan and asks for approval is on [Following and approving the work](approving.md#plans-and-plan-first).
+
+## Who can change these
+
+Only you, in TeamRun's window.
+A teammate's mode, Plan first, a plan's approval, who answers in a chat and the default teammate change only from the window: a message from a teammate, another chat or an outside agent can't change them.

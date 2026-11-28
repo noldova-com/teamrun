@@ -1,51 +1,108 @@
 # Providers and sign-in
 
-A provider is one AI service TeamRun runs for you, through that service's own command-line tool.
-Each provider signs in as you, on your own account and plan, and its own tool keeps the sign-in: TeamRun never sees your password or token.
+A provider is one AI tool, such as Claude Code or Codex, signed in to one of your accounts.
+TeamRun runs each provider's own tool, which keeps its own sign-in: TeamRun never asks for your password and stores no sign-in.
+The only provider secrets it keeps are a local ACP command's values, which you type yourself, in your system's secret store.
 
-This page covers adding, installing, signing in and updating each provider.
-What each one can do once it runs is on [What each provider can do](provider-features.md), and any other agent from the ACP Registry is on [ACP agents](acp-agents.md).
+What each provider can do once it runs is on [What each provider can do](provider-features.md), and agents from the ACP registry are on [ACP agents](acp-agents.md).
 
-## The Providers tab
+## Add a provider
 
-The **Providers** tab has three parts:
+1. Open the **Providers** tab: Settings › TeamRun › **Manage providers**, or **Add a provider** in the message box while you have none.
+   On your first start it opens by itself.
+2. Choose **Add provider**, then the card of the provider you want.
+   Each card says whether it's installed, and whether TeamRun installs it or you do.
+3. Keep the **Name** TeamRun fills in, such as Personal or Work, or type your own.
+   It shows as, for example, "Personal · Codex".
+4. Choose **Add and sign in**.
+   TeamRun installs the tool if it needs to, with its progress and **Cancel**, then starts its sign-in.
 
-- **Your providers:** the providers you added, grouped by kind, each with its account, its plan and up to two of its plan's limits.
-- **Found on this computer:** folders of providers you already use outside TeamRun.
-  **Add** on one adds it as it is and checks its sign-in.
-- **Add provider:** a card for each kind with whether it is installed, a name filled in for the new provider, such as Personal or Work, and a link to use an existing folder.
+![The Providers tab's Add provider panel with the provider cards, the Name field and Add and sign in](/screenshots/providers-add.png)
 
-**Add a provider** in the composer and Settings' **Manage providers** open this tab too.
+A provider you already use outside TeamRun shows under **Found on this computer**: **Add** on it adds it as it is, with its sign-in.
 
-### Adding and installing
+In the Add provider dialog, which the composer and a provider's **Edit…** open, a kind with no provider yet and nothing found on this computer also offers **Get a subscription**; Pi and Antigravity don't.
 
-**Add** on a kind's card installs it first when TeamRun installs that kind itself, with its progress and **Cancel**.
-For a kind TeamRun doesn't install, the card shows the provider's own install command, and **Add** runs it in a terminal below the panel; TeamRun adds the provider once it finds the tool, or says the command ended without installing it.
-A kind with no provider yet also offers **Get a subscription**.
+### When you install it yourself
 
-A card says **Needs <program> first** when your computer lacks a program the install needs, such as unzip or tar, and **Can't install here** when the kind can't install on this computer for another reason.
+TeamRun installs Claude Code, Codex, GitHub Copilot, Grok, Cursor, Antigravity and agents from the ACP registry.
+For OpenCode, Pi, fx and Muse Code, the panel shows the tool's own install command, and **Add** runs it in a terminal below; TeamRun adds the provider once it finds the tool.
+If you install it another way, choose **Try again**.
 
-Each provider you add gets a folder of its own, so you can add two of a kind, such as a Personal and a Work Codex, each signed in to its own account.
-TeamRun tags a provider **Same sign-in** when it is signed in to the same account as an earlier one of its kind.
+A card says, for example, **Needs unzip first** when your computer lacks a program the install needs, and **Can't install here** when the tool can't install on this computer for another reason.
 
-### Signing in
+## Sign in
 
-A new provider starts its sign-in as soon as it is added.
-The row says where the sign-in finishes, in your browser or in a terminal:
+A new provider starts its sign-in at once.
+It finishes in one of two places:
 
-- **In the browser:** if the page doesn't open, **Didn't open?** offers **Copy link** and **Open sign-in page**.
-- **In a terminal:** TeamRun runs the provider's own login command in a terminal under Your providers, and checks the sign-in when the command ends.
-  If the terminal closes before then, the row says the sign-in didn't finish, with **Sign in again**.
+- **In your browser,** for Codex, Grok and Antigravity: the row says "Signing in: finish in your browser".
+  If the page didn't open, **Didn't open?** offers **Copy link** and **Open sign-in page**.
+- **In a terminal,** for Claude Code, GitHub Copilot, OpenCode, Cursor, fx, Muse Code and Pi: TeamRun runs the tool's own sign-in command in a terminal below, and checks the sign-in when the command ends.
+  **Show terminal** shows it.
 
-The **⋯** button at a row's end opens the provider's menu, with only the actions that apply, such as **Sign in**, **Sign out**, **Edit…**, **Check again** and **Show profile folder**.
-A row whose sign-in expired says **Sign-in expired** and offers **Sign in**; a failed check says why and offers **Sign in again**.
-The heading of Your providers says when the providers were last checked, with a refresh that checks them again.
+**Cancel** stops a sign-in.
+If the terminal closes before you're signed in, the row says so, with **Sign in again**.
 
-### Updates
+Sign-in pages always open in your own browser.
+Once you're signed in, TeamRun keeps only whether you are, and the email or user name, plan and organization where the tool reports them.
 
-When TeamRun installed a provider's tool itself and a newer version is out, the kind's heading says **version <n> is available**, with **Update to <n>**.
+## Your providers
+
+Each provider's row shows:
+
+- a status: **Connected**, **Not checked**, **Sign-in required**, **Sign-in expired**, **Connection error**, **Not installed** or **Disabled**;
+- the account and the plan, such as Max or Pro, where the tool reports them;
+- up to two meters of the plan's usage, such as "58% left", amber from 75% used and red from 90%;
+- **Same sign-in as** another provider, when two are signed in to one account.
+
+**Check every provider again** checks them all, and the heading says when they were last checked.
+
+![A Codex row in Your providers, with its account, plan and two usage meters](/screenshots/providers-rows.png)
+
+### The row's menu
+
+The **⋯** at a row's end has only what applies:
+
+- **Sign in** and **Sign out**;
+- **Edit…**: rename the provider, or choose another profile folder;
+- **Check again**;
+- **Show profile folder**;
+- **Disable**: TeamRun stops checking it and reading its usage, and its teammates can't reply until you **Enable** it again;
+- **Remove…**: asks first, and names the teammates who use it.
+  Its folder and sign-in stay on your computer.
+
+A different profile folder clears the last sign-in check, and chats with that provider start fresh sessions.
+
+### Sign out from a chat
+
+Send `/logout` alone, or `@Codex /logout`, in a chat: TeamRun doesn't send it, and opens the provider's sign-out instead.
+Signing out can make a reply that's running fail.
+
+## Several accounts of one provider
+
+Add the same provider again: each one gets its own profile folder, sign-in and sessions, so you can have a Personal and a Work Codex.
+TeamRun refuses a folder another provider already uses.
+
+Some take one provider only:
+
+- **Cursor and Muse Code on macOS:** one per Mac, since the Mac's keychain holds one sign-in for them.
+- **fx:** one per computer.
+- **An added ACP agent:** one provider per agent.
+
+A teammate can carry on with another account when one runs out: see [When usage runs out](sustain.md).
+
+## Updates
+
+**Check for updates**, in the Providers tab, looks for newer versions of Claude Code, Codex, GitHub Copilot and the agents you added from the ACP registry.
+TeamRun installs set versions of Grok, Cursor and Antigravity, so a newer one comes with a TeamRun update.
+TeamRun also looks by itself, as Noldova Desktop's **Check for updates** setting allows: always, only at start, or only when you ask.
+
+When a newer version is out, the provider's heading says which, with **Update to** that version.
 A tool you installed another way, such as with npm, Homebrew or winget, says it updates on its own, and TeamRun offers no update for it.
-TeamRun never offers an older version than the one you have, so a tool that updated itself stays as it is.
+TeamRun never offers an older version than the one you have.
+
+Nothing of yours is sent when TeamRun looks; where it looks is on [Privacy and network](privacy.md).
 
 ## Claude Code
 
@@ -63,6 +120,10 @@ TeamRun never offers an older version than the one you have, so a tool that upda
 - **Sign in:** TeamRun starts Codex's own sign-in.
 - **Update:** TeamRun updates a Codex it installed; one installed by npm or Homebrew updates by its own means.
   When Codex is updated while TeamRun runs, TeamRun starts using the new version once the work running on the old one ends.
+- **Your Codex app's recent chats:** to keep TeamRun's Codex chats out of them, TeamRun downloads the app server Codex publishes for your Codex version, from GitHub, when it looks for updates.
+  Until then, the Codex row says so, and TeamRun's Codex chats show among the Codex app's recent chats.
+- **Memories:** Codex reads its memories in TeamRun, and TeamRun's chats don't add to them.
+- **Commands:** `/review`, `/fork`, `/rename` and `/archive` work in a chat; Codex's other commands run only in its own terminal app.
 
 On Windows:
 
@@ -85,7 +146,6 @@ GitHub Copilot needs a GitHub Copilot subscription.
 - **A changed plan:** Copilot keeps answering with the plan of its sign-in, so after a plan change, run `copilot login` again and then **Refresh models**.
 - **Update:** TeamRun updates the Copilot it installed; one installed by npm, Homebrew or winget updates by its own means.
 
-The **minimal** effort needs GitHub Copilot CLI 1.0.69 or later.
 If you set a default model in Copilot's own settings, Copilot uses that model rather than Auto, and doesn't say which.
 
 ## Antigravity
@@ -113,7 +173,8 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
 
 ## fx
 
-- **Install:** you install fx with fx's own install command; on macOS and Linux, **Install** runs it in TeamRun's terminal. fx has no Windows build yet, so on Windows it stays not found.
+- **Install:** you install fx with fx's own install command; on macOS and Linux, **Install** runs it in TeamRun's terminal.
+  fx has no Windows build yet, so on Windows it stays not found.
 - **Your own fx:** TeamRun runs the fx you installed, with its sign-in, settings, saved sessions and MCP servers.
   So TeamRun takes one fx provider per computer.
 - **Sign in:** **Sign in** runs `fx login` in a terminal, which signs in your own fx.
@@ -143,6 +204,9 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 - **Update:** TeamRun offers an update only for the Grok it installed, and only to a newer version.
   Grok updates itself when you run it yourself, and a Grok that did shows its own version with no update.
 - **Models:** until Grok has loaded your account's models, TeamRun shows only its built-in ones, and a turn on another model fails saying to try again.
+- **Your own Grok:** in your usual Grok folder, Grok in TeamRun shares your settings, memory, rules and MCP servers too.
+- **Ask chats stay read-only:** in an Ask chat, TeamRun refuses each Grok step that doesn't only read, such as an edit or a command, even if your own Grok rules allow it, and the reply says which.
+  After you approve a Grok plan there, the chat stays in Ask.
 
 ## OpenCode
 
@@ -151,12 +215,14 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
   TeamRun finds it afterwards without a restart.
 - **Your own OpenCode:** it runs with your own configuration, plugins, keys and sign-in, as its command line has them.
 - **Sign in:** **Sign in** runs `opencode auth login` in a terminal.
+  OpenCode's free models answer with no account, so it can still read as signed in after you sign out.
+- **Effort:** comes from each model's own variants; a model with none shows no Effort.
 - **Update:** updates are yours.
   A version TeamRun doesn't support is refused, with the reason.
 
 ## Muse Code
 
-- **Install:** TeamRun installs no copy of Muse Code and doesn't run its installer for you yet; install it with its maker's command, `curl -fsSL https://dev.meta.ai/install.sh | sh` on macOS and Linux, or `irm https://dev.meta.ai/install.ps1 | iex` on Windows.
+- **Install:** you install Muse Code with its maker's command, `curl -fsSL https://dev.meta.ai/install.sh | sh` on macOS and Linux, or `irm https://dev.meta.ai/install.ps1 | iex` on Windows; **Install** runs it in TeamRun's terminal, which hasn't been checked with Muse Code yet.
 - **Your own Muse Code:** TeamRun runs your `muse`, from your PATH or `~/.local/bin`, and turns on its ACP connection for it.
   On macOS, Muse Code keeps its sign-in in the keychain, so a Mac has one Muse Code provider.
 - **Sign in:** **Sign in** runs `muse login` in a terminal; this hasn't been checked with Muse Code yet.
@@ -165,5 +231,5 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 
 ## When a model isn't offered
 
-When GitHub Copilot, Grok, OpenCode, Cursor or Antigravity doesn't offer the chosen model, the reply fails and says to refresh the models and choose one; its **Choose a model** opens the teammate's dialog or the composer's model picker.
+When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply fails and says to refresh the models and choose one; its **Choose a model** opens the teammate's dialog or the composer's model picker.
 The Teammates table marks a model missing from the provider's current list **Not in catalog**.

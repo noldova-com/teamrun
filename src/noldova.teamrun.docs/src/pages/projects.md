@@ -6,10 +6,10 @@ A chat can also have no project and work in a folder of its own.
 
 ## Projects
 
-**Open folder** in the Projects view opens a folder as a project.
+**Open folder** in the Explorer opens a folder as a project.
 Opening a project selects it, so **New chat** starts a chat there.
 
-The Projects view lists:
+The Explorer lists:
 
 - **Pinned** chats first;
 - your organizations, covered on [Organization](organization.md);
@@ -63,13 +63,26 @@ They never touch your project's own Git.
 
 ### Rewind
 
-**Rewind to here**, on one of your messages, opens **Rewind the chat**: its **Rewind** removes the message and what came after and gives the message back in the message box, and, while **Also put the project's files back to before this message** is ticked, as it is by default, restores the files those replies changed from the checkpoint.
+Rewinding takes a chat back to before one of your messages, and can put your files back too: a way to undo a reply you don't want.
+
+1. On one of your own messages, choose **Rewind to here**.
+2. In **Rewind the chat**, leave **Also put the project's files back to before this message (git projects, when a snapshot exists)** ticked to restore the files, or untick it to keep them as they are.
+   It works in folders without Git too.
+3. Choose **Rewind**.
+
+![The Rewind the chat dialog, with the box that also puts the files back ticked](/screenshots/projects-rewind.png)
+
+The message and everything after it are removed, and the message comes back into the message box, ready to edit and send again.
+If the box already held a draft, TeamRun asks whether to replace it.
+
 The restore covers only the paths the removed replies changed.
 A file changed by something else, such as a pull or your own edit, stays as it is.
 When TeamRun can't be sure a reply listed every file it changed, the whole folder is restored instead.
 
-The chat's default teammate keeps its provider session through a rewind when the provider can fork it: Claude Code, Codex and Grok.
-GitHub Copilot, OpenCode, Cursor and Antigravity can't, and the rewind dialog says so.
+When TeamRun can't restore the files, the rewind says why, such as another program having changed them, or the chat having moved to another folder since.
+
+The chat's default teammate keeps its provider session through a rewind when the provider can fork it: Claude Code, Codex, Grok and Pi.
+The others can't, and the rewind dialog says so.
 Then the next reply starts a fresh session that is told what was said before.
 A named teammate always starts a fresh session the same way.
 

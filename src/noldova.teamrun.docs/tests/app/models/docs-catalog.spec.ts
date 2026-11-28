@@ -8,6 +8,7 @@
 
 import { pageFiles } from "@docs-generated/pages";
 
+import { DocsGroup } from "../../../src/app/enums/docs-group";
 import { DocsException } from "../../../src/app/exceptions/docs.exception";
 import { DocsCatalog } from "../../../src/app/models/docs-catalog";
 import { DocsPageText } from "../../../src/app/models/docs-page-text";
@@ -37,12 +38,13 @@ describe("DocsCatalog", () => {
     const links = DocsCatalog.pages.map(t => t.link);
 
     expect(new Set(links).size).toBe(links.length);
-    expect(links).toEqual(["/", "/getting-started", "/install", "/providers", "/provider-features", "/acp-agents", "/chats", "/approving", "/organization", "/projects", "/tools", "/sustain",
-      "/settings", "/privacy", "/troubleshooting", "/faq", "/release-notes"]);
+    expect(links).toEqual(["/", "/getting-started", "/install", "/window", "/chats", "/messages", "/teammates", "/permissions", "/approving", "/projects",
+      "/organization", "/organization-build", "/organization-messages", "/tools", "/terminals", "/browser", "/git", "/mcp-servers", "/computer-use", "/outside-sessions",
+      "/sustain", "/providers", "/provider-features", "/acp-agents", "/settings", "/shortcuts", "/command-line", "/privacy", "/troubleshooting", "/faq", "/changelog"]);
   });
 
   it("menus every page once, in the catalog's order, in groups that each hold a page", () => {
-    expect(DocsCatalog.menuGroups.map(t => t.label)).toEqual(["Start", "Using TeamRun", "Reference"]);
+    expect(DocsCatalog.menuGroups.map(t => t.label)).toEqual(["Start", "Working in chats", "Organization", "Tools", "Providers", "Reference"]);
     expect(DocsCatalog.menuGroups.every(t => t.pages.length > 0)).toBe(true);
     expect(DocsCatalog.menuGroups.flatMap(t => t.pages)).toEqual(DocsCatalog.pages);
   });
@@ -54,15 +56,13 @@ describe("DocsCatalog", () => {
 
 describe("DocsSearchIndex", () => {
   it("finds nothing for an empty or blank query", () => {
-    expect([DocsSearchIndex.search(String()), DocsSearchIndex.search("   ")]).toEqual([[], []]);
+    expect([DocsSearchIndex.catalog.search(String()), DocsSearchIndex.catalog.search("   ")]).toEqual([[], []]);
   });
 
-  it("finds a page by its title, its menu group's name, or one of its second- or third-level headings, whatever the case", () => {
-    const install = DocsCatalog.pages.find(t => t.file === "install");
-    const entry = DocsSearchIndex.entries.find(t => t.page === install);
+  it("finds a page by its title or its menu group's name first, then by its second- or third-level headings, whatever the case", () => {
+    const start = DocsCatalog.pages.filter(t => t.group === DocsGroup.Start).map(t => t.title);
 
-    expect(DocsSearchIndex.search(" Install ").map(t => t.title)).toEqual(["Install", "Providers and sign-in"]);
-    expect(DocsSearchIndex.search("start").map(t => t.title)).toEqual(["TeamRun", "Getting started", "Install"]);
-    expect(entry?.terms.slice(0, 2)).toEqual(["install", "start"]);
+    expect(DocsSearchIndex.catalog.search(" Install ").slice(0, 2).map(t => [t.page.title, t.heading])).toEqual([["Install", null], ["Providers and sign-in", "When you install it yourself"]]);
+    expect(DocsSearchIndex.catalog.search("START").slice(0, start.length).map(t => t.page.title)).toEqual(start);
   });
 });

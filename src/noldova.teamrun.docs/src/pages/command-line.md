@@ -1,0 +1,122 @@
+# Command line
+
+You can work with TeamRun from a terminal: list and search chats, send a message, stop replies, rewind, and check providers.
+TeamRun's commands start with `teamrun teamrun`: the app's command, then TeamRun's own commands.
+For example:
+
+```sh
+teamrun teamrun list-chats
+```
+
+Add `--json` to any command to get its result as JSON.
+The command uses the same data folder as the window, so it sees the same chats, teammates and providers.
+
+## Set it up
+
+**Windows:** the installer puts `teamrun` on your Path.
+Open a new terminal after installing; terminals that were already open need a restart.
+If your Path was too long to add to, add `%LOCALAPPDATA%\Programs\Noldova\TeamRun\bin` to it yourself.
+The command passes its arguments through Command Prompt, which can change quotes, `%` and `^`.
+
+**macOS:** choose **TeamRun › Install command in PATH** once.
+It links `/usr/local/bin/teamrun`, asking for an administrator's password when it needs to.
+If you move the app, choose it again.
+Without it, run the command inside the app:
+
+```sh
+"/Applications/TeamRun.app/Contents/Resources/bin/teamrun" teamrun list-chats
+```
+
+**Linux, .deb:** the package installs `/usr/bin/teamrun`, so `teamrun teamrun list-chats` works at once.
+
+**Linux, AppImage:** it has no command of its own.
+Run the AppImage with `--command-line`; no window opens:
+
+```sh
+./TeamRun-0.0.11-linux-x64.AppImage --command-line teamrun list-chats
+```
+
+## Chats
+
+| Command | What it does |
+|---|---|
+| `list-chats` | Lists chats, with their id, title and teammates, and whether a reply is running. `--project` and a project's id lists one project's. |
+| `search` | Finds the chats whose title or messages hold some text, latest first, with where it was found. `--limit` sets how many, 20 by default, up to 100. |
+| `new-chat` | Starts a chat in a project, or, with no project, in a folder of its own. `--title` names it. |
+| `rename-chat` | Renames a chat. |
+| `move-chat` | Moves a chat to another project. |
+| `delete-chat` | Deletes a chat and its messages. |
+| `list-messages` | Shows a chat's latest messages, 20 by default; `--limit` and `--before` page back. Your own show as `User`. |
+
+```sh
+teamrun teamrun search release notes --limit 5
+teamrun teamrun new-chat --title Notes
+teamrun teamrun rename-chat c41a Release notes
+teamrun teamrun list-messages c41a --before 40 --limit 10
+```
+
+## Send a message
+
+`send` sends a message to a chat as the window does, and prints the message's and the reply's ids without waiting for the reply.
+
+```sh
+teamrun teamrun send c41a @Reviewer please check the release notes
+teamrun teamrun send c41a --teammate Reviewer Check the release notes
+```
+
+- Name the teammate with `@` in the text, or with `--teammate`.
+- With no teammate named, your [default teammate](settings.md#default-teammate) answers.
+  Without one, the command says how to name one.
+- `--kind` with `--provider`, `--model` and `--effort` choose who answers and how.
+- `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
+
+## Stop, rewind and approvals
+
+| Command | What it does |
+|---|---|
+| `cancel` | Stops a chat's working replies, hand-offs included, and names them. |
+| `rewind` | Removes a message and those after it. `--restore-files` also puts the files back as they were. |
+| `list-approvals` | Lists a chat's permission requests and questions; `--pending` lists only those waiting. |
+
+```sh
+teamrun teamrun rewind c41a m7 --restore-files
+teamrun teamrun list-approvals c41a --pending
+```
+
+No command answers a permission request: only you do, in the window.
+
+## Projects
+
+| Command | What it does |
+|---|---|
+| `list-projects` | Lists projects, with their id, name and folder. |
+| `open-folder` | Opens a folder as a project, or gives the project it already is. `~` is your home folder. |
+| `forget-project` | Forgets a project and deletes its chats and messages. The files stay. |
+
+```sh
+teamrun teamrun open-folder ~/work/site
+```
+
+## Providers and teammates
+
+| Command | What it does |
+|---|---|
+| `list-providers` | Lists providers, with their id, kind, name and sign-in. |
+| `check-provider` | Checks a provider's sign-in. |
+| `add-provider` | Adds a provider with a new profile folder. You then sign it in from the window. |
+| `remove-provider` | Removes a provider. Its profile folder stays. |
+| `list-models` | Lists a provider's models, with their efforts and the default. |
+| `list-teammates` | Lists teammates, with their provider, account, model, effort, chats and usage. Never a sign-in or a folder. |
+| `live-check` | Sends one test message to a provider in a chat of its own, and deletes the chat after. `--prompt` sets the message. |
+
+```sh
+teamrun teamrun add-provider codex Work
+teamrun teamrun live-check --provider a1
+```
+
+If you stop `live-check` before it ends, the reply keeps running in its chat, **Live check**: find it with `list-chats`, stop it with `cancel`, and delete it with `delete-chat`.
+
+## Teammates use it too
+
+In a teammate's reply, `teamrun teamrun` works in its shell as well, and a `send` there goes out as that teammate.
+Those chains stop at **Teammate hand-offs**, in [Settings](settings.md#replies).
