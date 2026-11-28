@@ -53,7 +53,7 @@ describe("DocsOnThisPageComponent", () => {
     return range.getBoundingClientRect().left;
   };
 
-  const headerBottom = (host: HTMLElement): number => DocsFixture.one(host, "nol-site-header").getBoundingClientRect().bottom;
+  const bandBottom = (host: HTMLElement): number => DocsFixture.one(host, ".nol-docs-main-search").getBoundingClientRect().bottom;
 
   const current = (host: HTMLElement): readonly string[] => links(host).filter(t => t.getAttribute("aria-current") === "location").map(t => t.textContent.trim());
 
@@ -119,7 +119,7 @@ describe("DocsOnThisPageComponent", () => {
     expect(titles(host)).not.toContain(SamplePageFixture.TITLE);
   });
 
-  it("scrolls the section a link names to just below the header, puts its anchor in the address and marks it, and does so again for the same link", async () => {
+  it("scrolls the section a link names to just below the header's search band, puts its anchor in the address and marks it, and does so again for the same link", async () => {
     const host = DocsFixture.host(await renderAsync(SamplePageFixture.LINK));
     await settledAsync(host);
     const link = DocsFixture.byText(host, ".nol-docs-outline-link", "Your first chat");
@@ -127,7 +127,7 @@ describe("DocsOnThisPageComponent", () => {
 
     await userEvent.click(link);
     await DocsFixture.untilAsync(() => {
-      expect(Math.abs(target.getBoundingClientRect().top - headerBottom(host))).toBeLessThanOrEqual(1);
+      expect(Math.abs(target.getBoundingClientRect().top - bandBottom(host))).toBeLessThanOrEqual(1);
       expect(current(host)).toEqual(["Your first chat"]);
     });
     expect(TestBed.inject(Router).url).toBe(`${SamplePageFixture.LINK}#${target.id}`);
@@ -135,20 +135,20 @@ describe("DocsOnThisPageComponent", () => {
     window.scrollTo(0, 0);
     await DocsFixture.untilAsync(() => expect(current(host)).toEqual([]));
     await userEvent.click(link);
-    await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - headerBottom(host))).toBeLessThanOrEqual(1));
+    await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - bandBottom(host))).toBeLessThanOrEqual(1));
   });
 
-  it("lands on the section an address's anchor names, just below the header, and keeps it there as the page above it grows", async () => {
+  it("lands on the section an address's anchor names, just below the header's search band, and keeps it there as the page above it grows", async () => {
     const host = DocsFixture.host(await renderAsync(`${SamplePageFixture.LINK}#your-first-chat`));
     await settledAsync(host);
     const target = DocsFixture.one(host, "#your-first-chat");
     expect(document.documentElement.scrollHeight - target.getBoundingClientRect().top - window.scrollY).toBeGreaterThanOrEqual(window.innerHeight);
 
-    await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - headerBottom(host))).toBeLessThanOrEqual(1));
+    await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - bandBottom(host))).toBeLessThanOrEqual(1));
     expect(window.scrollY).toBeGreaterThan(0);
 
     DocsFixture.one(host, "main h1").style.paddingBlockStart = "20rem";
-    await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - headerBottom(host))).toBeLessThanOrEqual(1));
+    await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - bandBottom(host))).toBeLessThanOrEqual(1));
   });
 
   it("marks the section being read as the page scrolls, and the last one in view at the page's end", async () => {
@@ -205,7 +205,7 @@ describe("DocsOnThisPageComponent", () => {
     await settledAsync(host);
     const target = DocsFixture.one(host, "#your-first-chat");
     expect(document.documentElement.scrollHeight - target.getBoundingClientRect().top - window.scrollY).toBeGreaterThanOrEqual(window.innerHeight);
-    await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - headerBottom(host))).toBeLessThanOrEqual(1));
+    await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - bandBottom(host))).toBeLessThanOrEqual(1));
 
     document.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     window.scrollTo(0, 0);

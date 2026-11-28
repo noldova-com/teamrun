@@ -31,8 +31,7 @@ export class DocsPageComponent {
   }
 
   // A dark twin not taken yet leaves the dark theme without the screenshot, never with the light one.
-  protected hide(event: Event): void {
-    if (event.target instanceof HTMLElement)
-      event.target.classList.add(DocsPageComponent.MISSING);
+  protected hide(image: HTMLImageElement): void {
+    image.classList.add(DocsPageComponent.MISSING);
   }
 }

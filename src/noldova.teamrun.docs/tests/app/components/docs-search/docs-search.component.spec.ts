@@ -39,6 +39,14 @@ describe("DocsSearchComponent", () => {
     expect(host.querySelector(".nol-docs-search-results")).toBeNull();
   });
 
+  it("passes its own focus on to the field", async () => {
+    const host = await renderAsync();
+
+    host.focus();
+
+    expect(document.activeElement).toBe(field(host));
+  });
+
   it("lists the page whose title matches first, linked to the page's top", async () => {
     const host = await renderAsync();
 

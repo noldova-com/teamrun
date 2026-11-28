@@ -39,7 +39,7 @@ export class DocsSearchComponent {
   protected readonly isClosed: WritableSignal<boolean> = signal(false);
   protected readonly active: WritableSignal<number> = signal(DocsSearchComponent.NONE);
   protected readonly isOpen: Signal<boolean> = computed(() => !this.isClosed() && !String.isNullOrWhitespace(this.query()));
-  protected readonly results: Signal<readonly DocsSearchResult[]> = computed(() => DocsSearchIndex.search(this.query()));
+  protected readonly results: Signal<readonly DocsSearchResult[]> = computed(() => DocsSearchIndex.catalog.search(this.query()));
   protected readonly activeId: Signal<string | null> = computed(() => this.isOpen() && this.active() !== DocsSearchComponent.NONE ? this.optionId(this.active()) : null);
   protected readonly field: Signal<ElementRef<HTMLInputElement>> = viewChild.required("searchInput", { read: ElementRef });
   private readonly list: Signal<ElementRef<HTMLUListElement> | undefined> = viewChild("resultsList", { read: ElementRef });

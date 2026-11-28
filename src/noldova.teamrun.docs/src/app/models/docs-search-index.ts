@@ -39,15 +39,21 @@ export class DocsSearchIndex {
   private static readonly ID_SEPARATOR: string = "-";
   private static readonly FIRST_SUFFIX: number = 1;
 
-  public static readonly sections: readonly DocsSearchSection[] = DocsCatalog.pages.flatMap(t => DocsSearchIndex.sectionsOf(t));
+  public static readonly catalog: DocsSearchIndex = new DocsSearchIndex(DocsCatalog.pages);
+
+  public readonly sections: readonly DocsSearchSection[];
+
+  public constructor(pages: readonly DocsPage[]) {
+    this.sections = pages.flatMap(t => DocsSearchIndex.sectionsOf(t));
+  }
 
   // Each page once, at its best section: every word, in any order, in its title, then in a heading, then anywhere, with the most hits first.
-  public static search(query: string): readonly DocsSearchResult[] {
+  public search(query: string): readonly DocsSearchResult[] {
     const words = query.toLocaleLowerCase(DocsSearchIndex.LOCALE).match(DocsSearchIndex.WORDS) ?? [];
     if (words.length === 0)
       return [];
     const best = new Map<DocsPage, { section: DocsSearchSection; rank: number; hits: number }>();
-    for (const section of DocsSearchIndex.sections) {
+    for (const section of this.sections) {
       const rank = section.rankOf(words);
       if (Object.isNull(rank))
         continue;
@@ -59,12 +65,12 @@ export class DocsSearchIndex {
     return [...best.values()]
       .sort((a, b) => a.rank - b.rank || (a.rank === DocsSearchSection.TEXT_RANK ? b.hits - a.hits : 0))
       .map(({ section, rank }) => rank === DocsSearchSection.TITLE_RANK
-        ? new DocsSearchResult(section.page, null, null, DocsSearchIndex.snippetOf(DocsSearchIndex.openingOf(section.page), words))
+        ? new DocsSearchResult(section.page, null, null, DocsSearchIndex.snippetOf(this.openingOf(section.page), words))
         : new DocsSearchResult(section.page, section.heading, section.fragment, DocsSearchIndex.snippetOf(section.text, words)));
   }
 
-  private static openingOf(page: DocsPage): string {
-    return DocsSearchIndex.sections.find(t => t.page === page && t.text !== String.empty)?.text ?? String.empty;
+  private openingOf(page: DocsPage): string {
+    return this.sections.find(t => t.page === page && t.text !== String.empty)?.text ?? String.empty;
   }
 
   private static sectionsOf(page: DocsPage): readonly DocsSearchSection[] {

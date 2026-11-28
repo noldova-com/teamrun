@@ -96,7 +96,7 @@ describe("DocsShellComponent", () => {
     [1920, 1080],
     [2000, 1125]
   ])("at %ipx wide", (width, height) => {
-    it.each(["/chats", "/install", "/privacy", "/provider-features", "/tools", "/troubleshooting"])("fits every table on %s inside the page's text, with no table scrolling sideways from a desktop's width but the 12-column ones on /provider-features below 1920px", async url => {
+    it.each(["/chats", "/install", "/privacy", "/provider-features", "/tools", "/troubleshooting"])("fits every table on %s inside the page's text, the page never scrolling sideways and, from a desktop's width, no table but the 12-column ones on /provider-features scrolling inside its box", async url => {
       await DocsFixture.viewAsync(width, height);
       const host = DocsFixture.host(await renderAsync(url));
       await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, "main .nol-markdown-table").length).toBeGreaterThan(0));
@@ -110,7 +110,7 @@ describe("DocsShellComponent", () => {
       })).toEqual([]);
       if (width >= DocsFixture.DESKTOP_WIDTH)
         expect(tables.flatMap((t, index) => t.scrollWidth > t.clientWidth ? [`table ${index + 1}`] : []))
-          .toEqual(url === "/provider-features" && width < 1920 ? ["table 1", "table 2"] : []);
+          .toEqual(url === "/provider-features" ? ["table 1", "table 2"] : []);
     });
   });
 
@@ -247,7 +247,7 @@ describe("DocsShellComponent", () => {
       const list = (await DocsFixture.untilAsync(() => DocsFixture.one(search, ".nol-docs-search-results"))).getBoundingClientRect();
 
       expect([Math.abs(list.left - box.left), Math.abs(list.right - box.right), list.top >= box.bottom]).toEqual([0, 0, true]);
-      await userEvent.click(await DocsFixture.untilAsync(() => DocsFixture.byText(search, ".nol-docs-search-result", "ACP agents")));
+      await userEvent.click(await DocsFixture.untilAsync(() => DocsFixture.byText(search, ".nol-docs-search-title", "ACP agents")));
 
       await DocsFixture.untilAsync(() => expect(heading(fixture)).toBe("ACP agents"));
     });
@@ -382,7 +382,7 @@ describe("DocsShellComponent", () => {
       expect(box.top).toBeGreaterThanOrEqual(topOf(host));
       expect(DocsFixture.overflowWidth()).toBe(0);
       await userEvent.fill(field, "acp");
-      await userEvent.click(await DocsFixture.untilAsync(() => DocsFixture.byText(search, ".nol-docs-search-result", "ACP agents")));
+      await userEvent.click(await DocsFixture.untilAsync(() => DocsFixture.byText(search, ".nol-docs-search-title", "ACP agents")));
 
       await DocsFixture.untilAsync(() => expect(DocsFixture.one(host, "main h1").textContent.trim()).toBe("ACP agents"));
     });
@@ -402,7 +402,7 @@ describe("DocsShellComponent", () => {
       expect(bar.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))).toBe(true);
     });
 
-    it("puts the pages bar right under the header, at the kit's header height, its button centered on it with its glyph at the site's 1rem inset", async () => {
+    it("puts the pages bar right under the header, at the kit's phone header height, its button centered on it with its glyph at the site's phone inset", async () => {
       const host = await phoneAsync();
       const rem = DocsFixture.rem();
       const bar = DocsFixture.one(host, ".nol-docs-pages-bar").getBoundingClientRect();
@@ -411,8 +411,8 @@ describe("DocsShellComponent", () => {
       const icon = DocsFixture.one(button, "[nolButtonIcon]").getBoundingClientRect();
 
       expect(bar.top).toBe(DocsFixture.one(host, "nol-site-header").getBoundingClientRect().bottom);
-      expect(bar.height / rem).toBeCloseTo(tokenRem("--nol-site-header-height"), 2);
-      expect(icon.left / rem).toBeCloseTo(1, 1);
+      expect(bar.height / rem).toBeCloseTo(tokenRem("--nol-site-header-height-phone"), 2);
+      expect(icon.left / rem).toBeCloseTo(tokenRem("--nol-site-padding-inline-phone"), 2);
       expect(button.textContent.trim()).toContain("Pages");
       expect(Math.abs(box.top + box.height / 2 - (bar.top + bar.height / 2)) / rem).toBeLessThanOrEqual(0.05);
     });
@@ -436,17 +436,19 @@ describe("DocsShellComponent", () => {
   });
 
   describe("the menu", () => {
-    it("lists every page of the catalog once, in its order, under the Start, Using TeamRun and Reference groups", async () => {
+    it("lists every page of the catalog once, in its order, under the Start, Working in chats, Organization, Tools, Providers and Reference groups", async () => {
       const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-docs-menu");
       const lists = DocsFixture.all(nav, ".nol-docs-menu-list");
 
-      expect(DocsFixture.all(nav, "nol-section-header").map(t => t.textContent.trim())).toEqual(["Start", "Using TeamRun", "Reference"]);
-      expect(DocsFixture.all(nav, "nol-section-header").map(t => [t.getAttribute("role"), t.getAttribute("aria-level")])).toEqual(Array(3).fill(["heading", "2"]));
+      expect(DocsFixture.all(nav, "nol-section-header").map(t => t.textContent.trim())).toEqual(["Start", "Working in chats", "Organization", "Tools", "Providers", "Reference"]);
+      expect(DocsFixture.all(nav, "nol-section-header").map(t => [t.getAttribute("role"), t.getAttribute("aria-level")])).toEqual(Array(6).fill(["heading", "2"]));
       expect(lists.map(t => DocsFixture.all(t, "a").map(u => u.textContent.trim()))).toEqual([
-        ["TeamRun", "Getting started", "Install"],
-        ["Providers and sign-in", "What each provider can do", "ACP agents", "Chats and teammates", "Following and approving the work", "Organization", "Projects and folders",
-          "Tools teammates use", "When usage runs out", "Settings"],
-        ["Privacy and network", "Troubleshooting", "FAQ", "Changelog"]
+        ["TeamRun", "Getting started", "Install", "Find your way around"],
+        ["Chats", "Write to your teammates", "Teammates", "Permissions and plans", "Following and approving the work", "Projects and folders"],
+        ["Organization", "Build your organization", "Message your team"],
+        ["Tools teammates use", "Terminals", "Browser and pages", "Git and GitHub", "MCP servers", "Computer use", "Outside agents", "When usage runs out"],
+        ["Providers and sign-in", "What each provider can do", "ACP agents"],
+        ["Settings", "Keyboard shortcuts", "Command line", "Privacy and network", "Troubleshooting", "FAQ", "Changelog"]
       ]);
       expect(DocsFixture.all(nav, "a").map(t => t.getAttribute("href"))).toEqual(DocsCatalog.pages.map(t => t.link));
       expect(DocsFixture.all(nav, ":scope > a")).toEqual([]);
@@ -604,6 +606,27 @@ describe("DocsShellComponent", () => {
     expect(root.style.getPropertyValue("--nol-docs-header-height")).toBe(String());
   });
 
+  it("leaves the header height to whatever replaced it once the shell is out of the page, as a development server's swap leaves it", async () => {
+    const fixture = await renderAsync("/");
+    const root = document.documentElement;
+    const host = DocsFixture.host(fixture);
+    const header = DocsFixture.one(host, "nol-site-header");
+    await DocsFixture.untilAsync(() => expect(root.style.getPropertyValue("--nol-docs-header-height")).not.toBe(String()));
+    root.style.setProperty("--nol-docs-header-height", "1px");
+    const removed = new Promise<void>(resolve => {
+      const sizes = new ResizeObserver(() => {
+        sizes.disconnect();
+        resolve();
+      });
+      sizes.observe(header);
+    });
+
+    host.remove();
+    await removed;
+
+    expect(root.style.getPropertyValue("--nol-docs-header-height")).toBe("1px");
+  });
+
   describe("under forced colors", () => {
     afterEach(() => ForcedColorsFixture.resetAsync());
 
@@ -757,8 +780,8 @@ describe("DocsShellComponent", () => {
     const host = DocsFixture.host(fixture);
 
     await userEvent.fill(DocsFixture.one(host, "input[type=search]"), "acp");
-    await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, ".nol-docs-search-result").map(t => t.textContent.trim())).toEqual(["ACP agents"]));
-    await userEvent.click(DocsFixture.byText(host, ".nol-docs-search-result", "ACP agents"));
+    await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, ".nol-docs-search-title").map(t => t.textContent.trim())[0]).toBe("ACP agents"));
+    await userEvent.click(DocsFixture.byText(host, ".nol-docs-search-title", "ACP agents"));
 
     await DocsFixture.untilAsync(() => expect(heading(fixture)).toBe("ACP agents"));
     expect(host.querySelector(".nol-docs-search-results")).toBeNull();

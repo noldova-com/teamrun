@@ -180,7 +180,7 @@ describe("DocsLinksDirective", () => {
     expect([versions[0], notes.match(/^## /gmu)?.length]).toEqual([releasedVersion, versions.length]);
     expect(versions).toEqual([...versions].sort(newest));
     expect(releases.filter(t => !/^\*[A-Z][a-z]+ \d{1,2}, \d{4}\*$/u.test(t.date))).toEqual([]);
-    expect(notes.includes("](https://github.com/noldova-com/teamrun/releases)")).toBe(true);
+    expect(notes.includes("](https://github.com/noldova-com/downloads/releases)")).toBe(true);
   });
 
   it("leaves no page's link to another page as a relative Markdown file the site can't open", () => {

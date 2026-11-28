@@ -12,7 +12,7 @@ LICENSE file in the root directory of this source tree.
     <ng-template nolMessageImage let-src="src" let-alt="alt">
       <img class="nol-docs-shot nol-docs-shot-light" [src]="src" [attr.srcset]="src + ' 2x'" [alt]="alt" loading="lazy" decoding="async" />
       @if (darkSource(src); as dark) {
-        <img class="nol-docs-shot nol-docs-shot-dark" [src]="dark" [attr.srcset]="dark + ' 2x'" [alt]="alt" loading="lazy" decoding="async" (error)="hide($event)" />
+        <img #darkShot class="nol-docs-shot nol-docs-shot-dark" [src]="dark" [attr.srcset]="dark + ' 2x'" [alt]="alt" loading="lazy" decoding="async" (error)="hide(darkShot)" />
       }
     </ng-template>
   </nol-markdown-view>
