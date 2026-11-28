@@ -25,6 +25,7 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 @TestClass
 export class SharedMcpLauncherTests {
   private static readonly EXIT_SCRIPT: string = "process.exit(Number(process.argv[1]))";
+  private static readonly GONE_PROCESS: number = 2147483644;
   private static readonly INPUT_SCRIPT: string = "process.stdin.resume(); process.stdin.on(\"end\", () => process.exit(0))";
   private static readonly NO_SUCH_PROGRAM: string = "teamrun-no-such-program";
   private static readonly VERSION_OPTION: string = "--version";
@@ -584,7 +585,6 @@ export class SharedMcpLauncherTests {
   public async keepsEndingTheTreeAfterAProcessThatAlreadyExitedOnWindows(): Promise<void> {
     if (process.platform !== "win32")
       return;
-    const exited = Number(spawnSync(process.execPath, ["-e", SharedMcpLauncherTests.EXIT_SCRIPT, "0"], { windowsHide: true }).pid);
     const child = spawn(process.execPath, ["-e", SharedMcpLauncherTests.KEEP_SCRIPT], { stdio: "ignore", windowsHide: true });
     const ended = once(child, "exit");
     try {
@@ -600,12 +600,12 @@ export class SharedMcpLauncherTests {
       const kept = SharedMcpLauncherTests.runs(Number(child.pid));
 
       const answer = spawnSync(String(powershell?.command), ["-NoProfile", "-NonInteractive", "-Command",
-        `${stop}$ending = @([pscustomobject]@{ ProcessId = ${String(exited)} }, [pscustomobject]@{ ProcessId = ${String(child.pid)} }); ${loop}; `
+        `${stop}$ending = @([pscustomobject]@{ ProcessId = ${String(SharedMcpLauncherTests.GONE_PROCESS)} }, [pscustomobject]@{ ProcessId = ${String(child.pid)} }); ${loop}; `
         + `[Console]::Out.Write('${SharedMcpLauncherTests.MODULES}' + @(Get-Module).Count)`], { encoding: "utf8" });
-      await ended;
 
       Assert.areEqual(JSON.stringify([true, false, true, 0, `${SharedMcpLauncherTests.MODULES}0`]), JSON.stringify([stop.length > 0 && loop.length > 0,
-        SharedMcpLauncherTests.runs(exited), kept, answer.status, answer.stdout.trim()]));
+        SharedMcpLauncherTests.runs(SharedMcpLauncherTests.GONE_PROCESS), kept, answer.status, answer.stdout.trim()]));
+      await ended;
     }
     finally {
       if (SharedMcpLauncherTests.runs(Number(child.pid)))

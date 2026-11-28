@@ -47,6 +47,14 @@ export class ProviderAbilityTableTests {
   }
 
   @TestMethod
+  public answersMuseCodesInstallAsTheTerminalCommandItsInstallRunsNotYetChecked(): void {
+    const cell = ProviderAbilityTable.muse.cellOf(ProviderAbility.Install);
+
+    Assert.areEqual(`${AbilityAnswer.NotChecked}|${Resources.museInstallAbility}`, [cell.answer, cell.detail].join("|"));
+    Assert.isTrue(Resources.museInstallAbility.includes("Install runs its install command in a terminal"));
+  }
+
+  @TestMethod
   public answersMuseCodesSignInAsTheTerminalOneItsMenuRunsNotYetChecked(): void {
     const cell = ProviderAbilityTable.muse.cellOf(ProviderAbility.SignIn);
 
