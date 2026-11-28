@@ -272,15 +272,18 @@ export class ProviderKindRegistryFactoryTests {
     const document = readFileSync(ProviderKindRegistryFactoryTests.findArchitecture(dirname(fileURLToPath(import.meta.url))), "utf8").replaceAll("\r\n", "\n");
     const abilities = Object.values(ProviderAbility).filter(t => !ProviderAbilities.commands.includes(t));
 
-    for (const [title, rows] of [["Ability", abilities], ["Command", ProviderAbilities.commands]] as const) {
-      const head = `| ${title} | ${columns.map(t => t.name).join(" | ")} |`;
-      const start = document.indexOf(head);
-      Assert.isTrue(start >= 0, head);
-      const lines = [head, `|${"---|".repeat(columns.length + 1)}`];
-      for (const ability of rows)
-        lines.push(`| ${ProviderAbilities.names[ability]} | ${columns.map(t => t.abilities?.cellOf(ability).label ?? "No row").join(" | ")} |`);
-      Assert.areEqual(`${lines.join("\n")}\n`, document.slice(start, document.indexOf("\n\n", start) + 1));
-    }
+    ProviderKindRegistryFactoryTests.assertTable(document, columns, "Ability", abilities);
+    ProviderKindRegistryFactoryTests.assertTable(document, columns, "Command", ProviderAbilities.commands);
+  }
+
+  private static assertTable(document: string, columns: readonly AbilityColumn[], title: string, rows: readonly ProviderAbility[]): void {
+    const head = `| ${title} | ${columns.map(t => t.name).join(" | ")} |`;
+    const start = document.indexOf(head);
+    Assert.isTrue(start >= 0, head);
+    const lines = [head, `|${"---|".repeat(columns.length + 1)}`];
+    for (const ability of rows)
+      lines.push(`| ${ProviderAbilities.names[ability]} | ${columns.map(t => t.abilities?.cellOf(ability).label ?? "No row").join(" | ")} |`);
+    Assert.areEqual(`${lines.join("\n")}\n`, document.slice(start, document.indexOf("\n\n", start) + 1));
   }
 
   private static async columnsAsync(): Promise<readonly AbilityColumn[]> {
