@@ -86,7 +86,7 @@ export class Resources {
   public static readonly missingPage: string = "No Markdown file under src/pages is named";
 
   public static formatPageTitle(title: string): string {
-    return `Noldova TeamRun — ${title === Resources.siteTitle ? "Docs" : title}`;
+    return title === Resources.siteTitle ? Resources.siteTitle : `${title} — ${Resources.siteTitle}`;
   }
 
   public static formatVersion(version: string): string {

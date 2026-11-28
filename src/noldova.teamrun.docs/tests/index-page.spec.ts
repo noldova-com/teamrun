@@ -37,10 +37,10 @@ describe("The page shell", () => {
       expect(root.getAttribute("data-nol-theme-mode")).toBe(mode);
     });
 
-  it("titles the site Noldova TeamRun's docs", () => {
+  it("keeps the site's title", () => {
     const head = new DOMParser().parseFromString(indexPage, "text/html").head;
 
-    expect(head.querySelector("title")?.textContent).toBe("Noldova TeamRun — Docs");
+    expect(head.querySelector("title")?.textContent).toBe("TeamRun");
   });
 
   it("gives TeamRun's mark as the favicon and the touch icon, one PNG the site serves", async () => {
