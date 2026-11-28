@@ -39,13 +39,13 @@ export class DocsOutline {
     }) ?? null;
   }
 
-  private static depthOf(heading: HTMLElement): number {
-    return Number(heading.getAttribute(DocsOutline.LEVEL_ATTRIBUTE)) - DocsOutline.MARKDOWN_LEVEL_OFFSET;
-  }
-
-  private static idOf(title: string): string {
+  public static idOf(title: string): string {
     const id = title.toLowerCase().replace(DocsOutline.NOT_IN_ID, DocsOutline.ID_SEPARATOR).replace(DocsOutline.EDGE_DASHES, String());
     return id === String() ? DocsOutline.FALLBACK_ID : id;
+  }
+
+  private static depthOf(heading: HTMLElement): number {
+    return Number(heading.getAttribute(DocsOutline.LEVEL_ATTRIBUTE)) - DocsOutline.MARKDOWN_LEVEL_OFFSET;
   }
 
   private static freeId(base: string, document: Document, taken: Set<string>): string {

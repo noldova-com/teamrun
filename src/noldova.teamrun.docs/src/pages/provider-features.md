@@ -14,7 +14,19 @@ Each answer is one of four:
 - **Not checked yet:** TeamRun offers it, but no one has seen it work or fail with that provider yet.
 
 The **Added ACP agent** column is any agent you add from the ACP Registry or as your own command; see [ACP agents](acp-agents.md).
-For OpenCode, fx and Pi, **Install only; updates are yours** means TeamRun's **Install** runs the tool's own installer, and you update the tool with its own command, as [Providers and sign-in](providers.md) says for each.
+For OpenCode, fx and Pi, **Install** works by running the tool's own installer in a terminal, and you update the tool yourself, as [Providers and sign-in](providers.md) says for each.
+
+## At a glance
+
+- **Codex and Claude Code:** rewind, compaction, plan and read-only modes, plan usage meters, and carrying on with another account when usage runs out. Codex takes a message into a running reply; Claude Code answers it after.
+- **Grok:** rewind, compaction, plan and read-only modes, plan usage meters, and messages into a running reply.
+- **GitHub Copilot:** compaction, plan and read-only modes and plan usage meters; no rewind within its session, and it doesn't ask you questions.
+- **Pi:** rewind, compaction, a read-only mode and messages into a running reply; no plan mode.
+- **OpenCode and Cursor:** plan and read-only modes; no rewind within their sessions, and no plan usage meters.
+- **fx and Antigravity:** no plan mode and no read-only mode.
+- **Muse Code:** most of it isn't checked yet.
+
+The tables below have every ability: read down your provider's column.
 
 ## Features
 
@@ -56,7 +68,7 @@ For OpenCode, fx and Pi, **Install only; updates are yours** means TeamRun's **I
 | Sign out from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Several accounts | Works | Works | Works | Works | Works | Works | Can't | Works | Works | Not checked yet | Can't |
 | Show the signed-in account | Works | Works | Works | Works | Not built yet | Works | Can't | Can't | Can't | Can't | Can't |
-| Install and update from TeamRun | Works | Works | Works | Works | Install only; updates are yours | Works | Install only; updates are yours | Works | Install only; updates are yours | Not checked yet | Works |
+| Install and update from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 
 ## / commands
 
@@ -131,6 +143,13 @@ Commands you type in the composer starting with `/`.
 **Grok**
 
 - No context size choice, and TeamRun can't switch your own MCP servers on for it.
+- Saving a generated image fails on Windows.
+
+**Muse Code**
+
+- Most answers are **Not checked yet**: TeamRun reaches Muse Code, but hasn't seen it answer a turn yet.
+- No plan or read-only mode: Muse Code's own guide lists them as missing.
+- No sub-agents and no background commands: it offers neither.
 
 **Added ACP agents**
 

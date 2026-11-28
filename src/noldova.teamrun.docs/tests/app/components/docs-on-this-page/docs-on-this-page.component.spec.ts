@@ -164,16 +164,40 @@ describe("DocsOnThisPageComponent", () => {
     await DocsFixture.untilAsync(() => expect(current(host)).toEqual(["Next steps"]));
   });
 
-  it("marks the section being read in Highlight under forced colors, and the others in the link color", async () => {
+  it("slides one accent bar from link to link over the current link's edge, with no rail under the links, drawing none until a section is read", async () => {
+    const host = DocsFixture.host(await renderAsync(SamplePageFixture.LINK));
+    await settledAsync(host);
+    const expectOnCurrent = (): void => {
+      const marker = DocsFixture.one(host, ".nol-docs-outline-marker");
+      marker.getAnimations().forEach(t => t.finish());
+      const bar = marker.getBoundingClientRect();
+      const link = DocsFixture.one(host, ".nol-docs-outline-current").getBoundingClientRect();
+
+      expect([bar.top - link.top, bar.height - link.height, bar.left - link.left]).toEqual([0, 0, 0]);
+      expect([marker.getAttribute("aria-hidden"), getComputedStyle(marker).transitionProperty]).toEqual(["true", "translate, block-size"]);
+    };
+
+    expect(host.querySelector(".nol-docs-outline-marker")).toBeNull();
+    expect(links(host).map(t => getComputedStyle(t).borderInlineStartColor)).toEqual(links(host).map(() => "rgba(0, 0, 0, 0)"));
+    window.scrollTo(0, targetOf(DocsFixture.byText(host, ".nol-docs-outline-link", "Your first chat")).getBoundingClientRect().top + window.scrollY);
+    await DocsFixture.untilAsync(() => expect(current(host)).toEqual(["Your first chat"]));
+    await DocsFixture.untilAsync(expectOnCurrent);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await DocsFixture.untilAsync(() => expect(current(host)).toEqual(["Next steps"]));
+    await DocsFixture.untilAsync(expectOnCurrent);
+  });
+
+  it("marks the section being read in Highlight under forced colors, and draws no rail by the others", async () => {
     await ForcedColorsFixture.activateAsync();
     const host = DocsFixture.host(await renderAsync(SamplePageFixture.LINK));
     await settledAsync(host);
     window.scrollTo(0, targetOf(DocsFixture.byText(host, ".nol-docs-outline-link", "Your first chat")).getBoundingClientRect().top + window.scrollY);
     await DocsFixture.untilAsync(() => expect(current(host)).toEqual(["Your first chat"]));
     const highlight = ForcedColorsFixture.resolve("Highlight");
-    const link = ForcedColorsFixture.resolve("LinkText");
+    const canvas = ForcedColorsFixture.resolve("Canvas");
 
-    expect(links(host).map(t => getComputedStyle(t).borderInlineStartColor)).toEqual(links(host).map(t => t.textContent.trim() === "Your first chat" ? highlight : link));
+    expect(links(host).map(t => getComputedStyle(t).borderInlineStartColor)).toEqual(links(host).map(t => t.textContent.trim() === "Your first chat" ? highlight : canvas));
+    expect(getComputedStyle(DocsFixture.one(host, ".nol-docs-outline-marker")).display).toBe("none");
   });
 
   it("stops holding a reached section once the reader scrolls", async () => {

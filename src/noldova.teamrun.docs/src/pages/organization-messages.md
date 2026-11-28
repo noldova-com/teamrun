@@ -1,0 +1,84 @@
+# Message your team
+
+From the Organization view you can talk to one teammate, or send one message to a whole unit, to every leader, or to everyone, and follow each answer.
+How to build the organization is on [Build your organization](organization-build.md).
+
+## Choose who gets it
+
+The panel beside the tree is where you write.
+Its **To** choice says who gets your message:
+
+- **All leaders and your direct reports:** each unit's leader, every teammate someone reports to, and each teammate right under you.
+- **Everyone:** every teammate in the organization.
+- **A unit**, such as `App (Team)`: its leader first, then its members. Teammates in units inside it aren't included.
+- **One teammate**, such as a leader, shown as `Builder (leads App)`, or a member by name.
+
+You can also choose from the tree itself: click a unit's name, or a teammate's name on its card.
+
+![A message to the App team typed and ready to send, with Goes to 2 teammates, and Builder and Tester listed under To](/screenshots/organization-message.png)
+
+## Send a message to a group
+
+1. Under **To**, choose a unit, **All leaders and your direct reports** or **Everyone**.
+2. Type your message. Above the box, TeamRun says how many teammates it reaches, such as **Goes to 2 teammates**.
+3. Choose **Send**.
+
+Each teammate gets its own copy in its own Organization chat, and answers with its own model and settings.
+`/` commands work as they do in a chat.
+
+While the message is out, **Recipients** lists each teammate with how its reply is going: **Queued**, **Replying**, **Waiting for permission**, **Replied**, **Failed**, **Stopped** or **Interrupted**.
+Choose a row to open that teammate's chat in the panel.
+
+A teammate still answering an earlier message gets yours as soon as it finishes: your copy waits behind that reply in its chat, and its row shows **Replying** until then.
+
+### Stop a group message
+
+While a group message is being sent or answered, **Stop** shows beside **Send**.
+Stop halts all of it:
+
+- teammates it hasn't reached yet get nothing, and show **Stopped**;
+- each reply already running stops;
+- a copy waiting behind another reply is taken back.
+
+You can send the next message at once.
+
+If a group message reached some teammates and failed for others, sending the same text again goes only to the ones it missed.
+
+## Talk to one teammate
+
+Choose a teammate under **To**, or click its name on its card: the panel shows that teammate's Organization chat, with its history and its composer, and only that teammate answers.
+
+An `@name` you type there is plain text: it calls no one else.
+To bring another teammate in, message it, or a unit, from **To**.
+A teammate's own reply can still hand work on by addressing another teammate, as in a chat; see [Hand-offs](messages.md#hand-offs).
+
+![The panel beside the tree showing the chat with Reviewer](/screenshots/organization-one-teammate.png)
+
+## Organization chats
+
+Each teammate has one Organization chat in each organization it belongs to, titled like `Organization · Builder`.
+Everything you send it from the Organization view goes there, as your own message.
+
+- **Open one:** in the Explorer, under **Organizations**, choose the teammate's row. Or choose it under **To**.
+- **Where it works:** a folder you attached to it; otherwise its project's, if you moved it into one; otherwise the organization's default folder; otherwise a folder of its own. The teammate's row tooltip shows that folder, but not a folder of its own. Its card's details (**Works in**) show its project or attached folder, and otherwise **Its own folder**, also when it works in the organization's default folder.
+- **Change where it works:** from the teammate's row menu in the Explorer, or its card's menu in the tree: **Move to project…**, **Attach a folder…**, **Replace the folder…** or **Detach the folder**. See [Projects and folders](projects.md).
+
+Organization chats don't show under Chats, Pinned or a project in the Explorer; they live under their organization.
+When you delete an organization, its chats stay and show in their project, or under Chats.
+
+## What a teammate is told
+
+Each message you send from the organization reaches the teammate with a line about its place. Tester, for example, reads:
+
+> The person sent you this message from TeamRun's Organization view. In the organization, you are a member of the App department, and you report to Builder. No one reports to you.
+
+(Teammates are told "department" whatever the unit's type.)
+
+So it knows:
+
+- which unit it leads or belongs to, or that it's in none;
+- whom it reports to: its unit's leader, the nearest leader above, or you;
+- who reports to it: each teammate it manages, with the unit that one leads, or that no one does.
+
+When a teammate lists its teammates, it also sees each one's unit and manager in each organization.
+Messages in ordinary chats get no such line.

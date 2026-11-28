@@ -3,6 +3,7 @@
 **Scope:** What each released version of TeamRun holds, newest first.
 
 A pull request that changes what a person gets adds its entry under `## Unreleased`, and the release names its version over the entries it ships, with `npm run set-version`, as the [README](README.md#releases) says.
+The pull request that then names the version here on `main` also adds the release's notes for people who use the app to the documentation site's Changelog, [src/noldova.teamrun.docs/src/pages/changelog.md](src/noldova.teamrun.docs/src/pages/changelog.md), which the website's Changelog link opens.
 
 ## Unreleased
 

@@ -4,14 +4,28 @@ While a teammate works, its reply shows what it does, step by step.
 When it needs your permission or an answer, the reply asks you, and the teammate waits.
 This page covers what a reply shows and how you answer it.
 
+![A teammate's reply with its steps opened, its plan done, its answer and the files it changed](/screenshots/approving-reply.png)
+
 ## What a reply shows
+
+### Its activity line
+
+Under the teammate's name, one line says where the reply is, with a timer:
+
+- **Thinking…** and **Working for** *1m 3s* while it works;
+- **Saving a checkpoint…** while TeamRun saves the folder before the reply changes anything;
+- **Waiting for its turn**, behind another reply in the chat;
+- **Stopping…** from the moment you choose Stop until it has stopped;
+- **Worked for** *2m 10s* once it's done.
+
+A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
 
 ### Steps
 
-Each step a teammate takes, such as reading a file, running a command or editing a file, is a row in the reply's **Activity**.
-A step is titled in plain words, such as a search or a read of a file, and opening it shows the exact command and its output.
+Each step a teammate takes, such as reading a file, running a command or editing a file, is a row in the reply's **Activity**, summed up in a line such as `Ran 2 commands, edited 1 file, searched 3 times`.
+Open it to see the steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
 
-While the reply works and its Activity is folded, one line under **Working for…** shows the step running now.
+While the reply works and its Activity is folded, the step running now shows beside it.
 
 A step you denied shows **Denied**, not Failed.
 
@@ -21,15 +35,16 @@ Once the reply ends, that text moves into the Activity, and the reply's answer b
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
-The reply then lists the files its own tools changed, and the **Changes** panel lists them for the whole chat.
+The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Changes** panel lists them for the whole chat.
+Each file opens to its diff; **Enable word wrap** wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
 ### When a reply ends
 
-A finished reply ends with **Copy**, its time, and a figures button.
-The figures show what the provider reported: tokens in and out, cost, context, time worked, and the model and effort.
-A figure the provider doesn't report is left out.
+A finished reply ends with **Copy**, its time, and **Show stats**.
+**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context** and **Time worked**, and the model and effort.
+A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
 
@@ -45,7 +60,7 @@ Once a reply ends, a step it left in progress shows as not done.
 
 ### Plan first
 
-With **Plan first** on for a chat (see [Chats and teammates](chats.md#plan-first)), each teammate first plans in its provider's plan mode, which changes nothing, and waits for your approval:
+With **Plan first** on for a chat (see [Permissions and plans](permissions.md#plan-first)), each teammate first plans in its provider's plan mode, which changes nothing, and waits for your approval:
 
 - **Claude** and **Grok** hand over their plan and ask you to approve it on a card.
 - **Cursor**'s plan card asks you to **Approve plan** or **Keep planning**.
@@ -92,11 +107,16 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 ## Permission requests
 
 When a teammate wants to do something its mode doesn't allow by itself, the reply shows a permission card, and the teammate waits.
-The card shows:
 
-- what the teammate asks to do, its details, and its risk;
-- who asks, such as `Codex · command`, `Claude Code · file change` or `Copilot · tool`;
-- when it expires: five minutes after it was asked.
+![A Run a command in a terminal card, with its risk, its details, Allow once and Deny](/screenshots/approving-card.png)
+
+A provider's own card is headed by the kind of step it is: **Run a command**, **Change files** or **Use a tool**.
+A request from one of TeamRun's modules is headed by what it asks for.
+It shows:
+
+- what the teammate asks to do and its details, and, for a module's request, its risk;
+- who asks, such as `Codex · command`, `Claude Code · file change` or `GitHub Copilot · tool`, or, for a call to one of TeamRun's modules, the module, the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`;
+- for a module's request, when it expires: five minutes after it was asked.
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
 
@@ -104,10 +124,10 @@ Most cards offer **Allow once** and **Deny**, and some offer more:
 
 - Computer use's requests for the screen or for an app offer **Allow in this chat** in place of Allow once.
   The teammate then keeps that access in this chat.
-  You can revoke it on the **Computer use** page; see [Tools teammates use](tools.md#computer-use).
+  You can revoke it on the **Computer use** page; see [Computer use](computer-use.md).
 - The Browser's requests can offer **Allow for this chat** or **Allow this site for the workspace**, and **I'll type it myself**, which puts you in the field to type it yourself.
 
-While a request waits, the reply and its chat in the Projects list say **Waiting for permission**.
+While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
 A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which always waits for you.
 Computer use's access to the screen or an app also always comes from you.
@@ -133,12 +153,31 @@ A secret answer shows as hidden and is never stored.
 
 Which providers ask this way:
 
-- **Claude**, **Codex**, **GitHub Copilot**, **Grok** and **Antigravity** ask with a card.
+- **Claude Code**, **Codex**, **Grok**, **Antigravity** and added ACP agents ask with a card, and so do **Pi**'s extensions; Pi itself asks in its reply's text.
   Antigravity offers one choice and no text of your own.
+- **GitHub Copilot**, **OpenCode** and **fx** ask in plain text in their reply, and you answer with a message.
 - **Cursor** sends no questions today.
-- **OpenCode** and **fx** ask in plain text in their reply, and you answer with a message.
 
 A sub-agent's question or request names it on its card.
+
+## When work comes back
+
+Some work goes on after a reply ends, and wakes the chat when it's done.
+The new reply then starts with a closed row that says what came back; open it to see more:
+
+- **Received a message from** *a chat* **›**: replies from a chat your teammate sent work to. Choose the chat's name to go there.
+- **No reply came back from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
+- **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+
+## When a reply fails
+
+A failed reply shows its reason in the chat.
+
+- When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
+- When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*. To keep working, see [When usage runs out](sustain.md).
+- When the chat wasn't on screen, a notification tells you, with **Open chat**.
+
+More fixes are on [Troubleshooting](troubleshooting.md).
 
 ## Stop
 

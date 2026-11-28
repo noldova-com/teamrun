@@ -14,12 +14,16 @@
 }
 
 .nol-docs-body {
+  --nol-text-panel: 0.875rem;
+  --nol-line-panel: 1.25rem;
   display: grid;
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
   flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: var(--nol-site-content-width-wide);
+  max-inline-size: calc(var(--nol-site-content-width) + 2 * var(--nol-site-padding-inline));
   margin-inline: auto;
 }
 
@@ -34,7 +38,6 @@
   min-width: 0;
   max-block-size: calc(100dvh - var(--nol-docs-header-height, 0px));
   overflow-y: auto;
-  overscroll-behavior: contain;
   padding: var(--nol-space-4) calc(var(--nol-site-padding-inline-phone) - var(--nol-space-2));
   border-block-end: var(--nol-border-width) solid var(--nol-border);
   background-color: var(--nol-window);
@@ -93,29 +96,67 @@
   outline: none;
 }
 
+.nol-docs-main-search {
+  margin-block-end: var(--nol-space-6);
+}
+
 @media (min-width: 48rem) {
   .nol-docs-body {
     grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
     padding-inline: calc(var(--nol-site-padding-inline) - var(--nol-space-4));
   }
 
+  /* The space over the menu stays outside its scroll box, so its scrollbar starts level with the search box, and it ends a step above the window's bottom. */
   .nol-docs-menu {
     z-index: auto;
+    inset-block-start: calc(var(--nol-docs-header-height, 0px) + var(--nol-space-6));
     display: grid;
+    grid-row: 1 / -1;
     align-self: start;
-    block-size: calc(100dvh - var(--nol-docs-header-height, 0px));
+    max-block-size: calc(100dvh - var(--nol-docs-header-height, 0px) - var(--nol-space-6) - var(--nol-space-4));
+    margin-block-start: var(--nol-space-6);
+    padding-block-start: 0;
     padding-inline: calc(var(--nol-space-4) - var(--nol-space-2));
     border-block-end: none;
-    border-inline-end: var(--nol-border-width) solid var(--nol-border);
+  }
+
+  /* The first group label starts at the top of its capitals, level with the search box's top: the space the label's header keeps over its line goes above the menu's top. */
+  .nol-docs-menu > nol-section-header:first-child {
+    margin-block-start: calc((var(--nol-line-label) - var(--nol-section-header-height)) / 2);
+    text-box: trim-start cap alphabetic;
   }
 
   .nol-docs-main {
-    padding: var(--nol-space-6);
+    grid-area: 1 / 2;
+    padding: 0 var(--nol-space-6) var(--nol-space-6);
+  }
+
+  /* The search stays under the header as the page scrolls, on a band of the window's color that the page's text passes under. */
+  .nol-docs-main-search {
+    position: sticky;
+    z-index: 1;
+    inset-block-start: var(--nol-docs-header-height, 0px);
+    margin-block-end: calc(var(--nol-space-6) - var(--nol-space-4));
+    margin-inline: calc(var(--nol-space-6) * -1);
+    padding: var(--nol-space-6) var(--nol-space-6) var(--nol-space-4);
+    background-color: var(--nol-window);
+  }
+
+  /* The footer sits under the page's text, in line with it, so the side columns run the window's full height beside it. */
+  nol-site-footer {
+    --nol-site-padding-inline: var(--nol-space-6);
+    --nol-site-padding-inline-phone: var(--nol-space-6);
+    grid-area: 2 / 2;
   }
 }
 
 @media (min-width: 75rem) {
   .nol-docs-body {
     grid-template-columns: 14rem minmax(0, 1fr) 14rem;
+  }
+
+  nol-docs-on-this-page {
+    grid-area: 1 / 3 / -1;
   }
 }

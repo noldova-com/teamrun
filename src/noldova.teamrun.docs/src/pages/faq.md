@@ -1,3 +1,69 @@
 # FAQ
 
-This page will answer the questions people ask most about TeamRun.
+## What is TeamRun?
+
+A desktop app where AI teammates work together in your chats.
+Each teammate answers through a provider you already use, such as Claude Code or Codex, on your own account.
+Start with [Getting started](getting-started.md).
+
+## Do I need an AI subscription?
+
+Yes. TeamRun doesn't include one: it runs each provider's own tool, signed in to your account, so plans, usage limits and charges are your provider's.
+
+## Which providers can I use?
+
+Claude Code, Codex, GitHub Copilot, Grok, OpenCode, Cursor, fx, Antigravity, Pi and Muse Code, plus agents from the ACP registry or an ACP command of your own.
+Not every provider can do everything in TeamRun: see [What each provider can do](provider-features.md).
+
+## Can teammates on different providers work in one chat?
+
+Yes. Mention each teammate you want with `@`, such as `@Codex` and `@Claude`, and each answers through its own provider.
+See [Write to your teammates](messages.md).
+
+## Does TeamRun see my password or tokens?
+
+Not your providers'. Each provider's own tool keeps its sign-in, and TeamRun stores no provider sign-in.
+The secrets you give TeamRun yourself, such as a shared MCP server's token or a local ACP command's values, and an MCP server's sign-in tokens, are kept in your system's secret store, never in TeamRun's database.
+See [Providers and sign-in](providers.md).
+
+## What does TeamRun send to Noldova?
+
+Only its update check, which names TeamRun's version, your system and your processor, and once a day adds a mark so Noldova can count the copies in use.
+Settings › **Check for updates** chooses when it checks.
+See [Privacy and network](privacy.md).
+
+## Where are my chats kept?
+
+On your computer, in TeamRun's data folder. Your messages go only to the providers your teammates use.
+See [Privacy and network](privacy.md#where-its-kept).
+
+## Can a teammate change my files without asking?
+
+That's up to the chat's permission mode: a teammate asks before a command, a file change or a new site whenever the mode says so, and a high-risk step always asks.
+With **Plan first**, nothing changes until you approve the plan.
+See [Permissions and plans](permissions.md).
+
+## Can I undo what a reply did?
+
+Yes: rewind a chat to before a message, with its file changes.
+See [Projects and folders](projects.md#rewind).
+
+## Can I use two accounts of the same provider?
+
+Yes, such as a Personal and a Work Codex, each with its own sign-in. Cursor and Muse Code on macOS, fx and every added ACP agent take one only.
+See [Several accounts of one provider](providers.md#several-accounts-of-one-provider).
+
+## What happens when my usage runs out?
+
+With Claude Code and Codex, a teammate can carry on with another account or model, or hand the work to another teammate.
+See [When usage runs out](sustain.md).
+
+## Which systems does TeamRun run on?
+
+Windows and Linux on x64 and ARM64, and macOS on Apple silicon and Intel.
+See [Install](install.md).
+
+## How do I report a problem?
+
+In [TeamRun's GitHub issues](https://github.com/noldova-com/teamrun/issues).
+See [Troubleshooting](troubleshooting.md#still-stuck) for what to include.

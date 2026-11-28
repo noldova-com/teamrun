@@ -1,0 +1,83 @@
+# Teammates
+
+A teammate is an AI agent you've given a name and a role: for example Builder on Claude Code, and Reviewer on Codex.
+You call a teammate with `@` in any chat, put it in teams in your [organization](organization.md), and it answers on the provider, model and settings you chose for it.
+
+## Open Teammates
+
+Choose **Manage teammates** in the View menu, or in Settings › TeamRun under **Teammates and providers**.
+The **Teammates** tab has two tables:
+
+- **Default teammate:** what answers a chat when no teammate is named.
+- **Teammates:** everyone you've made, with each one's **Name**, **Provider**, **Model** and **Effort**.
+
+![The Teammates tab, with the Default teammate row and three teammates](/screenshots/teammates-tab.png)
+
+Each teammate's row has **Edit**, **New chat** (a new chat with that teammate) and **Delete teammate**.
+A row can also say:
+
+- **Used up, resets** and a time, while its provider's plan is used up;
+- **Not in catalog**, when the provider no longer lists its model: choose another model;
+- **Unavailable**, when its provider can't run it, such as a provider that was removed.
+
+## Add a teammate
+
+1. In **Teammates**, choose **Add teammate**.
+2. Fill in the dialog:
+
+   | Field | What to put |
+   |---|---|
+   | **Name** | What you'll @mention, such as `Builder`. Letters, digits, dashes or underscores, with single spaces between words, up to 100 characters. |
+   | **Provider** | Which of your providers answers for it. |
+   | **Model** | One of the models the provider lists, or **Default model**. **Refresh models** asks the provider again. |
+   | **Effort** | The provider's own levels, with **Recommended** on its default, or **Model default**. |
+   | **Speed** | Only when the model has speeds, such as Standard and Fast. |
+   | **Context window** | Only on providers that let you choose it: when a long chat is summarised. |
+   | **Permission mode** | How much it may do without asking you, in this provider's own modes. See [Permission modes](permissions.md). |
+   | **When usage runs out** | Whether it carries on elsewhere at a usage limit. See [When usage runs out](sustain.md). |
+   | **Role (optional, Markdown)** | Who it is and how it works, in your own words, such as "You review every change for bugs and missing tests, and say what to fix." |
+
+3. Choose **Save**.
+
+![Edit teammate for Reviewer: Name, Provider, Model, Effort, Context window, Permission mode, When usage runs out and Role](/screenshots/teammates-dialog.png)
+
+The Role is the teammate's standing instruction: TeamRun gives it to the teammate with your messages.
+Each teammate also reads your instruction files, such as `AGENTS.md` or `CLAUDE.md`, as its provider's own tool does; see [Instruction files and memory](tools.md#instruction-files-and-memory).
+
+Each teammate gets an avatar colour of its own, given in turn in the order you made them.
+
+## Change or delete a teammate
+
+- **Change:** choose **Edit** on its row, change what you need, and **Save**.
+- **Delete:** choose **Delete teammate** on its row and confirm. It leaves every chat and every organization; its earlier messages keep its name.
+
+You rename a teammate here only, not in the Organization view.
+
+## The default teammate
+
+The default teammate answers a chat when no teammate is named.
+It has a provider, a model and an effort, but no name or role.
+
+- **Choose it:** **Change default teammate** on its row in Teammates, or **Choose default teammate** in Settings › TeamRun.
+- **Clear it:** **Clear default teammate**.
+
+Until you choose one, a new chat starts with the settings of the last message you sent.
+Its replies show under its provider's name, such as "Codex".
+It also answers a message that the [command line](command-line.md#send-a-message) sends without naming a teammate.
+
+## Teammates in a chat
+
+- **Call one:** type `@` and its name; the list offers your teammates, with those not yet in the chat under **Other teammates**. A teammate you mention joins the chat and answers.
+- **See who's in:** the members bar above the message box shows the default teammate first, then each member.
+- **Add one without a message:** **Add chat member** (the **+** in the members bar).
+- **Take one out:** open its avatar's menu and choose **Remove from chat**. (Not while the chat is working.)
+
+![A chat's members bar: the Default teammate, Builder and Reviewer, and the + to add one](/screenshots/teammates-members-bar.png)
+
+How teammates answer, hand work to each other and message other chats is on [Write to your teammates](messages.md).
+
+## A teammate's status
+
+Wherever TeamRun shows a teammate's status, in the Explorer's organizations and on its card, it's one of:
+**Working**, **Waiting for you**, **Idle**, **Usage limit** or **Stopped**.
+What each means is on [Organization](organization.md#status).

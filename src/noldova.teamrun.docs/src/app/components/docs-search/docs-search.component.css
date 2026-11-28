@@ -6,29 +6,65 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+/* A search engine's box over the page: tall, its glyph inside on the left, the results right under it at its width. */
 :host {
   position: relative;
   display: block;
   min-width: 0;
 }
 
+.nol-docs-search-glyph {
+  position: absolute;
+  inset-block-start: calc((var(--nol-docs-search-height) - var(--nol-icon)) / 2);
+  inset-inline-start: var(--nol-space-4);
+  color: var(--nol-text-muted);
+  pointer-events: none;
+}
+
 .nol-docs-search-field {
   box-sizing: border-box;
-  width: 100%;
+  inline-size: 100%;
+  block-size: var(--nol-docs-search-height);
+  margin: 0;
+  padding-block: 0;
+  padding-inline: calc(var(--nol-space-4) + var(--nol-icon) + var(--nol-space-3)) var(--nol-space-4);
+  border: var(--nol-border-width) solid var(--nol-border);
+  border-radius: var(--nol-radius-large);
+  background-color: var(--nol-input);
+  color: var(--nol-text);
+  font: inherit;
+  font-size: var(--nol-text-title);
+  outline: none;
+}
+
+.nol-docs-search-field::placeholder {
+  color: var(--nol-text-muted);
+  opacity: 1;
+}
+
+.nol-docs-search-field:hover {
+  border-color: var(--nol-input-border);
+}
+
+.nol-docs-search-field:focus {
+  border-color: var(--nol-accent);
+  box-shadow: var(--nol-shadow-large);
 }
 
 .nol-docs-search-results {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   inset-block-start: calc(100% + var(--nol-space-1));
   inset-inline: 0;
   display: grid;
-  max-block-size: min(24rem, 60dvh);
+  box-sizing: border-box;
+  max-block-size: min(28rem, 70dvh);
   margin: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--nol-space-1);
   border: var(--nol-border-width) solid var(--nol-border);
-  border-radius: var(--nol-radius-medium);
+  border-radius: var(--nol-radius-large);
   background-color: var(--nol-panel);
   box-shadow: var(--nol-shadow-large);
   list-style: none;
@@ -37,8 +73,8 @@
 .nol-docs-search-result,
 .nol-docs-search-empty {
   display: block;
-  padding: var(--nol-space-1) var(--nol-space-2);
-  border-radius: var(--nol-radius-small);
+  padding: var(--nol-space-2) var(--nol-space-3);
+  border-radius: var(--nol-radius-medium);
   color: var(--nol-text);
   overflow-wrap: anywhere;
   text-decoration: none;
@@ -48,14 +84,57 @@
   color: var(--nol-text-muted);
 }
 
+.nol-docs-search-result {
+  display: grid;
+  gap: var(--nol-space-1);
+}
+
+.nol-docs-search-title {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.nol-docs-search-section,
+.nol-docs-search-snippet {
+  color: var(--nol-text-muted);
+}
+
+/* Two lines of the text around the hit, enough to tell the results apart. */
+.nol-docs-search-snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* A hit is marked as the kit's quick input marks one. */
+.nol-docs-search-match {
+  background: none;
+  color: var(--nol-accent);
+  font-weight: var(--nol-weight-strong);
+}
+
 .nol-docs-search-option[aria-selected="true"] .nol-docs-search-result {
   background-color: var(--nol-selected);
 }
 
 @media (forced-colors: active) {
+  .nol-docs-search-field:focus {
+    outline: var(--nol-border-width) solid Highlight;
+  }
+
+  .nol-docs-search-option:not([aria-selected="true"]) .nol-docs-search-match {
+    color: CanvasText;
+  }
+
   .nol-docs-search-option[aria-selected="true"] .nol-docs-search-result {
     background-color: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
+  }
+
+  .nol-docs-search-option[aria-selected="true"] :is(.nol-docs-search-title, .nol-docs-search-section, .nol-docs-search-snippet, .nol-docs-search-match) {
+    color: HighlightText;
   }
 }

@@ -152,7 +152,6 @@ When the chosen model is missing from the list TeamRun keeps for the profile, as
 TeamRun starts Copilot with `--model` set to the chosen model, whose id must start with a letter or digit and use only letters, digits, `.`, `_`, `:`, `/` and `-`.
 A known limit: someone who set a default model in Copilot's own settings gets that model, not Auto, and Copilot doesn't say which over ACP.
 The effort picker offers the chosen model's levels, and for Auto, which lists none of its own, whether chosen as Copilot's default or as the Auto row Copilot lists, every level a listed model offers, from lowest to highest; TeamRun starts Copilot with `--reasoning-effort` set to the chosen level, so a new choice applies from the next turn, and leaves it out while no level is chosen.
-`minimal` needs Copilot CLI 1.0.69 or later.
 A chat resumes its Copilot session with `session/load`; when Copilot can't load it, TeamRun starts a new session with the chat's history.
 
 ### Antigravity
@@ -303,8 +302,8 @@ The answer comes back the same way, and a chain of such messages, with the hand-
 ## Documentation site
 
 TeamRun's documentation site, for people who use the app, is the private workspace `src/noldova.teamrun.docs`, served at teamrun.noldova.dev, with its staging at teamrun.staging.noldova.dev and its sandbox at teamrun.sandbox.noldova.dev.
-Its header and footer are the UI kit's site header and footer for a documentation site, the header showing the latest released version of [CHANGELOG.md](CHANGELOG.md) and the kit's theme switch, saved under `noldova-theme` as on every Noldova site; below 48rem a bar under the header opens the menu of pages, apart from the header's own menu.
-Each page is a Markdown file in `src/noldova.teamrun.docs/src/pages/`, listed in the menu's order in `src/app/models/docs-catalog.ts`; Release notes link to the website's changelog, teamrun.noldova.com/releases/, rather than keep a second list.
+Its header and footer are the UI kit's site header and footer for a documentation site, the header showing the latest released version of [CHANGELOG.md](CHANGELOG.md) and the kit's theme switch, saved under `noldova-theme` as on every Noldova site, and the footer the website's own, with X as its mark alone; below 48rem a bar under the header opens the menu of pages, apart from the header's own menu.
+Each page is a Markdown file in `src/noldova.teamrun.docs/src/pages/`, listed in the menu's order in `src/app/models/docs-catalog.ts`; its Changelog, `src/pages/changelog.md`, holds each release's notes for people who use the app, newest first, and the website's Changelog link opens it.
 A page kept off the site until it is ready waits in `src/noldova.teamrun.docs/drafts/`, outside the menu, the search and the build.
 `npm run build:docs` builds the static, prerendered site into `_build/docs/browser`, and `npm run test:docs` installs Playwright's headless Chromium, as the Angular tests do, runs its tests with coverage, checks their JSON report, `_build/docs-tests.json`, so that every spec file reported and no two tests share a name, then opens every page the menu links; CI runs it in its "Docs site tests" job.
 
@@ -337,6 +336,8 @@ The build stamps the root `package.json`'s version on every package, and the rel
 It lists the root `LICENSE`, the package's `README.md`, the module files the TeamRun package ships, and every file a package's own `scripts/build.ts` names with `--inputs`.
 
 [CHANGELOG.md](CHANGELOG.md) says what each version changed.
+Alongside it, a release adds its notes for people who use the app to the documentation site's Changelog, `src/noldova.teamrun.docs/src/pages/changelog.md`, newest first: `## <version>`, an italic date line, a one-line summary, then points that each start in bold.
+They go in the pull request that names the version in CHANGELOG.md, since the docs tests require the page's top version to be the latest one CHANGELOG.md names as released; the website's Changelog link opens that page.
 
 `desktop.supportedTargets` in `app/package.json`, the targets an official build calls supported, lists Linux x64 and arm64, Windows x64 and arm64, and macOS x64 and arm64.
 The installed app checks `desktop.product.updateFeed` in `app/package.json`, `https://updates.teamrun.noldova.com/`, for updates.

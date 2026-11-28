@@ -19,7 +19,7 @@ Your list stays when you turn Sustain off, so turning it back on needs nothing e
 Each entry after the first says what a move to it does:
 
 - **Same session**: the teammate goes on in the same session, on another account of the same provider.
-- **Same session, not yet checked**: the same, on a provider whose move between accounts hasn't been checked yet.
+- **Same session, not yet checked**: the same, on a provider whose move between accounts hasn't been checked yet; Claude Code today.
 - **New session with handover**: the teammate starts a new session, which gets a handover of the chat.
 
 ### The entry whose usage resets soonest
@@ -30,13 +30,13 @@ With it off, the list's order holds.
 
 ## Which providers it works with
 
-Sustain works only with providers whose usage limits TeamRun can read: today, Claude and Codex.
+Sustain works only with providers whose usage limits TeamRun can read: today, Claude Code and Codex.
 
-TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode or Antigravity yet.
+TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx, Muse Code or added ACP agents yet. Grok and GitHub Copilot do show their plan's usage, but Sustain can't run on them yet.
 When you add an entry, they show greyed under **Can't read usage limits yet**, and can't be chosen.
 
 A teammate whose own account is on such a provider can't turn Sustain on.
-Its dialog says "TeamRun can't read <provider>'s usage limits yet, so neither Sustain nor a hand-off can start for this teammate."
+Its dialog says, for example, "TeamRun can't read GitHub Copilot's usage limits yet, so neither Sustain nor a hand-off can start for this teammate."
 Moving a teammate to such a provider turns its Sustain off.
 
 ## What moves a teammate
@@ -63,7 +63,7 @@ When no entry has usage left at a turn's start, the turn runs on the first entry
 
 ## When a turn stops at a limit
 
-A turn that reaches a limit keeps what it wrote and ends with a line such as "Stopped: Claude · Work reached its usage limit", then "It resets at 18:00" when the provider says when.
+A turn that reaches a limit keeps what it wrote and ends with a line such as "Stopped: Claude Code · Work reached its usage limit", then "It resets at 18:00" when the provider says when.
 
 A continuation then runs at once, before any reply already waiting, on the next entry with usage left.
 It answers the same message and goes on from what the stopped reply wrote.
@@ -73,7 +73,7 @@ A message you sent while the stopped turn ran gets its own reply after the conti
 - Each entry is tried once for the same piece of work, so a teammate never goes round the list twice.
 - Quitting TeamRun ends a continuation that hasn't started yet, like any reply still waiting.
 
-When every entry has been tried or is out, nothing more starts, and the stopped line says why each entry was passed over, such as "Every Sustain entry is out: Claude · Work resets at 18:00, Claude · Personal at 21:30, Codex · Team on Nov 14 at 09:00".
+When every entry has been tried or is out, nothing more starts, and the stopped line says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 18:00, Claude Code · Personal at 21:30, Codex · Team on Nov 14 at 09:00".
 
 ## Same session or a handover
 

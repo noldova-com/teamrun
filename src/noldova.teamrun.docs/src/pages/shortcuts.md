@@ -1,0 +1,67 @@
+# Keyboard shortcuts
+
+On macOS, use Cmd where this page says Ctrl, and Option where it says Alt, except where a row says otherwise.
+
+## Anywhere
+
+| Key | What it does |
+|---|---|
+| Ctrl+N | New chat |
+| Ctrl+O | Open folder |
+| Ctrl+L | Go to the message box |
+| Ctrl+. | Stop the running reply |
+| Alt+↑ / Alt+↓ | Previous / next of your five most recent chats |
+| Ctrl+Alt+\` | New chat terminal, in the chat's folder |
+
+**Search chats** (in the Chat menu), **Open browser** (in the Explorer) and **Open the chat's Browser page** (the Browser button in the top bar) have no key of their own.
+
+## In the message box
+
+| Key | What it does |
+|---|---|
+| Enter | Send. With **Send a message with** set to Ctrl+Enter, Ctrl+Enter sends instead. |
+| Shift+Enter | New line. (With Ctrl+Enter as the send key, Enter makes a new line.) |
+| Enter, while a reply runs | What **While a reply runs, Enter** says: Steer, Queue or Stop and send. |
+| Alt+Enter, while a reply runs | Queue: send once the replies end. |
+| Ctrl+Enter, while a reply runs | Stop and send. (Ctrl+Shift+Enter when Ctrl+Enter is your send key.) |
+| ↑, in an empty box | Edit the last waiting message. |
+| Escape | Stop the running reply, or leave a waiting message's edit as it was. |
+| `@` | Mention a teammate. |
+
+Both settings are in [Settings](settings.md#composer); more on sending is on [Write to your teammates](messages.md).
+
+## In the Explorer
+
+| Key | What it does |
+|---|---|
+| ↑ / ↓ | Move between rows. |
+| ← / → | Fold or open a group or a project. |
+| Enter | Open the row. |
+| Typing a name | Jump to it. |
+| F2 | Rename the row. |
+| Ctrl+Shift+↑ / ↓ | Move the row up or down. Cmd+Shift on macOS. |
+
+## In a terminal
+
+| Key | What it does |
+|---|---|
+| Ctrl+\` | In a chat's inline terminal: back to the message box. Ctrl on macOS too. |
+| Ctrl+click a link | Open it in your own browser. Cmd+click on macOS. |
+
+## In an image
+
+| Key | What it does |
+|---|---|
+| Escape or Ctrl+W | Close |
+| ← / → | Previous / next image |
+| + or = / - / 0 | Zoom in / zoom out / fit |
+| Arrow keys, zoomed in | Move around |
+
+## In a page a teammate shows
+
+| Key | What it does |
+|---|---|
+| Ctrl+R, or F5 on Windows and Linux | Reload |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / zoom out / actual size |
+| Ctrl+P | Print or save as PDF |
+| Ctrl+W | Close the page |

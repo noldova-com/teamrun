@@ -1,0 +1,76 @@
+# MCP servers
+
+MCP servers give your teammates more tools, such as a database, an issue tracker or a design tool.
+In TeamRun you can share a server with every teammate, or only some, and choose whether each provider may use the servers you already set up in it.
+
+Open the **MCP servers** page with **Manage MCP servers**, in the View menu or in Settings › TeamRun.
+It has two lists, with the chosen server's details beside them:
+
+- **Added in TeamRun:** servers you share with your providers and teammates.
+- **From your providers' own settings:** the servers each provider is already set up with outside TeamRun.
+
+![The MCP servers page: a shared server chosen, with its switch for Codex, who gets it, and Codex's own servers below](/screenshots/mcp-servers-page.png)
+
+## Share a server
+
+1. Choose **Add server**.
+2. In **Add shared MCP server**, give it a **Name**: lowercase letters, digits, `-` and `_`, starting with a letter.
+3. Choose its **Type**:
+   - **Command (stdio):** a program on your computer. Fill in its **Command**, its **Arguments** (one per line) and the **Variables** it needs (one name per line).
+   - **Address (HTTP):** a server on the web. Fill in its **Address** and any **Headers**, written as `Name: VARIABLE`. Turn on **Sign in with OAuth** if the server signs you in through your browser.
+4. Under **Values**, choose where each variable takes its value:
+   - **From this machine's environment**, the default;
+   - **Saved secret:** type the value once, and your system's secret store keeps it. TeamRun shows **Saved** and when it was updated, never the value again.
+5. Save.
+
+A secret never goes in the command, the arguments or the address: TeamRun refuses an address that holds a user name, password, key or token.
+
+### GitHub's own server
+
+While you're signed in to GitHub, **Add GitHub's server** adds GitHub's MCP server in one step, signed in with your GitHub account.
+
+### Sign in to a server
+
+For a server with **Sign in with OAuth**, choose **Sign in** in its details: your browser opens, and the row says **Waiting for the browser.** until you finish.
+TeamRun keeps the tokens in your system's secret store and renews them.
+**Sign out** forgets them on this computer.
+A sign-in not finished within five minutes stops, and you can try again.
+
+## Choose who gets it
+
+A new server is off for every provider.
+
+- **For a provider:** turn on its switch in the server's details. Every teammate on that provider then gets it.
+- **For one teammate:** under **Teammates**, choose **Add exception**, pick the teammate, and set it **On** or **Off**. Without an exception, a teammate gets it when its provider does; **Remove exception** takes an exception away.
+
+A change applies from the next session a provider starts.
+A dot on the server's row turns amber while something's missing, such as a variable that isn't set, or a sign-in.
+If a reply leaves a server out, for example because a variable isn't set, the reply opens with a note saying why.
+
+### Which providers can take one
+
+- **Command (stdio) and Address (HTTP):** Claude Code, Codex, Grok, OpenCode, Cursor and Pi.
+- **Address (HTTP) only:** GitHub Copilot.
+- **None:** Antigravity.
+- **Not built yet:** fx and added ACP agents. **Not checked yet:** Muse Code.
+
+The server's details list the providers that can't take it, under **can't take it yet**, with each reason.
+Saved secrets and sign-ins reach only providers that keep them out of their own files: Claude Code takes a saved secret for a stdio server only, and Codex and Pi read values only from their own environment.
+
+## Your providers' own servers
+
+Under **From your providers' own settings**, each provider shows the servers it's set up with, by name when there are up to three and otherwise how many, and a switch, **Use** *provider*'s **own servers**, that lets its teammates use them in TeamRun.
+
+- **Claude Code's** switch also covers the connectors on your Claude account, and **Codex's** the apps connected to your Codex account, so their rows show how many servers, such as `2 servers and your Claude account's connectors`.
+- **OpenCode** can't list its servers, so its row says **Can't list them**.
+- **Grok** and **Cursor** always use their own servers in TeamRun.
+- **Pi** uses its servers as it's set up.
+- Every provider without the switch, Grok, Cursor and Pi included, is also named under **Can't use their own servers in TeamRun yet**; **Why** shows the reason for each.
+
+## TeamRun's own tools
+
+Every teammate also gets TeamRun's own tools, on every provider, with no switch: see [Tools teammates use](tools.md#teamruns-own-tools).
+
+## Delete a server
+
+Choose **Delete** in its details, then **Delete server** to confirm. Providers and teammates stop getting it from their next session.

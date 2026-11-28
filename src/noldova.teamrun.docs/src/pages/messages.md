@@ -1,0 +1,131 @@
+# Write to your teammates
+
+Everything you ask happens in the message box at the bottom of a chat.
+This page covers who answers, how you choose their model and effort, how you call several teammates at once, and what happens when you write while they're still working.
+
+![An @mention being typed in the message box, with the teammates offered: the chat's members first, then other teammates](/screenshots/messages-composer.png)
+
+## Send a message
+
+Type in the box and press Enter. Shift+Enter starts a new line.
+If you'd rather send with Ctrl+Enter (Cmd+Enter on macOS), change **Send a message with** in [Settings](settings.md#composer).
+
+What you type stays in the box as a draft, per chat, also across a restart.
+
+## Who answers
+
+- **Mention a teammate:** type `@` and the start of its name, and pick it from the list. Every teammate you mention answers, one after another. A full name, or a first word that starts only one teammate's name, is enough.
+- **Mention no one:** the teammate shown in the picker answers. After a message that mentions a teammate, that teammate stays the one who answers next, also when you come back to the chat later.
+- **No teammate at all:** the [default teammate](teammates.md#the-default-teammate) answers, under its provider's name.
+
+A name inside code doesn't count as a mention, and neither does something like `@angular/core`.
+
+A teammate you mention joins the chat. The members bar above the box shows who's in; see [Teammates in a chat](teammates.md#teammates-in-a-chat).
+
+## Choose the model, effort and speed
+
+The picker beside the box reads like `@Codex · GPT-5.5 · High`: who answers, the model and the effort.
+Choose it to change them:
+
+- **Model:** the models the provider lists for you. **Refresh models** asks the provider again, for example after you changed your plan.
+- **Effort:** the provider's own levels; its default carries **Recommended**. With none chosen, the provider's own default applies.
+- **Speed:** only for a model with speeds, such as Standard and Fast.
+
+For a named teammate, what you choose applies to that teammate in this chat only.
+**Make it @Codex's default** saves it to the teammate, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
+Without a teammate, the picker also lets you switch to another provider.
+
+TeamRun keeps no model list of its own: what each menu offers is what your provider offers you.
+Next to the picker, a gauge such as `Context 64%` shows how full the teammate's session is, and its tooltip says when it compacts.
+
+### Context window
+
+In a teammate's dialog, **Context window** chooses when a long chat is summarised, on providers that let you choose:
+
+- **Claude Code:** 200K, 400K or 1M, or any size from 100K up to the model's window.
+- **Codex:** 128K, 256K or 500K, or any size from 64K up to the model's window.
+- **Default** uses the model's own window.
+
+## Write to several teammates
+
+Mention them all in one message, such as:
+
+> @Builder fix the failing test. @Reviewer review the change once Builder is done.
+
+Each one you mention answers, in turn, in the same chat.
+
+To message a whole team at once, with each teammate answering in its own chat, use [the Organization view](organization-messages.md).
+
+### Hand-offs
+
+A teammate can pass work to another teammate by addressing it at the start of its reply, or at the start of a line, such as `@Reviewer, please check this.` or `@Bob, @Carol: please check`.
+A name in the middle of a sentence, in quotation marks or in code hands nothing off.
+The teammate handed to answers in the same chat.
+
+A chain of hand-offs stops at the **Teammate hand-offs** limit in [Settings](settings.md#replies), 4 by default; your own messages are never limited.
+At the limit, the chat says the chain stopped; mention a teammate to go on.
+If you stop a reply that was about to hand off, it hands off to no one and says so, such as "Stopped before handing off to Bob."
+
+### Messages to other chats
+
+A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
+When it does, the asking chat shows a row such as **Received a message from** *the other chat's title* **›**: open it to see the replies, or choose the chat's name to go there.
+If the work never came back, the row reads **No reply came back from** *the chat* **›**, and says why.
+
+Messages to other chats count toward **Teammate hand-offs** too.
+
+## Write while a reply runs
+
+The box stays open while a teammate replies. A message you send then goes one of three ways:
+
+| Way | What it does | Key |
+|---|---|---|
+| **Steer** | Goes into the running reply, once the reply can take it. | Enter, by default |
+| **Queue** | Waits, and goes as the next turn once the replies end. | Alt+Enter |
+| **Stop and send** | Stops the running replies and goes first. | Ctrl+Enter, Cmd+Enter on macOS |
+
+Enter does what **While a reply runs, Enter** in [Settings](settings.md#composer) says: **Steer** by default, **Queue** or **Stop and send**.
+These keys hold while you send with Enter. With **Send a message with** set to Ctrl+Enter, Enter's way takes Ctrl+Enter (Cmd+Enter on macOS), and **Stop and send** takes Ctrl+Shift+Enter (Cmd+Shift+Enter); Alt+Enter stays **Queue**.
+While a reply runs, the Send button turns into a split button, and its menu, **Other ways to send**, lists each way with its key.
+
+Codex, Grok and Pi take a steered message into the running reply.
+fx should too, though no one has seen it yet; on fx, one with an image waits for the reply to end.
+On other providers, a steered message waits as a queued one, and the list says why.
+
+### Waiting messages
+
+Messages waiting their turn show above the box, under **Waiting** with their count.
+Each one's menu has:
+
+- **Edit:** change its text. (Up in an empty box edits the last one.) Enter saves; Escape or **Cancel** leaves it as it was. You can't add files to a waiting message.
+- **Send now:** stop the replies and send it at once.
+- **Remove:** take it back.
+
+Waiting messages stay through a restart.
+
+![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
+
+## Stop
+
+**Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
+You can also press Escape in the box, or Ctrl+. (Cmd+. on macOS), which is **Stop the running reply** in the Chat menu.
+Each reply also has its own **Stop**, in its footer.
+
+## Attach files
+
+Choose **Add files** (the **+** in the box), or paste or drop files on it.
+You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB per other file.
+
+If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
+Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
+
+## Slash commands
+
+A message that is only a `/` command, such as `/review src`, goes to the provider as its own command, when the provider lists it.
+A command the provider doesn't list gets a note naming the commands it does list.
+A command goes alone, without files.
+
+Two commands are TeamRun's own:
+
+- **`/compact`** summarises the teammate's context, so a long chat can go on. `@Codex /compact` compacts only Codex. Not every provider can; see [What each provider can do](provider-features.md).
+- **`/logout`**, alone, signs the chat's provider out, after you confirm, where TeamRun can sign it out.

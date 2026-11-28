@@ -10,7 +10,7 @@ import { Component, DOCUMENT, DestroyRef, ElementRef, Injector, type Signal, typ
 import { toSignal } from "@angular/core/rxjs-interop";
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import { SectionHeaderComponent } from "@noldova/ui.components.angular";
-import { SiteFooterComponent, SiteHeaderComponent, SiteLink, SiteLinkGroup, SiteSearchDirective, SiteSocialLink } from "@noldova/ui.components.angular/site";
+import { SiteFooterComponent, SiteHeaderComponent, SiteLink, SiteLinkGroup, SiteSocialLink, SiteWordmarkSize } from "@noldova/ui.components.angular/site";
 import { filter, map } from "rxjs";
 
 import "@noldova/context.core";
@@ -22,6 +22,7 @@ import { DocsCatalog } from "../../models/docs-catalog";
 import type { DocsMenuGroup } from "../../models/docs-menu-group";
 import { DocsOnThisPageComponent } from "../docs-on-this-page/docs-on-this-page.component";
 import { DocsPagesBarComponent } from "../docs-pages-bar/docs-pages-bar.component";
+import { DocsScrollContainDirective } from "../docs-scroll-contain/docs-scroll-contain.directive";
 import { DocsSearchComponent } from "../docs-search/docs-search.component";
 
 @Component({
@@ -29,8 +30,7 @@ import { DocsSearchComponent } from "../docs-search/docs-search.component";
   host: {
     class: "nol-docs-root"
   },
-  imports: [DocsOnThisPageComponent, DocsPagesBarComponent, DocsSearchComponent, RouterLink, RouterLinkActive, RouterOutlet, SectionHeaderComponent, SiteFooterComponent, SiteHeaderComponent,
-    SiteSearchDirective],
+  imports: [DocsOnThisPageComponent, DocsPagesBarComponent, DocsScrollContainDirective, DocsSearchComponent, RouterLink, RouterLinkActive, RouterOutlet, SectionHeaderComponent, SiteFooterComponent, SiteHeaderComponent],
   templateUrl: "./docs-shell.component.html",
   styleUrl: "./docs-shell.component.css"
 })
@@ -55,41 +55,44 @@ export class DocsShellComponent {
   private isHeadingToFocus: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly large: SiteWordmarkSize = SiteWordmarkSize.Large;
+  protected readonly productWordmarkRatio: number = 1335.64 / 201.396;
   protected readonly groups: readonly DocsMenuGroup[] = DocsCatalog.menuGroups;
   protected readonly version: string = Resources.formatVersion(releasedVersion);
-  protected readonly releaseNotesLink: string = DocsCatalog.releaseNotes.link;
+  protected readonly changelogLink: string = DocsCatalog.changelog.link;
   protected readonly isMenuOpen: WritableSignal<boolean> = signal(false);
   protected readonly isSiteMenuOpen: WritableSignal<boolean> = signal(false);
-  protected readonly isSearchOpen: WritableSignal<boolean> = signal(false);
   protected readonly social: readonly SiteSocialLink[] = [
     new SiteSocialLink(Resources.repositoryLabel, Resources.repositoryLink, Resources.repositoryIcon),
     new SiteSocialLink(Resources.xLabel, Resources.xLink, Resources.xIcon)
   ];
   protected readonly links: Signal<readonly SiteLink[]> = computed(() => [
     new SiteLink(Resources.websiteLabel, Resources.websiteLink),
-    new SiteLink(Resources.releaseNotesTitle, this.releaseNotesLink, this.path() === this.releaseNotesLink)
+    new SiteLink(Resources.changelogTitle, this.changelogLink, this.path() === this.changelogLink)
   ]);
   protected readonly footerGroups: Signal<readonly SiteLinkGroup[]> = computed(() => [
     new SiteLinkGroup(Resources.productGroupLabel, [
-      new SiteLink(Resources.websiteFooterLabel, Resources.websiteLink),
       new SiteLink(Resources.downloadLabel, Resources.downloadLink),
-      new SiteLink(Resources.releaseNotesTitle, this.releaseNotesLink, this.path() === this.releaseNotesLink)
+      new SiteLink(Resources.documentationLabel, Resources.homeLink, this.path() === Resources.homeLink),
+      new SiteLink(Resources.changelogTitle, this.changelogLink, this.path() === this.changelogLink)
     ]),
-    new SiteLinkGroup(Resources.helpGroupLabel, [new SiteLink(Resources.feedbackLabel, Resources.feedbackLink), new SiteLink(Resources.privacyLabel, Resources.privacyLink)]),
-    new SiteLinkGroup(Resources.followGroupLabel, this.social.map(t => new SiteLink(t.label, t.href)))
+    new SiteLinkGroup(Resources.connectGroupLabel, [
+      new SiteLink(Resources.repositoryLabel, Resources.repositoryLink, false, Resources.repositoryIcon),
+      new SiteLink(Resources.xLabel, Resources.xLink, false, Resources.xIcon, true),
+      new SiteLink(Resources.feedbackLabel, Resources.feedbackLink),
+      new SiteLink(Resources.privacyLabel, Resources.privacyLink)
+    ])
   ]);
 
   public constructor() {
     const navigations = this.router.events.subscribe(event => {
-      if (event instanceof NavigationEnd)
-        this.isSearchOpen.set(false);
       if (this.isHeadingToFocus && event instanceof NavigationEnd) {
         this.isHeadingToFocus = false;
         this.focusHeadingAfterRender();
       }
     });
     effect(() => {
-      if (this.isSiteMenuOpen() || this.isSearchOpen())
+      if (this.isSiteMenuOpen())
         this.isMenuOpen.set(false);
     });
     const destroyRef = inject(DestroyRef);
@@ -98,12 +101,16 @@ export class DocsShellComponent {
       const root = this.host.ownerDocument.documentElement;
       const header = this.header().nativeElement;
       const bar = this.pagesBar().nativeElement;
-      const measure = (): void => root.style.setProperty(DocsShellComponent.HEADER_HEIGHT,
-        `${header.getBoundingClientRect().height + bar.getBoundingClientRect().height}${DocsShellComponent.PIXELS}`);
+      // A shell taken out of the page, as a development server's hot swap does, leaves the height to the shell that replaced it.
+      const measure = (): void => {
+        if (header.isConnected)
+          root.style.setProperty(DocsShellComponent.HEADER_HEIGHT, `${header.getBoundingClientRect().height + bar.getBoundingClientRect().height}${DocsShellComponent.PIXELS}`);
+      };
       measure();
       const sizes = new ResizeObserver(measure);
       sizes.observe(header);
       sizes.observe(bar);
+      sizes.observe(this.host);
       destroyRef.onDestroy(() => {
         sizes.disconnect();
         root.style.removeProperty(DocsShellComponent.HEADER_HEIGHT);
@@ -113,10 +120,8 @@ export class DocsShellComponent {
 
   protected toggleMenu(isOpen: boolean): void {
     this.isMenuOpen.set(isOpen);
-    if (isOpen) {
+    if (isOpen)
       this.isSiteMenuOpen.set(false);
-      this.isSearchOpen.set(false);
-    }
   }
 
   protected closeMenu(): void {

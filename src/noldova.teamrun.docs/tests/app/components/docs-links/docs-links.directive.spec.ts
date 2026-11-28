@@ -14,6 +14,8 @@ import { MarkdownViewComponent, provideMarkdown } from "@noldova/ui.components.a
 import type { MockInstance } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { releasedVersion } from "@docs-generated/release";
+
 import { routes } from "../../../../src/app/app.routes";
 import { DocsLinksDirective } from "../../../../src/app/components/docs-links/docs-links.directive";
 import { DocsCatalog } from "../../../../src/app/models/docs-catalog";
@@ -46,6 +48,8 @@ class DocsLinksHostComponent {
 
 describe("DocsLinksDirective", () => {
   const siteLinks = /\]\((https:\/\/teamrun\.noldova\.dev\/[^)\s]*)\)/gu;
+
+  const textOf = (file: string): string => DocsCatalog.pages.find(t => t.file === file)?.text ?? String.empty;
 
   const renderAsync = async (): Promise<HTMLElement> => {
     TestBed.configureTestingModule({ providers: [provideRouter([{ path: "install", component: PageComponent }, { path: "", component: PageComponent }, { path: "**", component: PageComponent }]),
@@ -161,13 +165,22 @@ describe("DocsLinksDirective", () => {
     expect(DocsCatalog.pages.filter(t => t.file === "home").flatMap(t => linksOf(t))).toContain(`${Resources.siteLink}getting-started`);
   });
 
-  it("ends Troubleshooting with Still stuck?, linking TeamRun's GitHub issues, and sends Release notes to the website's changelog instead of listing versions", () => {
-    const textOf = (file: string): string => DocsCatalog.pages.find(t => t.file === file)?.text ?? String.empty;
+  it("ends Troubleshooting with Still stuck?, linking TeamRun's GitHub issues", () => {
     const sections = textOf("troubleshooting").split(/^## /mu);
-    const notes = textOf("release-notes");
 
-    expect([sections.at(-1)?.split("\n")[0], sections.at(-1)?.includes(`](${Resources.feedbackLink})`), notes.includes("](https://teamrun.noldova.com/releases/)"),
-      /^## /mu.test(notes)]).toEqual(["Still stuck?", true, true, false]);
+    expect([sections.at(-1)?.split("\n")[0], sections.at(-1)?.includes(`](${Resources.feedbackLink})`)]).toEqual(["Still stuck?", true]);
+  });
+
+  it("lists every release on Changelog newest first, the released version at its top, each under its version's heading with its date, and links TeamRun's GitHub releases", () => {
+    const notes = textOf("changelog");
+    const releases = [...notes.matchAll(/^## (.+)\n\n(.*)$/gmu)].map(t => [String(t[1]), String(t[2])]);
+    const versions = releases.map(t => t[0]);
+    const newest = (a: string, b: string): number => b.localeCompare(a, "en", { numeric: true });
+
+    expect([versions[0], notes.match(/^## /gmu)?.length]).toEqual([releasedVersion, versions.length]);
+    expect(versions).toEqual([...versions].sort(newest));
+    expect(releases.filter(t => !/^\*[A-Z][a-z]+ \d{1,2}, \d{4}\*$/u.test(t[1]))).toEqual([]);
+    expect(notes.includes("](https://github.com/noldova-com/teamrun/releases)")).toBe(true);
   });
 
   it("leaves no page's link to another page as a relative Markdown file the site can't open", () => {

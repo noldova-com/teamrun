@@ -1,86 +1,130 @@
 # Getting started
 
-This page takes you from a first install to a first answer from a teammate.
+This page takes you from a fresh install to your first answer from a teammate.
 If TeamRun isn't on your computer yet, start with [Install](install.md).
+
+You need an account with at least one AI provider, such as Claude Code, Codex or GitHub Copilot.
+TeamRun doesn't include an AI subscription: it runs each provider's own tool on your own account, so plans, usage limits and charges stay the provider's.
 
 ## 1. Add a provider
 
-A provider is one AI service TeamRun runs for you, such as Claude Code, Codex or GitHub Copilot, signed in on your own account.
-Plans, usage limits and charges are the provider's.
-TeamRun doesn't include an AI subscription.
+A provider is one AI service TeamRun runs for you, signed in to your own account.
 
-The first time you open TeamRun, it opens the **Providers** tab with a welcome line, and it already searches your computer for providers you use.
+The first time you open TeamRun, it opens **Welcome to TeamRun** on the **Providers** tab, and it already looks for providers you use on this computer.
+
+![The window as it first opens, with Welcome to TeamRun, Your providers (None yet), and Skip for now and Continue at the bottom](/screenshots/getting-started-welcome.png)
+
 The tab has three parts:
 
-- **Your providers:** the providers you have added, grouped by kind.
-- **Found on this computer:** folders of providers you already use outside TeamRun, such as a Claude Code or Codex you signed in to before.
-  Choose **Add** on one to add it as it is.
-- **Add provider:** a card for each kind, with whether it is installed.
+- **Your providers:** the ones you've added. Empty at first.
+- **Found on this computer:** providers you already use outside TeamRun, such as a Claude Code or Codex you signed in to before.
+- **Add provider:** a card for each kind of provider, saying whether it's installed.
 
-To add a new one, choose **Add provider** and pick a kind.
-TeamRun fills in a name for it, such as Personal or Work, which you can change.
-**Add** then installs the provider when TeamRun installs that kind itself, or shows the provider's own install command and runs it in a terminal below the panel.
+Then:
 
-Later, **Add a provider** in the composer and Settings' **Manage providers** open the same tab.
+- **If your provider is under Found on this computer**, choose **Add** on it. TeamRun adds it as it is and checks its sign-in.
+- **Otherwise**, choose **Add provider** and pick a kind.
+  TeamRun fills in a name for it, such as Personal or Work, which you can change.
+  Choose **Add and sign in**, or **Add** for some kinds, such as Claude Code: TeamRun installs the provider's tool when it installs that kind itself, or shows the provider's own install command and runs it in a terminal below the panel.
+
+![Add provider with Codex picked, its filled-in name Personal, and Add and sign in](/screenshots/getting-started-add-provider.png)
+
+You can add more providers at any time, even two of one kind, such as a Personal and a Work Codex.
+Later, **Add a provider** in the composer and **Manage providers** in Settings open this same tab.
 Each provider's install and sign-in are on [Providers and sign-in](providers.md).
 
 ## 2. Sign in
 
-A newly added provider starts its sign-in as soon as it is saved.
-Depending on the provider, its sign-in opens in your browser or runs the provider's own login command in a terminal, and the provider's row says which.
-A folder found on your computer may be signed in already; if not, choose **Sign in** on its row.
+A provider you add starts its sign-in as soon as it's saved.
+Depending on the provider, the sign-in opens in your browser, or runs the provider's own login command in a terminal, and the provider's row says which.
 
-When the sign-in ends, TeamRun checks it, and the row shows your account and plan where the provider reports them.
+- **In your browser:** finish signing in on the provider's page. If the page didn't open, choose **Didn't open?**, then **Open sign-in page** or **Copy link**.
+- **In a terminal:** follow the provider's prompts in the terminal under Your providers. TeamRun checks the sign-in when the command ends.
+
+A provider found on your computer may be signed in already; if it isn't, choose **Sign in** on its row.
+
+When the sign-in is done, the row shows your account and plan, where the provider reports them.
+
+![Your providers with one Codex signed in, its account, plan and usage](/screenshots/getting-started-signed-in.png)
+
 TeamRun never sees your password or token: each provider's own tool keeps its sign-in, as [Privacy and network](privacy.md) says.
 
 ## 3. Make your first teammate
 
-At the bottom of the welcome tab, **Continue** turns on once a provider is signed in; **Skip for now** leaves the setup for later.
+A teammate is a name you can @mention in a chat, answered by one of your providers.
+
+Once a provider is signed in, **Continue** at the bottom of the tab turns on.
+(**Skip for now** leaves the setup for later: Settings' **Manage providers** opens the same tab.)
 
 **Continue** shows **Your first teammate**:
 
-- **Name**, filled in after the provider's kind, such as Codex, followed by its @mention.
-- **Answered by**, the provider that answers for it.
+- **Name** is filled in after the provider, such as Codex, with its @mention.
+- **Answered by** is the provider that answers for it.
 
 Its model, effort and permissions start at the provider's defaults.
-**Choose now** opens the full teammate dialog to set them; **Not now** makes nothing.
+**Choose now** opens the full teammate dialog if you want to set them; **Not now** makes no teammate.
 
-**Start chatting** makes the teammate and starts your first chat with it.
+Choose **Start chatting**: TeamRun makes the teammate and opens your first chat with it.
+
+![Your first teammate, with Name, Answered by, Choose now and Start chatting](/screenshots/getting-started-first-teammate.png)
+
+You can add more teammates, and change this one, at any time: see [Teammates](teammates.md).
 
 ## 4. Start a chat
 
-**New chat** in the sidebar starts a chat.
-A chat with no project works in a folder of its own, so you can start without choosing a folder; **Open a folder** in an empty chat works in one of yours instead.
-More on chats and folders is on [Chats and teammates](chats.md) and [Projects and folders](projects.md).
+**New chat**, at the top of the Explorer, starts a chat.
 
-A new chat is named after its first message, and then a model writes it a better title.
-That title is one more request to the provider, counted against its plan.
+Every chat works in a folder: that's where its teammates read and change files, and where its terminals start.
+
+- **Want to try TeamRun first?** Just start typing. A chat with no project works in an empty folder of its own, so nothing of yours is touched.
+- **Want to work on your own code?** Choose **Open a folder** in the empty chat, or **Open folder** in the Explorer, to work in one of your folders.
+
+More on folders is on [Projects and folders](projects.md).
 
 ## 5. @mention a teammate
 
-Type `@` and a teammate's name in your message to choose who answers; TeamRun offers the names as you type.
-The teammate you mention is the one who answers.
+Type `@` and the start of a teammate's name: TeamRun offers the names as you type.
+The teammate you mention is the one who answers, and if you mention none, the one shown in the composer's picker answers.
 
-The composer's picker, the button that reads like `@Codex · <model> · <effort>`, shows who answers and lets you choose the **Model** and **Effort**, and **Speed** when the model has speeds.
-For a named teammate, those choices apply in this chat only; **Make it @<name>'s default** saves them to the teammate.
+The picker, the button that reads like `@Codex · <model> · <effort>`, also lets you choose the **Model** and **Effort**, and **Speed** when the model has speeds.
+For a named teammate, what you choose there applies in this chat only; **Make it @Codex's default** saves it to the teammate.
 
-Start with a small project you know well.
-Review the project's current state before asking an agent to change it.
-
-Ask a focused first question, such as:
+A good first message is a question that changes nothing, in a project you know well:
 
 > Explain this project's structure and its main entry points.
 > Don't change any files.
 
+Send it with Enter.
+The reply shows each step the teammate takes as it works, and its answer at the end.
+
+![A first chat with the question above, Codex's reply, and the composer's picker](/screenshots/getting-started-first-chat.png)
+
+A new chat is named after its first message, and a model then gives it a better title.
+That title is one more short request to the provider, counted against its plan; you can choose which model writes titles in [Settings](settings.md#chats).
+
 ## 6. Approve its first step
 
-When the teammate wants to run a command, change a file or use a tool, its reply shows an approval card where it asked.
-The card names the provider and the kind of step, such as `Codex · command` or `Claude Code · file change`, with its risk and details.
-Allow it or deny it; a card you don't answer expires five minutes after it was asked.
+When a teammate wants to run a command, change a file or use a tool, its reply shows an approval card right where it asked, and the teammate waits.
 
-How much a teammate asks depends on its permission mode.
-The composer's permission button opens **Permissions in this chat**, with the modes its provider offers and what each allows.
+![A permission card in a reply, asking to run a command, with its risk, its details, Allow once and Deny](/screenshots/getting-started-approval.png)
+
+The card says who asks and what kind of step it is, such as `Codex · command`, with its details.
+Choose **Allow once** or **Deny**.
+A card from one of TeamRun's modules, such as Git, expires five minutes after it was asked if you don't answer it.
+
+How often a teammate asks depends on its permission mode.
+The permission button beside the picker opens **Permissions in this chat**, with the modes its provider offers and what each allows.
 A mode that lifts the provider's restrictions asks you to confirm first.
-Where the provider can plan, **Plan first** makes the teammate plan for your approval before it changes anything.
+Where the provider can plan, **Plan first** makes the teammate write a plan for your approval before it changes anything.
 
-More on approvals is on [Following and approving the work](approving.md).
+More on approvals and plans is on [Following and approving the work](approving.md).
+
+## What's next
+
+You have a provider, a teammate and a chat. From here:
+
+- **Add a second teammate**, on another provider, and mention both in one message: each answers, and they can hand work to each other. See [Write to your teammates](messages.md#write-to-several-teammates).
+- **Organize your teammates into teams**, and message a whole team at once. See [Organization](organization.md).
+- **Open a terminal, the Git view or the browser** beside the chat. See [Tools teammates use](tools.md).
+- **Undo a reply** and the files it changed. See [Rewind](projects.md#rewind).
+- **Keep working when a usage limit hits.** See [When usage runs out](sustain.md).
