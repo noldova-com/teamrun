@@ -68,6 +68,12 @@
   translate: 0 var(--nol-docs-outline-marker-top, 0px);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .nol-docs-outline-marker {
+    transition: none;
+  }
+}
+
 @media (min-width: 75rem) {
   :host {
     display: flex;

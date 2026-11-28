@@ -18,6 +18,7 @@ import { DocsShellComponent } from "../../../../src/app/components/docs-shell/do
 import { DocsCatalog } from "../../../../src/app/models/docs-catalog";
 import { DocsPage } from "../../../../src/app/models/docs-page";
 import { DocsFixture } from "../../../fixtures/docs.fixture";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture";
 import { SamplePageFixture } from "../../../fixtures/sample-page.fixture";
 
@@ -58,6 +59,7 @@ describe("DocsOnThisPageComponent", () => {
   const current = (host: HTMLElement): readonly string[] => links(host).filter(t => t.getAttribute("aria-current") === "location").map(t => t.textContent.trim());
 
   afterEach(async () => {
+    await EmulatedMediaFixture.resetAsync();
     await ForcedColorsFixture.resetAsync();
     await DocsFixture.resetAsync();
   });
@@ -185,6 +187,27 @@ describe("DocsOnThisPageComponent", () => {
     window.scrollTo(0, document.documentElement.scrollHeight);
     await DocsFixture.untilAsync(() => expect(current(host)).toEqual(["Next steps"]));
     await DocsFixture.untilAsync(expectOnCurrent);
+  });
+
+  it("moves the accent bar from link to link at once when the system asks for reduced motion", async () => {
+    await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
+    const host = DocsFixture.host(await renderAsync(SamplePageFixture.LINK));
+    await settledAsync(host);
+    const expectOnCurrentAtOnce = (): void => {
+      const marker = DocsFixture.one(host, ".nol-docs-outline-marker");
+      const bar = marker.getBoundingClientRect();
+      const link = DocsFixture.one(host, ".nol-docs-outline-current").getBoundingClientRect();
+
+      expect([getComputedStyle(marker).transitionProperty, marker.getAnimations().length]).toEqual(["none", 0]);
+      expect([bar.top - link.top, bar.height - link.height]).toEqual([0, 0]);
+    };
+
+    window.scrollTo(0, targetOf(DocsFixture.byText(host, ".nol-docs-outline-link", "Your first chat")).getBoundingClientRect().top + window.scrollY);
+    await DocsFixture.untilAsync(() => expect(current(host)).toEqual(["Your first chat"]));
+    await DocsFixture.untilAsync(expectOnCurrentAtOnce);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await DocsFixture.untilAsync(() => expect(current(host)).toEqual(["Next steps"]));
+    await DocsFixture.untilAsync(expectOnCurrentAtOnce);
   });
 
   it("marks the section being read in Highlight under forced colors, and draws no rail by the others", async () => {
