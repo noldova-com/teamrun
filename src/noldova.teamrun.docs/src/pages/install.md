@@ -5,11 +5,11 @@ Download it from [teamrun.noldova.com/download](https://teamrun.noldova.com/down
 
 ## What your computer needs
 
-| System | Processors |
-|---|---|
-| Windows | x64 and ARM64 |
-| macOS | Apple silicon and Intel |
-| Linux | x64 and ARM64 |
+| System | Oldest version | Processors |
+|---|---|---|
+| Windows | Windows 10 on x64, Windows 11 on ARM64 | x64 and ARM64 |
+| macOS | macOS 13 Ventura | Apple silicon and Intel |
+| Linux | Debian 11, Ubuntu 20.04, or another distribution with glibc 2.31 or newer | x64 and ARM64 |
 
 Windows 10 on ARM64 isn't supported.
 
