@@ -154,7 +154,8 @@ A rewind still works: the next reply starts a fresh session that is told what wa
 
 ## fx
 
-**fx isn't found on Windows.** fx has no Windows release yet.
+**fx isn't found on Windows.**
+fx has no Windows release yet.
 
 **A second fx provider is refused.**
 TeamRun takes one fx provider per computer, since it uses your own fx and its sign-in.

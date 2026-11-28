@@ -48,7 +48,8 @@ Organization: your whole team on one canvas, and you lead it from there.
   **Edit structure** adds, renames, moves and deletes units, and adds, moves and takes teammates out of the organization, from a menu or by dragging.
   Each organization has its own unit types, such as Team or Department, each with a name, an icon and a color.
 - **Several organizations.**
-  The Explorer lists each organization with its units and teammates. “+” makes a new one, and each can have a default folder for its chats.
+  The Explorer lists each organization with its units and teammates.
+  “+” makes a new one, and each can have a default folder for its chats.
 - **See messages move.**
   The tree shows each message flowing along its lines, then a glow on the card that receives it.
   **Show messages moving in the organization**, in Settings, turns it off, and it stays still when your system asks for reduced motion.
