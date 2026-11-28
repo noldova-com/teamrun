@@ -8,5 +8,12 @@ LICENSE file in the root directory of this source tree.
 
 <article class="nol-docs-page">
   <h1 class="nol-docs-page-title">{{ page().title }}</h1>
-  <nol-markdown-view nolDocsLinks class="nol-docs-markdown nol-docs-page-body" [text]="page().text" />
+  <nol-markdown-view nolDocsLinks class="nol-docs-markdown nol-docs-page-body" [text]="page().text">
+    <ng-template nolMessageImage let-src="src" let-alt="alt">
+      <img class="nol-docs-shot nol-docs-shot-light" [src]="src" [attr.srcset]="src + ' 2x'" [alt]="alt" loading="lazy" decoding="async" />
+      @if (darkSource(src); as dark) {
+        <img #darkShot class="nol-docs-shot nol-docs-shot-dark" [src]="dark" [attr.srcset]="dark + ' 2x'" [alt]="alt" loading="lazy" decoding="async" (error)="hide(darkShot)" />
+      }
+    </ng-template>
+  </nol-markdown-view>
 </article>

@@ -23,7 +23,9 @@ Every other problem shows as a notification:
 
 A notification goes by itself once the problem is over: for example, once you send in that chat, open the chat, or the load works.
 
-When a window crashes, TeamRun offers to reload it or to open its log folder.
+When a window stops responding, TeamRun offers **Wait** or **Reload**.
+When its page stops, TeamRun offers **Reload** or **Quit**, and **Open log folder** or **Quit** if it stops again within 10 seconds of a reload.
+**Help › Open log folder** opens the logs at any time.
 Nothing is sent anywhere; see [Privacy and network](privacy.md).
 
 ## Problems with any provider
@@ -33,7 +35,7 @@ Sign in again from the provider's row in **Manage providers**.
 See [Providers](providers.md).
 
 **The model isn't offered.**
-When GitHub Copilot, Grok, OpenCode, Cursor or Antigravity doesn't offer the chosen model, the reply says so.
+When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply says so.
 Choose **Choose a model** in the reply, or open the teammate or the composer's model menu, choose **Refresh models**, and pick a model.
 Claude Code and Codex say this in their own words.
 
@@ -52,6 +54,28 @@ To keep work going on another account or provider, see [When usage runs out](sus
 
 **A teammate stopped messaging other chats.**
 A chain of teammates messaging each other stops at **Teammate hand-offs** in [Settings](settings.md#replies).
+
+## Tools and servers
+
+**An MCP server's dot is amber.**
+Something it needs is missing, such as a variable that isn't set, or a sign-in.
+Open it on the **MCP servers** page: its details say what.
+A reply that left it out also opens with a note saying why.
+See [MCP servers](mcp-servers.md).
+
+**A reply's Run is refused.**
+No shell of the code block's kind is installed, and the message names the kinds.
+Install one, or copy the command into a terminal.
+See [Terminals](terminals.md#run-a-replys-commands).
+
+**An outside agent can't connect.**
+Check that **Outside sessions** is on, and that the agent has the current token: after **Reset token**, the old one stops working.
+On a Linux desktop without a keyring, outside sessions stay off.
+See [Outside agents](outside-sessions.md).
+
+**A page stopped responding.**
+TeamRun stops it; choose **Reload** in its toolbar.
+The rest of TeamRun is fine.
 
 ## Claude Code and Codex
 
@@ -90,9 +114,6 @@ Choose **Refresh models** to try again.
 **A different model than Auto answers.**
 If you set a default model in Copilot's own settings, Copilot uses it instead of Auto, and doesn't tell TeamRun which.
 
-**The `minimal` effort fails.**
-It needs Copilot CLI 1.0.69 or later.
-
 **A chat starts a new session.**
 When Copilot can't load a chat's session, TeamRun starts a new one with the chat's history.
 
@@ -128,11 +149,13 @@ On Linux and Windows, each Cursor provider keeps its own settings folder, so com
 **A chat starts a new session.**
 When Cursor no longer has a chat's session, the reply starts a new one and says so.
 
-Cursor can't fork, compact its context, report plan usage, show sub-agents or use a team's MCP servers in TeamRun.
+Cursor can't keep its session through a rewind, compact its context or report plan usage in TeamRun, and TeamRun doesn't show its sub-agents yet.
+A rewind still works: the next reply starts a fresh session that is told what was said before.
 
 ## fx
 
-**fx isn't found on Windows.** fx has no Windows release yet.
+**fx isn't found on Windows.**
+fx has no Windows release yet.
 
 **A second fx provider is refused.**
 TeamRun takes one fx provider per computer, since it uses your own fx and its sign-in.
@@ -141,7 +164,8 @@ TeamRun takes one fx provider per computer, since it uses your own fx and its si
 Signed out, fx refuses to start a session.
 Choose **Sign in** on its row, which runs `fx login`.
 
-fx can't fork, compact its context on request, report plan usage, show sub-agents or stop a background command in TeamRun.
+fx can't keep its session through a rewind, compact its context, report plan usage, show sub-agents or stop a background command in TeamRun.
+A rewind still works: the next reply starts a fresh session that is told what was said before.
 
 ## Pi
 
@@ -157,10 +181,12 @@ Choose one in Pi itself, then refresh the provider.
 **Sign in** opens Pi in a terminal: type `/login`, then `/quit`.
 TeamRun checks the sign-in when Pi quits.
 
-Pi can't report plan usage, show sub-agents or run background commands in TeamRun, and a team's MCP servers stay off in Pi chats.
+Pi can't report plan usage, show sub-agents or run background commands in TeamRun.
+Servers you share with Pi take their values only from Pi's environment, so a saved secret or a sign-in doesn't reach it.
 
 ## Still stuck?
 
 Ask for help, share an idea or report a bug in [TeamRun's GitHub issues](https://github.com/noldova-com/teamrun/issues).
-When reporting a problem, include your TeamRun version, operating system and steps to reproduce it.
+When reporting a problem, include your TeamRun version, operating system and the steps that show it.
+**Help › Copy details** copies the version, your system and the state of TeamRun's parts; it also names your data folder, so check what you paste.
 Remove personal information and credentials from screenshots or logs.

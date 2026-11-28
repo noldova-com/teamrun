@@ -46,9 +46,16 @@ describe("DocsOutline", () => {
 
   it("gives each heading without an id one that no other element in the document holds, and names a heading with no letters", () => {
     render("<p id=\"usage\">Elsewhere</p>");
-    const root = render(`${heading(2, "Usage")}${heading(2, "Usage")}${heading(2, "Notes", "notes")}${heading(2, "Notes")}${heading(2, "— ✓ —")}`);
+    const root = render(`${heading(2, "Usage")}${heading(2, "Usage")}${heading(2, "Notes", "notes")}${heading(2, "Notes")}${heading(2, "✓")}`);
 
-    expect(DocsOutline.read(root).map(t => t.id)).toEqual(["usage-2", "usage-3", "notes", "notes-2", "section"]);
+    expect(DocsOutline.read(root).map(t => t.id)).toEqual(["usage-1", "usage-2", "notes", "notes-1", "section"]);
+  });
+
+  it("names a heading as the documents check names its anchor: punctuation dropped, not turned into a dash, each space a dash, and a repeat -1, -2", () => {
+    const root = render(`${heading(2, "A commit's details")}${heading(3, "A commit's details")}${heading(2, "Sign in — and out")}${heading(2, "Use snake_case, 2.0")}`);
+
+    expect(DocsOutline.read(root).map(t => t.id)).toEqual(["a-commits-details", "a-commits-details-1", "sign-in--and-out", "use-snake_case-20"]);
+    expect(DocsOutline.idOf("Codex’s own “computer use”")).toBe("codexs-own-computer-use");
   });
 
   it("keeps the ids it gave when it reads the page again", () => {

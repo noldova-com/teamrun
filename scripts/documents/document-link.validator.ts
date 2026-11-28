@@ -20,6 +20,9 @@ export class DocumentLinkValidator {
   private static readonly EXTERNAL_PROTOCOLS: readonly string[] = ["http:", "https:", "mailto:"];
   private static readonly ANCHOR_SEPARATOR: string = "#";
   private static readonly ROOT_PREFIX: string = "/";
+  private static readonly SITE_PAGES_FOLDER: string = "src/noldova.teamrun.docs/src/pages/";
+  private static readonly SITE_FILES_FOLDER: string = "src/noldova.teamrun.docs/public";
+  private static readonly REPOSITORY_ROOT: string = "";
   private static readonly PARENT_FOLDER: string = "..";
   private static readonly ROOT_FOLDERS: readonly string[] = [".", ""];
   private static readonly MARKDOWN_EXTENSION: string = ".md";
@@ -70,6 +73,10 @@ export class DocumentLinkValidator {
     }
   }
 
+  private static rootOf(file: string): string {
+    return file.startsWith(DocumentLinkValidator.SITE_PAGES_FOLDER) ? DocumentLinkValidator.SITE_FILES_FOLDER : DocumentLinkValidator.REPOSITORY_ROOT;
+  }
+
   private findProblem(document: MarkdownDocument, link: MarkdownLink): string | null {
     if (link.target.startsWith(DocumentLinkValidator.REPOSITORY_URL))
       return this.findRepositoryProblem(link.target.slice(DocumentLinkValidator.REPOSITORY_URL.length));
@@ -86,7 +93,7 @@ export class DocumentLinkValidator {
     if (Object.isNull(decoded))
       return DocumentLinkValidator.INVALID_PATH;
     const resolved = decoded.startsWith(DocumentLinkValidator.ROOT_PREFIX)
-      ? path.posix.normalize(decoded.slice(DocumentLinkValidator.ROOT_PREFIX.length))
+      ? path.posix.join(DocumentLinkValidator.rootOf(document.path), decoded.slice(DocumentLinkValidator.ROOT_PREFIX.length))
       : path.posix.join(path.posix.dirname(document.path), decoded);
     return this.findLocalProblem(resolved, anchor);
   }

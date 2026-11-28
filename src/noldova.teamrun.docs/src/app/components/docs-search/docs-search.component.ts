@@ -8,13 +8,12 @@
 
 import { Component, ElementRef, type Signal, type WritableSignal, computed, inject, signal, viewChild } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
-import { TextFieldComponent } from "@noldova/ui.components.angular";
 
 import "@noldova/context.core";
 
 import { Resources } from "../../../resources";
-import type { DocsPage } from "../../models/docs-page";
 import { DocsSearchIndex } from "../../models/docs-search-index";
+import type { DocsSearchResult } from "../../models/docs-search-result";
 
 @Component({
   selector: "nol-docs-search",
@@ -22,7 +21,7 @@ import { DocsSearchIndex } from "../../models/docs-search-index";
     "tabindex": "-1",
     "(focus)": "focusField()"
   },
-  imports: [RouterLink, TextFieldComponent],
+  imports: [RouterLink],
   templateUrl: "./docs-search.component.html",
   styleUrl: "./docs-search.component.css"
 })
@@ -40,7 +39,7 @@ export class DocsSearchComponent {
   protected readonly isClosed: WritableSignal<boolean> = signal(false);
   protected readonly active: WritableSignal<number> = signal(DocsSearchComponent.NONE);
   protected readonly isOpen: Signal<boolean> = computed(() => !this.isClosed() && !String.isNullOrWhitespace(this.query()));
-  protected readonly results: Signal<readonly DocsPage[]> = computed(() => DocsSearchIndex.search(this.query()));
+  protected readonly results: Signal<readonly DocsSearchResult[]> = computed(() => DocsSearchIndex.catalog.search(this.query()));
   protected readonly activeId: Signal<string | null> = computed(() => this.isOpen() && this.active() !== DocsSearchComponent.NONE ? this.optionId(this.active()) : null);
   protected readonly field: Signal<ElementRef<HTMLInputElement>> = viewChild.required("searchInput", { read: ElementRef });
   private readonly list: Signal<ElementRef<HTMLUListElement> | undefined> = viewChild("resultsList", { read: ElementRef });
@@ -97,11 +96,11 @@ export class DocsSearchComponent {
   }
 
   private open(event: KeyboardEvent): void {
-    const page = this.isOpen() ? this.results().at(this.active()) : undefined;
-    if (this.active() === DocsSearchComponent.NONE || Object.isUndefined(page))
+    const result = this.isOpen() ? this.results().at(this.active()) : undefined;
+    if (this.active() === DocsSearchComponent.NONE || Object.isUndefined(result))
       return;
     event.preventDefault();
     this.clear();
-    void this.router.navigateByUrl(page.link);
+    void this.router.navigateByUrl(result.link);
   }
 }

@@ -37,20 +37,19 @@ describe("The page shell", () => {
       expect(root.getAttribute("data-nol-theme-mode")).toBe(mode);
     });
 
-  it("keeps the site's title", () => {
+  it("titles the site Noldova TeamRun's docs", () => {
     const head = new DOMParser().parseFromString(indexPage, "text/html").head;
 
-    expect(head.querySelector("title")?.textContent).toBe("TeamRun");
+    expect(head.querySelector("title")?.textContent).toBe("Noldova TeamRun — Docs");
   });
 
-  it("gives the Noldova N as an SVG favicon with PNG fallbacks at 32px and 180px", async () => {
+  it("gives TeamRun's mark as the favicon and the touch icon, one PNG the site serves", async () => {
     const head = new DOMParser().parseFromString(indexPage, "text/html").head;
     const icons = [...head.querySelectorAll("link[rel=icon], link[rel=apple-touch-icon]")].map(t => [t.getAttribute("rel"), t.getAttribute("href"), t.getAttribute("type"), t.getAttribute("sizes")]);
 
     expect(icons).toEqual([
-      ["icon", "favicon.svg", "image/svg+xml", null],
-      ["icon", "favicon-32.png", "image/png", "32x32"],
-      ["apple-touch-icon", "apple-touch-icon.png", null, "180x180"]
+      ["icon", "/assets/teamrun-mark.png", "image/png", null],
+      ["apple-touch-icon", "/assets/teamrun-mark.png", null, null]
     ]);
     const served: string[] = [];
     for (const [, href] of icons) {
@@ -61,6 +60,6 @@ describe("The page shell", () => {
       served.push(`${href} ${response.status} ${isPng ? "png" : isSvg ? "svg" : "other"}`);
     }
 
-    expect(served).toEqual(["favicon.svg 200 svg", "favicon-32.png 200 png", "apple-touch-icon.png 200 png"]);
+    expect(served).toEqual(Array(2).fill("/assets/teamrun-mark.png 200 png"));
   });
 });

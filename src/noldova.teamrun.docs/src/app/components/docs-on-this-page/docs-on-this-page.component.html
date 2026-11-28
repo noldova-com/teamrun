@@ -9,7 +9,10 @@ LICENSE file in the root directory of this source tree.
 @if (entries().length > 0) {
   <nav class="nol-docs-outline" aria-labelledby="nol-docs-outline-title">
     <p id="nol-docs-outline-title" class="nol-docs-outline-title">{{ resources.onThisPageLabel }}</p>
-    <ul class="nol-docs-outline-list">
+    <ul #list class="nol-docs-outline-list" nolDocsScrollContain>
+      @if (current()) {
+        <li #marker class="nol-docs-outline-marker" aria-hidden="true"></li>
+      }
       @for (entry of entries(); track entry.id) {
         <li>
           <a class="nol-docs-outline-link" [class.nol-docs-outline-nested]="entry.depth === 1" [class.nol-docs-outline-current]="entry === current()"

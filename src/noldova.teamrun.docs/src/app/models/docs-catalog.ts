@@ -14,25 +14,39 @@ import { DocsPageText } from "./docs-page-text";
 
 export class DocsCatalog {
   public static readonly home: DocsPage = DocsCatalog.page(Resources.homeTitle, Resources.homePath, DocsGroup.Start, Resources.homeFile);
-  public static readonly releaseNotes: DocsPage = DocsCatalog.page(Resources.releaseNotesTitle, "release-notes", DocsGroup.Reference);
+  public static readonly changelog: DocsPage = DocsCatalog.page(Resources.changelogTitle, "changelog", DocsGroup.Reference);
   public static readonly pages: readonly DocsPage[] = [
     DocsCatalog.home,
     DocsCatalog.page(Resources.gettingStartedTitle, "getting-started", DocsGroup.Start),
     DocsCatalog.page(Resources.installTitle, "install", DocsGroup.Start),
-    DocsCatalog.page(Resources.providersTitle, "providers", DocsGroup.Using),
-    DocsCatalog.page(Resources.providerFeaturesTitle, "provider-features", DocsGroup.Using),
-    DocsCatalog.page(Resources.acpAgentsTitle, "acp-agents", DocsGroup.Using),
-    DocsCatalog.page(Resources.chatsTitle, "chats", DocsGroup.Using),
-    DocsCatalog.page(Resources.approvingTitle, "approving", DocsGroup.Using),
-    DocsCatalog.page(Resources.organizationTitle, "organization", DocsGroup.Using),
-    DocsCatalog.page(Resources.projectsTitle, "projects", DocsGroup.Using),
-    DocsCatalog.page(Resources.toolsTitle, "tools", DocsGroup.Using),
-    DocsCatalog.page(Resources.sustainTitle, "sustain", DocsGroup.Using),
-    DocsCatalog.page(Resources.settingsTitle, "settings", DocsGroup.Using),
+    DocsCatalog.page(Resources.windowTitle, "window", DocsGroup.Start),
+    DocsCatalog.page(Resources.chatsTitle, "chats", DocsGroup.Chats),
+    DocsCatalog.page(Resources.messagesTitle, "messages", DocsGroup.Chats),
+    DocsCatalog.page(Resources.teammatesTitle, "teammates", DocsGroup.Chats),
+    DocsCatalog.page(Resources.permissionsTitle, "permissions", DocsGroup.Chats),
+    DocsCatalog.page(Resources.approvingTitle, "approving", DocsGroup.Chats),
+    DocsCatalog.page(Resources.projectsTitle, "projects", DocsGroup.Chats),
+    DocsCatalog.page(Resources.organizationTitle, "organization", DocsGroup.Organization),
+    DocsCatalog.page(Resources.organizationBuildTitle, "organization-build", DocsGroup.Organization),
+    DocsCatalog.page(Resources.organizationMessagesTitle, "organization-messages", DocsGroup.Organization),
+    DocsCatalog.page(Resources.toolsTitle, "tools", DocsGroup.Tools),
+    DocsCatalog.page(Resources.terminalsTitle, "terminals", DocsGroup.Tools),
+    DocsCatalog.page(Resources.browserTitle, "browser", DocsGroup.Tools),
+    DocsCatalog.page(Resources.gitTitle, "git", DocsGroup.Tools),
+    DocsCatalog.page(Resources.mcpServersTitle, "mcp-servers", DocsGroup.Tools),
+    DocsCatalog.page(Resources.computerUseTitle, "computer-use", DocsGroup.Tools),
+    DocsCatalog.page(Resources.outsideSessionsTitle, "outside-sessions", DocsGroup.Tools),
+    DocsCatalog.page(Resources.sustainTitle, "sustain", DocsGroup.Tools),
+    DocsCatalog.page(Resources.providersTitle, "providers", DocsGroup.Providers),
+    DocsCatalog.page(Resources.providerFeaturesTitle, "provider-features", DocsGroup.Providers),
+    DocsCatalog.page(Resources.acpAgentsTitle, "acp-agents", DocsGroup.Providers),
+    DocsCatalog.page(Resources.settingsTitle, "settings", DocsGroup.Reference),
+    DocsCatalog.page(Resources.shortcutsTitle, "shortcuts", DocsGroup.Reference),
+    DocsCatalog.page(Resources.commandLineTitle, "command-line", DocsGroup.Reference),
     DocsCatalog.page(Resources.privacyTitle, "privacy", DocsGroup.Reference),
     DocsCatalog.page(Resources.troubleshootingTitle, "troubleshooting", DocsGroup.Reference),
     DocsCatalog.page(Resources.faqTitle, "faq", DocsGroup.Reference),
-    DocsCatalog.releaseNotes
+    DocsCatalog.changelog
   ];
   public static readonly menuGroups: readonly DocsMenuGroup[] = Object.values(DocsGroup)
     .map(t => new DocsMenuGroup(Resources.groupLabels[t], DocsCatalog.pages.filter(u => u.group === t)))

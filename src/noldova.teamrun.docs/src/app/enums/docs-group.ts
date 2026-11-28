@@ -8,6 +8,9 @@
 
 export enum DocsGroup {
   Start = "Start",
-  Using = "Using",
+  Chats = "Chats",
+  Organization = "Organization",
+  Tools = "Tools",
+  Providers = "Providers",
   Reference = "Reference"
 }

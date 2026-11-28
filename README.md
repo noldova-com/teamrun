@@ -4,7 +4,7 @@ TeamRun is a desktop app for working with AI agents as a team.
 People chat with agents from several AI providers, give them teammates' roles, organize them into units with leaders, and follow and approve their work in one place.
 The product word is "chat": every text a person sees says "chat" or "chats", never "conversation", and new work uses it from the start.
 
-It is built on [Noldova Desktop](https://github.com/noldova-com/desktop) and targets Windows and Linux on x64 and ARM64, and macOS on both Apple Silicon and Intel.
+It is built on [Noldova Desktop](https://github.com/noldova-com/desktop) and targets Windows and Linux on x64 and ARM64, and macOS on both Apple silicon and Intel.
 To report a bug or ask for a change, open an issue in this repository, as the organization's [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says.
 Report a security problem privately, as its [security policy](https://github.com/noldova-com/.github/blob/main/SECURITY.md) says.
 
@@ -303,8 +303,8 @@ The answer comes back the same way, and a chain of such messages, with the hand-
 ## Documentation site
 
 TeamRun's documentation site, for people who use the app, is the private workspace `src/noldova.teamrun.docs`, served at teamrun.noldova.dev, with its staging at teamrun.staging.noldova.dev and its sandbox at teamrun.sandbox.noldova.dev.
-Its header and footer are the UI kit's site header and footer for a documentation site, the header showing the latest released version of [CHANGELOG.md](CHANGELOG.md) and the kit's theme switch, saved under `noldova-theme` as on every Noldova site; below 48rem a bar under the header opens the menu of pages, apart from the header's own menu.
-Each page is a Markdown file in `src/noldova.teamrun.docs/src/pages/`, listed in the menu's order in `src/app/models/docs-catalog.ts`; Release notes link to the website's changelog, teamrun.noldova.com/releases/, rather than keep a second list.
+Its header and footer are the UI kit's site header and footer for a documentation site, the header showing the latest released version of [CHANGELOG.md](CHANGELOG.md) and the kit's theme switch, saved under `noldova-theme` as on every Noldova site, and the footer the website's own, with X as its mark alone; below 48rem a bar under the header opens the menu of pages, apart from the header's own menu.
+Each page is a Markdown file in `src/noldova.teamrun.docs/src/pages/`, listed in the menu's order in `src/app/models/docs-catalog.ts`; its Changelog, `src/pages/changelog.md`, holds each release's notes for people who use the app, newest first, and the website's Changelog link opens it.
 A page kept off the site until it is ready waits in `src/noldova.teamrun.docs/drafts/`, outside the menu, the search and the build.
 `npm run build:docs` builds the static, prerendered site into `_build/docs/browser`, and `npm run test:docs` installs Playwright's headless Chromium, as the Angular tests do, runs its tests with coverage, checks their JSON report, `_build/docs-tests.json`, so that every spec file reported and no two tests share a name, then opens every page the menu links; CI runs it in its "Docs site tests" job.
 
@@ -337,6 +337,8 @@ The build stamps the root `package.json`'s version on every package, and the rel
 It lists the root `LICENSE`, the package's `README.md`, the module files the TeamRun package ships, and every file a package's own `scripts/build.ts` names with `--inputs`.
 
 [CHANGELOG.md](CHANGELOG.md) says what each version changed.
+Alongside it, a release adds its notes for people who use the app to the documentation site's Changelog, `src/noldova.teamrun.docs/src/pages/changelog.md`, newest first: `## <version>`, an italic date line, a one-line summary, then points that each start in bold.
+They go in the pull request that names the version in CHANGELOG.md, since the docs tests require the page's top version to be the latest one CHANGELOG.md names as released; the website's Changelog link opens that page.
 
 `desktop.supportedTargets` in `app/package.json`, the targets an official build calls supported, lists Linux x64 and arm64, Windows x64 and arm64, and macOS x64 and arm64.
 The installed app checks `desktop.product.updateFeed` in `app/package.json`, `https://updates.teamrun.noldova.com/`, for updates.

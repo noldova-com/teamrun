@@ -31,7 +31,9 @@
             ],
             "styles": [
               "@noldova/ui.components.angular/styles/theme.css",
+              "@noldova/ui.components.angular/styles/base.css",
               "@noldova/ui.components.angular/styles/kit.css",
+              "@noldova/ui.components.angular/styles/site.css",
               "src/styles.css"
             ]
           },
@@ -45,9 +47,25 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "local": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "server": false,
+              "ssr": false,
+              "prerender": false
             }
           },
           "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "buildTarget": "docs:build:local",
+            "host": "127.0.0.1",
+            "port": 4301
+          }
         },
         "test": {
           "builder": "@angular/build:unit-test",
