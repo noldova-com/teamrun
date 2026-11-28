@@ -27,14 +27,14 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@517178c23b9e5417ead1cb15eec0fcfc64c5eba0
+    uses: noldova-com/.github/.github/workflows/versions.yml@717776185d3c1794223ce06b6cb6b6d4e5dc21db # v2.54.0
     permissions: {}
     with:
       targets: linux-x64 linux-arm64 windows-x64 windows-arm64 macos-x64 macos-arm64
 
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@517178c23b9e5417ead1cb15eec0fcfc64c5eba0
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@717776185d3c1794223ce06b6cb6b6d4e5dc21db # v2.54.0
     permissions:
       contents: read
       packages: read
