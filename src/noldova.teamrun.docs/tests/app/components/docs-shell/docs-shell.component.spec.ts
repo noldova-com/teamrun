@@ -465,14 +465,14 @@ describe("DocsShellComponent", () => {
       expect(others.map(t => t.getBoundingClientRect().top - (t.previousElementSibling?.getBoundingClientRect().bottom ?? Number.NaN))).toEqual(others.map(() => expect.closeTo(16, 1)));
     });
 
-    it.each(DocsCatalog.pages.map(t => [t.link, t.title]))("marks only %s's link current on its page, and shows its title as the page's heading and in the tab with TeamRun's name", async (link, title) => {
+    it.each(DocsCatalog.pages.map(t => [t.link, t.title]))("marks only %s's link current on its page, and shows its title as the page's heading and in the tab as Noldova TeamRun's", async (link, title) => {
       const fixture = await renderAsync(link);
       const nav = DocsFixture.one(DocsFixture.host(fixture), "#nol-docs-menu");
 
       expect(DocsFixture.all(nav, "[aria-current=page]").map(t => t.textContent.trim())).toEqual([title]);
       expect(DocsFixture.all(nav, ".nol-docs-menu-current").map(t => t.textContent.trim())).toEqual([title]);
       expect(heading(fixture)).toBe(title);
-      expect(document.title).toBe(link === "/" ? "TeamRun" : `${title} — TeamRun`);
+      expect(document.title).toBe(link === "/" ? "Noldova TeamRun — Docs" : `Noldova TeamRun — ${title}`);
     });
 
     it("reaches the Install page from its menu group and moves the current mark to it", async () => {
