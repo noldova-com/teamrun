@@ -161,8 +161,7 @@ describe("DocsShellComponent", () => {
         ["Connect", "GitHub* https://github.com/noldova-com/teamrun", "[X]* https://x.com/noldova", "Feedback & support on GitHub https://github.com/noldova-com/teamrun/issues",
           "Privacy https://teamrun.noldova.com/privacy/"]
       ]);
-      expect(DocsFixture.one(footer, ".nol-site-footer-line").textContent).toBe("Less copying between agents.
-More work done.");
+      expect(DocsFixture.one(footer, ".nol-site-footer-line").textContent).toBe("Less copying between agents.\nMore work done.");
     });
 
     it("marks Changelog current in the header and the footer on its page", async () => {
