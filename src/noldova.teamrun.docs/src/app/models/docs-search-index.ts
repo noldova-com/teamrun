@@ -37,7 +37,7 @@ export class DocsSearchIndex {
   private static readonly ELLIPSIS: string = "…";
   private static readonly SPACE: string = " ";
   private static readonly ID_SEPARATOR: string = "-";
-  private static readonly FIRST_SUFFIX: number = 2;
+  private static readonly FIRST_SUFFIX: number = 1;
 
   public static readonly sections: readonly DocsSearchSection[] = DocsCatalog.pages.flatMap(t => DocsSearchIndex.sectionsOf(t));
 
@@ -95,7 +95,7 @@ export class DocsSearchIndex {
     return sections;
   }
 
-  // The id the page gives the heading, as DocsOutline does: its words, then -2, -3 and so on for a repeat on the page.
+  // The id the page gives the heading, as DocsOutline does: its words, then -1, -2 and so on for a repeat on the page.
   private static freeId(base: string, taken: Set<string>): string {
     let id = base;
     for (let suffix = DocsSearchIndex.FIRST_SUFFIX; taken.has(id); suffix++)

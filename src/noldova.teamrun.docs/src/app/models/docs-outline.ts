@@ -15,11 +15,11 @@ export class DocsOutline {
   private static readonly HEADINGS: string = [`${DocsOutline.MARKDOWN_HEADING}[aria-level="2"]`, `${DocsOutline.MARKDOWN_HEADING}[aria-level="3"]`].join(", ");
   private static readonly MARKDOWN_LEVEL_OFFSET: number = 2;
   private static readonly LEVEL_ATTRIBUTE: string = "aria-level";
-  private static readonly NOT_IN_ID: RegExp = /[^\p{L}\p{N}]+/gu;
-  private static readonly EDGE_DASHES: RegExp = /^-|-$/gu;
+  private static readonly NOT_IN_ID: RegExp = /[^\p{L}\p{M}\p{N}\p{Pc} -]/gu;
+  private static readonly SPACE: RegExp = / /gu;
   private static readonly ID_SEPARATOR: string = "-";
   private static readonly FALLBACK_ID: string = "section";
-  private static readonly FIRST_SUFFIX: number = 2;
+  private static readonly FIRST_SUFFIX: number = 1;
 
   public static read(root: HTMLElement): readonly DocsOutlineEntry[] {
     const headings = [...root.querySelectorAll<HTMLElement>(DocsOutline.HEADINGS)];
@@ -40,7 +40,7 @@ export class DocsOutline {
   }
 
   public static idOf(title: string): string {
-    const id = title.toLowerCase().replace(DocsOutline.NOT_IN_ID, DocsOutline.ID_SEPARATOR).replace(DocsOutline.EDGE_DASHES, String());
+    const id = title.toLowerCase().replace(DocsOutline.NOT_IN_ID, String()).replace(DocsOutline.SPACE, DocsOutline.ID_SEPARATOR);
     return id === String() ? DocsOutline.FALLBACK_ID : id;
   }
 
