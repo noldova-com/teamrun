@@ -10,7 +10,6 @@ import "@noldova/context.core";
 
 import type { DocsPage } from "./docs-page";
 
-// One part of a page for the search: its opening text, with no heading, or a second- or third-level heading and the text under it.
 export class DocsSearchSection {
   public static readonly TITLE_RANK: number = 0;
   public static readonly HEADING_RANK: number = 1;
@@ -36,7 +35,6 @@ export class DocsSearchSection {
     this.lowerText = text.toLocaleLowerCase(DocsSearchSection.LOCALE);
   }
 
-  // Where every word is found: all in the page's title and group, all in the heading, or each somewhere in the section; null when one is missing.
   public rankOf(words: readonly string[]): number | null {
     if (words.every(t => this.pageTerms.includes(t)))
       return DocsSearchSection.TITLE_RANK;

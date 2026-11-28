@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/* A search engine's box over the page: tall, its glyph inside on the left, the results right under it at its width. */
 :host {
   position: relative;
   display: block;
@@ -99,7 +98,6 @@
   color: var(--nol-text-muted);
 }
 
-/* Two lines of the text around the hit, enough to tell the results apart. */
 .nol-docs-search-snippet {
   display: -webkit-box;
   overflow: hidden;
@@ -108,7 +106,6 @@
   line-clamp: 2;
 }
 
-/* A hit is marked as the kit's quick input marks one. */
 .nol-docs-search-match {
   background: none;
   color: var(--nol-accent);

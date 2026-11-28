@@ -25,12 +25,10 @@ export class DocsPageComponent {
 
   public readonly page = input.required<DocsPage>();
 
-  // Each screenshot has a dark twin beside it, "<name>-dark.png", which the dark theme shows in its place.
   protected darkSource(source: string): string | null {
     return DocsPageComponent.SHOT.test(source) ? source.replace(DocsPageComponent.SHOT, DocsPageComponent.DARK_SHOT) : null;
   }
 
-  // A dark twin not taken yet leaves the dark theme without the screenshot, never with the light one.
   protected hide(image: HTMLImageElement): void {
     image.classList.add(DocsPageComponent.MISSING);
   }

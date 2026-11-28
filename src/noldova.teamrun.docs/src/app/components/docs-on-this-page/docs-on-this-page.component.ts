@@ -76,13 +76,11 @@ export class DocsOnThisPageComponent {
       });
       this.arrive(this.router.url);
     });
-    // The bar takes the current link's place and height once that link is drawn, so it slides there from the link it marked before.
     afterRenderEffect(() => {
       this.current();
       this.entries();
       this.placeMarker();
     });
-    // A list drawn at a new width wraps its links to new heights, so the bar follows them.
     afterRenderEffect(onCleanup => {
       const list = this.list()?.nativeElement;
       if (Object.isUndefined(list))

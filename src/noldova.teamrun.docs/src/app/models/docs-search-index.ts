@@ -47,7 +47,6 @@ export class DocsSearchIndex {
     this.sections = pages.flatMap(t => DocsSearchIndex.sectionsOf(t));
   }
 
-  // Each page once, at its best section: every word, in any order, in its title, then in a heading, then anywhere, with the most hits first.
   public search(query: string): readonly DocsSearchResult[] {
     const words = query.toLocaleLowerCase(DocsSearchIndex.LOCALE).match(DocsSearchIndex.WORDS) ?? [];
     if (words.length === 0)
@@ -101,7 +100,6 @@ export class DocsSearchIndex {
     return sections;
   }
 
-  // The id the page gives the heading, as DocsOutline does: its words, then -1, -2 and so on for a repeat on the page.
   private static freeId(base: string, taken: Set<string>): string {
     let id = base;
     for (let suffix = DocsSearchIndex.FIRST_SUFFIX; taken.has(id); suffix++)
@@ -127,7 +125,6 @@ export class DocsSearchIndex {
       .trim();
   }
 
-  // A stretch of the text from a little before its first hit, cut at spaces, with every hit marked.
   private static snippetOf(text: string, words: readonly string[]): readonly DocsSearchSnippetPart[] {
     const lower = text.toLocaleLowerCase(DocsSearchIndex.LOCALE);
     const hits = words.map(t => lower.indexOf(t)).filter(t => t >= 0);

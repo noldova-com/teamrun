@@ -107,7 +107,6 @@
     padding-inline: calc(var(--nol-site-padding-inline) - var(--nol-space-4));
   }
 
-  /* The space over the menu stays outside its scroll box, so its scrollbar starts level with the search box, and it ends a step above the window's bottom. */
   .nol-docs-menu {
     z-index: auto;
     inset-block-start: calc(var(--nol-docs-header-height, 0px) + var(--nol-space-6));
@@ -121,7 +120,6 @@
     border-block-end: none;
   }
 
-  /* The first group label starts at the top of its capitals, level with the search box's top: the space the label's header keeps over its line goes above the menu's top. */
   .nol-docs-menu > nol-section-header:first-child {
     margin-block-start: calc((var(--nol-line-label) - var(--nol-section-header-height)) / 2);
     text-box: trim-start cap alphabetic;
@@ -132,7 +130,6 @@
     padding: 0 var(--nol-space-6) var(--nol-space-6);
   }
 
-  /* The search stays under the header as the page scrolls, on a band of the window's color that the page's text passes under. */
   .nol-docs-main-search {
     position: sticky;
     z-index: 1;
@@ -143,7 +140,6 @@
     background-color: var(--nol-window);
   }
 
-  /* The footer sits under the page's text, in line with it, so the side columns run the window's full height beside it. */
   nol-site-footer {
     --nol-site-padding-inline: var(--nol-space-6);
     --nol-site-padding-inline-phone: var(--nol-space-6);

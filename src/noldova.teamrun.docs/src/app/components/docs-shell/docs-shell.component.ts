@@ -100,7 +100,6 @@ export class DocsShellComponent {
       const root = this.host.ownerDocument.documentElement;
       const header = this.header().nativeElement;
       const bar = this.pagesBar().nativeElement;
-      // A shell taken out of the page, as a development server's hot swap does, leaves the height to the shell that replaced it.
       const measure = (): void => {
         if (header.isConnected)
           root.style.setProperty(DocsShellComponent.HEADER_HEIGHT, `${header.getBoundingClientRect().height + bar.getBoundingClientRect().height}${DocsShellComponent.PIXELS}`);

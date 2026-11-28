@@ -54,13 +54,10 @@ describe("DocsShellComponent", () => {
     await DocsFixture.untilAsync(() => expect(DocsFixture.one(host, "main").textContent).toContain("Next steps"));
   };
 
-  // A kit length token's value in rem, as the kit's theme declares it.
   const tokenRem = (name: string): number => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
 
-  // How far the menu sits under the header beside the page: level with the search box's top.
   const menuStep = (): number => tokenRem("--nol-space-6") * DocsFixture.rem();
 
-  // The site's content keeps to the kit's content width, centered, with the site's inset outside it, as the website's does.
   const contentStart = (size: string): number =>
     Math.max(tokenRem(`--nol-site-padding-inline${size}`), (document.documentElement.clientWidth / DocsFixture.rem() - tokenRem("--nol-site-content-width")) / 2) * DocsFixture.rem();
 

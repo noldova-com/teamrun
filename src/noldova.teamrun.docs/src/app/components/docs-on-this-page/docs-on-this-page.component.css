@@ -15,7 +15,6 @@
   gap: var(--nol-space-2);
 }
 
-/* The title starts at the top of its capitals, level with the search box's top. */
 .nol-docs-outline-title {
   margin: 0;
   text-box: trim-start cap alphabetic;
@@ -57,7 +56,6 @@
   color: var(--nol-text-strong);
 }
 
-/* The accent bar over the current link's edge, sliding from link to link as the reader moves through the page. */
 .nol-docs-outline-marker {
   position: absolute;
   inset-block-start: 0;

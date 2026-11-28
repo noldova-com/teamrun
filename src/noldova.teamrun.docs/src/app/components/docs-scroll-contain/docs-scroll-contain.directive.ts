@@ -8,7 +8,6 @@
 
 import { DestroyRef, Directive, ElementRef, type WritableSignal, afterNextRender, inject, signal } from "@angular/core";
 
-// A browser keeps the wheel in a scroll box that has nothing to scroll when its overscroll is contained, so the box contains it only while it overflows.
 @Directive({
   selector: "[nolDocsScrollContain]",
   host: {

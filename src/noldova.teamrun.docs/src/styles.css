@@ -12,7 +12,6 @@
   scroll-padding-block-start: calc(var(--nol-docs-header-height, 0px) + var(--nol-docs-search-band));
 }
 
-/* Beside the menu the search stays on a band under the header, so a heading an address names lands under the band. */
 @media (min-width: 48rem) {
   :root {
     --nol-docs-search-band: calc(var(--nol-space-6) + var(--nol-docs-search-height) + var(--nol-space-4));
@@ -32,7 +31,6 @@ body {
   min-width: 0;
 }
 
-/* The title starts at the top of its capitals, so the space over it, under the search box, is the gap it shows. */
 .nol-docs-page-title {
   margin: 0;
   color: var(--nol-text-strong);
@@ -85,7 +83,6 @@ img[src='/assets/teamrun-mark.png'] {
   filter: var(--logo-filter);
 }
 
-/* A screenshot, taken at twice its size, stands at its own size or the page's width, framed like the app's panels. */
 .nol-docs-shot {
   display: block;
   box-sizing: border-box;
@@ -95,7 +92,6 @@ img[src='/assets/teamrun-mark.png'] {
   border-radius: var(--nol-radius-medium);
 }
 
-/* The light screenshot in the light theme and its dark twin in the dark one, as the logo follows the theme. */
 .nol-docs-shot-dark,
 .nol-docs-shot-missing {
   display: none;
