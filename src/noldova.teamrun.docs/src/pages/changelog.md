@@ -1,6 +1,7 @@
 # Changelog
 
-What each version of TeamRun brings, newest first. To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/); to update, see [Updates](install.md#updates).
+What each version of TeamRun brings, newest first.
+To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/); to update, see [Updates](install.md#updates).
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
@@ -10,7 +11,9 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 A fix for updating from a version before organizations.
 
-- **Organization, on update.** Updating from 0.0.8 or earlier no longer makes an organization with every teammate placed under you. An organization is made only for the departments you already had, and every other teammate joins none, as on a new install, which now starts with no organization.
+- **Organization, on update.**
+  Updating from 0.0.8 or earlier no longer makes an organization with every teammate placed under you.
+  An organization is made only for the departments you already had, and every other teammate joins none, as on a new install, which now starts with no organization.
 
 ## 0.0.10
 
@@ -18,10 +21,16 @@ A fix for updating from a version before organizations.
 
 Teammates know who reports to them, plus fixes for Claude Code and for adding providers.
 
-- **Teammates know their reports.** In an organization, a teammate is told who reports to it: each teammate it manages, with the unit that one leads, or that no one does. When it lists its teammates, it sees each one’s unit and manager.
-- **Claude Code, smoother.** Changing a chat’s model no longer starts a second Claude Code in that chat, and quitting closes all Claude Code chats at once.
-- **Adding a provider.** Cancel during an install no longer adds the provider once the install ends, pressing Add or Try again twice installs it once, and an install that doesn’t finish says why.
-- **Pages in view.** On a fresh install, or after Reset the layout, Pages comes second in the right dock, so it shows at the default window size. Git moves to third.
+- **Teammates know their reports.**
+  In an organization, a teammate is told who reports to it: each teammate it manages, with the unit that one leads, or that no one does.
+  When it lists its teammates, it sees each one’s unit and manager.
+- **Claude Code, smoother.**
+  Changing a chat’s model no longer starts a second Claude Code in that chat, and quitting closes all Claude Code chats at once.
+- **Adding a provider.**
+  Cancel during an install no longer adds the provider once the install ends, pressing Add or Try again twice installs it once, and an install that doesn’t finish says why.
+- **Pages in view.**
+  On a fresh install, or after Reset the layout, Pages comes second in the right dock, so it shows at the default window size.
+  Git moves to third.
 
 ## 0.0.9
 
@@ -29,14 +38,28 @@ Teammates know who reports to them, plus fixes for Claude Code and for adding pr
 
 Organization: your whole team on one canvas, and you lead it from there.
 
-- **Organization.** **Show organization**, in the View menu, opens your team as a tree on a canvas you pan, zoom and fit: you at the top, then each unit with its leader and members, nested as deep as you need.
-- **Lead from the tree.** Under **To**, choose one teammate or a whole unit, and send one message. Each member answers in its own Organization chat, with its own settings, and you see how each reply is going. A message to several teammates says how many it goes to before it’s sent, and **Stop** beside Send stops all of it.
-- **Shape it your way.** **Edit structure** adds, renames, moves and deletes units, and adds, moves and takes teammates out of the organization, from a menu or by dragging. Each organization has its own unit types, such as Team or Department, each with a name, an icon and a color.
-- **Several organizations.** The Explorer lists each organization with its units and teammates. “+” makes a new one, and each can have a default folder for its chats.
-- **See messages move.** The tree shows each message flowing along its lines, then a glow on the card that receives it. **Show messages moving in the organization**, in Settings, turns it off, and it stays still when your system asks for reduced motion.
-- **Grok follows your chat.** A Grok reply runs on the model and effort you chose, and in an Ask chat TeamRun refuses every Grok tool that does more than read, even when your own Grok rules allow it.
-- **Codex chats stay in TeamRun.** The Codex chats TeamRun starts no longer show in the Codex and ChatGPT apps’ recent chats. For this, TeamRun downloads the app server Codex publishes for your installed version, checked against its SHA-256.
-- **Updates follow your setting.** TeamRun looks for new versions of Claude Code, Codex, GitHub Copilot and ACP agents only as **Check for updates** allows, though at start-up it may look once before your choice has loaded. On Linux, the AppImage and Debian package are now signed, and TeamRun installs only an update signed with its own key.
+- **Organization.**
+  **Show organization**, in the View menu, opens your team as a tree on a canvas you pan, zoom and fit: you at the top, then each unit with its leader and members, nested as deep as you need.
+- **Lead from the tree.**
+  Under **To**, choose one teammate or a whole unit, and send one message.
+  Each member answers in its own Organization chat, with its own settings, and you see how each reply is going.
+  A message to several teammates says how many it goes to before it’s sent, and **Stop** beside Send stops all of it.
+- **Shape it your way.**
+  **Edit structure** adds, renames, moves and deletes units, and adds, moves and takes teammates out of the organization, from a menu or by dragging.
+  Each organization has its own unit types, such as Team or Department, each with a name, an icon and a color.
+- **Several organizations.**
+  The Explorer lists each organization with its units and teammates. “+” makes a new one, and each can have a default folder for its chats.
+- **See messages move.**
+  The tree shows each message flowing along its lines, then a glow on the card that receives it.
+  **Show messages moving in the organization**, in Settings, turns it off, and it stays still when your system asks for reduced motion.
+- **Grok follows your chat.**
+  A Grok reply runs on the model and effort you chose, and in an Ask chat TeamRun refuses every Grok tool that does more than read, even when your own Grok rules allow it.
+- **Codex chats stay in TeamRun.**
+  The Codex chats TeamRun starts no longer show in the Codex and ChatGPT apps’ recent chats.
+  For this, TeamRun downloads the app server Codex publishes for your installed version, checked against its SHA-256.
+- **Updates follow your setting.**
+  TeamRun looks for new versions of Claude Code, Codex, GitHub Copilot and ACP agents only as **Check for updates** allows, though at start-up it may look once before your choice has loaded.
+  On Linux, the AppImage and Debian package are now signed, and TeamRun installs only an update signed with its own key.
 
 ## 0.0.8
 
@@ -44,8 +67,11 @@ Organization: your whole team on one canvas, and you lead it from there.
 
 When other work comes back to a chat, the chat now says what it was.
 
-- **Work from another chat.** When work a chat sent to another chat ends, the reply it starts opens with a row, “Received a message from <chat> ›”, that shows the replies. When nothing came back, it reads “No reply came back from <chat> ›”.
-- **Sub-agents and commands.** When a sub-agent or a background command ends and wakes the chat, a row names it and how it ended, such as “Sub-agent “Search” ended as completed ›”, and opens to its summary or last lines.
+- **Work from another chat.**
+  When work a chat sent to another chat ends, the reply it starts opens with a row, “Received a message from <chat> ›”, that shows the replies.
+  When nothing came back, it reads “No reply came back from <chat> ›”.
+- **Sub-agents and commands.**
+  When a sub-agent or a background command ends and wakes the chat, a row names it and how it ended, such as “Sub-agent “Search” ended as completed ›”, and opens to its summary or last lines.
 
 ## 0.0.7
 
@@ -53,11 +79,17 @@ When other work comes back to a chat, the chat now says what it was.
 
 Only you change what your agents may do, and fixes for waiting messages, question cards and Stop.
 
-- **Your settings stay yours.** A teammate’s mode, Plan first, a plan’s approval, a provider’s MCP servers and profile folder, and a shared MCP server’s secrets and reach change only in TeamRun’s own window, and nowhere else.
-- **Question cards keep your answers.** Your picks and typed text stay when the card scrolls out of view or you jump far back in the chat.
-- **Waiting messages.** Editing one ends when you switch chats, a file pasted during an edit is refused with a note rather than lost, and a message being sent still goes when the waiting list can’t be read.
-- **Stop during a hand-off.** Stop also stops the teammate that the reply was handing the work to.
-- **For scripts.** The command line’s add-provider no longer takes a folder: TeamRun makes the provider’s folder, and the provider signs in from TeamRun’s window. Drop the folder from a script that passes one.
+- **Your settings stay yours.**
+  A teammate’s mode, Plan first, a plan’s approval, a provider’s MCP servers and profile folder, and a shared MCP server’s secrets and reach change only in TeamRun’s own window, and nowhere else.
+- **Question cards keep your answers.**
+  Your picks and typed text stay when the card scrolls out of view or you jump far back in the chat.
+- **Waiting messages.**
+  Editing one ends when you switch chats, a file pasted during an edit is refused with a note rather than lost, and a message being sent still goes when the waiting list can’t be read.
+- **Stop during a hand-off.**
+  Stop also stops the teammate that the reply was handing the work to.
+- **For scripts.**
+  The command line’s add-provider no longer takes a folder: TeamRun makes the provider’s folder, and the provider signs in from TeamRun’s window.
+  Drop the folder from a script that passes one.
 
 ## 0.0.6
 
@@ -65,9 +97,12 @@ Only you change what your agents may do, and fixes for waiting messages, questio
 
 Fixes for chats with an attached folder, and for replies that start or stop at a busy moment.
 
-- **Codex in an attached folder.** A Codex teammate that already answered in a chat now works in the folder you attached, replaced or detached.
-- **No more stuck replies.** A wake that arrives during a rewind, a move or an attach now waits and then starts, rather than staying Pending until TeamRun restarts.
-- **Take over means stop.** A teammate’s tool call that arrives just before you press Take over, or as its turn ends, is refused, not run.
+- **Codex in an attached folder.**
+  A Codex teammate that already answered in a chat now works in the folder you attached, replaced or detached.
+- **No more stuck replies.**
+  A wake that arrives during a rewind, a move or an attach now waits and then starts, rather than staying Pending until TeamRun restarts.
+- **Take over means stop.**
+  A teammate’s tool call that arrives just before you press Take over, or as its turn ends, is refused, not run.
 
 ## 0.0.5
 
@@ -75,10 +110,17 @@ Fixes for chats with an attached folder, and for replies that start or stop at a
 
 Work in a folder you already have: a chat can attach it and work there in place.
 
-- **Attach a folder to a chat.** In a chat without a project, choose **Attach a folder…** from its menu. Nothing is copied. **Replace the folder…** and **Detach the folder** change it later, and deleting or moving the chat leaves your folder where it is.
-- **Rewinding there.** A rewind puts your files back from each reply’s checkpoint. If the chat has moved to another folder since, it restores no files and says so.
-- **See what a reply is doing.** A reply reads “Saving a checkpoint…” while it saves one, and Stop reads “Stopping…” until the reply has stopped.
-- **Known in this version:** a Codex teammate that already answered in the chat kept working in the chat’s own folder. 0.0.6 fixes it.
+- **Attach a folder to a chat.**
+  In a chat without a project, choose **Attach a folder…** from its menu.
+  Nothing is copied.
+  **Replace the folder…** and **Detach the folder** change it later, and deleting or moving the chat leaves your folder where it is.
+- **Rewinding there.**
+  A rewind puts your files back from each reply’s checkpoint.
+  If the chat has moved to another folder since, it restores no files and says so.
+- **See what a reply is doing.**
+  A reply reads “Saving a checkpoint…” while it saves one, and Stop reads “Stopping…” until the reply has stopped.
+- **Known in this version:** a Codex teammate that already answered in the chat kept working in the chat’s own folder.
+  0.0.6 fixes it.
 
 ## 0.0.4
 
@@ -93,17 +135,24 @@ The same app as 0.0.3, released right after it so that updating across versions,
 
 Restart to update works on every Mac, more sign-ins open in your own browser, and Codex teammates get computer use.
 
-- **Restart to update on macOS.** It installs the update and restarts TeamRun into it, also when a .pkg installed TeamRun in Applications.
-- **Sign-ins in your own browser.** GitHub’s sign-in, a shared MCP server’s sign-in and a provider’s subscribe page open in your system’s browser, where you’re already signed in, whatever Settings choose for links.
-- **Links in the terminal.** Ctrl+click (Cmd+click on a Mac) opens a link.
-- **Computer use for Codex teammates.** Once you turn computer use on, a Codex teammate uses TeamRun’s computer tools. Computer use is still a preview, on Windows and macOS.
-- **A steadier terminal.** On Windows, a key typed right after a resize is no longer lost, and an agent’s run no longer types into a line you’ve half typed.
+- **Restart to update on macOS.**
+  It installs the update and restarts TeamRun into it, also when a .pkg installed TeamRun in Applications.
+- **Sign-ins in your own browser.**
+  GitHub’s sign-in, a shared MCP server’s sign-in and a provider’s subscribe page open in your system’s browser, where you’re already signed in, whatever Settings choose for links.
+- **Links in the terminal.**
+  Ctrl+click (Cmd+click on a Mac) opens a link.
+- **Computer use for Codex teammates.**
+  Once you turn computer use on, a Codex teammate uses TeamRun’s computer tools.
+  Computer use is still a preview, on Windows and macOS.
+- **A steadier terminal.**
+  On Windows, a key typed right after a resize is no longer lost, and an agent’s run no longer types into a line you’ve half typed.
 
 ## 0.0.2
 
 *November 18, 2026*
 
-A provider’s sign-in page now opens in your system’s browser, where you’re already signed in to the provider’s site. In 0.0.1 it could open in TeamRun’s own browser.
+A provider’s sign-in page now opens in your system’s browser, where you’re already signed in to the provider’s site.
+In 0.0.1 it could open in TeamRun’s own browser.
 
 
 ## 0.0.1
@@ -112,10 +161,20 @@ A provider’s sign-in page now opens in your system’s browser, where you’re
 
 The first public release of TeamRun: your AI agents, working as one team.
 
-- **One chat, every agent.** Put Claude Code, Codex and other agents in the same chat. Each one reads the same chat, whichever company makes it.
-- **Teammates.** Give an agent a name, a role, a model and an effort, and it becomes a teammate. One teammate’s reply can pass the work on to the next.
-- **You stay in charge.** Approve what each agent runs, stop any reply, and see every file a reply changed. Don’t like it? Put the files back.
-- **The agents you already use.** Claude Code, Codex, GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx and Muse Code, and agents from the ACP registry, each on your own sign-in and subscription.
-- **Windows, macOS and Linux.** Builds for Windows and Linux on x64 and ARM64, and for Macs with Apple silicon or Intel.
+- **One chat, every agent.**
+  Put Claude Code, Codex and other agents in the same chat.
+  Each one reads the same chat, whichever company makes it.
+- **Teammates.**
+  Give an agent a name, a role, a model and an effort, and it becomes a teammate.
+  One teammate’s reply can pass the work on to the next.
+- **You stay in charge.**
+  Approve what each agent runs, stop any reply, and see every file a reply changed.
+  Don’t like it?
+  Put the files back.
+- **The agents you already use.**
+  Claude Code, Codex, GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx and Muse Code, and agents from the ACP registry, each on your own sign-in and subscription.
+- **Windows, macOS and Linux.**
+  Builds for Windows and Linux on x64 and ARM64, and for Macs with Apple silicon or Intel.
 
-Product names and trademarks belong to their owners. TeamRun isn’t affiliated with or endorsed by them.
+Product names and trademarks belong to their owners.
+TeamRun isn’t affiliated with or endorsed by them.

@@ -8,10 +8,12 @@ What each provider can do once it runs is on [What each provider can do](provide
 
 ## Add a provider
 
-1. Open the **Providers** tab: Settings › TeamRun › **Manage providers**, or **Add a provider** in the message box while you have none. On your first start it opens by itself.
+1. Open the **Providers** tab: Settings › TeamRun › **Manage providers**, or **Add a provider** in the message box while you have none.
+   On your first start it opens by itself.
 2. Choose **Add provider**, then the card of the provider you want.
    Each card says whether it's installed, and whether TeamRun installs it or you do.
-3. Keep the **Name** TeamRun fills in, such as Personal or Work, or type your own. It shows as, for example, "Personal · Codex".
+3. Keep the **Name** TeamRun fills in, such as Personal or Work, or type your own.
+   It shows as, for example, "Personal · Codex".
 4. Choose **Add and sign in**.
    TeamRun installs the tool if it needs to, with its progress and **Cancel**, then starts its sign-in.
 
@@ -31,12 +33,16 @@ A card says, for example, **Needs unzip first** when your computer lacks a progr
 
 ## Sign in
 
-A new provider starts its sign-in at once. It finishes in one of two places:
+A new provider starts its sign-in at once.
+It finishes in one of two places:
 
-- **In your browser,** for Codex, Grok and Antigravity: the row says "Signing in: finish in your browser". If the page didn't open, **Didn't open?** offers **Copy link** and **Open sign-in page**.
-- **In a terminal,** for Claude Code, GitHub Copilot, OpenCode, Cursor, fx, Muse Code and Pi: TeamRun runs the tool's own sign-in command in a terminal below, and checks the sign-in when the command ends. **Show terminal** shows it.
+- **In your browser,** for Codex, Grok and Antigravity: the row says "Signing in: finish in your browser".
+  If the page didn't open, **Didn't open?** offers **Copy link** and **Open sign-in page**.
+- **In a terminal,** for Claude Code, GitHub Copilot, OpenCode, Cursor, fx, Muse Code and Pi: TeamRun runs the tool's own sign-in command in a terminal below, and checks the sign-in when the command ends.
+  **Show terminal** shows it.
 
-**Cancel** stops a sign-in. If the terminal closes before you're signed in, the row says so, with **Sign in again**.
+**Cancel** stops a sign-in.
+If the terminal closes before you're signed in, the row says so, with **Sign in again**.
 
 Sign-in pages always open in your own browser.
 Once you're signed in, TeamRun keeps only whether you are, and the email or user name, plan and organization where the tool reports them.
@@ -63,7 +69,8 @@ The **⋯** at a row's end has only what applies:
 - **Check again**;
 - **Show profile folder**;
 - **Disable**: TeamRun stops checking it and reading its usage, and its teammates can't reply until you **Enable** it again;
-- **Remove…**: asks first, and names the teammates who use it. Its folder and sign-in stay on your computer.
+- **Remove…**: asks first, and names the teammates who use it.
+  Its folder and sign-in stay on your computer.
 
 A different profile folder clears the last sign-in check, and chats with that provider start fresh sessions.
 
@@ -113,7 +120,8 @@ Nothing of yours is sent when TeamRun looks; where it looks is on [Privacy and n
 - **Sign in:** TeamRun starts Codex's own sign-in.
 - **Update:** TeamRun updates a Codex it installed; one installed by npm or Homebrew updates by its own means.
   When Codex is updated while TeamRun runs, TeamRun starts using the new version once the work running on the old one ends.
-- **Your Codex app's recent chats:** to keep TeamRun's Codex chats out of them, TeamRun downloads the app server Codex publishes for your Codex version, from GitHub, when it looks for updates. Until then, the Codex row says so, and TeamRun's Codex chats show among the Codex app's recent chats.
+- **Your Codex app's recent chats:** to keep TeamRun's Codex chats out of them, TeamRun downloads the app server Codex publishes for your Codex version, from GitHub, when it looks for updates.
+  Until then, the Codex row says so, and TeamRun's Codex chats show among the Codex app's recent chats.
 - **Memories:** Codex reads its memories in TeamRun, and TeamRun's chats don't add to them.
 - **Commands:** `/review`, `/fork`, `/rename` and `/archive` work in a chat; Codex's other commands run only in its own terminal app.
 
@@ -196,7 +204,8 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
   Grok updates itself when you run it yourself, and a Grok that did shows its own version with no update.
 - **Models:** until Grok has loaded your account's models, TeamRun shows only its built-in ones, and a turn on another model fails saying to try again.
 - **Your own Grok:** in your usual Grok folder, Grok in TeamRun shares your settings, memory, rules and MCP servers too.
-- **Ask chats stay read-only:** in an Ask chat, TeamRun refuses each Grok step that doesn't only read, such as an edit or a command, even if your own Grok rules allow it, and the reply says which. After you approve a Grok plan there, the chat stays in Ask.
+- **Ask chats stay read-only:** in an Ask chat, TeamRun refuses each Grok step that doesn't only read, such as an edit or a command, even if your own Grok rules allow it, and the reply says which.
+  After you approve a Grok plan there, the chat stays in Ask.
 
 ## OpenCode
 

@@ -59,11 +59,13 @@ A chain of teammates messaging each other stops at **Teammate hand-offs** in [Se
 
 **An MCP server's dot is amber.**
 Something it needs is missing, such as a variable that isn't set, or a sign-in.
-Open it on the **MCP servers** page: its details say what. A reply that left it out also opens with a note saying why.
+Open it on the **MCP servers** page: its details say what.
+A reply that left it out also opens with a note saying why.
 See [MCP servers](mcp-servers.md).
 
 **A reply's Run is refused.**
-No shell of the code block's kind is installed, and the message names the kinds. Install one, or copy the command into a terminal.
+No shell of the code block's kind is installed, and the message names the kinds.
+Install one, or copy the command into a terminal.
 See [Terminals](terminals.md#run-a-replys-commands).
 
 **An outside agent can't connect.**
@@ -72,7 +74,8 @@ On a Linux desktop without a keyring, outside sessions stay off.
 See [Outside agents](outside-sessions.md).
 
 **A page stopped responding.**
-TeamRun stops it; choose **Reload** in its toolbar. The rest of TeamRun is fine.
+TeamRun stops it; choose **Reload** in its toolbar.
+The rest of TeamRun is fine.
 
 ## Claude Code and Codex
 
@@ -183,5 +186,6 @@ Servers you share with Pi take their values only from Pi's environment, so a sav
 ## Still stuck?
 
 Ask for help, share an idea or report a bug in [TeamRun's GitHub issues](https://github.com/noldova-com/teamrun/issues).
-When reporting a problem, include your TeamRun version, operating system and the steps that show it. **Help › Copy details** copies the version, your system and the state of TeamRun's parts; it also names your data folder, so check what you paste.
+When reporting a problem, include your TeamRun version, operating system and the steps that show it.
+**Help › Copy details** copies the version, your system and the state of TeamRun's parts; it also names your data folder, so check what you paste.
 Remove personal information and credentials from screenshots or logs.

@@ -63,11 +63,13 @@ sha256sum TeamRun-0.0.11-linux-x64.deb
 ## Updates
 
 TeamRun looks for a newer version by itself, and a newer version downloads in the background.
-Installing it waits for you: choose **Restart to update**, in the status bar or the tray's menu. The update stays ready across restarts until you do, and closing TeamRun never installs it.
+Installing it waits for you: choose **Restart to update**, in the status bar or the tray's menu.
+The update stays ready across restarts until you do, and closing TeamRun never installs it.
 
 Settings' **Check for updates** chooses when it looks:
 
-- **Automatically**, the default: 30 seconds after TeamRun starts, then every 10 minutes. Checking by hand moves the next check 10 minutes on.
+- **Automatically**, the default: 30 seconds after TeamRun starts, then every 10 minutes.
+  Checking by hand moves the next check 10 minutes on.
 - **Only at start**: once, 30 seconds after TeamRun starts.
 - **Only when I ask**: only when you choose Check for updates.
 

@@ -6,9 +6,11 @@ It's off until you turn it on.
 ## Turn it on
 
 1. In Settings › TeamRun, under **Outside sessions**, turn on **Outside sessions**.
-2. Choose **Connect outside agents**. The **Outside sessions** page shows the **Address** and the **Token**.
+2. Choose **Connect outside agents**.
+   The **Outside sessions** page shows the **Address** and the **Token**.
 3. Where the outside agent runs, set the environment variable `TEAMRUN_TOKEN` to the token: **Show** shows it, and **Copy** copies it.
-4. Add TeamRun to the agent's MCP settings. The page has ready settings to paste, **Codex, in config.toml** and **Claude Code, in .mcp.json**, which name the variable, never the token itself.
+4. Add TeamRun to the agent's MCP settings.
+   The page has ready settings to paste, **Codex, in config.toml** and **Claude Code, in .mcp.json**, which name the variable, never the token itself.
 
 **Outside port**, in Settings, sets the port, from 1024 to 65535; the default is 47391.
 
@@ -28,7 +30,8 @@ Nothing is sent to it unasked: it reads replies when it asks for them.
 - An outside message shows with an **Outside** chip and "from outside TeamRun".
 - The teammate treats it as coming from someone it doesn't know.
 - An outside message starts the teammate without asking you; what the teammate then does still asks as the chat's mode says.
-- The outside chat starts in the provider's default mode, never an unrestricted one. If an outside message goes to another chat in an unrestricted mode, that reply runs in the provider's default mode; in the outside chat itself, a mode you chose for it is used as it is.
+- The outside chat starts in the provider's default mode, never an unrestricted one.
+  If an outside message goes to another chat in an unrestricted mode, that reply runs in the provider's default mode; in the outside chat itself, a mode you chose for it is used as it is.
 - While a chat is busy, it turns the next outside message away.
 
 ## Reset the token

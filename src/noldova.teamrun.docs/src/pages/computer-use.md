@@ -12,9 +12,14 @@ Linux has no computer use.
 
 ## You stay in charge
 
-- **A teammate asks first.** To see the screen, or to use an app, it asks with a card that offers **Allow in this chat**. That access then stays for that teammate in that chat; another chat asks again.
-- **It always asks.** Even in an unrestricted mode, access to the screen or an app always waits for you.
-- **You can see it working.** While a teammate controls the screen, a border in your accent colour goes around every display. **Show a border while an agent uses the computer**, in Settings, on by default, turns it off.
+- **A teammate asks first.**
+  To see the screen, or to use an app, it asks with a card that offers **Allow in this chat**.
+  That access then stays for that teammate in that chat; another chat asks again.
+- **It always asks.**
+  Even in an unrestricted mode, access to the screen or an app always waits for you.
+- **You can see it working.**
+  While a teammate controls the screen, a border in your accent colour goes around every display.
+  **Show a border while an agent uses the computer**, in Settings, on by default, turns it off.
 
 ![A teammate asks to control TextEdit, with its risk and reason, and Allow in this chat or Deny](/screenshots/computer-use-card.png)
 

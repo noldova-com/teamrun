@@ -5,13 +5,17 @@ You see the whole organization as one tree, see at a glance who's working and on
 
 ![The Organization view: you at the top, the App team (Builder leading, Tester) and the Review team (Reviewer), with the chat beside the tree](/screenshots/organization-tree.png)
 
-This page shows you around. The next two say how to [build your organization](organization-build.md) and how to [message your team](organization-messages.md).
+This page shows you around.
+The next two say how to [build your organization](organization-build.md) and how to [message your team](organization-messages.md).
 
 ## The words
 
-- **Unit:** a group in your organization, such as a team or a department. TeamRun calls them all units.
-- **Type:** what kind of unit it is, which you name yourself, such as Team, Department or Branch. Each type can have an icon and a colour, and a unit's buttons use its type's name, such as **Delete Team**.
-- **Leader:** the teammate who leads a unit. A unit can also have no leader.
+- **Unit:** a group in your organization, such as a team or a department.
+  TeamRun calls them all units.
+- **Type:** what kind of unit it is, which you name yourself, such as Team, Department or Branch.
+  Each type can have an icon and a colour, and a unit's buttons use its type's name, such as **Delete Team**.
+- **Leader:** the teammate who leads a unit.
+  A unit can also have no leader.
 - **Reports to:** whom a teammate or a unit answers to: a unit's leader, another teammate, or you.
 - **Your direct reports:** the teammates and units right under you.
 
@@ -23,11 +27,13 @@ A teammate can be in several organizations, and a new teammate joins none until 
 Do one of these:
 
 - In the Explorer, under **Organizations**, choose an organization's name.
-- Choose **Show organization** in the View menu. It opens the first organization you have.
+- Choose **Show organization** in the View menu.
+  It opens the first organization you have.
 
 Each organization opens in its own tab, titled with its name.
 
-No organization yet? Choose **+** (**New organization**) on the **Organizations** header in the Explorer, give it a name, and [build it](organization-build.md).
+No organization yet?
+Choose **+** (**New organization**) on the **Organizations** header in the Explorer, give it a name, and [build it](organization-build.md).
 
 ## Read the tree
 
@@ -72,7 +78,8 @@ Choose **Cards show** in the header to choose the fields for every card, under *
 
 - **Status**
 - **Current activity**
-- **Usage today:** how much of its plan's first limit is used, such as `42%`, turning to the warning colour from 80%. Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
+- **Usage today:** how much of its plan's first limit is used, such as `42%`, turning to the warning colour from 80%.
+  Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
 - **Last message:** the start of its latest finished reply.
 - **Model and effort**, by the provider's own ids, such as `gpt-5.5 · high`.
 - **Git branch**, **Pull requests**, **Documents** and **Artifacts** of the folders it works in.

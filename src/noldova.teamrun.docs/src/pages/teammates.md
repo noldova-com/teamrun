@@ -49,7 +49,8 @@ Each teammate gets an avatar colour of its own, given in turn in the order you m
 ## Change or delete a teammate
 
 - **Change:** choose **Edit** on its row, change what you need, and **Save**.
-- **Delete:** choose **Delete teammate** on its row and confirm. It leaves every chat and every organization; its earlier messages keep its name.
+- **Delete:** choose **Delete teammate** on its row and confirm.
+  It leaves every chat and every organization; its earlier messages keep its name.
 
 You rename a teammate here only, not in the Organization view.
 
@@ -67,10 +68,12 @@ It also answers a message that the [command line](command-line.md#send-a-message
 
 ## Teammates in a chat
 
-- **Call one:** type `@` and its name; the list offers your teammates, with those not yet in the chat under **Other teammates**. A teammate you mention joins the chat and answers.
+- **Call one:** type `@` and its name; the list offers your teammates, with those not yet in the chat under **Other teammates**.
+  A teammate you mention joins the chat and answers.
 - **See who's in:** the members bar above the message box shows the default teammate first, then each member.
 - **Add one without a message:** **Add chat member** (the **+** in the members bar).
-- **Take one out:** open its avatar's menu and choose **Remove from chat**. (Not while the chat is working.)
+- **Take one out:** open its avatar's menu and choose **Remove from chat**.
+  (Not while the chat is working.)
 
 ![A chat's members bar: the Default teammate, Builder and Reviewer, and the + to add one](/screenshots/teammates-members-bar.png)
 

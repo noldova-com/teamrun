@@ -22,7 +22,8 @@ A new chat starts with the [default teammate](teammates.md#the-default-teammate)
 
 ## Find a chat
 
-- **In the Explorer:** chats are grouped under **Pinned**, **Organizations**, **Projects** and **Chats** (those without a project). A project shows 10 chats, then **Show more**.
+- **In the Explorer:** chats are grouped under **Pinned**, **Organizations**, **Projects** and **Chats** (those without a project).
+  A project shows 10 chats, then **Show more**.
 - **Your recent chats:** Alt+↑ and Alt+↓ (Option on macOS) move through the five chats you used last, stopping at the newest and the oldest.
 - **Search:** choose **Search chats** in the Chat menu.
 
@@ -30,8 +31,10 @@ A new chat starts with the [default teammate](teammates.md#the-default-teammate)
 
 Search looks in two places:
 
-- **Chats:** chats whose title holds what you type. Before you type, it shows your **Recent chats**, the 20 updated last.
-- **Messages:** the text of messages, not teammates' reasoning or steps. Each result shows a snippet, who wrote it, its chat and how long ago; opening it opens the chat at that message.
+- **Chats:** chats whose title holds what you type.
+  Before you type, it shows your **Recent chats**, the 20 updated last.
+- **Messages:** the text of messages, not teammates' reasoning or steps.
+  Each result shows a snippet, who wrote it, its chat and how long ago; opening it opens the chat at that message.
 
 A search of one or two characters looks only through the latest 2,000 messages, and counts stop at 1,000.
 
@@ -79,8 +82,11 @@ Some providers can't write titles, so they aren't offered there; see [What each 
 
 From top to bottom:
 
-- **The history:** your messages, and each teammate's replies with their steps. See [Following and approving the work](approving.md).
-- **The members bar:** who's in the chat, and **Add chat member**. See [Teammates in a chat](teammates.md#teammates-in-a-chat).
-- **The message box,** with the picker and the permission button. See [Write to your teammates](messages.md) and [Permissions and plans](permissions.md).
+- **The history:** your messages, and each teammate's replies with their steps.
+  See [Following and approving the work](approving.md).
+- **The members bar:** who's in the chat, and **Add chat member**.
+  See [Teammates in a chat](teammates.md#teammates-in-a-chat).
+- **The message box,** with the picker and the permission button.
+  See [Write to your teammates](messages.md) and [Permissions and plans](permissions.md).
 
 The docks around the chat show its **Background tasks**, **Pages**, **Git**, **Plans**, **Sub-agents**, **Activity** and **Changes**; see [Find your way around](window.md).

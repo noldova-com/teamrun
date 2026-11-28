@@ -8,7 +8,8 @@ Start with [Getting started](getting-started.md).
 
 ## Do I need an AI subscription?
 
-Yes. TeamRun doesn't include one: it runs each provider's own tool, signed in to your account, so plans, usage limits and charges are your provider's.
+Yes.
+TeamRun doesn't include one: it runs each provider's own tool, signed in to your account, so plans, usage limits and charges are your provider's.
 
 ## Which providers can I use?
 
@@ -17,12 +18,14 @@ Not every provider can do everything in TeamRun: see [What each provider can do]
 
 ## Can teammates on different providers work in one chat?
 
-Yes. Mention each teammate you want with `@`, such as `@Codex` and `@Claude`, and each answers through its own provider.
+Yes.
+Mention each teammate you want with `@`, such as `@Codex` and `@Claude`, and each answers through its own provider.
 See [Write to your teammates](messages.md).
 
 ## Does TeamRun see my password or tokens?
 
-Not your providers'. Each provider's own tool keeps its sign-in, and TeamRun stores no provider sign-in.
+Not your providers'.
+Each provider's own tool keeps its sign-in, and TeamRun stores no provider sign-in.
 The secrets you give TeamRun yourself, such as a shared MCP server's token or a local ACP command's values, and an MCP server's sign-in tokens, are kept in your system's secret store, never in TeamRun's database.
 See [Providers and sign-in](providers.md).
 
@@ -34,7 +37,8 @@ See [Privacy and network](privacy.md).
 
 ## Where are my chats kept?
 
-On your computer, in TeamRun's data folder. Your messages go only to the providers your teammates use.
+On your computer, in TeamRun's data folder.
+Your messages go only to the providers your teammates use.
 See [Privacy and network](privacy.md#where-its-kept).
 
 ## Can a teammate change my files without asking?
@@ -50,7 +54,8 @@ See [Projects and folders](projects.md#rewind).
 
 ## Can I use two accounts of the same provider?
 
-Yes, such as a Personal and a Work Codex, each with its own sign-in. Cursor and Muse Code on macOS, fx and every added ACP agent take one only.
+Yes, such as a Personal and a Work Codex, each with its own sign-in.
+Cursor and Muse Code on macOS, fx and every added ACP agent take one only.
 See [Several accounts of one provider](providers.md#several-accounts-of-one-provider).
 
 ## What happens when my usage runs out?

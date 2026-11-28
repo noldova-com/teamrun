@@ -15,7 +15,9 @@ Open it with the Browser button in the top bar, or **Open the chat's Browser pag
 
 - **Read a page, take a screenshot, and open a page on a site the project allows:** no card.
 - **Open a site the project doesn't allow yet:** a card asks you; you can allow it once, or allow the site for the workspace.
-- **Click and type:** a card asks you, unless you allowed it earlier for the chat. In an unrestricted mode, only a high-risk one asks, such as typing into a password field or sending a form that has one. A card can offer **I'll type it myself**: you type into the field yourself, for example a password, and the teammate never sees it.
+- **Click and type:** a card asks you, unless you allowed it earlier for the chat.
+  In an unrestricted mode, only a high-risk one asks, such as typing into a password field or sending a form that has one.
+  A card can offer **I'll type it myself**: you type into the field yourself, for example a password, and the teammate never sees it.
 
 Each step shows in the reply in plain words, such as `Opened docs.example.com/pricing` or `Clicked "Choose Team"`, with how it was decided: `you allowed it`, `allowed earlier`, `low risk, allowed`, `allowed by this chat's mode` or `you typed it yourself`.
 Open a step to see the page and a screenshot.
@@ -36,7 +38,8 @@ The page's toolbar has:
 - **Open in the system browser**, **Save as file** and **Print or save as PDF**;
 - **More**: **Copy the file's path**, **Show the file in its folder**, **Versions**, **Zoom in**, **Zoom out**, **Actual size** and **Close the page**.
 
-A page keeps its last 50 versions. Open an older one from **Versions**: it shows read-only, with **Restore this version** and **Back to the current version**.
+A page keeps its last 50 versions.
+Open an older one from **Versions**: it shows read-only, with **Restore this version** and **Back to the current version**.
 
 ### The Pages panel
 
@@ -45,6 +48,7 @@ Each row's menu has **Open**, **Open in the system browser**, **Save as file…*
 
 ### Good to know
 
-- A page runs on your computer, closed off from the rest of TeamRun. It can load scripts only from cdnjs, jsDelivr and unpkg, and styles and fonts only from Google Fonts.
+- A page runs on your computer, closed off from the rest of TeamRun.
+  It can load scripts only from cdnjs, jsDelivr and unpkg, and styles and fonts only from Google Fonts.
 - A page's address works only while TeamRun runs.
 - If a page stops responding, TeamRun stops it, and **Reload** runs it again; the rest of TeamRun is fine.

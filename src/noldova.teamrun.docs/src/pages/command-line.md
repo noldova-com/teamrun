@@ -1,7 +1,8 @@
 # Command line
 
 You can work with TeamRun from a terminal: list and search chats, send a message, stop replies, rewind, and check providers.
-TeamRun's commands start with `teamrun teamrun`: the app's command, then TeamRun's own commands. For example:
+TeamRun's commands start with `teamrun teamrun`: the app's command, then TeamRun's own commands.
+For example:
 
 ```sh
 teamrun teamrun list-chats
@@ -12,11 +13,13 @@ The command uses the same data folder as the window, so it sees the same chats, 
 
 ## Set it up
 
-**Windows:** the installer puts `teamrun` on your Path. Open a new terminal after installing; terminals that were already open need a restart.
+**Windows:** the installer puts `teamrun` on your Path.
+Open a new terminal after installing; terminals that were already open need a restart.
 If your Path was too long to add to, add `%LOCALAPPDATA%\Programs\Noldova\TeamRun\bin` to it yourself.
 The command passes its arguments through Command Prompt, which can change quotes, `%` and `^`.
 
-**macOS:** choose **TeamRun › Install command in PATH** once. It links `/usr/local/bin/teamrun`, asking for an administrator's password when it needs to.
+**macOS:** choose **TeamRun › Install command in PATH** once.
+It links `/usr/local/bin/teamrun`, asking for an administrator's password when it needs to.
 If you move the app, choose it again.
 Without it, run the command inside the app:
 
@@ -26,7 +29,8 @@ Without it, run the command inside the app:
 
 **Linux, .deb:** the package installs `/usr/bin/teamrun`, so `teamrun teamrun list-chats` works at once.
 
-**Linux, AppImage:** it has no command of its own. Run the AppImage with `--command-line`; no window opens:
+**Linux, AppImage:** it has no command of its own.
+Run the AppImage with `--command-line`; no window opens:
 
 ```sh
 ./TeamRun-0.0.11-linux-x64.AppImage --command-line teamrun list-chats
@@ -61,7 +65,8 @@ teamrun teamrun send c41a --teammate Reviewer Check the release notes
 ```
 
 - Name the teammate with `@` in the text, or with `--teammate`.
-- With no teammate named, your [default teammate](settings.md#default-teammate) answers. Without one, the command says how to name one.
+- With no teammate named, your [default teammate](settings.md#default-teammate) answers.
+  Without one, the command says how to name one.
 - `--kind` with `--provider`, `--model` and `--effort` choose who answers and how.
 - `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
 

@@ -16,13 +16,15 @@ The first time you open TeamRun, it opens **Welcome to TeamRun** on the **Provid
 
 The tab has three parts:
 
-- **Your providers:** the ones you've added. Empty at first.
+- **Your providers:** the ones you've added.
+  Empty at first.
 - **Found on this computer:** providers you already use outside TeamRun, such as a Claude Code or Codex you signed in to before.
 - **Add provider:** a card for each kind of provider, saying whether it's installed.
 
 Then:
 
-- **If your provider is under Found on this computer**, choose **Add** on it. TeamRun adds it as it is and checks its sign-in.
+- **If your provider is under Found on this computer**, choose **Add** on it.
+  TeamRun adds it as it is and checks its sign-in.
 - **Otherwise**, choose **Add provider** and pick a kind.
   TeamRun fills in a name for it, such as Personal or Work, which you can change.
   Choose **Add and sign in**, or **Add** for some kinds, such as Claude Code: TeamRun installs the provider's tool when it installs that kind itself, or shows the provider's own install command and runs it in a terminal below the panel.
@@ -38,8 +40,10 @@ Each provider's install and sign-in are on [Providers and sign-in](providers.md)
 A provider you add starts its sign-in as soon as it's saved.
 Depending on the provider, the sign-in opens in your browser, or runs the provider's own login command in a terminal, and the provider's row says which.
 
-- **In your browser:** finish signing in on the provider's page. If the page didn't open, choose **Didn't open?**, then **Open sign-in page** or **Copy link**.
-- **In a terminal:** follow the provider's prompts in the terminal under Your providers. TeamRun checks the sign-in when the command ends.
+- **In your browser:** finish signing in on the provider's page.
+  If the page didn't open, choose **Didn't open?**, then **Open sign-in page** or **Copy link**.
+- **In a terminal:** follow the provider's prompts in the terminal under Your providers.
+  TeamRun checks the sign-in when the command ends.
 
 A provider found on your computer may be signed in already; if it isn't, choose **Sign in** on its row.
 
@@ -76,8 +80,11 @@ You can add more teammates, and change this one, at any time: see [Teammates](te
 
 Every chat works in a folder: that's where its teammates read and change files, and where its terminals start.
 
-- **Want to try TeamRun first?** Just start typing. A chat with no project works in an empty folder of its own, so nothing of yours is touched.
-- **Want to work on your own code?** Choose **Open a folder** in the empty chat, or **Open folder** in the Explorer, to work in one of your folders.
+- **Want to try TeamRun first?**
+  Just start typing.
+  A chat with no project works in an empty folder of its own, so nothing of yours is touched.
+- **Want to work on your own code?**
+  Choose **Open a folder** in the empty chat, or **Open folder** in the Explorer, to work in one of your folders.
 
 More on folders is on [Projects and folders](projects.md).
 
@@ -121,10 +128,16 @@ More on approvals and plans is on [Following and approving the work](approving.m
 
 ## What's next
 
-You have a provider, a teammate and a chat. From here:
+You have a provider, a teammate and a chat.
+From here:
 
-- **Add a second teammate**, on another provider, and mention both in one message: each answers, and they can hand work to each other. See [Write to your teammates](messages.md#write-to-several-teammates).
-- **Organize your teammates into teams**, and message a whole team at once. See [Organization](organization.md).
-- **Open a terminal, the Git view or the browser** beside the chat. See [Tools teammates use](tools.md).
-- **Undo a reply** and the files it changed. See [Rewind](projects.md#rewind).
-- **Keep working when a usage limit hits.** See [When usage runs out](sustain.md).
+- **Add a second teammate**, on another provider, and mention both in one message: each answers, and they can hand work to each other.
+  See [Write to your teammates](messages.md#write-to-several-teammates).
+- **Organize your teammates into teams**, and message a whole team at once.
+  See [Organization](organization.md).
+- **Open a terminal, the Git view or the browser** beside the chat.
+  See [Tools teammates use](tools.md).
+- **Undo a reply** and the files it changed.
+  See [Rewind](projects.md#rewind).
+- **Keep working when a usage limit hits.**
+  See [When usage runs out](sustain.md).

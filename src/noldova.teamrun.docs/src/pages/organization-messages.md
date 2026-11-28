@@ -10,7 +10,8 @@ Its **To** choice says who gets your message:
 
 - **All leaders and your direct reports:** each unit's leader, every teammate someone reports to, and each teammate right under you.
 - **Everyone:** every teammate in the organization.
-- **A unit**, such as `App (Team)`: its leader first, then its members. Teammates in units inside it aren't included.
+- **A unit**, such as `App (Team)`: its leader first, then its members.
+  Teammates in units inside it aren't included.
 - **One teammate**, such as a leader, shown as `Builder (leads App)`, or a member by name.
 
 You can also choose from the tree itself: click a unit's name, or a teammate's name on its card.
@@ -20,7 +21,8 @@ You can also choose from the tree itself: click a unit's name, or a teammate's n
 ## Send a message to a group
 
 1. Under **To**, choose a unit, **All leaders and your direct reports** or **Everyone**.
-2. Type your message. Above the box, TeamRun says how many teammates it reaches, such as **Goes to 2 teammates**.
+2. Type your message.
+   Above the box, TeamRun says how many teammates it reaches, such as **Goes to 2 teammates**.
 3. Choose **Send**.
 
 Each teammate gets its own copy in its own Organization chat, and answers with its own model and settings.
@@ -59,18 +61,25 @@ A teammate's own reply can still hand work on by addressing another teammate, as
 Each teammate has one Organization chat in each organization it belongs to, titled like `Organization · Builder`.
 Everything you send it from the Organization view goes there, as your own message.
 
-- **Open one:** in the Explorer, under **Organizations**, choose the teammate's row. Or choose it under **To**.
-- **Where it works:** a folder you attached to it; otherwise its project's, if you moved it into one; otherwise the organization's default folder; otherwise a folder of its own. The teammate's row tooltip shows that folder, but not a folder of its own. Its card's details (**Works in**) show its project or attached folder, and otherwise **Its own folder**, also when it works in the organization's default folder.
-- **Change where it works:** from the teammate's row menu in the Explorer, or its card's menu in the tree: **Move to project…**, **Attach a folder…**, **Replace the folder…** or **Detach the folder**. See [Projects and folders](projects.md).
+- **Open one:** in the Explorer, under **Organizations**, choose the teammate's row.
+  Or choose it under **To**.
+- **Where it works:** a folder you attached to it; otherwise its project's, if you moved it into one; otherwise the organization's default folder; otherwise a folder of its own.
+  The teammate's row tooltip shows that folder, but not a folder of its own.
+  Its card's details (**Works in**) show its project or attached folder, and otherwise **Its own folder**, also when it works in the organization's default folder.
+- **Change where it works:** from the teammate's row menu in the Explorer, or its card's menu in the tree: **Move to project…**, **Attach a folder…**, **Replace the folder…** or **Detach the folder**.
+  See [Projects and folders](projects.md).
 
 Organization chats don't show under Chats, Pinned or a project in the Explorer; they live under their organization.
 When you delete an organization, its chats stay and show in their project, or under Chats.
 
 ## What a teammate is told
 
-Each message you send from the organization reaches the teammate with a line about its place. Tester, for example, reads:
+Each message you send from the organization reaches the teammate with a line about its place.
+Tester, for example, reads:
 
-> The person sent you this message from TeamRun's Organization view. In the organization, you are a member of the App department, and you report to Builder. No one reports to you.
+> The person sent you this message from TeamRun's Organization view.
+> In the organization, you are a member of the App department, and you report to Builder.
+> No one reports to you.
 
 (Teammates are told "department" whatever the unit's type.)
 

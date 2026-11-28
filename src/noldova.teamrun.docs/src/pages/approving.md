@@ -165,7 +165,8 @@ A sub-agent's question or request names it on its card.
 Some work goes on after a reply ends, and wakes the chat when it's done.
 The new reply then starts with a closed row that says what came back; open it to see more:
 
-- **Received a message from** *a chat* **›**: replies from a chat your teammate sent work to. Choose the chat's name to go there.
+- **Received a message from** *a chat* **›**: replies from a chat your teammate sent work to.
+  Choose the chat's name to go there.
 - **No reply came back from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
 - **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
 
@@ -174,7 +175,8 @@ The new reply then starts with a closed row that says what came back; open it to
 A failed reply shows its reason in the chat.
 
 - When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
-- When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*. To keep working, see [When usage runs out](sustain.md).
+- When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
+  To keep working, see [When usage runs out](sustain.md).
 - When the chat wasn't on screen, a notification tells you, with **Open chat**.
 
 More fixes are on [Troubleshooting](troubleshooting.md).

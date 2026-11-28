@@ -32,7 +32,8 @@ With it off, the list's order holds.
 
 Sustain works only with providers whose usage limits TeamRun can read: today, Claude Code and Codex.
 
-TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx, Muse Code or added ACP agents yet. Grok and GitHub Copilot do show their plan's usage, but Sustain can't run on them yet.
+TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx, Muse Code or added ACP agents yet.
+Grok and GitHub Copilot do show their plan's usage, but Sustain can't run on them yet.
 When you add an entry, they show greyed under **Can't read usage limits yet**, and can't be chosen.
 
 A teammate whose own account is on such a provider can't turn Sustain on.

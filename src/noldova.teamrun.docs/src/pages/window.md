@@ -22,8 +22,10 @@ At the default window size, 1280 × 800, the right dock shows **Background tasks
 ### Chats and projects
 
 - **Pinned:** chats you pinned, first.
-- **Organizations:** each organization, with its units and teammates. See [Organization](organization.md).
-- **Projects:** each folder you opened, with its chats. A project shows 10 chats, then **Show more** with how many are left.
+- **Organizations:** each organization, with its units and teammates.
+  See [Organization](organization.md).
+- **Projects:** each folder you opened, with its chats.
+  A project shows 10 chats, then **Show more** with how many are left.
 - **Chats:** chats without a project, newest first.
 
 A chat row shows a mark while something happens in it:
@@ -33,7 +35,8 @@ A chat row shows a mark while something happens in it:
 - a question mark: **Waiting for your answer**.
 
 Click a chat to preview it in a tab; double-click to keep its tab open.
-Drag chats, projects and pins into the order you like. TeamRun keeps the order, the pins and folded groups across a restart.
+Drag chats, projects and pins into the order you like.
+TeamRun keeps the order, the pins and folded groups across a restart.
 
 ### A chat's menu
 
@@ -45,7 +48,8 @@ Open a chat's **More** (⋯) menu, or right-click it:
 - **Attach a folder…**, **Replace the folder…** and **Detach the folder**, for a chat without a project
 - **Delete**
 
-A project's menu has **New chat** and **Forget project**. What each does is on [Chats](chats.md) and [Projects and folders](projects.md).
+A project's menu has **New chat** and **Forget project**.
+What each does is on [Chats](chats.md) and [Projects and folders](projects.md).
 
 ## The menus
 
@@ -65,11 +69,13 @@ Previous and next recent chat move through your five most recent chats, and stop
 
 ### View
 
-- **Show organization:** opens your first organization. See [Organization](organization.md).
+- **Show organization:** opens your first organization.
+  See [Organization](organization.md).
 - **Manage teammates:** opens [Teammates](teammates.md).
 - **Manage providers:** opens [Providers](providers.md).
 - **Manage MCP servers:** opens [MCP servers](mcp-servers.md).
-- **Manage computer use:** opens the access you gave to the screen and apps. See [Computer use](computer-use.md).
+- **Manage computer use:** opens the access you gave to the screen and apps.
+  See [Computer use](computer-use.md).
 
 ### Commands without a menu
 

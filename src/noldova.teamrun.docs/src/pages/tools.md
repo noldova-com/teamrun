@@ -20,9 +20,11 @@ Only you answer a card, in the window: no tool or command can answer one for you
 Teammates can work with TeamRun itself:
 
 - **Chats and projects:** list, create, rename, move and delete chats; list, open and forget projects; add a teammate to a chat, or take one out.
-- **Messages:** read a chat's messages, and send a message to another chat, which starts the teammate there. A teammate can ask to be woken when the replies end.
+- **Messages:** read a chat's messages, and send a message to another chat, which starts the teammate there.
+  A teammate can ask to be woken when the replies end.
 - **Teammates and providers:** list them, with each teammate's department and manager; check a provider's sign-in; and add, change or delete a teammate.
-- **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Changes, Plan or Background tasks. TeamRun refuses while you're typing.
+- **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Changes, Plan or Background tasks.
+  TeamRun refuses while you're typing.
 - **Pages and canvases:** show an HTML file from the chat's folder as a page, edit it, and lay out pages on a canvas.
 - **Approvals:** see which cards wait for you.
 - **Helpers:** start a helper to share the work; see [below](#helpers).
@@ -47,8 +49,11 @@ On fx and on other added ACP agents, TeamRun's tools that read ask too.
 
 A teammate can start helpers of two kinds, to share its work:
 
-- **An explorer** only reads. It runs on Claude Code and Pi, whose read-only mode TeamRun can rely on. Codex runs none, since your own Codex rules could let a command run outside its read-only sandbox.
-- **A helper** is a new session of the teammate's provider, working in the chat's folder. It shows in the reply as a **Helper** row.
+- **An explorer** only reads.
+  It runs on Claude Code and Pi, whose read-only mode TeamRun can rely on.
+  Codex runs none, since your own Codex rules could let a command run outside its read-only sandbox.
+- **A helper** is a new session of the teammate's provider, working in the chat's folder.
+  It shows in the reply as a **Helper** row.
 
 A reply runs at most 4 at once, and only one helper works in a folder at a time: a second waits its turn.
 They show in the **Sub-agents** panel, each with **Stop sub-agent**.

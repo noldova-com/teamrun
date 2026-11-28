@@ -38,7 +38,8 @@ Only its update checks, to `updates.teamrun.noldova.com`:
 - An update itself downloads from GitHub's release file hosts, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`.
 
 That check, with its once-a-day count, is all TeamRun sends Noldova: no crash reports, and nothing of your chats.
-When a window stops responding, TeamRun offers to wait or reload it; when its page stops, it offers to reload it or quit, and offers its log folder if it stops again within 10 seconds of a reload. Nothing is sent.
+When a window stops responding, TeamRun offers to wait or reload it; when its page stops, it offers to reload it or quit, and offers its log folder if it stops again within 10 seconds of a reload.
+Nothing is sent.
 
 ## What stays on your computer
 

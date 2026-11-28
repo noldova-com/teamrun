@@ -111,7 +111,11 @@ See [What each provider can do](provider-features.md).
 - Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Explorer.
   A change shows at once.
   By default they are `h:mm a`, such as 6:00 PM, and `MMM d, yyyy, h:mm a`.
-- **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it. See [Computer use](computer-use.md).
-- **Open a link you click**, **In the app's browser** by default, or **In your browser**: where a link you click in the app opens; Ctrl+click (Cmd+click on macOS) opens it in the other place. **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**. A provider's sign-in page always opens in your own browser.
-- **GitHub** is where you sign in to GitHub. See [Git and GitHub](git.md).
+- **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it.
+  See [Computer use](computer-use.md).
+- **Open a link you click**, **In the app's browser** by default, or **In your browser**: where a link you click in the app opens; Ctrl+click (Cmd+click on macOS) opens it in the other place.
+  **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
+  A provider's sign-in page always opens in your own browser.
+- **GitHub** is where you sign in to GitHub.
+  See [Git and GitHub](git.md).
 - Light and dark mode, and the accent colour, follow the app's appearance settings.

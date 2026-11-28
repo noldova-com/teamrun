@@ -28,7 +28,8 @@ Nothing runs until you press it, and your own messages offer no Run.
 
 The run opens where **Run opens in**, in [Settings](settings.md#terminals), says:
 
-- **Chat**, the default: in a terminal right under the block, in the chat. Press Ctrl+\` there to go back to the message box.
+- **Chat**, the default: in a terminal right under the block, in the chat.
+  Press Ctrl+\` there to go back to the message box.
 - **Terminals panel**: in the chat's terminal tab.
 
 When the chat's terminal is still running a command, the block asks first: **Stop it and run** stops that command and runs this one, and **Run in a new terminal** uses another terminal.

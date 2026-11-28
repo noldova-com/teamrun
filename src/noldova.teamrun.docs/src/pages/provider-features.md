@@ -18,7 +18,8 @@ For OpenCode, fx and Pi, **Install** works by running the tool's own installer i
 
 ## At a glance
 
-- **Codex and Claude Code:** rewind, compaction, plan and read-only modes, plan usage meters, and carrying on with another account when usage runs out. Codex takes a message into a running reply; Claude Code answers it after.
+- **Codex and Claude Code:** rewind, compaction, plan and read-only modes, plan usage meters, and carrying on with another account when usage runs out.
+  Codex takes a message into a running reply; Claude Code answers it after.
 - **Grok:** rewind, compaction, plan and read-only modes, plan usage meters, and messages into a running reply.
 - **GitHub Copilot:** compaction, plan and read-only modes and plan usage meters; no rewind within its session, and it doesn't ask you questions.
 - **Pi:** rewind, compaction, a read-only mode and messages into a running reply; no plan mode.

@@ -9,7 +9,8 @@ In the **Providers** tab, choose **Add provider**, then the last card, **ACP age
 In the Add provider dialog, it's **ACP agents…**, at the end of the type list.
 
 The **ACP agents** dialog lists the registry's agents for your computer, with **Search agents**, each with its icon, name, version, description, **About** and **Add**.
-Under them, **Local ACP commands** lists the commands you added. **Done** closes it.
+Under them, **Local ACP commands** lists the commands you added.
+**Done** closes it.
 
 ![The ACP agents dialog: search, registry agents with About and Add, and the Local ACP command button](/screenshots/acp-agents-dialog.png)
 
@@ -34,7 +35,8 @@ A kind of agent that can't install on this computer says why: one that installs 
 
 1. In the ACP agents dialog, choose **Local ACP command**.
 2. Fill in its **Name**, and the **Command** that starts the agent.
-3. Add its **Arguments**, one on each line. They're saved as plain text, so put a secret in a variable instead.
+3. Add its **Arguments**, one on each line.
+   They're saved as plain text, so put a secret in a variable instead.
 4. For each variable it needs, choose **Add variable**, and fill in its **Variable name** and **Value**.
 5. Choose **Add command**.
 
@@ -94,4 +96,5 @@ A chat with no session yet has nothing to compact, and says so.
 ## Good to know
 
 - An agent needs to take MCP servers over HTTP, as that's how it gets TeamRun's tools; with a version that doesn't, every reply fails and says so.
-- An agent built on Gemini CLI connects no MCP server in a folder it doesn't trust. TeamRun says so once in the chat: run `gemini` in that folder and choose to trust it.
+- An agent built on Gemini CLI connects no MCP server in a folder it doesn't trust.
+  TeamRun says so once in the chat: run `gemini` in that folder and choose to trust it.
