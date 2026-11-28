@@ -48,7 +48,8 @@ Organization: your whole team on one canvas, and you lead it from there.
   **Edit structure** adds, renames, moves and deletes units, and adds, moves and takes teammates out of the organization, from a menu or by dragging.
   Each organization has its own unit types, such as Team or Department, each with a name, an icon and a color.
 - **Several organizations.**
-  The Explorer lists each organization with its units and teammates. “+” makes a new one, and each can have a default folder for its chats.
+  The Explorer lists each organization with its units and teammates.
+  “+” makes a new one, and each can have a default folder for its chats.
 - **See messages move.**
   The tree shows each message flowing along its lines, then a glow on the card that receives it.
   **Show messages moving in the organization**, in Settings, turns it off, and it stays still when your system asks for reduced motion.
@@ -175,6 +176,3 @@ The first public release of TeamRun: your AI agents, working as one team.
   Claude Code, Codex, GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx and Muse Code, and agents from the ACP registry, each on your own sign-in and subscription.
 - **Windows, macOS and Linux.**
   Builds for Windows and Linux on x64 and ARM64, and for Macs with Apple silicon or Intel.
-
-Product names and trademarks belong to their owners.
-TeamRun isn’t affiliated with or endorsed by them.

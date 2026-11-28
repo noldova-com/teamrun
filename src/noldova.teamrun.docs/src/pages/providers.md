@@ -173,7 +173,8 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
 
 ## fx
 
-- **Install:** you install fx with fx's own install command; on macOS and Linux, **Install** runs it in TeamRun's terminal. fx has no Windows build yet, so on Windows it stays not found.
+- **Install:** you install fx with fx's own install command; on macOS and Linux, **Install** runs it in TeamRun's terminal.
+  fx has no Windows build yet, so on Windows it stays not found.
 - **Your own fx:** TeamRun runs the fx you installed, with its sign-in, settings, saved sessions and MCP servers.
   So TeamRun takes one fx provider per computer.
 - **Sign in:** **Sign in** runs `fx login` in a terminal, which signs in your own fx.

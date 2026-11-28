@@ -15,7 +15,6 @@ export class Resources {
   public static readonly websiteLabel: string = "TeamRun website";
   public static readonly downloadLink: string = "https://teamrun.noldova.com/download/";
   public static readonly downloadLabel: string = "Download";
-  public static readonly feedbackLink: string = "https://github.com/noldova-com/teamrun/issues";
   public static readonly privacyLink: string = "https://teamrun.noldova.com/privacy/";
   public static readonly privacyLabel: string = "Privacy";
   public static readonly repositoryLink: string = "https://github.com/noldova-com/teamrun";
@@ -25,8 +24,12 @@ export class Resources {
   public static readonly xLabel: string = "X";
   public static readonly xIcon: string = "/brand/x.svg";
   public static readonly productWordmarkFile: string = "/assets/teamrun-wordmark.svg";
+  public static readonly productWordmarkRatio: number = 1335.64 / 201.396;
+  public static readonly productMarkFile: string = "/assets/teamrun-mark-light.png";
+  public static readonly productMarkDarkFile: string = "/assets/teamrun-mark.png";
   public static readonly homeLabel: string = "TeamRun home";
   public static readonly footerLine: string = "Less copying between agents.\nMore work done.";
+  public static readonly footerFinePrint: string = "Product names and trademarks belong to their owners. TeamRun isn’t affiliated with or endorsed by them.";
   public static readonly documentationLabel: string = "Documentation";
   public static readonly productGroupLabel: string = "Product";
   public static readonly connectGroupLabel: string = "Connect";

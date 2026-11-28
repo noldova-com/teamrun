@@ -168,7 +168,7 @@ describe("DocsLinksDirective", () => {
   it("ends Troubleshooting with Still stuck?, linking TeamRun's GitHub issues", () => {
     const sections = textOf("troubleshooting").split(/^## /mu);
 
-    expect([sections.at(-1)?.split("\n")[0], sections.at(-1)?.includes(`](${Resources.feedbackLink})`)]).toEqual(["Still stuck?", true]);
+    expect([sections.at(-1)?.split("\n")[0], sections.at(-1)?.includes("](https://github.com/noldova-com/teamrun/issues)")]).toEqual(["Still stuck?", true]);
   });
 
   it("lists every release on Changelog newest first, the released version at its top, each under its version's heading with its date, and links TeamRun's GitHub releases", () => {

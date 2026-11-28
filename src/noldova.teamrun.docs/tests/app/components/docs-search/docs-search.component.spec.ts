@@ -17,6 +17,10 @@ import { DocsCatalog } from "../../../../src/app/models/docs-catalog";
 import { DocsFixture } from "../../../fixtures/docs.fixture";
 
 describe("DocsSearchComponent", () => {
+  afterEach(async () => {
+    await DocsFixture.resetAsync();
+  });
+
   const renderAsync = async (): Promise<HTMLElement> => {
     TestBed.configureTestingModule({ providers: [provideRouter([{ path: "**", children: [] }])] });
     const fixture = TestBed.createComponent(DocsSearchComponent);

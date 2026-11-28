@@ -120,8 +120,7 @@ Waiting messages stay through a restart.
 ## Stop
 
 **Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
-You can also press Escape in the box, or Ctrl+.
-(Cmd+. on macOS), which is **Stop the running reply** in the Chat menu.
+You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, in its footer.
 
 ## Attach files
