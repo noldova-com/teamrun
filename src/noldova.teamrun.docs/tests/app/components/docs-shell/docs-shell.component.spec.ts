@@ -176,7 +176,7 @@ describe("DocsShellComponent", () => {
       const header = DocsFixture.one(host, "nol-site-header");
       const box = header.getBoundingClientRect();
       const edge = document.documentElement.clientWidth;
-      const mark = DocsFixture.one(header, ".nol-site-header-bar .nol-site-lockup-icon").getBoundingClientRect();
+      const mark = DocsFixture.all(header, ".nol-site-header-bar .nol-site-lockup-icon").map(t => t.getBoundingClientRect()).find(t => t.width > 0) ?? new DOMRect();
       const wordmark = DocsFixture.one(header, ".nol-site-header-bar .nol-site-wordmark").getBoundingClientRect();
       const end = DocsFixture.one(header, width === DocsFixture.PHONE_WIDTH ? ".nol-site-menu-button" : ".nol-site-download").getBoundingClientRect();
       const middle = box.top + box.height / 2;
