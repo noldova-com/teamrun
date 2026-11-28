@@ -8,6 +8,8 @@
 
 :root {
   --nol-docs-search-height: 3rem;
+  --nol-docs-text-size: 0.875rem;
+  --nol-docs-text-line: 1.25rem;
   --nol-docs-search-band: 0px;
   scroll-padding-block-start: calc(var(--nol-docs-header-height, 0px) + var(--nol-docs-search-band));
 }
@@ -20,8 +22,8 @@
 
 body {
   font-family: var(--nol-font-sans);
-  font-size: var(--nol-text-panel);
-  line-height: var(--nol-line-panel);
+  font-size: var(--nol-docs-text-size);
+  line-height: var(--nol-docs-text-line);
 }
 
 .nol-docs-page {

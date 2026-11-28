@@ -191,7 +191,7 @@ describe("DocsShellComponent", () => {
       expect(DocsFixture.overflowWidth()).toBe(0);
     });
 
-    it("puts the footer under the page's text, across the window on a phone and in line with the text beside the menu on a desktop", async () => {
+    it("puts the footer under the page's text, across the window and in line with the text on a phone, and beside the menu at the kit's own inset on a desktop", async () => {
       const host = await renderSiteAsync(SamplePageFixture.LINK);
       await sampleAsync(host);
       const rem = DocsFixture.rem();
@@ -203,13 +203,14 @@ describe("DocsShellComponent", () => {
       const mainStyle = getComputedStyle(main);
 
       expect(Math.abs(footer.top - mainBox.bottom) / rem).toBeLessThanOrEqual(0.01);
-      expect(Math.abs(lockup.left - mainBox.left - Number.parseFloat(mainStyle.paddingInlineStart)) / rem).toBeLessThanOrEqual(0.01);
       if (width === DocsFixture.PHONE_WIDTH) {
         expect([footer.left, footer.right]).toEqual([0, document.documentElement.clientWidth]);
+        expect(Math.abs(lockup.left - mainBox.left - Number.parseFloat(mainStyle.paddingInlineStart)) / rem).toBeLessThanOrEqual(0.01);
         expect(lockup.left / rem).toBeCloseTo(contentStart(size) / rem, 2);
       } else {
         expect([footer.left, footer.right]).toEqual([mainBox.left, mainBox.right]);
-        expect(Math.abs(Math.max(...groups) - mainBox.right + Number.parseFloat(mainStyle.paddingInlineEnd)) / rem).toBeLessThanOrEqual(0.01);
+        expect((lockup.left - mainBox.left) / rem).toBeCloseTo(tokenRem("--nol-site-padding-inline"), 2);
+        expect((mainBox.right - Math.max(...groups)) / rem).toBeCloseTo(tokenRem("--nol-site-padding-inline"), 2);
         expect(DocsFixture.one(host, ".nol-docs-menu").getBoundingClientRect().right).toBeLessThanOrEqual(footer.left + 0.5);
       }
     });

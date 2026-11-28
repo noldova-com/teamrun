@@ -14,11 +14,9 @@
 }
 
 .nol-docs-body {
-  --nol-text-panel: 0.875rem;
-  --nol-line-panel: 1.25rem;
   display: grid;
-  font-size: var(--nol-text-panel);
-  line-height: var(--nol-line-panel);
+  font-size: var(--nol-docs-text-size);
+  line-height: var(--nol-docs-text-line);
   flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
@@ -141,8 +139,6 @@
   }
 
   nol-site-footer {
-    --nol-site-padding-inline: var(--nol-space-6);
-    --nol-site-padding-inline-phone: var(--nol-space-6);
     grid-area: 2 / 2;
   }
 }
