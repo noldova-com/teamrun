@@ -14,7 +14,7 @@ Each answer is one of four:
 - **Not checked yet:** TeamRun offers it, but no one has seen it work or fail with that provider yet.
 
 The **Added ACP agent** column is any agent you add from the ACP Registry or as your own command; see [ACP agents](acp-agents.md).
-For OpenCode, fx, Pi and Muse Code, **Install only; updates are yours** means TeamRun's **Install** runs the tool's own installer, and you update the tool with its own command, as [Providers and sign-in](providers.md) says for each.
+For OpenCode, fx and Pi, **Install only; updates are yours** means TeamRun's **Install** runs the tool's own installer, and you update the tool with its own command, as [Providers and sign-in](providers.md) says for each.
 
 ## Features
 
@@ -56,7 +56,7 @@ For OpenCode, fx, Pi and Muse Code, **Install only; updates are yours** means Te
 | Sign out from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Several accounts | Works | Works | Works | Works | Works | Works | Can't | Works | Works | Not checked yet | Can't |
 | Show the signed-in account | Works | Works | Works | Works | Not built yet | Works | Can't | Can't | Can't | Can't | Can't |
-| Install and update from TeamRun | Works | Works | Works | Works | Install only; updates are yours | Works | Install only; updates are yours | Works | Install only; updates are yours | Install only; updates are yours | Works |
+| Install and update from TeamRun | Works | Works | Works | Works | Install only; updates are yours | Works | Install only; updates are yours | Works | Install only; updates are yours | Not checked yet | Works |
 
 ## / commands
 

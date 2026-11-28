@@ -27,12 +27,12 @@ export class ProviderKindRegistryFactoryTests {
   @TestMethod
   public async makesACatalogThatKeepsItsAgentsInAFolderOfTheirOwnAndOpensThemAsGeneralAdapters(): Promise<void> {
     using directory = new TemporaryDirectory();
-    const secrets = {} as ISharedMcpSecrets;
+    const secrets = new NoSecrets();
     const factory = new ProviderKindRegistryFactory({}, new ExecutableLocator("linux", "x64", [directory.path], directory.path));
     const stored = new AcpStoredAgent("droid", "Droid", { id: "droid", name: "Droid", version: "1.0.0", distribution: { npx: { package: "droid@1.0.0" } } });
     mkdirSync(directory.resolve("acp-agents", "agents", "droid"), { recursive: true });
 
-    const catalog = factory.createAcpCatalog("1.0.0", directory.path, {} as IProcessStarter, secrets);
+    const catalog = factory.createAcpCatalog("1.0.0", directory.path, new IdleStarter(), secrets);
     const adapter = await catalog.openAsync(stored, () => Promise.resolve());
     await catalog.removeFilesAsync(stored);
 
@@ -60,7 +60,7 @@ export class ProviderKindRegistryFactoryTests {
     Assert.isNotNull(locator.locateClaude(null));
     Assert.isNotNull(locator.locateAntigravity(directory.resolve("providers", "antigravity")));
 
-    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, {} as IProcessStarter);
+    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new IdleStarter());
 
     Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse", registry.all().map(t => t.descriptor.id).join(","));
     Assert.isTrue(registry.get("antigravity").installation!.isInstalled);
@@ -77,7 +77,7 @@ export class ProviderKindRegistryFactoryTests {
     using directory = new TemporaryDirectory();
     const locator = new ExecutableLocator(process.platform, process.arch, [], directory.path, undefined, directory.resolve("Windows"), directory.resolve("usr", "bin", "tar"));
 
-    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, {} as IProcessStarter);
+    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new IdleStarter());
 
     Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse", registry.all().map(t => t.descriptor.id).join(","));
     Assert.isFalse(registry.get("antigravity").installation!.isInstalled);
@@ -117,7 +117,7 @@ export class ProviderKindRegistryFactoryTests {
   public async findsEachCommandLineToolAfreshWithItsInstallCommandAndPage(): Promise<void> {
     using directory = new TemporaryDirectory();
     const locator = new ExecutableLocator(process.platform, process.arch, [directory.path], directory.path);
-    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, {} as IProcessStarter);
+    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new IdleStarter());
     const windows = process.platform === "win32";
 
     const before = await Promise.all(registry.tools().map(t => t.check()));
@@ -243,7 +243,7 @@ export class ProviderKindRegistryFactoryTests {
   public listsEveryKindAmongTheProvidersTheAcpRegistryLeavesOut(): void {
     using directory = new TemporaryDirectory();
 
-    const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, {} as IProcessStarter);
+    const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, new IdleStarter());
 
     Assert.areEqual("", registry.all().map(t => t.descriptor.id).filter(t => !Resources.acpRegistryOwnProviderIds.includes(t)).join(","));
   }
@@ -252,7 +252,7 @@ export class ProviderKindRegistryFactoryTests {
   public readsThisProcesssEnvironmentAndPath(): void {
     using directory = new TemporaryDirectory();
 
-    const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, {} as IProcessStarter);
+    const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, new IdleStarter());
 
     Assert.areEqual(10, registry.all().length);
   }
@@ -261,9 +261,9 @@ export class ProviderKindRegistryFactoryTests {
   public async answersEveryAbilityForEveryRegisteredProviderAndAnAddedAcpAgent(): Promise<void> {
     const columns = await ProviderKindRegistryFactoryTests.columnsAsync();
 
-    Assert.areEqual(String.empty, columns.filter(t => Object.isNull(t[1])).map(t => t[0]).join(","));
-    for (const [, row] of columns)
-      Assert.areEqual(JSON.stringify(Object.values(ProviderAbility)), JSON.stringify(Object.keys(row?.cells ?? {})));
+    Assert.areEqual(String.empty, columns.filter(t => Object.isNull(t.abilities)).map(t => t.name).join(","));
+    for (const column of columns)
+      Assert.areEqual(JSON.stringify(Object.values(ProviderAbility)), JSON.stringify(Object.keys(column.abilities?.cells ?? {})));
   }
 
   @TestMethod
@@ -273,17 +273,17 @@ export class ProviderKindRegistryFactoryTests {
     const abilities = Object.values(ProviderAbility).filter(t => !ProviderAbilities.commands.includes(t));
 
     for (const [title, rows] of [["Ability", abilities], ["Command", ProviderAbilities.commands]] as const) {
-      const head = `| ${title} | ${columns.map(t => t[0]).join(" | ")} |`;
+      const head = `| ${title} | ${columns.map(t => t.name).join(" | ")} |`;
       const start = document.indexOf(head);
       Assert.isTrue(start >= 0, head);
       const lines = [head, `|${"---|".repeat(columns.length + 1)}`];
       for (const ability of rows)
-        lines.push(`| ${ProviderAbilities.names[ability]} | ${columns.map(t => t[1]?.cellOf(ability).label ?? "No row").join(" | ")} |`);
+        lines.push(`| ${ProviderAbilities.names[ability]} | ${columns.map(t => t.abilities?.cellOf(ability).label ?? "No row").join(" | ")} |`);
       Assert.areEqual(`${lines.join("\n")}\n`, document.slice(start, document.indexOf("\n\n", start) + 1));
     }
   }
 
-  private static async columnsAsync(): Promise<readonly (readonly [string, ProviderAbilities | null])[]> {
+  private static async columnsAsync(): Promise<readonly AbilityColumn[]> {
     using directory = new TemporaryDirectory();
     const locator = new ExecutableLocator(process.platform, process.arch, [], directory.path, undefined, directory.resolve("Windows"), directory.resolve("usr", "bin", "tar"));
     const factory = new ProviderKindRegistryFactory({}, locator);
@@ -291,8 +291,7 @@ export class ProviderKindRegistryFactoryTests {
     const stored = new AcpStoredAgent("droid", "Droid", { id: "droid", name: "Droid", version: "1.0.0", distribution: { npx: { package: "droid@1.0.0" } } });
     mkdirSync(directory.resolve("acp-agents", "agents", "droid"), { recursive: true });
     const added = await factory.createAcpCatalog("1.0.0", directory.path, new IdleStarter(), new NoSecrets()).openAsync(stored, () => Promise.resolve());
-    const registered = registry.all().map((t): readonly [string, ProviderAbilities | null] => [t.descriptor.displayName, t.descriptor.abilities]);
-    return [...registered, ["Added ACP agent", added.descriptor.abilities]];
+    return [...registry.all().map(t => new AbilityColumn(t.descriptor.displayName, t.descriptor.abilities)), new AbilityColumn("Added ACP agent", added.descriptor.abilities)];
   }
 
   private static findArchitecture(folder: string): string {
@@ -301,6 +300,16 @@ export class ProviderKindRegistryFactoryTests {
       return path;
     Assert.areNotEqual(folder, dirname(folder));
     return ProviderKindRegistryFactoryTests.findArchitecture(dirname(folder));
+  }
+}
+
+class AbilityColumn {
+  public readonly name: string;
+  public readonly abilities: ProviderAbilities | null;
+
+  public constructor(name: string, abilities: ProviderAbilities | null) {
+    this.name = name;
+    this.abilities = abilities;
   }
 }
 

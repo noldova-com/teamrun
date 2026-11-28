@@ -156,7 +156,7 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 
 ## Muse Code
 
-- **Install:** you install Muse Code with its maker's command, `curl -fsSL https://dev.meta.ai/install.sh | sh` on macOS and Linux, or `irm https://dev.meta.ai/install.ps1 | iex` on Windows; **Install** runs it in TeamRun's terminal.
+- **Install:** you install Muse Code with its maker's command, `curl -fsSL https://dev.meta.ai/install.sh | sh` on macOS and Linux, or `irm https://dev.meta.ai/install.ps1 | iex` on Windows; **Install** runs it in TeamRun's terminal, which hasn't been checked with Muse Code yet.
 - **Your own Muse Code:** TeamRun runs your `muse`, from your PATH or `~/.local/bin`, and turns on its ACP connection for it.
   On macOS, Muse Code keeps its sign-in in the keychain, so a Mac has one Muse Code provider.
 - **Sign in:** **Sign in** runs `muse login` in a terminal; this hasn't been checked with Muse Code yet.

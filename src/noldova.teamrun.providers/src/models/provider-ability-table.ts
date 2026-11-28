@@ -435,7 +435,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.SignOut]: AbilityCell.notChecked(Resources.museSignOutAbility),
     [ProviderAbility.SeveralAccounts]: AbilityCell.notChecked(Resources.museSeveralAccountsAbility),
     [ProviderAbility.Account]: AbilityCell.cannot(Resources.museAccountAbility),
-    [ProviderAbility.Install]: AbilityCell.works(AbilitySource.Outside, Resources.museInstallAbility),
+    [ProviderAbility.Install]: AbilityCell.notChecked(Resources.museInstallAbility),
     [ProviderAbility.ListedCommands]: AbilityCell.notChecked(Resources.museCommandsAbility),
     [ProviderAbility.BuiltInCommands]: AbilityCell.notChecked(Resources.museCommandsAbility),
     [ProviderAbility.CustomCommands]: AbilityCell.notChecked(Resources.museCommandsAbility)

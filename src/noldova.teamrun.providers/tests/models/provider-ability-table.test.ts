@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AbilityAnswer, AbilitySource, type ProviderAbilities, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, type ProviderAbilities, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ProviderAbilityTable, Resources } from "@noldova/teamrun.providers";
 
 @TestClass
@@ -47,10 +47,11 @@ export class ProviderAbilityTableTests {
   }
 
   @TestMethod
-  public answersMuseCodesInstallAsWorkingByMovingItsInstallCommandToATerminal(): void {
+  public answersMuseCodesInstallAsTheTerminalCommandItsInstallRunsNotYetChecked(): void {
     const cell = ProviderAbilityTable.muse.cellOf(ProviderAbility.Install);
 
-    Assert.areEqual(`${AbilityAnswer.Works}|${AbilitySource.Outside}|moves it to a terminal`, [cell.answer, cell.source, cell.detail].join("|"));
+    Assert.areEqual(`${AbilityAnswer.NotChecked}|${Resources.museInstallAbility}`, [cell.answer, cell.detail].join("|"));
+    Assert.isTrue(Resources.museInstallAbility.includes("Install runs its install command in a terminal"));
   }
 
   @TestMethod

@@ -2892,7 +2892,7 @@ export class Resources {
   public static readonly museSharedServersAbility: string = "TeamRun gives it the shared servers when a chat starts, but hasn't seen it use them yet";
   public static readonly museSignInAbility: string = "the provider's Sign in runs muse login in a terminal, but this hasn't been checked with Muse Code yet";
   public static readonly museSignOutAbility: string = "TeamRun runs muse logout in a terminal, which hasn't been seen signing it out yet";
-  public static readonly museInstallAbility: string = "moves it to a terminal";
+  public static readonly museInstallAbility: string = "the provider's Install runs its install command in a terminal, but this hasn't been checked with Muse Code yet";
   public static readonly museSeveralAccountsAbility: string = "it keeps an account in each profile, though on macOS only one provider per Mac; two signed-in profiles haven't been seen yet";
   public static readonly acpSteerTurnAbility: string = "it takes no message during a running turn in the way TeamRun connects to it, so the message waits for the turn's end";
   public static readonly fxSteerTurnAbility: string = "a message sent during a running turn should reach it, and one with an image waits for the turn's end; this hasn't been seen yet";

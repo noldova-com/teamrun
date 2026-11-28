@@ -2221,7 +2221,7 @@ An answer that differs by platform stays a flag: `singleAccount` keeps Cursor an
 | Sign out from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Several accounts | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Not checked yet | Can't |
 | Show the signed-in account | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Not built yet | Works, outside ACP | Can't | Can't | Can't | Can't | Can't |
-| Install and update from TeamRun | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP |
+| Install and update from TeamRun | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Works, outside ACP |
 
 The `/` commands each provider has get a table of their own, from the same rows, which the Settings page shows last, as "/ commands".
 "/compact" answers as "Compact the context" does and "/logout" as "Sign out from TeamRun", since the composer runs TeamRun's own compaction and sign-out for them.
@@ -2355,7 +2355,7 @@ The technical detail behind each one follows, by provider, where the person's te
   - "Permission cards", "The provider asks the person questions" and "Plan checklist in the reply": TeamRun reads approvals, form questions and plan updates.
   - "TeamRun's approved tools run without asking": read-only tools only, if it names them in `_meta["gemini-cli"].mcp` as Gemini CLI does.
   - "TeamRun's tools in a turn" and the shared MCP servers: TeamRun's tools go over HTTP, and the shared servers are passed at a new session.
-  - "Sign in from TeamRun" and "Sign out from TeamRun": `muse login` and `muse logout`, in a terminal.
+  - "Sign in from TeamRun", "Sign out from TeamRun" and "Install and update from TeamRun": `muse login`, `muse logout` and its install command, in a terminal.
   - "Several accounts": a profile each, one provider per Mac on macOS.
 - Muse Code, each "Not checked" cell: its turns aren't checked live, since there's no paid Muse Code account; the Nov 2, 2026 live run of Muse Code 1.4.14 on Linux x64 checked that TeamRun finds `~/.local/bin/muse` off `PATH`, reads a signed-in profile as signed in and an empty one as signed out, takes the models, approval modes and effort from the session and applies a chosen one, and leaves no `muse` process behind.
 - Added ACP agent, "Choose a fast speed", "Choose a context size", "Plan-limit meters", "Rows for the provider's own sub-agents", "Stop one sub-agent" and "Show the signed-in account": ACP names none of them.
