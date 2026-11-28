@@ -4,7 +4,7 @@ TeamRun is a desktop app for working with AI agents as a team.
 People chat with agents from several AI providers, give them teammates' roles, organize them into units with leaders, and follow and approve their work in one place.
 The product word is "chat": every text a person sees says "chat" or "chats", never "conversation", and new work uses it from the start.
 
-It is built on [Noldova Desktop](https://github.com/noldova-com/desktop) and targets Windows and Linux on x64 and ARM64, and macOS on both Apple Silicon and Intel.
+It is built on [Noldova Desktop](https://github.com/noldova-com/desktop) and targets Windows and Linux on x64 and ARM64, and macOS on both Apple silicon and Intel.
 To report a bug or ask for a change, open an issue in this repository, as the organization's [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says.
 Report a security problem privately, as its [security policy](https://github.com/noldova-com/.github/blob/main/SECURITY.md) says.
 

@@ -116,6 +116,6 @@ The first public release of TeamRun: your AI agents, working as one team.
 - **Teammates.** Give an agent a name, a role, a model and an effort, and it becomes a teammate. One teammate’s reply can pass the work on to the next.
 - **You stay in charge.** Approve what each agent runs, stop any reply, and see every file a reply changed. Don’t like it? Put the files back.
 - **The agents you already use.** Claude Code, Codex, GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx and Muse Code, and agents from the ACP registry, each on your own sign-in and subscription.
-- **Windows, macOS and Linux.** Builds for Windows and Linux on x64 and ARM64, and for Macs with Apple Silicon or Intel.
+- **Windows, macOS and Linux.** Builds for Windows and Linux on x64 and ARM64, and for Macs with Apple silicon or Intel.
 
 Product names and trademarks belong to their owners. TeamRun isn’t affiliated with or endorsed by them.
