@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AcpStoredAgent, type ISharedMcpSecrets, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
 import { ProviderAbilities, ProviderAbility, RequestedSettings } from "@noldova/teamrun.protocol";
-import { AcpAgentCatalog, ExecutableLocator, ExecutableNotFoundException, GeneralAcpAdapter, type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, Resources, StartedProcess } from "@noldova/teamrun.providers";
+import { AcpAgentCatalog, ExecutableLocator, ExecutableNotFoundException, GeneralAcpAdapter, type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, Resources, type StartedProcess } from "@noldova/teamrun.providers";
 import { ProviderKindRegistryFactory } from "@noldova/teamrun.runtime";
 
 import { FakeGrokStarter } from "../fixtures/fake-grok-starter.fixture.js";
@@ -32,7 +32,7 @@ export class ProviderKindRegistryFactoryTests {
     const stored = new AcpStoredAgent("droid", "Droid", { id: "droid", name: "Droid", version: "1.0.0", distribution: { npx: { package: "droid@1.0.0" } } });
     mkdirSync(directory.resolve("acp-agents", "agents", "droid"), { recursive: true });
 
-    const catalog = factory.createAcpCatalog("1.0.0", directory.path, new IdleStarter(), secrets);
+    const catalog = factory.createAcpCatalog("1.0.0", directory.path, new NoStarter(), secrets);
     const adapter = await catalog.openAsync(stored, () => Promise.resolve());
     await catalog.removeFilesAsync(stored);
 
@@ -60,7 +60,7 @@ export class ProviderKindRegistryFactoryTests {
     Assert.isNotNull(locator.locateClaude(null));
     Assert.isNotNull(locator.locateAntigravity(directory.resolve("providers", "antigravity")));
 
-    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new IdleStarter());
+    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new NoStarter());
 
     Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse", registry.all().map(t => t.descriptor.id).join(","));
     Assert.isTrue(registry.get("antigravity").installation!.isInstalled);
@@ -77,7 +77,7 @@ export class ProviderKindRegistryFactoryTests {
     using directory = new TemporaryDirectory();
     const locator = new ExecutableLocator(process.platform, process.arch, [], directory.path, undefined, directory.resolve("Windows"), directory.resolve("usr", "bin", "tar"));
 
-    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new IdleStarter());
+    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new NoStarter());
 
     Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse", registry.all().map(t => t.descriptor.id).join(","));
     Assert.isFalse(registry.get("antigravity").installation!.isInstalled);
@@ -117,7 +117,7 @@ export class ProviderKindRegistryFactoryTests {
   public async findsEachCommandLineToolAfreshWithItsInstallCommandAndPage(): Promise<void> {
     using directory = new TemporaryDirectory();
     const locator = new ExecutableLocator(process.platform, process.arch, [directory.path], directory.path);
-    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new IdleStarter());
+    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new NoStarter());
     const windows = process.platform === "win32";
 
     const before = await Promise.all(registry.tools().map(t => t.check()));
@@ -243,7 +243,7 @@ export class ProviderKindRegistryFactoryTests {
   public listsEveryKindAmongTheProvidersTheAcpRegistryLeavesOut(): void {
     using directory = new TemporaryDirectory();
 
-    const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, new IdleStarter());
+    const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, new NoStarter());
 
     Assert.areEqual("", registry.all().map(t => t.descriptor.id).filter(t => !Resources.acpRegistryOwnProviderIds.includes(t)).join(","));
   }
@@ -252,7 +252,7 @@ export class ProviderKindRegistryFactoryTests {
   public readsThisProcesssEnvironmentAndPath(): void {
     using directory = new TemporaryDirectory();
 
-    const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, new IdleStarter());
+    const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, new NoStarter());
 
     Assert.areEqual(10, registry.all().length);
   }
@@ -287,10 +287,10 @@ export class ProviderKindRegistryFactoryTests {
     using directory = new TemporaryDirectory();
     const locator = new ExecutableLocator(process.platform, process.arch, [], directory.path, undefined, directory.resolve("Windows"), directory.resolve("usr", "bin", "tar"));
     const factory = new ProviderKindRegistryFactory({}, locator);
-    const registry = factory.create("1.0.0", directory.path, new IdleStarter());
+    const registry = factory.create("1.0.0", directory.path, new NoStarter());
     const stored = new AcpStoredAgent("droid", "Droid", { id: "droid", name: "Droid", version: "1.0.0", distribution: { npx: { package: "droid@1.0.0" } } });
     mkdirSync(directory.resolve("acp-agents", "agents", "droid"), { recursive: true });
-    const added = await factory.createAcpCatalog("1.0.0", directory.path, new IdleStarter(), new NoSecrets()).openAsync(stored, () => Promise.resolve());
+    const added = await factory.createAcpCatalog("1.0.0", directory.path, new NoStarter(), new NoSecrets()).openAsync(stored, () => Promise.resolve());
     return [...registry.all().map(t => new AbilityColumn(t.descriptor.displayName, t.descriptor.abilities)), new AbilityColumn("Added ACP agent", added.descriptor.abilities)];
   }
 
@@ -313,9 +313,9 @@ class AbilityColumn {
   }
 }
 
-class IdleStarter implements IProcessStarter {
-  public start(_command: ProcessCommand, _environment: NodeJS.ProcessEnv, _directory: string | null): StartedProcess {
-    return new StartedProcess();
+class NoStarter implements IProcessStarter {
+  public start(command: ProcessCommand, _environment: NodeJS.ProcessEnv, _directory: string | null): StartedProcess {
+    throw new Error(`This test starts no process, not ${command.executable}.`);
   }
 
   public readEnvironmentAsync(own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
