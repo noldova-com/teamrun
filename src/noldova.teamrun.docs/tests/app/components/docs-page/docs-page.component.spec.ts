@@ -30,7 +30,7 @@ describe("DocsPageComponent", () => {
     await DocsFixture.resetAsync();
   });
 
-  it("gives a screenshot its dark twin beside it, and hides a twin that fails to load, never showing the light one in its place", async () => {
+  it("gives a screenshot its dark twin beside it, and marks a twin that fails to load missing", async () => {
     const host = await renderAsync("![A shot](/screenshots/a-shot.png)");
     await DocsFixture.untilAsync(() => expect(shots(host)).toEqual([
       ["/screenshots/a-shot.png", "nol-docs-shot nol-docs-shot-light"],
@@ -43,6 +43,17 @@ describe("DocsPageComponent", () => {
       ["/screenshots/a-shot.png", "nol-docs-shot nol-docs-shot-light"],
       ["/screenshots/a-shot-dark.png", "nol-docs-shot nol-docs-shot-dark nol-docs-shot-missing"]
     ]);
+  });
+
+  it("shows the dark twin alone on a dark page, and the light screenshot in its place once the twin fails to load", async () => {
+    DocsFixture.setMode("Dark");
+    const host = await renderAsync("![A shot](/screenshots/a-shot.png)");
+    const shown = (): readonly string[] => DocsFixture.all(host, "img").filter(t => getComputedStyle(t).display !== "none").map(t => String(t.getAttribute("src")));
+    await DocsFixture.untilAsync(() => expect(shown()).toEqual(["/screenshots/a-shot-dark.png"]));
+
+    DocsFixture.one(host, ".nol-docs-shot-dark").dispatchEvent(new Event("error"));
+
+    expect(shown()).toEqual(["/screenshots/a-shot.png"]);
   });
 
   it("gives an image that is not a PNG screenshot no dark twin", async () => {

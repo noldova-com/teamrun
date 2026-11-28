@@ -82,7 +82,7 @@ nol-markdown-view.nol-docs-markdown {
 }
 
 :root[data-nol-theme-mode='Dark'] {
-  .nol-docs-shot-light {
+  .nol-docs-shot-light:has(+ .nol-docs-shot-dark:not(.nol-docs-shot-missing)) {
     display: none;
   }
 
@@ -93,7 +93,7 @@ nol-markdown-view.nol-docs-markdown {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-nol-theme-mode='Light']) {
-    .nol-docs-shot-light {
+    .nol-docs-shot-light:has(+ .nol-docs-shot-dark:not(.nol-docs-shot-missing)) {
       display: none;
     }
 
