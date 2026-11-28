@@ -17,6 +17,7 @@ import "@noldova/context.core";
 import { routes } from "../../../../src/app/app.routes";
 import { DocsShellComponent } from "../../../../src/app/components/docs-shell/docs-shell.component";
 import { DocsCatalog } from "../../../../src/app/models/docs-catalog";
+import { Resources } from "../../../../src/resources";
 import { DocsFixture } from "../../../fixtures/docs.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture";
@@ -141,7 +142,7 @@ describe("DocsShellComponent", () => {
       expect([header.classList.contains("nol-site-header-wide"), footer.classList.contains("nol-site-footer-wide")]).toEqual([false, false]);
       expect([home.getAttribute("href"), home.getAttribute("aria-label"), lockup.querySelector(".nol-site-lockup-name"), lockup.classList.contains("nol-site-lockup-large")])
         .toEqual(["/", "TeamRun home", null, true]);
-      expect(DocsFixture.all(lockup, ".nol-site-lockup-icon").map(t => [t.getAttribute("src"), t.getAttribute("alt")])).toEqual([["/assets/teamrun-mark.png", ""]]);
+      expect(DocsFixture.all(lockup, ".nol-site-lockup-icon").map(t => [t.getAttribute("src"), t.getAttribute("alt")])).toEqual([["/assets/teamrun-mark-light.png", ""], ["/assets/teamrun-mark.png", ""]]);
       expect(DocsFixture.one(lockup, ".nol-site-wordmark-size").getAttribute("src")).toBe("/assets/teamrun-wordmark.svg");
       const footerHome = DocsFixture.one(footer, ".nol-site-lockup-link");
       expect([DocsFixture.one(footer, ".nol-site-wordmark-size").getAttribute("src"), footer.querySelector(".nol-site-lockup-name"), footerHome.getAttribute("href"), footerHome.getAttribute("aria-label"),
@@ -151,6 +152,7 @@ describe("DocsShellComponent", () => {
       expect(DocsFixture.all(header, ".nol-site-social").map(t => [t.getAttribute("aria-label"), t.getAttribute("href")]))
         .toEqual([["GitHub", "https://github.com/noldova-com/teamrun"], ["X", "https://x.com/noldova"]]);
       expect(DocsFixture.one(header, ".nol-site-download").getAttribute("href")).toBe("https://teamrun.noldova.com/download/");
+      expect(DocsFixture.one(footer, ".nol-site-footer-fine-print").textContent.trim()).toBe("Product names and trademarks belong to their owners. TeamRun isn’t affiliated with or endorsed by them.");
       expect([DocsFixture.one(header, ".nol-site-skip").getAttribute("href"), DocsFixture.one(host, "main").id]).toEqual(["#nol-docs-main", "nol-docs-main"]);
       expect(DocsFixture.all(footer, ".nol-site-footer-group").map(t => [t.getAttribute("aria-label"),
         ...DocsFixture.all(t, "a").map(u => `${u.textContent.trim() || `[${String(u.getAttribute("aria-label"))}]`}${u.querySelector(".nol-site-footer-link-icon") === null ? "" : "*"} ${String(u.getAttribute("href"))}`)])).toEqual([
@@ -183,7 +185,7 @@ describe("DocsShellComponent", () => {
       expect([box.top, box.left, box.right]).toEqual([0, 0, edge]);
       expect(mark.left / rem).toBeCloseTo(contentStart(size) / rem, 2);
       expect([mark.height / rem, wordmark.left >= mark.right]).toEqual([expect.closeTo(wordmark.height / rem, 2), true]);
-      expect(wordmark.width / wordmark.height).toBeCloseTo(1335.64 / 201.396, 1);
+      expect(wordmark.width / wordmark.height).toBeCloseTo(Resources.productWordmarkRatio, 1);
       expect([mark, wordmark, end].map(t => Math.abs(t.top + t.height / 2 - middle) / rem <= 0.05)).toEqual([true, true, true]);
       expect(end.right).toBeLessThanOrEqual(edge - contentStart(size));
       if (width !== DocsFixture.PHONE_WIDTH)
@@ -258,14 +260,14 @@ describe("DocsShellComponent", () => {
     });
   });
 
-  it.each([["Light", "dark", "brightness(0)"], ["Dark", "light", "none"], ["System", "light", "brightness(0)"], ["System", "dark", "none"]])(
-    "draws TeamRun's mark in the header black on a light page and as it is on a dark one: in the %s mode under a %s system, filtered by %s", async (mode, system, filter) => {
+  it.each([["Light", "dark", "teamrun-mark-light.png"], ["Dark", "light", "teamrun-mark.png"], ["System", "light", "teamrun-mark-light.png"], ["System", "dark", "teamrun-mark.png"]])(
+    "draws TeamRun's mark in the header black on a light page and as it is on a dark one, through the kit's own light and dark icons: in the %s mode under a %s system, %s", async (mode, system, file) => {
       try {
         await EmulatedMediaFixture.emulateAsync("prefers-color-scheme", system);
         DocsFixture.setMode(mode === "System" ? null : mode);
-        const mark = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "nol-site-header img.nol-site-lockup-icon");
+        const marks = DocsFixture.all(DocsFixture.host(await renderAsync("/")), "nol-site-header img.nol-site-lockup-icon");
 
-        expect(getComputedStyle(mark).filter).toBe(filter);
+        expect(marks.filter(t => t.getBoundingClientRect().width > 0).map(t => [t.getAttribute("src"), getComputedStyle(t).filter])).toEqual([[`/assets/${file}`, "none"]]);
       }
       finally {
         await EmulatedMediaFixture.resetAsync();
@@ -471,6 +473,7 @@ describe("DocsShellComponent", () => {
       expect(DocsFixture.all(nav, ".nol-docs-menu-current").map(t => t.textContent.trim())).toEqual([title]);
       expect(heading(fixture)).toBe(title);
       expect(document.title).toBe(link === "/" ? "Noldova TeamRun — Docs" : `Noldova TeamRun — ${title}`);
+      expect(DocsFixture.one(DocsFixture.host(fixture), "nol-site-footer .nol-site-footer-fine-print").textContent.trim()).toBe(Resources.footerFinePrint);
     });
 
     it("reaches the Install page from its menu group and moves the current mark to it", async () => {
@@ -824,6 +827,17 @@ describe("DocsShellComponent", () => {
       expect(Number.parseFloat(getComputedStyle(link).lineHeight) / rem).toBeCloseTo(1.25, 3);
       expect(Number.parseFloat(getComputedStyle(text).lineHeight)).toBeCloseTo(Number.parseFloat(getComputedStyle(text).fontSize) * 1.5, 2);
       expect(getComputedStyle(DocsFixture.one(host, "main h1")).fontSize).toBe(resolve(host, "font-size", "var(--nol-text-heading)"));
+    });
+
+    it("keeps the header opaque in the window's color, with nothing showing through it, once the page scrolls under it", async () => {
+      const host = await pageAsync();
+      const header = DocsFixture.one(host, "nol-site-header");
+
+      window.scrollTo(0, document.documentElement.scrollHeight / 2);
+
+      await DocsFixture.untilAsync(() => expect(header.classList.contains("nol-site-header-scrolled")).toBe(true));
+      const style = getComputedStyle(header);
+      expect([header.classList.contains("nol-site-header-translucent"), style.backgroundColor, style.backdropFilter]).toEqual([false, resolve(host, "background-color", "var(--nol-window)"), "none"]);
     });
 
     it("keeps the header at the window's top and the menu below it, a step down beside the page, in front of the page and in the window, wherever the page is scrolled", async () => {

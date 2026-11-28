@@ -176,6 +176,3 @@ The first public release of TeamRun: your AI agents, working as one team.
   Claude Code, Codex, GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx and Muse Code, and agents from the ACP registry, each on your own sign-in and subscription.
 - **Windows, macOS and Linux.**
   Builds for Windows and Linux on x64 and ARM64, and for Macs with Apple silicon or Intel.
-
-Product names and trademarks belong to their owners.
-TeamRun isn’t affiliated with or endorsed by them.

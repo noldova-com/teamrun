@@ -56,7 +56,6 @@ export class DocsShellComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly large: SiteWordmarkSize = SiteWordmarkSize.Large;
-  protected readonly productWordmarkRatio: number = 1335.64 / 201.396;
   protected readonly groups: readonly DocsMenuGroup[] = DocsCatalog.menuGroups;
   protected readonly version: string = Resources.formatVersion(releasedVersion);
   protected readonly changelogLink: string = DocsCatalog.changelog.link;

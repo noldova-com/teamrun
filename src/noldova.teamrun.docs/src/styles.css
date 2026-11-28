@@ -67,24 +67,6 @@ nol-markdown-view.nol-docs-markdown {
   line-height: inherit;
 }
 
-:root {
-  --logo-filter: brightness(0);
-}
-
-:root[data-nol-theme-mode='Dark'] {
-  --logo-filter: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-nol-theme-mode='Light']) {
-    --logo-filter: none;
-  }
-}
-
-img[src='/assets/teamrun-mark.png'] {
-  filter: var(--logo-filter);
-}
-
 .nol-docs-shot {
   display: block;
   box-sizing: border-box;
