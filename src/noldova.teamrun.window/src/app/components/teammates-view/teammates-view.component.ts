@@ -30,7 +30,6 @@ import {
 
 import { Resources } from "../../../resources";
 import { CatalogReads } from "../../models/catalog-reads";
-import { ComposerSettings } from "../../models/composer-settings";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FocusAfterDelete } from "../../models/focus-after-delete";
 import { ModelCatalog } from "../../models/model-catalog";
@@ -61,7 +60,6 @@ export class TeammatesViewComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly choices: ComposerChoicesService = inject(ComposerChoicesService);
-  private readonly defaults: ComposerDefaultService = inject(ComposerDefaultService);
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly changeDefaultButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("changeDefaultButton", { read: ElementRef });
@@ -178,17 +176,7 @@ export class TeammatesViewComponent {
   }
 
   protected async startChat(teammate: Teammate): Promise<void> {
-    const created = await ConversationActions.start(this.context, this.store, this.store.selectedProjectId(), teammate.id, this.report);
-    if (Object.isNull(created))
-      return;
-    const provider = this.store.providers().find(t => t.id === teammate.providerId);
-    const kind = this.store.kinds()[0]?.id;
-    const defaults = ComposerSettings.startingWith(this.store.defaultTeammate(), this.defaults.defaultChoice())
-      ?? (Object.isUndefined(kind) ? null : new ComposerSettings(kind, null, null, null));
-    if (!Object.isUndefined(provider))
-      this.choices.remember(created.id, new ComposerSettings(provider.kind, teammate.model, teammate.effort, provider.id, teammate.id, teammate.speed));
-    else if (!Object.isNull(defaults))
-      this.choices.remember(created.id, defaults.withResponder(teammate.id));
+    await ConversationActions.startWith(this.context, this.store, this.choices, this.store.selectedProjectId(), teammate, this.report);
   }
 
   protected remove(teammate: Teammate): void {

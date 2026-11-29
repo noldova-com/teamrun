@@ -55,8 +55,10 @@ import { type Locator, page, userEvent } from "vitest/browser";
 
 import { ProviderTerminalComponent } from "../../../../src/app/components/provider-terminal/provider-terminal.component";
 import { ProvidersViewComponent } from "../../../../src/app/components/providers-view/providers-view.component";
+import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
+import { ComposerChoicesService } from "../../../../src/app/services/composer-choices.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -3739,7 +3741,7 @@ describe("ProvidersViewComponent", () => {
       expect(found).toEqual([true, true, true, true, true]);
     });
 
-    it("makes the teammate with its name and provider alone from Start chatting, opens a new chat with it, and leaves the form without the welcome", async () => {
+    it("makes the teammate with its name and provider alone from Start chatting, opens a new chat with it answering, and leaves the form without the welcome", async () => {
       await continued();
       type(".nol-teamrun-teammate-name", "Coder");
       await settle();
@@ -3750,6 +3752,8 @@ describe("ProvidersViewComponent", () => {
       expect(context.parametersOf(MethodName.TeammateCreate)).toMatchObject({ name: "Coder", role: null, providerId: SampleData.provider.id, model: null, effort: null, mode: null });
       expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate))).toEqual(new ConversationCreateParams(null, null, "t1"));
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
+      await Wait.until(() => expect(TestBed.inject(ComposerChoicesService).choiceOf("c7"))
+        .toEqual(new ComposerSettings(SampleData.provider.kind, null, null, SampleData.provider.id, "t1")));
       await Wait.until(() => expect(step()).toBeNull());
       expect([welcome(), element().querySelector(".nol-teamrun-your-providers") !== null]).toEqual([null, true]);
     });

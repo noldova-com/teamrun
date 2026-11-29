@@ -30,6 +30,7 @@ import { ButtonComponent, ButtonVariant, DialogService, FieldMessageComponent, S
 
 import { Resources } from "../../../resources";
 import type { ChatStoreService } from "../../services/chat-store.service";
+import { ComposerChoicesService } from "../../services/composer-choices.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 
@@ -43,6 +44,7 @@ export class FirstTeammateComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly choices: ComposerChoicesService = inject(ComposerChoicesService);
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
   public readonly context: InputSignal<IWindowPartContext> = input.required<IWindowPartContext>();
@@ -114,7 +116,7 @@ export class FirstTeammateComponent {
   }
 
   private startWith(teammate: Teammate): void {
-    void ConversationActions.start(this.context(), this.store(), null, teammate.id);
+    void ConversationActions.startWith(this.context(), this.store(), this.choices, null, teammate);
     this.closed.emit();
   }
 
