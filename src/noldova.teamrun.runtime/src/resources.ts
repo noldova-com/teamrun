@@ -39,6 +39,7 @@ export class Resources {
   public static readonly antigravityTempSegments: readonly string[] = ["antigravity-tmp"];
   public static readonly piExtensionSegments: readonly string[] = ["providers", "pi"];
   public static readonly chainHopLimitSetting: string = "teamrun.chainHopLimit";
+  public static readonly chainTurnLimitSetting: string = "teamrun.chainTurnLimit";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
   public static readonly automaticUpdateChecks: string = "Automatic";
   public static readonly atStartUpdateChecks: string = "AtStart";
@@ -298,6 +299,8 @@ export class Resources {
   public static readonly createTeammateTool: string = "teamrun_create_teammate";
   public static readonly updateTeammateTool: string = "teamrun_update_teammate";
   public static readonly deleteTeammateTool: string = "teamrun_delete_teammate";
+  public static readonly organizationPlaceTool: string = "teamrun_organization_place";
+  public static readonly messageReportTool: string = "teamrun_message_report";
   public static readonly openProjectTitle: string = "Open a project";
   public static readonly forgetProjectTitle: string = "Forget a project";
   public static readonly createChatTitle: string = "Create a chat";
@@ -311,9 +314,19 @@ export class Resources {
   public static readonly createTeammateTitle: string = "Create a teammate";
   public static readonly updateTeammateTitle: string = "Change a teammate";
   public static readonly deleteTeammateTitle: string = "Delete a teammate";
+  public static readonly organizationPlaceTitle: string = "See your place in your organizations";
+  public static readonly messageReportTitle: string = "Message a report";
   public static readonly openProjectDescription: string = "Opens a folder as a TeamRun project and gives the project.";
   public static readonly forgetProjectDescription: string = "Forgets a project and deletes its chats, after the person allows it; the folder's files stay.";
-  public static readonly createChatDescription: string = "Starts an empty chat in a project, or without one in a folder of its own, and gives the chat.";
+  public static readonly createChatDescription: string = "Starts an empty chat in a project, or without one in a folder of its own, and gives the chat; "
+    + "with organization_id and unit_id or teammate_id, the chat sits under that unit or teammate of one of your organizations, "
+    + "a unit's chat starting with its lead and members and its lead answering by default.";
+  public static readonly organizationPlaceDescription: string = "Gives your place in each organization you belong to: your manager, "
+    + "the units you are in or lead, your direct reports, and their and your manager's Organization chats (null when none exists yet), "
+    + "and the chats placed under you.";
+  public static readonly messageReportDescription: string = "Sends a message as from you to one of your direct reports in its Organization chat, "
+    + "opening that chat when it doesn't exist yet and asking the person as teamrun_send_message does; pass work down one report at a time, "
+    + "and with wake_when_done end your turn, and a new turn brings the replies' last text once they end.";
   public static readonly renameChatDescription: string = "Renames a chat.";
   public static readonly moveChatDescription: string = "Moves a chat to another project.";
   public static readonly deleteChatDescription: string = "Deletes a chat and its messages, after the person allows it.";
@@ -328,6 +341,8 @@ export class Resources {
   public static readonly folderArgument: string = "folder";
   public static readonly titleArgument: string = "title";
   public static readonly teammateIdArgument: string = "teammate_id";
+  public static readonly organizationIdArgument: string = "organization_id";
+  public static readonly unitIdArgument: string = "unit_id";
   public static readonly textArgument: string = "text";
   public static readonly nameArgument: string = "name";
   public static readonly roleArgument: string = "role";
@@ -342,6 +357,12 @@ export class Resources {
   public static readonly newChatTitleDescription: string = "The chat's title; TeamRun names it from its first message when left out.";
   public static readonly chatTitleDescription: string = "The chat's new title.";
   public static readonly teammateIdDescription: string = "The id of the teammate.";
+  public static readonly newChatOrganizationIdDescription: string = "The id of one of your organizations to place the chat in, with unit_id or teammate_id.";
+  public static readonly newChatUnitIdDescription: string = "The id of the unit in that organization to place the chat under.";
+  public static readonly newChatTeammateIdDescription: string = "The id of the teammate in that organization to place the chat under.";
+  public static readonly reportIdDescription: string = "The id of your direct report.";
+  public static readonly reportOrganizationIdDescription: string = "The id of the organization, when the teammate reports to you in more than one; "
+    + "the first such organization when left out.";
   public static readonly messageTextDescription: string = "The message, which may mention teammates as @<name>.";
   public static readonly wakeWhenDoneDescription: string = "Whether to wake you with a new turn, quoting the replies' last text, once the replies "
     + "this message starts, and the hand-offs they start in that chat, have ended.";
@@ -356,6 +377,12 @@ export class Resources {
   public static readonly projectIdField: string = "projectId";
   public static readonly conversationIdField: string = "chatId";
   public static readonly teammateIdField: string = "teammateId";
+  public static readonly organizationIdField: string = "organizationId";
+  public static readonly departmentIdField: string = "departmentId";
+  public static readonly placeTeammateIdField: string = "placeTeammateId";
+  public static readonly placeField: string = "place";
+  public static readonly reportIdField: string = "reportId";
+  public static readonly sentField: string = "sent";
   public static readonly titleField: string = "title";
   public static readonly nameField: string = "name";
   public static readonly roleField: string = "role";
@@ -391,6 +418,9 @@ export class Resources {
   public static readonly chatFilesNotCounted: string = "Couldn't count the chat's files, so nothing changed.";
   public static readonly chatFilesMoveRefused: string = "A teammate can't move a chat without a project whose folder holds files; the person moves it with Move to project… in TeamRun's window, which asks first.";
   public static readonly noRunningTurn: string = "This call's turn has ended, so it can't send as its teammate.";
+  public static readonly teammateOnlyRefused: string = "Only a teammate can use this; the default teammate has no place in an organization.";
+  public static readonly placeIncomplete: string = "Name organization_id with exactly one of unit_id or teammate_id to place a chat.";
+  public static readonly placeOutsideRefused: string = "A chat can be placed only in an organization you belong to.";
   public static readonly subAgentNoRunningTurn: string = "This call's turn has ended, so it has no sub-agents to start, wait for or stop.";
   public static readonly startSubAgentTool: string = "teamrun_start_sub_agent";
   public static readonly waitSubAgentsTool: string = "teamrun_wait_sub_agents";

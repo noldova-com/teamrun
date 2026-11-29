@@ -56,6 +56,8 @@ export { ChatCreateParams, ChatCreateParams as ConversationCreateParams } from "
 export { ChatIdParams, ChatIdParams as ConversationIdParams } from "../models/methods/chat-id-params.js";
 export { ChatListParams, ChatListParams as ConversationListParams } from "../models/methods/chat-list-params.js";
 export { ChatMoveParams, ChatMoveParams as ConversationMoveParams } from "../models/methods/chat-move-params.js";
+export { ChatPlaceParams } from "../models/methods/chat-place-params.js";
+export { OrganizationReportParams } from "../models/methods/organization-report-params.js";
 export { ChatRenameParams, ChatRenameParams as ConversationRenameParams } from "../models/methods/chat-rename-params.js";
 export { ChatResponderParams, ChatResponderParams as ConversationResponderParams } from "../models/methods/chat-responder-params.js";
 export { DefaultTeammateSetParams } from "../models/methods/default-teammate-set-params.js";
@@ -215,6 +217,7 @@ export { OrganizationParent } from "../models/organization-parent.js";
 export { OrganizationTarget } from "../models/organization-target.js";
 export { TeammatePlacement } from "../models/teammate-placement.js";
 export { OrganizationChat } from "../models/organization-chat.js";
+export { ChatPlace } from "../models/chat-place.js";
 export { ChatMemberParams, ChatMemberParams as ConversationMemberParams } from "../models/methods/chat-member-params.js";
 export { ChatMemberModeParams } from "../models/methods/chat-member-mode-params.js";
 export { ChatMemberSettingsParams } from "../models/methods/chat-member-settings-params.js";

@@ -8,14 +8,17 @@
 
 import type { Message } from "@noldova/teamrun.protocol";
 
+import type { ChatWake } from "./chat-wake.js";
 import type { ReplyWork } from "./reply-work.js";
 
 export class DeliveredWake {
   public readonly stored: Message;
   public readonly item: ReplyWork | null;
+  public readonly settled: readonly ChatWake[];
 
-  public constructor(stored: Message, item: ReplyWork | null) {
+  public constructor(stored: Message, item: ReplyWork | null, settled: readonly ChatWake[] = []) {
     this.stored = stored;
     this.item = item;
+    this.settled = settled;
   }
 }

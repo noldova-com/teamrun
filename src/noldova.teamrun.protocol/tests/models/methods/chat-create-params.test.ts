@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatCreateParams } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, ChatPlace, OrganizationParent } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ChatCreateParamsTests {
@@ -31,6 +31,19 @@ export class ChatCreateParamsTests {
     Assert.areEqual("bob", ChatCreateParams.fromJson(value.toJson()).teammateId);
     Assert.isNull(ChatCreateParams.fromJson({ projectId: "prj-1", title: null }).teammateId);
     Assert.isNull(new ChatCreateParams("prj-1", null).teammateId);
+  }
+
+  @TestMethod
+  public carriesThePlaceTheChatSitsUnderAndWritesItOnlyWhenSet(): void {
+    const place = new ChatPlace("org-1", OrganizationParent.department("d1"));
+    const value = new ChatCreateParams(null, "Plan", null, place);
+
+    Assert.areEqual(JSON.stringify({ projectId: null, title: "Plan", teammateId: null, place: place.toJson() }), JSON.stringify(value.toJson()));
+    Assert.isTrue(ChatCreateParams.fromJson(value.toJson()).place?.equals(place) ?? false);
+    Assert.isNull(ChatCreateParams.fromJson({ projectId: null, title: null, place: null }).place);
+    Assert.isNull(ChatCreateParams.fromJson(ChatCreateParamsTests.json).place);
+    Assert.areEqual("$.place.parent.kind", Assert.throws(() => ChatCreateParams.fromJson({ projectId: null, title: null,
+      place: { organizationId: "org-1", parent: { kind: "Unit", id: "d1" } } }), JsonException).path);
   }
 
   @TestMethod

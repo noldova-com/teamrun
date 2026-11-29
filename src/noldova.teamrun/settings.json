@@ -3,9 +3,20 @@
     {
       "name": "teamrun.chainHopLimit",
       "title": "Teammate hand-offs",
-      "description": "How many times in a row a teammate may start another reply: the teammates its reply mentions, or the chat it sends a message to. At 0, a teammate starts no one. Your own messages are never limited.",
+      "description": "How deep work may pass from your message: each teammate a reply mentions, or a chat a teammate sends a message to, is one step deeper. A teammate woken when the work it passed on ends stays at its own depth, so a lead can pass work to any number of reports in turn. At 0, a teammate starts no one. Your own messages are never limited.",
       "type": { "kind": "Number", "minimum": 0, "maximum": 100, "step": 1 },
       "default": 4,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Replies"
+    },
+    {
+      "name": "teamrun.chainTurnLimit",
+      "title": "Teammate turns",
+      "description": "How many teammate turns may follow one another from your message: each reply a mention or a message to another chat starts, and each turn a teammate is woken for when the work it passed on ends, is one more. It stops teammates that keep sending each other work. Past it, no turn starts, and a teammate waiting above gets what had arrived. Your own messages are never limited.",
+      "type": { "kind": "Number", "minimum": 1, "maximum": 500, "step": 1 },
+      "default": 50,
       "locality": "Shared",
       "scopes": [],
       "page": "TeamRun",
