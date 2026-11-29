@@ -52,6 +52,7 @@ export class Resources {
   public static readonly contextPageSize: number = 50;
   public static readonly contextOmissionNote: string = "Earlier messages were omitted from this context.";
   public static readonly defaultHopLimit: number = 4;
+  public static readonly defaultTurnLimit: number = 50;
   public static readonly maximumTitleLength: number = 60;
   public static readonly messageParameterName: string = "message";
   public static readonly titleNeedsText: string = "A title needs a message with a line that isn't blank.";
@@ -658,6 +659,7 @@ export class Resources {
   public static readonly insertConversation: string = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectConversationById: string = "SELECT json FROM chats WHERE id = ?";
   public static readonly selectOrganizationChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ?";
+  public static readonly selectPlacedChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.place.organizationId') = ? ORDER BY createdAt, rowid";
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
   public static readonly selectConversationsByProject: string = "SELECT json FROM chats WHERE projectId IS ? ORDER BY createdAt, rowid";
@@ -823,6 +825,7 @@ export class Resources {
   public static readonly stateField: string = "state";
   public static readonly textField: string = "text";
   public static readonly hopField: string = "hop";
+  public static readonly turnsField: string = "turns";
   public static readonly viewField: string = "view";
   public static readonly taskWakeReceived: string = "Woken when a sub-agent or background command of this chat ended.";
   public static readonly createdAtField: string = "createdAt";
@@ -963,6 +966,12 @@ export class Resources {
   public static readonly answerUnsentField: string = "answerUnsent";
   public static readonly promptField: string = "prompt";
   public static readonly organizationRoleField: string = "organizationRole";
+  public static readonly managerField: string = "manager";
+  public static readonly unitsField: string = "units";
+  public static readonly reportsField: string = "reports";
+  public static readonly chatsField: string = "chats";
+  public static readonly leadsField: string = "leads";
+  public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
   public static readonly steeredIntoField: string = "steeredInto";
   public static readonly mediaTypeField: string = "mediaType";
@@ -1216,6 +1225,10 @@ export class Resources {
 
   public static formatUsageChainStopped(name: string, limit: number): string {
     return `${name} is out of usage. ${Resources.formatChainStopped(limit)}`;
+  }
+
+  public static formatUsageChainTurnsStopped(name: string, limit: number): string {
+    return `${name} is out of usage. ${Resources.formatChainTurnsStopped(limit)}`;
   }
 
   public static formatProviderSender(kind: string, label: string): string {
@@ -1864,6 +1877,10 @@ export class Resources {
     return `Stopped before handing off to ${names.join(", ")}.`;
   }
 
+  public static formatChainTurnsStopped(limit: number): string {
+    return `The chain stopped after ${limit} ${limit === 1 ? "turn" : "turns"} since your message. You can change this limit in Settings › TeamRun. Mention a teammate to go on.`;
+  }
+
   public static formatChainStopped(limit: number): string {
     if (limit === 0)
       return "Teammates' mentions start no one: the limit in Settings › TeamRun is 0 hand-offs. Mention a teammate to go on.";
@@ -2121,6 +2138,14 @@ export class Resources {
     return `Department not found: ${id}.`;
   }
 
+  public static formatNotYourReport(report: string): string {
+    return `${report} doesn't report to you in any organization; message only your own reports.`;
+  }
+
+  public static formatReportThrough(report: string, through: string): string {
+    return `${report} doesn't report to you directly; message ${through}, who manages the way down to ${report}.`;
+  }
+
   public static formatTeammateNotPlaced(id: string): string {
     return `Teammate not in the organization: ${id}.`;
   }
@@ -2306,6 +2331,9 @@ export class Resources {
       "`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
         + "which comes back to this chat as a new message: each teammate its text names as `@<name>` answers it, and when it names none, that chat's chosen teammate does.",
       "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, so end your turn instead of waiting for them.",
+      "In an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
+        + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time "
+        + "with `wake_when_done`, ending your turn after each, and reach a deeper teammate through the report who manages it.",
       "`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes you with a new "
         + "turn and its last lines once it ends, so end your turn instead of waiting for it.",
       "`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "

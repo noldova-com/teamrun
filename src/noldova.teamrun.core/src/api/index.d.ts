@@ -165,6 +165,9 @@ import type {
   Organization,
   OrganizationChat,
   OrganizationCreateParams,
+  OrganizationReportParams,
+  ChatPlace,
+  ChatPlaceParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
   OrganizationUpdateParams
@@ -1334,9 +1337,29 @@ export interface IConversationsService {
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation.
    * @param organizationChat The organization and teammate whose Organization chat this is, or `null` (the default) for any other chat.
+   * @param members More teammates the chat starts with, beside the params' teammate, each once; none by default.
    * @throws ServiceException named `ErrorCode.NotFound` when the project or the teammate does not exist.
    */
-  createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null): Promise<Conversation>;
+  createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
+    members?: readonly string[]): Promise<Conversation>;
+
+  /**
+   * Lists the chats placed in an organization, oldest first.
+   * @param organizationId The organization's id.
+   * @param transaction The transaction to read in.
+   * @returns The chats.
+   */
+  listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Conversation[]>;
+
+  /**
+   * Places a chat under a unit or teammate, or takes it back to Chats, and records the change.
+   * @param conversationId The chat's id.
+   * @param place The place, or `null` for none.
+   * @param transaction The transaction to work in.
+   * @returns The chat.
+   * @throws ServiceException `NotFound` when the chat doesn't exist.
+   */
+  setPlaceAsync(conversationId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Conversation>;
 
   /**
    * Finds a teammate's Organization chat in an organization.
@@ -2444,6 +2467,40 @@ export interface IConversationEngine {
   openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation>;
 
   /**
+   * Creates a chat; with a place, in one transaction with its people: a unit's lead and direct members with the lead as responder, or the
+   * placed teammate as member and responder.
+   * @param params The chat's project, title, teammate and place.
+   * @returns The chat.
+   * @throws ServiceException `NotFound` when the place's organization or unit doesn't exist, or its teammate isn't placed there.
+   */
+  createChatAsync(params: ConversationCreateParams): Promise<Conversation>;
+
+  /**
+   * Places a chat under a unit or teammate, or takes it back to Chats.
+   * @param params The chat and the place.
+   * @returns The chat.
+   * @throws ServiceException `NotFound` when the chat, the organization or the unit doesn't exist, or the teammate isn't placed there.
+   */
+  placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
+
+  /**
+   * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
+   * @param teammateId The teammate's id.
+   * @returns One object per organization.
+   * @throws ServiceException `NotFound` for a teammate that doesn't exist.
+   */
+  readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
+
+  /**
+   * Finds or makes the Organization chat of a teammate's direct report.
+   * @param params The teammate, the report and the optional organization.
+   * @returns The `organizationId`, the `chatId` and whether the chat was `made`.
+   * @throws ServiceException `NotFound` for a teammate that doesn't exist; `InvalidParams` with `Resources.formatReportThrough` when the
+   * report is deeper under the teammate, or `Resources.formatNotYourReport` when it isn't under the teammate at all.
+   */
+  openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+
+  /**
    * Refuses a change to a conversation's folder while work the conversation started still runs in it: a background task, a TeamRun helper, or
    * a finished reply whose run stays open for its background work.
    * @param conversationId The conversation id.
@@ -2643,9 +2700,14 @@ export declare class Resources {
    */
   public static readonly contextOmissionNote: string;
   /**
-   * How many teammate hand-offs a chain takes when nothing sets the limit: 4.
+   * How deep a chain of mentions and sends goes when nothing sets the limit: 4.
    */
   public static readonly defaultHopLimit: number;
+  /**
+   * How many turns a chain takes, along its path from the person's message, when nothing sets the limit: 50, room for a deputy over three leads
+   * that each pass work to three reports one at a time, 25 turns in a row, with a sub-agent's or background command's wake for each.
+   */
+  public static readonly defaultTurnLimit: number;
   /** The longest title TeamRun makes, in code points. */
   public static readonly maximumTitleLength: number;
   /** How much of a chat's first message a model reads to make its title, in characters. */
@@ -3822,6 +3884,10 @@ export declare class Resources {
    */
   public static readonly updateConversation: string;
   /**
+   * Selects the JSON of the chats placed in an organization, oldest first: `organizationId`.
+   */
+  public static readonly selectPlacedChats: string;
+  /**
    * Selects the conversations whose title matches a LIKE pattern, the latest first.
    */
   public static readonly selectConversationsByTitle: string;
@@ -4516,6 +4582,18 @@ export declare class Resources {
   public static readonly organizationRoleField: string;
   /** The payload field of a user message's `Text` detail naming the teammate whose reply gets the Organization role line. */
   public static readonly organizationRoleTeammateIdField: string;
+  /** The field of a teammate's organization place for its manager: `manager`. */
+  public static readonly managerField: string;
+  /** The field of a teammate's organization place for the units it is in or leads: `units`. */
+  public static readonly unitsField: string;
+  /** The field of a teammate's organization place for its direct reports: `reports`. */
+  public static readonly reportsField: string;
+  /** The field of a teammate's organization place for the chats placed under it: `chats`. */
+  public static readonly chatsField: string;
+  /** The field of a unit in a teammate's organization place for whether the teammate leads it: `leads`. */
+  public static readonly leadsField: string;
+  /** The field of an opened report chat for whether it was made: `made`. */
+  public static readonly madeField: string;
   /**
    * The payload field of a user message's `Text` detail naming the reply it was steered into; the next turn of that reply's session
    * leaves the message out, since the provider already has it.
@@ -4696,6 +4774,11 @@ export declare class Resources {
   public static formatChainStopped(limit: number): string;
 
   /**
+   * The note on a teammate's reply, a message a teammate sent from another chat, or a wake, that would go past the turn limit: the chain stopped there, and why.
+   */
+  public static formatChainTurnsStopped(limit: number): string;
+
+  /**
    * The note on a teammate's reply the person stopped, naming each teammate it addressed and so didn't start.
    */
   public static formatHandOffStopped(names: readonly string[]): string;
@@ -4855,6 +4938,12 @@ export declare class Resources {
 
   /** Why a teammate that has no place in the organization can't be a parent. */
   public static formatTeammateNotPlaced(id: string): string;
+
+  /** Why a teammate that isn't under the caller in any organization can't be messaged as its report. */
+  public static formatNotYourReport(report: string): string;
+
+  /** Why a teammate deeper under the caller is reached through the direct report who manages the way down to it. */
+  public static formatReportThrough(report: string, through: string): string;
 
   /** Why a department can't move under itself or anything under it. */
   public static formatDepartmentUnderItself(department: string): string;
@@ -5085,6 +5174,7 @@ export declare class Resources {
   public static formatUsageHandedOff(from: string, to: string): string;
   public static formatUsageNoOneLeft(name: string): string;
   public static formatUsageChainStopped(name: string, limit: number): string;
+  public static formatUsageChainTurnsStopped(name: string, limit: number): string;
 
   /**
    * The line a continuation's prompt ends with: what the reply that stopped at a usage limit wrote, and that it goes on from there; or, when it
@@ -7694,7 +7784,18 @@ export declare class ConversationsService implements IConversationsService {
   /**
    * @inheritdoc
    */
-  public createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null): Promise<Conversation>;
+  public createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
+    members?: readonly string[]): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Conversation[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public setPlaceAsync(conversationId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Conversation>;
 
   /**
    * @inheritdoc
@@ -9773,8 +9874,8 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * @param providers The providers.
    * @param registry The registered adapters.
    * @param events Where events are published.
-   * @param readHopLimit Reads, when a teammate's reply mentions others, how many hand-offs a chain may take; `Resources.defaultHopLimit` by
-   * default.
+   * @param readHopLimit Reads, when a teammate's reply mentions others or sends to another chat, how deep a chain may go: each mention or send
+   * is one deeper, and a turn a wake starts keeps the depth of the turn that sent and waited; `Resources.defaultHopLimit` by default.
    * @param log Where a reply that ends in an error is logged, by its kind, provider and failure kind; nowhere by default.
    * @param readCommand Reads, when a teammate's turn starts, the command its instructions name and the variables its turn needs to run it,
    * such as a `PATH` led by the command's folder before the one the turn's provider starts with, or `null` when the app has none, and the
@@ -9794,6 +9895,9 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * @param readTitleModel Reads the Title model setting's value when a chat's first message is sent: empty for the chat's own model, or the provider's id and the model's joined by `Resources.titleModelSeparator`.
    * @param readIdleCompaction Reads, as each turn starts and again when a provider asks to compact an idle chat, whether the person lets it; on by default.
    * @param timer Tells the time Sustain records a usage limit at and judges its reset by; the system clock by default.
+   * @param readTurnLimit Reads, as a teammate's mention, send or wake would start a turn, how many turns a chain may take along its path from the
+   * person's message: a mention's or a send's reply is one past its sender, and a wake's turn one past the latest work it waited for;
+   * `Resources.defaultTurnLimit` by default.
    */
   public constructor(
     context: DatabaseContext,
@@ -9818,7 +9922,8 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
     commandStarter?: ICommandStarter | null,
     readTitleModel?: () => string,
     readIdleCompaction?: () => boolean,
-    timer?: ITimer);
+    timer?: ITimer,
+    readTurnLimit?: () => number);
 
   /**
    * The number of active sends, including their queued replies and finalization.
@@ -10030,6 +10135,26 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * See {@link IConversationEngine.openOrganizationChatAsync}.
    */
   public openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation>;
+
+  /**
+   * See {@link IConversationEngine.createChatAsync}.
+   */
+  public createChatAsync(params: ConversationCreateParams): Promise<Conversation>;
+
+  /**
+   * See {@link IConversationEngine.placeChatAsync}.
+   */
+  public placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
+
+  /**
+   * See {@link IConversationEngine.readOrganizationPlaceAsync}.
+   */
+  public readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
+
+  /**
+   * See {@link IConversationEngine.openReportChatAsync}.
+   */
+  public openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
 
   /**
    * See {@link IConversationEngine.requireNothingRunningAsync}.
@@ -12085,12 +12210,20 @@ export declare class ReplyWork {
   /**
    * Captures the immutable inputs and creates reply cancellation state.
    */
-  public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number, wake?: WakeTurn | null);
+  public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number, wake?: WakeTurn | null,
+    chain?: string | null, continued?: Message | null, turns?: number);
 
   /**
-   * How many teammates' mentions led to this reply: 0 for a reply to the person's message, and the longest chain of the hand-offs it joined.
+   * How deep in its chain this reply is: 0 for a reply to the person's message, one more for each mention or send that led to it, the deepest
+   * of the hand-offs it joined, and for a wake's turn the depth of the turn that sent and waited.
    */
   public get hop(): number;
+
+  /**
+   * How many turns led to this one along its chain's path, counting itself: 1 for a reply to the person's message, one more for each mention,
+   * send or wake, and the most of the hand-offs it joined; `hop` and one unless the constructor says otherwise.
+   */
+  public get turns(): number;
 
   /**
    * The reply's provenance: the kind it was asked of, and its provider.
@@ -12128,8 +12261,9 @@ export declare class ReplyWork {
    * Joins a hand-off from another teammate's reply before this reply starts, so that it answers both, and keeps the longer chain.
    * @param handOff The handing reply, with its mentions.
    * @param hop The hand-off's chain length: the handing reply's `hop` and one.
+   * @param turns The hand-off's turns: the handing reply's `turns` and one; `hop` and one by default.
    */
-  public join(handOff: Message, hop: number): void;
+  public join(handOff: Message, hop: number, turns?: number): void;
 
   /**
    * Adds the teammates a send with this reply's sender token went to.

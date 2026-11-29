@@ -28,9 +28,10 @@ export class ChatWake {
   public readonly hop: number | null;
   public readonly createdAt: string;
   public readonly view: JsonObject | null;
+  public readonly turns: number | null;
 
   public constructor(id: string, kind: ChatWakeKind, chatId: string, sourceMessageId: string, watchedChatId: string, watchedIds: readonly string[],
-    state: ChatWakeState, text: string | null, hop: number | null, createdAt: string, view: JsonObject | null = null) {
+    state: ChatWakeState, text: string | null, hop: number | null, createdAt: string, view: JsonObject | null = null, turns: number | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idParameterName);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(sourceMessageId, Resources.sourceMessageIdParameterName);
@@ -51,6 +52,7 @@ export class ChatWake {
     this.hop = hop;
     this.createdAt = createdAt;
     this.view = view;
+    this.turns = turns;
   }
 
   public static fromJson(value: unknown): ChatWake {
@@ -67,11 +69,17 @@ export class ChatWake {
       reader.readNullableString(Resources.textField),
       reader.readNullableInteger(Resources.hopField),
       reader.readNonBlankString(Resources.createdAtField),
-      JsonObjects.is(view) ? view : null);
+      JsonObjects.is(view) ? view : null,
+      reader.hasField(Resources.turnsField) ? reader.readNullableInteger(Resources.turnsField) : null);
   }
 
-  public settled(state: ChatWakeState, text: string, hop: number | null, view: JsonObject | null = this.view): ChatWake {
-    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds, state, text, hop, this.createdAt, view);
+  public settled(state: ChatWakeState, text: string, hop: number | null, turns: number | null, view: JsonObject | null = this.view): ChatWake {
+    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds, state, text, hop, this.createdAt, view, turns);
+  }
+
+  public continuedBy(replyId: string, continuationId: string): ChatWake {
+    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds.map(t => t === replyId ? continuationId : t),
+      this.state, this.text, this.hop, this.createdAt, this.view, this.turns);
   }
 
   public toJson(): JsonObject {
@@ -85,6 +93,7 @@ export class ChatWake {
       [Resources.stateField]: this.state,
       [Resources.textField]: this.text,
       [Resources.hopField]: this.hop,
+      [Resources.turnsField]: this.turns,
       [Resources.createdAtField]: this.createdAt,
       ...Object.isNull(this.view) ? {} : { [Resources.viewField]: this.view }
     };

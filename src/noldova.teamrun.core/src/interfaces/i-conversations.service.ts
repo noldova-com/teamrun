@@ -29,6 +29,7 @@ import type {
   Message,
   MessageSearchResult,
   OrganizationChat,
+  ChatPlace,
   RunOutput
 } from "@noldova/teamrun.protocol";
 
@@ -57,7 +58,10 @@ export interface IConversationsService {
   moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Conversation[]>;
   findAsync(conversationId: string, transaction?: SqlTransaction): Promise<Conversation | null>;
   findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Conversation | null>;
-  createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null): Promise<Conversation>;
+  createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
+    members?: readonly string[]): Promise<Conversation>;
+  listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Conversation[]>;
+  setPlaceAsync(conversationId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Conversation>;
   renameAsync(params: ConversationRenameParams, transaction?: SqlTransaction): Promise<Conversation>;
   giveTitleAsync(conversationId: string, title: string, transaction?: SqlTransaction): Promise<Conversation | null>;
   moveAsync(params: ConversationMoveParams): Promise<Conversation>;

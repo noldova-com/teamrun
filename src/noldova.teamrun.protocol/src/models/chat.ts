@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import { ChatPlace } from "./chat-place.js";
 import { ChatResponder } from "./chat-responder.js";
 import { ForkedSession } from "./forked-session.js";
 import { OrganizationChat } from "./organization-chat.js";
@@ -32,6 +33,7 @@ export class Chat {
   public readonly titleChosen: boolean;
   public readonly attachedFolder: string | null;
   public readonly organizationChat: OrganizationChat | null;
+  public readonly place: ChatPlace | null;
 
   public constructor(
     id: string,
@@ -49,7 +51,8 @@ export class Chat {
     approvedResponderPlan: boolean = false,
     titleChosen: boolean = false,
     attachedFolder: string | null = null,
-    organizationChat: OrganizationChat | null = null) {
+    organizationChat: OrganizationChat | null = null,
+    place: ChatPlace | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     if (!Object.isNull(projectId))
       ArgumentException.throwIfNullOrWhitespace(projectId, Resources.projectIdField);
@@ -79,6 +82,7 @@ export class Chat {
     this.titleChosen = titleChosen;
     this.attachedFolder = attachedFolder;
     this.organizationChat = organizationChat;
+    this.place = place;
   }
 
   public static fromJson(value: unknown, path?: string): Chat {
@@ -101,7 +105,8 @@ export class Chat {
       reader.hasField(Resources.titleChosenField) && reader.readBoolean(Resources.titleChosenField),
       reader.hasField(Resources.attachedFolderField) && !Object.isNull(reader.readNullableString(Resources.attachedFolderField))
         ? reader.readNonBlankString(Resources.attachedFolderField) : null,
-      Chat.readOrganizationChat(reader));
+      Chat.readOrganizationChat(reader),
+      Chat.readPlace(reader));
   }
 
   public toJson(): JsonObject {
@@ -121,58 +126,64 @@ export class Chat {
       ...this.approvedResponderPlan ? { [Resources.approvedResponderPlanField]: true } : {},
       ...this.titleChosen ? { [Resources.titleChosenField]: true } : {},
       ...Object.isNull(this.attachedFolder) ? {} : { [Resources.attachedFolderField]: this.attachedFolder },
-      ...Object.isNull(this.organizationChat) ? {} : { [Resources.organizationChatField]: this.organizationChat.toJson() }
+      ...Object.isNull(this.organizationChat) ? {} : { [Resources.organizationChatField]: this.organizationChat.toJson() },
+      ...Object.isNull(this.place) ? {} : { [Resources.placeField]: this.place.toJson() }
     };
   }
 
   public withTitle(title: string, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
-      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat);
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public withProjectId(projectId: string, updatedAt: string): Chat {
     return new Chat(this.id, projectId, this.title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
-      null, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, null, this.organizationChat);
+      null, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, null, this.organizationChat, this.place);
   }
 
   public withFolder(folder: string | null): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
-      folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat);
+      folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public withAttachedFolder(attachedFolder: string | null, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
-      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, attachedFolder, this.organizationChat);
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, attachedFolder, this.organizationChat, this.place);
   }
 
   public withSessionReset(sessionReset: boolean, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, sessionReset, null, this.responder, this.edited,
-      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat);
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public withForkedSession(forkedSession: ForkedSession | null, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, false, forkedSession, this.responder, this.edited,
-      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat);
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public withResponder(responder: ChatResponder | null): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, responder, this.edited,
-      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat);
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public withoutOrganizationChat(): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
-      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder);
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, null, this.place);
+  }
+
+  public withPlace(place: ChatPlace | null, updatedAt: string): Chat {
+    return new Chat(this.id, this.projectId, this.title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, place);
   }
 
   public asEdited(): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, true,
-      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat);
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public withChosenTitle(title: string, updatedAt: string): Chat {
     return new Chat(this.id, this.projectId, title, this.createdAt, updatedAt, this.sessionReset, this.forkedSession, this.responder, true,
-      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, true, this.attachedFolder, this.organizationChat);
+      this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, true, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public plansFirst(teammateId: string | null): boolean {
@@ -181,7 +192,7 @@ export class Chat {
 
   public withPlanFirst(planFirst: boolean): Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
-      this.folder, planFirst, [], false, this.titleChosen, this.attachedFolder, this.organizationChat);
+      this.folder, planFirst, [], false, this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public withPlanApproved(teammateId: string | null): Chat {
@@ -190,7 +201,7 @@ export class Chat {
     const teammates = Object.isNull(teammateId) || this.approvedPlanTeammates.includes(teammateId) ? this.approvedPlanTeammates
       : [...this.approvedPlanTeammates, teammateId];
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
-      this.folder, this.planFirst, teammates, this.approvedResponderPlan || Object.isNull(teammateId), this.titleChosen, this.attachedFolder, this.organizationChat);
+      this.folder, this.planFirst, teammates, this.approvedResponderPlan || Object.isNull(teammateId), this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   public withPlanReopened(teammateId: string | null): Chat {
@@ -198,7 +209,7 @@ export class Chat {
       return this;
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, this.responder, this.edited,
       this.folder, this.planFirst, Object.isNull(teammateId) ? this.approvedPlanTeammates : this.approvedPlanTeammates.filter(t => t !== teammateId),
-      this.approvedResponderPlan && !Object.isNull(teammateId), this.titleChosen, this.attachedFolder, this.organizationChat);
+      this.approvedResponderPlan && !Object.isNull(teammateId), this.titleChosen, this.attachedFolder, this.organizationChat, this.place);
   }
 
   private static readForkedSession(reader: JsonReader): ForkedSession | null {
@@ -211,6 +222,12 @@ export class Chat {
     const chat = reader.hasField(Resources.organizationChatField) ? reader.readNullableObject(Resources.organizationChatField) : null;
 
     return Object.isNull(chat) ? null : OrganizationChat.fromJson(chat.toJson(), chat.path);
+  }
+
+  private static readPlace(reader: JsonReader): ChatPlace | null {
+    const place = reader.hasField(Resources.placeField) ? reader.readNullableObject(Resources.placeField) : null;
+
+    return Object.isNull(place) ? null : ChatPlace.fromJson(place.toJson(), place.path);
   }
 
   private static readResponder(reader: JsonReader): ChatResponder | null {

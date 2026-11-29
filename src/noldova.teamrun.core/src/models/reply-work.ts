@@ -19,6 +19,7 @@ export class ReplyWork {
   private readonly sent: Set<string> = new Set();
   private readonly joined: Message[] = [];
   private depth: number;
+  private count: number;
   private chosen: Provider | null;
 
   public readonly message: Message;
@@ -30,12 +31,13 @@ export class ReplyWork {
   public readonly continued: Message | null;
 
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number,
-    wake: WakeTurn | null = null, chain: string | null = null, continued: Message | null = null) {
+    wake: WakeTurn | null = null, chain: string | null = null, continued: Message | null = null, turns: number = hop + 1) {
     this.message = message;
     this.chosen = provider;
     this.instructions = instructions;
     this.trigger = trigger;
     this.depth = hop;
+    this.count = turns;
     this.wake = wake;
     this.chain = chain ?? message.id;
     this.continued = continued;
@@ -48,6 +50,10 @@ export class ReplyWork {
 
   public get hop(): number {
     return this.depth;
+  }
+
+  public get turns(): number {
+    return this.count;
   }
 
   public get provenance(): Provenance {
@@ -74,9 +80,10 @@ export class ReplyWork {
     return this.sent;
   }
 
-  public join(handOff: Message, hop: number): void {
+  public join(handOff: Message, hop: number, turns: number = hop + 1): void {
     this.joined.push(handOff);
     this.depth = Math.max(this.depth, hop);
+    this.count = Math.max(this.count, turns);
   }
 
   public recordSend(teammateIds: readonly string[]): void {

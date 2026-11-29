@@ -38,10 +38,15 @@ export class TeamRunChanges {
     MethodName.ProjectForget, new Map([[Resources.projectIdArgument, Resources.projectIdField]]), true, ChangeGuard.OwnProject),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.createChatTool, Resources.createChatTitle, Resources.createChatDescription, {
       [Resources.projectIdArgument]: TeamRunChanges.text(Resources.newChatProjectIdDescription),
-      [Resources.titleArgument]: TeamRunChanges.text(Resources.newChatTitleDescription)
+      [Resources.titleArgument]: TeamRunChanges.text(Resources.newChatTitleDescription),
+      [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.newChatOrganizationIdDescription),
+      [Resources.unitIdArgument]: TeamRunChanges.text(Resources.newChatUnitIdDescription),
+      [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.newChatTeammateIdDescription)
     }, []), MethodName.ConversationCreate, new Map([
-      [Resources.projectIdArgument, Resources.projectIdField], [Resources.titleArgument, Resources.titleField]
-    ]), false, ChangeGuard.None, { [Resources.titleField]: null, [Resources.projectIdField]: null }),
+      [Resources.projectIdArgument, Resources.projectIdField], [Resources.titleArgument, Resources.titleField],
+      [Resources.organizationIdArgument, Resources.organizationIdField], [Resources.unitIdArgument, Resources.departmentIdField],
+      [Resources.teammateIdArgument, Resources.placeTeammateIdField]
+    ]), false, ChangeGuard.Place, { [Resources.titleField]: null, [Resources.projectIdField]: null }),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.renameChatTool, Resources.renameChatTitle, Resources.renameChatDescription, {
       [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription),
       [Resources.titleArgument]: TeamRunChanges.text(Resources.chatTitleDescription)
@@ -90,6 +95,14 @@ export class TeamRunChanges {
     [Resources.textArgument]: TeamRunChanges.text(Resources.messageTextDescription),
     [Resources.wakeWhenDoneArgument]: { type: "boolean", description: Resources.wakeWhenDoneDescription }
   }, [Resources.chatIdArgument, Resources.textArgument], ToolRisk.Medium);
+
+  public static readonly messageReport: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.messageReportTool,
+      Resources.messageReportTitle, Resources.messageReportDescription, {
+    [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.reportIdDescription),
+    [Resources.textArgument]: TeamRunChanges.text(Resources.messageTextDescription),
+    [Resources.wakeWhenDoneArgument]: { type: "boolean", description: Resources.wakeWhenDoneDescription },
+    [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.reportOrganizationIdDescription)
+  }, [Resources.teammateIdArgument, Resources.textArgument], ToolRisk.Medium);
 
   private static changing(nextTool: string, name: string, title: string, description: string, properties: JsonObject, required: readonly string[],
     risk: ToolRisk = ToolRisk.Low): IToolDescriptor {

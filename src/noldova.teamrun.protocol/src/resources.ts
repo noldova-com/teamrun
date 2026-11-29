@@ -127,6 +127,8 @@ export class Resources {
   public static readonly titleChosenField: string = "titleChosen";
   public static readonly attachedFolderField: string = "attachedFolder";
   public static readonly organizationChatField: string = "organizationChat";
+  public static readonly placeField: string = "place";
+  public static readonly reportIdField: string = "reportId";
   public static readonly organizationIdField: string = "organizationId";
   public static readonly expectedProviderIdField: string = "expectedProviderId";
   public static readonly unrestrictedField: string = "unrestricted";
@@ -583,6 +585,7 @@ export class Resources {
   public static readonly emptyNodeTypeUpdate: string = "A node type update changes its name, icon or color.";
   public static readonly nodeTypeInUse: string = "A node type that a department has can't be deleted; give those departments another type first.";
   public static readonly organizationParentIdRequired: string = "A teammate or department parent names its id; the person names none.";
+  public static readonly chatPlaceUnderPerson: string = "A chat is placed under a department or a teammate, never under the person.";
   public static readonly organizationNodeUnderItself: string = "A teammate or department can't be under itself.";
   public static readonly invalidOrganizationOrder: string = "A place's order among its siblings is a whole number from 0.";
   public static readonly unknownOrganizationParent: string = "A parent is the person, a placed teammate or a department of the same organization.";

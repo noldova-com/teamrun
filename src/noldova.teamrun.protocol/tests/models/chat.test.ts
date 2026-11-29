@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Chat, ChatResponder, ForkedSession, OrganizationChat, RequestedSettings } from "@noldova/teamrun.protocol";
+import { Chat, ChatPlace, ChatResponder, ForkedSession, OrganizationChat, OrganizationParent, RequestedSettings } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ChatTests {
@@ -68,6 +68,28 @@ export class ChatTests {
     Assert.throws(() => new OrganizationChat("org-1", " "), ArgumentException);
     Assert.areEqual("$.organizationChat.teammateId",
       Assert.throws(() => Chat.fromJson({ ...ChatTests.json, organizationChat: { organizationId: "org-1", teammateId: " " } }), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsItsPlaceThroughEveryCopyAndJsonUntilItIsPlacedElsewhere(): void {
+    const unplaced = Chat.fromJson(ChatTests.json);
+    const place = new ChatPlace("org-1", OrganizationParent.department("d1"));
+    const placed = unplaced.withPlace(place, "t2");
+    const keyed = new Chat("conv-2", null, "Organization · Grok", "t1", "t1", false, null, null, false, null, false, [], false, false, null,
+      new OrganizationChat("org-1", "grok"), place);
+    const copies = [placed.withTitle("Renamed", "t4"), placed.withFolder("E:/site"), placed.withAttachedFolder("E:/site", "t4"), placed.withSessionReset(true, "t4"),
+      placed.withForkedSession(null, "t4"), placed.withResponder(new ChatResponder("bob")), placed.asEdited(), placed.withChosenTitle("Chosen", "t4"),
+      placed.withPlanFirst(true), placed.withPlanApproved("bob"), placed.withProjectId("prj-2", "t4"), keyed.withoutOrganizationChat()];
+
+    Assert.isNull(unplaced.place);
+    Assert.isFalse(Object.hasOwn(unplaced.toJson(), "place"));
+    Assert.isNull(Chat.fromJson({ ...ChatTests.json, place: null }).place);
+    Assert.areEqual("t2", placed.updatedAt);
+    Assert.areEqual(JSON.stringify(place.toJson()), JSON.stringify(placed.toJson()["place"]));
+    Assert.areEqual(JSON.stringify(copies.map(() => true)), JSON.stringify(copies.map(t => Chat.fromJson(t.toJson()).place?.equals(place) ?? false)));
+    Assert.isNull(placed.withPlace(null, "t5").place);
+    Assert.isTrue(placed.withPlace(new ChatPlace("org-1", OrganizationParent.teammate("grok")), "t5").place?.parent.equals(OrganizationParent.teammate("grok")) ?? false);
+    Assert.areEqual("$.place.parent", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, place: { organizationId: "org-1" } }), JsonException).path);
   }
 
   @TestMethod
