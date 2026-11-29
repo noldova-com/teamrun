@@ -83,12 +83,12 @@ LICENSE file in the root directory of this source tree.
               [label]="resources.searchAgainLabel" [disabled]="searching() || !store.kindsLoaded()" (click)="search()"></button>
             <nol-teamrun-provider-list [label]="resources.foundProvidersTitle" [groups]="foundGroups()" [empty]="foundEmpty()"
               [foundActions]="foundActions" />
+            <div class="nol-teamrun-update-checks" role="note">
+              <p class="nol-teamrun-muted nol-teamrun-update-checks-note">{{ resources.toolUpdateChecksNote }}</p>
+              <button type="button" nol-button class="nol-teamrun-check-updates" [variant]="outlined" [busy]="checkingUpdates()"
+                [disabled]="checkingUpdates() || store.isBusy()" (click)="checkUpdates()">{{ resources.checkUpdatesLabel }}</button>
+            </div>
           </nol-configuration-table>
-          <div class="nol-teamrun-update-checks" role="note">
-            <p class="nol-teamrun-muted nol-teamrun-update-checks-note">{{ resources.toolUpdateChecksNote }}</p>
-            <button type="button" nol-button class="nol-teamrun-check-updates" [variant]="outlined" [busy]="checkingUpdates()"
-              [disabled]="checkingUpdates() || store.isBusy()" (click)="checkUpdates()">{{ resources.checkUpdatesLabel }}</button>
-          </div>
         </div>
       </nol-configuration-table>
       <div class="nol-teamrun-muted nol-teamrun-notice">{{ resources.namesNotice }}</div>
