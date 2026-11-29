@@ -108,7 +108,7 @@ export class ResourcesTests {
     Assert.areEqual("TeamRun, before reply r-1", Resources.formatCheckpointLabel("r-1"));
     Assert.areEqual("The project's folder is missing, so no files were restored.", Resources.formatRestoreRefusal("FolderMissing"));
     Assert.areEqual("No files were restored: the checkpoints module answered Later.", Resources.formatRestoreRefusal("Later"));
-    Assert.areEqual("CheckpointMissing,FolderMissing,HeldUp,MovedOn,LowDiskSpace,RolledBack", [...Resources.restoreRefusals.keys()].join(","));
+    Assert.areEqual("CheckpointMissing,FolderMissing,HeldUp,MovedOn,LowDiskSpace,RolledBack,TooLarge", [...Resources.restoreRefusals.keys()].join(","));
     Assert.areEqual("The checkpoints module took no checkpoint before the reply ending in \"23456789abcd\": Error.",
       Resources.formatCheckpointNotTaken("0192f3a4-5b6c-7d8e-9f01-23456789abcd", "Error"));
     Assert.areEqual("The checkpoints module couldn't compare the files the reply ending in \"23456789abcd\" changed: Error.",

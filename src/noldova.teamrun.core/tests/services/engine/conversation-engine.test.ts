@@ -2076,6 +2076,24 @@ export class ConversationEngineTests {
   }
 
   @TestMethod
+  public async refusesARestoreWhoseCheckpointWouldBeTooLarge(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    host.adapter.writeFiles = { "base.txt": "reply\n" };
+    const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change"));
+    await host.engine.waitForIdle();
+    host.checkpoints.restoreOutcome = RestoreOutcome.TooLarge;
+
+    const refused = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, sent.sent.id, true));
+
+    Assert.isNull(refused.restoredFiles);
+    Assert.areEqual("The checkpoint taken before a restore would have held over 1 GiB of new and changed files, so no files were restored.",
+      refused.restoreRefusal);
+    Assert.areEqual("reply\n", readFileSync(join(folder, "base.txt"), "utf8"));
+  }
+
+  @TestMethod
   public async rewindsNothingWhenThePreviewOrTheRestoreThrows(): Promise<void> {
     for (const failing of ["preview", "restore"] as const) {
       await using host = await CoreHost.createAsync();

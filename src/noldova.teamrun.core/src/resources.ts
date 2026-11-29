@@ -901,7 +901,8 @@ export class Resources {
     ["HeldUp", "Another restore of the project's folder is running, or couldn't finish, so no files were restored."],
     ["MovedOn", "The project's files changed while the restore was being planned, so no files were restored."],
     ["LowDiskSpace", "There isn't enough disk space to restore the files, so none were restored."],
-    ["RolledBack", "Another program changed a file while the restore ran, so every file was put back as it was."]
+    ["RolledBack", "Another program changed a file while the restore ran, so every file was put back as it was."],
+    ["TooLarge", "The checkpoint taken before a restore would have held over 1 GiB of new and changed files, so no files were restored."]
   ]);
   public static readonly maximumDiffBytes: number = 1024 * 1024;
   public static readonly maximumEvidenceFiles: number = 1_000;
