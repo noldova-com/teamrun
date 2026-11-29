@@ -119,7 +119,7 @@
   },
   "dependencies": {
     "@noldova/browser": "0.0.6",
-    "@noldova/checkpoints": "0.0.3",
+    "@noldova/checkpoints": "0.0.4",
     "@noldova/computer-use": "0.0.2",
     "@noldova/context.collections": "0.0.18",
     "@noldova/context.core": "0.0.18",
