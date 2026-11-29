@@ -200,7 +200,7 @@ fx can't fork, compact its context on request, report plan usage, show sub-agent
 ### Muse Code
 
 TeamRun runs the person's own Muse Code as `muse acp`, setting `MUSE_EXPERIMENTAL_ACP=on` for its own runs only, since Muse Code's ACP server is experimental and stays closed without it.
-TeamRun doesn't install Muse Code itself: Add provider shows Muse Code's own install command, and Add runs it in a terminal in the Providers tab's add panel, as for OpenCode, Pi and fx; that run hasn't been checked with Muse Code's installer yet.
+TeamRun doesn't install Muse Code itself: Add provider shows Muse Code's own install command, and the add panel's Add runs it in a terminal, as for OpenCode, Pi and fx, as does the provider dialog's Install; that run hasn't been checked with Muse Code's installer yet.
 On macOS and Linux TeamRun runs Muse Code's launcher, `muse`, on the PATH or in `~/.local/bin`, since the launcher updates Muse Code and removes the binary it replaced.
 On Windows, which can't start `muse.cmd` without a shell, TeamRun runs the binary that `.muse-version` names in `MUSE_INSTALL_DIR`, beside `muse.cmd` on the PATH or in `%LOCALAPPDATA%\Programs\muse`, reading `.muse-version` again at each start, and otherwise `muse.exe` on the PATH.
 A Muse Code provider's profile is a config folder, `~/.config` by default; the person's own folder runs with their environment as it is, so Muse Code in TeamRun shares its settings and its sign-in with the person's own Muse Code.
