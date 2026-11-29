@@ -48,8 +48,8 @@ interface IRowPlace {
   readonly pagesLeft: number;
   readonly pagesRight: number;
   readonly pagesWidth: number;
-  readonly pages: string;
-  readonly git: string;
+  readonly gitRight: number;
+  readonly scrolls: boolean;
 }
 
 async function rightRowAsync(page: Page): Promise<IRowPlace> {
@@ -63,6 +63,7 @@ async function rightRowAsync(page: Page): Promise<IRowPlace> {
     if (Object.isUndefined(row) || Object.isNull(background) || Object.isNull(pages) || Object.isNull(git))
       throw new Error("The right dock's upper tab row, Background tasks, Pages or Git isn't there.");
     const box = pages.getBoundingClientRect();
+    const scroller = group.querySelector(".nol-tab-group-scroller");
     return {
       rowLeft: row.left,
       rowRight: row.right,
@@ -71,8 +72,8 @@ async function rightRowAsync(page: Page): Promise<IRowPlace> {
       pagesLeft: box.left,
       pagesRight: box.right,
       pagesWidth: box.width,
-      pages: getComputedStyle(pages).visibility,
-      git: getComputedStyle(git).visibility
+      gitRight: git.getBoundingClientRect().right,
+      scrolls: !Object.isNull(scroller) && scroller.scrollWidth > scroller.clientWidth
     };
   });
 }
@@ -133,9 +134,9 @@ test("a fresh install opens Explorer on the left, Background tasks, Pages and Gi
     .toEqual([true, true, true, true, true, true, true, true, true, true, true]);
   const row = await rightRowAsync(page);
   const end = row.overflowLeft ?? row.rowRight;
-  expect([row.pages === "visible", row.git, !Object.isNull(row.overflowLeft), row.pagesLeft >= row.rowLeft, row.pagesRight <= end],
-    `at ${String(width)}×${String(height)} Pages' tab shows, whole, exactly when it fits after Background tasks and before Show all tabs, which holds Git`)
-    .toEqual([row.backgroundRight + row.pagesWidth <= end, "hidden", true, true, true]);
+  expect([row.pagesLeft >= row.rowLeft && row.pagesRight <= end, row.gitRight > end, !Object.isNull(row.overflowLeft), row.scrolls],
+    `at ${String(width)}×${String(height)} Pages' tab shows whole exactly when it fits after Background tasks, and Git, past the row's end, is reached by scrolling the row or through Show all tabs`)
+    .toEqual([row.backgroundRight + row.pagesWidth <= end, true, true, true]);
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await testInfo.attach(`fresh-install-${scheme}.png`, { body: await page.screenshot(), contentType: "image/png" });

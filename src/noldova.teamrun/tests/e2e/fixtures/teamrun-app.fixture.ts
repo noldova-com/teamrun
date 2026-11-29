@@ -176,19 +176,15 @@ export class TeamRunApp {
     return await TeamRunApp.groupOf(page, name).locator("nol-tab").evaluateAll(tabs => tabs.map(t => t.getAttribute("aria-label") ?? ""));
   }
 
-  public static async expectWholeTabsAsync(page: Page, name: string): Promise<void> {
-    const group = TeamRunApp.groupOf(page, name);
+  public static async expectWholeTabAsync(page: Page, name: string): Promise<void> {
+    const row = TeamRunApp.groupOf(page, name).locator(".nol-tab-group-scroller");
+    const tab = TeamRunApp.tabOf(page, name);
     await expect(async () => {
-      const row = await group.locator(".nol-tab-group-scroller").boundingBox();
-      if (Object.isNull(row))
-        throw new Error(`${name}'s tab row shows no box.`);
-      for (const tab of await group.getByRole("tab").all()) {
-        const box = await tab.boundingBox();
-        const label = await tab.getAttribute("aria-label");
-        if (Object.isNull(box))
-          throw new Error(`${label}'s tab shows no box.`);
-        expect(box.x >= row.x && box.x + box.width <= row.x + row.width, `${label} shows whole in its row`).toBe(true);
-      }
+      const rowBox = await row.boundingBox();
+      const box = await tab.boundingBox();
+      if (Object.isNull(rowBox) || Object.isNull(box))
+        throw new Error(`${name}'s tab or its row shows no box.`);
+      expect(box.x >= rowBox.x && box.x + box.width <= rowBox.x + rowBox.width, `${name}'s tab shows whole in its row`).toBe(true);
     }).toPass({ timeout: TeamRunApp.TAB_TIMEOUT });
   }
 
