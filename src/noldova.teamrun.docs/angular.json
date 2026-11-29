@@ -32,7 +32,7 @@
             "styles": [
               "@noldova/ui.components.angular/styles/theme.css",
               "@noldova/ui.components.angular/styles/base.css",
-              "@noldova/ui.components.angular/styles/kit.css",
+              "@noldova/ui.components.angular/styles/kit-without-symbol-font.css",
               "@noldova/ui.components.angular/styles/site.css",
               "src/styles.css"
             ]
