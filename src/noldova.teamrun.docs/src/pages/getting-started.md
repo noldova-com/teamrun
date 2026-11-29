@@ -12,7 +12,7 @@ A provider is one AI service TeamRun runs for you, signed in to your own account
 
 The first time you open TeamRun, it opens **Welcome to TeamRun** on the **Providers** tab, and it already looks for providers you use on this computer.
 
-![The window as it first opens, with Welcome to TeamRun, Your providers (None yet), and Skip for now and Continue at the bottom](/screenshots/getting-started-welcome.png)
+![The window as it first opens, with Welcome to TeamRun, Your providers (None yet), Add provider, a Codex found on this computer under Found on this computer, and Skip for now and Continue at the bottom](/screenshots/getting-started-welcome.png)
 
 The tab has three parts:
 
