@@ -71,7 +71,7 @@ const openSignInAsync = async (page: Page): Promise<Locator> => {
   return page.getByRole("dialog", { name: SIGN_IN }).locator(".nol-git-github-setting");
 };
 
-const linesOf =(log: string): readonly string[] => existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(t => t !== "") : [];
+const linesOf = (log: string): readonly string[] => existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(t => t !== "") : [];
 
 test("Settings' Accounts and hosts page lines up with Settings' other pages, and its GitHub card's dialog opens a device code from a double in the person's browser when they choose it, cancels it, then signs in and out, never reaching a host but loopback", async ({ app }) => {
   const log = path.join(app.work, "github.log");
@@ -141,6 +141,7 @@ test("Settings' Accounts and hosts page lines up with Settings' other pages, and
   await section.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(signIn).toBeVisible({ timeout: 30_000 });
   await expect(section.getByRole("heading", { name: NAME, exact: true })).toHaveCount(0);
+  await expect(page.locator(GITHUB_CARD).getByText(NAME, { exact: true })).toHaveCount(0, { timeout: 30_000 });
 
   const lines = linesOf(log);
   const answered = lines.filter(t => t.startsWith("answered "));
