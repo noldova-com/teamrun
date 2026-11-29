@@ -3763,8 +3763,8 @@ describe("ProvidersViewComponent", () => {
       await Wait.until(() => expect(title()).toBe(Resources.firstTeammateStepTitle));
       button(".nol-teamrun-not-now").click();
 
-      await Wait.until(() => expect(title()).toBe(Resources.providersTitle));
-      expect(step()).toBeNull();
+      await Wait.until(() => expect(step()).toBeNull());
+      expect(title()).toBe(Resources.providersTitle);
     });
 
     it("offers each enabled provider by its name and kind under Answered by, and makes the teammate on the one the person chooses", async () => {
