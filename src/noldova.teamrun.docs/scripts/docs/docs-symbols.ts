@@ -9,16 +9,9 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { MaterialSymbols, MaterialSymbolsSite } from "@noldova/ui.components.angular/symbols";
+import { MaterialSymbols } from "@noldova/ui.components.angular/symbols";
 
-class DocsSymbolsSite extends MaterialSymbolsSite {
-  public override readonly kitGlyphs: string;
-
-  public constructor(root: string, kitGlyphs: string) {
-    super(root);
-    this.kitGlyphs = kitGlyphs;
-  }
-}
+import { DocsSymbolsSite } from "./docs-symbols-site.ts";
 
 export class DocsSymbols {
   private static readonly SITE_FOLDER: string = "src/noldova.teamrun.docs";
