@@ -1071,7 +1071,7 @@ export class ChatWakesTests {
     Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
   }
 
-  private static async chainAsync(host: CoreHost): Promise<Chain> {
+  private static async chainAsync(host: CoreHost): Promise<IChain> {
     const [tom, ann, rex, rio] = await ChatWakesTests.teamAsync(host, "Tom", "Ann", "Rex", "Rio");
     if (Object.isUndefined(tom) || Object.isUndefined(ann) || Object.isUndefined(rex) || Object.isUndefined(rio))
       throw new Error("The team wasn't made.");
@@ -1166,7 +1166,7 @@ export class ChatWakesTests {
 
 type Send = readonly [string, string, Teammate];
 
-interface Chain {
+interface IChain {
   tom: Teammate;
   ann: Teammate;
   rex: Teammate;
