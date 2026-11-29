@@ -19,8 +19,10 @@ export class TeammateColor {
   }
 
   public static of(teammateId: string | null, colors: ReadonlyMap<string, number> = new Map()): number | null {
-    if (Object.isNull(teammateId))
-      return null;
+    return Object.isNull(teammateId) ? null : TeammateColor.ofTeammate(teammateId, colors);
+  }
+
+  public static ofTeammate(teammateId: string, colors: ReadonlyMap<string, number>): number {
     const color = colors.get(teammateId);
     if (!Object.isUndefined(color))
       return color;
