@@ -18,8 +18,6 @@ import {
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
-type Tree = { copilot: Teammate; grok: Teammate; bo: Teammate; nova: Teammate; eve: Teammate; devs: Department; qa: Department };
-
 @TestClass
 export class ChatPlacesTests {
   private static readonly mine: string = Resources.defaultOrganizationId;
@@ -177,7 +175,7 @@ export class ChatPlacesTests {
       [deeper, upward, outside].map(t => t.info?.message).join(","));
   }
 
-  private static async treeAsync(host: CoreHost): Promise<Tree> {
+  private static async treeAsync(host: CoreHost): Promise<PlaceTree> {
     const copilot = await ChatPlacesTests.teammateAsync(host, "Copilot");
     const grok = await ChatPlacesTests.teammateAsync(host, "Grok");
     const bo = await ChatPlacesTests.teammateAsync(host, "Bo");
@@ -188,7 +186,7 @@ export class ChatPlacesTests {
     await host.organization.setMemberAsync(new DepartmentMemberSetParams(ChatPlacesTests.mine, grok.id, devs.id));
     const qa = await host.organization.createAsync(new DepartmentCreateParams(ChatPlacesTests.mine, "QA", type, OrganizationParent.department(devs.id), bo.id));
     await host.organization.setMemberAsync(new DepartmentMemberSetParams(ChatPlacesTests.mine, nova.id, qa.id));
-    return { copilot, grok, bo, nova, eve, devs, qa };
+    return new PlaceTree(copilot, grok, bo, nova, eve, devs, qa);
   }
 
   private static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {
@@ -208,5 +206,25 @@ export class ChatPlacesTests {
 
   private static async dispatchAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<Response> {
     return await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+  }
+}
+
+class PlaceTree {
+  public readonly copilot: Teammate;
+  public readonly grok: Teammate;
+  public readonly bo: Teammate;
+  public readonly nova: Teammate;
+  public readonly eve: Teammate;
+  public readonly devs: Department;
+  public readonly qa: Department;
+
+  public constructor(copilot: Teammate, grok: Teammate, bo: Teammate, nova: Teammate, eve: Teammate, devs: Department, qa: Department) {
+    this.copilot = copilot;
+    this.grok = grok;
+    this.bo = bo;
+    this.nova = nova;
+    this.eve = eve;
+    this.devs = devs;
+    this.qa = qa;
   }
 }

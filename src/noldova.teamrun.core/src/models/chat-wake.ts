@@ -14,6 +14,7 @@ import { ChatWakeKind } from "../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../enums/chat-wake-state.js";
 import { Resources } from "../resources.js";
 import { JsonObjects } from "./json-objects.js";
+import { WakeLink } from "./wake-link.js";
 
 export class ChatWake {
   public readonly id: string;
@@ -29,9 +30,11 @@ export class ChatWake {
   public readonly createdAt: string;
   public readonly view: JsonObject | null;
   public readonly turns: number | null;
+  public readonly continued: readonly WakeLink[];
 
   public constructor(id: string, kind: ChatWakeKind, chatId: string, sourceMessageId: string, watchedChatId: string, watchedIds: readonly string[],
-    state: ChatWakeState, text: string | null, hop: number | null, createdAt: string, view: JsonObject | null = null, turns: number | null = null) {
+    state: ChatWakeState, text: string | null, hop: number | null, createdAt: string, view: JsonObject | null = null, turns: number | null = null,
+    continued: readonly WakeLink[] = []) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idParameterName);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(sourceMessageId, Resources.sourceMessageIdParameterName);
@@ -53,6 +56,7 @@ export class ChatWake {
     this.createdAt = createdAt;
     this.view = view;
     this.turns = turns;
+    this.continued = continued;
   }
 
   public static fromJson(value: unknown): ChatWake {
@@ -70,16 +74,23 @@ export class ChatWake {
       reader.readNullableInteger(Resources.hopField),
       reader.readNonBlankString(Resources.createdAtField),
       JsonObjects.is(view) ? view : null,
-      reader.hasField(Resources.turnsField) ? reader.readNullableInteger(Resources.turnsField) : null);
+      reader.hasField(Resources.turnsField) ? reader.readNullableInteger(Resources.turnsField) : null,
+      reader.hasField(Resources.continuedField) ? reader.readObjectArray(Resources.continuedField).map(t => WakeLink.fromReader(t)) : []);
   }
 
   public settled(state: ChatWakeState, text: string, hop: number | null, turns: number | null, view: JsonObject | null = this.view): ChatWake {
-    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds, state, text, hop, this.createdAt, view, turns);
+    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds, state, text, hop, this.createdAt, view, turns,
+      this.continued);
+  }
+
+  public isContinuedFrom(replyId: string): boolean {
+    return this.watchedIds.includes(replyId) || this.continued.some(t => t.from === replyId);
   }
 
   public continuedBy(replyId: string, continuationId: string): ChatWake {
-    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds.map(t => t === replyId ? continuationId : t),
-      this.state, this.text, this.hop, this.createdAt, this.view, this.turns);
+    const current = this.currentOf(replyId);
+    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds.map(t => t === current ? continuationId : t),
+      this.state, this.text, this.hop, this.createdAt, this.view, this.turns, [...this.continued, new WakeLink(current, continuationId)]);
   }
 
   public toJson(): JsonObject {
@@ -94,8 +105,14 @@ export class ChatWake {
       [Resources.textField]: this.text,
       [Resources.hopField]: this.hop,
       [Resources.turnsField]: this.turns,
+      [Resources.continuedField]: this.continued.map(t => t.toJson()),
       [Resources.createdAtField]: this.createdAt,
       ...Object.isNull(this.view) ? {} : { [Resources.viewField]: this.view }
     };
+  }
+
+  private currentOf(replyId: string): string {
+    const next = this.continued.find(t => t.from === replyId);
+    return Object.isUndefined(next) ? replyId : this.currentOf(next.to);
   }
 }

@@ -117,6 +117,8 @@ import { PlanApproval } from "../../models/plan-approval.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
 import { StoredSend } from "../../models/stored-send.js";
 import { UsageHandOff } from "../../models/usage-hand-off.js";
+import { PlacePeople } from "../../models/place-people.js";
+import { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import { SendAsk } from "../../models/send-ask.js";
@@ -193,7 +195,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
   private readonly startingCommands: Set<CommandRun> = new Set();
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
   private readonly writers: Map<string, Promise<void>> = new Map();
-  private readonly replyHops: Map<string, Map<string, readonly [number, number]>> = new Map();
+  private readonly replyHops: Map<string, Map<string, ReplyStep>> = new Map();
   private readonly stopping: Map<ReplyWork, Promise<void>> = new Map();
   private readonly listedByStop: WeakSet<ReplyWork> = new WeakSet();
   private readonly wakes: ChatWakes;
@@ -555,7 +557,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     return null;
   }
 
-  private async peopleOfAsync(place: ChatPlace, transaction: SqlTransaction): Promise<{ members: readonly string[]; lead: string | null }> {
+  private async peopleOfAsync(place: ChatPlace, transaction: SqlTransaction): Promise<PlacePeople> {
     const organization = await this.organization.findAsync(place.organizationId, transaction);
     if (Object.isNull(organization))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatOrganizationNotFound(place.organizationId), [place.organizationId]);
@@ -563,13 +565,13 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     if (place.parent.kind === OrganizationNodeKind.Teammate) {
       if (Object.isNull(organization.parentOf(place.parent)))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotPlaced(id), [id]);
-      return { members: [id], lead: id };
+      return new PlacePeople([id], id);
     }
     const department = organization.departments.find(t => t.id === id);
     if (Object.isUndefined(department))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatDepartmentNotFound(id), [id]);
     const members = organization.members.filter(t => t.departmentId === id).map(t => t.teammateId);
-    return { members: Object.isNull(department.leaderId) ? members : [department.leaderId, ...members], lead: department.leaderId };
+    return new PlacePeople(Object.isNull(department.leaderId) ? members : [department.leaderId, ...members], department.leaderId);
   }
 
   private async openOrganizationChatOfAsync(chat: OrganizationChat): Promise<OrganizationChatOpening> {
@@ -1669,8 +1671,8 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
             this.releaseWake(item);
             continue;
           }
-          this.replyHops.set(reply.conversationId, (this.replyHops.get(reply.conversationId) ?? new Map<string, readonly [number, number]>())
-            .set(reply.id, [item.hop, item.turns]));
+          this.replyHops.set(reply.conversationId, (this.replyHops.get(reply.conversationId) ?? new Map<string, ReplyStep>())
+            .set(reply.id, new ReplyStep(item.hop, item.turns)));
           item.start();
           if (!Object.isNull(item.wake)) {
             await (this.followed.get(item) ?? this.followWithToolsAsync(item, item.wake, folder));
@@ -2145,7 +2147,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
         await this.interruptUnstartedAsync(reply);
       return null;
     }
-    const item = new ReplyWork(reply, provider, teammate?.role ?? null, source, step[0], turn, null, null, step[1]);
+    const item = new ReplyWork(reply, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
     this.state.runs.set(reply.id, item.run);
     this.state.turns.set(token, item);
     this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));
@@ -2451,7 +2453,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
   }
 
   private static continues(below: ChatWake, above: ChatWake): boolean {
-    return below.chatId === above.watchedChatId && above.watchedIds.includes(below.sourceMessageId);
+    return below.chatId === above.watchedChatId && above.isContinuedFrom(below.sourceMessageId);
   }
 
   private async wakeForSubAgentAsync(turn: ReplyWork, child: SubAgentRun): Promise<void> {

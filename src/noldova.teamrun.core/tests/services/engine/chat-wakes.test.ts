@@ -945,9 +945,9 @@ export class ChatWakesTests {
     host.adapter.turnTexts = [["Passed to Ann."], ["Sent to Rex."], ["Rex: tests pass."], ["Sent to Rio."], ["Rio: docs done."],
       ["Both done: tests pass, docs done."], ["Thanks."]];
     const sends = ChatWakesTests.script(host, new Map([
-      [1, [[chain.annChat, "@Ann please ship the release", chain.ann]]],
-      [2, [[chain.rexChat, "@Rex please run the tests", chain.rex]]],
-      [4, [[chain.rioChat, "@Rio please write the docs", chain.rio]]]
+      [1, [new ChainSend(chain.annChat, "@Ann please ship the release", chain.ann)]],
+      [2, [new ChainSend(chain.rexChat, "@Rex please run the tests", chain.rex)]],
+      [4, [new ChainSend(chain.rioChat, "@Rio please write the docs", chain.rio)]]
     ]));
 
     await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
@@ -976,9 +976,9 @@ export class ChatWakesTests {
     const chain = await ChatWakesTests.chainAsync(host);
     host.adapter.turnTexts = [["Passed to Ann."], ["Sent to Rex."], ["Asked Tom."], ["Use main."], ["Rex: tests pass on main."], ["Done: tests pass."], ["Thanks."]];
     const sends = ChatWakesTests.script(host, new Map([
-      [1, [[chain.annChat, "@Ann please ship the release", chain.ann]]],
-      [2, [[chain.rexChat, "@Rex please run the tests", chain.rex]]],
-      [3, [[chain.topChat, "@Tom which branch?", chain.tom]]]
+      [1, [new ChainSend(chain.annChat, "@Ann please ship the release", chain.ann)]],
+      [2, [new ChainSend(chain.rexChat, "@Rex please run the tests", chain.rex)]],
+      [3, [new ChainSend(chain.topChat, "@Tom which branch?", chain.tom)]]
     ]));
 
     await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
@@ -1002,8 +1002,8 @@ export class ChatWakesTests {
     const chain = await ChatWakesTests.chainAsync(host);
     host.adapter.turnTexts = [["Passed to Ann."], ["Sent to Rex and Rio."], ["Done."], ["Done."]];
     const sends = ChatWakesTests.script(host, new Map([
-      [1, [[chain.annChat, "@Ann please ship the release", chain.ann]]],
-      [2, [[chain.rexChat, "@Rex please run the tests", chain.rex], [chain.rioChat, "@Rio please write the docs", chain.rio]]]
+      [1, [new ChainSend(chain.annChat, "@Ann please ship the release", chain.ann)]],
+      [2, [new ChainSend(chain.rexChat, "@Rex please run the tests", chain.rex), new ChainSend(chain.rioChat, "@Rio please write the docs", chain.rio)]]
     ]));
 
     await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
@@ -1027,8 +1027,8 @@ export class ChatWakesTests {
     const chain = await ChatWakesTests.chainAsync(host);
     host.adapter.turnTexts = [["Passed to Ann."], ["Rex is out of reach."], ["Thanks."]];
     const sends = ChatWakesTests.script(host, new Map([
-      [1, [[chain.annChat, "@Ann please ship the release", chain.ann]]],
-      [2, [[chain.rexChat, "@Rex please run the tests", chain.rex]]]
+      [1, [new ChainSend(chain.annChat, "@Ann please ship the release", chain.ann)]],
+      [2, [new ChainSend(chain.rexChat, "@Rex please run the tests", chain.rex)]]
     ]));
 
     await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
@@ -1045,6 +1045,74 @@ export class ChatWakesTests {
     Assert.areEqual(1, wakes.length);
     Assert.isTrue(wakes[0]?.details[0]?.text.includes("Rex is out of reach.") ?? false, wakes[0]?.details[0]?.text);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async wakesTheSenderOnceAfterTheLeadsLastTurnWhenOneTurnOfTheLeadSendsTwiceWithAWake(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chain = await ChatWakesTests.chainAsync(host);
+    host.adapter.turnTexts = [["Passed to Ann."], ["Sent to Rex and Rio."], ["Done."], ["Done."], ["Rex is done."], ["Both done."], ["Thanks."]];
+    const second = Promise.withResolvers<void>();
+    const turns = new Map<string, number>();
+    const sends: Promise<MessageSendResult>[] = [];
+    host.adapter.holdTurn = async request => {
+      const role = request.instructions?.split("'")[0] ?? String.empty;
+      const turn = (turns.get(role) ?? 0) + 1;
+      turns.set(role, turn);
+      if (role === "Tom" && turn === 1)
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.annChat, "@Ann please ship the release", [chain.ann])));
+      else if (role === "Ann" && turn === 1) {
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.rexChat, "@Rex please run the tests", [chain.rex])));
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.rioChat, "@Rio please write the docs", [chain.rio])));
+      }
+      else if (role === "Ann" && turn === 2)
+        second.resolve();
+      else if (role === "Rio")
+        await second.promise;
+      await Promise.allSettled(sends);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
+    await host.adapter.requested(7);
+    await host.engine.waitForIdle();
+    await Promise.all(sends);
+
+    await ChatWakesTests.assertWokenOnceAfterTheLastTurnAsync(host, chain, "Both done.", "Rex is done.");
+  }
+
+  @TestMethod
+  public async wakesTheSenderOnceAfterTheLeadsLastTurnWhenOneTurnOfTheLeadSendsWithAWakeAndStartsASubAgent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chain = await ChatWakesTests.chainAsync(host);
+    host.adapter.turnTexts = [["Passed to Ann."], ["Sent to Rex and started a helper."], ["Done."], ["Done."], ["Rex is done."], ["Both done."], ["Thanks."]];
+    const second = Promise.withResolvers<void>();
+    const turns = new Map<string, number>();
+    const sends: Promise<MessageSendResult>[] = [];
+    host.adapter.holdTurn = async request => {
+      if (request.prompt === "Slow.")
+        return second.promise;
+      const role = request.instructions?.split("'")[0] ?? String.empty;
+      const turn = (turns.get(role) ?? 0) + 1;
+      turns.set(role, turn);
+      const token = SenderEnvironment.read(request.environment);
+      if (role === "Tom" && turn === 1)
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.annChat, "@Ann please ship the release", [chain.ann])));
+      else if (role === "Ann" && turn === 1 && !Object.isNull(token)) {
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.rexChat, "@Rex please run the tests", [chain.rex])));
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Slow", "Slow."));
+      }
+      else if (role === "Ann" && turn === 2)
+        second.resolve();
+      await Promise.allSettled(sends);
+      return undefined;
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
+    await host.adapter.requested(7);
+    await host.engine.waitForIdle();
+    await Promise.all(sends);
+
+    await ChatWakesTests.assertWokenOnceAfterTheLastTurnAsync(host, chain, "Both done.", "Rex is done.");
   }
 
   @TestMethod
@@ -1086,8 +1154,8 @@ export class ChatWakesTests {
     const chain = await ChatWakesTests.chainAsync(host);
     host.adapter.turnTexts = [["Passed to Ann."], ["Sent to Rex."], ["Partial."], ["Rex failed."], ["Noted."]];
     const sends = ChatWakesTests.script(host, new Map([
-      [1, [[chain.annChat, "@Ann please ship the release", chain.ann]]],
-      [2, [[chain.rexChat, "@Rex please run the tests", chain.rex]]]
+      [1, [new ChainSend(chain.annChat, "@Ann please ship the release", chain.ann)]],
+      [2, [new ChainSend(chain.rexChat, "@Rex please run the tests", chain.rex)]]
     ]), new Map([[3, TurnOutcome.Failed], [4, TurnOutcome.Failed], [5, TurnOutcome.Completed]]));
 
     await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
@@ -1104,7 +1172,7 @@ export class ChatWakesTests {
     Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
   }
 
-  private static async chainAsync(host: CoreHost): Promise<IChain> {
+  private static async chainAsync(host: CoreHost): Promise<Chain> {
     const [tom, ann, rex, rio] = await ChatWakesTests.teamAsync(host, "Tom", "Ann", "Rex", "Rio");
     if (Object.isUndefined(tom) || Object.isUndefined(ann) || Object.isUndefined(rex) || Object.isUndefined(rio))
       throw new Error("The team wasn't made.");
@@ -1115,16 +1183,11 @@ export class ChatWakesTests {
     await host.organization.placeAsync(new TeammatePlaceParams(organization, rio.id, OrganizationParent.teammate(ann.id), 1));
     const chatOf = async (manager: Teammate, report: Teammate): Promise<string> =>
       String((await host.engine.openReportChatAsync(new OrganizationReportParams(manager.id, report.id)))["chatId"]);
-    return {
-      tom, ann, rex, rio,
-      topChat: (await host.engine.openOrganizationChatAsync(new OrganizationChat(organization, tom.id))).id,
-      annChat: await chatOf(tom, ann),
-      rexChat: await chatOf(ann, rex),
-      rioChat: await chatOf(ann, rio)
-    };
+    return new Chain(tom, ann, rex, rio, (await host.engine.openOrganizationChatAsync(new OrganizationChat(organization, tom.id))).id,
+      await chatOf(tom, ann), await chatOf(ann, rex), await chatOf(ann, rio));
   }
 
-  private static script(host: CoreHost, steps: ReadonlyMap<number, readonly Send[]>, outcomes: ReadonlyMap<number, TurnOutcome> = new Map()): Promise<MessageSendResult>[] {
+  private static script(host: CoreHost, steps: ReadonlyMap<number, readonly ChainSend[]>, outcomes: ReadonlyMap<number, TurnOutcome> = new Map()): Promise<MessageSendResult>[] {
     const sends: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       const step = host.adapter.requests.length;
@@ -1133,11 +1196,24 @@ export class ChatWakesTests {
       const planned = steps.get(step);
       if (Object.isUndefined(request) || Object.isUndefined(planned))
         return;
-      const sent = planned.map(([chatId, text, teammate]) => host.engine.sendAsync(ChatWakesTests.from(request, chatId, text, [teammate])));
+      const sent = planned.map(t => host.engine.sendAsync(ChatWakesTests.from(request, t.chatId, t.text, [t.teammate])));
       sends.push(...sent);
       await Promise.allSettled(sent);
     };
     return sends;
+  }
+
+  private static async assertWokenOnceAfterTheLastTurnAsync(host: CoreHost, chain: Chain, last: string, earlier: string): Promise<void> {
+    const wakes = (await ChatWakesTests.chatAsync(host, chain.topChat)).filter(t => ChatWakesTests.isWake(t));
+    const ann = await ChatWakesTests.repliesAsync(host, chain.annChat);
+    Assert.areEqual(JSON.stringify(["Passed to Ann.", "Thanks."]), JSON.stringify((await ChatWakesTests.repliesAsync(host, chain.topChat))
+      .map(t => ChatWakesTests.lastTextOf(t))));
+    Assert.areEqual(3, ann.length);
+    Assert.areEqual(1, wakes.length);
+    Assert.isTrue((wakes[0]?.createdAt ?? String.empty) >= (ann.at(-1)?.endedAt ?? "~"), `${wakes[0]?.createdAt} ${ann.at(-1)?.endedAt}`);
+    Assert.isTrue(wakes[0]?.details[0]?.text.includes(last) ?? false, wakes[0]?.details[0]?.text);
+    Assert.isFalse(wakes[0]?.details[0]?.text.includes(earlier) ?? true, wakes[0]?.details[0]?.text);
+    Assert.areEqual(7, host.adapter.requests.length);
   }
 
   private static async repliesAsync(host: CoreHost, conversationId: string): Promise<readonly Message[]> {
@@ -1197,15 +1273,36 @@ export class ChatWakesTests {
   }
 }
 
-type Send = readonly [string, string, Teammate];
+class ChainSend {
+  public readonly chatId: string;
+  public readonly text: string;
+  public readonly teammate: Teammate;
 
-interface IChain {
-  tom: Teammate;
-  ann: Teammate;
-  rex: Teammate;
-  rio: Teammate;
-  topChat: string;
-  annChat: string;
-  rexChat: string;
-  rioChat: string;
+  public constructor(chatId: string, text: string, teammate: Teammate) {
+    this.chatId = chatId;
+    this.text = text;
+    this.teammate = teammate;
+  }
+}
+
+class Chain {
+  public readonly tom: Teammate;
+  public readonly ann: Teammate;
+  public readonly rex: Teammate;
+  public readonly rio: Teammate;
+  public readonly topChat: string;
+  public readonly annChat: string;
+  public readonly rexChat: string;
+  public readonly rioChat: string;
+
+  public constructor(tom: Teammate, ann: Teammate, rex: Teammate, rio: Teammate, topChat: string, annChat: string, rexChat: string, rioChat: string) {
+    this.tom = tom;
+    this.ann = ann;
+    this.rex = rex;
+    this.rio = rio;
+    this.topChat = topChat;
+    this.annChat = annChat;
+    this.rexChat = rexChat;
+    this.rioChat = rioChat;
+  }
 }

@@ -826,6 +826,9 @@ export class Resources {
   public static readonly textField: string = "text";
   public static readonly hopField: string = "hop";
   public static readonly turnsField: string = "turns";
+  public static readonly continuedField: string = "continued";
+  public static readonly fromField: string = "from";
+  public static readonly toField: string = "to";
   public static readonly viewField: string = "view";
   public static readonly taskWakeReceived: string = "Woken when a sub-agent or background command of this chat ended.";
   public static readonly createdAtField: string = "createdAt";
