@@ -60,7 +60,7 @@
       "windowsSigning": {
         "endpoint": "https://wus3.codesigning.azure.net/",
         "account": "noldova-signing",
-        "profile": "TeamRun"
+        "profile": "noldova"
       }
     },
     "supportedTargets": [

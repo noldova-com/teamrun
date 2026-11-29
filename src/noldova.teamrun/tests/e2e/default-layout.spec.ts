@@ -33,8 +33,8 @@ class DockGroup {
 }
 
 const EXPECTED: readonly DockGroup[] = [
-  new DockGroup("Left", ["view/teamrun.projects"], "view/teamrun.projects"),
-  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.backgroundTasks"),
+  new DockGroup("Left", ["view/teamrun.projects", "view/git.workspaces", "view/git.repository"], "view/teamrun.projects"),
+  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view", "view/git.commitView"], "view/teamrun.backgroundTasks"),
   new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents"], "view/teamrun.plan"),
   new DockGroup("Bottom", ["view/teamrun.activity", "view/teamrun.changes"], "view/teamrun.activity")
 ];
@@ -118,7 +118,7 @@ async function dragAsync(page: Page, key: string, after: string): Promise<void> 
   await expect(page.locator(`nol-tab[data-tab-key='${key}']`)).toBeFocused();
 }
 
-test("a fresh install opens Explorer on the left, Background tasks, Pages and Git above Plans and Sub-agents on the right, and Activity and Changes along the bottom under both, each group showing its first tab, and Reset the layout returns to it after a view moves group, another tab shows and the dock is resized", async ({ app }, testInfo) => {
+test("a fresh install opens Explorer first on the left, before Git's Workspaces and Repository, Background tasks, Pages, Git and Commit above Plans and Sub-agents on the right, and Activity and Changes along the bottom under both, each group showing its first tab, and Reset the layout returns to it after a view moves group, another tab shows and the dock is resized", async ({ app }, testInfo) => {
   const page = await app.startAsync();
   await expect(page.locator("nol-tab[data-tab-key='view/teamrun.projects']")).toBeVisible({ timeout: 60_000 });
 

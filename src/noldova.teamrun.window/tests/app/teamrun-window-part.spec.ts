@@ -105,7 +105,7 @@ describe("TeamRun's window part", () => {
     await createPart().activateAsync(context);
 
     expect(context.views.map(t => [t.name, t.title, t.icon, t.defaultSide, t.defaultGroup, t.defaultOrder, t.isShownByDefault])).toEqual([
-      ["teamrun.projects", "Explorer", "folder_open", DockSide.Left, 0, 10, true],
+      ["teamrun.projects", "Explorer", "folder_open", DockSide.Left, 0, 5, true],
       ["teamrun.backgroundTasks", "Background tasks", "pending_actions", DockSide.Right, 0, 10, true],
       ["teamrun.pages", "Pages", "web_asset", DockSide.Right, 0, 15, true],
       ["teamrun.plan", "Plans", "checklist", DockSide.Right, 1, 10, true],
