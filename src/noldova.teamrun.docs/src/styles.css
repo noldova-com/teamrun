@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/* The pages and the kit's parts draw their glyphs in Material Symbols, which the site serves as a subset holding only the glyphs
- * they draw; npm run symbols builds it again and names this file. */
 @font-face {
   font-family: "Material Symbols Rounded";
   src: url("/assets/fonts/material-symbols-6f928a17.woff2") format("woff2");

@@ -151,7 +151,6 @@ export class DocsSiteCheck implements ICheck {
       findings.push(DocsSiteCheck.namesWrapped(link, width, names));
   }
 
-  // The names a page expression gave as a JSON list.
   private static namesOf(value: unknown, link: string): readonly string[] {
     const parsed: unknown = JSON.parse(String(value));
     if (!Array.isArray(parsed))
