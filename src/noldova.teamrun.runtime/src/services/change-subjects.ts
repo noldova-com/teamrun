@@ -9,8 +9,9 @@
 import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
-import type { IConversationsService, IProjectsService, IProvidersService, ITeammatesService } from "@noldova/teamrun.core";
-import { ConversationIdParams, ConversationMemberParams, MethodName, ProjectIdParams, type Teammate } from "@noldova/teamrun.protocol";
+import type { IConversationsService, IOrganizationService, IProjectsService, IProvidersService, ITeammatesService } from "@noldova/teamrun.core";
+import { ChatPlace, ConversationIdParams, ConversationMemberParams, MethodName, OrganizationParent, ProjectIdParams, type Teammate }
+  from "@noldova/teamrun.protocol";
 
 import { ChangeView } from "../models/change-view.js";
 import type { TeamRunChange } from "../models/teamrun-change.js";
@@ -21,13 +22,16 @@ export class ChangeSubjects {
   private readonly conversations: IConversationsService;
   private readonly teammates: ITeammatesService;
   private readonly providers: IProvidersService;
+  private readonly organization: IOrganizationService;
   private readonly views: ReadonlyMap<MethodName, (payload: Readonly<Record<string, JsonValue>>) => Promise<ChangeView | null>>;
 
-  public constructor(projects: IProjectsService, conversations: IConversationsService, teammates: ITeammatesService, providers: IProvidersService) {
+  public constructor(projects: IProjectsService, conversations: IConversationsService, teammates: ITeammatesService, providers: IProvidersService,
+    organization: IOrganizationService) {
     this.projects = projects;
     this.conversations = conversations;
     this.teammates = teammates;
     this.providers = providers;
+    this.organization = organization;
     this.views = new Map<MethodName, (payload: Readonly<Record<string, JsonValue>>) => Promise<ChangeView | null>>([
       [MethodName.ProjectForget, t => this.projectOfAsync(t)],
       [MethodName.ConversationDelete, t => this.chatOfAsync(t, Resources.formatDeleteChatRequest, true)],
@@ -52,6 +56,22 @@ export class ChangeSubjects {
       ...changesProvider ? { [Resources.modeField]: null, [Resources.contextWindowField]: null } : {},
       ...Object.isNull(teammate) ? {} : { [Resources.expectedProviderIdField]: teammate.providerId }
     };
+  }
+
+  public async placedAsync(payload: Readonly<Record<string, JsonValue>>, teammateId: string | null): Promise<Record<string, JsonValue>> {
+    const { [Resources.organizationIdField]: organizationId, [Resources.departmentIdField]: departmentId,
+      [Resources.placeTeammateIdField]: placeTeammateId, ...rest } = payload;
+    if ([organizationId, departmentId, placeTeammateId].every(t => Object.isUndefined(t)))
+      return rest;
+    if (typeof organizationId !== "string" || Object.isUndefined(departmentId) === Object.isUndefined(placeTeammateId))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.placeIncomplete));
+    const placed = Object.isNull(teammateId) ? null
+      : (await this.organization.findAsync(organizationId))?.parentOf(OrganizationParent.teammate(teammateId)) ?? null;
+    if (Object.isNull(placed))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.placeOutsideRefused));
+    const parent = Object.isUndefined(departmentId) ? OrganizationParent.teammate(String(placeTeammateId))
+      : OrganizationParent.department(String(departmentId));
+    return { ...rest, [Resources.placeField]: new ChatPlace(organizationId, parent).toJson() };
   }
 
   public async viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {

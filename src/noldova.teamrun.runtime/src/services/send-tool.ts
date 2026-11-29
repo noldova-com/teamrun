@@ -18,6 +18,7 @@ import {
   ToolResult,
   ToolRisk
 } from "@noldova/desktop.runtime";
+import type { JsonObject } from "@noldova/context.json";
 import "@noldova/context.core";
 import { type ISenderSends, type ISenderTokens, type ITeammatesService, Resources as CoreResources, type SendAsk } from "@noldova/teamrun.core";
 import { MentionResolver, MessageSendParams, TeammateMention } from "@noldova/teamrun.protocol";
@@ -40,16 +41,20 @@ export class SendTool implements IToolHandler {
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
+    const result = await this.sendToAsync(call, call.arguments[Resources.chatIdArgument] as string, Resources.sendMessageTool);
+    return new ToolResult([ToolContent.fromText(JSON.stringify(result), Resources.formatToolOrigin(Resources.sendMessageTool))]);
+  }
+
+  public async sendToAsync(call: ToolCall, chatId: string, tool: string): Promise<JsonObject> {
     const token = this.senders.senderTokenOf(call.session);
     if (Object.isNull(token))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.noRunningTurn));
     const text = call.arguments[Resources.textArgument] as string;
     const mentioned = MentionResolver.resolveTeammateText(text, (await this.teammates.listAsync()).map(t => new TeammateMention(t.id, t.name))).map(t => t.teammateId);
-    const params = new MessageSendParams(call.arguments[Resources.chatIdArgument] as string, text, null, null, [], mentioned, null, token,
-      call.arguments[Resources.wakeWhenDoneArgument] === true);
+    const params = new MessageSendParams(chatId, text, null, null, [], mentioned, null, token, call.arguments[Resources.wakeWhenDoneArgument] === true);
     const sendId = this.sends.announceSend(params);
     try {
-      return await this.sendAsync(call, params);
+      return await this.sendAsync(call, params, tool);
     }
     catch (error) {
       if (!Object.isNull(sendId))
@@ -58,23 +63,22 @@ export class SendTool implements IToolHandler {
     }
   }
 
-  private async sendAsync(call: ToolCall, params: MessageSendParams): Promise<ToolResult> {
+  private async sendAsync(call: ToolCall, params: MessageSendParams, tool: string): Promise<JsonObject> {
     const ask = await this.sends.describeSendAsync(params);
     if (!Object.isNull(ask))
-      await this.askAsync(call, ask, params);
+      await this.askAsync(call, ask, params, tool);
     call.markSending();
     try {
-      const result = await this.sends.sendAllowedAsync(params, ask?.starts ?? null);
-      return new ToolResult([ToolContent.fromText(JSON.stringify(result.toJson()), Resources.formatToolOrigin(Resources.sendMessageTool))]);
+      return (await this.sends.sendAllowedAsync(params, ask?.starts ?? null)).toJson();
     }
     catch (error) {
       throw new ToolFailureException(MethodFailures.of(this.moduleId, DispatchedMethod.failureOf(error)));
     }
   }
 
-  private async askAsync(call: ToolCall, ask: SendAsk, params: MessageSendParams): Promise<void> {
+  private async askAsync(call: ToolCall, ask: SendAsk, params: MessageSendParams, tool: string): Promise<void> {
     const outcome = await call.requestPermissionAsync({
-      action: Resources.formatPermissionAction(this.moduleId, Resources.sendMessageTool),
+      action: Resources.formatPermissionAction(this.moduleId, tool),
       subject: ask.chatId,
       title: ask.title,
       details: [

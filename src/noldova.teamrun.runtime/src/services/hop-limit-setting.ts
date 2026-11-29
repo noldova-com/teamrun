@@ -17,4 +17,11 @@ export class HopLimitSetting {
       return typeof value === "number" ? value : 0;
     };
   }
+
+  public static turnsReaderOf(settings: IModuleSettings): () => number {
+    return () => {
+      const value = settings.read(Resources.chainTurnLimitSetting);
+      return typeof value === "number" ? value : 0;
+    };
+  }
 }

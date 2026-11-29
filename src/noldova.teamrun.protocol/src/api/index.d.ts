@@ -645,6 +645,21 @@ export declare enum MethodName {
    */
   OrganizationChatOpen = "OrganizationChatOpen",
   /**
+   * Reads a teammate's place in each organization it is placed in: the organization's id and name, its `manager` (`teammateId`, `name` and the
+   * Organization chat's `chatId`, `null` when none exists yet) or `null` under the person, the `units` it is in or leads (`departmentId`,
+   * `name`, `leads`), its direct `reports` in the manager's shape, and the `chats` placed under it (`chatId`, `title`).
+   * Parameters: `TeammateIdParams`. Result: an array of those objects.
+   * @throws ServiceException `NotFound` when the teammate doesn't exist.
+   */
+  OrganizationPlaceRead = "OrganizationPlaceRead",
+  /**
+   * Finds or makes the Organization chat of a teammate's direct report, in the given organization or the first one where it reports to the
+   * teammate. Parameters: `OrganizationReportParams`. Result: the `organizationId`, the `chatId` and whether the chat was `made`.
+   * @throws ServiceException `NotFound` when either teammate doesn't exist; `InvalidParams` when the report isn't the teammate's direct report,
+   * naming the direct report to go through when it is deeper under the teammate.
+   */
+  OrganizationReportChatOpen = "OrganizationReportChatOpen",
+  /**
    * Adds a teammate to a chat. Parameters: `ChatMemberParams`. Result: `ChatMember`.
    */
   ConversationAddMember = "ConversationAddMember",
@@ -929,8 +944,10 @@ export declare enum MethodName {
    */
   ConversationListEmpty = "ConversationListEmpty",
   /**
-   * Creates a chat in a project. Parameters: `ChatCreateParams`. Result:
-   * `Chat`.
+   * Creates a chat in a project. With a place, the chat sits under that unit or teammate: a unit's chat starts with its lead and
+   * direct members and its lead as the responder, and a teammate's chat with that teammate as the responder. Parameters: `ChatCreateParams`.
+   * Result: `Chat`.
+   * @throws ServiceException `NotFound` when the place's organization or unit doesn't exist, or its teammate isn't placed there.
    */
   ConversationCreate = "ConversationCreate",
   /**
@@ -976,6 +993,12 @@ export declare enum MethodName {
    * chat still runs. Parameters: `ChatMoveParams`. Result: the `Chat`.
    */
   ConversationMove = "ConversationMove",
+  /**
+   * Places a chat under a unit or a teammate of an organization, or with no place takes it back to Chats. Parameters: `ChatPlaceParams`.
+   * Result: the `Chat`.
+   * @throws ServiceException `NotFound` when the chat, the place's organization or unit doesn't exist, or its teammate isn't placed there.
+   */
+  ConversationPlace = "ConversationPlace",
   /**
    * Deletes a chat with its messages and approvals, and a chat without a project also with its own folder and that
    * folder's checkpoints. Parameters: `ChatIdParams`. Result: none, `null` on the wire.
@@ -1680,6 +1703,10 @@ export declare class Resources {
   public static readonly attachedFolderField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
   public static readonly organizationChatField: string;
+  /** Name of a chat's field for the unit or teammate it is placed under: `place`. */
+  public static readonly placeField: string;
+  /** Name of the field for a teammate's direct report: `reportId`. */
+  public static readonly reportIdField: string;
   /** Name of the field for an organization's id: `organizationId`. */
   public static readonly organizationIdField: string;
   /** Name of a teammate update's field for the provider its sender read: `expectedProviderId`. */
@@ -2302,6 +2329,8 @@ export declare class Resources {
   public static readonly duplicateDepartment: string;
   /** Why a parent that names no id for a teammate or department, or an id for the person, is refused. */
   public static readonly organizationParentIdRequired: string;
+  /** Why a chat placed under the person is refused. */
+  public static readonly chatPlaceUnderPerson: string;
   /** Why a teammate or department under itself, directly or through others, is refused. */
   public static readonly organizationNodeUnderItself: string;
   /** Why a place's order that isn't a whole number from 0 is refused. */
@@ -4612,6 +4641,10 @@ export declare class Chat {
    * The organization and teammate whose Organization chat this is, or `null` for any other chat. Written only when set.
    */
   public readonly organizationChat: OrganizationChat | null;
+  /**
+   * The unit or teammate of an organization the chat is placed under, or `null` for a chat in Chats. Written only when set.
+   */
+  public readonly place: ChatPlace | null;
 
   /**
    * Initializes the chat.
@@ -4632,6 +4665,7 @@ export declare class Chat {
    * @param titleChosen Whether a person chose the title; `false` by default.
    * @param attachedFolder The folder a person attached, or `null` (the default).
    * @param organizationChat The organization and teammate whose Organization chat this is, or `null` (the default).
+   * @param place The unit or teammate the chat is placed under, or `null` (the default).
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder or an
    * approved teammate is blank.
    */
@@ -4651,7 +4685,8 @@ export declare class Chat {
     approvedResponderPlan?: boolean,
     titleChosen?: boolean,
     attachedFolder?: string | null,
-    organizationChat?: OrganizationChat | null);
+    organizationChat?: OrganizationChat | null,
+    place?: ChatPlace | null);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -4762,6 +4797,14 @@ export declare class Chat {
    * @returns The copy.
    */
   public withoutOrganizationChat(): Chat;
+
+  /**
+   * Returns a copy placed under a unit or teammate, or taken back to Chats.
+   * @param place The place, or `null` for none.
+   * @param updatedAt ISO 8601 timestamp of the change.
+   * @returns The copy.
+   */
+  public withPlace(place: ChatPlace | null, updatedAt: string): Chat;
 
   /**
    * Returns a copy with the session-reset mark changed.
@@ -7023,20 +7066,25 @@ export declare class ChatCreateParams {
    * this way doesn't count as the person's change. Requests without it read as `null`.
    */
   public readonly teammateId: string | null;
+  /**
+   * The unit or teammate the chat is placed under, or `null` for a chat in Chats. Requests without it read as `null`.
+   */
+  public readonly place: ChatPlace | null;
 
   /**
    * Initializes the parameters.
    * @param projectId The `Project` id, or `null` for a chat without a project.
    * @param title The title, or `null` to derive it from the first message.
    * @param teammateId The teammate the chat starts with, or `null` (the default).
+   * @param place The unit or teammate the chat is placed under, or `null` (the default).
    * @throws ArgumentException when `projectId` is given and blank, or `teammateId` is given and blank.
    */
-  public constructor(projectId: string | null, title: string | null, teammateId?: string | null);
+  public constructor(projectId: string | null, title: string | null, teammateId?: string | null, place?: ChatPlace | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry the nullable `projectId`, the nullable `title` and the optional, nullable
-   * `teammateId`.
+   * @param value The untrusted value, expected to carry the nullable `projectId`, the nullable `title`, the optional, nullable
+   * `teammateId` and the optional, nullable `place`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -7046,7 +7094,7 @@ export declare class ChatCreateParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `projectId`, the nullable `title` and the nullable `teammateId`.
+   * @returns The object with `projectId`, the nullable `title`, the nullable `teammateId`, and `place` when set.
    */
   public toJson(): JsonObject;
 }
@@ -8745,6 +8793,41 @@ export declare const ConversationMoveParams: typeof ChatMoveParams;
  * @deprecated Use `ChatMoveParams`; the earlier name goes in a later release.
  */
 export type ConversationMoveParams = ChatMoveParams;
+
+/**
+ * Parameters of `ConversationPlace`: the chat and the unit or teammate to place it under, or `null` to take it back to Chats.
+ */
+export declare class ChatPlaceParams {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** The place, or `null` for none. */
+  public readonly place: ChatPlace | null;
+  /** The chat's id, under its earlier name. */
+  public get conversationId(): string;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The chat's id.
+   * @param place The place, or `null` for none.
+   * @throws ArgumentException when the chat id is blank.
+   */
+  public constructor(chatId: string, place: ChatPlace | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId` and the nullable `place`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): ChatPlaceParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId` and the nullable `place`.
+   */
+  public toJson(): JsonObject;
+}
 
 /**
  * Payload of `DetailAppended` and `DetailUpdated`: the message the detail belongs to and the
@@ -12428,6 +12511,79 @@ export declare class OrganizationTarget {
   /** Whether both name the same kind and id. */
   public equals(other: OrganizationTarget): boolean;
   /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Where a chat sits in an organization's tree: under a unit or a teammate, never under the person.
+ */
+export declare class ChatPlace {
+  /** The organization's id. */
+  public readonly organizationId: string;
+  /** The unit or teammate the chat sits under. */
+  public readonly parent: OrganizationParent;
+
+  /**
+   * Initializes the place.
+   * @param organizationId The organization's id.
+   * @param parent The unit or teammate.
+   * @throws ArgumentException when the organization id is blank, or `Resources.chatPlaceUnderPerson` when the parent is the person.
+   */
+  public constructor(organizationId: string, parent: OrganizationParent);
+
+  /**
+   * Reads a place from untrusted JSON.
+   * @param value The untrusted value, expected to carry `organizationId` and a `parent` object.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The place.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): ChatPlace;
+
+  /** Whether both name the same organization and parent. */
+  public equals(other: ChatPlace): boolean;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `organizationId` and `parent`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `OrganizationReportChatOpen`: the teammate, its direct report, and the organization when the report reports to it in more
+ * than one.
+ */
+export declare class OrganizationReportParams {
+  /** The id of the teammate whose report it is. */
+  public readonly teammateId: string;
+  /** The id of the direct report. */
+  public readonly reportId: string;
+  /** The organization's id, or `null` for the first one where the report reports to the teammate. */
+  public readonly organizationId: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param teammateId The teammate's id.
+   * @param reportId The direct report's id.
+   * @param organizationId The organization's id, or `null` (the default).
+   * @throws ArgumentException when an id is blank.
+   */
+  public constructor(teammateId: string, reportId: string, organizationId?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `teammateId`, `reportId` and the optional, nullable `organizationId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or blank.
+   */
+  public static fromJson(value: unknown, path?: string): OrganizationReportParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `teammateId`, `reportId` and the nullable `organizationId`.
+   */
   public toJson(): JsonObject;
 }
 

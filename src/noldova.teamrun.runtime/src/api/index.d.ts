@@ -50,6 +50,7 @@ import type {
   IConversationsService,
   IEventListener,
   ILog,
+  IOrganizationService,
   IOutsideMessages,
   IPermissionAsker,
   IProjectsService,
@@ -495,6 +496,10 @@ export declare class Resources {
   public static readonly updateTeammateTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly deleteTeammateTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly organizationPlaceTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly messageReportTool: string;
   /** A tool's title. */
   public static readonly openProjectTitle: string;
   /** A tool's title. */
@@ -521,12 +526,20 @@ export declare class Resources {
   public static readonly updateTeammateTitle: string;
   /** A tool's title. */
   public static readonly deleteTeammateTitle: string;
+  /** A tool's title. */
+  public static readonly organizationPlaceTitle: string;
+  /** A tool's title. */
+  public static readonly messageReportTitle: string;
   /** A tool's description, which the teammate reads. */
   public static readonly openProjectDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly forgetProjectDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly createChatDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly organizationPlaceDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly messageReportDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly renameChatDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -553,6 +566,10 @@ export declare class Resources {
   public static readonly titleArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly teammateIdArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly organizationIdArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly unitIdArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly textArgument: string;
   /** A tool argument's name, in snake case. */
@@ -582,6 +599,16 @@ export declare class Resources {
   /** A tool argument's description, which the teammate reads. */
   public static readonly teammateIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
+  public static readonly newChatOrganizationIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly newChatUnitIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly newChatTeammateIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly reportIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly reportOrganizationIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
   public static readonly messageTextDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly wakeWhenDoneDescription: string;
@@ -605,6 +632,18 @@ export declare class Resources {
   public static readonly conversationIdField: string;
   /** A method payload's field that a tool argument fills. */
   public static readonly teammateIdField: string;
+  /** A method payload's field that a tool argument fills. */
+  public static readonly organizationIdField: string;
+  /** The field `teamrun_create_chat`'s `unit_id` fills, which `ChangeSubjects.placedAsync` turns into the place. */
+  public static readonly departmentIdField: string;
+  /** The field `teamrun_create_chat`'s `teammate_id` fills, which `ChangeSubjects.placedAsync` turns into the place. */
+  public static readonly placeTeammateIdField: string;
+  /** A method payload's field for a chat's place. */
+  public static readonly placeField: string;
+  /** A method payload's field for a teammate's direct report. */
+  public static readonly reportIdField: string;
+  /** The field of `teamrun_message_report`'s result for the send's result. */
+  public static readonly sentField: string;
   /** A method payload's field that a tool argument fills. */
   public static readonly titleField: string;
   /** A method payload's field that a tool argument fills. */
@@ -671,6 +710,12 @@ export declare class Resources {
   public static readonly chatFilesNotCounted: string;
   /** The refusal of a send from a session whose turn has ended: "This call's turn has ended, so it can't send as its teammate." */
   public static readonly noRunningTurn: string;
+  /** The refusal of an organization tool from the default teammate, which has no place in an organization. */
+  public static readonly teammateOnlyRefused: string;
+  /** The refusal of `teamrun_create_chat` naming a place without `organization_id`, or with neither or both of `unit_id` and `teammate_id`. */
+  public static readonly placeIncomplete: string;
+  /** The refusal of `teamrun_create_chat` placing a chat in an organization the caller isn't placed in. */
+  public static readonly placeOutsideRefused: string;
   /** The refusal of a sub-agent tool call from a session whose turn has ended. */
   public static readonly subAgentNoRunningTurn: string;
   /** A tool's name, as `module.json` declares it. */
@@ -805,6 +850,10 @@ export declare class Resources {
   public static readonly antigravityTempSegments: readonly string[];
   public static readonly piExtensionSegments: readonly string[];
   public static readonly chainHopLimitSetting: string;
+  /**
+   * The setting bounding how many turns a chain of teammates takes from the person's message.
+   */
+  public static readonly chainTurnLimitSetting: string;
   /**
    * The setting naming the model that titles a new chat.
    */
@@ -1140,6 +1189,11 @@ export declare class TeamRunTools {
   public static readonly openPanel: IToolDescriptor;
   /** `teamrun_close_panel`: closes a panel, with the same arguments, risk and deadline as `openPanel`. */
   public static readonly closePanel: IToolDescriptor;
+  /**
+   * `teamrun_organization_place`: reads the calling teammate's place in each organization, as `MethodName.OrganizationPlaceRead` gives it;
+   * read-only, with no arguments, and refused to the default teammate.
+   */
+  public static readonly organizationPlace: IToolDescriptor;
 }
 
 /**
@@ -1205,7 +1259,9 @@ export declare enum ChangeGuard {
   /** The calling teammate. */
   Caller = "Caller",
   /** A chat without a project whose folder holds files, which only the person moves, from the window. */
-  ChatFiles = "ChatFiles"
+  ChatFiles = "ChatFiles",
+  /** A new chat's place, which must be complete and in an organization the caller is placed in. */
+  Place = "Place"
 }
 
 /**
@@ -1282,6 +1338,12 @@ export declare class TeamRunChanges {
    * With `wake_when_done`, the turn is woken with a new turn once the replies, and their hand-offs in that chat, have ended.
    */
   public static readonly send: IToolDescriptor;
+  /**
+   * `teamrun_message_report`: sends `text` to the Organization chat of `teammate_id`, a direct report of the calling teammate, in
+   * `organization_id` or the first organization where it reports to the caller, making the chat when there is none; it asks as `send` does,
+   * and takes `wake_when_done` as `send` does.
+   */
+  public static readonly messageReport: IToolDescriptor;
 }
 
 /**
@@ -1294,8 +1356,20 @@ export declare class ChangeSubjects {
    * @param conversations The chats.
    * @param teammates The teammates.
    * @param providers The providers.
+   * @param organization The organizations, which tell whether the caller is placed in a new chat's organization.
    */
-  public constructor(projects: IProjectsService, conversations: IConversationsService, teammates: ITeammatesService, providers: IProvidersService);
+  public constructor(projects: IProjectsService, conversations: IConversationsService, teammates: ITeammatesService, providers: IProvidersService,
+    organization: IOrganizationService);
+
+  /**
+   * Turns a new chat's place fields into its `place`, or drops them when the call names none.
+   * @param payload The method's payload, with the place's organization, unit and teammate fields as the call named them.
+   * @param teammateId The calling teammate, or `null` for the default teammate.
+   * @returns The payload without those fields, and with `place` when the call named one.
+   * @throws {ToolFailureException} `Refused` with `Resources.placeIncomplete` when the place lacks the organization or names neither or both
+   * of a unit and a teammate, and with `Resources.placeOutsideRefused` when the caller isn't placed in that organization.
+   */
+  public placedAsync(payload: Readonly<Record<string, JsonValue>>, teammateId: string | null): Promise<Record<string, JsonValue>>;
 
   /**
    * The fields a teammate's change clears besides the ones it names: its speed when the call names a model or a provider, and its
@@ -1338,6 +1412,14 @@ export declare class MethodFailures {
    * the module code `<module>.<code>`, such as `teamrun.notFound`.
    */
   public static of(moduleId: string, error: unknown): ToolFailure;
+
+  /**
+   * The tool failure for the failure of a method that changes nothing when it refuses, such as a read or an open that checks first.
+   * @param moduleId The module's id, which names the module code.
+   * @param error The failure.
+   * @returns `Refused` with the module code for an invalid, missing, conflicting or unauthorized request, and otherwise what `of` gives.
+   */
+  public static ofRefusable(moduleId: string, error: unknown): ToolFailure;
 
   /**
    * The tool failure for a permission request the person didn't allow.
@@ -1394,6 +1476,66 @@ export declare class SendTool implements IToolHandler {
    * @returns The send's result as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` when the session's turn has ended, the person's answer as `MethodFailures.ofDecision` gives it when they
    * didn't allow it, `Stale` when Starts changed before the allow, and Core's failure as `MethodFailures.of` gives it.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+
+  /**
+   * Sends the call's `text` and `wake_when_done` to a chat, as `handleAsync` does, with the permission request naming the given tool.
+   * @param call The call.
+   * @param chatId The chat.
+   * @param tool The tool name the permission request's action names.
+   * @returns The send's result.
+   * @throws ToolFailureException as `handleAsync` does.
+   */
+  public sendToAsync(call: ToolCall, chatId: string, tool: string): Promise<JsonObject>;
+}
+
+/**
+ * Handles `teamrun_organization_place`: reads the calling teammate's place in each organization.
+ */
+export declare class OrganizationPlaceTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.OrganizationPlaceRead`.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler);
+
+  /**
+   * The calling teammate its scope names.
+   * @param call The call.
+   * @returns The teammate's id.
+   * @throws ToolFailureException `Refused` with `Resources.teammateOnlyRefused` for the default teammate.
+   */
+  public static callerOf(call: ToolCall): string;
+
+  /**
+   * Reads the place.
+   * @param call The call.
+   * @returns The places as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for the default teammate, and the method's failure as `MethodFailures.ofRefusable` gives it.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_message_report`: opens the Organization chat of the caller's direct report and sends there as `SendTool` does.
+ */
+export declare class ReportTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.OrganizationReportChatOpen`.
+   * @param send The send tool that sends to the chat.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, send: SendTool);
+
+  /**
+   * Opens the report's chat and sends to it.
+   * @param call The call.
+   * @returns The `organizationId`, `chatId` and `made` of the chat and the send's result as `sent`, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for the default teammate; the method's failure as `MethodFailures.ofRefusable` gives it, such as a teammate
+   * that isn't a direct report; and the send's failures as `SendTool.sendToAsync` gives them.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
@@ -1959,7 +2101,7 @@ export declare class IdleCompactionSetting {
 }
 
 /**
- * Reads the teammate hand-off limit, `teamrun.chainHopLimit`, for the chat engine.
+ * Reads the chain's limits for the chat engine: how deep it goes, `teamrun.chainHopLimit`, and how many turns it takes, `teamrun.chainTurnLimit`.
  */
 export declare class HopLimitSetting {
   /**
@@ -1968,6 +2110,13 @@ export declare class HopLimitSetting {
    * @param settings The module's settings.
    */
   public static readerOf(settings: IModuleSettings): () => number;
+
+  /**
+   * Returns a function that reads the turn limit each time it is called, so a change applies to the next turn a chain would start; it gives 0,
+   * no turns, for a value that isn't a number.
+   * @param settings The module's settings.
+   */
+  public static turnsReaderOf(settings: IModuleSettings): () => number;
 }
 
 /**

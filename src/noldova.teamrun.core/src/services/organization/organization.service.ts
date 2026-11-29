@@ -14,7 +14,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import {
   Department, type DepartmentCreateParams, type DepartmentIdParams, type DepartmentMemberSetParams, type DepartmentMoveParams,
   type DepartmentUpdateParams, ErrorCode, NodeType, type NodeTypeCreateParams, type NodeTypeIdParams, type NodeTypeUpdateParams, Organization, type OrganizationCreateParams, OrganizationIdParams, type OrganizationLayoutSaveParams, OrganizationNodeKind,
-  Chat, OrganizationParent, type OrganizationUpdateParams, Teammate,
+  Chat, ChatPlace, OrganizationParent, type OrganizationUpdateParams, Teammate,
   TeammatePlacement, type TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
 
@@ -86,6 +86,7 @@ export class OrganizationService implements IOrganizationService {
         await transaction.executeAsync(new SqlQuery(Resources.updateConversation, [json, chat.updatedAt, chat.id]));
         await feed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Update, json, transaction);
       }
+      await this.replaceChatPlacesAsync(organization.id, () => true, null, transaction);
       const layout = Resources.formatOrganizationLayoutPreference(organization.id);
       const previous = await this.readLayoutAsync(params, transaction);
       if (!Object.isNull(previous)) {
@@ -159,7 +160,10 @@ export class OrganizationService implements IOrganizationService {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       const organization = await this.requireAsync(params.organizationId, transaction);
       const department = OrganizationService.require(organization, params.departmentId);
-      await this.liftChildrenAsync(organization, OrganizationParent.department(department.id), department.parent, transaction);
+      const node = OrganizationParent.department(department.id);
+      await this.liftChildrenAsync(organization, node, department.parent, transaction);
+      await this.replaceChatPlacesAsync(organization.id, t => t.equals(node),
+        department.parent.kind === OrganizationNodeKind.Person ? null : department.parent, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteDepartment, [department.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Department, department.id, ChangeOperation.Delete,
         JSON.stringify(department.toJson()), transaction);
@@ -279,9 +283,23 @@ export class OrganizationService implements IOrganizationService {
     const node = OrganizationParent.teammate(teammateId);
     await this.stopLeadingAsync(organization, teammateId, null, transaction);
     await this.liftChildrenAsync(organization, node, placement.parent, transaction);
+    await this.replaceChatPlacesAsync(organization.id, t => t.equals(node), null, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteTeammatePlacement, [organization.id, teammateId]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.TeammatePlacement, Resources.formatTeammatePlacementKey(organization.id, teammateId),
       ChangeOperation.Delete, JSON.stringify(placement.toJson()), transaction);
+  }
+
+  private async replaceChatPlacesAsync(organizationId: string, matches: (parent: OrganizationParent) => boolean, parent: OrganizationParent | null,
+    transaction: SqlTransaction): Promise<void> {
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectPlacedChats, [organizationId]))) {
+      const chat = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+      if (Object.isNull(chat.place) || !matches(chat.place.parent))
+        continue;
+      const placed = chat.withPlace(Object.isNull(parent) ? null : new ChatPlace(organizationId, parent), chat.updatedAt);
+      const json = JSON.stringify(placed.toJson());
+      await transaction.executeAsync(new SqlQuery(Resources.updateConversation, [json, placed.updatedAt, placed.id]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, placed.id, ChangeOperation.Update, json, transaction);
+    }
   }
 
   private async liftChildrenAsync(organization: Organization, node: OrganizationParent, parent: OrganizationParent, transaction: SqlTransaction): Promise<void> {

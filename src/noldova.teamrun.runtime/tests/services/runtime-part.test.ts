@@ -1097,8 +1097,8 @@ export class RuntimePartTests {
     const [listed, projects, chats, messages, approvals, pending, missing, invalid, foreign] = adapter.answers;
     Assert.areEqual(JSON.stringify(["teamrun_add_teammate_to_chat", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
       "teamrun_create_chat", "teamrun_create_teammate", "teamrun_delete_chat", "teamrun_delete_teammate", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals",
-      "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_move_chat",
-      "teamrun_open_panel", "teamrun_open_project", "teamrun_read_page", "teamrun_remove_teammate_from_chat", "teamrun_rename_chat", "teamrun_run_in_background",
+      "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat",
+      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_read_page", "teamrun_remove_teammate_from_chat", "teamrun_rename_chat", "teamrun_run_in_background",
       "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_wait_sub_agents"]),
       JSON.stringify((listed as JsonObject[]).map(t => t["name"]).sort()));
     const described = (listed as JsonObject[]).find(t => t["name"] === "teamrun_list_messages")!;
@@ -1124,7 +1124,8 @@ export class RuntimePartTests {
       "git_branches", "git_commit", "git_create_branch", "git_diff", "git_github_pr_checks", "git_github_pr_create", "git_github_read", "git_log", "git_pull", "git_push",
       "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_teammate_to_chat", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat",
       "teamrun_create_teammate", "teamrun_delete_chat", "teamrun_delete_teammate", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
-      "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_move_chat", "teamrun_open_panel", "teamrun_open_project", "teamrun_read_page",
+      "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_open_panel", "teamrun_open_project",
+      "teamrun_organization_place", "teamrun_read_page",
       "teamrun_remove_teammate_from_chat", "teamrun_rename_chat", "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
       "teamrun_update_teammate", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
       "terminal_list", "terminal_open", "terminal_read", "terminal_run", "terminal_write"]),

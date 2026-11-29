@@ -30,4 +30,20 @@ export class HopLimitSettingTests {
     Assert.areEqual(0, read());
     Assert.areEqual("teamrun.chainHopLimit,teamrun.chainHopLimit,teamrun.chainHopLimit,teamrun.chainHopLimit", reads.join(","));
   }
+
+  @TestMethod
+  public readsTheChainTurnLimitAtEachCallAndStartsNoOneOnAValueThatIsNotANumber(): void {
+    const reads: string[] = [];
+    let value: JsonValue = 50;
+    const settings = { read: (name: string) => { reads.push(name); return value; } } as IModuleSettings;
+    const read = HopLimitSetting.turnsReaderOf(settings);
+
+    Assert.areEqual(0, reads.length);
+    Assert.areEqual(50, read());
+    value = 3;
+    Assert.areEqual(3, read());
+    value = null;
+    Assert.areEqual(0, read());
+    Assert.areEqual("teamrun.chainTurnLimit,teamrun.chainTurnLimit,teamrun.chainTurnLimit", reads.join(","));
+  }
 }

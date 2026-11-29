@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IConversationsService, IProjectsService, IProvidersService, ITeammatesService } from "@noldova/teamrun.core";
-import { type Conversation, type ConversationIdParams, type ConversationMemberParams, Harness, type Project, type ProjectIdParams, type Provider, type Teammate } from "@noldova/teamrun.protocol";
+import type { IConversationsService, IOrganizationService, IProjectsService, IProvidersService, ITeammatesService } from "@noldova/teamrun.core";
+import { type Conversation, type ConversationIdParams, type ConversationMemberParams, Harness, type Organization, type Project, type ProjectIdParams, type Provider, type Teammate } from "@noldova/teamrun.protocol";
 import { ChangeSubjects } from "@noldova/teamrun.runtime";
 
 export class ChangeServices {
@@ -32,6 +32,7 @@ export class ChangeServices {
       contextWindow: null } as Teammate
   ];
   public readonly providers: Provider[] = [{ id: "v1", label: "Claude" } as Provider, { id: "v2", label: "Codex" } as Provider];
+  public readonly organizations: Organization[] = [];
 
   public get projectsService(): IProjectsService {
     return { findAsync: async (id: string) => this.projects.find(t => t.id === id) ?? null } as IProjectsService;
@@ -58,7 +59,11 @@ export class ChangeServices {
     return { findAsync: async (id: string) => this.providers.find(t => t.id === id) ?? null } as unknown as IProvidersService;
   }
 
+  public get organizationService(): IOrganizationService {
+    return { findAsync: async (id: string) => this.organizations.find(t => t.id === id) ?? null } as unknown as IOrganizationService;
+  }
+
   public createSubjects(): ChangeSubjects {
-    return new ChangeSubjects(this.projectsService, this.conversationsService, this.teammatesService, this.providersService);
+    return new ChangeSubjects(this.projectsService, this.conversationsService, this.teammatesService, this.providersService, this.organizationService);
   }
 }

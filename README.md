@@ -298,7 +298,8 @@ When it names no one else, the teammate given with `--teammate` answers, or else
 When that choice is the sender, or none is chosen, the message is posted and no one starts.
 The composer keeps a chat's choice when it opens the chat, so a chat from an earlier version, not opened since, has none chosen.
 The teammate reads such a message as from the sender in that chat, named by the chat's current title and its id, and its instructions say to name a chat to the person by its title and keep the id for the command.
-The answer comes back the same way, and a chain of such messages, with the hand-offs between them, stops at the Teammate hand-offs limit in Settings › TeamRun, from 0 to 100 and 4 by default.
+The answer comes back the same way, and a chain of such messages, with the hand-offs between them, stops at the Teammate hand-offs limit in Settings › TeamRun, from 0 to 100 and 4 by default, which bounds how deep work passes: a teammate woken when the work it sent ends stays at its own depth.
+Teammates that keep sending each other work and waking for it stop at the Teammate turns limit, from 1 to 500 and 50 by default, the turns that follow one another from the person's message.
 
 ## Documentation site
 

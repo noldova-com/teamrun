@@ -41,6 +41,8 @@ import {
   OrganizationIdParams,
   OrganizationUpdateParams,
   OrganizationChat,
+  OrganizationReportParams,
+  ChatPlaceParams,
   DepartmentMoveParams,
   DepartmentUpdateParams,
   NodeTypeCreateParams,
@@ -134,7 +136,7 @@ export class RequestDispatcher {
     MethodName.ConversationRemoveMember, MethodName.ConversationSetMemberMode, MethodName.ConversationSetMemberSettings,
     MethodName.ConversationSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ConversationCreate, MethodName.ConversationRename, MethodName.ConversationTouch,
-    MethodName.ConversationResponderSet, MethodName.ConversationMove, MethodName.ConversationDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
+    MethodName.ConversationResponderSet, MethodName.ConversationMove, MethodName.ConversationPlace, MethodName.ConversationDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
@@ -278,6 +280,10 @@ export class RequestDispatcher {
         return await this.organizeAsync(RequestDispatcher.require(this.organization, method), method, payload);
       case MethodName.OrganizationChatOpen:
         return (await this.engine.openOrganizationChatAsync(OrganizationChat.fromJson(payload))).toJson();
+      case MethodName.OrganizationPlaceRead:
+        return [...await this.engine.readOrganizationPlaceAsync(TeammateIdParams.fromJson(payload).teammateId)];
+      case MethodName.OrganizationReportChatOpen:
+        return await this.engine.openReportChatAsync(OrganizationReportParams.fromJson(payload));
       case MethodName.SharedMcpServerList:
         return (await RequestDispatcher.require(this.sharedServers, method).listAsync()).map(t => t.toJson());
       case MethodName.SharedMcpServerCreate:
@@ -454,7 +460,9 @@ export class RequestDispatcher {
       case MethodName.ConversationListEmpty:
         return (await this.conversations.listEmptyAsync(ConversationListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ConversationCreate:
-        return (await this.conversations.createAsync(ConversationCreateParams.fromJson(payload))).toJson();
+        return (await this.engine.createChatAsync(ConversationCreateParams.fromJson(payload))).toJson();
+      case MethodName.ConversationPlace:
+        return (await this.engine.placeChatAsync(ChatPlaceParams.fromJson(payload))).toJson();
       case MethodName.ConversationRename:
         return (await this.conversations.renameAsync(ConversationRenameParams.fromJson(payload))).toJson();
       case MethodName.ConversationTouch:

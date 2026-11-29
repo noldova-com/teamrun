@@ -54,6 +54,9 @@ export class TeamRunTools {
   public static readonly openPanel: IToolDescriptor = TeamRunTools.panel(Resources.openPanelTool, Resources.openPanelTitle, Resources.openPanelDescription);
   public static readonly closePanel: IToolDescriptor = TeamRunTools.panel(Resources.closePanelTool, Resources.closePanelTitle, Resources.closePanelDescription);
 
+  public static readonly organizationPlace: IToolDescriptor = TeamRunTools.reading(Resources.organizationPlaceTool, Resources.organizationPlaceTitle,
+    Resources.organizationPlaceDescription, {});
+
   private static reading(name: string, title: string, description: string, properties: JsonObject, required: readonly string[] = []): IToolDescriptor {
     return {
       name,

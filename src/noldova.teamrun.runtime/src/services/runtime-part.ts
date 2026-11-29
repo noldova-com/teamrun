@@ -96,6 +96,8 @@ import { McpHttpEndpoint } from "./mcp-http-endpoint.js";
 import { OutsideConnectionMethod } from "./outside-connection-method.js";
 import { OutsideSessions } from "./outside-sessions.js";
 import { RuntimeToolSessions } from "./runtime-tool-sessions.js";
+import { OrganizationPlaceTool } from "./organization-place-tool.js";
+import { ReportTool } from "./report-tool.js";
 import { SendTool } from "./send-tool.js";
 import { ServedCalls } from "./served-calls.js";
 import { ToolUpdateChecks } from "./tool-update-checks.js";
@@ -259,14 +261,14 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunTools.organizationPlace, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, conversations);
     const calls = new ServedCalls();
     const engine = new ConversationEngine(database, projects, conversations, messages, approvals, providers, teammates, registry, events, attachments,
       HopLimitSetting.readerOf(context.settings), context.log, () => this.readCommandAsync(context, command), tasks, planUsage, new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
-      TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings));
+      TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings));
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
@@ -315,7 +317,7 @@ export class RuntimePart implements IRuntimePart {
     }
     await this.registerToolsAsync(context, methods, windows);
     pages.register(context.moduleId, context.tools);
-    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, conversations, teammates, providers), conversations, engine, teammates);
+    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, conversations, teammates, providers, organization), conversations, engine, teammates);
     const work = new ReplyWork(context, engine);
     this.work = work;
     const failures = new ReplyFailureNotices(context, windows);
@@ -338,7 +340,10 @@ export class RuntimePart implements IRuntimePart {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     for (const change of TeamRunChanges.all)
       context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, conversations));
-    context.tools.register(TeamRunChanges.send, new SendTool(context.moduleId, engine, engine, teammates));
+    const send = new SendTool(context.moduleId, engine, engine, teammates);
+    context.tools.register(TeamRunChanges.send, send);
+    context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
+    context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     for (const tool of SubAgentTools.methods)
       context.tools.register(tool.descriptor, new SubAgentTool(context.moduleId, tool.descriptor, handlerOf(tool.method), engine, tool.paramsOf));
     context.tools.register(CommandTools.run, new SubAgentTool(context.moduleId, CommandTools.run, handlerOf(MethodName.CommandStart), engine,
