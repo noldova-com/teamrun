@@ -58,6 +58,7 @@ export class TeamRunApp {
   private static readonly OVERFLOW_MENU: string = ".nol-tab-group-overflow-menu";
   private static readonly TAB_TIMEOUT: number = 60_000;
   private static readonly TAB_STEP_TIMEOUT: number = 1_000;
+  private static readonly SUBPIXEL_PX: number = 0.5;
   private static readonly DESKTOP_DEFAULT_WIDTH: number = 1280;
   private static readonly DESKTOP_DEFAULT_HEIGHT: number = 800;
   private static readonly PROCESSES: string = "/proc";
@@ -177,14 +178,23 @@ export class TeamRunApp {
   }
 
   public static async expectWholeTabAsync(page: Page, name: string): Promise<void> {
-    const row = TeamRunApp.groupOf(page, name).locator(".nol-tab-group-scroller");
+    const group = TeamRunApp.groupOf(page, name);
     const tab = TeamRunApp.tabOf(page, name);
     await expect(async () => {
-      const rowBox = await row.boundingBox();
+      const row = await group.locator(".nol-tab-group-scroller").evaluate(scroller => {
+        const box = scroller.getBoundingClientRect();
+        const buttons = scroller.querySelector(":scope > .nol-tab-group-actions")?.getBoundingClientRect();
+        return {
+          start: box.left, end: Object.isUndefined(buttons) || buttons.width === 0 ? box.right : buttons.left, right: box.right,
+          scrollLeft: scroller.scrollLeft, scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth
+        };
+      });
       const box = await tab.boundingBox();
-      if (Object.isNull(rowBox) || Object.isNull(box))
-        throw new Error(`${name}'s tab or its row shows no box.`);
-      expect(box.x >= rowBox.x && box.x + box.width <= rowBox.x + rowBox.width, `${name}'s tab shows whole in its row`).toBe(true);
+      if (Object.isNull(box))
+        throw new Error(`${name}'s tab shows no box.`);
+      expect(box.x >= row.start - TeamRunApp.SUBPIXEL_PX && box.x + box.width <= row.end + TeamRunApp.SUBPIXEL_PX, `${name}'s tab shows whole in its row, before the row's buttons: the tab spans ${String(box.x)} to ${
+        String(box.x + box.width)} px; the row starts at ${String(row.start)} px, its buttons at ${String(row.end)} px, and it ends at ${String(row.right)} px, scrolled ${
+        String(row.scrollLeft)} of ${String(row.scrollWidth - row.clientWidth)} px`).toBe(true);
     }).toPass({ timeout: TeamRunApp.TAB_TIMEOUT });
   }
 
