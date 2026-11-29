@@ -30,6 +30,14 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesTheTurnLimitAChainStoppedAtInTheSingularForOneTurn(): void {
+    Assert.areEqual("The chain stopped after 1 turn since your message. You can change this limit in Settings › TeamRun. Mention a teammate to go on.",
+      Resources.formatChainTurnsStopped(1));
+    Assert.areEqual(`Ada is out of usage. ${Resources.formatChainTurnsStopped(50)}`, Resources.formatUsageChainTurnsStopped("Ada", 50));
+    Assert.isTrue(Resources.formatChainTurnsStopped(50).startsWith("The chain stopped after 50 turns since your message."));
+  }
+
+  @TestMethod
   public namesTheDatabaseFileTablesAndColumns(): void {
     Assert.areEqual("teamrun.db", Resources.databaseFileName);
     Assert.areEqual("providers", Resources.providersTable);

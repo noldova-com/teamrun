@@ -1048,6 +1048,39 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async keepsWatchingTheOtherRepliesOfASendWhileOneOfThemContinuesInATurnItsOwnWaitWoke(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chain = await ChatWakesTests.chainAsync(host);
+    const shared = await host.createConversationAsync(await host.openProjectAsync());
+    const sends: Promise<MessageSendResult>[] = [];
+    const started = new Set<string>();
+    host.adapter.holdTurn = async request => {
+      const role = request.instructions?.split("'")[0] ?? String.empty;
+      const first = !started.has(role);
+      started.add(role);
+      if (role === "Tom" && first)
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(request, shared.id, "@Ann @Rio please ship", [chain.ann, chain.rio])));
+      else if (role === "Ann" && first)
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.rexChat, "@Rex please run the tests", [chain.rex])));
+      await Promise.allSettled(sends);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
+    await host.adapter.requested(6);
+    await host.engine.waitForIdle();
+    await Promise.all(sends);
+
+    const wakes = (await ChatWakesTests.chatAsync(host, chain.topChat)).filter(t => ChatWakesTests.isWake(t));
+    const [annFirst, annWoken] = (await ChatWakesTests.repliesAsync(host, shared.id)).filter(t => t.teammateId === chain.ann.id);
+    Assert.areEqual(6, host.adapter.requests.length);
+    Assert.areEqual(1, wakes.length);
+    Assert.isTrue(ChatWakesTests.repliesOf(wakes[0]).startsWith('{"name":"Ann","status":"Completed"'), ChatWakesTests.repliesOf(wakes[0]));
+    Assert.isTrue(ChatWakesTests.repliesOf(wakes[0]).includes('{"name":"Rio","status":"Completed"'), ChatWakesTests.repliesOf(wakes[0]));
+    Assert.isTrue((wakes[0]?.createdAt ?? String.empty) >= (annWoken?.endedAt ?? "~"), `${wakes[0]?.createdAt} ${annWoken?.endedAt} ${annFirst?.id}`);
+    Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
   public async settlesTheSendersWakeWithTheOutcomeOfAFailedReplyDownTheChain(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chain = await ChatWakesTests.chainAsync(host);

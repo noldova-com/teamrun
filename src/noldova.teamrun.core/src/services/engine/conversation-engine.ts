@@ -488,16 +488,17 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const teammates = await this.teammates.listAsync(transaction);
       const node = OrganizationParent.teammate(teammateId);
-      const contact = async (organization: Organization, id: string): Promise<JsonObject> => ({
-        [ProtocolResources.teammateIdField]: id,
-        [ProtocolResources.nameField]: teammates.find(t => t.id === id)?.name ?? id,
-        [ProtocolResources.chatIdField]: (await this.conversations.findOrganizationChatAsync(new OrganizationChat(organization.id, id), transaction))?.id ?? null
+      const contact = async (organization: Organization, teammate: Teammate): Promise<JsonObject> => ({
+        [ProtocolResources.teammateIdField]: teammate.id,
+        [ProtocolResources.nameField]: teammate.name,
+        [ProtocolResources.chatIdField]: (await this.conversations.findOrganizationChatAsync(new OrganizationChat(organization.id, teammate.id), transaction))?.id ?? null
       });
       const places: JsonObject[] = [];
       for (const organization of await this.organization.listAsync(transaction)) {
         if (Object.isNull(organization.parentOf(node)))
           continue;
         const managerId = organization.managerOf(teammateId);
+        const manager = teammates.find(t => t.id === managerId);
         const departmentId = organization.departmentOf(teammateId);
         const units = organization.departments.filter(t => t.leaderId === teammateId || t.id === departmentId).map(t => ({
           [ProtocolResources.departmentIdField]: t.id,
@@ -506,14 +507,14 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
         }));
         const reports: JsonObject[] = [];
         for (const report of teammates.filter(t => t.id !== teammateId && organization.managerOf(t.id) === teammateId))
-          reports.push(await contact(organization, report.id));
+          reports.push(await contact(organization, report));
         const chats = (await this.conversations.listPlacedAsync(organization.id, transaction))
           .filter(t => !Object.isNull(t.place) && t.place.parent.equals(node))
           .map(t => ({ [ProtocolResources.chatIdField]: t.id, [ProtocolResources.titleField]: t.title }));
         places.push({
           [ProtocolResources.organizationIdField]: organization.id,
           [ProtocolResources.nameField]: organization.name,
-          [Resources.managerField]: Object.isNull(managerId) ? null : await contact(organization, managerId),
+          [Resources.managerField]: Object.isUndefined(manager) ? null : await contact(organization, manager),
           [Resources.unitsField]: units,
           [Resources.reportsField]: reports,
           [Resources.chatsField]: chats
@@ -530,7 +531,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     const organization = organizations.find(t => t.managerOf(report.id) === caller.id);
     if (Object.isUndefined(organization)) {
       const through = organizations.map(t => ConversationEngine.reportOnPath(t, caller.id, report.id)).find(t => !Object.isNull(t)) ?? null;
-      const name = Object.isNull(through) ? null : (await this.teammates.listAsync()).find(t => t.id === through)?.name ?? through;
+      const name = (await this.teammates.listAsync()).find(t => t.id === through)?.name ?? null;
       throw new ServiceException(ErrorCode.InvalidParams, Object.isNull(name) ? Resources.formatNotYourReport(report.name)
         : Resources.formatReportThrough(report.name, name), [report.id]);
     }

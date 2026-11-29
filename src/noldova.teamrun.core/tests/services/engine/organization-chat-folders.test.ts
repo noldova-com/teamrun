@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
-  ChatFolderAttachParams, Conversation, DepartmentCreateParams, Harness, MessageSendParams, MethodName, OrganizationParent, OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationUpdateParams,
+  ChatFolderAttachParams, ChatPlace, Conversation, ConversationCreateParams, DepartmentCreateParams, Harness, MessageSendParams, MethodName, OrganizationParent, OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationUpdateParams,
   Request, type Teammate, TeammateCreateParams, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
 
@@ -39,6 +39,24 @@ export class OrganizationChatFoldersTests {
 
     Assert.areEqual(`${first},${second},${own.folder}`, host.adapter.requests.map(t => t.workingDirectory).join(","));
     Assert.isTrue(host.adapter.requests[0]?.prompt.includes(Resources.organizationNoDepartment) ?? false);
+  }
+
+  @TestMethod
+  public async runsAChatPlacedInAnOrganizationInTheOrganizationsFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ada = await OrganizationChatFoldersTests.teammateAsync(host);
+    const folder = OrganizationChatFoldersTests.folder(host, "placed");
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", folder));
+    await host.organization.placeAsync(new TeammatePlaceParams(studio.id, ada.id, OrganizationParent.person, 0));
+    const created = await host.dispatcher.dispatch(new Request("r", MethodName.ConversationCreate,
+      new ConversationCreateParams(null, "Plan", null, new ChatPlace(studio.id, OrganizationParent.teammate(ada.id))).toJson()));
+    const chat = Conversation.fromJson(created.payload);
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Here", null, null, [], [], ada.id));
+    await host.engine.waitForIdle();
+
+    Assert.isFalse(created.hasErrors);
+    Assert.areEqual(folder, host.adapter.requests[0]?.workingDirectory);
   }
 
   @TestMethod
