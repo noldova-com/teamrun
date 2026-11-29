@@ -10,6 +10,7 @@ import type { Conversation, MessageSender, RequestedSettings, Teammate } from "@
 
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { WorkFolder } from "../../models/work-folder.js";
+import { Resources } from "../../resources.js";
 
 export class SendPlan {
   public readonly conversation: Conversation;
@@ -24,10 +25,12 @@ export class SendPlan {
   public readonly providerId: string | null;
   public readonly hop: number;
   public readonly limit: number;
+  public readonly turns: number;
+  public readonly turnLimit: number;
 
   public constructor(conversation: Conversation, folder: WorkFolder, origin: ReplyWork | null, sender: MessageSender | null, group: ReplyWork[] | null,
     mentions: readonly Teammate[], called: readonly Teammate[], participants: readonly Teammate[], defaultReply: RequestedSettings | null,
-    providerId: string | null, hop: number, limit: number) {
+    providerId: string | null, hop: number, limit: number, turns: number = hop + 1, turnLimit: number = Number.POSITIVE_INFINITY) {
     this.conversation = conversation;
     this.folder = folder;
     this.origin = origin;
@@ -40,9 +43,15 @@ export class SendPlan {
     this.providerId = providerId;
     this.hop = hop;
     this.limit = limit;
+    this.turns = turns;
+    this.turnLimit = turnLimit;
   }
 
   public get stopped(): boolean {
-    return this.hop > this.limit;
+    return this.hop > this.limit || this.turns > this.turnLimit;
+  }
+
+  public get stopNote(): string {
+    return this.hop > this.limit ? Resources.formatChainStopped(this.limit) : Resources.formatChainTurnsStopped(this.turnLimit);
   }
 }

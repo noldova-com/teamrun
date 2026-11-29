@@ -46,6 +46,7 @@ import { ChangeSignal } from "./change-signal.fixture.js";
 export class FakeCheckpoints implements ICheckpointsService {
   private static readonly REPOSITORY_FOLDER: string = ".git";
   private static readonly STATE: string = "0".repeat(64);
+  private static readonly CONTENT_LIMIT: number = 1024 * 1024 * 1024;
 
   public readonly captures: CaptureRequest[] = [];
   public readonly compares: CompareRequest[] = [];
@@ -169,8 +170,11 @@ export class FakeCheckpoints implements ICheckpointsService {
     ChangeSignal.notify();
     if (!Object.isNull(this.restoreError))
       return Promise.reject(this.restoreError);
-    if (!Object.isNull(this.restoreOutcome))
-      return Promise.resolve(new RestoreResult(this.restoreOutcome, [RestoreOutcome.Restored, RestoreOutcome.RolledBack].includes(this.restoreOutcome) ? this.before() : null, null));
+    if (!Object.isNull(this.restoreOutcome)) {
+      const tooLarge = this.restoreOutcome === RestoreOutcome.TooLarge;
+      return Promise.resolve(new RestoreResult(this.restoreOutcome, [RestoreOutcome.Restored, RestoreOutcome.RolledBack].includes(this.restoreOutcome) ? this.before() : null, null,
+        tooLarge ? FakeCheckpoints.CONTENT_LIMIT + 1 : null, tooLarge ? FakeCheckpoints.CONTENT_LIMIT : null));
+    }
     const files = this.checkpoints.get(request.plan.checkpoint)!;
     for (const step of request.plan.steps) {
       const location = join(request.folder.path, step.path);

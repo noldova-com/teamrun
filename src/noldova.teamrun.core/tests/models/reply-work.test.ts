@@ -30,7 +30,7 @@ export class ReplyWorkTests {
   }
 
   @TestMethod
-  public joinsHandOffsInOrderAndKeepsTheLongestChain(): void {
+  public joinsHandOffsInOrderAndKeepsTheLongestChainAndTheMostTurns(): void {
     const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
     const trigger = new Message("t", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
     const work = new ReplyWork(message, null, null, trigger, 2);
@@ -39,8 +39,14 @@ export class ReplyWorkTests {
     Assert.areEqual(2, work.hop);
     work.join(new Message("b", "c", 3, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"), 3);
     Assert.areEqual(3, work.hop);
-    Assert.areEqual("a,b", work.handOffs.map(t => t.id).join(","));
+    Assert.areEqual(4, work.turns);
+    work.join(new Message("c", "c", 4, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"), 1, 9);
+    Assert.areEqual("3 9", `${work.hop} ${work.turns}`);
+    Assert.areEqual("a,b,c", work.handOffs.map(t => t.id).join(","));
+    const woken = new ReplyWork(message, null, null, trigger, 1, null, null, null, 7);
+    Assert.areEqual("1 7", `${woken.hop} ${woken.turns}`);
     work.run.close();
+    woken.run.close();
   }
 
   @TestMethod

@@ -38,6 +38,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.DepartmentCreateParams);
     Assert.isDefined(api.DepartmentUpdateParams);
     Assert.isDefined(api.DepartmentMoveParams);
+    Assert.isDefined(api.ChatPlace);
+    Assert.isDefined(api.ChatPlaceParams);
+    Assert.isDefined(api.OrganizationReportParams);
     Assert.isDefined(api.DepartmentIdParams);
     Assert.isDefined(api.DepartmentMemberSetParams);
     Assert.isDefined(api.OrganizationIdParams);

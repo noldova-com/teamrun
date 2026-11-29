@@ -18,7 +18,7 @@ import {
 } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { Conversation, Teammate } from "@noldova/teamrun.protocol";
+import { type Conversation, Organization, OrganizationParent, type Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
 import { MethodTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
@@ -63,6 +63,52 @@ export class MethodToolTests {
     Assert.areEqual(JSON.stringify([{ title: null, projectId: null }, { title: "Scratch", projectId: null }]), JSON.stringify(handler.payloads));
     Assert.isTrue(schema.includes("\"required\":[]"), schema);
     Assert.areEqual(0, permissions.requests.length);
+  }
+
+  @TestMethod
+  public async placesANewChatUnderAUnitOrTeammateOfAnOrganizationTheCallerIsPlacedIn(): Promise<void> {
+    const services = new ChangeServices();
+    services.organizations.push(MethodToolTests.studio());
+    const handler = new RecordingMethod(() => Promise.resolve({ id: "c9", title: "Plan" }));
+    const tool = MethodToolTests.toolOf("teamrun_create_chat", services, handler);
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { title: "Plan", organization_id: "o1", unit_id: "d1" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { organization_id: "o1", teammate_id: "t2" }, permissions));
+
+    Assert.areEqual(JSON.stringify([
+      { title: "Plan", projectId: null, place: { organizationId: "o1", parent: { kind: "Department", id: "d1" } } },
+      { title: null, projectId: null, place: { organizationId: "o1", parent: { kind: "Teammate", id: "t2" } } }
+    ]), JSON.stringify(handler.payloads));
+    Assert.areEqual(0, permissions.requests.length);
+  }
+
+  @TestMethod
+  public async refusesAnIncompletePlaceOrOneOutsideTheCallersOrganizationsWithoutCallingItsMethod(): Promise<void> {
+    const services = new ChangeServices();
+    services.organizations.push(MethodToolTests.studio());
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const tool = MethodToolTests.toolOf("teamrun_create_chat", services, handler);
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const incomplete = "Name organization_id with exactly one of unit_id or teammate_id to place a chat.";
+    const outside = "A chat can be placed only in an organization you belong to.";
+    const cases: readonly MethodCase[] = [
+      new MethodCase("c1/t1", { unit_id: "d1" }, incomplete),
+      new MethodCase("c1/t1", { organization_id: "o1" }, incomplete),
+      new MethodCase("c1/t1", { organization_id: "o1", unit_id: "d1", teammate_id: "t2" }, incomplete),
+      new MethodCase("c1/t2", { organization_id: "o1", unit_id: "d1" }, outside),
+      new MethodCase("c1/default", { organization_id: "o1", unit_id: "d1" }, outside),
+      new MethodCase("c1/t1", { organization_id: "o9", unit_id: "d1" }, outside)
+    ];
+
+    for (const { scope, input, expected } of cases) {
+      const call = MethodToolTests.callOf(scope, input, permissions);
+      const failure = await Assert.throwsAsync(() => tool.handleAsync(call), ToolFailureException);
+      Assert.areEqual(`Refused ${expected}`, `${failure.failure.code} ${failure.failure.message}`);
+      Assert.isFalse(call.hasMarkedSending);
+    }
+
+    Assert.areEqual(0, handler.payloads.length);
   }
 
   @TestMethod
@@ -385,6 +431,11 @@ export class MethodToolTests {
     }
   }
 
+  private static studio(): Organization {
+    return new Organization("o1", "Studio", null, 0, "2026-11-28T10:00:00.000Z", "2026-11-28T10:00:00.000Z", [], [],
+      [new TeammatePlacement("t1", OrganizationParent.person, 0)]);
+  }
+
   private static toolOf(name: string, services: ChangeServices, handler: IMethodHandler): MethodTool {
     return new MethodTool("teamrun", TeamRunChanges.all.find(t => t.descriptor.name === name)!, handler, services.createSubjects(),
       services.conversationsService);
@@ -410,5 +461,17 @@ class RecordingMethod implements IMethodHandler {
   public handleAsync(context: RequestContext): Promise<JsonValue> {
     this.contexts.push(context);
     return this.answer();
+  }
+}
+
+class MethodCase {
+  public readonly scope: string;
+  public readonly input: JsonObject;
+  public readonly expected: string;
+
+  public constructor(scope: string, input: JsonObject, expected: string) {
+    this.scope = scope;
+    this.input = input;
+    this.expected = expected;
   }
 }

@@ -391,12 +391,23 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.titleModel");
   });
 
-  it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100, 4 by default, counting mentions and sends to other chats, shared by every device the runtime serves", () => {
+  it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {
     const limit = settings.settings.find(t => t.name === "teamrun.chainHopLimit");
 
-    expect([limit?.title, limit?.description, limit?.type, limit?.default, limit?.locality, limit?.page, limit?.group])
-      .toEqual(["Teammate hand-offs", "How many times in a row a teammate may start another reply: the teammates its reply mentions, or the chat it sends a message to. "
-        + "At 0, a teammate starts no one. Your own messages are never limited.", { kind: "Number", minimum: 0, maximum: 100, step: 1 }, 4, "Shared", "TeamRun", "Replies"]);
+    expect([limit?.title, limit?.type, limit?.default, limit?.locality, limit?.page, limit?.group])
+      .toEqual(["Teammate hand-offs", { kind: "Number", minimum: 0, maximum: 100, step: 1 }, 4, "Shared", "TeamRun", "Replies"]);
+    expect(limit?.description).toContain("How deep work may pass from your message");
+    expect(limit?.description).toContain("stays at its own depth");
+  });
+
+  it("declares the teammate turn limit right after the hand-off limit, a whole number from 1 to 500, 50 by default, counting the turns that follow one another from the person's message", () => {
+    const index = settings.settings.findIndex(t => t.name === "teamrun.chainTurnLimit");
+    const limit = settings.settings[index];
+
+    expect([settings.settings[index - 1]?.name, limit?.title, limit?.type, limit?.default, limit?.locality, limit?.page, limit?.group])
+      .toEqual(["teamrun.chainHopLimit", "Teammate turns", { kind: "Number", minimum: 1, maximum: 500, step: 1 }, 50, "Shared", "TeamRun", "Replies"]);
+    expect(limit?.description).toContain("keep sending each other work");
+    expect(declaration.contributes.settings).toContain("teamrun.chainTurnLimit");
   });
 
   it("is tested against a window that, like the real one, refuses a view TeamRun's module.json doesn't declare", () => {

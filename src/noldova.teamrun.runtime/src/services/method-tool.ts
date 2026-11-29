@@ -46,7 +46,8 @@ export class MethodTool implements IToolHandler {
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
     const [chatId, scoped] = call.scope.split(CoreResources.toolScopeSeparator) as [string, string];
     const teammateId = scoped === CoreResources.defaultToolScope ? null : scoped;
-    const payload = this.change.payloadOf(call.arguments, await this.subjects.clearedOfAsync(this.change, call.arguments));
+    const input = this.change.payloadOf(call.arguments, await this.subjects.clearedOfAsync(this.change, call.arguments));
+    const payload = this.change.guard === ChangeGuard.Place ? await this.subjects.placedAsync(input, teammateId) : input;
     const refusal = await this.refusalOfAsync(payload, chatId, teammateId);
     if (!Object.isNull(refusal))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, refusal));

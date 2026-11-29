@@ -39,6 +39,7 @@ import {
   ForkedSession,
   Message,
   type OrganizationChat,
+  type ChatPlace,
   MessageSearchHit,
   MessageSearchResult,
   Project,
@@ -105,9 +106,10 @@ export class ConversationsService implements IConversationsService {
     return Object.isUndefined(record) ? null : this.read(record);
   }
 
-  public async createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat: OrganizationChat | null = null): Promise<Conversation> {
+  public async createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat: OrganizationChat | null = null,
+    members: readonly string[] = []): Promise<Conversation> {
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.createAsync(params, t, organizationChat));
+      return this.context.database.connection.runInTransactionAsync(t => this.createAsync(params, t, organizationChat, members));
     if (!Object.isNull(params.projectId))
       await this.requireProjectAsync(params.projectId, transaction);
     const now = new Date().toISOString();
@@ -115,13 +117,25 @@ export class ConversationsService implements IConversationsService {
     const id = Guid.createVersion7().toString();
     const folder = Object.isNull(params.projectId) ? this.context.chatFolders.prepare(id) : null;
     const conversation = new Conversation(id, params.projectId, title, now, now, false, null, null, false, folder, false, [], false, false, null,
-      organizationChat);
+      organizationChat, params.place);
     const json = JSON.stringify(conversation.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.insertConversation, [conversation.id, conversation.projectId, json, now, now]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, conversation.id, ChangeOperation.Insert, json, transaction);
-    if (!Object.isNull(params.teammateId))
-      await this.insertMemberAsync(new ConversationMemberParams(conversation.id, params.teammateId), transaction);
+    for (const teammateId of new Set([...Object.isNull(params.teammateId) ? [] : [params.teammateId], ...members]))
+      await this.insertMemberAsync(new ConversationMemberParams(conversation.id, teammateId), transaction);
     return conversation;
+  }
+
+  public async listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Conversation[]> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectPlacedChats, [organizationId]))).map(t => this.read(t));
+  }
+
+  public async setPlaceAsync(conversationId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Conversation> {
+    const placed = (await this.requireAsync(conversationId, transaction)).withPlace(place, new Date().toISOString());
+    const json = JSON.stringify(placed.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.updateConversation, [json, placed.updatedAt, placed.id]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, placed.id, ChangeOperation.Update, json, transaction);
+    return placed;
   }
 
   public async renameAsync(params: ConversationRenameParams, transaction?: SqlTransaction): Promise<Conversation> {
