@@ -8,12 +8,15 @@
 
 import { closeSync, openSync, writeSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 
 import "@noldova/context.core";
 import type { DiscoveredTestClass, DiscoveredTestMethod, TestClassResult, TestConsoleReporter, TestRunResult } from "@noldova/context.testing";
 
+import { ModuleLoadException } from "./module-load.exception.ts";
 import { PackageTestMethod } from "./package-test-method.ts";
 import { PackageTestProject } from "./package-test-project.ts";
 import type { PackageTestProgress } from "./package-test-progress.ts";
@@ -61,6 +64,29 @@ export class PackageTestEntry {
     return resources.length === 0
       ? `The tests finished, but the process didn't exit within ${PackageTestEntry.SHUTDOWN_GRACE_MILLISECONDS} ms and Node names no open resource; a worker thread or a native handle keeps it alive.\n`
       : `The tests finished, but resources remain open: ${resources.join(", ")}.\n`;
+  }
+
+  public static formatUnloaded(url: string): string {
+    return `Node couldn't load ${url} while the test files were being found, so no test started.`;
+  }
+
+  private static async discoverNamingAsync<T>(discoverAsync: () => Promise<T>): Promise<T> {
+    const hooks = registerHooks({
+      load: (url, context, nextLoad) => {
+        try {
+          return nextLoad(url, context);
+        }
+        catch (error) {
+          throw new ModuleLoadException(PackageTestEntry.formatUnloaded(url), { cause: error });
+        }
+      }
+    });
+    try {
+      return await discoverAsync();
+    }
+    finally {
+      hooks.deregister();
+    }
   }
 
   private static countMethods(testClasses: readonly DiscoveredTestClass[]): number {
@@ -141,8 +167,9 @@ export class PackageTestEntry {
       const filters = this.readList(PackageTestEntry.FILTERS_VARIABLE, PackageTestEntry.FILTERS_INVALID);
       const projects = this.readProjects();
       const alone = this.environment[PackageTestEntry.ALONE_VARIABLE];
-      const discovered = Object.isUndefined(alone) ? await new testing.TestDiscovery().discoverAsync(projects.map(t => new testing.TestProject(t.name, t.folder)))
-        : await PackageTestEntry.discoverAloneAsync(testing, projects, alone);
+      const discovered = await PackageTestEntry.discoverNamingAsync(async () => Object.isUndefined(alone)
+        ? await new testing.TestDiscovery().discoverAsync(projects.map(t => new testing.TestProject(t.name, t.folder)))
+        : await PackageTestEntry.discoverAloneAsync(testing, projects, alone));
       const selected = new testing.TestRunner(new testing.TestDiscovery(), new testing.TestExecutor(PackageTestEntry.TIMEOUT_MILLISECONDS)).select(discovered, filters);
       wanted = PackageTestEntry.countMethods(selected);
       reporter.start();
@@ -169,7 +196,7 @@ export class PackageTestEntry {
     }
     catch (error) {
       reporter.stop();
-      process.stderr.write(`${String(error)}\n`);
+      process.stderr.write(`${inspect(error)}\n`);
       return PackageTestEntry.FAILED_EXIT_CODE;
     }
     this.isStopped = progress.isStopping;

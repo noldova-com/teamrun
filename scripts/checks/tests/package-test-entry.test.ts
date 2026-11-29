@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import * as testing from "@noldova/context.testing";
@@ -59,7 +60,7 @@ describe("PackageTestEntry's reporter", () => {
 
 const folders: string[] = [];
 
-const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = []): Promise<EntryRun> => {
+const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = [], written: readonly (readonly [string, string])[] = []): Promise<EntryRun> => {
   const folder = mkdtempSync(path.join(tmpdir(), "package-test-entry-"));
   folders.push(folder);
   const testing = import.meta.resolve("@noldova/context.testing");
@@ -75,6 +76,8 @@ const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonl
   }
   for (const name of unloadable)
     writeFileSync(path.join(folder, `${name}.test.js`), `throw new Error("${name}.test.js was loaded.");\n`);
+  for (const [name, text] of written)
+    writeFileSync(path.join(folder, name), text);
   const result = path.join(folder, "result.json");
   const exitCode = await new PackageTestEntry(["@noldova/teamrun.sample", folder], { ...environment, [PackageTestEntry.RESULT_VARIABLE]: result,
     [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }).runAsync();
@@ -136,5 +139,31 @@ describe("PackageTestEntry with isolated test files", () => {
 
     assert.deepEqual([every.exitCode, every.files], [0, ["@noldova/teamrun.sample/first.test.js", "@noldova/teamrun.sample/second.test.js", "@noldova/teamrun.sample/third.test.js"]]);
     assert.deepEqual([refused.exitCode, refused.files], [1, []]);
+  });
+});
+
+describe("PackageTestEntry when Node can't load a module the test files import", () => {
+  afterEach(() => {
+    mock.restoreAll();
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("names the module and prints Node's error with its code and stack, and leaves later loads to Node", async () => {
+    let errorText = "";
+    mock.method(process.stderr, "write", (chunk: string | Uint8Array): boolean => {
+      errorText += String(chunk);
+      return true;
+    });
+    const { exitCode, files } = await runFilesAsync({}, [], [["fourth.test.js", "import \"./helper.data\";\n"], ["helper.data", "data\n"]]);
+    mock.restoreAll();
+    const helper = pathToFileURL(path.join(String(folders.at(-1)), "helper.data")).href;
+    const later = await import(`${helper}?later`).then(() => null, (error: unknown) => error);
+
+    assert.deepEqual([exitCode, files], [1, []]);
+    assert.ok(errorText.includes(PackageTestEntry.formatUnloaded(helper)), errorText);
+    assert.ok(errorText.includes("code: 'ERR_UNKNOWN_FILE_EXTENSION'"), errorText);
+    assert.match(errorText, /\n {4}at /u);
+    assert.ok(later instanceof Error && "code" in later && later.code === "ERR_UNKNOWN_FILE_EXTENSION", String(later));
   });
 });
