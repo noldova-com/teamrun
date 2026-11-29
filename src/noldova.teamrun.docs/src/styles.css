@@ -6,6 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+@font-face {
+  font-family: "Material Symbols Rounded";
+  src: url("/assets/fonts/material-symbols-6f928a17.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+
 :root {
   --nol-docs-search-height: 3rem;
   --nol-docs-text-size: 0.875rem;

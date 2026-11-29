@@ -6,7 +6,9 @@
   "license": "MIT",
   "scripts": {
     "docs:build": "node scripts/build-docs.ts",
-    "docs:test": "node scripts/test-docs.ts"
+    "docs:test": "node scripts/test-docs.ts",
+    "symbols": "node scripts/prepare-symbols.ts",
+    "symbols:check": "node scripts/prepare-symbols.ts --check"
   },
   "devDependencies": {
     "@angular/build": "22.3.0",
