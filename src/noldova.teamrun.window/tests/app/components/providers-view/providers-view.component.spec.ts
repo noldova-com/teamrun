@@ -3754,6 +3754,19 @@ describe("ProvidersViewComponent", () => {
       expect([welcome(), element().querySelector(".nol-teamrun-your-providers") !== null]).toEqual([null, true]);
     });
 
+    it("names the tab Providers on the form, Your first teammate while that step shows, and Providers again after Not now", async () => {
+      const title = (): string | undefined => context.updates.filter(t => t.name === Resources.providersDocumentName && t.instance === Resources.providersDocumentInstance).at(-1)?.update.title;
+      await welcomed();
+      expect(title()).toBe(Resources.providersTitle);
+
+      button(".nol-teamrun-continue").click();
+      await Wait.until(() => expect(title()).toBe(Resources.firstTeammateStepTitle));
+      button(".nol-teamrun-not-now").click();
+
+      await Wait.until(() => expect(title()).toBe(Resources.providersTitle));
+      expect(step()).toBeNull();
+    });
+
     it("offers each enabled provider by its name and kind under Answered by, and makes the teammate on the one the person chooses", async () => {
       providers.push(signedIn("b1", "grok", "Lounge"), signedIn("b2", "grok", "Grok CLI"), signedIn("b3", "codex", "Off").withEnabled(false));
       await continued();

@@ -175,6 +175,10 @@ export class ProvidersViewComponent {
     });
     inject(DestroyRef).onDestroy(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
     effect(() => {
+      const title = this.teammateStep() ? Resources.firstTeammateStepTitle : Resources.providersTitle;
+      untracked(() => this.context.updateDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, { title }));
+    });
+    effect(() => {
       for (const provider of this.store.providers())
         if (provider.enabled && provider.authStatus === AuthStatus.LoggedIn)
           untracked(() => void this.store.readPlanUsage(provider.kind, provider.id));

@@ -837,7 +837,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect(texts(".tasks-error")).toEqual([]);
   });
 
-  it("follows the chat shown in the middle, and shows its empty state once the last chat closes", async () => {
+  it("follows the chat shown in the middle, and says no chat is open once the last chat closes", async () => {
     await create();
     await Wait.until(() => expect(titles(element())).toHaveLength(4));
     const store = ChatStoreService.of(context);
@@ -847,7 +847,7 @@ describe("BackgroundTasksViewComponent", () => {
 
     expect(store.selectedConversationId()).toBe(SampleData.conversation.id);
     expect(titles(element())).toEqual([]);
-    expect(texts(".tasks-empty")).toEqual([Resources.noBackgroundTasksText]);
+    expect(texts(".tasks-empty")).toEqual([Resources.noChatOpenText]);
   });
 
   it("forgets a deleted chat's tasks, and drops its list when the answer comes after the delete", async () => {
