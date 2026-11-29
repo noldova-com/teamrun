@@ -18,6 +18,7 @@ import { JsonFields } from "../../../scripts/totals/json-fields.ts";
 import { TotalsException } from "../../../scripts/totals/totals.exception.ts";
 import { BuildDocs } from "./build-docs.ts";
 import { DocsSiteCheck } from "./docs-site-check.ts";
+import { DocsSymbols } from "./docs/docs-symbols.ts";
 
 export class TestDocs {
   private static readonly ANGULAR_CLI: string = "node_modules/@angular/cli/bin/ng.js";
@@ -33,6 +34,7 @@ export class TestDocs {
   private static readonly COVERAGE_FOLDER: string = "_build/docs-coverage";
   private static readonly DEPENDENCY_CACHE: string = "node_modules/.vite";
   private static readonly SITE_FOLDER: string = "src/noldova.teamrun.docs";
+  private static readonly SYMBOLS_TITLE: string = "The docs site's subset of the symbol font";
 
   private readonly root: string;
   private readonly runner: ProcessRunner;
@@ -59,10 +61,25 @@ export class TestDocs {
     const site = path.join(this.root, TestDocs.SITE_FOLDER);
     const tested = await this.runner.runAsync(process.execPath, [path.join(this.root, TestDocs.ANGULAR_CLI), ...TestDocs.TEST_ARGUMENTS, report], site);
     const isReportSound = await this.checkReportAsync(report, site);
+    const isSubsetSound = await this.checkSubsetAsync();
     const check = new DocsSiteCheck(this.root);
     this.output.write(`\n${check.title}\n`);
     const isSiteSound = await check.runAsync(this.output);
-    return tested === 0 && isReportSound && isSiteSound ? 0 : 1;
+    return tested === 0 && isReportSound && isSubsetSound && isSiteSound ? 0 : 1;
+  }
+
+  private async checkSubsetAsync(): Promise<boolean> {
+    this.output.write(`\n${TestDocs.SYMBOLS_TITLE}\n`);
+    try {
+      await DocsSymbols.create(this.root).checkAsync();
+      return true;
+    }
+    catch (error) {
+      if (!(error instanceof Error))
+        throw error;
+      this.output.write(`${error.message}\n`);
+      return false;
+    }
   }
 
   private async checkReportAsync(report: string, site: string): Promise<boolean> {

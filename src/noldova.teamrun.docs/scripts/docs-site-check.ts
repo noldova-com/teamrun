@@ -11,9 +11,13 @@ import path from "node:path";
 import type { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 
+import "@noldova/context.core";
+import { MaterialSymbols } from "@noldova/ui.components.angular/symbols";
+
 import type { ICheck } from "../../../scripts/checks/interfaces/i-check.ts";
 import { JsonFields } from "../../../scripts/totals/json-fields.ts";
 import { DocsMenuLink } from "./docs/docs-menu-link.ts";
+import { DocsSymbols } from "./docs/docs-symbols.ts";
 import { DocsSiteServer } from "./docs/docs-site-server.ts";
 import type { IPlaywrightModule } from "./docs/interfaces/i-playwright-module.ts";
 import type { ISiteBrowser } from "./docs/interfaces/i-site-browser.ts";
@@ -44,11 +48,13 @@ export class DocsSiteCheck implements ICheck {
   private static readonly VIEW_HEIGHT: number = 800;
 
   private readonly root: string;
+  private readonly symbols: MaterialSymbols;
 
   public readonly title: string = "The built docs site";
 
   public constructor(root: string) {
     this.root = root;
+    this.symbols = DocsSymbols.create(root);
   }
 
   public async runAsync(output: Writable): Promise<boolean> {
@@ -118,6 +124,9 @@ export class DocsSiteCheck implements ICheck {
         findings.push(DocsSiteCheck.unsettled(link));
       }
       const shown = JsonFields.parse(String(await page.evaluate(DocsSiteCheck.SHOWN)), link);
+      const drawn = DocsSiteCheck.namesOf(await page.evaluate(MaterialSymbols.drawnGlyphs), link);
+      const fonts = DocsSiteCheck.namesOf(await page.evaluate(MaterialSymbols.loadedFonts), link);
+      findings.push(...await this.symbols.findPageProblemsAsync(link, drawn, fonts));
       for (const width of DocsSiteCheck.WIDTHS)
         await DocsSiteCheck.checkWrapsAsync(page, link, width, findings);
       const titles = shown.texts("titles");
@@ -140,6 +149,15 @@ export class DocsSiteCheck implements ICheck {
       findings.push(DocsSiteCheck.wordsBroken(link, width, words));
     if (names.length > 0)
       findings.push(DocsSiteCheck.namesWrapped(link, width, names));
+  }
+
+  // The names a page expression gave as a JSON list.
+  private static namesOf(value: unknown, link: string): readonly string[] {
+    const parsed: unknown = JSON.parse(String(value));
+    if (!Array.isArray(parsed))
+      throw new Error(`${link} gave ${String(value)}, not a list of names.`);
+    const items: readonly unknown[] = parsed;
+    return items.filter(t => Object.isString(t));
   }
 
   private static isTimeout(error: unknown): boolean {
