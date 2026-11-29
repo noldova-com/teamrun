@@ -63,12 +63,14 @@ LICENSE file in the root directory of this source tree.
               <nol-teamrun-provider-terminal class="nol-teamrun-install-terminal" [sessionId]="line.sessionId" [title]="line.title"
                 (closed)="hideTerminal(line.sessionId)" />
             }
-            <div class="nol-teamrun-update-checks" role="note">
-              <p class="nol-teamrun-muted nol-teamrun-update-checks-note">{{ resources.toolUpdateChecksNote }}</p>
-              <button type="button" nol-button class="nol-teamrun-check-updates" [variant]="outlined" [busy]="checkingUpdates()"
-                [disabled]="checkingUpdates() || store.isBusy()" (click)="checkUpdates()">{{ resources.checkUpdatesLabel }}</button>
-            </div>
           </nol-configuration-table>
+          @if (addOpen()) {
+            <nol-teamrun-provider-add [store]="store" [chooseFolder]="chooseFolder" (closed)="closeAdd()" (chosenKind)="addKind.set($event)" />
+          } @else {
+            <div class="nol-teamrun-add-row">
+              <button type="button" nol-button class="nol-teamrun-add" (click)="add()">{{ resources.addProviderLabel }}</button>
+            </div>
+          }
           <nol-configuration-table class="nol-teamrun-found-providers" [heading]="resources.foundProvidersTitle" [level]="4">
             @if (searching()) {
               <span nolConfigurationTableAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-searching">
@@ -82,13 +84,11 @@ LICENSE file in the root directory of this source tree.
             <nol-teamrun-provider-list [label]="resources.foundProvidersTitle" [groups]="foundGroups()" [empty]="foundEmpty()"
               [foundActions]="foundActions" />
           </nol-configuration-table>
-          @if (addOpen()) {
-            <nol-teamrun-provider-add [store]="store" [chooseFolder]="chooseFolder" (closed)="closeAdd()" (chosenKind)="addKind.set($event)" />
-          } @else {
-            <div class="nol-teamrun-add-row">
-              <button type="button" nol-button class="nol-teamrun-add" (click)="add()">{{ resources.addProviderLabel }}</button>
-            </div>
-          }
+          <div class="nol-teamrun-update-checks" role="note">
+            <p class="nol-teamrun-muted nol-teamrun-update-checks-note">{{ resources.toolUpdateChecksNote }}</p>
+            <button type="button" nol-button class="nol-teamrun-check-updates" [variant]="outlined" [busy]="checkingUpdates()"
+              [disabled]="checkingUpdates() || store.isBusy()" (click)="checkUpdates()">{{ resources.checkUpdatesLabel }}</button>
+          </div>
         </div>
       </nol-configuration-table>
       <div class="nol-teamrun-muted nol-teamrun-notice">{{ resources.namesNotice }}</div>

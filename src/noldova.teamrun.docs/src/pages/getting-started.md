@@ -18,8 +18,8 @@ The tab has three parts:
 
 - **Your providers:** the ones you've added.
   Empty at first.
-- **Found on this computer:** providers you already use outside TeamRun, such as a Claude Code or Codex you signed in to before.
 - **Add provider:** a card for each kind of provider, saying whether it's installed.
+- **Found on this computer:** providers you already use outside TeamRun, such as a Claude Code or Codex you signed in to before.
 
 Then:
 
