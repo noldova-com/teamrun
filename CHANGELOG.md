@@ -9,7 +9,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Git:** TeamRun ships Git 0.0.9 and the terminal 0.0.8 it needs: Git's Workspaces and Repository views sit on the left after Explorer, which a fresh install still opens first, and the Commit view sits after Git on the right; GitHub's sign-in moves from Settings → GitHub to the GitHub card on Settings → Accounts and hosts, which opens it in a dialog; and a file's Stage and Discard buttons in the Git view show as you point at its row (#302).
+- **Git:** TeamRun ships Git 0.0.10 and the terminal 0.0.8 it needs: Git's Workspaces and Repository views sit on the left after Explorer, which a fresh install still opens first, and the Commit view sits after Git on the right; GitHub's sign-in moves from Settings → GitHub to the GitHub card on Settings → Accounts and hosts, which opens it in a dialog; and a file's Stage and Discard buttons in the Git view show as you point at its row (#302).
+- **Tabs:** TeamRun runs on Noldova Desktop 0.0.19: a group's row of tabs that doesn't fit scrolls sideways instead of hiding the tabs past its end, and keeps the shown tab whole in view (#302).
 
 ### Fixed
 
