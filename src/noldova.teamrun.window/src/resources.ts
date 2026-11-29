@@ -498,7 +498,7 @@ export class Resources {
   public static readonly rewindRemovedText: string = "This message and everything after it will be removed.";
   public static readonly rewindKeptText: string =
     "The next reply keeps the provider session when it can; otherwise it starts a fresh session that is told what was said before.";
-  public static readonly restoreFilesLabel: string = "Also put the project's files back to before this message (git projects, when a snapshot exists)";
+  public static readonly restoreFilesLabel: string = "Also put the project's files back to before this message (when a snapshot exists)";
   public static readonly rewindConfirmLabel: string = "Rewind";
   public static readonly replaceDraftTitle: string = "Replace your unsent message";
   public static readonly replaceDraftText: string = "The composer holds a message you haven't sent. Put the rewound message in its place?";
