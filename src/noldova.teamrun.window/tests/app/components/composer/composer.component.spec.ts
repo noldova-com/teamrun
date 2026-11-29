@@ -887,6 +887,7 @@ describe("ComposerComponent", () => {
 
   it("draws each teammate in the mention list in the colour of its avatar in the chat's members bar", async () => {
     const data = new TeammateFixture(context);
+    TestBed.configureTestingModule({ providers: [ChatStoreService.provider] });
     await prepare();
     await render();
 
