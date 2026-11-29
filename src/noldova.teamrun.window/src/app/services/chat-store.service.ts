@@ -647,7 +647,11 @@ export class ChatStoreService {
   }
 
   public teammateColor(teammateId: string | null): number | null {
-    return TeammateColor.of(teammateId, this.teammateColors());
+    return Object.isNull(teammateId) ? null : this.teammateColorOf(teammateId);
+  }
+
+  public teammateColorOf(teammateId: string): number {
+    return TeammateColor.ofTeammate(teammateId, this.teammateColors());
   }
 
   public organizationChatsByTeammate(organizationId: string): ReadonlyMap<string, Conversation> {

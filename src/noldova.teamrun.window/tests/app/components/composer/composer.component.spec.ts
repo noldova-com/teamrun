@@ -99,6 +99,7 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
 import { Resources } from "../../../../src/resources";
 import { RewindDialogComponent } from "../../../../src/app/components/rewind-dialog/rewind-dialog.component";
+import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ColorCount } from "../../../fixtures/color-count.fixture";
@@ -882,6 +883,28 @@ describe("ComposerComponent", () => {
 
     expect(context.count(MethodName.ProviderModelCatalog)).toBe(asked);
     providers.resolve([SampleData.provider.toJson()]);
+  });
+
+  it("draws each teammate in the mention list in the colour of its avatar in the chat's members bar", async () => {
+    const data = new TeammateFixture(context);
+    await prepare();
+    await render();
+
+    await type("@");
+    await Wait.until(() => expect(names()).toEqual(["Alice", "Bob", "Offline"]));
+    const fill = (avatar: Element | null): string => PartReads.elementOf(avatar).style.getPropertyValue("--nol-avatar-fill");
+    const listed = [...document.querySelectorAll("nol-mention-list nol-avatar")].map(fill);
+    const members = [data.alice, data.bob, data.unavailable].map(teammate => {
+      const avatar = TestBed.createComponent(TeammateAvatarComponent);
+      avatar.componentRef.setInput("teammate", teammate);
+      avatar.componentRef.setInput("unavailable", teammate === data.unavailable);
+      avatar.detectChanges();
+      return fill(PartReads.elementOf(avatar.nativeElement).querySelector("nol-avatar"));
+    });
+    await key("Escape");
+
+    expect(listed).toEqual(members);
+    expect(new Set(listed).size).toBe(3);
   });
 
   it("sorts each section of the mention completions and the kind's providers by name, ignoring case with an accented name beside its letter", async () => {

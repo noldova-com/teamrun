@@ -342,7 +342,8 @@ export class ComposerComponent {
       const members = this.memberTeammates();
       const candidates = new TeammateCandidates();
       const options = (section: string) => (teammate: Teammate): IMentionCandidateOptions =>
-        ({ initials: TeammateName.initials(teammate.name), section, unavailable: store.isTeammateUnavailable(teammate.id) });
+        ({ initials: TeammateName.initials(teammate.name), color: store.teammateColorOf(teammate.id), section,
+          unavailable: store.isTeammateUnavailable(teammate.id) });
       return [
         ...candidates.of(members, options(Resources.conversationMembersLabel)),
         ...candidates.of(store.teammates().filter(t => !members.includes(t)), options(Resources.otherTeammatesLabel))
