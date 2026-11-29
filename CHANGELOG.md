@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Changed
+
+- **Git:** TeamRun ships Git 0.0.9 and the terminal 0.0.8 it needs: Git's Workspaces and Repository views sit on the left after Explorer, which a fresh install still opens first, and the Commit view sits after Git on the right; GitHub's sign-in moves from Settings → GitHub to the GitHub card on Settings → Accounts and hosts, which opens it in a dialog; and a file's Stage and Discard buttons in the Git view show as you point at its row (#302).
+
 ### Fixed
 
 - **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
