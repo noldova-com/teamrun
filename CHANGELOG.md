@@ -13,6 +13,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Welcome:** the Providers tab takes the name of the step it shows, Your first teammate, while that step shows, and Activity, Changes, Plans, Sub-agents and Background tasks say No chat open while no chat is shown, rather than speak of a chat that doesn't exist yet (#322).
 - **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
 
 ## 0.0.11

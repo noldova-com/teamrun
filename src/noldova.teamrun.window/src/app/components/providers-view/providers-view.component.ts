@@ -174,10 +174,7 @@ export class ProvidersViewComponent {
       untracked(() => void this.search());
     });
     inject(DestroyRef).onDestroy(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
-    effect(() => {
-      const title = this.teammateStep() ? Resources.firstTeammateStepTitle : Resources.providersTitle;
-      untracked(() => this.context.updateDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, { title }));
-    });
+    this.context.updateDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, { title: Resources.providersTitle });
     effect(() => {
       for (const provider of this.store.providers())
         if (provider.enabled && provider.authStatus === AuthStatus.LoggedIn)
@@ -270,7 +267,13 @@ export class ProvidersViewComponent {
 
   protected async continue(): Promise<void> {
     if (await this.finish())
-      this.teammateStep.set(true);
+      this.showStep(true);
+  }
+
+  protected showStep(shown: boolean): void {
+    this.teammateStep.set(shown);
+    this.context.updateDocument(Resources.providersDocumentName, Resources.providersDocumentInstance,
+      { title: shown ? Resources.firstTeammateStepTitle : Resources.providersTitle });
   }
 
   protected add(): void {

@@ -28,7 +28,7 @@ LICENSE file in the root directory of this source tree.
       </div>
     }
     @if (teammateStep()) {
-      <nol-teamrun-first-teammate [store]="store" [context]="context" (closed)="teammateStep.set(false)" />
+      <nol-teamrun-first-teammate [store]="store" [context]="context" (closed)="showStep(false)" />
     } @else {
       <nol-configuration-table [heading]="resources.providersTitle" [explanation]="resources.providersHint">
         <div class="nol-teamrun-providers-parts">
