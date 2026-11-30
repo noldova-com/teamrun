@@ -1395,6 +1395,30 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async closesTheBusyQueryOfTheProviderThatSignsOutWhenItsTurnEnds(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const gate = new GateStep();
+    const busy = new FakeClaudeQuery([SdkMessages.init("s-41", "none", null, []), gate, SdkMessages.success("s-41", "Done"), new WaitForCloseStep()]);
+    host.factory.next = busy;
+    const listener = new RecordingTurnListener();
+
+    try {
+      const running = adapter.runTurn(host.createRequest("Start", provider), listener, new AbortController().signal);
+      await Wait.until(() => listener.starts.length === 1, "The busy turn did not start.");
+      await adapter.signOut(provider);
+      const whileBusy = busy.closeCount;
+      gate.open();
+      const result = await running;
+      await Wait.until(() => busy.closeCount === 1, "The busy query was not closed after its turn.");
+
+      Assert.areEqual(JSON.stringify([0, TurnOutcome.Completed, 0]), JSON.stringify([whileBusy, result.outcome, adapter.activeRunCount]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async closesADeletedChatsIdleQueryNowAndItsBusyQueryWhenItsTurnEnds(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

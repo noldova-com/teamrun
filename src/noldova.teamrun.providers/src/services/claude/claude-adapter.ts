@@ -257,7 +257,11 @@ export class ClaudeAdapter implements IProviderAdapter {
       throw new TimeoutException(Resources.formatClaudeSignOutTimedOut(this.timings.signInCheckTimeout));
     if (!result.succeeded)
       throw new SignOutException(Resources.formatClaudeSignOutFailed(String.isNullOrWhitespace(result.output) ? null : result.output));
-    for (const chat of [...this.chats].filter(t => !t.isBusy && this.chatProviders.get(t) === provider.id)) {
+    for (const chat of [...this.chats].filter(t => this.chatProviders.get(t) === provider.id)) {
+      if (chat.isBusy) {
+        chat.retire();
+        continue;
+      }
       this.chats.delete(chat);
       void chat.stop();
     }
