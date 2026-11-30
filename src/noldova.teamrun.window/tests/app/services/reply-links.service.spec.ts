@@ -79,6 +79,16 @@ describe("ReplyLinksService", () => {
     expect(context.shownNotices()).toEqual([]);
   });
 
+  it("opens a full-path link outside the chat's folder as a full path, and refuses a link that leaves the folder", async () => {
+    links.openFile("/elsewhere/shot.png", linked, "D:\\repo");
+    links.openFile("/elsewhere/notes.md", linked, "D:\\repo");
+    links.openFile("../outside.md", linked, "D:\\repo");
+
+    await Wait.until(() => expect([context.shownInFolder, context.openedFiles, context.shownNotices().map(t => t.text)])
+      .toEqual([["/elsewhere/shot.png"], ["/elsewhere/notes.md"], [Resources.formatLinkedFileRefused("outside.md")]]));
+    expect(document.querySelector("nol-teamrun-image-viewer")).toBeNull();
+  });
+
   it("reports a file that can't be opened or shown, and a link that names no file it may open", async () => {
     context.openFileFailure = "Not opened";
     context.showInFolderFailure = "Not shown";
