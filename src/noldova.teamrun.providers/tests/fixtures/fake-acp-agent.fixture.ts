@@ -292,6 +292,7 @@ export class FakeAcpAgent {
       const mode = process.env["TEAMRUN_FAKE_ACP_INIT"];
       if (mode === "hang") return;
       if (mode === "invalid") { process.stdout.write("invalid json\n"); return; }
+      if (mode === "exit") process.exit(5);
       if (mode === "oversize") { process.stdout.write("x".repeat(16 * 1024 * 1024 + 1)); return; }
       if (COPILOT) {
         this.respond(id, { protocolVersion: 1, agentCapabilities: { auth: { logout: {} }, loadSession: true, mcpCapabilities: { http: true, sse: true },
