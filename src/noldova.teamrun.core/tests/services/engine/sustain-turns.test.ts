@@ -337,6 +337,49 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
+  public async readsAnOutsideMessageWhoseReplyStoppedAtALimitAsWorkingWhileTheEngineStillDecidesItsContinuation(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.turnTexts = [["Started"], ["Continued"]];
+    const deciding = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const findWindowTokensAsync = host.messages.findWindowTokensAsync.bind(host.messages);
+    host.messages.findWindowTokensAsync = async (providerId, model, transaction) => {
+      if (providerId === spare.id) {
+        deciding.resolve();
+        await gate.promise;
+      }
+      return findWindowTokensAsync(providerId, model, transaction);
+    };
+    const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await deciding.promise;
+    const stored = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json_extract(json, '$.status') AS status FROM messages WHERE json_extract(json, '$.teammateId') = ?",
+      [bob.id]));
+    const undecided = await host.engine.readOutsideAsync(handle);
+    host.messages.findWindowTokensAsync = findWindowTokensAsync;
+    gate.resolve();
+    await host.engine.waitForIdle();
+    const answered = await host.engine.readOutsideAsync(handle);
+
+    Assert.areEqual(MessageStatus.Failed, stored.map(t => t.readString("status")).join());
+    Assert.areEqual(OutsideReplyState.Working, undecided.state);
+    Assert.areEqual(`${OutsideReplyState.Answered} Continued`, `${answered.state} ${answered.text}`);
+  }
+
+  @TestMethod
+  public async readsAnOutsideMessageWhoseReplyStoppedAtALimitAsFailedOnceNoEntryIsLeftToContinueIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
+    const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(OutsideReplyState.Failed, (await host.engine.readOutsideAsync(handle)).state);
+  }
+
+  @TestMethod
   public async triesEachEntryOnceInAChainAndNamesEveryEntrysResetWhenNoneIsLeft(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);

@@ -319,7 +319,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       settleSafelyAsync: (conversationId, settleAsync) => this.settleSafelyAsync(conversationId, settleAsync)
     };
     this.organization = new OrganizationService(context);
-    this.outside = new OutsideMessages(services, callbacks);
+    this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
     this.permissions = new PermissionAsks(services, this.state, callbacks);
     this.keptSessions = new KeptSessions(services, callbacks);
@@ -1709,6 +1709,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
           const tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
           this.state.turns.set(token, item);
           this.state.replyRuns.set(item, run);
+          this.state.continuing.add(reply.id);
           try {
             const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path);
             const descriptor = this.registry.get(requested.kind).descriptor;
@@ -1759,13 +1760,22 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
             if (useFork)
               await this.conversations.setForkedSessionAsync(conversation.id, null);
           }
-          const continuation = await this.continueAfterLimitAsync(item, run);
+          let continuation: ReplyWork | null;
+          try {
+            continuation = await this.continueAfterLimitAsync(item, run);
+          }
+          finally {
+            this.state.continuing.delete(reply.id);
+          }
           if (!Object.isNull(continuation))
             work.splice(index + 1, 0, continuation);
+          else
+            await this.republishFailedAsync(reply.id);
           await this.handOffAsync(item, work);
           item.end();
         }
         catch (error) {
+          this.state.continuing.delete(reply.id);
           this.followed.delete(item);
           this.releaseWake(item);
           failures.push(error);
@@ -1851,6 +1861,12 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
         await this.attempts.recordAsync(item.message.conversationId, item.chain, teammateId, providerId, Resources.sustainAttemptNoRoom, transaction);
       return tried;
     });
+  }
+
+  private async republishFailedAsync(replyId: string): Promise<void> {
+    const ended = await this.messages.findAsync(replyId);
+    if (!Object.isNull(ended) && ended.status === MessageStatus.Failed)
+      this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
   }
 
   private async continueAfterLimitAsync(item: ReplyWork, run: ReplyRun): Promise<ReplyWork | null> {

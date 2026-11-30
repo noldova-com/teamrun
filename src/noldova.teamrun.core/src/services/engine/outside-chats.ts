@@ -28,12 +28,14 @@ export class OutsideChats {
   private readonly conversations: IConversationsService;
   private readonly messages: IMessagesService;
   private readonly events: IEventSink;
+  private readonly continuing: ReadonlySet<string>;
 
-  public constructor(context: DatabaseContext, conversations: IConversationsService, messages: IMessagesService, events: IEventSink) {
+  public constructor(context: DatabaseContext, conversations: IConversationsService, messages: IMessagesService, events: IEventSink, continuing: ReadonlySet<string>) {
     this.context = context;
     this.conversations = conversations;
     this.messages = messages;
     this.events = events;
+    this.continuing = continuing;
   }
 
   public async isOutsideAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean> {
@@ -75,7 +77,9 @@ export class OutsideChats {
       return new OutsideReply(handle, OutsideReplyState.Unknown);
     const reply = (await this.messages.listAsync(new MessageListParams(message.conversationId, message.sequence)))
       .filter(t => t.author === MessageAuthor.Provider && t.inReplyTo === message.id).at(-1) ?? null;
-    return Object.isNull(reply) ? new OutsideReply(handle, OutsideReplyState.Failed, Resources.outsideReplyNotStarted) : OutsideChats.replyOf(handle, reply);
+    if (Object.isNull(reply))
+      return new OutsideReply(handle, OutsideReplyState.Failed, Resources.outsideReplyNotStarted);
+    return reply.status === MessageStatus.Failed && this.continuing.has(reply.id) ? new OutsideReply(handle, OutsideReplyState.Working) : OutsideChats.replyOf(handle, reply);
   }
 
   private static replyOf(handle: string, reply: Message): OutsideReply {
