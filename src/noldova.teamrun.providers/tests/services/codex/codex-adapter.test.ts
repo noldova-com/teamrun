@@ -118,23 +118,85 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async endsBothAppServersWhenTheOneOfAProvidersOldFolderFailsToStartAfterItMoved(): Promise<void> {
+  public async dropsTheAppServerOfAProvidersOldFolderWhoseStartFailsAfterTheMove(): Promise<void> {
     using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "hang" }, host.command,
-      new ProviderTimings(5000, 5000, 300, 60_000, 1000, 300, 500, 500, 200, 1, 20));
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release", TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    mkdirSync(after.profileDir, { recursive: true });
+    writeFileSync(join(after.profileDir, "initialize-release"), String.empty);
+    try {
+      const listing = adapter.listModels(before).then(() => "listed", (error: unknown) => error);
+      await Wait.untilOrSettled(() => existsSync(join(before.profileDir, "initialize-held")), listing);
+      const moved = await adapter.checkSignIn(after);
+      const atMove = await Promise.race([listing, Promise.resolve("pending")]);
+      writeFileSync(join(before.profileDir, "initialize-release"), "fail");
+      const failure = await listing;
+      await host.programs.endedAt(1);
+
+      Assert.areEqual("pending", atMove);
+      Assert.areEqual(after.profileDir, moved.identity?.email);
+      Assert.isInstanceOf(failure, AppServerException);
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(1, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAProvidersOldAppServerWhileItsTurnOrKeptThreadHoldsItAfterTheFolderMovesAndEndsItOnceReleased(running: boolean): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    const listener = new RecordingTurnListener();
+    const controller = new AbortController();
+    try {
+      const first = adapter.runTurn(host.createRequest(running ? "streamOnInterrupt" : "complete", before), listener, controller.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 1, first);
+      const old = host.programs.started[0]?.processId ?? -1;
+      const second = await adapter.runTurn(host.createRequest("complete", after), new RecordingTurnListener(), new AbortController().signal);
+      const endedWhileHeld = host.programs.ended.includes(old);
+      controller.abort();
+      const firstResult = await first;
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "No wait was due within the idle limit.");
+      await host.programs.endOf(old);
+      const moved = await adapter.checkSignIn(after);
+
+      Assert.areEqual(running ? TurnOutcome.Interrupted : TurnOutcome.Completed, firstResult.outcome, firstResult.error ?? "no error");
+      Assert.areEqual(TurnOutcome.Completed, second.outcome, second.error ?? "no error");
+      Assert.isFalse(endedWhileHeld);
+      Assert.areEqual(after.profileDir, moved.identity?.email);
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(1, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async keepsAProvidersNewAppServerWhenACallFromBeforeTheMoveStillNamesTheOldFolder(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
     const before = host.createProvider("acc-1", "work");
     const after = host.createProvider("acc-1", "home");
     try {
-      const listing = adapter.listModels(before).then(() => null, (error: unknown) => error);
-      await Wait.untilOrSettled(() => existsSync(join(before.profileDir, "initialize-held")), listing);
+      await adapter.checkSignIn(before);
       const moved = await adapter.checkSignIn(after);
-      const failure = await listing;
-      await host.programs.endedAt(2);
+      const stale = await adapter.checkSignIn(before);
+      const current = await adapter.checkSignIn(after);
+      await host.programs.endedAt(1);
 
-      Assert.isInstanceOf(failure, AppServerUnavailableException);
-      Assert.areEqual(AuthStatus.Error, moved.authStatus);
-      Assert.areEqual(2, host.programs.started.length);
-      Assert.areEqual(0, adapter.clientCount);
+      Assert.areEqual(`${after.profileDir}|${before.profileDir}|${after.profileDir}`,
+        [moved, stale, current].map(t => t.identity?.email).join("|"));
+      Assert.areEqual(3, host.programs.started.length);
+      Assert.areEqual(JSON.stringify([host.programs.started[0]?.processId]), JSON.stringify(host.programs.ended));
+      Assert.areEqual(2, adapter.clientCount);
     }
     finally {
       await adapter.shutdown();

@@ -284,14 +284,14 @@ export class FakeCodexAppServer {
 
   private handleInitialize(id: number | string): void {
     const mode = process.env["TEAMRUN_FAKE_CODEX_INIT"];
-    if (mode === "fail") {
+    const release = join(String(process.env["CODEX_HOME"]), "initialize-release");
+    if (mode === "fail" || mode === "release" && existsSync(release) && readFileSync(release, "utf8") === "fail") {
       this.fail(id, -32000, "init failed", { detail: "x" });
       return;
     }
     if (mode === "exit") {
       process.exit(3);
     }
-    const release = join(String(process.env["CODEX_HOME"]), "initialize-release");
     if (mode === "release" && !existsSync(release)) {
       FakeCodexAppServer.mark("initialize-held", String(id));
       const poll = setInterval(() => {
