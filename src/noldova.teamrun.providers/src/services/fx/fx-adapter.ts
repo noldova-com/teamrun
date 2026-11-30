@@ -65,7 +65,11 @@ export class FxAdapter extends AcpAdapter {
       : new SignInCheck(AuthStatus.LoggedIn, null, null, null);
   }
 
-  public override async signOut(provider: Provider): Promise<void> {
+  public override signOut(provider: Provider): Promise<void> {
+    return this.signOutStopped(provider, () => this.logOutAsync(provider));
+  }
+
+  private async logOutAsync(provider: Provider): Promise<void> {
     const environment = await this.runner.readEnvironmentAsync(this.fx.baseEnvironment);
     const failures: Error[] = [];
     for (const account of Resources.fxAccounts) {

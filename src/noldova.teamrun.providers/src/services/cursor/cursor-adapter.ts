@@ -55,7 +55,11 @@ export class CursorAdapter extends AcpAdapter {
     return Object.isNull(about) || !about.succeeded ? check : CursorAboutReader.read(about.stdout, check);
   }
 
-  public override async signOut(provider: Provider): Promise<void> {
+  public override signOut(provider: Provider): Promise<void> {
+    return this.signOutStopped(provider, () => this.logOutAsync(provider));
+  }
+
+  private async logOutAsync(provider: Provider): Promise<void> {
     const launch = this.cursor.signOutLaunch(provider, await this.runner.readEnvironmentAsync(this.cursor.baseEnvironment));
     const result = await this.runner.run(launch.command.withOrigin(new ProcessOrigin(Resources.cursorKindId, provider.id)), launch.environment, this.commandTimeout);
     if (result.timedOut)

@@ -23,6 +23,7 @@ import { CursorTestHost } from "../../fixtures/cursor-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
 
 @TestClass
@@ -402,6 +403,25 @@ export class CursorAdapterTests {
     Assert.areEqual(host.provider.profileDir, recorded["CURSOR_CONFIG_DIR"]);
     Assert.areEqual(join(host.provider.profileDir, "data"), recorded["CURSOR_DATA_DIR"]);
     Assert.areEqual(AuthStatus.LoggedOut, check.authStatus);
+  }
+
+  @TestMethod
+  public async stopsTheProvidersAgentsBeforeCursorsLogoutAndStartsNoneUntilItEnds(): Promise<void> {
+    await using host = new CursorTestHost();
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_CURSOR_LOGOUT: "hold" });
+    const turn = await adapter.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
+    const agents = [...host.programs.started];
+
+    const signingOut = adapter.signOut(host.provider);
+    await Wait.untilOrSettled(() => existsSync(join(host.provider.profileDir, "logout-held.txt")), signingOut);
+    await Promise.all(agents.map(t => host.programs.endOf(t.processId)));
+    const during = await adapter.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
+    writeFileSync(join(host.provider.profileDir, "logout-released.txt"), "");
+    await signingOut;
+
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "no error");
+    Assert.areEqual(`${TurnOutcome.Failed} ${Resources.formatSigningOut("Cursor")}`, `${during.outcome} ${during.error}`);
+    Assert.isTrue(existsSync(join(host.provider.profileDir, "signed-out.txt")));
   }
 
   @TestMethod
