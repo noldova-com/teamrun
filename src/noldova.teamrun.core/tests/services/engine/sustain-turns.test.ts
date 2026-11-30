@@ -1178,7 +1178,7 @@ export class SustainTurnsTests {
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
     host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(),
       abilities: new ProviderAbilities({ ...cells, [ProviderAbility.Compact]: AbilityCell.cannot("it lists no compact command") }).toJson() });
-    host.adapter.detailTexts = [SustainTurnsTests.longAsk("summary")];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { role: SustainTurnsTests.longAsk("role") }));
     const asked = host.adapter.requests.length;
 
     await SustainTurnsTests.ask(host, conversation, bob, "/compact");
