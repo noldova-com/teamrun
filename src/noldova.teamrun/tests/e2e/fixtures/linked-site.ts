@@ -13,6 +13,12 @@ import { type ElectronApplication, type Page, expect } from "playwright/test";
 import { LocalServer } from "./local-server.ts";
 import { TeamRunApp } from "./teamrun-app.fixture.ts";
 
+type InputEvents = [number, string][];
+
+declare global {
+  var nolInput: InputEvents | undefined;
+}
+
 export interface ILinkStep {
   readonly from: string;
   readonly to: string;
@@ -105,8 +111,8 @@ export class LinkedSite {
     const [x = 0, y = 0] = await centreAsync();
     await application.evaluate(async ({ webContents }, { address, at, button }) => {
       const contents = webContents.getAllWebContents().find(t => t.getURL() === address);
-      const record: unknown[] = [];
-      Reflect.set(globalThis, "nolInput", record);
+      const record: InputEvents = [];
+      globalThis.nolInput = record;
       contents?.on("input-event", (_event, input) => record.push([Date.now(), input.type]));
       await contents?.executeJavaScript("window.nolEvents = []; for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'auxclick', 'blur', 'focus', 'visibilitychange']) "
         + "window.addEventListener(type, event => window.nolEvents.push([Date.now(), type, event.isTrusted]), true); true");
@@ -118,7 +124,7 @@ export class LinkedSite {
     const stateAsync = (): Promise<unknown> => application.evaluate(async ({ webContents, BrowserWindow }, address) => {
       const contents = webContents.getAllWebContents().find(t => t.getURL() === address);
       return {
-        input: Reflect.get(globalThis, "nolInput"),
+        input: globalThis.nolInput,
         isFocused: contents?.isFocused(),
         windows: BrowserWindow.getAllWindows().map(t => ({ isFocused: t.isFocused(), isVisible: t.isVisible(), bounds: t.getContentBounds() })),
         page: await contents?.executeJavaScript("({ events: window.nolEvents, visibility: document.visibilityState, hasFocus: document.hasFocus(), size: [innerWidth, innerHeight] })")

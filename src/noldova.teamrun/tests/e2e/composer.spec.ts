@@ -11,6 +11,12 @@ import { expect } from "playwright/test";
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { test } from "./fixtures/teamrun-app.fixture.ts";
 
+type ComposerErrors = string[];
+
+declare global {
+  var composerErrors: ComposerErrors | undefined;
+}
+
 const LINES: number = 12;
 const SENDS: number = 3;
 
@@ -18,8 +24,8 @@ test.describe("the composer", () => {
   test("sends tall messages one after another, its field shrinking each time, with no ResizeObserver loop error in the window", async ({ app }) => {
     const page = await app.openChatAsync();
     await page.evaluate(() => {
-      const errors: string[] = [];
-      (globalThis as Record<string, unknown>)["composerErrors"] = errors;
+      const errors: ComposerErrors = [];
+      globalThis.composerErrors = errors;
       window.addEventListener("error", event => errors.push(event.message));
     });
     const field = page.getByRole("combobox", { name: "Message", exact: true });
@@ -32,7 +38,7 @@ test.describe("the composer", () => {
     }
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
-    expect(await page.evaluate(() => (globalThis as Record<string, unknown>)["composerErrors"])).toEqual([]);
+    expect(await page.evaluate(() => globalThis.composerErrors)).toEqual([]);
     expect(app.unexpectedFailures).toEqual([]);
   });
 });

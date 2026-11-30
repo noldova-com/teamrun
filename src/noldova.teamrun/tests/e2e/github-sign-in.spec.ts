@@ -12,6 +12,7 @@ import path from "node:path";
 import { type Locator, type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import type { OpenedLinks } from "./fixtures/opened-links.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 interface IEdges {
@@ -77,8 +78,8 @@ test("Settings' Accounts and hosts page lines up with Settings' other pages, and
   const log = path.join(app.work, "github.log");
   const page = await app.openChatAsync({ TEAMRUN_GITHUB_DOUBLE_CODE: USER_CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log }, [DOUBLE]);
   await app.electronApp.evaluate(({ shell }) => {
-    const opened: string[] = [];
-    Reflect.set(globalThis, "openedLinks", opened);
+    const opened: OpenedLinks = [];
+    globalThis.openedLinks = opened;
     shell.openExternal = (url: string): Promise<void> => {
       opened.push(url);
       return Promise.resolve();
@@ -123,7 +124,7 @@ test("Settings' Accounts and hosts page lines up with Settings' other pages, and
   await expect(code).toHaveText(USER_CODE, { timeout: 30_000 });
   await expect(section.getByText(`Paste the code ${USER_CODE} on GitHub's page; it's copied.`)).toBeVisible();
   expect(await app.electronApp.evaluate(({ clipboard }) => clipboard.readText())).toBe(USER_CODE);
-  await expect.poll(() => app.electronApp.evaluate(() => Reflect.get(globalThis, "openedLinks")), TeamRunApp.pollOf()).toEqual([VERIFICATION_URI]);
+  await expect.poll(() => app.electronApp.evaluate(() => globalThis.openedLinks), TeamRunApp.pollOf()).toEqual([VERIFICATION_URI]);
   const [accountTitle, codeEdges] = await Promise.all([edgesOf(section.locator(".nol-git-github-setting-title")), edgesOf(code)]);
   expectAt(codeEdges.left, accountTitle.left, "the code's start against the Account title's");
 
@@ -157,8 +158,8 @@ test("with the default Links setting, the GitHub card's sign-in on Settings' Acc
   const log = path.join(app.work, "github.log");
   const page = await app.openChatAsync({ TEAMRUN_GITHUB_DOUBLE_CODE: USER_CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log, TEAMRUN_GITHUB_DOUBLE_VERIFICATION: OTHER_VERIFICATION_URI }, [DOUBLE]);
   await app.electronApp.evaluate(({ shell }) => {
-    const opened: string[] = [];
-    Reflect.set(globalThis, "openedLinks", opened);
+    const opened: OpenedLinks = [];
+    globalThis.openedLinks = opened;
     shell.openExternal = (url: string): Promise<void> => {
       opened.push(url);
       return Promise.resolve();
@@ -171,7 +172,7 @@ test("with the default Links setting, the GitHub card's sign-in on Settings' Acc
 
   await signIn.click();
 
-  await expect.poll(() => app.electronApp.evaluate(() => Reflect.get(globalThis, "openedLinks")), TeamRunApp.pollOf()).toEqual([OTHER_VERIFICATION_URI]);
+  await expect.poll(() => app.electronApp.evaluate(() => globalThis.openedLinks), TeamRunApp.pollOf()).toEqual([OTHER_VERIFICATION_URI]);
   await expect(page.getByRole("tab", { name: /teamrun-e2e[.]invalid/u })).toHaveCount(0);
   const lines = linesOf(log);
   expect(lines.filter(t => t.startsWith("answered "))[0]).toBe(DEVICE_CODE_ANSWERED);

@@ -14,6 +14,12 @@ import { expect } from "playwright/test";
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
+type SandboxLeave = string;
+
+declare global {
+  var sandboxLeave: SandboxLeave | undefined;
+}
+
 const SANDBOX_PAGE = [
   "<!doctype html><title>Sandbox</title><pre id=\"out\">{}</pre><script>",
   "const seen = {}; const violations = []; const port = location.port;",
@@ -111,14 +117,16 @@ test("a page a teammate shows opens as its own document with the page in its vie
     const address = await app.electronApp.evaluate(({ webContents }) => webContents.getAllWebContents().find(t => t.getTitle() === "Sandbox")?.getURL() ?? "");
     await app.electronApp.evaluate(({ webContents }, shown) => {
       const contents = webContents.getAllWebContents().find(t => t.getURL() === shown);
-      Object.assign(globalThis, { sandboxLeave: contents?.getURL() ?? "no page" });
+      globalThis.sandboxLeave = contents?.getURL() ?? "no page";
       contents?.on("will-frame-navigate", event => {
         if (event.isMainFrame && event.url === "https://example.com/")
-          Object.assign(globalThis, { sandboxLeave: event.defaultPrevented ? "refused" : "allowed" });
+          globalThis.sandboxLeave = event.defaultPrevented ? "refused" : "allowed";
       });
-      void contents?.executeJavaScript("location.href = 'https://example.com/'; true").then(undefined, () => Object.assign(globalThis, { sandboxLeave: "unreachable" }));
+      void contents?.executeJavaScript("location.href = 'https://example.com/'; true").then(undefined, () => {
+        globalThis.sandboxLeave = "unreachable";
+      });
     }, address);
-    const leave = (): Promise<string> => app.electronApp.evaluate(() => String(Reflect.get(globalThis, "sandboxLeave")));
+    const leave = (): Promise<string> => app.electronApp.evaluate(() => String(globalThis.sandboxLeave));
     const kept = (): Promise<string[]> => app.electronApp.evaluate(async ({ webContents }) => {
       const contents = webContents.getAllWebContents().find(t => t.getTitle() === "Sandbox");
       return [contents?.getURL() ?? "", String(await contents?.executeJavaScript("location.href") ?? "")];
