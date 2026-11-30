@@ -115,4 +115,74 @@ describe("TreeFocus", () => {
 
     expect([kept, TreeFocusHost.focused]).toEqual(["a2", "Outside"]);
   });
+
+  it("keeps the item that took focus as its stop over the preferred one", async () => {
+    host.preferred.set("b");
+    host.item("a1").focus();
+    await fixture.whenStable();
+
+    expect(host.tabStops).toEqual(["a1"]);
+  });
+
+  it("holds only its own items, in their order on the page whatever order it is given them in", async () => {
+    host.reversed.set(true);
+    await fixture.whenStable();
+
+    expect([host.tree.neighbourOf("a1"), host.tree.neighbourOf("b"), host.tree.stop()?.treeKey(), host.other.neighbourOf("x"), host.other.stop()?.treeKey()])
+      .toEqual(["a2", "a2", "a", "y", "x"]);
+  });
+
+  it("takes the rename key with Ctrl, Alt or Meta as no rename, and keeps the rename key's own default from the page", async () => {
+    host.item("a").focus();
+    await userEvent.keyboard(`{Control>}{${Resources.renameKey}}{/Control}`);
+    await userEvent.keyboard(`{Alt>}{${Resources.renameKey}}{/Alt}`);
+    await userEvent.keyboard(`{Meta>}{${Resources.renameKey}}{/Meta}`);
+    const ignored = [...host.renamed];
+
+    const passed = host.item("a").element.dispatchEvent(new KeyboardEvent("keydown", { key: Resources.renameKey, bubbles: true, cancelable: true }));
+
+    expect([ignored, passed, host.renamed]).toEqual([[], false, ["a"]]);
+  });
+
+  it("leaves arrows with Alt or Meta to the page", async () => {
+    host.item("a").focus();
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await userEvent.keyboard("{Meta>}{ArrowDown}{/Meta}");
+
+    expect(TreeFocusHost.focused).toBe("a");
+  });
+
+  it("leaves a lost focus on the page when neither the item nor a fallback is there", async () => {
+    host.outside.focus();
+    host.tree.focusIfLostLater("missing", () => null);
+    host.outside.blur();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps focus only for the named item, only when focus is on it or on the page, and refocuses it from the page", async () => {
+    host.item("a2").focus();
+    host.tree.keepFocusLater("a1", host.item("a2").element);
+    host.outside.focus();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const otherKey = TreeFocusHost.focused;
+
+    host.outside.focus();
+    host.tree.keepFocusLater("a2", host.outside);
+    host.item("b").focus();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const elsewhere = TreeFocusHost.focused;
+
+    host.outside.blur();
+    host.item("b").element.blur();
+    host.tree.keepFocusLater("a2", document.body);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect([otherKey, elsewhere, TreeFocusHost.focused]).toEqual(["Outside", "b", "a2"]);
+  });
 });

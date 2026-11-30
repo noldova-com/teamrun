@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ElementRef, Injector, type Signal, type WritableSignal, inject, signal, viewChildren } from "@angular/core";
+import { Component, ElementRef, Injector, type Signal, type WritableSignal, computed, inject, signal, viewChildren } from "@angular/core";
 
 import { TreeItemDirective } from "../../src/app/components/projects-view/tree-item.directive";
 import { TreeFocus } from "../../src/app/models/tree-focus";
@@ -21,6 +21,9 @@ import { Required } from "./required.fixture";
       <div [nolTeamrunTreeItem]="tree" [treeKey]="key" [treeLabel]="key" [treeParent]="parents.get(key) ?? null" [treeExpanded]="true"
         (renamed)="renamed.push(key)">{{ key }}</div>
     }
+    @for (key of otherKeys; track key) {
+      <div [nolTeamrunTreeItem]="other" [treeKey]="key" [treeLabel]="key">{{ key }}</div>
+    }
     <button class="outside">Outside</button>
   `
 })
@@ -30,11 +33,14 @@ export class TreeFocusHost {
   public readonly preferred: WritableSignal<string | null> = signal(null);
   public readonly renamed: string[] = [];
   public readonly items: Signal<readonly TreeItemDirective[]> = viewChildren(TreeItemDirective);
-  public readonly tree: TreeFocus = new TreeFocus(this.items, this.preferred, inject(Injector));
+  public readonly reversed: WritableSignal<boolean> = signal(false);
+  public readonly tree: TreeFocus = new TreeFocus(computed(() => this.reversed() ? this.items().toReversed() : this.items()), this.preferred, inject(Injector));
+  public readonly otherKeys: readonly string[] = ["x", "y"];
+  public readonly other: TreeFocus = new TreeFocus(this.items, signal(null), inject(Injector));
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   public get tabStops(): string[] {
-    return this.items().filter(t => t.element.tabIndex === 0).map(t => t.treeKey());
+    return this.items().filter(t => t.owner() === this.tree && t.element.tabIndex === 0).map(t => t.treeKey());
   }
 
   public get outside(): HTMLButtonElement {

@@ -32,4 +32,11 @@ describe("QuestionSummary", () => {
       [["platform", "Platform", "Web"], ["notes", "Anything else?", Resources.questionHiddenAnswer]],
       [["platform", "Platform", Resources.questionHiddenAnswer], ["notes", "Anything else?", Resources.questionHiddenAnswer]]]);
   });
+
+  it("labels a question with a blank header by its text", () => {
+    const blank = new Approval("q1", "m9", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options, ApprovalStatus.Pending,
+      null, SampleData.timestamp, null, [new ApprovalQuestion("notes", "  ", "Anything else?", [], false, true, false)]);
+
+    expect(QuestionSummary.of(blank).map(t => t.label)).toEqual(["Anything else?"]);
+  });
 });

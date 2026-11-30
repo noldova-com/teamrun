@@ -10,6 +10,8 @@ import { AuthStatus, DiscoveredProfile, ProviderKindInstallation, ProviderKindIn
 
 import { ProviderFoundRow } from "../../../src/app/models/provider-found-row";
 import { ProviderListGroup } from "../../../src/app/models/provider-list-group";
+import { ProviderRow } from "../../../src/app/models/provider-row";
+import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("ProviderListGroup", () => {
   const found = new ProviderFoundRow(new DiscoveredProfile("codex", "D:\\profiles\\codex-lab", "codex-lab", false, AuthStatus.LoggedIn), "Found", "found", "green",
@@ -24,6 +26,9 @@ describe("ProviderListGroup", () => {
   });
 
   it("counts its rows and found profiles together", () => {
-    expect([new ProviderListGroup("codex", "Codex", [], []).count, new ProviderListGroup("codex", "Codex", [], [found, found]).count]).toEqual([0, 2]);
+    const row = new ProviderRow(SampleData.provider, "Signed in", "green", "me", "", false, false, false, null, null, "Pro", [], null, null, null);
+
+    expect([new ProviderListGroup("codex", "Codex", [], []).count, new ProviderListGroup("codex", "Codex", [], [found, found]).count,
+      new ProviderListGroup("codex", "Codex", [row], [found]).count]).toEqual([0, 2, 2]);
   });
 });
