@@ -179,7 +179,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     return this.declined.has(itemId);
   }
 
-  private async flushAsync(): Promise<void> {
+  public async flushAsync(): Promise<void> {
     try {
       await this.stream.flushAsync();
     }
