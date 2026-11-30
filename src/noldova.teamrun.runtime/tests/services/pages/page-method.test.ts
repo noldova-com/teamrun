@@ -65,11 +65,9 @@ export class PageMethodTests {
       });
       const unlisted = PageView.fromJson(await serving.callAsync("teamrun.pageOpen", { pageId: id, version: null }));
 
-      Assert.areEqual(`${id},${id}`, `${unset.id},${unlisted.id}`);
-      Assert.areEqual(["A page view's origins could not be set (RangeError).", "The page views could not be listed to set their origins (string)."].join("
-"),
-        harness.lines.join("
-"));
+      Assert.areEqual(`${id},${id}`, `${unset.page.id},${unlisted.page.id}`);
+      Assert.areEqual(["A page view's origins could not be set (RangeError).", "The page views could not be listed to set their origins (string)."].join("\n"),
+        harness.lines.join("\n"));
     }
     finally {
       await harness.pages.closeAsync();
