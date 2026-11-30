@@ -74,6 +74,7 @@ export class BackgroundTasksViewComponent {
   });
   protected readonly hasTasks: Signal<boolean> = computed(() => this.all().length > 0);
   protected readonly isEmpty: Signal<boolean> = computed(() => !this.hasTasks() && Object.isNull(this.loadError()));
+  protected readonly emptyText: Signal<string> = computed(() => Object.isNull(this.conversationId()) ? Resources.noChatOpenText : Resources.noBackgroundTasksText);
 
   public constructor() {
     effect(() => {

@@ -820,7 +820,7 @@ export class ComposerComponent {
   }
 
   protected showProviders(): void {
-    this.context.openDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, Resources.providersTitle);
+    this.store.openProviders();
   }
 
   protected usedUpOf(providerId: string): string | null {

@@ -129,7 +129,6 @@ export class ProvidersViewComponent {
   });
   protected readonly checkable: Signal<readonly string[]> = computed(() => this.store.enabledProviders()
     .filter(t => this.store.hasKind(t.kind) && !this.store.signingIn().has(t.id)).map(t => t.id));
-  protected readonly teammateStep: WritableSignal<boolean> = signal(false);
   protected readonly finishing: WritableSignal<boolean> = signal(false);
   protected readonly canContinue: Signal<boolean> = computed(() => this.store.enabledProviders().some(t => t.authStatus === AuthStatus.LoggedIn));
   protected readonly error: WritableSignal<string | null> = signal(null);
@@ -174,6 +173,7 @@ export class ProvidersViewComponent {
       untracked(() => void this.search());
     });
     inject(DestroyRef).onDestroy(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
+    this.store.showFirstTeammateStep(false);
     effect(() => {
       for (const provider of this.store.providers())
         if (provider.enabled && provider.authStatus === AuthStatus.LoggedIn)
@@ -266,7 +266,7 @@ export class ProvidersViewComponent {
 
   protected async continue(): Promise<void> {
     if (await this.finish())
-      this.teammateStep.set(true);
+      this.store.showFirstTeammateStep(true);
   }
 
   protected add(): void {

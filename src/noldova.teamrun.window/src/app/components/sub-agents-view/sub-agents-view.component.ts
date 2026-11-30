@@ -71,6 +71,7 @@ export class SubAgentsViewComponent {
   });
   protected readonly selected: Signal<MessageFocus | null> = this.store.subAgentFocus;
   protected readonly isEmpty: Signal<boolean> = computed(() => this.cards().length === 0 && !this.history.loading() && Object.isNull(this.history.error()));
+  protected readonly emptyText: Signal<string> = computed(() => Object.isNull(this.store.shownConversationId()) ? Resources.noChatOpenText : Resources.noSubAgentsText);
 
   public constructor() {
     effect(() => {

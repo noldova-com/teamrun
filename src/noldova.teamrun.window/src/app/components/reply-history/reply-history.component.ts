@@ -51,8 +51,11 @@ export class ReplyHistoryComponent {
   protected readonly newestLast: VirtualListEdge = VirtualListEdge.End;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly label: Signal<string> = computed(() => Resources.replyPanelTitles[this.panel()]);
-  protected readonly emptyText: Signal<string> = computed(() =>
-    this.panel() === ReplyPanel.Changes && this.history.ranCommands() ? Resources.noFolderChangesText : Resources.replyPanelEmptyTexts[this.panel()]);
+  protected readonly emptyText: Signal<string> = computed(() => {
+    if (Object.isNull(this.store.shownConversationId()))
+      return Resources.noChatOpenText;
+    return this.panel() === ReplyPanel.Changes && this.history.ranCommands() ? Resources.noFolderChangesText : Resources.replyPanelEmptyTexts[this.panel()];
+  });
   protected readonly selectedId: WritableSignal<string | null> = signal(null);
   protected readonly isEmpty: Signal<boolean> = computed(() =>
     (this.history.source()?.length() ?? 0) === 0 && !this.history.loading() && Object.isNull(this.history.error()));

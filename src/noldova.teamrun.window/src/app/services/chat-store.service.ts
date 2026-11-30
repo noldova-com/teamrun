@@ -198,6 +198,7 @@ export class ChatStoreService {
   private readonly kindsLoadedSignal: WritableSignal<boolean> = signal(false);
   private readonly kindLoadsSignal: WritableSignal<number> = signal(0);
   private readonly welcomingSignal: WritableSignal<boolean> = signal(false);
+  private readonly firstTeammateStepSignal: WritableSignal<boolean> = signal(false);
   private readonly providersSignal: WritableSignal<readonly Provider[]> = signal([]);
   private readonly signingInSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly signInLinksSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
@@ -311,6 +312,8 @@ export class ChatStoreService {
   public readonly invalidations: Signal<number> = this.invalidationsSignal.asReadonly();
   public readonly kindsFailed: Signal<boolean> = this.kindsFailedSignal.asReadonly();
   public readonly welcoming: Signal<boolean> = this.welcomingSignal.asReadonly();
+  public readonly firstTeammateStep: Signal<boolean> = this.firstTeammateStepSignal.asReadonly();
+  public readonly providersTitle: Signal<string> = computed(() => this.firstTeammateStep() ? Resources.firstTeammateStepTitle : Resources.providersTitle);
   public readonly kindsLoaded: Signal<boolean> = this.kindsLoadedSignal.asReadonly();
   public readonly loadingKinds: Signal<boolean> = computed(() => this.kindLoadsSignal() > 0);
   public readonly providers: Signal<readonly Provider[]> = computed(() => NameOrder.sort(this.providersSignal(), t => t.label));
@@ -1891,6 +1894,15 @@ export class ChatStoreService {
 
   public welcome(): void {
     this.welcomingSignal.set(true);
+  }
+
+  public showFirstTeammateStep(shown: boolean): void {
+    this.firstTeammateStepSignal.set(shown);
+    this.context.updateDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, { title: this.providersTitle() });
+  }
+
+  public openProviders(): void {
+    this.context.openDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, this.providersTitle());
   }
 
   public async showChatPageAsync(conversationId: string): Promise<void> {

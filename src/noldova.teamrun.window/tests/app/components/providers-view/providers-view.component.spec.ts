@@ -23,6 +23,8 @@ import {
   FirstLaunch,
   Harness,
   MethodName,
+  PanelName,
+  PanelRequestedPayload,
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
@@ -59,6 +61,7 @@ import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { ComposerChoicesService } from "../../../../src/app/services/composer-choices.service";
+import { PanelRequests } from "../../../../src/app/services/panel-requests";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -3775,6 +3778,32 @@ describe("ProvidersViewComponent", () => {
         .toEqual(new ComposerSettings(SampleData.provider.kind, null, null, SampleData.provider.id, "t1")));
       await Wait.until(() => expect(step()).toBeNull());
       expect([welcome(), element().querySelector(".nol-teamrun-your-providers") !== null]).toEqual([null, true]);
+    });
+
+    it("names the tab Providers on the form, Your first teammate while that step shows, and Providers again after Not now", async () => {
+      const title = (): string | undefined => context.updates.filter(t => t.name === Resources.providersDocumentName && t.instance === Resources.providersDocumentInstance).at(-1)?.update.title;
+      await welcomed();
+      expect(title()).toBe(Resources.providersTitle);
+
+      button(".nol-teamrun-continue").click();
+      await Wait.until(() => expect(title()).toBe(Resources.firstTeammateStepTitle));
+      button(".nol-teamrun-not-now").click();
+
+      await Wait.until(() => expect(step()).toBeNull());
+      expect(title()).toBe(Resources.providersTitle);
+    });
+
+    it("keeps the tab named Your first teammate when a panel request opens Providers while that step shows", async () => {
+      await continued(t => t.answer(MethodName.WindowFocused, () => null).answer(MethodName.WindowClosed, () => null).answer(MethodName.PanelAnswered, () => null));
+      PanelRequests.register(context, store);
+      try {
+        context.emit(EventName.PanelRequested, new PanelRequestedPayload("r1", store.windowId, PanelName.Providers, null, true).toJson());
+
+        const opened = context.openedDocuments.filter(t => t.name === Resources.providersDocumentName && t.instance === Resources.providersDocumentInstance);
+        expect(opened.map(t => t.title)).toEqual([Resources.firstTeammateStepTitle]);
+      } finally {
+        PanelRequests.release(context);
+      }
     });
 
     it("offers each enabled provider by its name and kind under Answered by, and makes the teammate on the one the person chooses", async () => {

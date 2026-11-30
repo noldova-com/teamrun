@@ -149,6 +149,23 @@ describe("TeamRun's window part", () => {
     expect([context.dialogs, context.keptDocuments]).toEqual([[], []]);
   });
 
+  it("opens Providers from Manage providers under the first teammate step's name while that step shows, and as Providers once it closes", async () => {
+    const context = new FakeWindowPartContext();
+    await createPart().activateAsync(context);
+    const store = ChatStoreService.of(context);
+    const show = context.commands.find(t => t.name === Resources.showProvidersCommand);
+
+    store.showFirstTeammateStep(true);
+    await show?.runAsync(null);
+    store.showFirstTeammateStep(false);
+    await show?.runAsync(null);
+
+    expect(context.openedDocuments.map(t => [t.name, t.instance, t.title])).toEqual([
+      [Resources.providersDocumentName, Resources.providersDocumentInstance, Resources.firstTeammateStepTitle],
+      [Resources.providersDocumentName, Resources.providersDocumentInstance, Resources.providersTitle]
+    ]);
+  });
+
   it("opens My organization's tab from Show organization when the list can't be read, so its view says why and offers Retry", async () => {
     const context = new FakeWindowPartContext().fail(MethodName.OrganizationList, "The runtime is gone.");
     await createPart().activateAsync(context);
