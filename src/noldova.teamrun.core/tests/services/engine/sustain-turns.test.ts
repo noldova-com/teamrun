@@ -288,6 +288,33 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
+  public async runsTheMovedTurnOnTheAccountItChoseWhenTheOrderChangesWhileItsSessionIsCarried(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    const soon = await host.createProviderAsync("fake", "Soon");
+    const fallbacks = [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(soon.id, "fake-large", "high")];
+    host.planUsage.record("fake", spare.id, [new PlanWindow(PlanWindowName.FiveHour, 10, new Date(5 * SustainTurnsTests.hour).toISOString())], new Date(0).toISOString());
+    host.planUsage.record("fake", soon.id, [new PlanWindow(PlanWindowName.FiveHour, 90, new Date(SustainTurnsTests.hour).toISOString())], new Date(0).toISOString());
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks, resetsSoonestFirst: false }));
+    const carried: string[] = [];
+    host.adapter.carrySession = async (from, to, session): Promise<SessionCarry> => {
+      carried.push(`${from?.id}>${to.id}|${session}`);
+      await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { resetsSoonestFirst: true }));
+      return SessionCarry.Carried;
+    };
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
+
+    await SustainTurnsTests.ask(host, conversation, bob, "one");
+
+    const requests = host.adapter.requests;
+    Assert.areEqual([work.id, spare.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual("null,session-1", requests.map(t => String(t.resumeNativeSessionId)).join(","));
+    Assert.areEqual("fake-small", requests[1]?.requested.model);
+    Assert.areEqual(`${work.id}>${spare.id}|session-1`, carried.join(","));
+    Assert.areEqual(Resources.formatSustainKept("Fake provider", "Spare", "fake-small", "Work"), (await SustainTurnsTests.notesAsync(host, conversation)).join("|"));
+  }
+
+  @TestMethod
   public async continuesALimitedReplyOnTheNextEntryAheadOfAQueuedMessageWithWhatItWrote(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
