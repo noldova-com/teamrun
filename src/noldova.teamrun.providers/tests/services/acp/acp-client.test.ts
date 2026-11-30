@@ -17,6 +17,7 @@ import { AcpClient, AcpConnectionException, AcpRequestException, GrokToolGate, t
 import { CodedError } from "../../fixtures/coded-error.fixture.js";
 import { CopilotTestHost } from "../../fixtures/copilot-test-host.fixture.js";
 import { CountingAcpClientListener } from "../../fixtures/counting-acp-client-listener.fixture.js";
+import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { HeldAcpClientListener } from "../../fixtures/held-acp-client-listener.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
@@ -59,7 +60,7 @@ export class AcpClientTests {
       errors.end();
       started.end(0, null);
     });
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), AcpClientTests.TIMINGS, host.timer,
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS, host.timer,
       MessageFraming.ContentLength);
     const unstarted = client.processId;
     client.start();
@@ -92,7 +93,7 @@ export class AcpClientTests {
     const errors = new PassThrough();
     const entered = Promise.withResolvers<void>();
     const held = Promise.withResolvers<void>();
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), AcpClientTests.TIMINGS, host.timer);
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS, host.timer);
     client.setListener({ onRequest: () => Promise.resolve(null), onResponseAsync: () => Promise.resolve(), onExitAsync: () => Promise.resolve(),
       onNotificationAsync: () => {
         entered.resolve();
@@ -133,7 +134,7 @@ export class AcpClientTests {
       started.end(0, null);
     });
     const notifications: string[] = [];
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), AcpClientTests.TIMINGS, host.timer);
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS, host.timer);
     client.setListener({ onRequest: () => Promise.resolve(null), onExitAsync: () => Promise.resolve(),
       onResponseAsync: () => Promise.reject(new Error("Unreadable response")),
       onNotificationAsync: method => {
@@ -167,7 +168,7 @@ export class AcpClientTests {
     const bounds: number[] = [];
     const tree: IProcessTree = { endTree: () => Promise.resolve(true), endOwnTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
       endLeftovers: (_processId, _launched, exited) => { bounds.push(exited); return Promise.resolve(); } };
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), AcpClientTests.TIMINGS, host.timer,
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS, host.timer,
       MessageFraming.Lines, tree);
     client.start();
     started.attach(7, new PassThrough(), output, errors, () => Promise.resolve());
@@ -196,7 +197,7 @@ export class AcpClientTests {
     const tree: IProcessTree = { endTree: () => Promise.resolve(true), endOwnTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
       endLeftovers: processId => { swept.push(processId); return new Promise<void>(() => undefined); } };
     const timer = new ElapsedDelayTimer(AcpClientTests.TIMINGS.killWait);
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), AcpClientTests.TIMINGS, timer,
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS, timer,
       MessageFraming.Lines, tree);
     client.start();
     started.attach(7, new PassThrough(), output, errors, () => Promise.resolve());
@@ -222,7 +223,7 @@ export class AcpClientTests {
       const started = new StartedProcess();
       const output = new PassThrough();
       const errors = new PassThrough();
-      const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), AcpClientTests.TIMINGS,
+      const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS,
         host.timer, MessageFraming.Lines, tree);
       client.start();
       started.attach(index + 1, new PassThrough(), output, errors, () => Promise.resolve());
@@ -244,7 +245,7 @@ export class AcpClientTests {
     const input = new Writable({ write: (_chunk, _encoding, callback) => callback(new CodedError("write EPIPE", "EPIPE")) });
     const output = new PassThrough();
     const errors = new PassThrough();
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), AcpClientTests.TIMINGS, host.timer);
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS, host.timer);
     client.start();
     started.attach(7, input, output, errors, () => Promise.resolve());
     try {
@@ -505,7 +506,7 @@ export class AcpClientTests {
       started.end(0, null);
     });
     const gate = new GrokToolGate();
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), AcpClientTests.TIMINGS, host.timer,
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS, host.timer,
       MessageFraming.Lines, null, gate);
     const held = Promise.withResolvers<JsonValue>();
     client.setListener(new HeldAcpClientListener(held.promise, []));

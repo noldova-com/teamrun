@@ -304,7 +304,7 @@ export class OpencodeAdapterTests {
   }
 
   private static async assertLevels(environment: NodeJS.ProcessEnv, expected: string,
-    starter: (host: OpencodeTestHost) => Pick<IProcessStarter, "start"> = host => new NodeProcessStarter(host.terminator)): Promise<void> {
+    starter: (host: OpencodeTestHost) => IProcessStarter = host => new NodeProcessStarter(host.terminator)): Promise<void> {
     await using host = new OpencodeTestHost();
 
     const listed = await host.createAdapter(environment, host.command, starter(host)).listModels(host.provider);
