@@ -9,6 +9,6 @@
 import type { ISitePage } from "./i-site-page.ts";
 
 export interface ISiteBrowser {
-  newPage(): Promise<ISitePage>;
+  newPage(options?: { readonly javaScriptEnabled: boolean }): Promise<ISitePage>;
   close(): Promise<void>;
 }

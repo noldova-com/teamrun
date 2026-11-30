@@ -92,6 +92,11 @@ export class Resources {
     return `Noldova TeamRun — ${title === Resources.siteTitle ? "Docs" : title}`;
   }
 
+  public static formatPageAddress(url: string): string {
+    const path = url.replace(/[?#].*$/u, String.empty).replace(/^\/+|\/+$/gu, String.empty);
+    return path === String.empty ? Resources.siteLink : `${Resources.siteLink}${path}/`;
+  }
+
   public static formatVersion(version: string): string {
     return `${Resources.versionPrefix}${version}`;
   }
