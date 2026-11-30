@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { ApplicationRef } from "@angular/core";
+
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
@@ -19,8 +19,8 @@ import { OrganizationTypeChoiceComponent } from "../../../../src/app/components/
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
-import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SelectChoice } from "../../../fixtures/select-choice.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("OrganizationTypeChoiceComponent", () => {
@@ -29,24 +29,10 @@ describe("OrganizationTypeChoiceComponent", () => {
   const design = new Department("design", "Design", "department", OrganizationParent.person, null, 0, "c", "u");
   const organization = new Organization(ProtocolResources.defaultOrganizationId, "My organization", null, 0, SampleData.timestamp, SampleData.timestamp,
     [SampleData.departmentType, team], [design], []);
+  const typeDialog = "nol-teamrun-organization-type-dialog";
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<OrganizationTypeChoiceComponent>;
-
-  const root = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
-  const settle = async (): Promise<void> => {
-    await TestBed.inject(ApplicationRef).whenStable();
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    await TestBed.inject(ApplicationRef).whenStable();
-  };
-  const options = (): string[] => [...document.querySelectorAll<HTMLElement>(".nol-select-option")].map(t => t.textContent?.trim() ?? "");
-  const chooseAsync = async (label: string): Promise<string[]> => {
-    await userEvent.click(Required.of(root().querySelector<HTMLElement>(".nol-select-button")));
-    await Wait.until(() => expect(options().length).toBeGreaterThan(0));
-    const offered = options();
-    await userEvent.click(Required.of([...document.querySelectorAll<HTMLElement>(".nol-select-option")].find(t => t.textContent?.trim() === label)));
-    await settle();
-    return offered;
-  };
+  let root: HTMLElement;
 
   beforeEach(async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
@@ -56,8 +42,9 @@ describe("OrganizationTypeChoiceComponent", () => {
     fixture = TestBed.createComponent(OrganizationTypeChoiceComponent);
     fixture.componentRef.setInput("department", design);
     fixture.autoDetectChanges();
+    root = PartReads.elementOf(fixture.nativeElement);
     await Wait.until(() => expect(context.count(MethodName.OrganizationList)).toBe(1));
-    await settle();
+    await Wait.until(() => expect(PartReads.text(root, ".nol-select-value")).toBe("Department"));
   });
 
   afterEach(() => {
@@ -66,23 +53,19 @@ describe("OrganizationTypeChoiceComponent", () => {
   });
 
   it("shows its unit's type among the organization's types and New type, and sets the type chosen", async () => {
-    const shown = root().querySelector(".nol-select-value")?.textContent?.trim();
-
-    const offered = await chooseAsync("Team");
+    const offered = await SelectChoice.chooseAsync(PartReads.one(root, ".nol-select-button"), "Team");
     await Wait.until(() => expect(context.count(MethodName.DepartmentUpdate)).toBe(1));
 
-    expect([shown, offered, context.parametersOf(MethodName.DepartmentUpdate)]).toEqual(["Department", ["Department", "Team", "New type…"],
+    expect([offered, context.parametersOf(MethodName.DepartmentUpdate)]).toEqual([["Department", "Team", "New type…"],
       { organizationId: "my-organization", departmentId: "design", typeId: "team" }]);
   });
 
   it("opens New type from New type, and sets the type made there", async () => {
-    await chooseAsync("New type…");
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-organization-type-dialog input.nol-teamrun-type-name")).not.toBeNull());
-    await settle();
-    const dialog = Required.of(document.querySelector<HTMLElement>("nol-teamrun-organization-type-dialog"));
-    await userEvent.type(Required.of(dialog.querySelector<HTMLElement>("input.nol-teamrun-type-name")), "Squad");
-    await settle();
-    dialog.querySelector<HTMLElement>(".nol-teamrun-save")?.click();
+    await SelectChoice.chooseAsync(PartReads.one(root, ".nol-select-button"), "New type…");
+    await Wait.until(() => expect(PartReads.text(document, `${typeDialog} .nol-dialog-title`)).toBeTruthy());
+    await userEvent.type(PartReads.one(document, `${typeDialog} input.nol-teamrun-type-name`), "Squad");
+    await Wait.until(() => expect(PartReads.buttonOf(PartReads.one(document, `${typeDialog} .nol-teamrun-save`)).disabled).toBe(false));
+    PartReads.one(document, `${typeDialog} .nol-teamrun-save`).click();
     await Wait.until(() => expect(context.count(MethodName.DepartmentUpdate)).toBe(1));
 
     expect(context.parametersOf(MethodName.DepartmentUpdate)).toEqual({ organizationId: "my-organization", departmentId: "design", typeId: "squad" });

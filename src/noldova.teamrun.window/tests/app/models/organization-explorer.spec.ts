@@ -6,16 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Department, Harness, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
+import { Department, OrganizationParent, TeammatePlacement } from "@noldova/teamrun.protocol";
 
 import { OrganizationExplorer } from "../../../src/app/models/organization-explorer";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../../fixtures/teammate.fixture";
 
 describe("OrganizationExplorer", () => {
-  const teammate = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
 
   it("lists the teammates outside any department and each department under its path in tree order, each one's teammates in name order, leaving out teammates with no place", () => {
-    const [ada, bea, cy, dee, eve] = [teammate("ada", "Ada"), teammate("bea", "Bea"), teammate("cy", "Cy"), teammate("dee", "Dee"), teammate("eve", "Eve")];
+    const [ada, bea, cy, dee, eve] = [TeammateFixture.plain("ada", "Ada"), TeammateFixture.plain("bea", "Bea"), TeammateFixture.plain("cy", "Cy"), TeammateFixture.plain("dee", "Dee"), TeammateFixture.plain("eve", "Eve")];
     const organization = SampleData.organizationOf([
       new Department("design", "Design", "department", OrganizationParent.person, null, 0, "c", "u"),
       new Department("ui", "UI", "department", OrganizationParent.department("design"), null, 0, "c", "u"),

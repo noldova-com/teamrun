@@ -5,144 +5,87 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { ApplicationRef } from "@angular/core";
-import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { MethodName, Organization, OrganizationParent, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { DialogService, ThemeMode } from "@noldova/ui.components.angular";
+import { MethodName, Organization, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
-import { OrganizationDepartmentDialogComponent } from "../../../../src/app/components/organization-department-dialog/organization-department-dialog.component";
-import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
-import { OrganizationScope } from "../../../../src/app/services/organization-scope";
-import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
-import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { OrganizationDepartmentDialogPart } from "../../../fixtures/organization-department-dialog-part.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
-import { TeammateFixture } from "../../../fixtures/teammate.fixture";
+import { SelectChoice } from "../../../fixtures/select-choice.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("OrganizationDepartmentDialogComponent", () => {
-  const dialogName = "nol-teamrun-organization-department-dialog";
-  let context: FakeWindowPartContext;
-
-  const element = (): HTMLElement => {
-    const found = [...document.querySelectorAll<HTMLElement>(dialogName)].at(-1);
-    if (Object.isUndefined(found))
-      throw new Error("No unit dialog is open.");
-    return found;
-  };
-  const one = <T extends HTMLElement>(selector: string, root: ParentNode = element()): T => {
-    const found = root.querySelector<T>(selector);
-    if (Object.isNull(found))
-      throw new Error(`The unit dialog shows no ${selector}.`);
-    return found;
-  };
-  const settle = async (): Promise<void> => {
-    await TestBed.inject(ApplicationRef).whenStable();
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    await TestBed.inject(ApplicationRef).whenStable();
-  };
-  const save = (): HTMLButtonElement => one<HTMLButtonElement>(".nol-teamrun-save");
-  const nameField = (): HTMLInputElement => one<HTMLInputElement>("input.nol-teamrun-department-name");
-  const options = (): string[] => [...document.querySelectorAll<HTMLElement>(".nol-select-option")].map(t => t.textContent?.trim() ?? "");
-  const chooseAsync = async (field: string, label: string): Promise<string[]> => {
-    await userEvent.click(one(`${field} .nol-select-button`));
-    await Wait.until(() => expect(options().length).toBeGreaterThan(0));
-    const offered = options();
-    const option = [...document.querySelectorAll<HTMLElement>(".nol-select-option")].find(t => t.textContent?.trim() === label);
-    if (Object.isUndefined(option))
-      throw new Error(`No option reads ${label}.`);
-    await userEvent.click(option);
-    await settle();
-    return offered;
-  };
-  const open = async (shown: Organization, create: () => Promise<null> = () => Promise.resolve(null)): Promise<void> => {
-    context = SampleData.createContext().answer(MethodName.OrganizationList, () => [shown.toJson()]).answer(MethodName.DepartmentCreate, () => create());
-    new TeammateFixture(context);
-    TestBed.configureTestingModule({});
-    const store = ChatStoreService.of(context);
-    const organizations = new OrganizationStoreService(context, new OrganizationScope());
-    await Wait.until(() => expect([store.loaded(), organizations.organization().nodeTypes.length]).toEqual([true, shown.nodeTypes.length]));
-    OrganizationDepartmentDialogComponent.open(TestBed.inject(DialogService), store, organizations, OrganizationParent.department("design"));
-    await Wait.until(() => expect(document.querySelector(dialogName)).not.toBeNull());
-    await settle();
-  };
-  const closedAsync = async (): Promise<void> => {
-    await Wait.until(() => expect(document.querySelector(dialogName)).toBeNull());
-    await Wait.until(() => expect(document.querySelector(".cdk-overlay-backdrop")).toBeNull());
-  };
+  let part: OrganizationDepartmentDialogPart;
 
   beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light));
 
   afterEach(() => {
     AppearanceFixture.reset();
-    OrganizationStoreService.release(context);
-    ChatStoreService.release(context);
+    part.release();
   });
 
   it("creates a unit under its parent from its trimmed name, the first type and the leader chosen, offering the team by name, then closes", async () => {
-    await open(SampleData.organizationOf([], []));
-    const blank = [one(".nol-dialog-title").textContent?.trim(), save().disabled, one(".nol-teamrun-department-type .nol-select-value").textContent?.trim()];
+    part = await OrganizationDepartmentDialogPart.openAsync(SampleData.organizationOf([], []));
+    const blank = [part.text(".nol-dialog-title"), part.save.disabled, part.text(".nol-teamrun-department-type .nol-select-value")];
 
-    await userEvent.type(nameField(), "  Ops  ");
-    await settle();
-    const offered = await chooseAsync(".nol-teamrun-department-leader", "Bob");
-    const named = save().disabled;
-    save().click();
-    await closedAsync();
+    await userEvent.type(part.nameField, "  Ops  ");
+    await Wait.until(() => expect(part.save.disabled).toBe(false));
+    const offered = await SelectChoice.chooseAsync(part.one(".nol-teamrun-department-leader .nol-select-button"), "Bob");
+    await Wait.until(() => expect(part.text(".nol-teamrun-department-leader .nol-select-value")).toBe("Bob"));
+    part.save.click();
+    await part.closedAsync();
 
-    expect([blank, offered, named, context.parametersOf(MethodName.DepartmentCreate)]).toEqual([["New unit", true, "Department"],
-      ["No leader", "Alice", "Bob", "Offline", "New teammate…"], false,
+    expect([blank, offered, part.context.parametersOf(MethodName.DepartmentCreate)]).toEqual([["New unit", true, "Department"],
+      ["No leader", "Alice", "Bob", "Offline", "New teammate…"],
       { organizationId: "my-organization", name: "Ops", typeId: "department", parent: { kind: "Department", id: "design" }, leaderId: "bob" }]);
   });
 
   it("stays open saying why when the unit can't be created, and creates it without a leader when none is chosen", async () => {
-    await open(SampleData.organizationOf([], []), () => Promise.reject(new RuntimeRequestException(FailureCode.Unavailable, "The runtime is busy.")));
-    await userEvent.type(nameField(), "Ops");
-    await settle();
+    part = await OrganizationDepartmentDialogPart.openAsync(SampleData.organizationOf([], []),
+      () => Promise.reject(new RuntimeRequestException(FailureCode.Unavailable, "The runtime is busy.")));
+    await userEvent.type(part.nameField, "Ops");
+    await Wait.until(() => expect(part.save.disabled).toBe(false));
 
-    save().click();
-    await Wait.until(() => expect(element().querySelector(".nol-teamrun-dialog-error")?.textContent?.trim()).toBe("The runtime is busy."));
-    await settle();
+    part.save.click();
+    await Wait.until(() => expect(part.text(".nol-teamrun-dialog-error")).toBe("The runtime is busy."));
+    await Wait.until(() => expect(part.save.disabled).toBe(false));
 
-    expect([save().disabled, context.parametersOf(MethodName.DepartmentCreate)]).toEqual([false,
-      { organizationId: "my-organization", name: "Ops", typeId: "department", parent: { kind: "Department", id: "design" }, leaderId: null }]);
-    one<HTMLButtonElement>(".nol-teamrun-cancel").click();
-    await closedAsync();
+    expect(part.context.parametersOf(MethodName.DepartmentCreate)).toEqual(
+      { organizationId: "my-organization", name: "Ops", typeId: "department", parent: { kind: "Department", id: "design" }, leaderId: null });
+    await part.cancelAsync();
   });
 
   it("asks for a type first when the organization has none, and can't create a unit until one is chosen", async () => {
-    await open(new Organization(ProtocolResources.defaultOrganizationId, "My organization", null, 0, SampleData.timestamp, SampleData.timestamp, [], [], []));
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-organization-type-dialog")).not.toBeNull());
-    await settle();
-    const typeTitle = document.querySelector("nol-teamrun-organization-type-dialog .nol-dialog-title")?.textContent?.trim();
-    document.querySelector<HTMLElement>("nol-teamrun-organization-type-dialog .nol-teamrun-cancel")?.click();
+    part = await OrganizationDepartmentDialogPart.openAsync(new Organization(ProtocolResources.defaultOrganizationId, "My organization", null, 0, SampleData.timestamp,
+      SampleData.timestamp, [], [], []));
+    await Wait.until(() => expect(PartReads.text(document, "nol-teamrun-organization-type-dialog .nol-dialog-title")).toBeTruthy());
+    const typeTitle = PartReads.text(document, "nol-teamrun-organization-type-dialog .nol-dialog-title");
+    PartReads.one(document, "nol-teamrun-organization-type-dialog .nol-teamrun-cancel").click();
     await Wait.until(() => expect(document.querySelector("nol-teamrun-organization-type-dialog")).toBeNull());
-    await userEvent.type(nameField(), "Ops");
-    await settle();
+    await userEvent.type(part.nameField, "Ops");
+    await Wait.until(() => expect(part.name).toBe("Ops"));
 
-    expect([typeTitle, one(".nol-teamrun-department-type .nol-select-value").textContent?.trim(), save().disabled]).toEqual(["New type", "Choose a type", true]);
-    one<HTMLButtonElement>(".nol-teamrun-cancel").click();
-    await closedAsync();
+    expect([typeTitle, part.text(".nol-teamrun-department-type .nol-select-value"), part.save.disabled]).toEqual(["New type", "Choose a type", true]);
+    await part.cancelAsync();
   });
 
   it("goes back to the leader it had when New teammate is closed without making one", async () => {
-    await open(SampleData.organizationOf([], []));
-    await chooseAsync(".nol-teamrun-department-leader", "Alice");
+    part = await OrganizationDepartmentDialogPart.openAsync(SampleData.organizationOf([], []));
+    await SelectChoice.chooseAsync(part.one(".nol-teamrun-department-leader .nol-select-button"), "Alice");
+    await Wait.until(() => expect(part.text(".nol-teamrun-department-leader .nol-select-value")).toBe("Alice"));
 
-    await chooseAsync(".nol-teamrun-department-leader", "New teammate…");
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).not.toBeNull());
-    await settle();
-    document.querySelector<HTMLElement>("nol-teamrun-teammate-dialog .nol-teamrun-cancel")?.click();
+    await SelectChoice.chooseAsync(part.one(".nol-teamrun-department-leader .nol-select-button"), "New teammate…");
+    await Wait.until(() => expect(PartReads.text(document, "nol-teamrun-teammate-dialog .nol-dialog-title")).toBeTruthy());
+    PartReads.one(document, "nol-teamrun-teammate-dialog .nol-teamrun-cancel").click();
     await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
-    await settle();
 
-    expect(one(".nol-teamrun-department-leader .nol-select-value").textContent?.trim()).toBe("Alice");
-    one<HTMLButtonElement>(".nol-teamrun-cancel").click();
-    await closedAsync();
+    await Wait.until(() => expect(part.text(".nol-teamrun-department-leader .nol-select-value")).toBe("Alice"));
+    await part.cancelAsync();
   });
 });

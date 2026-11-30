@@ -6,17 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Department, Harness, OrganizationParent, OrganizationTarget, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
+import { Department, OrganizationParent, OrganizationTarget, TeammatePlacement } from "@noldova/teamrun.protocol";
 
 import { OrganizationTargetChoice } from "../../../src/app/models/organization-target-choice";
 import { OrganizationNode } from "../../../src/app/models/organization.node";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../../fixtures/teammate.fixture";
 
 describe("OrganizationTargetChoice", () => {
-  const teammate = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
 
   it("offers the leaders, everyone, each direct report, then each department with its leader, its members and its nested departments", () => {
-    const [ada, bea, cy, dee] = [teammate("ada", "Ada"), teammate("bea", "Bea"), teammate("cy", "Cy"), teammate("dee", "Dee")];
+    const [ada, bea, cy, dee] = [TeammateFixture.plain("ada", "Ada"), TeammateFixture.plain("bea", "Bea"), TeammateFixture.plain("cy", "Cy"), TeammateFixture.plain("dee", "Dee")];
     const organization = SampleData.organizationOf([
       new Department("design", "Design", "department", OrganizationParent.person, "bea", 0, "c", "u"),
       new Department("ui", "UI", "department", OrganizationParent.department("design"), null, 0, "c", "u")
