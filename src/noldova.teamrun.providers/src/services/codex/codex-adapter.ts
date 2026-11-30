@@ -739,12 +739,12 @@ export class CodexAdapter implements IProviderAdapter {
     }
     finally {
       await client.settledAsync();
+      notifications[Symbol.dispose]();
       await turn.flushAsync();
       listener.onSteerable?.(null);
       signal.removeEventListener(Resources.abortEvent, onAbort);
       grace[Symbol.dispose]();
       exits[Symbol.dispose]();
-      notifications[Symbol.dispose]();
       usageNotifications[Symbol.dispose]();
       this.router.unregister(turn);
     }

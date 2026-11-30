@@ -53,6 +53,7 @@ export class FakeCodexAppServer {
   private pendingResume: (() => void) | null = null;
   private beforeInterrupted: (() => void) | null = null;
   private streamsOnInterrupt: Json | null = null;
+  private streamsDuringFlush: boolean = false;
   private unarchiveRefused: boolean = false;
   private busyTries: number = 0;
   private signedIn: boolean = false;
@@ -747,6 +748,8 @@ export class FakeCodexAppServer {
     if (this.streamsOnInterrupt !== null) {
       this.notify("item/started", { ...this.streamsOnInterrupt, item: { id: "late", type: "agentMessage", text: "" } });
       this.notify("item/agentMessage/delta", { ...this.streamsOnInterrupt, itemId: "late", delta: "Still writing" });
+      if (this.streamsDuringFlush)
+        this.streamOnceFlushHeld(this.streamsOnInterrupt);
     }
     if (process.env["TEAMRUN_FAKE_CODEX_INTERRUPT"] === "hang")
       return;
@@ -765,6 +768,18 @@ export class FakeCodexAppServer {
     this.beforeInterrupted?.();
     this.beforeInterrupted = null;
     this.notify("turn/completed", { threadId, turn: { id: turnId, status: "interrupted" } });
+  }
+
+  private streamOnceFlushHeld(turn: Json): void {
+    const held = join(String(process.env["CODEX_HOME"]), "flush-held");
+    const poll = setInterval(() => {
+      if (!existsSync(held))
+        return;
+      clearInterval(poll);
+      this.notify("item/agentMessage/delta", { ...turn, itemId: "late", delta: " and more" });
+      this.notify("item/completed", { ...turn, item: { id: "late", type: "agentMessage", text: "Still writing and more" } });
+      this.notify("account/rateLimits/updated", { rateLimits: { limitId: "codex", primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: null } } });
+    }, 10);
   }
 
   private emitWindowScenario(threadId: string, turnId: string): void {
@@ -965,8 +980,10 @@ export class FakeCodexAppServer {
         this.notify("item/agentMessage/delta", { ...turn, itemId: "last", delta: "Last words" });
         process.stdout.write(String.empty, () => process.exit(1));
         break;
+      case "streamDuringFlush":
       case "streamOnInterrupt":
         this.holding.set(threadId, turnId);
+        this.streamsDuringFlush = scenario === "streamDuringFlush";
         this.streamsOnInterrupt = turn;
         this.notify("item/completed", { ...turn, item: { id: "held", type: "agentMessage", text: "holding" } });
         break;
