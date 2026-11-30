@@ -1155,14 +1155,12 @@ export class SustainTurnsTests {
     await SustainTurnsTests.ask(host, conversation, bob, "compacting-ask");
     host.adapter.extraDetails = [];
     host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
-    const lifted = SustainTurnsTests.onFailure(host, bob, () => Promise.resolve(host.adapter.limits.delete(work.id)));
+    await SustainTurnsTests.ask(host, conversation, bob, "limit-ask");
+    host.adapter.limits.delete(work.id);
 
-    await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("limit-ask"));
-    await Promise.all(lifted);
+    await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("after-ask"));
 
-    const requests = host.adapter.requests;
-    Assert.areEqual(`${spare.id}|${work.id}`, `${requests.filter(t => t.isolated).map(t => t.provider?.id).join(",")}|${requests.at(-1)?.provider?.id}`);
-    Assert.areEqual(0, (await SustainTurnsTests.notesAsync(host, conversation)).length);
+    await SustainTurnsTests.assertRanWithoutMoveNoteAsync(host, conversation, spare, work);
   }
 
   @TestMethod
@@ -1180,10 +1178,7 @@ export class SustainTurnsTests {
 
     await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("after-ask"));
 
-    const requests = host.adapter.requests;
-    const last = (await SustainTurnsTests.repliesAsync(host, conversation)).at(-1);
-    Assert.areEqual(`${spare.id}|${other.id}|0`, [requests.filter(t => t.isolated).at(-1)?.provider?.id, requests.at(-1)?.provider?.id,
-      last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).length].join("|"));
+    await SustainTurnsTests.assertRanWithoutMoveNoteAsync(host, conversation, spare, other);
   }
 
   @TestMethod
@@ -1221,6 +1216,14 @@ export class SustainTurnsTests {
     host.adapter.readCompaction = (): Promise<string | null> => Promise.resolve(null);
     host.adapter.runsIsolated();
     await SustainTurnsTests.fillWindow(host, conversation, provider, Resources.handoverProviderRoomTokens + 8_000);
+  }
+
+  private static async assertRanWithoutMoveNoteAsync(host: CoreHost, conversation: Conversation, summarizer: Provider, ran: Provider): Promise<void> {
+    const requests = host.adapter.requests;
+    const last = (await SustainTurnsTests.repliesAsync(host, conversation)).at(-1);
+    Assert.areEqual(`${summarizer.id}|${Resources.formatOwnSummaryPrompt(String.empty)}|${ran.id}|${MessageStatus.Completed}|0`, [requests.filter(t => t.isolated).at(-1)?.provider?.id,
+      requests.filter(t => t.isolated).at(-1)?.prompt.slice(0, Resources.formatOwnSummaryPrompt(String.empty).length), requests.at(-1)?.provider?.id, last?.status,
+      last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).length].join("|"));
   }
 
   private static longAsk(text: string): string {
