@@ -17,6 +17,7 @@ export type { IMcpEndpointHost } from "../interfaces/i-mcp-endpoint-host.js";
 export type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind-registry-factory.js";
 export { Resources } from "../resources.js";
 export { ChangeView } from "../models/change-view.js";
+export { PermissionTitle } from "../models/permission-title.js";
 export { TeamRunChange } from "../models/teamrun-change.js";
 export { SubAgentMethod } from "../models/sub-agent-method.js";
 export { TeamRunTool } from "../models/teamrun-tool.js";

@@ -67,6 +67,9 @@ export class Resources {
   public static readonly outsideLabelSpacesPattern: RegExp = /\s+/gu;
   public static readonly outsideLabelSpace: string = " ";
   public static readonly outsideDefaultLabel: string = "unnamed session";
+  public static readonly permissionTitleBidiPattern: RegExp = /[\u202A-\u202E\u2066-\u2069]/gu;
+  public static readonly permissionTitleSpacesPattern: RegExp = /[\s\p{Cc}]+/gu;
+  public static readonly permissionTitleSpace: string = " ";
   public static readonly outsideTokenRefused: string = "The outside token is wrong or was reset, or outside sessions are off in TeamRun's Settings.";
   public static readonly outsideTokenUnkept: string =
     "TeamRun can't keep the token safe on this computer, so it isn't listening. Set up the system's keyring, then turn outside sessions off and on.";

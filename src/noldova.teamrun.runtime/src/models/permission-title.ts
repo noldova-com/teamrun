@@ -1,0 +1,17 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+
+import { Resources } from "../resources.js";
+
+export class PermissionTitle {
+  public static clean(text: string): string {
+    return text.replace(Resources.permissionTitleBidiPattern, String.empty).replace(Resources.permissionTitleSpacesPattern, Resources.permissionTitleSpace).trim();
+  }
+}

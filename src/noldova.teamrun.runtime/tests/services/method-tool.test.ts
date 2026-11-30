@@ -27,6 +27,7 @@ import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js
 @TestClass
 export class MethodToolTests {
   private static readonly at: string = "2026-11-28T10:00:00.000Z";
+  private static readonly refused: RegExp = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
 
   @TestMethod
   public async makesALowRiskChangeWithoutAskingAndAnswersWithTheMethodsResult(): Promise<void> {
@@ -149,6 +150,19 @@ export class MethodToolTests {
         [["Teammate", "Text", "Bo"], ["Name", "AgentText", "Bea"], ["Provider", "Text", "Claude"], ["Effort", "AgentText", "low"]]],
       ["teamrun.deleteTeammate", "t2", "Delete the teammate Bo", "High", ["AllowOnce", "Deny"], [["Teammate", "Text", "Bo"]]]
     ]), JSON.stringify(permissions.requests.map(t => [t.action, t.subject, t.title, t.risk, t.options, t.details.map(u => [u.label, u.kind, u.value])])));
+  }
+
+  @TestMethod
+  public async asksWithATitleCleanedOfControlAndBidirectionalControlCharactersAndShowsTheNameAsItIs(): Promise<void> {
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+
+    await MethodToolTests.toolOf("teamrun_create_teammate", new ChangeServices(), handler)
+      .handleAsync(MethodToolTests.callOf("c1/t1", { name: "\tCy\u202E\u2066 Lee\r\n", provider_id: "v2" }, permissions));
+
+    Assert.areEqual(JSON.stringify([["Add the teammate Cy Lee", false, "\tCy\u202E\u2066 Lee\r\n"]]),
+      JSON.stringify(permissions.requests.map(t => [t.title, MethodToolTests.refused.test(t.title), t.details[0]?.value])));
+    Assert.areEqual(1, handler.payloads.length);
   }
 
   @TestMethod
