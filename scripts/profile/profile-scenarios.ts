@@ -13,6 +13,7 @@ import type { Frame, Locator, Page } from "playwright";
 
 import type { IElementCount } from "./interfaces/i-element-count.ts";
 import type { ISettleLimits } from "./interfaces/i-settle-limits.ts";
+import type { ISettleTarget } from "./interfaces/i-settle-target.ts";
 
 export class ProfileScenarios {
   public static readonly STRESS_TITLE: RegExp = /\d[\d,]* messages/;
@@ -71,8 +72,7 @@ export class ProfileScenarios {
     this.names = [...this.all.keys()];
   }
 
-  public static async settleFramesAsync(t: { readonly scrollTop: number; readonly scrollHeight: number; querySelectorAll(selectors: string): { readonly length: number } },
-    { stable, limit, milliseconds }: ISettleLimits, frame: (callback: () => void) => number = requestAnimationFrame,
+  public static async settleFramesAsync(t: ISettleTarget, { stable, limit, milliseconds }: ISettleLimits, frame: (callback: () => void) => number = requestAnimationFrame,
     cancelFrame: (handle: number) => void = cancelAnimationFrame, wait: (callback: () => void, after: number) => number = setTimeout,
     cancelWait: (handle: number) => void = clearTimeout): Promise<boolean> {
     const deadline = performance.now() + milliseconds;
