@@ -67,6 +67,7 @@ import { ViewDockMark } from "./view-dock-mark.fixture";
 import { WorkingMark } from "./working-mark.fixture";
 
 export class RecordingWindowPartContext implements IWindowPartContext {
+  public readonly productName: string = "TeamRun";
   public readonly settingOptions: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly refreshedSettings: string[] = [];
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting];
