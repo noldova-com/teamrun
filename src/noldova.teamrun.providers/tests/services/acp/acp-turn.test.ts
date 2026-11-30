@@ -17,6 +17,7 @@ import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTurn, GrokTo
   from "@noldova/teamrun.providers";
 import { ClosedRunError } from "../../fixtures/closed-run-error.fixture.js";
 import { CopilotApprovedToolRecording } from "../../fixtures/copilot-approved-tool.recording.js";
+import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { GrokApprovedToolRecording } from "../../fixtures/grok-approved-tool.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -473,7 +474,7 @@ export class AcpTurnTests {
       errors.end();
       started.end(0, null);
     });
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), host.timings, host.timer);
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), host.timings, host.timer);
     client.setListener({ onRequest: (id, method, params) => turn.onRequest(id, method, params), onNotificationAsync: (method, params) => turn.onNotificationAsync(method, params),
       onResponseAsync: () => Promise.resolve(), onExitAsync: () => Promise.resolve() });
     client.start();
@@ -508,7 +509,7 @@ export class AcpTurnTests {
       errors.end();
       started.end(0, null);
     });
-    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap({ start: () => started }), host.timings, host.timer);
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), host.timings, host.timer);
     client.setListener({ onRequest: (id, method, params) => turn.onRequest(id, method, params), onNotificationAsync: (method, params) => turn.onNotificationAsync(method, params),
       onResponseAsync: (method, result) => turn.onResponseAsync(method, result), onExitAsync: () => turn.onExitAsync() });
     client.start();
