@@ -8,11 +8,13 @@
 
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import type { Conversation, ConversationSearchHit } from "@noldova/teamrun.protocol";
+import type { Conversation, ConversationSearchHit, Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ComposerSettings } from "../models/composer-settings";
 import type { ChatStoreService } from "./chat-store.service";
+import type { ComposerChoicesService } from "./composer-choices.service";
+import { ComposerDefaultService } from "./composer-default.service";
 import { CommandTargetsService } from "./command-targets.service";
 
 export class ConversationActions {
@@ -31,6 +33,22 @@ export class ConversationActions {
   public static start(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,
     teammateId: string | null = null, report?: (message: string) => void): Promise<Conversation | null> {
     return CommandTargetsService.of(context).startOneAtATime(() => ConversationActions.startNext(context, store, projectId, teammateId, report));
+  }
+
+  public static async startWith(context: IWindowPartContext, store: ChatStoreService, choices: ComposerChoicesService, projectId: string | null,
+    teammate: Teammate, report?: (message: string) => void): Promise<Conversation | null> {
+    const created = await ConversationActions.start(context, store, projectId, teammate.id, report);
+    if (Object.isNull(created))
+      return null;
+    const provider = store.providers().find(t => t.id === teammate.providerId);
+    const kind = store.kinds()[0]?.id;
+    const defaults = ComposerSettings.startingWith(store.defaultTeammate(), ComposerDefaultService.of(context).defaultChoice())
+      ?? (Object.isUndefined(kind) ? null : new ComposerSettings(kind, null, null, null));
+    if (!Object.isUndefined(provider))
+      choices.remember(created.id, new ComposerSettings(provider.kind, teammate.model, teammate.effort, provider.id, teammate.id, teammate.speed));
+    else if (!Object.isNull(defaults))
+      choices.remember(created.id, defaults.withResponder(teammate.id));
+    return created;
   }
 
   public static async openProject(context: IWindowPartContext, store: ChatStoreService, report?: (message: string) => void): Promise<void> {
