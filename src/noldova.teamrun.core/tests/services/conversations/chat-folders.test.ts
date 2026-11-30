@@ -34,7 +34,7 @@ const canMakeLinks = (): boolean => {
   }
 };
 const windowsOnly = process.platform === "win32" ? (): void => undefined : Skip("Only Windows compares paths without case.");
-const makesRelativeLinks = canMakeLinks() ? (): void => undefined : Skip("This account lacks the right to create symbolic links, which a relative link needs on Windows.");
+const makesLinks = canMakeLinks() ? (): void => undefined : Skip("This account lacks the right to create symbolic links, which a file link needs on Windows.");
 
 @TestClass
 export class ChatFoldersTests {
@@ -183,9 +183,8 @@ export class ChatFoldersTests {
   }
 
   @TestMethod
+  @makesLinks
   public async copiesLinksAsTheyAreSoThatOneToTheChatsOwnFilesStillWorksOnceItsFolderIsGone(): Promise<void> {
-    if (process.platform === "win32")
-      return;
     using directory = new TemporaryDataDirectory();
     const folders = new ChatFolders(directory.path);
     const path = folders.prepare("c1");
@@ -207,6 +206,7 @@ export class ChatFoldersTests {
   }
 
   @TestMethod
+  @makesLinks
   public async refusesTheWholeCopyWhenALinkWouldPointElsewhereOnceMoved(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const folders = new ChatFolders(directory.path);
@@ -214,13 +214,10 @@ export class ChatFoldersTests {
     mkdirSync(join(path, "lib"));
     writeFileSync(join(path, "lib", "a.txt"), "a");
     symlinkSync(join(path, "lib"), join(path, "absolute"), "junction");
-    const links = ["absolute"];
     mkdirSync(join(path, "src"));
-    if (process.platform !== "win32") {
-      writeFileSync(join(directory.path, "outside.txt"), "outside");
-      symlinkSync(join("..", "..", "..", "outside.txt"), join(path, "src", "relative"), "file");
-      links.push(join("src", "relative"));
-    }
+    writeFileSync(join(directory.path, "outside.txt"), "outside");
+    symlinkSync(join("..", "..", "..", "outside.txt"), join(path, "src", "relative"), "file");
+    const links = ["absolute", join("src", "relative")];
     const target = join(directory.path, "project");
     mkdirSync(target);
 
@@ -271,7 +268,7 @@ export class ChatFoldersTests {
   }
 
   @TestMethod
-  @makesRelativeLinks
+  @makesLinks
   public async copiesARelativeLinkThatReachesOutsideOnlyThroughAnotherLinkOfTheChatAsItIs(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const folders = new ChatFolders(directory.path);
