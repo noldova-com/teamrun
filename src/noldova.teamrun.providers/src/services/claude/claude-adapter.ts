@@ -257,7 +257,11 @@ export class ClaudeAdapter implements IProviderAdapter {
       throw new TimeoutException(Resources.formatClaudeSignOutTimedOut(this.timings.signInCheckTimeout));
     if (!result.succeeded)
       throw new SignOutException(Resources.formatClaudeSignOutFailed(String.isNullOrWhitespace(result.output) ? null : result.output));
-    for (const chat of [...this.chats].filter(t => !t.isBusy && this.chatProviders.get(t) === provider.id)) {
+    for (const chat of [...this.chats].filter(t => this.chatProviders.get(t) === provider.id)) {
+      if (chat.isBusy) {
+        chat.retire();
+        continue;
+      }
       this.chats.delete(chat);
       void chat.stop();
     }
@@ -525,7 +529,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy);
-    if (!Object.isUndefined(open) && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
+    if (!Object.isUndefined(open) && !open.isRetired && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
       && !open.isClosed) {
       if (open.adopts(request.tools)) {
         if (!request.requested.planFirst)
@@ -536,7 +540,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForTools, null, null));
     }
     if (!Object.isUndefined(open)) {
-      if (open.isRunningTasks && JSON.stringify(this.servedTools.get(open)) !== JSON.stringify(tools))
+      if (open.isRetired && open.isRunningTasks)
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
+      else if (open.isRunningTasks && JSON.stringify(this.servedTools.get(open)) !== JSON.stringify(tools))
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForToolsChange, null, null));
       this.chats.delete(open);
       await open.stop();

@@ -2244,6 +2244,8 @@ export class Resources {
     + "TeamRun's tools: it expired or the teammate was added again. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForToolsChange: string = "Claude's open chat ended, and its background tasks with it, because the tools TeamRun serves "
     + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
+  public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
+    + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
