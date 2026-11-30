@@ -82,6 +82,8 @@ export class CodexDouble {
   public static readonly EDIT_PAGE_PREFIX: string = "edit page: ";
   public static readonly RESHOW_PAGE_PREFIX: string = "show page again: ";
   public static readonly TEAMMATE_PREFIX: string = "teammate: ";
+  public static readonly TEAMMATE_OPENINGS: readonly string[] = ["You are @", "New messages for @"];
+  public static readonly PERSON_LINE: string = "\n\nUser: ";
   public static readonly PAGE_TITLE: string = "Onboarding options";
   public static readonly FORM_NAME: string = "Ada";
   public static readonly FORM_SENT: string = "form: sent";
@@ -210,7 +212,7 @@ export class CodexDouble {
     const threadId = params.readString("threadId");
     const turnId = `turn-${this.turnCounter}`;
     const input = params.hasField("input") ? params.readObjectArray("input") : [];
-    const prompt = input[0]?.readOptionalString("text") ?? "";
+    const prompt = CodexDouble.askedOf(input[0]?.readOptionalString("text") ?? "");
     this.respond(id, { turn: { id: turnId } });
     this.runTurnAsync(threadId, turnId, prompt).catch((error: unknown) => {
       CodexDouble.log(`turn failed: ${error instanceof Error ? error.stack : String(error)}`);
@@ -426,6 +428,11 @@ export class CodexDouble {
       client.stop();
     }
     this.answer(turn, CodexDouble.SIGN_IN_SENT);
+  }
+
+  private static askedOf(text: string): string {
+    const asked = text.lastIndexOf(CodexDouble.PERSON_LINE);
+    return CodexDouble.TEAMMATE_OPENINGS.some(t => text.startsWith(t)) && asked !== -1 ? text.slice(asked + CodexDouble.PERSON_LINE.length) : text;
   }
 
   private static textOf(result: JsonReader): string {

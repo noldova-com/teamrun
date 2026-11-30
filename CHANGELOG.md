@@ -19,6 +19,7 @@ The pull request that then names the version here on `main` also adds the releas
 - **Desktop:** TeamRun runs on Noldova Desktop 0.0.20: once TeamRun is quitting, exiting or recovering from a crash, no window opens before it exits, not from the tray, a second start or the macOS Dock; and F10 and a lone Alt leave alone a key a field handled or one typed while composing (#304).
 - **Providers:** on a first run, Add provider and Found on this computer now come right after Your providers, before the tool update note, so the welcome's window shows both without scrolling (#320).
 - **Welcome:** the Providers tab takes the name of the step it shows, Your first teammate, while that step shows, and Activity, Changes, Plans, Sub-agents and Background tasks say No chat open while no chat is shown, rather than speak of a chat that doesn't exist yet (#322).
+- **Welcome:** the chat Start chatting opens after Your first teammate now answers with that teammate, under its own name and avatar, instead of the default teammate on the same provider (#321).
 - **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
 
 ## 0.0.11
