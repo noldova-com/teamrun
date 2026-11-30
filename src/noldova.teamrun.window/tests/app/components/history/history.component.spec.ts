@@ -1943,8 +1943,8 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await open("c3");
-      await until(() => expect(lines().length).toBe(9));
       await settle();
+      expect(lines().length).toBe(9);
       const opened = [2, 3, 6, 7, 8].map(t => lines()[t]);
       for (const line of opened)
         line?.querySelector<HTMLButtonElement>(".wake-toggle")?.click();
@@ -1993,8 +1993,8 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await open("c3");
-      await until(() => expect(lines().length).toBe(7));
       await settle();
+      expect(lines().length).toBe(7);
 
       expect(lines().map(t => textOf(t, ".wake-toggle, .wake-label"))).toEqual([["Sub-agent \"Search\" ended as completed"],
         ["Background command \"Run the tests\" exited with code 1"], ["Background command \"Build\" was stopped"], ["Sub-agent \"Plan\" didn't come back"],
