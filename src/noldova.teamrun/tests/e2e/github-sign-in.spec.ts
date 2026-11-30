@@ -20,7 +20,7 @@ interface IEdges {
   readonly right: number;
 }
 
-const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "github-double.cjs");
+const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "github-double.ts");
 const USER_CODE: string = "E2ED-0001";
 const VERIFICATION_URI: string = "https://github.com/login/device";
 const DEVICE_CODE_ANSWERED: string = "answered POST https://github.com/login/device/code";
