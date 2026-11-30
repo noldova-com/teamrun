@@ -405,6 +405,28 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  public async endsTheTaskOfAKeptGrokThatSendsAnInvalidFrameWithoutWaitingForTheSilenceLimit(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const adapter = AcpTasksTests.adapter(host, host.idleTimer);
+
+    await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
+    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
+    try {
+      AcpTasksTests.endTask(host, { invalid: true });
+      await host.programs.endedAt(1);
+      await Wait.until(() => listener.taskEnds.length === 1, "The task did not end after Grok's invalid frame.");
+
+      Assert.areEqual(1, host.programs.started.length);
+    }
+    finally {
+      const home = host.directory.resolve("person");
+      for (const tree of readdirSync(home).filter(t => t.startsWith("task-tree-")))
+        FakeTaskTree.endAll(join(home, tree));
+    }
+  }
+
+  @TestMethod
   public async cancelsTheTurnGrokStartsWhenNoReplyTakesItAndShowsItNowhere(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();

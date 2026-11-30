@@ -386,6 +386,38 @@ export class AcpClientTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async reportsTheExitOnceWhenItDropsAnAgentForAnInvalidFrameWhetherOrNotTheListenerFails(fails: boolean): Promise<void> {
+    const exits = await AcpClientTests.exitsAsync("invalid", fails);
+
+    Assert.areEqual(1, exits);
+  }
+
+  @TestMethod
+  public async reportsNothingWhenItDropsAnAgentForAnInvalidFrameWithNoListener(): Promise<void> {
+    await using host = new GrokTestHost();
+    const client = new AcpClient(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_INIT: "invalid" }, host.directory.path, host.programs.wrap(host.starter), host.timings, host.timer);
+    client.start();
+    try {
+      const failure = await Assert.throwsAsync(() => client.request("initialize", {}, null), Error);
+      await client.stop();
+      await client.whenHandledAsync();
+
+      Assert.isInstanceOf(failure, JsonException);
+      Assert.isTrue(client.isStopping);
+    }
+    finally { await client.stop(); }
+  }
+
+  @TestMethod
+  public async reportsAnAgentThatExitsByItselfOnceEvenWhenTheListenerFailsItsReport(): Promise<void> {
+    const exits = await AcpClientTests.exitsAsync("exit", true);
+
+    Assert.areEqual(1, exits);
+  }
+
+  @TestMethod
   public async timesOutAnAgentThatNeverAnswers(): Promise<void> {
     const failure = await AcpClientTests.initializeFailureAsync("hang", 1);
 
@@ -532,6 +564,27 @@ export class AcpClientTests {
     const client = new AcpClient(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_INIT: mode }, host.directory.path, host.programs.wrap(host.starter), host.timings, host.timer);
     client.start();
     try { return await Assert.throwsAsync(() => client.request("initialize", {}, timeout), Error); }
+    finally { await client.stop(); }
+  }
+
+  private static async exitsAsync(mode: string, fails: boolean): Promise<number> {
+    await using host = new GrokTestHost();
+    const client = new AcpClient(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_INIT: mode }, host.directory.path, host.programs.wrap(host.starter), host.timings, host.timer);
+    let exits = 0;
+    client.setListener({ onRequest: () => Promise.resolve(null), onResponseAsync: () => Promise.resolve(), onNotificationAsync: () => Promise.resolve(),
+      onExitAsync: () => {
+        exits++;
+        return fails ? Promise.reject(new Error("The exit report failed.")) : Promise.resolve();
+      } });
+    client.start();
+    try {
+      await Assert.throwsAsync(() => client.request("initialize", {}, null), Error);
+      await Wait.until(() => exits > 0, "The client did not report the agent's exit.");
+      await client.stop();
+      await client.whenHandledAsync();
+      await AcpClientTests.settleAsync();
+      return exits;
+    }
     finally { await client.stop(); }
   }
 

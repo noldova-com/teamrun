@@ -48,6 +48,7 @@ export class AcpClient {
   private launched: number | null = null;
   private handled: Promise<void> = Promise.resolve();
   private broken: boolean = false;
+  private exitReported: boolean = false;
 
   public readonly directory: string;
 
@@ -84,7 +85,7 @@ export class AcpClient {
       if (this.stopping)
         return;
       const listener = this.listener;
-      void this.endLeftovers().then(() => this.enqueue(() => listener?.onExitAsync()));
+      void this.endLeftovers().then(() => this.enqueue(() => this.reportExit(listener)));
     });
   }
 
@@ -235,7 +236,15 @@ export class AcpClient {
 
   private abandon(error: Error): void {
     this.failPending(error);
-    void this.stop().catch(() => undefined);
+    const listener = this.listener;
+    void this.stop().catch(() => undefined).then(() => this.handled).then(() => this.reportExit(listener)).catch(() => undefined);
+  }
+
+  private reportExit(listener: IAcpClientListener | null): Promise<void> | undefined {
+    if (this.exitReported || Object.isNull(listener))
+      return undefined;
+    this.exitReported = true;
+    return listener.onExitAsync();
   }
 
   private handle(message: JsonReader): void {
