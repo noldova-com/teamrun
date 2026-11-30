@@ -113,7 +113,7 @@ export class PermissionAsks {
       this.log?.write(Resources.formatPermissionWithoutTurn(module, ask.action));
       return PermissionAnswer.Denied;
     }
-    if ((await this.toolModeOfAsync(turn))?.unrestricted === true && !ask.remembersInChat && PermissionPayload.fromJson(ask.payload).risk !== PermissionRisk.High)
+    if ((await this.toolModeOfAsync(turn))?.unrestricted === true && ask.offersAllowOnce && !ask.remembersInChat && PermissionPayload.fromJson(ask.payload).risk !== PermissionRisk.High)
       return PermissionAnswer.AllowedOnce;
     return await turn.run.onPermissionRequested(ask, signal);
   }
