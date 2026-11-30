@@ -184,6 +184,7 @@ export class ChatStoreService {
   };
 
   private static readonly ACTIVE_STATUSES: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
+  private static readonly REPLY_MARK_EVENTS: readonly EventName[] = [EventName.ReplyThinking, EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded];
   private static readonly stores: WeakMap<IWindowPartContext, ChatStoreService> = new WeakMap();
   private static readonly sustainFields: readonly string[] = [ProtocolResources.sustainField, ProtocolResources.fallbacksField, ProtocolResources.resetsSoonestFirstField];
 
@@ -2157,6 +2158,7 @@ export class ChatStoreService {
         this.captureEvent(event, JSON.stringify([EventName.DetailUpdated, payload.messageId, payload.detail.sequence]));
         this.captureEvent(new Event(EventName.ReplyCheckpointEnded, new MessageIdParams(payload.messageId).toJson()),
           JSON.stringify([EventName.ReplyCheckpointStarted, payload.messageId]));
+        this.forgetEvent(JSON.stringify([EventName.ReplyThinking, payload.messageId]));
         this.stopThinking(payload.messageId);
         this.stopSavingCheckpoint(payload.messageId);
         this.applyDetail(payload);
@@ -2164,6 +2166,7 @@ export class ChatStoreService {
       }
       case EventName.ReplyThinking: {
         const messageId = MessageIdParams.fromJson(event.payload).messageId;
+        this.captureEvent(event, JSON.stringify([EventName.ReplyThinking, messageId]));
         if (this.workingSignal().has(messageId))
           this.thinkingSignal.update(t => new Set(t).add(messageId));
         break;
@@ -2514,10 +2517,15 @@ export class ChatStoreService {
     }
   }
 
+  private forgetEvent(key: string): void {
+    for (const snapshot of this.snapshots)
+      snapshot.delete(key);
+  }
+
   private replaySnapshot(events: Map<string, Event>): void {
     this.snapshots.delete(events);
-    const checkpoint = (event: Event): boolean => event.name === EventName.ReplyCheckpointStarted || event.name === EventName.ReplyCheckpointEnded;
-    for (const event of [...events.values()].sort((left, right) => Number(checkpoint(left)) - Number(checkpoint(right))))
+    const mark = (event: Event): boolean => ChatStoreService.REPLY_MARK_EVENTS.includes(event.name);
+    for (const event of [...events.values()].sort((left, right) => Number(mark(left)) - Number(mark(right))))
       this.apply(event);
   }
 

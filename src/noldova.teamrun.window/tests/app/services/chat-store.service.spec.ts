@@ -2077,6 +2077,38 @@ describe("ChatStoreService", () => {
     expect([updated, detailed]).toEqual([["m2"], []]);
   });
 
+  it("keeps the thinking mark of a reply created and thinking while a read reads, and drops one a detail ends during the read", async () => {
+    let held: DeferredResponse | null = null;
+    let open: readonly Message[] = [];
+    context.answer(MethodName.MessageListOpen, () => open.map(t => t.toJson()));
+    context.answer(MethodName.ApprovalListPending, () => Object.isNull(held) ? [] : held.promise);
+    const thinking = (): void => context.emit(EventName.ReplyThinking, new MessageIdParams("m2").toJson());
+    const hold = async (read: () => Promise<unknown>, during: () => void): Promise<string[]> => {
+      held = new DeferredResponse();
+      const asked = context.count(MethodName.ApprovalListPending);
+      const reading = read();
+      await Wait.until(() => expect(context.count(MethodName.ApprovalListPending)).toBe(asked + 1));
+      during();
+      held.resolve([]);
+      await reading;
+      held = null;
+      return [...store.thinkingReplies()];
+    };
+
+    const created = await hold(() => store.initialize(), () => {
+      context.emit(EventName.MessageCreated, SampleData.reply.toJson());
+      thinking();
+      context.emit(EventName.MessageUpdated, SampleData.reply.toJson());
+    });
+    open = [SampleData.reply];
+    const detailed = await hold(() => store.resync(), () => {
+      thinking();
+      context.emit(EventName.DetailAppended, new DetailEventPayload("m2", SampleData.detail(0, DetailKind.Reasoning, "Planning")).toJson());
+    });
+
+    expect([created, detailed]).toEqual([["m2"], []]);
+  });
+
   it("loads the catalog and selects a project without opening a conversation", async () => {
     context.answer(MethodName.ApprovalListPending, () => [SampleData.approval.toJson()]);
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
