@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { McpEndpoint, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { ApprovalKind, AuthStatus, DetailKind, MessageAttachment, ProviderAbility, QuestionAnswer, ReplyPlan, RequestedSettings, SharedMcpServerDefinition,
   SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { NodeProcessStarter, ProcessCommand, ProviderAbilityTable, Resources, SignInException, SignOutException } from "@noldova/teamrun.providers";
+import { NodeProcessStarter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SignInException, SignOutException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -408,7 +408,8 @@ export class CursorAdapterTests {
   @TestMethod
   public async stopsTheProvidersAgentsBeforeCursorsLogoutAndStartsNoneUntilItEnds(): Promise<void> {
     await using host = new CursorTestHost();
-    const adapter = host.createAdapter({ TEAMRUN_FAKE_CURSOR_LOGOUT: "hold" });
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_CURSOR_LOGOUT: "hold" }, host.command, new NodeProcessStarter(host.terminator), process.platform,
+      new ProviderTimings(2000, 60_000, 10_000, 2000, 100, 100, 100, 4000, 100, 1, 10));
     const turn = await adapter.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
     const agents = [...host.programs.started];
 
