@@ -311,6 +311,16 @@ describe("SubAgentsViewComponent", () => {
     expect(element().querySelectorAll(".sub-agents-group")).toHaveLength(0);
   });
 
+  it("says no chat is open, rather than speaking of a chat, once the last chat in view closes", async () => {
+    replies = [replies[1] as Message];
+    await create();
+    await Wait.until(() => expect(texts(".sub-agents-empty")).toEqual([Resources.noSubAgentsText]));
+
+    store.conversationOutOfView(SampleData.conversation.id);
+
+    await Wait.until(() => expect(texts(".sub-agents-empty")).toEqual([Resources.noChatOpenText]));
+  });
+
   it("shows a sub-agent's reply with its teammate's mark, and a Default reply's with the Default's letter, as the chat does", async () => {
     await create();
     await Wait.until(() => expect(element().querySelectorAll(".sub-agent")).toHaveLength(5));

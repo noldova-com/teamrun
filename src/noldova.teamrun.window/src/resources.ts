@@ -955,6 +955,7 @@ export class Resources {
   public static readonly backgroundTasksTitle: string = "Background tasks";
   public static readonly backgroundTasksViewIcon: IconName = "pending_actions";
   public static readonly noBackgroundTasksText: string = "No background tasks in this chat.";
+  public static readonly noChatOpenText: string = "No chat open.";
   public static readonly backgroundTasksIdPrefix: string = "nol-teamrun-tasks-";
   public static readonly composerReachIdPrefix: string = "nol-teamrun-composer-reach-";
   public static readonly backgroundTasksHeadingLevel: number = 3;

@@ -44,7 +44,7 @@ export class ConversationPlaceholderComponent {
   }
 
   protected addProvider(): void {
-    this.context.openDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, Resources.providersTitle);
+    this.store.openProviders();
   }
 
   protected startChat(): Promise<unknown> {

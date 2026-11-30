@@ -317,7 +317,7 @@ describe("ReplyHistoryComponent", () => {
     TestBed.resetTestingModule();
 
     await create(ChangesViewComponent, false);
-    expect(texts(".nol-teamrun-reply-empty")).toEqual([Resources.noChangesText]);
+    expect(texts(".nol-teamrun-reply-empty")).toEqual([Resources.noChatOpenText]);
     expect(context.count(MethodName.MessageChangesPage)).toBe(0);
     ChatStoreService.release(context);
     TestBed.resetTestingModule();
@@ -380,9 +380,9 @@ describe("ReplyHistoryComponent", () => {
   });
 
   it.each([
-    { name: "Activity", view: ActivityViewComponent, empty: Resources.noActivityText },
-    { name: "Changes", view: ChangesViewComponent, empty: Resources.noChangesText }
-  ])("empties $name when the last chat in view closes, and shows the chat's replies again when it reopens", async ({ view, empty }) => {
+    { name: "Activity", view: ActivityViewComponent },
+    { name: "Changes", view: ChangesViewComponent }
+  ])("empties $name, saying no chat is open, when the last chat in view closes, and shows the chat's replies again when it reopens", async ({ view }) => {
     await create(view);
     await Wait.until(() => expect(headers().length).toBeGreaterThan(0));
     const open = headers();
@@ -392,7 +392,7 @@ describe("ReplyHistoryComponent", () => {
     const closed = { headers: headers(), empty: texts(".nol-teamrun-reply-empty") };
     await store.conversationInView(SampleData.conversation.id);
 
-    expect(closed).toEqual({ headers: [], empty: [empty] });
+    expect(closed).toEqual({ headers: [], empty: [Resources.noChatOpenText] });
     await Wait.until(() => expect(headers()).toEqual(open));
   });
 
@@ -408,7 +408,7 @@ describe("ReplyHistoryComponent", () => {
       Resources.replyPageSize).toJson());
     await settle();
 
-    expect([headers(), texts(".nol-teamrun-reply-empty")]).toEqual([[], [Resources.noActivityText]]);
+    expect([headers(), texts(".nol-teamrun-reply-empty")]).toEqual([[], [Resources.noChatOpenText]]);
   });
 
   for (const [name, view, detail, mark] of [
