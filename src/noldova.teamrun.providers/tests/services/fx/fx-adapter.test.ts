@@ -13,7 +13,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ForkRequest, McpEndpoint, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { AbilityAnswer, AbilitySource, AuthStatus, MessageAttachment, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition,
   SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { ProviderAbilityTable, Resources, SignInException, SignOutException } from "@noldova/teamrun.providers";
+import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SignInException, SignOutException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -22,6 +22,7 @@ import { FxTestHost } from "../../fixtures/fx-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class FxAdapterTests {
@@ -53,6 +54,26 @@ export class FxAdapterTests {
 
     await host.createAdapter().signOut(host.provider);
 
+    Assert.areEqual("vercel\ncodex\ngrok\n", readFileSync(join(host.home, "logout-calls.txt"), "utf8"));
+  }
+
+  @TestMethod
+  public async stopsTheProvidersAgentsBeforeFxLogoutAndStartsNoneUntilItEnds(): Promise<void> {
+    await using host = new FxTestHost();
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_FX_LOGOUT: "hold" }, host.command, new NodeProcessStarter(host.terminator),
+      new ProviderTimings(2000, 60_000, 10_000, 2000, 100, 100, 100, 4000, 100, 1, 10));
+    const turn = await adapter.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
+    const agents = [...host.programs.started];
+
+    const signingOut = adapter.signOut(host.provider);
+    await Wait.untilOrSettled(() => existsSync(join(host.home, "logout-held.txt")), signingOut);
+    await Promise.all(agents.map(t => host.programs.endOf(t.processId)));
+    const during = await adapter.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
+    writeFileSync(join(host.home, "logout-released.txt"), "");
+    await signingOut;
+
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "no error");
+    Assert.areEqual(`${TurnOutcome.Failed} ${Resources.formatSigningOut("fx")}`, `${during.outcome} ${during.error}`);
     Assert.areEqual("vercel\ncodex\ngrok\n", readFileSync(join(host.home, "logout-calls.txt"), "utf8"));
   }
 

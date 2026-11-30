@@ -1272,10 +1272,19 @@ export class AcpAdapter implements IProviderAdapter {
     await Promise.all(running.map(t => this.close(t)));
   }
 
-  private async logOut(provider: Provider): Promise<void> {
+  protected async signOutStopped(provider: Provider, signOut: () => Promise<void>): Promise<void> {
     this.signingOut.add(provider.id);
     try {
       await this.stopRunning(provider);
+      await signOut();
+    }
+    finally {
+      this.signingOut.delete(provider.id);
+    }
+  }
+
+  private logOut(provider: Provider): Promise<void> {
+    return this.signOutStopped(provider, async () => {
       const { client } = this.launchClient(provider, null, await this.starter.readEnvironmentAsync(this.agent.baseEnvironment));
       try {
         await this.requestLogout(client);
@@ -1284,10 +1293,7 @@ export class AcpAdapter implements IProviderAdapter {
         await this.close(client);
       }
       this.agent.forgetSignIn?.(provider);
-    }
-    finally {
-      this.signingOut.delete(provider.id);
-    }
+    });
   }
 
   private async requestLogout(client: AcpClient): Promise<void> {

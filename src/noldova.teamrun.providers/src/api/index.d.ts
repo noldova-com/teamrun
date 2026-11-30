@@ -12338,8 +12338,8 @@ export declare class FxAdapter extends AcpAdapter {
   public checkFoundSignIn(provider: Provider): Promise<SignInCheck>;
 
   /**
-   * Runs `fx logout` for each of `Resources.fxAccounts` in turn, each within the sign-in check's timeout, going on past one that fails; fx answers an
-   * account with no login as done.
+   * Stops the provider's running and kept agents, then runs `fx logout` for each of `Resources.fxAccounts` in turn, each within the sign-in check's
+   * timeout, going on past one that fails; fx answers an account with no login as done. No agent of the provider starts until it ends.
    * @throws TimeoutException with `Resources.formatFxSignOutTimedOut` for each account when every failed one didn't end in time.
    * @throws Error with `Resources.formatFxSignOutFailed`, with its output or none when it printed nothing, for each account that exited with an error,
    * and `Resources.formatFxSignOutTimedOut` for each that didn't end, after every account ran.
@@ -12371,7 +12371,8 @@ export declare class CursorAdapter extends AcpAdapter {
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
 
   /**
-   * Runs `cursor-agent logout` in the provider's profile, within the sign-in check's timeout.
+   * Stops the provider's running and kept agents, then runs `cursor-agent logout` in the provider's profile, within the sign-in check's timeout.
+   * No agent of the provider starts until it ends.
    * @throws TimeoutException with `Resources.formatCursorSignOutTimedOut` when it doesn't end in time.
    * @throws Error with `Resources.formatCursorSignOutFailed` and its output, or none when it printed nothing, when it exits with an error.
    */
@@ -13864,6 +13865,15 @@ export declare class AcpAdapter implements IProviderAdapter {
    * @throws Error when the agent signs out only in its own terminal, is missing, or answers with an error or not in time.
    */
   public signOut(provider: Provider): Promise<void>;
+
+  /**
+   * Signs a provider out once its running and kept agents have stopped, and refuses to start one of its agents until the sign-out ends.
+   * @param provider The provider that signs out.
+   * @param signOut Signs the provider out.
+   * @returns A promise that resolves when `signOut` does.
+   * @throws Error when `signOut` fails.
+   */
+  protected signOutStopped(provider: Provider, signOut: () => Promise<void>): Promise<void>;
 
   /**
    * Runs an isolated turn, a chat's title or a handover summary, in a session of the agent's `isolatedMode`; absent for an agent without one, such

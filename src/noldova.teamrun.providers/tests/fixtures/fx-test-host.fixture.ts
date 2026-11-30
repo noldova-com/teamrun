@@ -32,11 +32,11 @@ export class FxTestHost implements AsyncDisposable {
   private readonly adapters: FxAdapter[] = [];
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command,
-    starter: IProcessStarter = new NodeProcessStarter(this.terminator)): FxAdapter {
+    starter: IProcessStarter = new NodeProcessStarter(this.terminator), timings: ProviderTimings = this.timings): FxAdapter {
     mkdirSync(this.home, { recursive: true });
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
     const adapter = new FxAdapter(command, { ...this.environment, ...environment }, this.info,
-      this.programs.wrap(starter), this.timings, this.timer);
+      this.programs.wrap(starter), timings, this.timer);
     this.adapters.push(adapter);
     return adapter;
   }

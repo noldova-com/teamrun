@@ -1044,6 +1044,7 @@ export class FakeAcpAgent {
   public static fxLogOut(): void {
     const failing = process.env["TEAMRUN_FAKE_FX_LOGOUT_ACCOUNTS"]?.split(",") ?? null;
     const mode = Object.isNull(failing) || failing.includes(String(process.argv[3])) ? process.env["TEAMRUN_FAKE_FX_LOGOUT"] : undefined;
+    if (mode === "hold" && FakeAcpAgent.holdLogout(String(process.env["HOME"]), () => FakeAcpAgent.fxLogOut())) return;
     if (mode === "hang") { setInterval(() => undefined, 1000); return; }
     if (mode === "fail") { process.stderr.write("fx logout: failed to durably remove saved fx login\n"); process.exit(1); }
     if (mode === "quiet") process.exit(1);
@@ -1077,11 +1078,26 @@ export class FakeAcpAgent {
 
   public static logOut(): void {
     const mode = process.env["TEAMRUN_FAKE_CURSOR_LOGOUT"];
+    if (mode === "hold" && FakeAcpAgent.holdLogout(FakeAcpAgent.variable("CURSOR_CONFIG_DIR"), () => FakeAcpAgent.logOut())) return;
     if (mode === "hang") { setInterval(() => undefined, 1000); return; }
     if (mode === "fail") { process.stderr.write("Logout refused\n"); process.exit(1); }
     if (mode === "quiet") process.exit(1);
     writeFileSync(join(FakeAcpAgent.variable("CURSOR_CONFIG_DIR"), "signed-out.txt"), JSON.stringify(Object.fromEntries(CURSOR_VARIABLES.map(t => [t, process.env[t] ?? null]))));
     process.exit(0);
+  }
+
+  private static holdLogout(folder: string, retry: () => void): boolean {
+    const released = join(folder, "logout-released.txt");
+    if (existsSync(released))
+      return false;
+    writeFileSync(join(folder, "logout-held.txt"), "");
+    const poll = setInterval(() => {
+      if (!existsSync(released))
+        return;
+      clearInterval(poll);
+      retry();
+    }, 10);
+    return true;
   }
 
   private static omitting(answer: JsonObject, field: string, omitted: boolean): JsonObject {

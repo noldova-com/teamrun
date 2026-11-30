@@ -32,10 +32,10 @@ export class CursorTestHost implements AsyncDisposable {
   private readonly adapters: CursorAdapter[] = [];
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command,
-    starter: IProcessStarter = new NodeProcessStarter(this.terminator), platform: string = process.platform): CursorAdapter {
+    starter: IProcessStarter = new NodeProcessStarter(this.terminator), platform: string = process.platform, timings: ProviderTimings = this.timings): CursorAdapter {
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
     const adapter = new CursorAdapter(command, { ...this.environment, ...environment }, this.directory.resolve("default-profile"), this.info,
-      this.programs.wrap(starter), this.timings, this.timer, undefined, undefined, null, platform);
+      this.programs.wrap(starter), timings, this.timer, undefined, undefined, null, platform);
     this.adapters.push(adapter);
     return adapter;
   }
