@@ -57,8 +57,11 @@ export class SustainSettingsPart {
     return PartReads.one(PartReads.elementOf(this.fixture.nativeElement), "nol-teamrun-sustain-settings");
   }
 
-  public get switch(): HTMLElement {
-    return this.one("nol-switch.nol-teamrun-sustain-switch [role=switch]");
+  public get switch(): HTMLInputElement {
+    const found = this.one("nol-switch.nol-teamrun-sustain-switch [role=switch]");
+    if (!(found instanceof HTMLInputElement))
+      throw new Error("The sustain switch isn't an input.");
+    return found;
   }
 
   public get rows(): HTMLElement[] {

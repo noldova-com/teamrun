@@ -21,8 +21,8 @@ describe("SustainSettingsComponent", () => {
     const section = part.one(".nol-teamrun-sustain");
 
     expect([section.getAttribute("aria-labelledby"), part.text(".nol-teamrun-sustain-heading"), section.getAttribute("aria-describedby"),
-      part.switch.getAttribute("aria-checked"), part.root.querySelector(".nol-teamrun-fallbacks, .nol-teamrun-sustain-hint")])
-      .toEqual(["nol-teamrun-sustain-heading", Resources.sustainGroupLabel, null, "false", null]);
+      part.switch.checked, part.root.querySelector(".nol-teamrun-fallbacks, .nol-teamrun-sustain-hint")])
+      .toEqual(["nol-teamrun-sustain-heading", Resources.sustainGroupLabel, null, false, null]);
   });
 
   it("puts the switch before its label on one row, and turns on from the label", async () => {
