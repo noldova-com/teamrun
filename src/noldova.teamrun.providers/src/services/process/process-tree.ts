@@ -16,6 +16,7 @@ import type { IContextProcessTree } from "../../interfaces/i-context-process-tre
 import type { IOrphanSweep } from "../../interfaces/i-orphan-sweep.js";
 import type { IPowershellSession } from "../../interfaces/i-powershell-session.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
+import { CommandResult } from "../../models/command-result.js";
 import { ListedProcess } from "../../models/listed-process.js";
 import { OrphanSearch } from "../../models/orphan-search.js";
 import { ProcessCommand } from "../../models/process-command.js";
@@ -58,12 +59,15 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
   public async endTree(processId: number, startedBy: number, ancestorId: number): Promise<boolean> {
     const windows = this.platform === Resources.windowsPlatform;
     const stop = new StopSession(this.session);
+    const started = this.timer.now();
     const listing = await this.run(null, Resources.psProcessListArguments, stop).catch(() => null);
     const start = listing?.get(processId)?.start;
-    if (Object.isNullOrUndefined(listing) || Object.isUndefined(start) || !(start <= startedBy) || !ProcessTree.descends(listing, processId, ancestorId))
+    if (Object.isNullOrUndefined(listing) || Object.isUndefined(start) || !(start <= startedBy) || !ProcessTree.descends(listing, processId, ancestorId)) {
+      this.writeTimes(stop, started, false);
       return false;
+    }
     if (windows) {
-      await this.endOnWindows(listing, new Map([[processId, start]]), stop);
+      this.writeTimes(stop, started, !await this.endOnWindows(listing, new Map([[processId, start]]), stop));
       return true;
     }
     await this.end(await this.freeze(listing, new Map([[processId, start]])));
@@ -88,11 +92,11 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
   public async endLeftovers(processId: number, launched: number, exited: number): Promise<void> {
     if (this.platform === Resources.windowsPlatform) {
       const stop = new StopSession(this.session);
+      const started = this.timer.now();
       const listing = await this.run(null, Resources.psProcessListArguments, stop).catch(() => null);
       const left = new Map([...listing ?? []].filter(([, t]) => t.parent === processId && t.start >= launched && t.start <= exited)
         .map(([id, t]) => [id, t.start]));
-      if (!Object.isNull(listing) && left.size > 0)
-        await this.endOnWindows(listing, left, stop);
+      this.writeTimes(stop, started, !Object.isNull(listing) && left.size > 0 && !await this.endOnWindows(listing, left, stop));
       return;
     }
     const groups = await this.run(null, Resources.psProcessGroupArguments).catch(() => null);
@@ -208,25 +212,26 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
   }
 
   private async endOnWindows(listing: ReadonlyMap<number, ProcessListRow>, known: ReadonlyMap<number, number>,
-    stop: StopSession): Promise<void> {
+    stop: StopSession): Promise<boolean> {
     let tree = new Map(known);
     let current: ReadonlyMap<number, ProcessListRow> = listing;
     for (let round = 1; round <= Resources.processTreeFreezeRounds; round++) {
       tree = ProcessTree.treeOf(current, tree);
       const found = ProcessTree.listed(current, tree);
       if (found.length === 0)
-        return;
+        return true;
       try {
         current = await this.run(Resources.formatProcessEndScript(found.map(t => t.id), found.map(t => t.start)), Resources.psProcessListArguments, stop);
       }
       catch (error: unknown) {
         this.log?.write(Resources.formatTreeEndRoundFailed(round, error instanceof Error ? error.name : typeof error));
-        return;
+        return false;
       }
     }
     const left = ProcessTree.listed(current, ProcessTree.treeOf(current, tree));
     if (left.length > 0)
       this.log?.write(Resources.formatTreeLeftListed(left));
+    return left.length === 0;
   }
 
   private async run(endScript: string | null = null, listArguments: readonly string[] = Resources.psProcessListArguments,
@@ -234,18 +239,46 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
     const windows = this.platform === Resources.windowsPlatform;
     const script = endScript ?? Resources.powershellProcessListScript;
     const fresh = async (timeout: number): Promise<string> => {
-      const command = windows ? new ProcessCommand(Resources.powershellExecutable, [...Resources.powershellCommandArguments, script])
-        : new ProcessCommand(Resources.psExecutable, listArguments);
-      return (await this.runner.run(command, { ...this.environment, ...Resources.processListEnvironment }, timeout)).stdout;
+      const environment = { ...this.environment, ...Resources.processListEnvironment };
+      if (!windows)
+        return (await this.runner.run(new ProcessCommand(Resources.psExecutable, listArguments), environment, timeout)).stdout;
+      return this.timed(stop, Resources.newPowershellSource, () => this.runner.run(new ProcessCommand(Resources.powershellExecutable,
+        [...Resources.powershellCommandArguments, script]), environment, timeout));
     };
     const session = stop.session;
     const limit = Math.min(Resources.powershellSessionAnswerLimit, Math.floor(this.timeout / 2));
-    const stdout = windows && !Object.isNull(session) ? await session.run(script, limit).catch(async () => {
+    const stdout = windows && !Object.isNull(session) ? await this.timed(stop, Resources.keptPowershellSource,
+      () => session.run(script, limit).then(t => new CommandResult(0, null, t, String.empty, false))).catch(async () => {
       stop.leave();
       return fresh(this.timeout - limit);
     }) : await fresh(this.timeout);
+    for (const skipped of stdout.matchAll(Resources.processSkippedPattern))
+      this.log?.write(Resources.formatTreeKillSkipped(Number(skipped[1]), String(skipped[2])));
     return new Map([...stdout.matchAll(Resources.processParentPattern)]
       .map(t => [Number(t[1]), new ProcessListRow(Number(t[2]), windows ? Number(t[3]) : Date.parse(String(t[3])))]));
+  }
+
+  private async timed(stop: StopSession, source: string, work: () => Promise<CommandResult>): Promise<string> {
+    const started = this.timer.now();
+    try {
+      const result = await work();
+      const milliseconds = this.timer.now() - started;
+      if (result.timedOut)
+        this.log?.write(Resources.formatTreeListingFailed(source, milliseconds, Resources.listingTimedOut));
+      else
+        stop.listings.push(Resources.formatTreeListing(source, milliseconds, Resources.processQueriedPattern.exec(result.stdout)?.[1] ?? null));
+      return result.stdout;
+    }
+    catch (error: unknown) {
+      this.log?.write(Resources.formatTreeListingFailed(source, this.timer.now() - started, error instanceof Error ? error.name : typeof error));
+      throw error;
+    }
+  }
+
+  private writeTimes(stop: StopSession, started: number, unfinished: boolean): void {
+    const took = this.timer.now() - started;
+    if (stop.listings.length > 0 && (unfinished || took > Resources.processTreeSlowEnd))
+      this.log?.write(Resources.formatTreeEndTimes(took, stop.listings));
   }
 
   private signal(processId: number, signal: NodeJS.Signals | 0): boolean {

@@ -8,6 +8,7 @@
 
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type ITimer, NodeTimer, TimeoutException } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { CommandRunner, type IPowershellSession, ListedProcess, NodeProcessStarter, PowershellSession, ProcessCommand, ProcessTerminator, ProcessTree, Resources } from "@noldova/teamrun.providers";
 
 import { FailingContextProcessTree } from "../../fixtures/failing-context-process-tree.fixture.js";
@@ -15,6 +16,7 @@ import { FakeTaskTree, type FakeTaskTreeMode } from "../../fixtures/fake-task-tr
 import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { ListingCommandRunner } from "../../fixtures/listing-command-runner.fixture.js";
 import { ListingPowershellSession } from "../../fixtures/listing-powershell-session.fixture.js";
+import { RecordedDelayTimer } from "../../fixtures/recorded-delay-timer.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -161,6 +163,30 @@ export class ProcessTreeTests {
       Assert.isTrue(ended);
       Assert.isTrue(ProcessTreeTests.runs(replaced));
       Assert.areEqual(process.platform !== "win32", ProcessTreeTests.runs(child));
+    }
+    finally {
+      FakeTaskTree.endAll(path);
+    }
+  }
+
+  @Category("ProcessListing")
+  @TestMethod
+  public async writesOnWindowsTheProcessItLeftRunningForAnotherStartAndTheStartItRead(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("tree.txt");
+    const task = (await ProcessTreeTests.start(path, "stay"))[0] ?? ProcessTreeTests.GONE;
+    try {
+      const real = new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform)));
+      const taskStart = (await ProcessTreeTests.startsOf(real)).get(task) ?? Date.now();
+      const runner = new ListingCommandRunner([ProcessTreeTests.listing("win32", [[process.pid, 1, 0], [task, process.pid, taskStart - 5_000]])], real);
+      const log = new RecordingLog();
+
+      const ended = await new ProcessTree("win32", runner, process.env, Resources.processListTimeout, new NodeTimer(), 100, undefined, null, undefined, log)
+        .endTree(task, Date.now(), process.pid);
+
+      Assert.isTrue(ended);
+      Assert.isTrue(ProcessTreeTests.runs(task));
+      Assert.areEqual(process.platform === "win32", log.lines.includes(Resources.formatTreeKillSkipped(task, `started at ${String(taskStart)}`)));
     }
     finally {
       FakeTaskTree.endAll(path);
@@ -483,13 +509,15 @@ export class ProcessTreeTests {
       ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start], [task, ProcessTreeTests.ANCESTOR, start + 10_000]])]);
     const log = new RecordingLog();
 
-    const ended = await new ProcessTree("win32", new ListingCommandRunner([null]), process.env, 10_000, new NodeTimer(), 100, undefined, session, undefined, log)
-      .endTree(task, start + 30_000, ProcessTreeTests.ANCESTOR);
+    const ended = await new ProcessTree("win32", new ListingCommandRunner([null]), process.env, 10_000, new RecordedDelayTimer(), 100, undefined, session,
+      undefined, log).endTree(task, start + 30_000, ProcessTreeTests.ANCESTOR);
 
     Assert.isTrue(ended);
     Assert.areEqual(JSON.stringify([Resources.powershellProcessListScript, ...Array.from({ length: Resources.processTreeFreezeRounds },
       () => Resources.formatProcessEndScript([task], [start + 10_000]))]), JSON.stringify(session.calls.map(t => t[0])));
-    Assert.areEqual(JSON.stringify([Resources.formatTreeLeftListed([new ListedProcess(task, start + 10_000)])]), JSON.stringify(log.lines));
+    Assert.areEqual(JSON.stringify([Resources.formatTreeLeftListed([new ListedProcess(task, start + 10_000)]), Resources.formatTreeEndTimes(0,
+      Array.from({ length: Resources.processTreeFreezeRounds + 1 }, () => Resources.formatTreeListing(Resources.keptPowershellSource, 0, null)))]),
+    JSON.stringify(log.lines));
   }
 
   @TestMethod
@@ -503,14 +531,60 @@ export class ProcessTreeTests {
     const runner = new ListingCommandRunner([null], null, throwsError ? new Error("The end failed.") : "The end failed.");
     const log = new RecordingLog();
 
-    const ended = await new ProcessTree("win32", runner, process.env, 10_000, new NodeTimer(), 100, undefined, session, undefined, log)
+    const ended = await new ProcessTree("win32", runner, process.env, 10_000, new RecordedDelayTimer(), 100, undefined, session, undefined, log)
       .endTree(task, start + 30_000, ProcessTreeTests.ANCESTOR);
 
     Assert.isTrue(ended);
     Assert.areEqual(JSON.stringify([Resources.powershellProcessListScript, Resources.formatProcessEndScript([task], [start + 10_000])]),
       JSON.stringify(session.calls.map(t => t[0])));
     Assert.areEqual(1, runner.calls);
-    Assert.areEqual(JSON.stringify([Resources.formatTreeEndRoundFailed(1, failure)]), JSON.stringify(log.lines));
+    Assert.areEqual(JSON.stringify([Resources.formatTreeListingFailed(Resources.keptPowershellSource, 0, "Error"),
+      Resources.formatTreeListingFailed(Resources.newPowershellSource, 0, failure), Resources.formatTreeEndRoundFailed(1, failure),
+      Resources.formatTreeEndTimes(0, [Resources.formatTreeListing(Resources.keptPowershellSource, 0, null)])]), JSON.stringify(log.lines));
+  }
+
+  @TestMethod
+  @TestData(Resources.processTreeSlowEnd / 2, false)
+  @TestData(Resources.processTreeSlowEnd / 2 + 1, true)
+  public async writesEachListingsSourceTimeAndQueryOnlyWhenAWindowsEndRunsPastItsBound(each: number, logged: boolean): Promise<void> {
+    const start = Math.floor(Date.now() / 1000) * 1000 - 60_000;
+    const task = ProcessTreeTests.GONE - 1;
+    const timer = new ManualTimer();
+    const listings = new ListingPowershellSession([
+      `${ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start], [task, ProcessTreeTests.ANCESTOR, start + 10_000]])}${Resources.processQueriedPrefix} 40\r\n`,
+      `${ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start]])}${Resources.processQueriedPrefix} 30\r\n`]);
+    const session: IPowershellSession = {
+      run: (script, timeout) => {
+        timer.jump(each);
+        return listings.run(script, timeout);
+      }
+    };
+    const log = new RecordingLog();
+
+    const ended = await new ProcessTree("win32", new ListingCommandRunner([null]), process.env, 10_000, timer, 100, undefined, session, undefined, log)
+      .endTree(task, start + 30_000, ProcessTreeTests.ANCESTOR);
+
+    Assert.isTrue(ended);
+    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeEndTimes(2 * each, [Resources.formatTreeListing(Resources.keptPowershellSource, each, "40"),
+      Resources.formatTreeListing(Resources.keptPowershellSource, each, "30")])] : []), JSON.stringify(log.lines));
+  }
+
+  @TestMethod
+  public async writesEachProcessTheEndScriptLeftRunningToItsLog(): Promise<void> {
+    const start = Math.floor(Date.now() / 1000) * 1000 - 60_000;
+    const task = ProcessTreeTests.GONE - 1;
+    const listing = ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start]]);
+    const session = new ListingPowershellSession([
+      ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start], [task, ProcessTreeTests.ANCESTOR, start + 10_000]]),
+      `${Resources.processSkippedPrefix} ${String(task)} started at ${String(start + 10_002)}\r\n${Resources.processSkippedPrefix} 77 UnauthorizedAccessException \r\n${listing}`]);
+    const log = new RecordingLog();
+
+    const ended = await new ProcessTree("win32", new ListingCommandRunner([null]), process.env, 10_000, new RecordedDelayTimer(), 100, undefined, session,
+      undefined, log).endTree(task, start + 30_000, ProcessTreeTests.ANCESTOR);
+
+    Assert.isTrue(ended);
+    Assert.areEqual(JSON.stringify([Resources.formatTreeKillSkipped(task, `started at ${String(start + 10_002)}`),
+      Resources.formatTreeKillSkipped(77, "UnauthorizedAccessException")]), JSON.stringify(log.lines));
   }
 
   @TestMethod
@@ -518,25 +592,46 @@ export class ProcessTreeTests {
     const script = Resources.formatProcessEndScript([1001], [5_000]);
 
     Assert.areEqual(`$ids = @(1001); $starts = @(5000); $deadline = [DateTime]::UtcNow.AddMilliseconds(${String(Resources.processExitWait)}); ` +
-      "for ($i = 0; $i -lt $ids.Count; $i++) { try { $p = [System.Diagnostics.Process]::GetProcessById($ids[$i]); $null = $p.Handle; " +
-      "if ([Math]::Abs(([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() - $starts[$i]) -le 1) { $p.Kill(); " +
-      "$null = $p.WaitForExit([int][Math]::Max(0, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)) } } catch { } }; ",
-      script.slice(0, script.indexOf("}; ") + 3));
+      "for ($i = 0; $i -lt $ids.Count; $i++) { try { $p = [System.Diagnostics.Process]::GetProcessById($ids[$i]) } catch { continue }; " +
+      "try { $null = $p.Handle; $started = ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds(); " +
+      "if ([Math]::Abs($started - $starts[$i]) -le 1) { $p.Kill(); " +
+      "$null = $p.WaitForExit([int][Math]::Max(0, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)) } " +
+      "elseif (-not $p.HasExited) { 'skipped {0} started at {1}' -f $ids[$i], $started } } " +
+      "catch { $failure = $_.Exception.GetType().Name; $exited = $false; try { $exited = $p.HasExited } catch { }; " +
+      "if (-not $exited) { 'skipped {0} {1}' -f $ids[$i], $failure } } }; $watch = ",
+      script.slice(0, script.indexOf("$watch = ") + 9));
   }
 
   @TestMethod
-  @TestData("win32", 1, 1)
-  @TestData("linux", 0, 1)
+  @TestData("win32", 1, 1, true)
+  @TestData("linux", 0, 1, false)
   public async listsThroughItsSessionOnlyOnWindowsThenThroughANewPowershellAndEndsNothingWhenBothFail(platform: string, sessionCalls: number,
-    runnerCalls: number): Promise<void> {
+    runnerCalls: number, logged: boolean): Promise<void> {
     const session = new ListingPowershellSession([null]);
     const runner = new ListingCommandRunner([null]);
+    const log = new RecordingLog();
 
-    const ended = await new ProcessTree(platform, runner, process.env, 10_000, new NodeTimer(), 100, undefined, session).endTree(process.pid, Date.now(),
-      process.ppid);
+    const ended = await new ProcessTree(platform, runner, process.env, 10_000, new RecordedDelayTimer(), 100, undefined, session, undefined, log)
+      .endTree(process.pid, Date.now(), process.ppid);
 
     Assert.isFalse(ended);
     Assert.areEqual(JSON.stringify([sessionCalls, runnerCalls]), JSON.stringify([session.calls.length, runner.calls]));
+    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeListingFailed(Resources.keptPowershellSource, 0, "Error"),
+      Resources.formatTreeListingFailed(Resources.newPowershellSource, 0, "Error")] : []), JSON.stringify(log.lines));
+  }
+
+  @TestMethod
+  @TestData("win32", true)
+  @TestData("linux", false)
+  public async writesANewPowershellsListingThatTimedOutToItsLogOnlyOnWindows(platform: string, logged: boolean): Promise<void> {
+    const log = new RecordingLog();
+
+    const ended = await new ProcessTree(platform, new ListingCommandRunner([""], null, undefined, true), process.env, 10_000, new RecordedDelayTimer(), 100,
+      undefined, null, undefined, log).endTree(process.pid, Date.now(), process.ppid);
+
+    Assert.isFalse(ended);
+    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeListingFailed(Resources.newPowershellSource, 0, Resources.listingTimedOut)] : []),
+      JSON.stringify(log.lines));
   }
 
   @TestMethod
@@ -596,12 +691,14 @@ export class ProcessTreeTests {
       };
       const runner = new ListingCommandRunner([], new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))));
       const windows = process.platform === Resources.windowsPlatform;
+      const log = new RecordingLog();
 
-      const ended = await new ProcessTree(process.platform, runner, process.env, Resources.processListTimeout, new NodeTimer(), 100, undefined, session)
-        .endTree(root, Date.now(), process.pid);
-      await Wait.until(() => !ProcessTreeTests.runs(root), "The process still ran.");
+      const ended = await new ProcessTree(process.platform, runner, process.env, Resources.processListTimeout, new NodeTimer(), 100, undefined, session,
+        undefined, log).endTree(root, Date.now(), process.pid);
+      await Wait.until(() => !ProcessTreeTests.runs(root), () => `The process still ran; the tree's log: ${log.lines.join(" ")}`);
 
       Assert.isTrue(ended);
+      Assert.areEqual(windows, log.lines.some(t => t.includes(Resources.keptPowershellSource)));
       Assert.areEqual(JSON.stringify(windows ? [[Resources.powershellSessionAnswerLimit, true]] : []), JSON.stringify(asked));
       Assert.isTrue(runner.timeouts.length > 0);
       Assert.areEqual(JSON.stringify(runner.timeouts.map((_timeout, index) => windows && index === 0

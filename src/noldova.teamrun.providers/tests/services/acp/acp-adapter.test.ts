@@ -48,6 +48,7 @@ const resumable = { agentCapabilities: { loadSession: true, promptCapabilities: 
 @TestClass
 export class AcpAdapterTests {
   private static readonly http: object = { agentCapabilities: { mcpCapabilities: { http: true } } };
+  private static readonly turnsBound: number = 25_000;
   private static readonly sharedServers: readonly SharedMcpServerDefinition[] = [
     new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", ["-y", "search-server"], ["TEAMRUN_TEST_SHARED_KEY", "TEAMRUN_TEST_SHARED_UNSET"],
       null, [], null),
@@ -714,8 +715,12 @@ export class AcpAdapterTests {
   @TestMethod
   public async completesOnlyOnTheStopReasonsItsAgentAccepts(): Promise<void> {
     await using host = new GrokTestHost();
-    Assert.areEqual(TurnOutcome.Completed, (await AcpAdapterTests.run(host.createAdapter(), host.request("refuse"))).outcome);
-    AcpAdapterTests.failed(await AcpAdapterTests.run(AcpAdapterTests.adapter(host, [model], resumable), host.request("refuse")), "Fake ACP stopped: refusal.");
+    const log = new RecordingLog();
+    await Wait.within((async () => {
+      Assert.areEqual(TurnOutcome.Completed, (await AcpAdapterTests.run(host.createAdapter(), host.request("refuse"))).outcome);
+      AcpAdapterTests.failed(await AcpAdapterTests.run(AcpAdapterTests.adapter(host, [model], resumable, {}, host.elapsedIdleTimer, log), host.request("refuse")),
+        "Fake ACP stopped: refusal.");
+    })(), AcpAdapterTests.turnsBound, () => `The turns took longer than ${String(AcpAdapterTests.turnsBound)} ms; the adapter's log: ${log.lines.join(" ")}`);
   }
 
   @TestMethod
@@ -1517,9 +1522,9 @@ export class AcpAdapterTests {
   }
 
   private static adapter(host: GrokTestHost, options: readonly object[], capabilities: object, extra: NodeJS.ProcessEnv = {},
-    idleTimer: ITimer = host.elapsedIdleTimer): AcpAdapter {
+    idleTimer: ITimer = host.elapsedIdleTimer, log: RecordingLog | null = null): AcpAdapter {
     return host.createAcpAdapter(new TestAcpAgent(host.command, { ...AcpAdapterTests.environment(host, options, capabilities), ...extra }, host.directory.path),
-      undefined, undefined, null, undefined, idleTimer);
+      undefined, undefined, log, undefined, idleTimer);
   }
 
   private static folders(home: string): Record<string, string> {

@@ -4306,6 +4306,29 @@ export declare class Resources {
   public static readonly powershellSessionEnded: string;
   public static readonly processListEnvironment: Readonly<Record<string, string>>;
   public static readonly processParentPattern: RegExp;
+  /**
+   * The word that starts the last line of `powershellProcessListScript`, which gives the milliseconds the script took to open its CIM session and
+   * query and print the processes, and the pattern that reads them.
+   */
+  public static readonly processQueriedPrefix: string;
+  public static readonly processQueriedPattern: RegExp;
+  /**
+   * How long a tree's end on Windows may take, in milliseconds, before it writes each listing's time to its log: half of `processListTimeout`.
+   */
+  public static readonly processTreeSlowEnd: number;
+  /**
+   * The word that starts the line `formatProcessEndScript` prints for each process it leaves running, and the pattern that reads the process id and
+   * the reason from that line.
+   */
+  public static readonly processSkippedPrefix: string;
+  public static readonly processSkippedPattern: RegExp;
+  /**
+   * The sources `formatTreeListingFailed` and `formatTreeListing` name, and the failure `formatTreeListingFailed` gives for a listing that ran
+   * out of time.
+   */
+  public static readonly keptPowershellSource: string;
+  public static readonly newPowershellSource: string;
+  public static readonly listingTimedOut: string;
   public static readonly versionPattern: RegExp;
   /**
    * Separates the parts of an executable's stamp: `|`.
@@ -6369,13 +6392,44 @@ export declare class Resources {
    */
   public static formatTreeLeftListed(processes: readonly ListedProcess[]): string;
 
+  /**
+   * The line a Windows tree's end writes to its log for each process a round's script left running.
+   * @param processId The process.
+   * @param reason The start the script read, when it differs from the listing's, or the type of the failure that stopped its end.
+   */
+  public static formatTreeKillSkipped(processId: number, reason: string): string;
+
+  /**
+   * The line a tree's process listing on Windows writes to its log when the listing fails or runs out of time, as it happens.
+   * @param source Where it ran: `keptPowershellSource` or `newPowershellSource`.
+   * @param milliseconds How long it ran.
+   * @param failure The failure's type, or `listingTimedOut`.
+   */
+  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string): string;
+
+  /**
+   * One listing of a tree's end on Windows that answered, for `formatTreeEndTimes`.
+   * @param source Where it ran: `keptPowershellSource` or `newPowershellSource`.
+   * @param milliseconds How long it ran.
+   * @param query The milliseconds its script gave for the query, or `null` when it gave none.
+   */
+  public static formatTreeListing(source: string, milliseconds: number, query: string | null): string;
+
+  /**
+   * The line a tree's end on Windows writes to its log when it took longer than `processTreeSlowEnd`, or left the tree listed or a round failed.
+   * @param milliseconds How long the end took.
+   * @param listings Each listing that answered, from `formatTreeListing`: the first, then each round's.
+   */
+  public static formatTreeEndTimes(milliseconds: number, listings: readonly string[]): string;
+
   public static formatTaskProcessGone(providerName: string): string;
 
   /**
    * The PowerShell script that ends a round of a tree on Windows, then lists the processes again: it opens each process by its id and takes its handle
    * before it reads the start, and ends it through that same handle, which keeps its id from being reused, only when the process started when the
    * listing said, to the millisecond. After each end it waits for the process to exit, all of them within `processExitWait` of the script's start,
-   * so the listing that follows doesn't show a process still exiting.
+   * so the listing that follows doesn't show a process still exiting. For each process it opens but leaves running and that hasn't exited, it prints a line of
+   * `processSkippedPrefix`, the id, and the start it read or the failure's type.
    * @param processIds The processes, parents first.
    * @param starts Their starts, in milliseconds since the epoch, as the listing gave them.
    */
@@ -11017,9 +11071,12 @@ export declare class ProcessTerminator {
  * started when the listing said, parents first, waits for it to exit, and lists again, until no process of the tree shows, at most
  * `processTreeFreezeRounds` rounds, so one whose end failed is ended again in the next round; after the last round, or a round whose script fails,
  * it stops with the tree reported ended even if a process of it still shows, and writes to its log which processes still showed or which round
- * failed. Its listings and rounds run in its `IPowershellSession` when it has
+ * failed, and each process a round's script left running, with the start it read or why. Its listings and rounds run in its `IPowershellSession` when it has
  * one, and otherwise each in a new PowerShell, and a script the session
- * fails or runs out of time on runs once more in a new PowerShell, so a stalled session doesn't leave the tree running.
+ * fails or runs out of time on runs once more in a new PowerShell, so a stalled session doesn't leave the tree running. A listing that fails or
+ * runs out of time is written to its log as it happens, with where it ran and how long it took; for each listing that answers it keeps where it ran,
+ * how long it took and how long its query took, and writes them to its log once, when the end took longer than `processTreeSlowEnd` or didn't clear
+ * the tree.
  * Elsewhere it sends `SIGSTOP` to each process of the tree and lists again until no new process shows under it, at most `processTreeFreezeRounds`
  * listings, so a parent can't start its next process meanwhile; then `SIGTERM` and `SIGCONT` to each it stopped. Once those have ended, or after
  * the grace, it holds what is left still the same way, new children included, and sends `SIGKILL` to each. A process whose signal fails, such as
