@@ -27,8 +27,8 @@ LICENSE file in the root directory of this source tree.
           (click)="retryKinds()">{{ resources.retryLabel }}</button>
       </div>
     }
-    @if (teammateStep()) {
-      <nol-teamrun-first-teammate [store]="store" [context]="context" (closed)="showStep(false)" />
+    @if (store.firstTeammateStep()) {
+      <nol-teamrun-first-teammate [store]="store" [context]="context" (closed)="store.showFirstTeammateStep(false)" />
     } @else {
       <nol-configuration-table [heading]="resources.providersTitle" [explanation]="resources.providersHint">
         <div class="nol-teamrun-providers-parts">
@@ -95,7 +95,7 @@ LICENSE file in the root directory of this source tree.
     }
   </div>
 </div>
-@if (store.welcoming() && !teammateStep()) {
+@if (store.welcoming() && !store.firstTeammateStep()) {
   <div class="nol-teamrun-welcome-actions">
     <button type="button" nol-button class="nol-teamrun-skip" [variant]="text" [disabled]="finishing()" (click)="skip()">{{ resources.skipForNowLabel }}</button>
     <button type="button" nol-button class="nol-teamrun-continue" [disabled]="finishing() || !canContinue()" (click)="continue()">{{ resources.continueLabel }}</button>

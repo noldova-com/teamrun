@@ -111,8 +111,10 @@ export class TeamRunWindowPart implements IWindowPart {
     }));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showTeammatesCommand, Resources.showTeammatesTitle, Resources.teammatesViewIcon,
       Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle));
-    context.registerCommand(TeamRunWindowPart.opening(context, Resources.showProvidersCommand, Resources.showProvidersTitle, Resources.providersViewIcon,
-      Resources.providersDocumentName, Resources.providersDocumentInstance, Resources.providersTitle));
+    context.registerCommand(new CommandContribution(Resources.showProvidersCommand, Resources.showProvidersTitle, Resources.providersViewIcon, null, () => {
+      ChatStoreService.of(context).openProviders();
+      return Promise.resolve(null);
+    }));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showMcpServersCommand, Resources.showMcpServersTitle, Resources.mcpServersViewIcon,
       Resources.mcpServersDocumentName, Resources.mcpServersDocumentInstance, Resources.mcpServersTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showComputerUseGrantsCommand, Resources.showComputerUseGrantsTitle,

@@ -26,9 +26,9 @@ import { CommandTargetsService } from "./command-targets.service";
 import { ConversationActions } from "./conversation-actions";
 
 export class PanelRequests {
-  private static readonly pages: ReadonlyMap<PanelName, readonly [string, string, string]> = new Map([
-    [PanelName.Teammates, [Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle]],
-    [PanelName.Providers, [Resources.providersDocumentName, Resources.providersDocumentInstance, Resources.providersTitle]]
+  private static readonly pages: ReadonlyMap<PanelName, readonly [string, string, (store: ChatStoreService) => string]> = new Map([
+    [PanelName.Teammates, [Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, () => Resources.teammatesTitle]],
+    [PanelName.Providers, [Resources.providersDocumentName, Resources.providersDocumentInstance, t => t.providersTitle()]]
   ]);
   private static readonly views: ReadonlyMap<PanelName, string> = new Map([
     [PanelName.Projects, Resources.projectsViewName],
@@ -129,7 +129,7 @@ export class PanelRequests {
     else if (!Object.isUndefined(view))
       this.context.hideViewDock(view);
     else if (!Object.isUndefined(page) && payload.open)
-      this.context.openDocument(...page);
+      this.context.openDocument(page[0], page[1], page[2](this.store));
     else if (!Object.isUndefined(page))
       this.context.closeDocument(page[0], page[1]);
     else if (payload.open)
