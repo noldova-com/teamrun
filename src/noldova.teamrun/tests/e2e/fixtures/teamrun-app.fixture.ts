@@ -72,6 +72,7 @@ export class TeamRunApp {
   private static readonly MAC_COMMAND_LINE: RegExp = /^\s*(\d+) (.*)$/;
   private static readonly HOLDERS_TIMEOUT: number = 60_000;
   private static readonly UNWRITTEN_CODES: readonly string[] = ["ENOENT", "EBUSY", "EPERM"];
+  private static readonly UNREAD_LOG_CODES: readonly string[] = ["ENOENT", "EISDIR"];
   private static readonly PROCESSES_BUFFER: number = 64 * 1024 * 1024;
 
   public readonly work: string;
@@ -541,13 +542,25 @@ export class TeamRunApp {
     await testInfo.attach("main-output.txt", { body: this.output.join(""), contentType: "text/plain" });
     await testInfo.attach("console.txt", { body: this.console.join("\n"), contentType: "text/plain" });
     const logs = path.join(this.data, "logs");
-    const kept = existsSync(logs) ? readdirSync(logs).sort().map(t => path.join(logs, t)).filter(t => statSync(t).isFile()) : [];
-    for (const file of [this.codexLog, this.registryLog, ...kept])
-      if (existsSync(file)) {
-        await testInfo.attach(path.basename(file), { body: readFileSync(file), contentType: "text/plain" });
-        if (failed)
-          process.stdout.write(`${path.basename(file)}:\n${readFileSync(file, "utf8")}\n`);
+    const listed = existsSync(logs) ? readdirSync(logs).sort().map(t => path.join(logs, t)) : [];
+    for (const [file, body] of TeamRunApp.readLogs([this.codexLog, this.registryLog, ...listed])) {
+      await testInfo.attach(path.basename(file), { body, contentType: "text/plain" });
+      if (failed)
+        process.stdout.write(`${path.basename(file)}:\n${body.toString("utf8")}\n`);
+    }
+  }
+
+  public static readLogs(files: readonly string[]): readonly (readonly [string, Buffer])[] {
+    return files.flatMap((file): (readonly [string, Buffer])[] => {
+      try {
+        return [[file, readFileSync(file)]];
       }
+      catch (error) {
+        if (error instanceof Error && "code" in error && TeamRunApp.UNREAD_LOG_CODES.includes(String(error.code)))
+          return [];
+        throw error;
+      }
+    });
   }
 
   public async keepTraceAsync(testInfo: TestInfo, failed: boolean): Promise<void> {

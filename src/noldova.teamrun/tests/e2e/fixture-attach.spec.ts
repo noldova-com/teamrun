@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
 import { expect } from "playwright/test";
 
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
@@ -41,4 +44,16 @@ test("reads the main window's tree for a test's own snapshot at once after the w
   const tree = String(testInfo.attachments.find(t => t.name === "after-leave.txt")?.body ?? "");
 
   expect([tree.includes("button \"Settings\""), tree.includes("TimeoutError")]).toEqual([true, false]);
+});
+
+test("reads each log once and skips one that went between the folder's listing and its read, as a start's log the runtime renamed, or a folder", () => {
+  const folder = test.info().outputPath("logs");
+  mkdirSync(path.join(folder, "nested"), { recursive: true });
+  writeFileSync(path.join(folder, "main.log"), "kept");
+  const listed = readdirSync(folder).sort().map(t => path.join(folder, t));
+  const gone = path.join(folder, "start-1.log");
+
+  const read = TeamRunApp.readLogs([...listed, gone]).map(([file, body]) => [path.basename(file), body.toString("utf8")]);
+
+  expect(read).toEqual([["main.log", "kept"]]);
 });
