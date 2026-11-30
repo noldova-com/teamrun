@@ -1,0 +1,208 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { AuthStatus, ConversationCreateParams, ErrorCode, Harness, MethodName, Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+
+import { ProviderChoice } from "../../../../src/app/models/provider-choice";
+import { Resources } from "../../../../src/resources";
+import { FirstTeammatePart } from "../../../fixtures/first-teammate-part.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+
+describe("FirstTeammateComponent", () => {
+  const lab = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedIn, null, null, null, null, "2026-09-20T08:00:00.000Z");
+  const earlierSignedOut = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, null, null, null, "2026-08-01T08:00:00.000Z");
+  const workSignedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
+  const labChoice = Resources.formatProviderChoice("Lab", "Claude Code");
+  let part: FirstTeammatePart;
+
+  afterEach(() => part.release());
+
+  it("names the first teammate after the signed-in provider and mentions it beside the name", async () => {
+    part = await FirstTeammatePart.createAsync();
+
+    expect([part.text(".nol-teamrun-first-teammate-title"), part.nameField.value, part.text(".nol-teamrun-first-teammate-mention"), part.start.disabled,
+      part.root.querySelector("form")?.getAttribute("aria-labelledby")])
+      .toEqual([Resources.firstTeammateStepTitle, "Codex", Resources.formatMention("Codex"), false, "nol-teamrun-first-teammate-title"]);
+  });
+
+  it("keeps the mention inside the name field's row and puts Not now before Start chatting at the bottom end", async () => {
+    part = await FirstTeammatePart.createAsync();
+    const form = part.one("form").getBoundingClientRect();
+    const row = part.one(".nol-teamrun-first-teammate-name").getBoundingClientRect();
+    const mention = part.one(".nol-teamrun-first-teammate-mention").getBoundingClientRect();
+    const notNow = part.one(".nol-teamrun-not-now").getBoundingClientRect();
+    const start = part.start.getBoundingClientRect();
+
+    expect([mention.left >= row.left, mention.right <= row.right, mention.top >= row.top, mention.bottom <= row.bottom, notNow.right <= start.left,
+      start.bottom > row.bottom, start.right <= form.right]).toEqual([true, true, true, true, true, true, true]);
+    AppearanceFixture.expectPixels(notNow.top, start.top);
+  });
+
+  it("creates the teammate with its trimmed name and provider, starts a chat with it and closes", async () => {
+    part = await FirstTeammatePart.createAsync();
+    await part.typeAsync("  Coder  ");
+
+    part.start.click();
+    await Wait.until(() => expect(part.closed).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+
+    expect([TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).name,
+      TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
+      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ConversationCreate))])
+      .toEqual(["Coder", "a1", new ConversationCreateParams(null, null, "t1")]);
+  });
+
+  it("marks a name it can't take and holds Start chatting until the name is valid", async () => {
+    part = await FirstTeammatePart.createAsync();
+    await part.typeAsync("bad!");
+    const marked = [part.nameField.getAttribute("aria-invalid"), part.start.disabled];
+
+    await part.typeAsync(" ");
+
+    expect([marked, part.nameField.getAttribute("aria-invalid"), part.start.disabled]).toEqual([["true", true], null, true]);
+  });
+
+  it("shows a failed creation under the form, describes the name field with it, and stays open", async () => {
+    part = await FirstTeammatePart.createAsync(t => t.fail(MethodName.TeammateCreate, "Name taken"));
+
+    part.start.click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-dialog-error")).not.toBeNull());
+
+    expect([part.one(".nol-teamrun-dialog-error").id, part.nameField.getAttribute("aria-describedby"), part.start.disabled, part.closed])
+      .toEqual(["nol-teamrun-first-teammate-message", "nol-teamrun-first-teammate-message", false, 0]);
+  });
+
+  it("closes from Not now without creating a teammate", async () => {
+    part = await FirstTeammatePart.createAsync();
+
+    part.one(".nol-teamrun-not-now").click();
+
+    expect([part.closed, part.context.count(MethodName.TeammateCreate)]).toEqual([1, 0]);
+  });
+
+  it("names the first teammate after the earliest signed-in provider, passing an earlier one that is signed out", async () => {
+    part = await FirstTeammatePart.createAsync(undefined, [earlierSignedOut, SampleData.provider]);
+
+    expect([part.nameField.value, part.chosenProvider()]).toEqual(["Codex", Resources.formatProviderChoice("Work", "Codex")]);
+  });
+
+  it("names the first teammate after the earliest provider when none is signed in", async () => {
+    part = await FirstTeammatePart.createAsync(undefined, [workSignedOut, earlierSignedOut]);
+
+    expect([part.nameField.value, part.chosenProvider()]).toEqual(["Claude", labChoice]);
+  });
+
+  it("names the first teammate after its provider's own label when its kind suggests no name", async () => {
+    const studio = new Provider("a3", "gemini", "Studio", "D:\\profiles\\gemini", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+    part = await FirstTeammatePart.createAsync(undefined, [studio]);
+
+    expect([part.nameField.value, part.text(".nol-teamrun-first-teammate-mention")]).toEqual(["Studio", Resources.formatMention("Studio")]);
+  });
+
+  it("creates the teammate on the provider chosen in Answered by", async () => {
+    part = await FirstTeammatePart.createAsync(undefined, [SampleData.provider, lab]);
+    await part.chooseProviderAsync(labChoice);
+
+    part.start.click();
+    await Wait.until(() => expect(part.closed).toBe(1));
+
+    expect(TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId).toBe("a2");
+  });
+
+  it("opens the teammate dialog on Choose now with the trimmed name and provider so far, and starts a chat with the teammate it creates", async () => {
+    part = await FirstTeammatePart.createAsync(undefined, [SampleData.provider, lab]);
+    await part.typeAsync(" Coder ");
+    await part.chooseProviderAsync(labChoice);
+
+    part.one(".nol-teamrun-choose-now").click();
+    await Wait.until(() => expect(part.teammateDialogName.value).toBe("Coder"));
+    const drafted = part.chosenProvider(part.teammateDialog);
+    await Wait.until(() => expect(part.teammateDialogSave.disabled).toBe(false));
+    part.teammateDialogSave.click();
+    await Wait.until(() => expect(part.closed).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
+
+    expect([drafted, TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).name,
+      TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
+      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ConversationCreate))])
+      .toEqual([ProviderChoice.ofProvider(lab, [SampleData.codex, SampleData.claude]).fullLabel, "Coder", "a2", new ConversationCreateParams(null, null, "t1")]);
+  });
+
+  it("marks a name another teammate has taken until the name changes", async () => {
+    part = await FirstTeammatePart.createAsync(t => t.refuse(MethodName.TeammateCreate, ErrorCode.Conflict, "That name is taken.", "Codex"));
+
+    part.start.click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-dialog-error")).not.toBeNull());
+    const taken = [part.text(".nol-teamrun-dialog-error"), part.nameField.getAttribute("aria-invalid"), part.start.disabled, part.closed];
+    await part.typeAsync("Coder");
+
+    expect([taken, part.nameField.getAttribute("aria-invalid"), part.root.querySelector(".nol-teamrun-dialog-error")])
+      .toEqual([[Resources.formatTeammateError("Codex", "That name is taken."), "true", false, 0], null, null]);
+  });
+
+  it("holds every control while the teammate is created, clearing an earlier refusal, and starts the chat once it is", async () => {
+    part = await FirstTeammatePart.createAsync(t => t.refuse(MethodName.TeammateCreate, ErrorCode.Conflict, "That name is taken.", "Codex"));
+    part.start.click();
+    await Wait.until(() => expect(part.nameField.getAttribute("aria-invalid")).toBe("true"));
+    const creation = part.holdCreation();
+
+    part.start.click();
+    await Wait.until(() => expect(part.nameField.disabled).toBe(true));
+    const held = [part.start.disabled, part.providerButton.getAttribute("aria-disabled"), part.button(".nol-teamrun-choose-now").disabled,
+      part.button(".nol-teamrun-not-now").disabled, part.root.querySelector(".nol-teamrun-dialog-error"), part.nameField.getAttribute("aria-invalid"), part.closed];
+    creation.resolve(new Teammate("t1", "Codex", null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson());
+    await Wait.until(() => expect(part.closed).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+
+    expect([held, part.context.count(MethodName.TeammateCreate)]).toEqual([[true, "true", true, true, null, null, 0], 2]);
+  });
+
+  it("leaves the name empty and holds Answered by and Start chatting when no provider is enabled, even once a name is typed", async () => {
+    part = await FirstTeammatePart.createUnnamedAsync([]);
+    const empty = [part.nameField.value, part.text(".nol-teamrun-first-teammate-mention"), part.providerButton.getAttribute("aria-disabled")];
+
+    await part.typeAsync("Coder");
+
+    expect([empty, part.nameField.getAttribute("aria-invalid"), part.start.disabled]).toEqual([["", "", "true"], null, true]);
+  });
+
+  it("offers each enabled provider by its kind's name, then its label, naming a kind it doesn't know by its id", async () => {
+    const bench = new Provider("a4", "aider", "Bench", "D:\\profiles\\aider", AuthStatus.LoggedIn, null, null, null, null, "2026-10-01T08:00:00.000Z");
+    part = await FirstTeammatePart.createAsync(undefined, [SampleData.provider, lab, bench]);
+
+    const offered = await part.chooseProviderAsync(labChoice);
+
+    expect(offered).toEqual([Resources.formatProviderChoice("Bench", "aider"), labChoice, Resources.formatProviderChoice("Work", "Codex")]);
+  });
+
+  it("keeps the window on its page when the form is submitted, creating the teammate instead", async () => {
+    part = await FirstTeammatePart.createAsync();
+
+    const kept = !part.one("form").dispatchEvent(new Event("submit", { cancelable: true }));
+    await Wait.until(() => expect(part.closed).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+
+    expect([kept, part.context.count(MethodName.TeammateCreate)]).toEqual([true, 1]);
+  });
+
+  it("opens the teammate dialog as the first teammate's, and closes only that dialog from its Not now", async () => {
+    part = await FirstTeammatePart.createAsync();
+    part.one(".nol-teamrun-choose-now").click();
+    await Wait.until(() => expect(part.teammateDialogName.value).toBe("Codex"));
+    const shown = [PartReads.text(part.teammateDialog, ".nol-dialog-title"), PartReads.text(part.teammateDialog, ".nol-teamrun-cancel")];
+
+    PartReads.buttonOf(PartReads.one(part.teammateDialog, ".nol-teamrun-cancel")).click();
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
+
+    expect([shown, part.closed, part.context.count(MethodName.TeammateCreate), part.root.isConnected]).toEqual([[Resources.firstTeammateTitle, Resources.notNowLabel], 0, 0, true]);
+  });
+});
