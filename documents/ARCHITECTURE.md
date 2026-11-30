@@ -1449,7 +1449,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The list comes from `AcpRegistrySource`, fetched at most hourly and kept in `acp-agents/registry.json` in the module's data folder, so it shows offline, and it says why when it's old.
   It leaves out the providers TeamRun runs itself; a `uvx` agent shows with its reason and no Add for now.
   An added agent or command is a row of `acpAgents`, holding the registry entry or command it was added from, and `AcpAgentsService` registers each as a provider kind at every start.
-  A row that can't open is logged and the others still start.
+  A row that can't open is logged and the others still start; its kind stays taken until the row is removed or opens at a later start, so adding that agent again is the same `Conflict`, and a local command of its name takes the next free kind.
   Adding an agent whose kind is added, or still being added, is `Conflict` saying it's already added, and a local command added while another of the same name is still being added takes the next free kind, so two adds at once never both reach the insert.
   Adding or removing one publishes `ProviderKindsChanged`, and the window reads the kinds and their installs again.
   Those reads, and the window's own after it adds or removes one, never join a read asked for before, and an earlier read that answers late doesn't replace a later one's kinds, nor fails its caller when it fails after a later one applied.
