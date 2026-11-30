@@ -28,7 +28,7 @@ import { ConversationActions } from "./conversation-actions";
 export class PanelRequests {
   private static readonly pages: ReadonlyMap<PanelName, readonly [string, string, (store: ChatStoreService) => string]> = new Map([
     [PanelName.Teammates, [Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, () => Resources.teammatesTitle]],
-    [PanelName.Providers, [Resources.providersDocumentName, Resources.providersDocumentInstance, t => t.providersTitle()]]
+    [PanelName.Providers, [Resources.providersDocumentName, Resources.providersDocumentInstance, (t: ChatStoreService) => t.providersTitle()]]
   ]);
   private static readonly views: ReadonlyMap<PanelName, string> = new Map([
     [PanelName.Projects, Resources.projectsViewName],
