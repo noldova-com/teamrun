@@ -84,4 +84,8 @@ export class TeammateFixture {
       this.members.push(new ConversationMember(chat.id, teammateId, "t", null, false));
     return chat;
   }
+
+  public static plain(id: string, name: string): Teammate {
+    return new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
+  }
 }

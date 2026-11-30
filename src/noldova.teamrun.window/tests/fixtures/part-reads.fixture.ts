@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { PartReadError } from "./part-read-error.fixture";
 
 export class PartReads {
@@ -19,5 +21,24 @@ export class PartReads {
     if (!(found instanceof HTMLButtonElement))
       throw new PartReadError("The part the spec reads isn't a button.");
     return found;
+  }
+
+  public static one(root: ParentNode, selector: string): HTMLElement {
+    const found = root.querySelector<HTMLElement>(selector);
+    if (Object.isNull(found))
+      throw new PartReadError(`The part shows no ${selector}.`);
+    return found;
+  }
+
+  public static text(root: ParentNode, selector: string): string | undefined {
+    return root.querySelector(selector)?.textContent?.trim();
+  }
+
+  public static texts(root: ParentNode, selector: string): string[] {
+    return [...root.querySelectorAll(selector)].map(t => t.textContent?.trim() ?? "");
+  }
+
+  public static labelsOf(root: ParentNode, selector: string): string[] {
+    return [...root.querySelectorAll(selector)].map(t => (t.textContent ?? "").replace(t.querySelector(".material-symbols-rounded")?.textContent ?? "", "").trim());
   }
 }
