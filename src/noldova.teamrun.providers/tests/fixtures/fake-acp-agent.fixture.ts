@@ -847,6 +847,14 @@ export class FakeAcpAgent {
       const mode = process.env["TEAMRUN_FAKE_ACP_LOGOUT"];
       if (mode === "fail") this.fail(id, "Logout refused");
       else if (mode === "unknown" || (mode === "plain" && method.startsWith("_"))) this.fail(id, "Unknown method", -32601);
+      else if (mode === "hold") {
+        writeFileSync(join(process.cwd(), "logout-held.txt"), "");
+        const released = setInterval(() => {
+          if (!existsSync(join(process.cwd(), "logout-released.txt"))) return;
+          clearInterval(released);
+          this.respond(id, { ok: true, was_logged_in: true, email: null, api_key_still_set: false });
+        }, 10);
+      }
       else {
         writeFileSync(join(process.cwd(), "logout.txt"), JSON.stringify({ params: params.toJson(), methods: this.methods }));
         this.respond(id, { ok: mode !== "refused", was_logged_in: true, email: null, api_key_still_set: mode === "apiKey" });

@@ -711,6 +711,28 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async refusesNewTurnsAndChecksOfTheProviderWhileGrokSignsOutAndStartsThemOnceItEnds(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_LOGOUT: "hold" }, undefined, undefined,
+      new ProviderTimings(2000, 60_000, 10_000, 2000, 100, 100, 100, 4000, 100, 1, 10));
+    const provider = new Provider("a", "grok", "Dedicated", host.directory.resolve("added"), AuthStatus.LoggedIn, null, null, null, null, "t");
+    const request = new TurnRequest(provider, host.directory.path, "complete", new RequestedSettings("grok", null, null), null);
+    const signingOutNow = Resources.formatSigningOut("Grok");
+
+    const signingOut = adapter.signOut(provider);
+    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("person", "logout-held.txt")), signingOut);
+    const during = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+    const checked = await adapter.checkSignIn(provider);
+    writeFileSync(host.directory.resolve("person", "logout-released.txt"), "");
+    await signingOut;
+    const after = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Failed} ${signingOutNow}`, `${during.outcome} ${during.error}`);
+    Assert.areEqual(`${AuthStatus.Error} ${signingOutNow}`, `${checked.authStatus} ${checked.error}`);
+    Assert.areEqual(TurnOutcome.Completed, after.outcome, after.error ?? "no error");
+  }
+
+  @TestMethod
   public async forksASessionThroughThePromptIndexItsTurnReportedAndLoadsTheFork(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_ECHO: "1" });
