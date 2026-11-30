@@ -164,6 +164,50 @@ export class AcpAgentsServiceTests {
   }
 
   @TestMethod
+  public refusesAnAgentWhoseStoredRowDidntOpenAsAlreadyAddedAndAddsALocalCommandOfItsNameUnderAnotherKind(): Promise<void> {
+    return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
+      const params = new AcpLocalCommandAddParams("Mine", "node", [], []);
+      catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));
+      await service.addAsync(new AcpAgentIdParams("droid"));
+      await service.addLocalAsync(params);
+      host.registry.unregister("droid");
+      host.registry.unregister("local-mine");
+      catalog.refusals = new Map([["droid", new Error("It won't open.")], ["local-mine", new Error("It won't open.")]]);
+      const restarted = AcpAgentsServiceTests.service(host, catalog);
+      await restarted.startAsync();
+      catalog.refusals = new Map();
+
+      const failure = await Assert.throwsAsync(() => restarted.addAsync(new AcpAgentIdParams("droid")), ServiceException);
+      const local = await restarted.addLocalAsync(params);
+
+      Assert.areEqual(ErrorCode.Conflict, failure.info.name);
+      Assert.areEqual(Resources.formatAcpAgentAlreadyAdded("droid"), failure.message);
+      Assert.areEqual("local-mine-2", local.id);
+      await restarted.listAsync();
+      Assert.areEqual("droid,local-mine,local-mine-2", catalog.listed.at(-1)?.map(t => t.kind).join(","));
+    });
+  }
+
+  @TestMethod
+  public addsAnAgentAgainOnceItsStoredRowThatDidntOpenIsRemoved(): Promise<void> {
+    return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
+      catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));
+      await service.addAsync(new AcpAgentIdParams("droid"));
+      host.registry.unregister("droid");
+      catalog.refusals = new Map([["droid", new Error("It won't open.")]]);
+      const restarted = AcpAgentsServiceTests.service(host, catalog);
+      await restarted.startAsync();
+      catalog.refusals = new Map();
+
+      await restarted.removeAsync(new AcpAgentIdParams("droid"));
+      const kind = await restarted.addAsync(new AcpAgentIdParams("droid"));
+
+      Assert.areEqual("droid", kind.id);
+      Assert.isTrue(host.registry.has("droid"));
+    });
+  }
+
+  @TestMethod
   public refusesASecondAddOfAnAgentWhileTheFirstStillOpensAsAlreadyAdded(): Promise<void> {
     return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
       catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));

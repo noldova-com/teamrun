@@ -36,6 +36,7 @@ export class AcpAgentsService implements IAcpAgentsService {
   private readonly events: IEventSink;
   private readonly log: ILog | null;
   private readonly adding: Set<string> = new Set();
+  private readonly unopened: Set<string> = new Set();
 
   public constructor(context: DatabaseContext, registry: ProviderKindRegistry, kinds: IProviderKindsService, providers: IProvidersService, catalog: IAcpAgentCatalog,
     secrets: ISharedMcpSecrets, events: IEventSink, log: ILog | null = null) {
@@ -53,8 +54,10 @@ export class AcpAgentsService implements IAcpAgentsService {
     for (const stored of await this.readAllAsync()) {
       try {
         this.registry.register(await this.catalog.openAsync(stored, t => this.saveAsync(stored, t)));
+        this.unopened.delete(stored.kind);
       }
       catch (error) {
+        this.unopened.add(stored.kind);
         this.log?.write(Resources.formatAcpAgentNotOpened(stored.kind, AcpAgentsService.describe(error)));
       }
     }
@@ -111,6 +114,7 @@ export class AcpAgentsService implements IAcpAgentsService {
       await transaction.executeAsync(new SqlQuery(Resources.deleteAcpAgent, [stored.kind]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.AcpAgent, stored.kind, ChangeOperation.Delete, JSON.stringify({ [Resources.kindColumn]: stored.kind }), transaction);
     });
+    this.unopened.delete(stored.kind);
     for (const reference of references)
       void this.secrets.removeAsync(reference).catch((error: unknown) => this.log?.write(Resources.formatAcpAgentSecretKept(stored.kind, AcpAgentsService.describe(error))));
     await this.catalog.removeFilesAsync(stored);
@@ -118,7 +122,7 @@ export class AcpAgentsService implements IAcpAgentsService {
   }
 
   private isTaken(kind: string): boolean {
-    return this.registry.has(kind) || this.adding.has(kind);
+    return this.registry.has(kind) || this.adding.has(kind) || this.unopened.has(kind);
   }
 
   private async addStoredAsync(stored: AcpStoredAgent): Promise<ProviderKind> {
