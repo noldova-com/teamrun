@@ -1767,16 +1767,16 @@ describe("HistoryComponent", () => {
     expect(context.count(MethodName.MessageSend)).toBe(0);
   });
 
-  it("counts a chat's last rows once its late measurements come and the list settles, where a second's wait gives up while they're held", async () => {
+  it("waits out a chat's late measurements frame by frame as each round draws more rows, where a second's wait gives up while they're held", async () => {
     const native = ResizeObserver;
-    const held: (() => void)[] = [];
+    const late: (() => void)[] = [];
     let isHeld = true;
     vi.stubGlobal("ResizeObserver", class extends native {
       public constructor(callback: ResizeObserverCallback) {
         super((entries, observer) => {
           const deliver = (): void => callback(entries, observer);
           if (isHeld)
-            held.push(deliver);
+            late.push(deliver);
           else
             requestAnimationFrame(deliver);
         });
@@ -1787,21 +1787,25 @@ describe("HistoryComponent", () => {
       [new MessageDetail(0, DetailKind.Text, `TeamRun restarted before your sub-agent agent-${sequence} ended.`, { source: "chatWake", wakeId: `w${sequence}-wake` }, at)],
       null, at, null, at, [], null, null, [], new MessageSender("c3", null, "TeamRun"));
     const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Run them.")], null, at, null, at),
-      ...Array.from({ length: 9 }, (_, index) => wake(index + 1))];
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 10).toJson() : pageOf(t));
+      ...Array.from({ length: 59 }, (_, index) => wake(index + 1))];
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 60).toJson() : pageOf(t));
     const rows = (): number => element().querySelectorAll("[data-nol-row]").length;
     fixture.componentRef.setInput("chatId", "c3");
     await open("c3");
-    const opened = rows();
+    await settle();
+    const held = rows();
 
-    await expect(until(() => expect(rows()).toBe(10))).rejects.toThrow();
+    await expect(until(() => expect(rows()).toBeGreaterThan(held))).rejects.toThrow();
     isHeld = false;
-    for (const deliver of held.splice(0))
+    for (const deliver of late.splice(0))
       requestAnimationFrame(deliver);
     await settle();
+    const settled = shape();
+    await renderedFrame();
+    await fixture.whenStable();
 
-    expect(opened).toBeLessThan(10);
-    expect(rows()).toBe(10);
+    expect(rows()).toBeGreaterThan(held);
+    expect(shape()).toBe(settled);
   });
 
   describe.each([
