@@ -927,6 +927,57 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async endsAnAppServerWhoseSignInWasCancelledWhileItStartedAfterItsIdleLimit(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release" }, host.command,
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 500, 500, 200, 1, 20));
+    const controller = new AbortController();
+    try {
+      const signing = adapter.signIn(host.createProvider(), controller.signal, { openLink: (): void => undefined })
+        .then(() => "resolved", (error: unknown) => error instanceof Error ? error.message : null);
+      await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "initialize-held")), signing);
+      controller.abort();
+      const cancelled = await signing;
+      writeFileSync(host.directory.resolve("profile", "initialize-release"), String.empty);
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "The started app-server had no idle limit.");
+      await host.programs.endedAt(1);
+
+      Assert.areEqual("The Codex sign-in was cancelled.", cancelled);
+      Assert.areEqual(1, host.programs.started.length);
+      Assert.areEqual(0, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async leavesNoIdleLimitForAnAppServerThatStartsWhileShutdownStopsATask(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release", TEAMRUN_FAKE_CODEX_TERMINATE: "release" });
+    const work = host.createProvider("acc-1", "work");
+    const team = host.createProvider("acc-2", "team");
+    const listener = new RecordingTurnListener();
+    mkdirSync(work.profileDir, { recursive: true });
+    writeFileSync(join(work.profileDir, "initialize-release"), String.empty);
+    await adapter.runTurn(host.createRequest("background", work), listener, new AbortController().signal);
+    await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+    const listing = adapter.listModels(team).then(() => null, (error: unknown) => error);
+    await Wait.untilOrSettled(() => existsSync(join(team.profileDir, "initialize-held")), listing);
+
+    const stopping = adapter.shutdown();
+    await Wait.untilOrSettled(() => existsSync(join(work.profileDir, "terminate-held")), stopping);
+    writeFileSync(join(team.profileDir, "initialize-release"), String.empty);
+    const listed = await listing;
+    writeFileSync(join(work.profileDir, "terminate-release"), String.empty);
+    await stopping;
+
+    Assert.isNull(listed);
+    Assert.areEqual(0, host.idleTimer.pending);
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
   public async failsASignInWhoseEndCodexReportsUnreadablyAndCancelsItsLogin(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "unreadable" });
