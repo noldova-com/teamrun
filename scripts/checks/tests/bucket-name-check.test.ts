@@ -11,6 +11,7 @@ import { afterEach, describe, it } from "node:test";
 
 import { BucketNameCheck } from "../bucket-name-check.ts";
 import { CheckRepository } from "./fixtures/check-repository.fixture.ts";
+import type { CheckRun } from "./fixtures/check-run.fixture.ts";
 
 const FILE = "src/noldova.teamrun.core/src/services/page-store.ts";
 const CHECKED = "Checked the paths of 1 files and the types of 1 scripts for bucket names.";
@@ -29,7 +30,7 @@ class BucketCase {
   }
 }
 
-const runAsync = async (text: string): Promise<{ passed: boolean; lines: readonly string[] }> => {
+const runAsync = async (text: string): Promise<CheckRun> => {
   const repository = await CheckRepository.createAsync({ [FILE]: text });
   repositories.push(repository);
   return await repository.runAsync(new BucketNameCheck(repository.files, repository.syntax));

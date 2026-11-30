@@ -61,13 +61,8 @@ export class CpuProfile {
   }
 
   public inclusiveMillisecondsOf(groups: readonly ProfileGroup[]): ReadonlyMap<string, number> {
-    const totals = new Map<string, number>(groups.map(t => [t.name, 0]));
-    for (const [id, milliseconds] of this.selfTimes) {
-      const stack = [this.nodeOf(id), ...this.callersOf(id, Number.POSITIVE_INFINITY)];
-      for (const group of groups.filter(t => stack.some(u => t.includes(u))))
-        totals.set(group.name, (totals.get(group.name) ?? 0) + milliseconds);
-    }
-    return totals;
+    const stacks = new Map(this.sampledNodes.map(t => [t, [t.node, ...this.callersOf(t.node.id, Number.POSITIVE_INFINITY)]]));
+    return new Map(groups.map(group => [group.name, [...stacks].filter(([, stack]) => stack.some(t => group.includes(t))).reduce((total, [sampled]) => total + sampled.milliseconds, 0)]));
   }
 
   public topSelfTimes(count: number): readonly SelfTime[] {

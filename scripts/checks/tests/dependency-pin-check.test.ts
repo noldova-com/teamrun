@@ -19,6 +19,7 @@ import { ProcessRunner } from "../../processes/process-runner.ts";
 import { Git } from "../../repository/git.ts";
 import { RepositoryFiles } from "../../repository/repository-files.ts";
 import { DependencyPinCheck } from "../dependency-pin-check.ts";
+import { CheckOutput } from "./fixtures/check-output.fixture.ts";
 
 const folders: string[] = [];
 
@@ -74,12 +75,12 @@ const repositoryAsync = async (sample: {
   return root;
 };
 
-const runAsync = async (sample: Parameters<typeof repositoryAsync>[0] = {}): Promise<{ passed: boolean; text: string }> => {
+const runAsync = async (sample: Parameters<typeof repositoryAsync>[0] = {}): Promise<CheckOutput> => {
   const root = await repositoryAsync(sample);
   let text = "";
   const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
   const passed = await new DependencyPinCheck(root, new RepositoryFiles(root, new Git(root, new ProcessRunner()))).runAsync(output);
-  return { passed, text };
+  return new CheckOutput(passed, text);
 };
 
 describe("DependencyPinCheck", () => {
