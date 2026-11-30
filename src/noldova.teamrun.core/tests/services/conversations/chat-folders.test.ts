@@ -218,6 +218,46 @@ export class ChatFoldersTests {
   }
 
   @TestMethod
+  public async refusesTheCopyWhenALinkWrittenFromTheRealPathOfALinkedDataFolderPointsIntoTheChatsFolder(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const real = join(directory.path, "real");
+    mkdirSync(real);
+    const linked = join(directory.path, "linked");
+    symlinkSync(real, linked, "junction");
+    const folders = new ChatFolders(linked);
+    const path = folders.prepare("c1");
+    mkdirSync(join(path, "lib"));
+    writeFileSync(join(path, "lib", "a.txt"), "a");
+    symlinkSync(join(realpathSync.native(real), Resources.chatsDirectoryName, "c1", "lib"), join(path, "absolute"), "junction");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+
+    const refused = await Assert.throwsAsync(() => folders.copyToAsync("c1", target, []), ServiceException);
+
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
+    Assert.areEqual(Resources.formatMoveLinks(["absolute"]), refused.info.message);
+    Assert.areEqual(0, readdirSync(target).length);
+  }
+
+  @TestMethod
+  public async refusesTheCopyWhenALinkIntoTheChatsFolderNamesItInAnotherCaseOnWindows(): Promise<void> {
+    if (process.platform !== "win32")
+      return;
+    using directory = new TemporaryDataDirectory();
+    const folders = new ChatFolders(directory.path);
+    const path = folders.prepare("c1");
+    mkdirSync(join(path, "lib"));
+    writeFileSync(join(path, "lib", "a.txt"), "a");
+    symlinkSync(join(path, "lib").toUpperCase(), join(path, "absolute"), "junction");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+
+    const refused = await Assert.throwsAsync(() => folders.copyToAsync("c1", target, []), ServiceException);
+
+    Assert.areEqual(Resources.formatMoveLinks(["absolute"]), refused.info.message);
+  }
+
+  @TestMethod
   public async listsWhatItCopiedBeforeACopyFailsSoRemovingItLeavesTheTargetAsItWasAndTheNextTryCopiesEverything(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const folders = new ChatFolders(directory.path);

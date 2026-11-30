@@ -7,8 +7,8 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { access, cp, lstat, mkdir, readdir, readlink, rm } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { access, cp, lstat, mkdir, readdir, readlink, realpath, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import "@noldova/context.core";
 import { ErrorCode } from "@noldova/teamrun.protocol";
@@ -113,9 +113,19 @@ export class ChatFolders {
   }
 
   private static async breaksOnMoveAsync(folder: string, path: string): Promise<boolean> {
-    const link = await readlink(join(folder, path));
-    const inside = `${resolve(dirname(join(folder, path)), link)}${sep}`.startsWith(`${folder}${sep}`);
+    const place = join(folder, path);
+    const link = await readlink(place);
+    const target = await ChatFolders.realOfAsync(resolve(dirname(place), link));
+    const away = relative(await realpath(folder), target);
+    const inside = !isAbsolute(away) && !Resources.parentPathPattern.test(away);
     return isAbsolute(link) === inside;
+  }
+
+  private static async realOfAsync(path: string): Promise<string> {
+    let ancestor = dirname(path);
+    while (!await ChatFolders.existsAsync(ancestor) && dirname(ancestor) !== ancestor)
+      ancestor = dirname(ancestor);
+    return join(await realpath(ancestor), relative(ancestor, path));
   }
 
   private static async existsAsync(path: string): Promise<boolean> {
