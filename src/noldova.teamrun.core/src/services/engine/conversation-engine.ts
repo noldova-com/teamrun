@@ -150,6 +150,7 @@ import type { ReplyMode } from "../../models/reply-mode.js";
 import { SendAllowance } from "../../models/send-allowance.js";
 import { StoppedReply } from "../../models/stopped-reply.js";
 import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
+import { SustainChoice } from "../../models/sustain-choice.js";
 import { SustainedSettings } from "../../models/sustained-settings.js";
 import { UsableResponder } from "../../models/usable-responder.js";
 import { WakeStart } from "../../models/wake-start.js";
@@ -1800,14 +1801,21 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     }
   }
 
-  private async sustainedAsync(item: ReplyWork, carry: SessionCarry | null): Promise<SustainedSettings | null> {
+  private async chosenAsync(item: ReplyWork): Promise<SustainChoice | null> {
     const reply = item.message;
     const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(teammate) || !teammate.sustain)
       return null;
     const prepared = item.provenance.requested;
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
-    const entry = await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id));
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id)));
+  }
+
+  private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
+    if (Object.isNull(choice))
+      return null;
+    const { teammate, own, entry } = choice;
+    const reply = item.message;
     const provider = await this.providers.findAsync(entry.providerId);
     const member = await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id));
     const from = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
@@ -1833,7 +1841,8 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     let summary: Promise<ChatSummary | null> | null = null;
     let posted: Message | null = null;
     for (;;) {
-      const first = await this.sustainedAsync(item, null);
+      const choice = await this.chosenAsync(item);
+      const first = await this.sustainedAsync(item, choice, null);
       const reply = item.message;
       const requested = first?.requested ?? await this.startedRequestedAsync(reply);
       const provider = item.provider;
@@ -1842,7 +1851,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
         || (Object.isNull(item.continued) && !Object.isNull(await this.sessionOnAsync(member, provider))))
         return new MovedSettings(first, requested, null, posted, null);
       const carried = await this.carryOfAsync(member, provider);
-      const sustained = Object.isNull(carried) ? first : await this.sustainedAsync(item, carried.carry);
+      const sustained = Object.isNull(carried) ? first : await this.sustainedAsync(item, choice, carried.carry);
       const note = sustained?.note ?? null;
       if (carried?.carry === SessionCarry.Carried)
         return new MovedSettings(sustained, requested, null, posted, carried.sessionId);
