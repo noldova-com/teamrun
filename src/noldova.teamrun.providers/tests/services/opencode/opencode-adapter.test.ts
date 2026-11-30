@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type IProviderAdapter, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, MessageAttachment, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { type IProcessStarter, NodeProcessStarter, ProcessCommand, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
+import { type IProcessStarter, NodeProcessStarter, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -20,6 +20,7 @@ import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { OpencodeTestHost } from "../../fixtures/opencode-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { VerboseMissingStarter } from "../../fixtures/verbose-missing-starter.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
 
 @TestClass
@@ -116,11 +117,7 @@ export class OpencodeAdapterTests {
   public keepsTheSessionsLevelsForEveryModelWhenItsVerboseListCantStart(): Promise<void> {
     return OpencodeAdapterTests.assertLevels({},
       "anthropic/claude-sonnet-4-5:high,low,default:default|opencode/beam-free:high,low,default:default|opencode/big-pickle:high,low,default:default",
-      host => {
-        const inner = new NodeProcessStarter(host.terminator);
-        return { start: (command, environment, directory) => inner.start(command.arguments.includes("--verbose")
-          ? new ProcessCommand(host.directory.resolve("missing-opencode"), []) : command, environment, directory) };
-      });
+      host => new VerboseMissingStarter(host.terminator, host.directory.resolve("missing-opencode")));
   }
 
   @TestMethod
