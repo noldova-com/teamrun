@@ -13,6 +13,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Welcome:** the chat Start chatting opens after Your first teammate now answers with that teammate, under its own name and avatar, instead of the default teammate on the same provider (#321).
 - **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
 
 ## 0.0.11
