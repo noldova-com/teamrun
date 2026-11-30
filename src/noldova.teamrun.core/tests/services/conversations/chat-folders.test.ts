@@ -21,9 +21,20 @@ import { CodedError } from "../../fixtures/coded-error.fixture.js";
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
-const onWindows = process.platform === "win32";
-const windowsOnly = onWindows ? (): void => undefined : Skip("Only Windows compares paths without case.");
-const makesRelativeLinks = onWindows ? Skip("Windows makes a relative link only in Developer Mode.") : (): void => undefined;
+const canMakeLinks = (): boolean => {
+  using directory = new TemporaryDataDirectory();
+  try {
+    symlinkSync("target", join(directory.path, "link"), "file");
+    return true;
+  }
+  catch (error) {
+    if (Resources.formatFailureReason(error) === "EPERM")
+      return false;
+    throw error;
+  }
+};
+const windowsOnly = process.platform === "win32" ? (): void => undefined : Skip("Only Windows compares paths without case.");
+const makesRelativeLinks = canMakeLinks() ? (): void => undefined : Skip("This account lacks the right to create symbolic links, which a relative link needs on Windows.");
 
 @TestClass
 export class ChatFoldersTests {
