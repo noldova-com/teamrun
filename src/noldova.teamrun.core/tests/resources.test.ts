@@ -30,6 +30,12 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesTheFilesAChatsFolderHoldsNowInTheSingularForOneFile(): void {
+    Assert.areEqual("The chat's folder holds 1 file now, not the 0 counted before, so nothing changed.", Resources.formatChatFilesChanged(0, 1));
+    Assert.areEqual("The chat's folder holds 2 files now, not the 1 counted before, so nothing changed.", Resources.formatChatFilesChanged(1, 2));
+  }
+
+  @TestMethod
   public namesTheTurnLimitAChainStoppedAtInTheSingularForOneTurn(): void {
     Assert.areEqual("The chain stopped after 1 turn since your message. You can change this limit in Settings › TeamRun. Mention a teammate to go on.",
       Resources.formatChainTurnsStopped(1));

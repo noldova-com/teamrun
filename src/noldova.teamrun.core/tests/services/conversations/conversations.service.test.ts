@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { mock } from "node:test";
+
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -425,6 +429,61 @@ export class ConversationsServiceTests {
     Assert.areEqual(ErrorCode.NotFound, missingConversation.info.name);
     const missingProject = await Assert.throwsAsync(() => host.conversations.moveAsync(new ConversationMoveParams(conversation.id, "nope")), ServiceException);
     Assert.areEqual(ErrorCode.NotFound, missingProject.info.name);
+  }
+
+  @TestMethod
+  public async refusesAMoveOrDeleteOfAChatWithoutAProjectWhoseFolderGainedAFileAfterItsCountAndActsOnTheCountItHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("beta");
+    const moving = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const deleting = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    for (const chat of [moving, deleting]) {
+      const folder = host.context.chatFolders.prepare(chat.id);
+      writeFileSync(join(folder, "counted.txt"), "counted");
+      writeFileSync(join(folder, "late.txt"), "written after the count");
+    }
+
+    const moveRefused = await Assert.throwsAsync(() => host.conversations.moveAsync(new ConversationMoveParams(moving.id, project.id, 1)), ServiceException);
+    const deleteRefused = await Assert.throwsAsync(() => host.conversations.deleteAsync(new ConversationIdParams(deleting.id), undefined, 1), ServiceException);
+
+    for (const failure of [moveRefused, deleteRefused]) {
+      Assert.areEqual(ErrorCode.Conflict, failure.info.name);
+      Assert.areEqual(Resources.formatChatFilesChanged(1, 2), failure.message);
+    }
+    Assert.isFalse(existsSync(join(project.rootPath, "counted.txt")));
+    Assert.isNull((await host.conversations.findAsync(moving.id))?.projectId);
+    Assert.isNotNull(await host.conversations.findAsync(deleting.id));
+    await host.conversations.moveAsync(new ConversationMoveParams(moving.id, project.id, 2));
+    await host.conversations.deleteAsync(new ConversationIdParams(deleting.id), undefined, 2);
+    const ofProject = await host.createConversationAsync(project);
+    await host.conversations.deleteAsync(new ConversationIdParams(ofProject.id), undefined, 5);
+    Assert.isTrue(existsSync(join(project.rootPath, "late.txt")));
+    Assert.isNull(await host.conversations.findAsync(deleting.id));
+    Assert.isNull(await host.conversations.findAsync(ofProject.id));
+  }
+
+  @TestMethod
+  public async holdsTheFolderOfAChatWithoutAProjectFromItsCountThroughItsDeleteSoNoTurnStartsInBetween(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const folders = host.context.chatFolders;
+    writeFileSync(join(folders.prepare(chat.id), "counted.txt"), "counted");
+    const turns: (string | null)[] = [];
+    const original = folders.countFilesAsync.bind(folders);
+    const count = mock.method(folders, "countFilesAsync", (conversationId: string): Promise<number> => {
+      turns.push(host.context.projectActivity.tryEnterTurn(folders.pathOf(conversationId)));
+      return original(conversationId);
+    });
+    try {
+      await host.conversations.deleteAsync(new ConversationIdParams(chat.id), undefined, 1);
+    }
+    finally {
+      count.mock.restore();
+    }
+
+    Assert.areEqual("null", turns.map(t => String(t)).join(","));
+    Assert.isNull(await host.conversations.findAsync(chat.id));
+    host.context.projectActivity.requireIdle(folders.pathOf(chat.id));
   }
 
   @TestMethod

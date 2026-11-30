@@ -1501,6 +1501,10 @@ export class Resources {
     return `The chat's links ${paths.join(Resources.listSeparator)} would point elsewhere once moved, so the chat's files weren't copied and the chat stays where it is. Make a link to the chat's own files relative, and one to anything else absolute.`;
   }
 
+  public static formatChatFilesChanged(expected: number, files: number): string {
+    return `The chat's folder holds ${files} ${files === 1 ? "file" : "files"} now, not the ${expected} counted before, so nothing changed.`;
+  }
+
   public static formatChatFoldersNotSwept(reason: string): string {
     return `The chats' folders weren't checked for gone or moved chats: ${reason}.`;
   }

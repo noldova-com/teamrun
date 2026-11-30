@@ -630,6 +630,8 @@ export declare class Resources {
   public static readonly projectIdField: string;
   /** A method payload's field that a tool argument fills. */
   public static readonly conversationIdField: string;
+  /** A move's or delete's payload field with the files counted in the chat's own folder when the tool checked or asked. */
+  public static readonly expectedFilesField: string;
   /** A method payload's field that a tool argument fills. */
   public static readonly teammateIdField: string;
   /** A method payload's field that a tool argument fills. */
@@ -1276,6 +1278,8 @@ export declare class ChangeView {
   public readonly details: readonly IPermissionDetail[];
   /** The subject's state as JSON, which must be the same once the person allows the change. */
   public readonly state: string;
+  /** The files counted in a chat's own folder that the request names, which the change then expects; `null` when it counts none. */
+  public readonly files: number | null;
 
   /**
    * Initializes the view.
@@ -1283,8 +1287,9 @@ export declare class ChangeView {
    * @param title The title.
    * @param details The details.
    * @param state The state as JSON.
+   * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
    */
-  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string);
+  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null);
 }
 
 /**

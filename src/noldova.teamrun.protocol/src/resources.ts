@@ -348,6 +348,7 @@ export class Resources {
   public static readonly documentsField: string = "documents";
   public static readonly changedAtField: string = "changedAt";
   public static readonly projectIdField: string = "projectId";
+  public static readonly expectedFilesField: string = "expectedFiles";
   public static readonly projectField: string = "project";
   public static readonly folderMissingField: string = "folderMissing";
   public static readonly titleField: string = "title";

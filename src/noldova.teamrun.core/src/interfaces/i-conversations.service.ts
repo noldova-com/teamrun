@@ -65,7 +65,7 @@ export interface IConversationsService {
   renameAsync(params: ConversationRenameParams, transaction?: SqlTransaction): Promise<Conversation>;
   giveTitleAsync(conversationId: string, title: string, transaction?: SqlTransaction): Promise<Conversation | null>;
   moveAsync(params: ConversationMoveParams): Promise<Conversation>;
-  deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<void>;
+  deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
   countFolderFilesAsync(params: ConversationIdParams): Promise<number>;
   attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
   detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;

@@ -376,6 +376,7 @@ export class Resources {
   public static readonly rootPathField: string = "rootPath";
   public static readonly projectIdField: string = "projectId";
   public static readonly conversationIdField: string = "chatId";
+  public static readonly expectedFilesField: string = "expectedFiles";
   public static readonly teammateIdField: string = "teammateId";
   public static readonly organizationIdField: string = "organizationId";
   public static readonly departmentIdField: string = "departmentId";
