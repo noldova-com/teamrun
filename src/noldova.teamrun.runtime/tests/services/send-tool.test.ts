@@ -8,7 +8,7 @@
 
 import { PermissionDecision, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { type ISenderSends, type ISenderTokens, SendAsk } from "@noldova/teamrun.core";
 import { ErrorCode, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus } from "@noldova/teamrun.protocol";
@@ -20,7 +20,7 @@ import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js
 
 @TestClass
 export class SendToolTests {
-  private static readonly refused: RegExp = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
+  private static readonly refused: RegExp = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
 
   @TestMethod
   public async asksThePersonWhatCoreDescribesThenSendsInProcessWithTheStartsItAllowedAsTheTurnThatOpenedTheSession(): Promise<void> {
@@ -57,14 +57,29 @@ export class SendToolTests {
   }
 
   @TestMethod
-  public async keepsAJoinedEmojiAndARightToLeftMarkInTheTitleWhileRemovingAnOverride(): Promise<void> {
-    const sends = new ScriptedSends(new SendAsk("c2", "\u{1F469}\u200D\u{1F4BB} Bu\u200Fgs\u202E", "Send a message to the chat \"\u{1F469}\u200D\u{1F4BB} Bu\u200Fgs\u202E\"", "Bo"));
+  public async keepsAJoinedEmojiInTheTitleWhileRemovingAnOverride(): Promise<void> {
+    const sends = new ScriptedSends(new SendAsk("c2", "\u{1F469}\u200D\u{1F4BB} Bugs\u202E", "Send a message to the chat \"\u{1F469}\u200D\u{1F4BB} Bugs\u202E\"", "Bo"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
 
-    Assert.areEqual(JSON.stringify([["Send a message to the chat \"\u{1F469}\u200D\u{1F4BB} Bu\u200Fgs\"", false]]),
+    Assert.areEqual(JSON.stringify([["Send a message to the chat \"\u{1F469}\u200D\u{1F4BB} Bugs\"", false]]),
       JSON.stringify(permissions.requests.map(t => [t.title, SendToolTests.refused.test(t.title)])));
+  }
+
+  @TestMethod
+  @TestData("\u061C")
+  @TestData("\u200E")
+  @TestData("\u200F")
+  public async asksWithTheChatTitleCleanedOfAMarkDesktopRefusesAndSendsIt(mark: string): Promise<void> {
+    const sends = new ScriptedSends(new SendAsk("c2", `Bu${mark}gs`, `Send a message to the chat "Bu${mark}gs"`, "Bo"));
+    const permissions = SendToolTests.allowing();
+
+    await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
+
+    Assert.areEqual(JSON.stringify([["Send a message to the chat \"Bugs\"", false, `Bu${mark}gs`]]),
+      JSON.stringify(permissions.requests.map(t => [t.title, SendToolTests.refused.test(t.title), t.details[0]?.value])));
+    Assert.areEqual(1, sends.sent.length);
   }
 
   @TestMethod

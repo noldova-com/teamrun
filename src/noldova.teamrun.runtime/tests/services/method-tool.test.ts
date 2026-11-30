@@ -16,7 +16,7 @@ import {
   ToolCall,
   ToolFailureException
 } from "@noldova/desktop.runtime";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Conversation, Harness, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
 import { MethodTool, TeamRunChanges } from "@noldova/teamrun.runtime";
@@ -27,7 +27,7 @@ import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js
 @TestClass
 export class MethodToolTests {
   private static readonly at: string = "2026-11-28T10:00:00.000Z";
-  private static readonly refused: RegExp = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
+  private static readonly refused: RegExp = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
 
   @TestMethod
   public async makesALowRiskChangeWithoutAskingAndAnswersWithTheMethodsResult(): Promise<void> {
@@ -161,6 +161,22 @@ export class MethodToolTests {
       .handleAsync(MethodToolTests.callOf("c1/t1", { name: "\tCy\u202E\u2066 Lee\r\n", provider_id: "v2" }, permissions));
 
     Assert.areEqual(JSON.stringify([["Add the teammate Cy Lee", false, "\tCy\u202E\u2066 Lee\r\n"]]),
+      JSON.stringify(permissions.requests.map(t => [t.title, MethodToolTests.refused.test(t.title), t.details[0]?.value])));
+    Assert.areEqual(1, handler.payloads.length);
+  }
+
+  @TestMethod
+  @TestData("\u061C")
+  @TestData("\u200E")
+  @TestData("\u200F")
+  public async asksWithATitleCleanedOfAMarkDesktopRefusesAndRunsTheChange(mark: string): Promise<void> {
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+
+    await MethodToolTests.toolOf("teamrun_create_teammate", new ChangeServices(), handler)
+      .handleAsync(MethodToolTests.callOf("c1/t1", { name: `Cy${mark} Lee`, provider_id: "v2" }, permissions));
+
+    Assert.areEqual(JSON.stringify([["Add the teammate Cy Lee", false, `Cy${mark} Lee`]]),
       JSON.stringify(permissions.requests.map(t => [t.title, MethodToolTests.refused.test(t.title), t.details[0]?.value])));
     Assert.areEqual(1, handler.payloads.length);
   }
