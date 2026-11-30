@@ -8,7 +8,10 @@
 
 import { type IProcessStarter, type ProcessCommand, Resources, type StartedProcess } from "@noldova/teamrun.providers";
 
+import { ClosedProgram } from "./closed-program.fixture.js";
 import { CountWaiter } from "./count-waiter.fixture.js";
+import { RecordingProcessStarter } from "./recording-process-starter.fixture.js";
+import { StartedProgram } from "./started-program.fixture.js";
 
 export class ProgramRecorder {
   private static readonly PROCESS_LISTINGS: readonly string[] = [Resources.psExecutable, Resources.powershellExecutable];
@@ -17,15 +20,12 @@ export class ProgramRecorder {
   private readonly ending: CountWaiter = new CountWaiter();
   private readonly closing: Map<number, PromiseWithResolvers<void>> = new Map();
 
-  public readonly started: { processId: number; executable: string; arguments: readonly string[] }[] = [];
+  public readonly started: StartedProgram[] = [];
   public readonly ended: number[] = [];
-  public readonly closed: { processId: number; arguments: readonly string[]; code: number | null; signal: string | null; stderr: string }[] = [];
+  public readonly closed: ClosedProgram[] = [];
 
-  public wrap(inner: Pick<IProcessStarter, "start"> & Partial<IProcessStarter>): IProcessStarter {
-    return {
-      start: (command, environment, directory) => this.record(command, inner.start(command, environment, directory)),
-      readEnvironmentAsync: own => inner.readEnvironmentAsync?.(own) ?? Promise.resolve(own)
-    };
+  public wrap(inner: IProcessStarter): IProcessStarter {
+    return new RecordingProcessStarter(inner, (command, child) => this.record(command, child));
   }
 
   public endedAt(count: number): Promise<void> {
@@ -42,25 +42,24 @@ export class ProgramRecorder {
     return closing;
   }
 
-  private record(command: ProcessCommand, child: StartedProcess): StartedProcess {
+  private record(command: ProcessCommand, child: StartedProcess): void {
     if (ProgramRecorder.PROCESS_LISTINGS.includes(command.executable))
-      return child;
+      return;
     child.once("spawn", () => {
       const processId = child.pid;
       if (Object.isUndefined(processId))
         return;
-      this.started.push({ processId, executable: command.executable, arguments: command.arguments });
+      this.started.push(new StartedProgram(processId, command.executable, command.arguments));
       let stderr = String.empty;
       child.stderr.on("data", (chunk: Buffer | string) => {
         stderr = `${stderr}${String(chunk)}`.slice(-ProgramRecorder.STDERR_TAIL);
       });
       child.once("close", (code: number | null, signal: string | null) => {
-        this.closed.push({ processId, arguments: command.arguments, code, signal, stderr });
+        this.closed.push(new ClosedProgram(processId, command.arguments, code, signal, stderr));
         this.ended.push(processId);
         this.ending.add();
         this.closingOf(processId).resolve();
       });
     });
-    return child;
   }
 }

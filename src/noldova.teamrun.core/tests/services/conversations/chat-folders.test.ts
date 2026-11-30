@@ -7,19 +7,34 @@
  */
 
 import { execFileSync } from "node:child_process";
-import fs, { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, parse, relative, resolve, sep } from "node:path";
 import { mock } from "node:test";
 
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Skip, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatFolders, Resources } from "@noldova/teamrun.core";
 import { ErrorCode } from "@noldova/teamrun.protocol";
 
 import { CodedError } from "../../fixtures/coded-error.fixture.js";
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
+
+const canMakeLinks = (): boolean => {
+  using directory = new TemporaryDataDirectory();
+  try {
+    symlinkSync("target", join(directory.path, "link"), "file");
+    return true;
+  }
+  catch (error) {
+    if (Resources.formatFailureReason(error) === "EPERM")
+      return false;
+    throw error;
+  }
+};
+const windowsOnly = process.platform === "win32" ? (): void => undefined : Skip("Only Windows compares paths without case.");
+const makesLinks = canMakeLinks() ? (): void => undefined : Skip("This account lacks the right to create symbolic links, which a file link needs on Windows.");
 
 @TestClass
 export class ChatFoldersTests {
@@ -168,9 +183,8 @@ export class ChatFoldersTests {
   }
 
   @TestMethod
+  @makesLinks
   public async copiesLinksAsTheyAreSoThatOneToTheChatsOwnFilesStillWorksOnceItsFolderIsGone(): Promise<void> {
-    if (process.platform === "win32")
-      return;
     using directory = new TemporaryDataDirectory();
     const folders = new ChatFolders(directory.path);
     const path = folders.prepare("c1");
@@ -192,6 +206,7 @@ export class ChatFoldersTests {
   }
 
   @TestMethod
+  @makesLinks
   public async refusesTheWholeCopyWhenALinkWouldPointElsewhereOnceMoved(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const folders = new ChatFolders(directory.path);
@@ -199,13 +214,10 @@ export class ChatFoldersTests {
     mkdirSync(join(path, "lib"));
     writeFileSync(join(path, "lib", "a.txt"), "a");
     symlinkSync(join(path, "lib"), join(path, "absolute"), "junction");
-    const links = ["absolute"];
     mkdirSync(join(path, "src"));
-    if (process.platform !== "win32") {
-      writeFileSync(join(directory.path, "outside.txt"), "outside");
-      symlinkSync(join("..", "..", "..", "outside.txt"), join(path, "src", "relative"), "file");
-      links.push(join("src", "relative"));
-    }
+    writeFileSync(join(directory.path, "outside.txt"), "outside");
+    symlinkSync(join("..", "..", "..", "outside.txt"), join(path, "src", "relative"), "file");
+    const links = ["absolute", join("src", "relative")];
     const target = join(directory.path, "project");
     mkdirSync(target);
 
@@ -215,6 +227,131 @@ export class ChatFoldersTests {
     Assert.areEqual(links.join(","), refused.info.arguments.join(","));
     Assert.areEqual(Resources.formatMoveLinks(links), refused.info.message);
     Assert.areEqual(0, readdirSync(target).length);
+  }
+
+  @TestMethod
+  public async refusesTheCopyWhenALinkWrittenFromTheRealPathOfALinkedDataFolderPointsIntoTheChatsFolder(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const real = join(directory.path, "real");
+    mkdirSync(real);
+    const linked = join(directory.path, "linked");
+    symlinkSync(real, linked, "junction");
+    const folders = new ChatFolders(linked);
+    const path = folders.prepare("c1");
+    mkdirSync(join(path, "lib"));
+    writeFileSync(join(path, "lib", "a.txt"), "a");
+    symlinkSync(join(realpathSync.native(real), Resources.chatsDirectoryName, "c1", "lib"), join(path, "absolute"), "junction");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+
+    const refused = await Assert.throwsAsync(() => folders.copyToAsync("c1", target, []), ServiceException);
+
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
+    Assert.areEqual(Resources.formatMoveLinks(["absolute"]), refused.info.message);
+    Assert.areEqual(0, readdirSync(target).length);
+  }
+
+  @TestMethod
+  public async refusesTheCopyWhenAnAbsoluteLinkPointsIntoAFolderOfTheChatThatDoesntExistYet(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folders = new ChatFolders(directory.path);
+    const path = folders.prepare("c1");
+    symlinkSync(join(path, "missing", "deeper", "lib"), join(path, "dangling"), "junction");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+
+    const refused = await Assert.throwsAsync(() => folders.copyToAsync("c1", target, []), ServiceException);
+
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
+    Assert.areEqual(Resources.formatMoveLinks(["dangling"]), refused.info.message);
+    Assert.areEqual(0, readdirSync(target).length);
+  }
+
+  @TestMethod
+  @makesLinks
+  public async copiesARelativeLinkThatReachesOutsideOnlyThroughAnotherLinkOfTheChatAsItIs(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folders = new ChatFolders(directory.path);
+    const path = folders.prepare("c1");
+    const shared = join(directory.path, "shared");
+    mkdirSync(join(shared, "2026"), { recursive: true });
+    writeFileSync(join(shared, "2026", "file.csv"), "csv");
+    symlinkSync(shared, join(path, "data"), "junction");
+    symlinkSync(join("data", "2026", "file.csv"), join(path, "latest"), "file");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+
+    await folders.copyToAsync("c1", target, []);
+
+    Assert.areEqual(join("data", "2026", "file.csv"), readlinkSync(join(target, "latest")));
+    Assert.areEqual("csv", readFileSync(join(target, "latest"), "utf8"));
+  }
+
+  @TestMethod
+  public async refusesTheCopyWhenAnAbsoluteLinkNamesThePlaceOfTheChatThatAnotherLinkOfItTakesOutside(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folders = new ChatFolders(directory.path);
+    const path = folders.prepare("c1");
+    const shared = join(directory.path, "shared");
+    mkdirSync(join(shared, "2026"), { recursive: true });
+    symlinkSync(shared, join(path, "data"), "junction");
+    symlinkSync(join(path, "data", "2026"), join(path, "absolute"), "junction");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+
+    const refused = await Assert.throwsAsync(() => folders.copyToAsync("c1", target, []), ServiceException);
+
+    Assert.areEqual(Resources.formatMoveLinks(["absolute"]), refused.info.message);
+    Assert.areEqual(0, readdirSync(target).length);
+  }
+
+  @TestMethod
+  public async copiesAnAbsoluteLinkWhoseDriveOrShareIsUnreachableAsItIs(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folders = new ChatFolders(directory.path);
+    const path = folders.prepare("c1");
+    const share = resolve(sep, "unreachable-share", "data");
+    const root = parse(share).root;
+    symlinkSync(share, join(path, "share"), "junction");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+    const absent = (value: unknown): boolean => String(value) === root || String(value).startsWith(join(root, "unreachable-share"));
+    const missing = (): Promise<never> => Promise.reject(new CodedError("ENOENT: no such file or directory", "ENOENT"));
+    const originals = { access: fs.promises.access, realpath: fs.promises.realpath };
+    const mocks = [
+      mock.method(fs.promises, "access", (...args: Parameters<typeof originals.access>): Promise<void> => absent(args[0]) ? missing() : originals.access(...args)),
+      mock.method(fs.promises, "realpath", (...args: Parameters<typeof originals.realpath>): Promise<string> => absent(args[0]) ? missing() : originals.realpath(...args)),
+      mock.method(fs.promises, "cp", (): Promise<void> => Promise.resolve())
+    ];
+    syncBuiltinESMExports();
+    const copies: string[] = [];
+    try {
+      await folders.copyToAsync("c1", target, copies);
+    }
+    finally {
+      for (const method of mocks)
+        method.mock.restore();
+      syncBuiltinESMExports();
+    }
+
+    Assert.areEqual(join(target, "share"), copies.join(","));
+  }
+
+  @TestMethod
+  @windowsOnly
+  public async refusesTheCopyWhenALinkIntoTheChatsFolderNamesItInAnotherCaseOnWindows(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folders = new ChatFolders(directory.path);
+    const path = folders.prepare("c1");
+    mkdirSync(join(path, "lib"));
+    writeFileSync(join(path, "lib", "a.txt"), "a");
+    symlinkSync(join(path, "lib").toUpperCase(), join(path, "absolute"), "junction");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+
+    const refused = await Assert.throwsAsync(() => folders.copyToAsync("c1", target, []), ServiceException);
+
+    Assert.areEqual(Resources.formatMoveLinks(["absolute"]), refused.info.message);
   }
 
   @TestMethod
