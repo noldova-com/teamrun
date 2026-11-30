@@ -14,8 +14,7 @@ import { DialogService } from "@noldova/ui.components.angular";
 
 import { UnrestrictedModeConfirmation } from "../../../src/app/services/unrestricted-mode-confirmation";
 import { Resources } from "../../../src/resources";
-import { PartReads } from "../../fixtures/part-reads.fixture";
-import { Wait } from "../../fixtures/wait.fixture";
+import { ConfirmDialogPart } from "../../fixtures/confirm-dialog-part.fixture";
 
 describe("UnrestrictedModeConfirmation", () => {
   const unrestricted = new ProviderMode("yolo", "Full access", "Runs every command.", true);
@@ -27,34 +26,31 @@ describe("UnrestrictedModeConfirmation", () => {
   });
 
   afterEach(async () => {
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-confirm-dialog")).toBeNull());
+    await ConfirmDialogPart.closedAsync();
   });
 
   it("chooses a restricted mode, or none, at once", () => {
     UnrestrictedModeConfirmation.choose(TestBed.inject(DialogService), new ProviderMode("ask", "Ask first"), "Codex", () => chosen.push("ask"));
     UnrestrictedModeConfirmation.choose(TestBed.inject(DialogService), undefined, "Codex", () => chosen.push("none"));
 
-    expect([chosen, document.querySelector("nol-teamrun-confirm-dialog")]).toEqual([["ask", "none"], null]);
+    expect([chosen, ConfirmDialogPart.isOpen]).toEqual([["ask", "none"], false]);
   });
 
   it("asks before an unrestricted mode, naming the mode and what it means, and chooses it once confirmed", async () => {
     UnrestrictedModeConfirmation.choose(TestBed.inject(DialogService), unrestricted, "Codex", () => chosen.push("yolo"));
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-confirm-dialog")).not.toBeNull());
-    const asked = [PartReads.text(document, "nol-teamrun-confirm-dialog .nol-dialog-title"), PartReads.text(document, "nol-teamrun-confirm-dialog .nol-teamrun-confirm"),
-      document.querySelector("nol-teamrun-confirm-dialog")?.textContent?.includes(Resources.formatUnrestrictedModeText("Codex", "Runs every command.")), chosen.length];
+    const dialog = await ConfirmDialogPart.openedAsync();
+    const asked = [dialog.title, dialog.confirmLabel, dialog.text.includes(Resources.formatUnrestrictedModeText("Codex", "Runs every command.")), chosen.length];
 
-    PartReads.one(document, "nol-teamrun-confirm-dialog .nol-teamrun-confirm").click();
-    await Wait.until(() => expect(chosen).toEqual(["yolo"]));
+    await ConfirmDialogPart.answerAsync(true);
 
-    expect(asked).toEqual([Resources.formatUnrestrictedModeTitle("Full access"), Resources.formatUseMode("Full access"), true, 0]);
+    expect([asked, chosen]).toEqual([[Resources.formatUnrestrictedModeTitle("Full access"), Resources.formatUseMode("Full access"), true, 0], ["yolo"]]);
   });
 
   it("chooses nothing when the question is closed", async () => {
     UnrestrictedModeConfirmation.choose(TestBed.inject(DialogService), unrestricted, "Codex", () => chosen.push("yolo"));
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-confirm-dialog")).not.toBeNull());
+    await ConfirmDialogPart.openedAsync();
 
-    PartReads.one(document, "nol-teamrun-confirm-dialog .nol-teamrun-cancel").click();
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-confirm-dialog")).toBeNull());
+    await ConfirmDialogPart.answerAsync(false);
 
     expect(chosen).toEqual([]);
   });
