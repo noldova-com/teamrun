@@ -236,16 +236,35 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
     const fresh = async (timeout: number): Promise<string> => {
       const command = windows ? new ProcessCommand(Resources.powershellExecutable, [...Resources.powershellCommandArguments, script])
         : new ProcessCommand(Resources.psExecutable, listArguments);
-      return (await this.runner.run(command, { ...this.environment, ...Resources.processListEnvironment }, timeout)).stdout;
+      const started = this.timer.now();
+      const result = await this.logFailure(windows ? Resources.newPowershellSource : null,
+        this.runner.run(command, { ...this.environment, ...Resources.processListEnvironment }, timeout));
+      if (windows && result.timedOut)
+        this.log?.write(Resources.formatTreeListingFailed(Resources.newPowershellSource, this.timer.now() - started, Resources.listingTimedOut));
+      return result.stdout;
     };
     const session = stop.session;
     const limit = Math.min(Resources.powershellSessionAnswerLimit, Math.floor(this.timeout / 2));
-    const stdout = windows && !Object.isNull(session) ? await session.run(script, limit).catch(async () => {
+    const stdout = windows && !Object.isNull(session) ? await this.logFailure(Resources.keptPowershellSource, session.run(script, limit)).catch(async () => {
       stop.leave();
       return fresh(this.timeout - limit);
     }) : await fresh(this.timeout);
+    for (const skipped of stdout.matchAll(Resources.processSkippedPattern))
+      this.log?.write(Resources.formatTreeKillSkipped(Number(skipped[1]), String(skipped[2])));
     return new Map([...stdout.matchAll(Resources.processParentPattern)]
       .map(t => [Number(t[1]), new ProcessListRow(Number(t[2]), windows ? Number(t[3]) : Date.parse(String(t[3])))]));
+  }
+
+  private async logFailure<T>(source: string | null, work: Promise<T>): Promise<T> {
+    const started = this.timer.now();
+    try {
+      return await work;
+    }
+    catch (error: unknown) {
+      if (!Object.isNull(source))
+        this.log?.write(Resources.formatTreeListingFailed(source, this.timer.now() - started, error instanceof Error ? error.name : typeof error));
+      throw error;
+    }
   }
 
   private signal(processId: number, signal: NodeJS.Signals | 0): boolean {

@@ -1244,6 +1244,11 @@ export class Resources {
   public static readonly codexThreadEntryPrefix: string = "CODEX_THREAD_ID=";
   public static readonly processListEnvironment: Readonly<Record<string, string>> = { LC_ALL: "C" };
   public static readonly processParentPattern: RegExp = /^[ \t]*(\d+)[ \t]+(\d+)[ \t]+(\S[^\r\n]*?)[ \t]*\r?$/gm;
+  public static readonly processSkippedPrefix: string = "skipped";
+  public static readonly processSkippedPattern: RegExp = new RegExp(`^${Resources.processSkippedPrefix} (\\d+) ([^\\r\\n]*?)[ \\t]*\\r?$`, "gm");
+  public static readonly keptPowershellSource: string = "the kept PowerShell";
+  public static readonly newPowershellSource: string = "a new PowerShell";
+  public static readonly listingTimedOut: string = "timed out";
   public static readonly versionPattern: RegExp = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/;
   public static readonly stampSeparator: string = "|";
   public static readonly userAgentVersionPattern: RegExp = /\/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/;
@@ -3639,10 +3644,21 @@ export class Resources {
   public static formatProcessEndScript(processIds: readonly number[], starts: readonly number[]): string {
     return `$ids = @(${processIds.join(", ")}); $starts = @(${starts.join(", ")}); ` +
       `$deadline = [DateTime]::UtcNow.AddMilliseconds(${Resources.processExitWait}); ` +
-      "for ($i = 0; $i -lt $ids.Count; $i++) { try { $p = [System.Diagnostics.Process]::GetProcessById($ids[$i]); $null = $p.Handle; " +
-      "if ([Math]::Abs(([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() - $starts[$i]) -le 1) { $p.Kill(); " +
-      "$null = $p.WaitForExit([int][Math]::Max(0, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)) } } catch { } }; " +
+      "for ($i = 0; $i -lt $ids.Count; $i++) { try { $p = [System.Diagnostics.Process]::GetProcessById($ids[$i]) } catch { continue }; " +
+      "try { $null = $p.Handle; $started = ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds(); " +
+      "if ([Math]::Abs($started - $starts[$i]) -le 1) { $p.Kill(); " +
+      "$null = $p.WaitForExit([int][Math]::Max(0, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)) } " +
+      `else { '${Resources.processSkippedPrefix} {0} started at {1}' -f $ids[$i], $started } } ` +
+      `catch { '${Resources.processSkippedPrefix} {0} {1}' -f $ids[$i], $_.Exception.GetType().Name } }; ` +
       Resources.powershellProcessListScript;
+  }
+
+  public static formatTreeKillSkipped(processId: number, reason: string): string {
+    return `Ending a process tree on Windows left ${String(processId)} running: ${reason}.`;
+  }
+
+  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string): string {
+    return `A process listing on Windows through ${source} failed after ${String(milliseconds)} ms (${failure}).`;
   }
 
   public static formatAntigravityPathUnsupported(path: string, version: string | null): string {
