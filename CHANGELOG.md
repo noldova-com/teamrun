@@ -15,6 +15,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Terminal:** a code block's Run starts its terminal at the size of the pane that shows it, so the command's lines wrap at the pane's width rather than at 80 columns, overwriting their own start: TeamRun ships terminal 0.0.9 (#319).
 - **Desktop:** TeamRun runs on Noldova Desktop 0.0.20: once TeamRun is quitting, exiting or recovering from a crash, no window opens before it exits, not from the tray, a second start or the macOS Dock; and F10 and a lone Alt leave alone a key a field handled or one typed while composing (#304).
 - **Providers:** on a first run, Add provider and Found on this computer now come right after Your providers, before the tool update note, so the welcome's window shows both without scrolling (#320).
 - **Welcome:** the Providers tab takes the name of the step it shows, Your first teammate, while that step shows, and Activity, Changes, Plans, Sub-agents and Background tasks say No chat open while no chat is shown, rather than speak of a chat that doesn't exist yet (#322).
