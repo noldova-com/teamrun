@@ -599,6 +599,7 @@ These component tests take over 1 second:
 | `history.component.spec.ts`: "counts all 10,000 messages from its first page…" | 1.5 s | It opens over 10,000 messages and reads earlier pages. |
 | `history.component.spec.ts`: "keeps the thumb where it is dragged…" | 2.4 s | It drags the scrollbar's thumb in 24 steps to the top and back, four frames each. |
 | `history.component.spec.ts`: "scrolls 150 messages up under a wheel…" | 2.4 s | It scrolls 150 messages up frame by frame, reading at least two pages on the way. |
+| `history.component.spec.ts`: "waits out a chat's late measurements frame by frame…" | 1.2 s | It lets a one-second `Wait.until` give up while the list's measurements are held, to show that the earlier one-second wait for the last rows fails when they come late. |
 | `history-message.component.spec.ts`: "reveals a working reply's text at the streaming pace in the kit's bursts…", both cases | 1.3 s and 2.3 s | It reveals the text at the streaming pace, in the kit's bursts at least 48 ms apart, with batches six frames apart. |
 | `conversation.component.spec.ts`: "loads the code languages replies use most once the window is idle…" | 1.1 s | It waits for the idle preload to compile the preloaded languages. |
 | `conversation-members.component.spec.ts`: "shows each avatar's name, provider, model and effort in its tooltip…" | 1.3 s | It hovers each avatar with the real pointer and waits for its tooltip. |
@@ -628,6 +629,8 @@ The check treats these as fixed pauses, outside strings:
 - `setTimeout(` with a named callback or a number as its delay, and a `new Promise` whose executor starts with `setTimeout(`.
 
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.
+One test waits its whole second on purpose: the history spec's "waits out a chat's late measurements frame by frame…" expects a `Wait.until` to give up while the list's measurements are held, to show that the earlier one-second wait for the last rows fails when they come late; nothing else changes the rows while they are held, so load doesn't change its outcome.
+The check doesn't count that wait as a fixed pause, so the table above doesn't list the file.
 The check refuses `vi.waitFor` in any file under `src/noldova.teamrun.window/tests` but that fixture, naming its file and line, since `vi.waitFor` checks every 50 ms and so costs a whole 50 ms each time its first check fails.
 It refuses the name `waitFor` itself, outside strings and comments, so that a `waitFor` taken from `vi` or reached through another name is refused too, and also `["waitFor"]`.
 It fails when that fixture is missing or no test file is under that folder, since the rule would then check nothing.

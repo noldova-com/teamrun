@@ -1774,28 +1774,24 @@ describe("HistoryComponent", () => {
     vi.stubGlobal("ResizeObserver", class extends native {
       public constructor(callback: ResizeObserverCallback) {
         super((entries, observer) => {
-          const deliver = (): void => callback(entries, observer);
           if (isHeld)
-            late.push(deliver);
+            late.push(() => callback(entries, observer));
           else
-            requestAnimationFrame(deliver);
+            requestAnimationFrame(() => callback(entries, observer));
         });
       }
     });
     const at = SampleData.timestamp;
-    const wake = (sequence: number): Message => new Message(`w${sequence}`, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Text, `TeamRun restarted before your sub-agent agent-${sequence} ended.`, { source: "chatWake", wakeId: `w${sequence}-wake` }, at)],
-      null, at, null, at, [], null, null, [], new MessageSender("c3", null, "TeamRun"));
     const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Run them.")], null, at, null, at),
-      ...Array.from({ length: 59 }, (_, index) => wake(index + 1))];
+      ...Array.from({ length: 59 }, (_, index) => SampleData.wake(`w${index + 1}`, "c3", index + 1, `TeamRun restarted before your sub-agent agent-${index + 1} ended.`))];
     context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 60).toJson() : pageOf(t));
-    const rows = (): number => element().querySelectorAll("[data-nol-row]").length;
     fixture.componentRef.setInput("chatId", "c3");
     await open("c3");
     await settle();
-    const held = rows();
+    const held = shape();
+    const heldRows = element().querySelectorAll("[data-nol-row]").length;
 
-    await expect(until(() => expect(rows()).toBeGreaterThan(held))).rejects.toThrow();
+    await expect(until(() => expect(shape()).not.toBe(held))).rejects.toThrow();
     isHeld = false;
     for (const deliver of late.splice(0))
       requestAnimationFrame(deliver);
@@ -1804,7 +1800,7 @@ describe("HistoryComponent", () => {
     await renderedFrame();
     await fixture.whenStable();
 
-    expect(rows()).toBeGreaterThan(held);
+    expect(element().querySelectorAll("[data-nol-row]").length).toBeGreaterThan(heldRows);
     expect(shape()).toBe(settled);
   });
 
