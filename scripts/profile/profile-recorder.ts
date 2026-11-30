@@ -150,7 +150,7 @@ export class ProfileRecorder {
   public summarize(profile: CpuProfile, name: string): void {
     const self = new Map<string, number>();
     const total = new Map<string, number>();
-    for (const [node, milliseconds] of profile.sampledNodes) {
+    for (const { node, milliseconds } of profile.sampledNodes) {
       const key = this.nameOf(node);
       self.set(key, (self.get(key) ?? 0) + milliseconds);
       for (const at of new Set([key, ...profile.callersOf(node.id, Number.POSITIVE_INFINITY).map(t => this.nameOf(t))]))

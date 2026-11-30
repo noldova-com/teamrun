@@ -17,6 +17,18 @@ const CHECKED = "Checked the paths of 1 files and the types of 1 scripts for buc
 
 const repositories: CheckRepository[] = [];
 
+class BucketCase {
+  public readonly kind: string;
+  public readonly name: string;
+  public readonly text: string;
+
+  public constructor(kind: string, name: string, text: string) {
+    this.kind = kind;
+    this.name = name;
+    this.text = text;
+  }
+}
+
 const runAsync = async (text: string): Promise<{ passed: boolean; lines: readonly string[] }> => {
   const repository = await CheckRepository.createAsync({ [FILE]: text });
   repositories.push(repository);
@@ -42,13 +54,13 @@ describe("BucketNameCheck", () => {
     assert.equal(passed, false);
   });
 
-  for (const [kind, name, text] of [
-    ["an interface", "PageUtils", "export interface PageUtils {}\n"],
-    ["a type alias", "PageHelpers", "export type PageHelpers = string;\n"],
-    ["an enum", "PageCommon", "export enum PageCommon {\n  Note = \"Note\"\n}\n"],
-    ["an export's alias", "PageMisc", "export { version as PageMisc };\n"],
-    ["a class expression", "PageShared", "export const store = class PageShared {};\n"]
-  ] as const) {
+  for (const { kind, name, text } of [
+    new BucketCase("an interface", "PageUtils", "export interface PageUtils {}\n"),
+    new BucketCase("a type alias", "PageHelpers", "export type PageHelpers = string;\n"),
+    new BucketCase("an enum", "PageCommon", "export enum PageCommon {\n  Note = \"Note\"\n}\n"),
+    new BucketCase("an export's alias", "PageMisc", "export { version as PageMisc };\n"),
+    new BucketCase("a class expression", "PageShared", "export const store = class PageShared {};\n")
+  ]) {
     it(`refuses ${kind} whose last word is a bucket, at its line`, async () => {
       const { passed, lines } = await runAsync(`export const version = 1;\n${text}`);
 

@@ -25,11 +25,13 @@ import { BuildLayout } from "./build-layout.ts";
 import { BuildRecord } from "./build-record.ts";
 import { ContentHash } from "./content-hash.ts";
 import { ImportClosure } from "./import-closure.ts";
+import { ListedCopy } from "./listed-copy.ts";
 import { PackageBuilder } from "./package-builder.ts";
 import { PackageCatalog } from "./package-catalog.ts";
 import type { PackageManifest } from "./package-manifest.ts";
 import { PackageVersions } from "./package-versions.ts";
 import { PackageException } from "./package.exception.ts";
+import { PackedPackage } from "./packed-package.ts";
 import { RootManifest } from "./root-manifest.ts";
 
 export class PackageBuild {
@@ -96,7 +98,7 @@ export class PackageBuild {
     const common = await this.hashCommonInputsAsync();
     const builder = this.createBuilder(versions);
     const archiveHashes = new Map<string, string>();
-    const uninstalled: (readonly [PackageManifest, string, readonly string[]])[] = [];
+    const uninstalled: PackedPackage[] = [];
     const steps = new SerialQueue();
     const dependenciesOf = (manifest: PackageManifest): readonly string[] => PackageBuild.collectDependencies(manifest, packages);
     await new DependencySchedule(packages, t => t.name, dependenciesOf, PackageBuild.PARALLEL_LIMIT).runAsync(async manifest => {
@@ -107,7 +109,7 @@ export class PackageBuild {
           await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
           return true;
         }
-        if (uninstalled.some(([built]) => dependenciesOf(manifest).includes(built.name)))
+        if (uninstalled.some(t => dependenciesOf(manifest).includes(t.manifest.name)))
           await this.installBuiltAsync(builder, archives, uninstalled);
         return false;
       });
@@ -115,7 +117,7 @@ export class PackageBuild {
         await builder.compileSourceAsync(manifest);
         await steps.runAsync(async () => {
           await builder.packSourceAsync(manifest);
-          uninstalled.push([manifest, inputs, artifacts]);
+          uninstalled.push(new PackedPackage(manifest, inputs, artifacts));
         });
       }
       archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.version)));
@@ -128,15 +130,15 @@ export class PackageBuild {
     return new Map(packages.map(t => [t, built.get(t) ?? false]));
   }
 
-  public async listCopiesAsync(): Promise<readonly (readonly [string, string, string])[]> {
+  public async listCopiesAsync(): Promise<readonly ListedCopy[]> {
     const packages = await this.catalog.listPackagesAsync();
     if (packages.length === 0)
       return [];
     const builder = this.createBuilder(await this.readVersionsAsync());
-    const copies: (readonly [string, string, string])[] = [];
+    const copies: ListedCopy[] = [];
     for (const manifest of packages)
-      for (const [source, entry] of await builder.listCopiesAsync(manifest))
-        copies.push([path.relative(this.layout.root, source).split(path.sep).join(path.posix.sep), manifest.name, entry]);
+      for (const { source, entry } of await builder.listCopiesAsync(manifest))
+        copies.push(new ListedCopy(path.relative(this.layout.root, source).split(path.sep).join(path.posix.sep), manifest.name, entry));
     return copies;
   }
 
@@ -246,11 +248,11 @@ export class PackageBuild {
     return commit.length > 0 ? commit : null;
   }
 
-  private async installBuiltAsync(builder: PackageBuilder, archives: readonly string[], uninstalled: (readonly [PackageManifest, string, readonly string[]])[]): Promise<void> {
+  private async installBuiltAsync(builder: PackageBuilder, archives: readonly string[], uninstalled: PackedPackage[]): Promise<void> {
     if (uninstalled.length === 0)
       return;
-    await builder.installAsync(uninstalled.map(([manifest]) => manifest.name).join(", "), this.layout.root, archives);
-    for (const [manifest, inputs, artifacts] of uninstalled.splice(0))
+    await builder.installAsync(uninstalled.map(t => t.manifest.name).join(", "), this.layout.root, archives);
+    for (const { manifest, inputs, artifacts } of uninstalled.splice(0))
       await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
   }
 

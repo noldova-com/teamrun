@@ -31,6 +31,16 @@ const PART = "src/noldova.teamrun.runtime/package.json";
 const WINDOW = "src/noldova.teamrun.window/package.json";
 const ANGULAR = "@angular/core";
 
+class SharedPin {
+  public readonly shared: string;
+  public readonly pin: string;
+
+  public constructor(shared: string, pin: string) {
+    this.shared = shared;
+    this.pin = pin;
+  }
+}
+
 const write = (root: string, file: string, text: string): void => {
   mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   writeFileSync(path.join(root, file), text);
@@ -137,7 +147,7 @@ describe("DependencyPinCheck", () => {
     ]);
   });
 
-  for (const [shared, pin] of [[CONTEXT, "0.0.2"], [KIT, "0.0.97"]] as const)
+  for (const { shared, pin } of [new SharedPin(CONTEXT, "0.0.2"), new SharedPin(KIT, "0.0.97")])
     it(`fails an exact peer on ${shared}, which takes a range so a release of its own reaches TeamRun with one pin change`, async () => {
       const { passed, text } = await runAsync({ peers: { [RUNTIME]: ">=0.0.72 <0.1.0", [shared]: pin },
         pins: { [RUNTIME]: "0.0.72", [CONTEXT]: "0.0.2", [TERMINAL]: "0.0.62", [KIT]: "0.0.97" } });
