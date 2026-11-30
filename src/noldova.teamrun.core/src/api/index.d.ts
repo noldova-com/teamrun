@@ -10040,7 +10040,7 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
   public forgetOutsideAsync(): Promise<void>;
 
   /**
-   * Ends the turn whose tool session a module stopped, from the person's own action such as a page's Stop or Take over,
+   * Ends the turn whose tool session a module stopped, from the person's own action such as a page's Stop teammate or Take over,
    * as the person's own stop of the reply does: the reply ends as cancelled with a note that gives the reason. A session
    * that isn't a running turn's changes nothing, and the chat's next message starts a new turn as usual.
    * @param session The tool session's id.
