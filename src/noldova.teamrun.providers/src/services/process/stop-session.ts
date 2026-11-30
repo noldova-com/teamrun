@@ -13,6 +13,8 @@ import type { IPowershellSession } from "../../interfaces/i-powershell-session.j
 export class StopSession {
   private current: IPowershellSession | null;
 
+  public readonly listings: string[] = [];
+
   public constructor(session: IPowershellSession | null) {
     this.current = session;
   }

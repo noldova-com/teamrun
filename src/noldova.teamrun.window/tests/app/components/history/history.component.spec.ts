@@ -291,6 +291,7 @@ describe("HistoryComponent", () => {
     ChatStoreService.release(context);
     AppearanceFixture.reset();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("keeps the list's own calls working while its trace can't read what it records, and skips what the list doesn't have", () => {
@@ -1766,6 +1767,43 @@ describe("HistoryComponent", () => {
     expect(context.count(MethodName.MessageSend)).toBe(0);
   });
 
+  it("waits out a chat's late measurements frame by frame as each round draws more rows, where a second's wait gives up while they're held", async () => {
+    const native = ResizeObserver;
+    const late: (() => void)[] = [];
+    let isHeld = true;
+    vi.stubGlobal("ResizeObserver", class extends native {
+      public constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          if (isHeld)
+            late.push(() => callback(entries, observer));
+          else
+            requestAnimationFrame(() => callback(entries, observer));
+        });
+      }
+    });
+    const at = SampleData.timestamp;
+    const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Run them.")], null, at, null, at),
+      ...Array.from({ length: 59 }, (_, index) => SampleData.wake(`w${index + 1}`, "c3", index + 1, `TeamRun restarted before your sub-agent agent-${index + 1} ended.`))];
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 60).toJson() : pageOf(t));
+    fixture.componentRef.setInput("chatId", "c3");
+    await open("c3");
+    await settle();
+    const held = shape();
+    const heldRows = element().querySelectorAll("[data-nol-row]").length;
+
+    await expect(until(() => expect(shape()).not.toBe(held))).rejects.toThrow();
+    isHeld = false;
+    for (const deliver of late.splice(0))
+      requestAnimationFrame(deliver);
+    await settle();
+    const settled = shape();
+    await renderedFrame();
+    await fixture.whenStable();
+
+    expect(element().querySelectorAll("[data-nol-row]").length).toBeGreaterThan(heldRows);
+    expect(shape()).toBe(settled);
+  });
+
   describe.each([
     { look: "the fixture theme", mode: ThemeMode.Light, forcedColors: "none" },
     { look: "dark", mode: ThemeMode.Dark, forcedColors: "none" },
@@ -1943,8 +1981,8 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await open("c3");
-      await until(() => expect(lines().length).toBe(9));
       await settle();
+      expect(lines().length).toBe(9);
       const opened = [2, 3, 6, 7, 8].map(t => lines()[t]);
       for (const line of opened)
         line?.querySelector<HTMLButtonElement>(".wake-toggle")?.click();
@@ -1993,8 +2031,8 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await open("c3");
-      await until(() => expect(lines().length).toBe(7));
       await settle();
+      expect(lines().length).toBe(7);
 
       expect(lines().map(t => textOf(t, ".wake-toggle, .wake-label"))).toEqual([["Sub-agent \"Search\" ended as completed"],
         ["Background command \"Run the tests\" exited with code 1"], ["Background command \"Build\" was stopped"], ["Sub-agent \"Plan\" didn't come back"],
