@@ -66,7 +66,7 @@ They never touch your project's own Git.
 Rewinding takes a chat back to before one of your messages, and can put your files back too: a way to undo a reply you don't want.
 
 1. On one of your own messages, choose **Rewind to here**.
-2. In **Rewind the chat**, leave **Also put the project's files back to before this message (git projects, when a snapshot exists)** ticked to restore the files, or untick it to keep them as they are.
+2. In **Rewind the chat**, leave **Also put the project's files back to before this message (when a snapshot exists)** ticked to restore the files, or untick it to keep them as they are.
    It works in folders without Git too.
 3. Choose **Rewind**.
 

@@ -177,7 +177,7 @@ The provider shows the version, plan and account that `cursor-agent about` repor
 A chat resumes its Cursor session in the chat's folder, and when Cursor no longer has it, the reply starts a new session and says so.
 On a plan that doesn't include the chosen model, Cursor answers each message by asking to upgrade, and TeamRun shows that answer as the reply.
 TeamRun turns off Cursor's update check and background update in the profile, and the profile's allow list names only the TeamRun tools the person approved; whether a repository's own `.cursor/cli.json` allow list also lets Cursor run commands or tools without asking is not yet checked.
-Cursor offers Agent and Ask; its Plan mode is off, since it waits on a plan approval TeamRun doesn't show.
+Cursor offers Agent, Ask and Plan; in Plan, Cursor asks to approve its plan, and TeamRun shows the plan and its to-dos for the person to approve or to keep planning.
 An API key is off too: TeamRun signs Cursor in only with its browser sign-in, and never reads, stores or passes a Cursor credential.
 Cursor can't fork, compact its context, report plan usage, show sub-agents or use a team's MCP servers in TeamRun, since its ACP server offers none of them.
 
@@ -200,7 +200,7 @@ fx can't fork, compact its context on request, report plan usage, show sub-agent
 ### Muse Code
 
 TeamRun runs the person's own Muse Code as `muse acp`, setting `MUSE_EXPERIMENTAL_ACP=on` for its own runs only, since Muse Code's ACP server is experimental and stays closed without it.
-TeamRun installs nothing for Muse Code: Add provider shows Muse Code's install command, which the Providers tab's add panel runs in a terminal from Add.
+TeamRun doesn't install Muse Code itself: Add provider shows Muse Code's own install command, and Add, in the Providers tab's add panel, or Install, in the provider's dialog, runs it in a terminal, as for OpenCode, Pi and fx; that run hasn't been checked with Muse Code's installer yet.
 On macOS and Linux TeamRun runs Muse Code's launcher, `muse`, on the PATH or in `~/.local/bin`, since the launcher updates Muse Code and removes the binary it replaced.
 On Windows, which can't start `muse.cmd` without a shell, TeamRun runs the binary that `.muse-version` names in `MUSE_INSTALL_DIR`, beside `muse.cmd` on the PATH or in `%LOCALAPPDATA%\Programs\muse`, reading `.muse-version` again at each start, and otherwise `muse.exe` on the PATH.
 A Muse Code provider's profile is a config folder, `~/.config` by default; the person's own folder runs with their environment as it is, so Muse Code in TeamRun shares its settings and its sign-in with the person's own Muse Code.

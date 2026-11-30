@@ -75,7 +75,7 @@ test("three pages open as tabs in two workspaces come back after a restart at th
         const listed = (await TeamRunApp.listTabsAsync(restarted, title)).filter(t => TITLES.includes(t));
         expect(listed, `${title}'s group lists it with the other restored tabs in order`).toEqual(TITLES.filter(t => listed.includes(t) || t === title));
       }
-      await TeamRunApp.expectWholeTabsAsync(restarted, "Three");
+      await TeamRunApp.expectWholeTabAsync(restarted, "Three");
       await expect.poll(() => site.isLoadedAsync(app.electronApp, "Three"), { message: "the shown page, Three, loaded", ...TeamRunApp.pollOf(60_000) }).toBe(true);
       const counts: (readonly number[])[] = [];
       const countAsync = async (): Promise<void> => {
