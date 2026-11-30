@@ -9,13 +9,14 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { AuthStatus, MethodName, Provider, ProviderKind } from "@noldova/teamrun.protocol";
+import { AuthStatus, MethodName, Provider, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 
 import { ProviderStepComponent } from "../../src/app/components/provider-step/provider-step.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { DeferredResponse } from "./deferred-response.fixture";
+import { FakeTerminalLauncher } from "./fake-terminal-launcher.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
@@ -23,17 +24,23 @@ import { Wait } from "./wait.fixture";
 
 export class ProviderStepPart {
   public static readonly grok: ProviderKind = new ProviderKind("grok", "Grok", true, true);
+  public static readonly inTerminal: ProviderKind = new ProviderKind("claude", "Claude Code", true, false, null,
+    new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login"));
   public readonly context: FakeWindowPartContext;
+  public readonly terminals: FakeTerminalLauncher;
   public readonly signIn: DeferredResponse = new DeferredResponse();
   public readonly reports: string[] = [];
   public readonly fixture: ComponentFixture<ProviderStepComponent>;
+  public terminalsShown: number = 0;
 
-  private constructor(context: FakeWindowPartContext, store: ChatStoreService, provider: Provider) {
+  private constructor(context: FakeWindowPartContext, terminals: FakeTerminalLauncher, store: ChatStoreService, provider: Provider) {
     this.context = context;
+    this.terminals = terminals;
     this.fixture = TestBed.createComponent(ProviderStepComponent);
     this.fixture.componentRef.setInput("store", store);
     this.fixture.componentRef.setInput("provider", provider);
     this.fixture.componentRef.setInput("report", (message: string) => this.reports.push(message));
+    this.fixture.componentInstance.terminalShown.subscribe(() => this.terminalsShown++);
     this.fixture.autoDetectChanges();
   }
 
@@ -52,20 +59,23 @@ export class ProviderStepPart {
     return found;
   }
 
-  public static provider(status: AuthStatus, lastError: string | null = null): Provider {
-    return new Provider("a1", "grok", "Desk", "D:\\profiles\\grok", status, null, "1.0", SampleData.timestamp, lastError, SampleData.timestamp, true, false,
+  public static provider(status: AuthStatus, lastError: string | null = null, kind: string = "grok"): Provider {
+    return new Provider("a1", kind, "Desk", "D:\\profiles\\grok", status, null, "1.0", SampleData.timestamp, lastError, SampleData.timestamp, true, false,
       "D:\\bin\\grok");
   }
 
-  public static async createAsync(provider: Provider): Promise<ProviderStepPart> {
+  public static async createAsync(provider: Provider, kind: ProviderKind = ProviderStepPart.grok, clipboard: boolean = true): Promise<ProviderStepPart> {
     const context = SampleData.createContext().answer(MethodName.ProviderList, () => [provider.toJson()])
-      .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ProviderStepPart.grok.toJson()]);
+      .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), kind.toJson()])
+      .answer(MethodName.ProviderSignInCommand, () => null)
+      .answer(MethodName.ProviderCheck, () => provider.toJson());
     let part: ProviderStepPart | null = null;
     context.answer(MethodName.ProviderSignIn, () => part?.signIn.promise ?? null).answer(MethodName.ProviderSignInCancel, () => null);
-    TestBed.configureTestingModule({});
-    const store = ChatStoreService.of(context);
-    await Wait.until(() => expect([store.loaded(), store.providers().length]).toEqual([true, 1]));
-    part = new ProviderStepPart(context, store, provider);
+    const terminals = new FakeTerminalLauncher();
+    TestBed.configureTestingModule(clipboard ? {} : { providers: [{ provide: ClipboardWriter, useValue: null }] });
+    const store = ChatStoreService.of(context, terminals);
+    await Wait.until(() => expect([store.loaded(), store.providers().length, store.kinds().length]).toEqual([true, 1, 2]));
+    part = new ProviderStepPart(context, terminals, store, provider);
     await part.fixture.whenStable();
     return part;
   }

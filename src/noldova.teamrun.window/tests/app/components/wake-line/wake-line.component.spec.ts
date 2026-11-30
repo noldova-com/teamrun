@@ -11,6 +11,7 @@ import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, Resou
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
+import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
@@ -88,5 +89,53 @@ describe("WakeLineComponent", () => {
 
     expect([part.text(".wake-label"), part.root.querySelectorAll(".wake-toggle, .wake-chevron, .wake-chat, .wake-chat-gone").length,
       part.root.classList.contains("nol-teamrun-wake-line-alone")]).toEqual([Resources.wakeOldTaskLabel, 0, true]);
+  });
+
+  it("says a chat's wake was lost with no reply to bring when it carries no task", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [], ProtocolResources.wakeLostEnd, null));
+    await part.toggleAsync();
+
+    expect([part.text(".wake-toggle"), PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text")])
+      .toEqual([Resources.wakeEndedLabel, Resources.wakeNoReplyLabel, [Resources.wakeLostText]]);
+  });
+
+  it("says a lost sub-agent's task was lost, in the task's words rather than a command's", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], ProtocolResources.wakeLostEnd, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, null)));
+    await part.toggleAsync();
+
+    expect([part.text(".wake-toggle"), PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text")]).toEqual([
+      Resources.formatTaskWakeLabel(ProtocolResources.wakeSubAgentTask, "Explore", null), Resources.wakeTaskLostLabel, [Resources.wakeTaskLostText]]);
+  });
+
+  it("names a finished sub-agent's text as its result and shows it as plain text, not in a command's look", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found three files.")));
+    await part.toggleAsync();
+
+    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text"), part.texts(".wake-command-text")])
+      .toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], []]);
+  });
+
+  it("opens and closes on the state its row hands it, and leaves the store's remembered state alone", async () => {
+    const state = new MessageControlState();
+    state.wakeChoice.set(true);
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null), SampleData.userMessage, false, state);
+    const opened = [PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded"), part.texts(".wake-reply-text")];
+    await part.holdHistoryAsync();
+
+    await part.toggleAsync();
+
+    expect([opened, state.wakeChoice(), part.store.messageControlsOf("c1", SampleData.userMessage.id)])
+      .toEqual([["true", ["Done with the review."]], false, null]);
+  });
+
+  it("keeps an opened line open when it is created again for the same message", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    await part.holdHistoryAsync();
+    await part.toggleAsync();
+
+    part = await part.createdAgainAsync();
+
+    expect([PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded"), part.texts(".wake-reply-text"),
+      part.store.messageControlsOf("c1", SampleData.userMessage.id)?.wakeChoice()]).toEqual(["true", ["Done with the review."], true]);
   });
 });

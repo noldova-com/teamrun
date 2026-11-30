@@ -75,4 +75,13 @@ describe("HistoryWarmUpComponent", () => {
       root.getAttribute("aria-hidden"), root.hasAttribute("inert")]).toEqual([2, true, "bold", "true", true]);
     expect([(code?.width ?? 0) > 0, (code?.height ?? 0) > 0]).toEqual([true, true]);
   });
+
+  it("lays itself out a viewport wide, wholly past the viewport's start edge, and hidden, so it never shows over the page", async () => {
+    await Wait.until(() => expect(root.querySelectorAll("nol-teamrun-history-message")).toHaveLength(2), MarkdownWait.coldImport);
+    const box = root.getBoundingClientRect();
+    const style = getComputedStyle(root);
+
+    expect([box.right <= 0, box.height > 0, style.position, style.visibility]).toEqual([true, true, "fixed", "hidden"]);
+    AppearanceFixture.expectPixels(box.width, window.innerWidth);
+  });
 });

@@ -86,4 +86,28 @@ describe("FlowOverlayComponent", () => {
 
     expect(overlay.querySelectorAll(".pulse, .glow").length).toBe(0);
   });
+  it("colors a route in the sender's color when the receiver has none, and in the accent when neither has one", async () => {
+    fixture.componentInstance.colors.set(new Map([["you", "rgb(4, 5, 6)"]]));
+    fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);
+    await Wait.until(() => expect(overlay.querySelector("path.route")).not.toBeNull());
+    const sender = getComputedStyle(PartReads.one(overlay, "path.route")).stroke;
+
+    fixture.componentInstance.colors.set(new Map([["other", "rgb(7, 8, 9)"]]));
+    await Wait.until(() => expect(PartReads.one(overlay, "path.route").style.getPropertyValue("--nol-teamrun-flow-color")).toBe(""));
+    const route = PartReads.one(overlay, "path.route");
+
+    expect([sender, route.style.getPropertyValue("--nol-teamrun-flow-color")]).toEqual(["rgb(4, 5, 6)", ""]);
+    expect(["rgb(4, 5, 6)", "rgb(7, 8, 9)"]).not.toContain(getComputedStyle(route).stroke);
+  });
+
+  it("redraws a route along its nodes' new places when its container is resized", async () => {
+    fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);
+    await Wait.until(() => expect(overlay.querySelector("path.route")).not.toBeNull());
+    const before = PartReads.one(overlay, "path.route").getAttribute("d");
+
+    PartReads.one(PartReads.elementOf(fixture.nativeElement), ".canvas").style.width = "400px";
+    await Wait.until(() => expect(PartReads.one(overlay, "path.route").getAttribute("d")).toBe("M 201 10 L 201 30"));
+
+    expect([before, overlay.getBoundingClientRect().width]).toEqual(["M 101 10 L 101 30", 400]);
+  });
 });

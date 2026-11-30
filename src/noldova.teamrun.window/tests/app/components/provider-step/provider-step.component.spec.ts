@@ -7,6 +7,7 @@
  */
 
 import { AuthStatus, EventName, MethodName, ProviderIdParams, SignInLinkPayload } from "@noldova/teamrun.protocol";
+import { LinkGesture } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
@@ -73,5 +74,65 @@ describe("ProviderStepComponent", () => {
 
     expect([ProviderIdParams.fromJson(part.context.parametersOf(MethodName.ProviderSignInCancel)).providerId, cancel.getAttribute("aria-label")])
       .toEqual(["a1", Resources.formatKindAction(Resources.cancelSignInLabel, "Desk")]);
+  });
+
+  it("opens the sign-in page again on a middle click and not on another button's", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut));
+    part.one(".nol-teamrun-step-sign-in").click();
+    part.context.emit(EventName.SignInLink, new SignInLinkPayload("a1", url).toJson());
+    await Wait.until(() => expect([part.root.querySelector(".nol-teamrun-step-open-sign-in") !== null, part.context.linkGestures])
+      .toEqual([true, [LinkGesture.Plain]]));
+    const open = part.one(".nol-teamrun-step-open-sign-in");
+
+    open.dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true }));
+    open.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }));
+    await Wait.until(() => expect(part.context.linkGestures).toContain(LinkGesture.Middle));
+
+    expect([part.context.links, part.context.linkGestures]).toEqual([[url, url], [LinkGesture.Plain, LinkGesture.Middle]]);
+  });
+
+  it("offers no Copy link where the window has no clipboard, keeping the page's button beside the note", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut), ProviderStepPart.grok, false);
+    part.one(".nol-teamrun-step-sign-in").click();
+    part.context.emit(EventName.SignInLink, new SignInLinkPayload("a1", url).toJson());
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-step-note")).not.toBeNull());
+    const note = part.one(".nol-teamrun-step-note").getBoundingClientRect();
+    const open = part.one(".nol-teamrun-step-open-sign-in").getBoundingClientRect();
+
+    expect([part.labels, note.right <= open.left, open.width > 0]).toEqual([[Resources.openSignInLabel, Resources.cancelLabel], true, true]);
+  });
+
+  it("offers Show terminal and Cancel while a terminal sign-in runs, asks to show the terminal from the one and stops the sign-in from the other", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "claude"), ProviderStepPart.inTerminal);
+    part.one(".nol-teamrun-step-sign-in").click();
+    await Wait.until(() => expect(part.terminals.launches).toHaveLength(1));
+    await Wait.until(() => expect(part.labels).toEqual([Resources.showTerminalLabel, Resources.cancelLabel]));
+    const show = part.one(".nol-teamrun-step-show-terminal").getBoundingClientRect();
+    const cancel = part.one(".nol-teamrun-step-cancel");
+    const label = cancel.getAttribute("aria-label");
+    const beside = show.right <= cancel.getBoundingClientRect().left;
+
+    part.one(".nol-teamrun-step-show-terminal").click();
+    const shown = part.terminalsShown;
+    cancel.click();
+    await Wait.until(() => expect(part.terminals.closes).toEqual([0]));
+    await Wait.until(() => expect(part.labels).toEqual([Resources.signInLabel]));
+
+    expect([shown, beside, label, part.context.count(MethodName.ProviderSignInCancel)])
+      .toEqual([1, true, Resources.formatKindAction(Resources.cancelSignInLabel, "Desk"), 0]);
+  });
+
+  it("offers Sign in again once a terminal sign-in's terminal closed before it finished", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "claude"), ProviderStepPart.inTerminal);
+    const first = part.labels;
+    part.one(".nol-teamrun-step-sign-in").click();
+    await Wait.until(() => expect(part.terminals.launches).toHaveLength(1));
+
+    part.terminals.end(0);
+    await Wait.until(() => expect(part.context.count(MethodName.ProviderCheck)).toBe(1));
+    await Wait.until(() => expect(part.labels).toEqual([Resources.signInAgainLabel]));
+
+    expect([first, part.one(".nol-teamrun-step-sign-in").getAttribute("aria-label")])
+      .toEqual([[Resources.signInLabel], Resources.formatKindAction(Resources.signInAgainLabel, "Desk")]);
   });
 });

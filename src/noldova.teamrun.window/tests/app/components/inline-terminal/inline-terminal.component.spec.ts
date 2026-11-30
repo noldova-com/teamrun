@@ -11,8 +11,10 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { Resources } from "../../../../src/resources";
+import { FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
 import { InlineTerminalPart } from "../../../fixtures/inline-terminal-part.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("InlineTerminalComponent", () => {
@@ -82,5 +84,70 @@ describe("InlineTerminalComponent", () => {
     removeComposer();
 
     expect([passed, focused]).toEqual([[false, true, true], ["c1"]]);
+  });
+
+  it("asks at its block while the terminal is busy, and New terminal runs in a terminal of its own at that block", async () => {
+    part = await InlineTerminalPart.createAsync(["session-1", new TerminalRunNotTypedException("session-1", TerminalRunOutcome.Busy), "session-2"]);
+    await part.runAsync(0);
+    await part.runAsync(0);
+    await Wait.until(() => expect(part.root.querySelector(".busy-new")).not.toBeNull());
+
+    part.one(".busy-new").click();
+    await Wait.until(() => expect(part.fakes.opened[1]?.element.parentElement).toBe(part.live));
+
+    expect([part.root.querySelector(".busy"), part.starter.runs.at(-1)?.slice(4), part.fakes.opened.map(t => t.sessionId), part.fakes.opened[0]?.events.at(-1)])
+      .toEqual([null, [null, null], ["session-1", "session-2"], "dispose"]);
+  });
+
+  it("shows what the terminal printed at its block once the terminal runs from another block, in place of the terminal", async () => {
+    part = await InlineTerminalPart.createAsync(["session-1", "session-1"]);
+    part.starter.outputs.set("run-1", FakeRunStarter.outputOf("total 0", "a.txt"));
+    await part.runAsync(0);
+    await Wait.until(() => expect(part.live.firstElementChild).not.toBeNull());
+
+    await part.runAsync(1);
+    await Wait.until(() => expect(part.root.querySelector(".output")).not.toBeNull());
+    const output = part.one(".output").getBoundingClientRect();
+
+    expect([PartReads.text(part.root, ".output .nol-code-block-body code"), part.live.childElementCount, getComputedStyle(part.live).display, output.height > 0])
+      .toEqual(["total 0\na.txt", 0, "none", true]);
+    AppearanceFixture.expectPixels(part.root.getBoundingClientRect().height, output.height);
+  });
+
+  it("fits the terminal inside the chat's history as the history resizes", async () => {
+    part = await InlineTerminalPart.createInViewportAsync(["session-1"]);
+    part.fakes.rowHeight = 16;
+    await part.runAsync(0);
+    await Wait.until(() => expect(part.fakes.opened[0]?.events).toContain("rows 12"));
+    const terminal = Required.of(part.live.firstElementChild);
+    const tall = terminal.getBoundingClientRect().height;
+
+    part.viewport.style.height = "100px";
+    await Wait.until(() => expect(part.fakes.opened[0]?.events.at(-1)).toBe("rows 5"));
+
+    AppearanceFixture.expectPixels(tall, 192);
+    AppearanceFixture.expectPixels(terminal.getBoundingClientRect().height, 80);
+    expect(terminal.getBoundingClientRect().height).toBeLessThanOrEqual(part.viewport.getBoundingClientRect().height);
+  });
+
+  it("keeps the terminal at its own height outside the chat's history", async () => {
+    part = await InlineTerminalPart.createAsync(["session-1"]);
+    part.fakes.rowHeight = 16;
+    await part.runAsync(0);
+    await Wait.until(() => expect(part.live.firstElementChild).not.toBeNull());
+
+    expect(part.fakes.opened[0]?.events.filter(t => t.startsWith("rows"))).toEqual([]);
+    AppearanceFixture.expectPixels(part.root.getBoundingClientRect().height, 240);
+  });
+
+  it("takes no room and leaves Ctrl+` alone when the chat has no inline terminals", async () => {
+    part = await InlineTerminalPart.createWithoutInlineAsync();
+    const focused: string[] = [];
+    const removeComposer = CommandTargetsService.of(part.context).provideComposer("c1", () => focused.push("c1"));
+
+    const passed = InlineTerminalPart.pressOn(part.live, { ctrlKey: true });
+    removeComposer();
+
+    expect([passed, focused, part.root.querySelector(".busy, .output"), part.root.getBoundingClientRect().height]).toEqual([true, [], null, 0]);
   });
 });

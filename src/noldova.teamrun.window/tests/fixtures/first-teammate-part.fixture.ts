@@ -9,7 +9,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { Conversation, Harness, MethodName, Teammate } from "@noldova/teamrun.protocol";
+import { Conversation, Harness, MethodName, type Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { FirstTeammateComponent } from "../../src/app/components/first-teammate/first-teammate.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -17,6 +17,7 @@ import { Resources } from "../../src/resources";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
+import { SelectChoice } from "./select-choice.fixture";
 import { Wait } from "./wait.fixture";
 
 export class FirstTeammatePart {
@@ -45,15 +46,34 @@ export class FirstTeammatePart {
     return PartReads.buttonOf(this.one(".nol-teamrun-start-chatting"));
   }
 
-  public static async createAsync(configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<FirstTeammatePart> {
+  public get teammateDialog(): HTMLElement {
+    return PartReads.one(document, "nol-teamrun-teammate-dialog");
+  }
+
+  public get teammateDialogName(): HTMLInputElement {
+    const found = PartReads.one(this.teammateDialog, "input.nol-teamrun-teammate-name");
+    if (!(found instanceof HTMLInputElement))
+      throw new Error("The teammate dialog's name field isn't an input.");
+    return found;
+  }
+
+  public get teammateDialogSave(): HTMLButtonElement {
+    return PartReads.buttonOf(PartReads.one(document, ".nol-teamrun-save"));
+  }
+
+  public static async createAsync(configure: (context: FakeWindowPartContext) => void = () => undefined,
+    providers: readonly Provider[] = [SampleData.provider]): Promise<FirstTeammatePart> {
     const context = SampleData.createContext()
-      .answer(MethodName.TeammateCreate, t => new Teammate("t1", (t as { readonly name: string }).name, null, (t as { readonly providerId: string }).providerId,
-        Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson());
+      .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
+      .answer(MethodName.TeammateCreate, t => {
+        const params = TeammateCreateParams.fromJson(t);
+        return new Teammate("t1", params.name, null, params.providerId, Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson();
+      });
     SampleData.keepCreatedEmpty(context, () => new Conversation("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
     configure(context);
     TestBed.configureTestingModule({});
     const store = ChatStoreService.of(context);
-    await Wait.until(() => expect([store.loaded(), store.enabledProviders().length]).toEqual([true, 1]));
+    await Wait.until(() => expect([store.loaded(), store.enabledProviders().length]).toEqual([true, providers.filter(t => t.enabled).length]));
     const fixture = TestBed.createComponent(FirstTeammateComponent);
     fixture.componentRef.setInput("store", store);
     fixture.componentRef.setInput("context", context);
@@ -69,6 +89,15 @@ export class FirstTeammatePart {
 
   public text(selector: string): string | undefined {
     return PartReads.text(this.root, selector);
+  }
+
+  public chosenProvider(root: ParentNode = this.root): string | undefined {
+    return PartReads.text(root, "nol-select.nol-teamrun-provider .nol-select-value");
+  }
+
+  public async chooseProviderAsync(label: string): Promise<void> {
+    await SelectChoice.chooseAsync(this.one("nol-select.nol-teamrun-provider .nol-select-button"), label);
+    await Wait.until(() => expect(this.chosenProvider()).toBe(label));
   }
 
   public async typeAsync(name: string): Promise<void> {

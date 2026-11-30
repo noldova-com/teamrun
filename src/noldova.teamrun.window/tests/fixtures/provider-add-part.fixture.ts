@@ -12,19 +12,26 @@ import "@noldova/context.core";
 import { AuthStatus, MethodName, Provider, ProviderCreateParams } from "@noldova/teamrun.protocol";
 
 import { ProviderAddComponent } from "../../src/app/components/provider-add/provider-add.component";
+import { ProviderTerminalComponent } from "../../src/app/components/provider-terminal/provider-terminal.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
-import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { FakeEmbeddedTerminals } from "./fake-embedded-terminals.fixture";
+import { FakeTerminalLauncher } from "./fake-terminal-launcher.fixture";
+import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
 
 export class ProviderAddPart {
   public readonly context: FakeWindowPartContext;
+  public readonly store: ChatStoreService;
+  public readonly terminals: FakeTerminalLauncher;
   public readonly fixture: ComponentFixture<ProviderAddComponent>;
   public closed: number = 0;
 
-  private constructor(context: FakeWindowPartContext, store: ChatStoreService, folder: string | null) {
+  private constructor(context: FakeWindowPartContext, store: ChatStoreService, terminals: FakeTerminalLauncher, folder: string | null) {
     this.context = context;
+    this.store = store;
+    this.terminals = terminals;
     this.fixture = TestBed.createComponent(ProviderAddComponent);
     this.fixture.componentRef.setInput("store", store);
     this.fixture.componentRef.setInput("chooseFolder", () => Promise.resolve(folder));
@@ -52,17 +59,24 @@ export class ProviderAddPart {
     return [...this.root.querySelectorAll(".nol-teamrun-kind-card[aria-pressed='true'] .nol-teamrun-kind-card-name")].map(t => t.textContent?.trim() ?? "");
   }
 
+  public get created(): (string | null)[][] {
+    return this.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderCreate)).map(t => ProviderCreateParams.fromJson(t.parameters))
+      .map(t => [t.kind, t.label, t.profileDir]);
+  }
+
   public static async createAsync(folder: string | null = null, configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<ProviderAddPart> {
     const context = SampleData.createContext().answer(MethodName.ProviderCreate, t => {
       const params = ProviderCreateParams.fromJson(t);
-      return new Provider("a9", params.kind, params.label, params.profileDir ?? "D:\\profiles\\new", AuthStatus.Unknown, null, null, null, null,
+      return new Provider("a9", params.kind, params.label, params.profileDir ?? "D:\profiles\new", AuthStatus.Unknown, null, null, null, null,
         SampleData.timestamp).toJson();
-    });
+    }).answer(MethodName.ProviderToolList, () => []);
     configure(context);
-    TestBed.configureTestingModule({});
-    const store = ChatStoreService.of(context);
-    await Wait.until(() => expect([store.loaded(), store.kinds().length]).toEqual([true, 2]));
-    const part = new ProviderAddPart(context, store, folder);
+    const terminals = new FakeTerminalLauncher();
+    TestBed.configureTestingModule({ providers: [{ provide: ProviderTerminalComponent.opener, useValue: new FakeEmbeddedTerminals() }] });
+    const store = ChatStoreService.of(context, terminals);
+    await Wait.until(() => expect([store.loaded(), store.kinds().length > 0]).toEqual([true, true]));
+    await store.refreshTools();
+    const part = new ProviderAddPart(context, store, terminals, folder);
     await Wait.until(() => expect(part.nameField.value).not.toBe(""));
     return part;
   }
@@ -71,13 +85,30 @@ export class ProviderAddPart {
     return PartReads.one(this.root, selector);
   }
 
+  public button(selector: string): HTMLButtonElement {
+    return PartReads.buttonOf(this.one(selector));
+  }
+
   public text(selector: string): string | undefined {
     return PartReads.text(this.root, selector);
+  }
+
+  public box(selector: string): DOMRect {
+    return this.one(selector).getBoundingClientRect();
   }
 
   public card(name: string): HTMLButtonElement {
     const found = [...this.root.querySelectorAll(".nol-teamrun-kind-card")].find(t => t.querySelector(".nol-teamrun-kind-card-name")?.textContent?.trim() === name);
     return PartReads.buttonOf(found);
+  }
+
+  public rename(label: string): void {
+    this.nameField.value = label;
+    this.nameField.dispatchEvent(new Event("input"));
+  }
+
+  public press(key: string, target: HTMLElement = this.nameField): void {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   }
 
   public release(): void {

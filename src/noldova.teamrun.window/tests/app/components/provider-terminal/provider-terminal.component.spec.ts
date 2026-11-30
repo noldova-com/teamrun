@@ -48,4 +48,19 @@ describe("ProviderTerminalComponent", () => {
 
     expect([part.terminals.focused, part.closed]).toEqual([["session-1"], 1]);
   });
+
+  it("disposes of its first session's terminal and opens the new one in its screen when its session changes", async () => {
+    part = await ProviderTerminalPart.createAsync();
+
+    part.fixture.componentRef.setInput("sessionId", "session-2");
+    await Wait.until(() => expect(part.terminals.disposed).toEqual(["session-1"]));
+    await part.fixture.whenStable();
+    const screen = part.box(".nol-teamrun-terminal-screen");
+    const shown = part.box(".nol-teamrun-terminal-screen .nol-teamrun-fake-terminal");
+    part.fixture.componentInstance.focus();
+
+    expect([part.terminals.opens.map(t => t.sessionId), [...part.root.querySelectorAll(".nol-teamrun-fake-terminal")].map(t => t.textContent),
+      part.terminals.focused, shown.top >= screen.top - 0.5 && shown.bottom <= screen.bottom + 0.5 && shown.height > 0])
+      .toEqual([["session-1", "session-2"], ["session-2"], ["session-2"], true]);
+  });
 });

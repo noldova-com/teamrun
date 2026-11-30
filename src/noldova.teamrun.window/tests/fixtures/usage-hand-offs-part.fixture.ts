@@ -10,7 +10,7 @@ import { Component, InjectionToken, type WritableSignal, inject, signal } from "
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { MethodName } from "@noldova/teamrun.protocol";
+import { MethodName, type Teammate } from "@noldova/teamrun.protocol";
 
 import { UsageHandOffsComponent } from "../../src/app/components/usage-hand-offs/usage-hand-offs.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -64,12 +64,12 @@ export class UsageHandOffsPart {
     return PartReads.buttonOf(this.one(".nol-teamrun-add-usage-hand-off"));
   }
 
-  public static async createAsync(handOffs: readonly string[] = []): Promise<UsageHandOffsPart> {
+  public static async createAsync(handOffs: readonly string[] = [], extra: readonly Teammate[] = []): Promise<UsageHandOffsPart> {
     const context = SampleData.createContext().answer(MethodName.TeammateList, () => [TeammateFixture.plain("t0", "Self"), TeammateFixture.plain("t1", "Alice"),
-      TeammateFixture.plain("t2", "Bob")].map(t => t.toJson()));
+      TeammateFixture.plain("t2", "Bob"), ...extra].map(t => t.toJson()));
     TestBed.configureTestingModule({ providers: [{ provide: UsageHandOffsHost.storeToken, useFactory: () => ChatStoreService.of(context) }] });
     const store = ChatStoreService.of(context);
-    await Wait.until(() => expect([store.loaded(), store.teammates().length]).toEqual([true, 3]));
+    await Wait.until(() => expect([store.loaded(), store.teammates().length]).toEqual([true, 3 + extra.length]));
     const fixture = TestBed.createComponent(UsageHandOffsHost);
     fixture.componentInstance.handOffs.set(handOffs);
     fixture.autoDetectChanges();
@@ -84,6 +84,10 @@ export class UsageHandOffsPart {
 
   public text(selector: string): string | undefined {
     return PartReads.text(this.root, selector);
+  }
+
+  public choice(row: number): HTMLElement {
+    return PartReads.elementOf(this.rows[row]?.querySelector("nol-select.nol-teamrun-usage-hand-off-teammate .nol-select-button"));
   }
 
   public button(row: number, selector: string): HTMLButtonElement {

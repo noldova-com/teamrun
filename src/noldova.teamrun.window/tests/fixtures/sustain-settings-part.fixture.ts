@@ -8,6 +8,7 @@
 
 import { Component, InjectionToken, type WritableSignal, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { AuthStatus, MethodName, Provider, ProviderKind, type TeammateFallback } from "@noldova/teamrun.protocol";
@@ -68,14 +69,26 @@ export class SustainSettingsPart {
     return [...this.root.querySelectorAll<HTMLElement>("tbody tr")];
   }
 
-  public static reporting(kind: ProviderKind): ProviderKind {
-    return new ProviderKind(kind.id, kind.displayName, true, false, null, kind.profile, false, null, false, null, false, null, null, false, false, undefined, null, false,
-      true, true, true);
+  public get soonestBox(): HTMLInputElement {
+    const found = this.one("nol-checkbox.nol-teamrun-resets-soonest .nol-checkbox-box");
+    if (!(found instanceof HTMLInputElement))
+      throw new Error("The Resets soonest first box isn't an input.");
+    return found;
   }
 
-  public static async createAsync(): Promise<SustainSettingsPart> {
+  public get add(): HTMLButtonElement {
+    return PartReads.buttonOf(this.one(".nol-teamrun-add-fallback"));
+  }
+
+  public static reporting(kind: ProviderKind, sessionsChecked: boolean = true): ProviderKind {
+    return new ProviderKind(kind.id, kind.displayName, true, false, null, kind.profile, false, null, false, null, false, null, null, false, false, undefined, null, false,
+      true, true, sessionsChecked);
+  }
+
+  public static async createAsync(sessionsChecked: boolean = true): Promise<SustainSettingsPart> {
     const context = SampleData.createContext()
-      .answer(MethodName.ProviderKindList, () => [SustainSettingsPart.reporting(SampleData.codex).toJson(), SustainSettingsPart.reporting(SampleData.claude).toJson(),
+      .answer(MethodName.ProviderKindList, () => [SustainSettingsPart.reporting(SampleData.codex, sessionsChecked).toJson(),
+        SustainSettingsPart.reporting(SampleData.claude, sessionsChecked).toJson(),
         new ProviderKind("grok", "Grok CLI", true).toJson()])
       .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(),
         new Provider("a5", "claude", "Personal", "D:\\profiles\\personal", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson(),
@@ -98,14 +111,33 @@ export class SustainSettingsPart {
     return PartReads.text(this.root, selector);
   }
 
+  public button(row: number, selector: string): HTMLButtonElement {
+    return PartReads.buttonOf(this.rows[row]?.querySelector(selector));
+  }
+
+  public choice(row: number, selector: string): HTMLElement {
+    return PartReads.elementOf(this.rows[row]?.querySelector(`${selector} .nol-select-button`));
+  }
+
   public async turnOnAsync(): Promise<void> {
     this.host.sustain.set(true);
-    await Wait.until(() => expect(this.rows).toHaveLength(1));
+    await Wait.until(() => expect(this.rows).toHaveLength(this.host.fallbacks().length + 1));
   }
 
   public async addAsync(count: number): Promise<void> {
-    this.one(".nol-teamrun-add-fallback").click();
+    await Wait.until(() => expect(this.add.disabled).toBe(false));
+    this.add.click();
     await Wait.until(() => expect(this.rows).toHaveLength(count + 1));
+  }
+
+  public async openAsync(choice: HTMLElement): Promise<void> {
+    await userEvent.click(choice);
+    await Wait.until(() => expect(document.querySelector(".nol-select-option")).not.toBeNull());
+  }
+
+  public async closeAsync(choice: HTMLElement): Promise<void> {
+    await userEvent.click(choice);
+    await Wait.until(() => expect(document.querySelector(".nol-select-option")).toBeNull());
   }
 
   public release(): void {

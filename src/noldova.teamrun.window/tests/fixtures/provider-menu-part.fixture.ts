@@ -9,10 +9,11 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { MethodName, Provider, ProviderEnabledParams } from "@noldova/teamrun.protocol";
+import { AbilityCell, AuthStatus, MethodName, Provider, ProviderAbility, ProviderEnabledParams, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
 
 import { ProviderMenuComponent } from "../../src/app/components/provider-menu/provider-menu.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { FakeTerminalLauncher } from "./fake-terminal-launcher.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { ProviderStepPart } from "./provider-step-part.fixture";
@@ -21,13 +22,22 @@ import { Wait } from "./wait.fixture";
 
 export class ProviderMenuPart {
   private static readonly MENU: string = ".cdk-overlay-container nol-menu";
+  public static readonly signsOut: ProviderKind = new ProviderKind("grok", "Grok", true, true, null, null, true);
+  public static readonly confirmsAtPrompt: ProviderKind = new ProviderKind("devin", "Devin", true, true, null, null, false, null, false, null, false, null, null, false,
+    true);
+  public static readonly refusesSignOut: ProviderKind = new ProviderKind("pi", "Pi", true, true, null, null, false, null, false, null, false, null,
+    SampleData.abilities({ [ProviderAbility.SignOut]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet") }));
+  public static readonly signsOutInTerminal: ProviderKind = new ProviderKind("copilot", "GitHub Copilot", true, false, null,
+    new ProviderProfile("COPILOT_HOME", "copilot login", null, "copilot"), false, "/logout");
   public readonly context: FakeWindowPartContext;
+  public readonly terminals: FakeTerminalLauncher;
   public readonly reports: string[] = [];
   public readonly removals: string[] = [];
   public readonly fixture: ComponentFixture<ProviderMenuComponent>;
 
-  private constructor(context: FakeWindowPartContext, store: ChatStoreService, provider: Provider) {
+  private constructor(context: FakeWindowPartContext, terminals: FakeTerminalLauncher, store: ChatStoreService, provider: Provider) {
     this.context = context;
+    this.terminals = terminals;
     this.fixture = TestBed.createComponent(ProviderMenuComponent);
     this.fixture.componentRef.setInput("store", store);
     this.fixture.componentRef.setInput("provider", provider);
@@ -49,14 +59,18 @@ export class ProviderMenuPart {
     return document.querySelector<HTMLElement>(ProviderMenuPart.MENU);
   }
 
-  public static async createAsync(provider: Provider): Promise<ProviderMenuPart> {
+  public static async createAsync(provider: Provider, kinds: readonly ProviderKind[] = [ProviderStepPart.grok]): Promise<ProviderMenuPart> {
     const context = SampleData.createContext().answer(MethodName.ProviderList, () => [provider.toJson()])
-      .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ProviderStepPart.grok.toJson()])
-      .answer(MethodName.ProviderSetEnabled, t => provider.withEnabled(ProviderEnabledParams.fromJson(t).enabled).toJson());
+      .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ...kinds.map(t => t.toJson())])
+      .answer(MethodName.ProviderSetEnabled, t => provider.withEnabled(ProviderEnabledParams.fromJson(t).enabled).toJson())
+      .answer(MethodName.ProviderSignIn, () => provider.withCheck(AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null).toJson())
+      .answer(MethodName.ProviderSignOut, () => provider.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson())
+      .answer(MethodName.ProviderCheck, () => provider.toJson());
+    const terminals = new FakeTerminalLauncher();
     TestBed.configureTestingModule({});
-    const store = ChatStoreService.of(context);
-    await Wait.until(() => expect([store.loaded(), store.providers().length]).toEqual([true, 1]));
-    const part = new ProviderMenuPart(context, store, provider);
+    const store = ChatStoreService.of(context, terminals);
+    await Wait.until(() => expect([store.loaded(), store.providers().length, store.kinds().length]).toEqual([true, 1, kinds.length + 1]));
+    const part = new ProviderMenuPart(context, terminals, store, provider);
     await part.fixture.whenStable();
     return part;
   }
@@ -76,6 +90,17 @@ export class ProviderMenuPart {
   public async chooseAsync(selector: string): Promise<void> {
     PartReads.one(await this.openAsync(), selector).click();
     await Wait.until(() => expect(this.menu).toBeNull());
+  }
+
+  public async showAsync(provider: Provider): Promise<void> {
+    this.fixture.componentRef.setInput("provider", provider);
+    await this.fixture.whenStable();
+  }
+
+  public async answerAsync(selector: string): Promise<void> {
+    await Wait.until(() => expect(document.querySelector(selector)).not.toBeNull());
+    PartReads.one(document, selector).click();
+    await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
   }
 
   public async closeAsync(): Promise<void> {

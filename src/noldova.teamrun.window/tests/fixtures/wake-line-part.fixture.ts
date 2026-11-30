@@ -13,6 +13,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import type { Message } from "@noldova/teamrun.protocol";
 
 import { WakeLineComponent } from "../../src/app/components/wake-line/wake-line.component";
+import type { MessageControlState } from "../../src/app/models/message-control-state";
 import type { WakeReceived } from "../../src/app/models/wake-received";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
@@ -23,26 +24,53 @@ import { Wait } from "./wait.fixture";
 export class WakeLinePart {
   public readonly context: FakeWindowPartContext;
   public readonly fixture: ComponentFixture<WakeLineComponent>;
+  private readonly received: WakeReceived;
+  private readonly message: Message;
+  private readonly alone: boolean;
+  private readonly state: MessageControlState | null;
 
-  private constructor(context: FakeWindowPartContext, fixture: ComponentFixture<WakeLineComponent>) {
+  private constructor(context: FakeWindowPartContext, received: WakeReceived, message: Message, alone: boolean, state: MessageControlState | null) {
     this.context = context;
-    this.fixture = fixture;
+    this.received = received;
+    this.message = message;
+    this.alone = alone;
+    this.state = state;
+    this.fixture = TestBed.createComponent(WakeLineComponent);
+    this.fixture.componentRef.setInput("message", message);
+    this.fixture.componentRef.setInput("received", received);
+    this.fixture.componentRef.setInput("alone", alone);
+    this.fixture.componentRef.setInput("state", state);
+    this.fixture.autoDetectChanges();
   }
 
   public get root(): HTMLElement {
     return PartReads.elementOf(this.fixture.nativeElement);
   }
 
-  public static async createAsync(received: WakeReceived, message: Message = SampleData.userMessage, alone: boolean = false): Promise<WakeLinePart> {
+  public get store(): ChatStoreService {
+    return ChatStoreService.of(this.context);
+  }
+
+  public static async createAsync(received: WakeReceived, message: Message = SampleData.userMessage, alone: boolean = false,
+    state: MessageControlState | null = null): Promise<WakeLinePart> {
     const context = SampleData.createContext();
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
-    const part = new WakeLinePart(context, TestBed.createComponent(WakeLineComponent));
-    part.fixture.componentRef.setInput("message", message);
-    part.fixture.componentRef.setInput("received", received);
-    part.fixture.componentRef.setInput("alone", alone);
-    part.fixture.autoDetectChanges();
+    const part = new WakeLinePart(context, received, message, alone, state);
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
-    await Wait.until(() => expect(PartReads.text(part.root, ".wake-toggle, .wake-label")).toBeTruthy());
+    await part.shownAsync();
+    return part;
+  }
+
+  public async holdHistoryAsync(): Promise<void> {
+    await Wait.until(() => expect(this.store.conversation(this.message.conversationId)?.id).toBe(this.message.conversationId));
+    await this.store.selectConversation(this.message.conversationId);
+    await Wait.until(() => expect(this.store.historyOf(this.message.conversationId)?.find(this.message.id)?.id).toBe(this.message.id));
+  }
+
+  public async createdAgainAsync(): Promise<WakeLinePart> {
+    this.fixture.destroy();
+    const part = new WakeLinePart(this.context, this.received, this.message, this.alone, this.state);
+    await part.shownAsync();
     return part;
   }
 
@@ -62,5 +90,9 @@ export class WakeLinePart {
 
   public release(): void {
     ChatStoreService.release(this.context);
+  }
+
+  private async shownAsync(): Promise<void> {
+    await Wait.until(() => expect(PartReads.text(this.root, ".wake-toggle, .wake-label")).toBeTruthy());
   }
 }

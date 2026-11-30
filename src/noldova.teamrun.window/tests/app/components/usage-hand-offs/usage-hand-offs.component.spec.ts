@@ -6,8 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { Harness, Teammate } from "@noldova/teamrun.protocol";
+
+import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { Resources } from "../../../../src/resources";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SelectChoice } from "../../../fixtures/select-choice.fixture";
 import { UsageHandOffsPart } from "../../../fixtures/usage-hand-offs-part.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -54,6 +59,46 @@ describe("UsageHandOffsComponent", () => {
     await Wait.until(() => expect(part.rows).toHaveLength(1));
 
     expect(part.host.handOffs()).toEqual(["t2"]);
+  });
+
+  it("moves a teammate up", async () => {
+    part = await UsageHandOffsPart.createAsync(["t1", "t2"]);
+
+    part.button(1, ".nol-teamrun-usage-hand-off-up").click();
+    await Wait.until(() => expect(PartReads.texts(part.root, ".nol-teamrun-usage-hand-off-name")).toEqual(["Bob", "Alice"]));
+
+    expect([part.host.handOffs(), part.button(0, ".nol-teamrun-usage-hand-off-up").disabled]).toEqual([["t2", "t1"], true]);
+  });
+
+  it("chooses another teammate in an added row, keeping the row a choice", async () => {
+    part = await UsageHandOffsPart.createAsync();
+    part.add.click();
+    await Wait.until(() => expect(part.rows).toHaveLength(1));
+
+    await SelectChoice.chooseAsync(part.choice(0), "Bob");
+    await Wait.until(() => expect(part.host.handOffs()).toEqual(["t2"]));
+
+    expect(part.text("nol-select.nol-teamrun-usage-hand-off-teammate .nol-select-value")).toBe("Bob");
+  });
+
+  it("offers in each added row only the teammates no other row has chosen", async () => {
+    part = await UsageHandOffsPart.createAsync();
+    part.add.click();
+    await Wait.until(() => expect(part.rows).toHaveLength(1));
+    part.add.click();
+    await Wait.until(() => expect(part.rows).toHaveLength(2));
+
+    const first = await SelectChoice.chooseAsync(part.choice(0), "Alice");
+    const second = await SelectChoice.chooseAsync(part.choice(1), "Bob");
+
+    expect([first, second, part.host.handOffs()]).toEqual([["Alice"], ["Bob"], ["t1", "t2"]]);
+  });
+
+  it("names a teammate's provider, and says Unavailable when its provider is gone", async () => {
+    part = await UsageHandOffsPart.createAsync(["t1", "t3"], [new Teammate("t3", "Carol", null, "missing", Harness.Provider, null, null, "t", "t")]);
+
+    expect(PartReads.texts(part.root, ".nol-teamrun-usage-hand-off-provider"))
+      .toEqual([ProviderChoice.ofProvider(SampleData.provider, part.host.store.kinds()).fullLabel, Resources.unavailableTeammateLabel]);
   });
 
   it("shows only its heading and a held Add, described by the reason, while hand-offs can't start", async () => {
