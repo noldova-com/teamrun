@@ -11,7 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, AbilitySource, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
@@ -1228,6 +1228,23 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
+  public async addsTheFallbacksMoveNoteOnceToACompactAskAnsweredThereWithNoEarlyNote(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    const second = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await SustainTurnsTests.ask(host, conversation, bob, "limited");
+    const asked = host.adapter.requests.length;
+
+    await SustainTurnsTests.ask(host, second, bob, "/compact");
+
+    const last = (await SustainTurnsTests.repliesAsync(host, second)).at(-1);
+    Assert.areEqual(`${MessageStatus.Completed}|${Resources.formatSustainMoved("Fake provider", spare.label, "fake-small", work.label)}|true|0`, [last?.status,
+      last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).map(t => t.text).join(","),
+      last?.details.some(t => t.text === Resources.nothingToCompact), host.adapter.requests.length - asked].join("|"));
+  }
+
+  @TestMethod
   public async dropsTheMoveNotePostedBeforeTheSummaryWhenTheTurnRunsOnTheAccountItsSessionIsOn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
@@ -1291,9 +1308,11 @@ export class SustainTurnsTests {
   }
 
   private static async refuseCompactAsync(host: CoreHost, teammate: Teammate): Promise<void> {
-    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
+    const abilities = host.adapter.descriptor.abilities;
+    if (Object.isNull(abilities))
+      throw new Error("The fake provider lists no abilities.");
     host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(),
-      abilities: new ProviderAbilities({ ...cells, [ProviderAbility.Compact]: AbilityCell.cannot(SustainTurnsTests.compactReason) }).toJson() });
+      abilities: new ProviderAbilities({ ...abilities.cells, [ProviderAbility.Compact]: AbilityCell.cannot(SustainTurnsTests.compactReason) }).toJson() });
     await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { role: SustainTurnsTests.longAsk("role") }));
   }
 

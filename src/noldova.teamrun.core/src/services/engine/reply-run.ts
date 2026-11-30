@@ -173,13 +173,13 @@ export class ReplyRun implements ITurnListener {
   }
 
   public async executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes: readonly string[] = [], moved: string | null = null,
-    handover: HandoverNote | null = null, posted: boolean = false): Promise<void> {
+    handover: HandoverNote | null = null, early: number | null = null): Promise<void> {
     try {
       await this.startAsync();
       this.writes = this.startWrites();
       await this.noteMovedAsync(moved, Object.isNull(handover) ? { source: Resources.sustainSource }
         : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
-          ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, posted);
+          ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, early);
       for (const note of notes)
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
@@ -242,10 +242,10 @@ export class ReplyRun implements ITurnListener {
     this.stopNote = Resources.formatTurnStopped(reason);
   }
 
-  public async answerAsync(note: string, moved: string | null = null, posted: boolean = false): Promise<void> {
+  public async answerAsync(note: string, moved: string | null = null, early: number | null = null): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
-    await this.noteMovedAsync(moved, { source: Resources.sustainSource }, posted);
+    await this.noteMovedAsync(moved, { source: Resources.sustainSource }, early);
     await this.appendDetailAsync(DetailKind.Note, note, null);
     await this.updateAsync(this.message.withStatus(MessageStatus.Completed, ReplyRun.now()));
     this.finished = true;
@@ -949,8 +949,8 @@ export class ReplyRun implements ITurnListener {
     return detail;
   }
 
-  private async noteMovedAsync(moved: string | null, payload: JsonValue, posted: boolean): Promise<void> {
-    const early = posted ? this.message.details.at(-1) : undefined;
+  private async noteMovedAsync(moved: string | null, payload: JsonValue, sequence: number | null): Promise<void> {
+    const early = Object.isNull(sequence) ? undefined : this.message.details.find(t => t.sequence === sequence);
     if (Object.isNull(moved)) {
       if (!Object.isUndefined(early))
         await this.updateAsync(this.message.withDetails(this.message.details.filter(t => t !== early)));

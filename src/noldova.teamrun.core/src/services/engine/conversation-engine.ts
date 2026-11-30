@@ -1716,10 +1716,11 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
             const descriptor = this.registry.get(requested.kind).descriptor;
             const refusal = compacts ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
             const moved = sustained?.note ?? null;
+            const early = posted?.details.at(-1)?.sequence ?? null;
             if (!Object.isNull(refusal))
-              await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, !Object.isNull(posted));
+              await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
             else if (compacts && Object.isNull(resume))
-              await run.answerAsync(Resources.nothingToCompact, moved, !Object.isNull(posted));
+              await run.answerAsync(Resources.nothingToCompact, moved, early);
             else {
               const adapter = this.registry.get(requested.kind);
               const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
@@ -1734,8 +1735,8 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
               await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
                 item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
                 useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-                this.readIdleCompaction()), shared.notes, sustained?.note ?? null, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
-                !Object.isNull(posted));
+                this.readIdleCompaction()), shared.notes, moved, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
+                early);
               if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
                 this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);
             }
