@@ -14,7 +14,7 @@ import { expect } from "playwright/test";
 
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
-const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "acp-registry-double.cjs");
+const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "acp-registry-double.ts");
 const REGISTRY: string = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const ICON: string = "https://cdn.agentclientprotocol.com/registry/v1/latest/e2e-registry-agent.svg";
 const UNSERVED: string = "https://cdn.agentclientprotocol.com/registry/v1/latest/unlisted.svg";

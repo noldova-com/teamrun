@@ -35,19 +35,54 @@ function pngOf(width: number, height: number): Buffer {
     chunkOf("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunkOf("IEND", Buffer.alloc(0))]);
 }
 
-type Box = { x: number; y: number; width: number; height: number };
+interface IFoundBox {
+  readonly count: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
-async function boxesOf(message: Locator, figure: string, parts: readonly string[]): Promise<Box[]> {
-  const found = await message.evaluate((element: Element, names: { figure: string; parts: readonly string[] }) => {
-    const figures = element.querySelectorAll(names.figure);
-    const matches = [[element], figures, ...names.parts.map(t => figures.length === 1 ? figures[0]?.querySelectorAll(t) ?? [] : [])];
-    return matches.map(t => {
-      const only = t.length === 1 ? t[0] : undefined;
-      return { count: t.length, box: only ? (({ x, y, width, height }: DOMRect) => ({ x, y, width, height }))(only.getBoundingClientRect()) : null };
-    });
-  }, { figure, parts });
-  expect(found.map(t => t.count)).toEqual([1, 1, ...parts.map(() => 1)]);
-  return found.map(t => t.box ?? { x: 0, y: 0, width: 0, height: 0 });
+class Box {
+  public readonly x: number;
+  public readonly y: number;
+  public readonly width: number;
+  public readonly height: number;
+
+  public constructor(x: number, y: number, width: number, height: number) {
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+  }
+}
+
+class ImageBoxes {
+  public readonly message: Box;
+  public readonly figure: Box;
+  public readonly frame: Box;
+  public readonly image: Box;
+
+  public constructor(message: Box, figure: Box, frame: Box, image: Box) {
+    this.message = message;
+    this.figure = figure;
+    this.frame = frame;
+    this.image = image;
+  }
+}
+
+async function boxOf(target: Locator): Promise<Box> {
+  const found = await target.evaluateAll((elements: Element[]): IFoundBox => {
+    const box = elements.length === 1 ? elements[0]?.getBoundingClientRect() : undefined;
+    return { count: elements.length, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 };
+  });
+  expect(found.count, `${target} matches one element`).toBe(1);
+  return new Box(found.x, found.y, found.width, found.height);
+}
+
+async function boxesOf(message: Locator, figure: string, frame: string, image: string): Promise<ImageBoxes> {
+  const shown = message.locator(figure);
+  return new ImageBoxes(await boxOf(message), await boxOf(shown), await boxOf(shown.locator(frame)), await boxOf(shown.locator(image)));
 }
 
 function expectInside(inner: Box, outer: Box): void {
@@ -74,13 +109,12 @@ test.describe("a sent message's image", () => {
     await expect(image).toHaveAttribute("src", /^desktop-file:\/\//, { timeout: 60_000 });
     await expect.poll(() => image.evaluate((t: HTMLImageElement) => t.complete ? [t.naturalWidth, t.naturalHeight] : []), TeamRunApp.pollOf(30_000))
       .toEqual([WIDTH, HEIGHT]);
-    const [messageBox, figureBox, frameBox, imageBox] = await boxesOf(message, ".nol-teamrun-image-preview",
-      [".nol-teamrun-image-frame", "img.nol-teamrun-image[alt='picture.png']"]);
-    expect(figureBox.width).toBeCloseTo(WIDTH, 0);
-    expect(frameBox.width / frameBox.height).toBeCloseTo(WIDTH / HEIGHT, 1);
-    expect(imageBox.width / imageBox.height).toBeCloseTo(WIDTH / HEIGHT, 1);
-    expectInside(figureBox, messageBox);
-    expectInside(imageBox, frameBox);
+    const boxes = await boxesOf(message, ".nol-teamrun-image-preview", ".nol-teamrun-image-frame", "img.nol-teamrun-image[alt='picture.png']");
+    expect(boxes.figure.width).toBeCloseTo(WIDTH, 0);
+    expect(boxes.frame.width / boxes.frame.height).toBeCloseTo(WIDTH / HEIGHT, 1);
+    expect(boxes.image.width / boxes.image.height).toBeCloseTo(WIDTH / HEIGHT, 1);
+    expectInside(boxes.figure, boxes.message);
+    expectInside(boxes.image, boxes.frame);
     expect(app.unexpectedFailures).toEqual([]);
   });
 });
