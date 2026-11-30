@@ -15,7 +15,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
-- **Desktop:** TeamRun runs on Noldova Desktop 0.0.20: once TeamRun is quitting, exiting or recovering from a crash, no window opens before it exits, not from the tray, a second start or the macOS Dock; F10 and a lone Alt leave alone a key a field handled or one typed while composing; and an action's tooltip in a view names its key while the action can run (#304).
+- **Desktop:** TeamRun runs on Noldova Desktop 0.0.20: once TeamRun is quitting, exiting or recovering from a crash, no window opens before it exits, not from the tray, a second start or the macOS Dock; and F10 and a lone Alt leave alone a key a field handled or one typed while composing (#304).
 - **Providers:** on a first run, Add provider and Found on this computer now come right after Your providers, before the tool update note, so the welcome's window shows both without scrolling (#320).
 - **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
 
