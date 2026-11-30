@@ -242,13 +242,13 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
       const environment = { ...this.environment, ...Resources.processListEnvironment };
       if (!windows)
         return (await this.runner.run(new ProcessCommand(Resources.psExecutable, listArguments), environment, timeout)).stdout;
-      return this.timed(stop, Resources.newPowershellSource, this.runner.run(new ProcessCommand(Resources.powershellExecutable,
+      return this.timed(stop, Resources.newPowershellSource, () => this.runner.run(new ProcessCommand(Resources.powershellExecutable,
         [...Resources.powershellCommandArguments, script]), environment, timeout));
     };
     const session = stop.session;
     const limit = Math.min(Resources.powershellSessionAnswerLimit, Math.floor(this.timeout / 2));
     const stdout = windows && !Object.isNull(session) ? await this.timed(stop, Resources.keptPowershellSource,
-      session.run(script, limit).then(t => new CommandResult(0, null, t, String.empty, false))).catch(async () => {
+      () => session.run(script, limit).then(t => new CommandResult(0, null, t, String.empty, false))).catch(async () => {
       stop.leave();
       return fresh(this.timeout - limit);
     }) : await fresh(this.timeout);
@@ -258,10 +258,10 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
       .map(t => [Number(t[1]), new ProcessListRow(Number(t[2]), windows ? Number(t[3]) : Date.parse(String(t[3])))]));
   }
 
-  private async timed(stop: StopSession, source: string, work: Promise<CommandResult>): Promise<string> {
+  private async timed(stop: StopSession, source: string, work: () => Promise<CommandResult>): Promise<string> {
     const started = this.timer.now();
     try {
-      const result = await work;
+      const result = await work();
       stop.listings.push(Resources.formatTreeListing(source, this.timer.now() - started, Resources.processQueriedPattern.exec(result.stdout)?.[1] ?? null,
         result.timedOut ? Resources.listingTimedOut : null));
       return result.stdout;
