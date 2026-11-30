@@ -739,6 +739,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
     finally {
       await client.settledAsync();
+      await turn.flushAsync();
       listener.onSteerable?.(null);
       signal.removeEventListener(Resources.abortEvent, onAbort);
       grace[Symbol.dispose]();

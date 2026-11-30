@@ -2872,6 +2872,40 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async showsTheLastStreamedTextBeforeTheResultWhenTheAppServerExitsDuringTheTurn(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(host.createRequest("streamExit"), listener, new AbortController().signal);
+    const texts = [...listener.texts];
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("The Codex app-server exited during the turn.", result.error);
+    Assert.isTrue(texts.includes("Last words"), JSON.stringify(texts));
+  }
+
+  @TestMethod
+  public async showsTheLastStreamedTextBeforeTheResultWhenStopsGraceRunsOut(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INTERRUPT: "fail" }, host.command,
+      new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
+    const controller = new AbortController();
+    const listener = new RecordingTurnListener();
+
+    const running = adapter.runTurn(host.createRequest("streamOnInterrupt"), listener, controller.signal);
+    await Wait.untilOrSettled(() => listener.details.length === 1, running);
+    controller.abort();
+    const result = await running;
+    const texts = [...listener.texts];
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+    Assert.isTrue(texts.includes("Still writing"), JSON.stringify(texts));
+  }
+
+  @TestMethod
   public async failsWhenTheServerDiesOrRefuses(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "error" });
