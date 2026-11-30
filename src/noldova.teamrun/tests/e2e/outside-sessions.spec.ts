@@ -106,6 +106,7 @@ test("an outside agent sends a teammate a message with the kept token after a re
       expect(app.quit()).toContain("\"outcome\":\"Quit\"");
       expect(await app.waitForExitAsync()).toBe(0);
       const restarted = await app.startAsync();
+      await expect(restarted.getByRole("tab", { name: "Outside sessions", exact: true })).toBeVisible({ timeout: 60_000 });
       const after = await connectionOfAsync(restarted);
 
       await expect(after.locator(".nol-teamrun-outside-state td").first()).toHaveText("On", { timeout: 60_000 });
