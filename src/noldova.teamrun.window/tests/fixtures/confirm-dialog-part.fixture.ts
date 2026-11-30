@@ -28,7 +28,7 @@ export class ConfirmDialogPart {
   }
 
   public static async openedAsync(): Promise<ConfirmDialogPart> {
-    await Wait.until(() => expect(ConfirmDialogPart.isOpen).toBe(true));
+    await Wait.until(() => expect(PartReads.text(document, `${ConfirmDialogPart.DIALOG} .nol-teamrun-confirm`) ?? "").not.toBe(""));
     return new ConfirmDialogPart(PartReads.one(document, ConfirmDialogPart.DIALOG));
   }
 

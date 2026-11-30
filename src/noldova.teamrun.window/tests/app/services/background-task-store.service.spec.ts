@@ -19,7 +19,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { BackgroundTaskStoreService } from "../../../src/app/services/background-task-store.service";
-import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -57,8 +57,8 @@ describe("BackgroundTaskStoreService", () => {
     await tasks.loadMore("c1");
     await tasks.loadMore("c1");
 
-    expect([tasks.tasksOf("c1").map(t => t.id), tasks.unlistedOf("c1"), BackgroundTaskListParams.fromJson(context.parametersOf(MethodName.BackgroundTaskList)).afterTaskId,
-      context.count(MethodName.BackgroundTaskList)]).toEqual([["t2", "t3", "t1", "t4"], 1, "t1", 2]);
+    expect([tasks.tasksOf("c1").map(t => t.id), tasks.unlistedOf("c1"), context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskList))
+      .map(t => BackgroundTaskListParams.fromJson(t.parameters).afterTaskId)]).toEqual([["t2", "t3", "t1", "t4"], 1, [null, "t1"]]);
   });
 
   it("keeps a list's or a page's failure for the chat, and retries the one that failed", async () => {
@@ -76,8 +76,8 @@ describe("BackgroundTaskStoreService", () => {
     tasks.retry("c1");
 
     await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2", "t1", "t4"]));
-    expect([failedPage?.includes("No page"), tasks.loadErrorOf("c1"), BackgroundTaskListParams.fromJson(context.parametersOf(MethodName.BackgroundTaskList)).afterTaskId])
-      .toEqual([true, null, "t1"]);
+    expect([failedPage?.includes("No page"), tasks.loadErrorOf("c1"), context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskList))
+      .map(t => BackgroundTaskListParams.fromJson(t.parameters).afterTaskId)]).toEqual([true, null, [null, null, "t1", "t1"]]);
   });
 
   it("puts an updated task first, appends output to a read task only, drops finished tasks when cleared, and forgets a deleted chat", async () => {
