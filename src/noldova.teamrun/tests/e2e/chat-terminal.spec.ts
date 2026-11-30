@@ -223,7 +223,7 @@ test("the person closes an agent's terminal from the panel, and its tab goes and
 });
 
 test("closing a chat while its terminal runs a program hides the tab, and opening the chat again shows it with the program still running", async ({ app }) => {
-  const { page, shell, program, beat, tab, name } = await runAsync(app);
+  const { page, shell, program, beat, tab } = await runAsync(app);
   const title = (await page.locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").innerText()).trim();
   const chat = page.getByRole("tab", { name: title, exact: true });
   await expect(chat).toBeVisible();

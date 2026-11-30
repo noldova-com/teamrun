@@ -37,7 +37,7 @@ function pngOf(width: number, height: number): Buffer {
 
 type Box = { x: number; y: number; width: number; height: number };
 
-async function boxesOf(message: Locator, figure: string, parts: readonly string[]): Promise<Box[]> {
+async function boxesOf(message: Locator, figure: string, parts: readonly [string, string]): Promise<[Box, Box, Box, Box]> {
   const found = await message.evaluate((element: Element, names: { figure: string; parts: readonly string[] }) => {
     const figures = element.querySelectorAll(names.figure);
     const matches = [[element], figures, ...names.parts.map(t => figures.length === 1 ? figures[0]?.querySelectorAll(t) ?? [] : [])];
@@ -47,7 +47,8 @@ async function boxesOf(message: Locator, figure: string, parts: readonly string[
     });
   }, { figure, parts });
   expect(found.map(t => t.count)).toEqual([1, 1, ...parts.map(() => 1)]);
-  return found.map(t => t.box ?? { x: 0, y: 0, width: 0, height: 0 });
+  const boxAt = (index: number): Box => found[index]?.box ?? { x: 0, y: 0, width: 0, height: 0 };
+  return [boxAt(0), boxAt(1), boxAt(2), boxAt(3)];
 }
 
 function expectInside(inner: Box, outer: Box): void {
