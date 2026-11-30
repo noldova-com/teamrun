@@ -13,6 +13,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Providers:** on a first run, Add provider and Found on this computer now come right after Your providers, before the tool update note, so the welcome's window shows both without scrolling (#320).
 - **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
 
 ## 0.0.11
