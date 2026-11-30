@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -130,7 +130,8 @@ export class CodexAdapterTests {
       await Wait.untilOrSettled(() => existsSync(join(before.profileDir, "initialize-held")), listing);
       const moved = await adapter.checkSignIn(after);
       const atMove = await Promise.race([listing, Promise.resolve("pending")]);
-      writeFileSync(join(before.profileDir, "initialize-release"), "fail");
+      writeFileSync(join(before.profileDir, "initialize-release-next"), "fail");
+      renameSync(join(before.profileDir, "initialize-release-next"), join(before.profileDir, "initialize-release"));
       const failure = await listing;
       await host.programs.endedAt(1);
 
