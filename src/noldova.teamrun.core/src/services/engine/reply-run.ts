@@ -245,9 +245,11 @@ export class ReplyRun implements ITurnListener {
     this.stopNote = Resources.formatTurnStopped(reason);
   }
 
-  public async answerAsync(note: string): Promise<void> {
+  public async answerAsync(note: string, unmoved: boolean = false): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
+    if (unmoved)
+      await this.dropEarlyMoveNoteAsync();
     await this.appendDetailAsync(DetailKind.Note, note, null);
     await this.updateAsync(this.message.withStatus(MessageStatus.Completed, ReplyRun.now()));
     this.finished = true;

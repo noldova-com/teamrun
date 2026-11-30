@@ -11,8 +11,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
-  type MessageDetail, PlanWindowName, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
+import { AbilityCell, AbilitySource, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+  type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -1161,6 +1161,34 @@ export class SustainTurnsTests {
     await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("after-ask"));
 
     await SustainTurnsTests.assertRanWithoutMoveNoteAsync(host, conversation, spare, work);
+  }
+
+  @TestMethod
+  public async dropsTheMoveNotePostedBeforeTheSummaryWhenACompactAskIsAnsweredOnItsOwnAccountWithoutATurn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    await SustainTurnsTests.prepareSummaryRoomAsync(host, conversation, spare);
+    await SustainTurnsTests.ask(host, conversation, bob, "first-ask");
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    await SustainTurnsTests.ask(host, conversation, bob, "compacting-ask");
+    host.adapter.extraDetails = [];
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
+    await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("limit-ask"));
+    host.adapter.limits.delete(work.id);
+    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(),
+      abilities: new ProviderAbilities({ ...cells, [ProviderAbility.Compact]: AbilityCell.cannot("it lists no compact command") }).toJson() });
+    const asked = host.adapter.requests.length;
+
+    await SustainTurnsTests.ask(host, conversation, bob, "/compact");
+
+    const requests = host.adapter.requests.slice(asked);
+    const last = (await SustainTurnsTests.repliesAsync(host, conversation)).at(-1);
+    Assert.areEqual(`${spare.id}|${Resources.formatOwnSummaryPrompt(String.empty)}|${MessageStatus.Completed}|0|true`, [requests.filter(t => t.isolated).at(-1)?.provider?.id,
+      requests.filter(t => t.isolated).at(-1)?.prompt.slice(0, Resources.formatOwnSummaryPrompt(String.empty).length), last?.status,
+      last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).length,
+      last?.details.some(t => t.text === Resources.formatCompactRefused("Fake provider", "it lists no compact command"))].join("|"));
+    Assert.isFalse(requests.some(t => !t.isolated));
   }
 
   @TestMethod
