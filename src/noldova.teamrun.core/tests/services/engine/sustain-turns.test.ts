@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ConversationEngine, OwnSummaryUnansweredException, Resources, SessionCarry, TurnDetail, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
+import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
@@ -314,6 +314,26 @@ export class SustainTurnsTests {
     const replies = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).filter(t => t.teammateId === bob.id);
     Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed}`, replies.map(t => t.status).join(","));
     Assert.areEqual(replies[0]?.inReplyTo, replies[1]?.inReplyTo);
+  }
+
+  @TestMethod
+  public async readsAnOutsideMessageWhoseReplyStopsAtALimitAsWorkingWhileItsContinuationRunsThenAsAnsweredWithTheContinuationsText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.turnTexts = [["Started"], ["Continued"]];
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = (request: TurnRequest): Promise<void> => request.provider?.id === work.id ? Promise.resolve() : gate.promise;
+    const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await host.adapter.requested(2);
+    const working = await host.engine.readOutsideAsync(handle);
+    host.adapter.holdTurn = null;
+    gate.resolve();
+    await host.engine.waitForIdle();
+    const answered = await host.engine.readOutsideAsync(handle);
+
+    Assert.areEqual(OutsideReplyState.Working, working.state);
+    Assert.areEqual(`${OutsideReplyState.Answered} Continued`, `${answered.state} ${answered.text}`);
   }
 
   @TestMethod

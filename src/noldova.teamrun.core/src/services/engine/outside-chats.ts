@@ -74,7 +74,7 @@ export class OutsideChats {
     if (Object.isNull(message))
       return new OutsideReply(handle, OutsideReplyState.Unknown);
     const reply = (await this.messages.listAsync(new MessageListParams(message.conversationId, message.sequence)))
-      .find(t => t.author === MessageAuthor.Provider && t.inReplyTo === message.id) ?? null;
+      .filter(t => t.author === MessageAuthor.Provider && t.inReplyTo === message.id).at(-1) ?? null;
     return Object.isNull(reply) ? new OutsideReply(handle, OutsideReplyState.Failed, Resources.outsideReplyNotStarted) : OutsideChats.replyOf(handle, reply);
   }
 
