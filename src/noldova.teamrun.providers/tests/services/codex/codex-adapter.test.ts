@@ -76,6 +76,134 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsAnAppServerInAProvidersNewProfileFolderAndEndsTheOldOne(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    try {
+      const first = await adapter.checkSignIn(before);
+      const second = await adapter.checkSignIn(after);
+      Assert.areEqual(before.profileDir, first.identity?.email);
+      Assert.areEqual(after.profileDir, second.identity?.email);
+      await host.programs.endedAt(1);
+
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(1, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async startsAnAppServerInAProvidersNewProfileFolderAfterItsOldOneEnded(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    try {
+      await adapter.checkSignIn(before);
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "No wait was due within the idle limit.");
+      await host.programs.endedAt(1);
+      const moved = await adapter.checkSignIn(after);
+
+      Assert.areEqual(after.profileDir, moved.identity?.email);
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(1, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async dropsTheAppServerOfAProvidersOldFolderWhoseStartFailsAfterTheMove(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release", TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    mkdirSync(after.profileDir, { recursive: true });
+    writeFileSync(join(after.profileDir, "initialize-release"), "\n");
+    try {
+      const listing = adapter.listModels(before).then(() => "listed", (error: unknown) => error);
+      await Wait.untilOrSettled(() => existsSync(join(before.profileDir, "initialize-held")), listing);
+      const moved = await adapter.checkSignIn(after);
+      const atMove = await Promise.race([listing, Promise.resolve("pending")]);
+      writeFileSync(join(before.profileDir, "initialize-release"), "fail\n");
+      const failure = await listing;
+      await host.programs.endedAt(1);
+
+      Assert.areEqual("pending", atMove);
+      Assert.areEqual(after.profileDir, moved.identity?.email);
+      Assert.isInstanceOf(failure, AppServerException);
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(1, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAProvidersOldAppServerWhileItsTurnOrKeptThreadHoldsItAfterTheFolderMovesAndEndsItOnceReleased(running: boolean): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    const listener = new RecordingTurnListener();
+    const controller = new AbortController();
+    try {
+      const first = adapter.runTurn(host.createRequest(running ? "streamOnInterrupt" : "complete", before), listener, controller.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 1, first);
+      const old = host.programs.started[0]?.processId ?? -1;
+      const second = await adapter.runTurn(host.createRequest("complete", after), new RecordingTurnListener(), new AbortController().signal);
+      const endedWhileHeld = host.programs.ended.includes(old);
+      controller.abort();
+      const firstResult = await first;
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "No wait was due within the idle limit.");
+      await host.programs.endOf(old);
+      const moved = await adapter.checkSignIn(after);
+
+      Assert.areEqual(running ? TurnOutcome.Interrupted : TurnOutcome.Completed, firstResult.outcome, firstResult.error ?? "no error");
+      Assert.areEqual(TurnOutcome.Completed, second.outcome, second.error ?? "no error");
+      Assert.isFalse(endedWhileHeld);
+      Assert.areEqual(after.profileDir, moved.identity?.email);
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(1, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async keepsAProvidersNewAppServerWhenACallFromBeforeTheMoveStillNamesTheOldFolder(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    try {
+      await adapter.checkSignIn(before);
+      const moved = await adapter.checkSignIn(after);
+      const stale = await adapter.checkSignIn(before);
+      const current = await adapter.checkSignIn(after);
+      await host.programs.endedAt(1);
+
+      Assert.areEqual(`${after.profileDir}|${before.profileDir}|${after.profileDir}`,
+        [moved, stale, current].map(t => t.identity?.email).join("|"));
+      Assert.areEqual(3, host.programs.started.length);
+      Assert.areEqual(JSON.stringify([host.programs.started[0]?.processId]), JSON.stringify(host.programs.ended));
+      Assert.areEqual(2, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async carriesAThreadsRolloutFileIntoTheOtherAccountsProfileReplacingAnEarlierCopy(): Promise<void> {
     using host = new CodexTestHost();
     const from = host.createProvider("acc-1", "work");
@@ -872,7 +1000,7 @@ export class CodexAdapterTests {
       await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "initialize-held")), signing);
       controller.abort();
       const cancelled = await signing;
-      writeFileSync(host.directory.resolve("profile", "initialize-release"), String.empty);
+      writeFileSync(host.directory.resolve("profile", "initialize-release"), "\n");
       await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "The started app-server had no idle limit.");
       await host.programs.endedAt(1);
 
@@ -893,7 +1021,7 @@ export class CodexAdapterTests {
     const team = host.createProvider("acc-2", "team");
     const listener = new RecordingTurnListener();
     mkdirSync(work.profileDir, { recursive: true });
-    writeFileSync(join(work.profileDir, "initialize-release"), String.empty);
+    writeFileSync(join(work.profileDir, "initialize-release"), "\n");
     await adapter.runTurn(host.createRequest("background", work), listener, new AbortController().signal);
     await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
     const listing = adapter.listModels(team).then(() => null, (error: unknown) => error);
@@ -901,7 +1029,7 @@ export class CodexAdapterTests {
 
     const stopping = adapter.shutdown();
     await Wait.untilOrSettled(() => existsSync(join(work.profileDir, "terminate-held")), stopping);
-    writeFileSync(join(team.profileDir, "initialize-release"), String.empty);
+    writeFileSync(join(team.profileDir, "initialize-release"), "\n");
     const listed = await listing;
     writeFileSync(join(work.profileDir, "terminate-release"), String.empty);
     await stopping;
