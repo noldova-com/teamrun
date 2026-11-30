@@ -1297,8 +1297,9 @@ export declare class ChangeView {
  */
 export declare class PermissionTitle {
   /**
-   * Cleans a title built from names and titles that people or agents wrote: removes each format character, such as a bidirectional control or a
-   * zero-width space, and turns each run of white space and control characters, such as a tab or a line break, into one space.
+   * Cleans a title built from names and titles that people or agents wrote: removes each bidirectional control, such as U+202E or U+200F, and
+   * turns each run of white space and control characters, such as a tab or a line break, into one space. Other format characters, such as the
+   * zero-width joiner in an emoji, stay.
    * @param text The title as built.
    * @returns The title, trimmed.
    */

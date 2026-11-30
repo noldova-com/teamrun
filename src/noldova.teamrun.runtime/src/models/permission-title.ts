@@ -12,6 +12,6 @@ import { Resources } from "../resources.js";
 
 export class PermissionTitle {
   public static clean(text: string): string {
-    return text.replace(Resources.permissionTitleFormatPattern, String.empty).replace(Resources.permissionTitleSpacesPattern, Resources.permissionTitleSpace).trim();
+    return text.replace(Resources.permissionTitleBidiPattern, String.empty).replace(Resources.permissionTitleSpacesPattern, Resources.permissionTitleSpace).trim();
   }
 }
