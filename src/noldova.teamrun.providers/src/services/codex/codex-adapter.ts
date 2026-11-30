@@ -1158,6 +1158,8 @@ export class CodexAdapter implements IProviderAdapter {
       this.keepingOwnServers.add(starting);
     void starting.then(client => {
       client.subscribeExit(this.createForgetHandler(key, starting));
+      if (this.stopped)
+        return;
       const idle = new Deadline(this.idleTimer, this.timings.idleLimit, () => this.closeIdle(key, starting, client));
       this.idle.set(client, idle);
       if (!this.leased.includes(client))

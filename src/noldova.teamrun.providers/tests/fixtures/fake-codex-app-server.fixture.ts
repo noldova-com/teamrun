@@ -631,6 +631,17 @@ export class FakeCodexAppServer {
   private handleTerminate(id: number | string, params: Json): void {
     const threadId = String(params["threadId"]);
     const mode = process.env["TEAMRUN_FAKE_CODEX_TERMINATE"];
+    const release = join(String(process.env["CODEX_HOME"]), "terminate-release");
+    if (mode === "release" && !existsSync(release)) {
+      FakeCodexAppServer.mark("terminate-held", String(id));
+      const poll = setInterval(() => {
+        if (!existsSync(release))
+          return;
+        clearInterval(poll);
+        this.handleTerminate(id, params);
+      }, 10);
+      return;
+    }
     if (mode === "fail") {
       this.fail(id, -32000, "terminate refused");
       return;
