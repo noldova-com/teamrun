@@ -40,7 +40,7 @@ describe("DocsCatalog", () => {
     expect(new Set(links).size).toBe(links.length);
     expect(links).toEqual(["/", "/getting-started", "/install", "/window", "/chats", "/messages", "/teammates", "/permissions", "/approving", "/projects",
       "/organization", "/organization-build", "/organization-messages", "/tools", "/terminals", "/browser", "/git", "/mcp-servers", "/computer-use", "/outside-sessions",
-      "/sustain", "/providers", "/provider-features", "/acp-agents", "/settings", "/shortcuts", "/command-line", "/privacy", "/troubleshooting", "/faq", "/changelog"]);
+      "/sustain", "/providers", "/provider-features", "/acp-agents", "/settings", "/shortcuts", "/command-line", "/privacy", "/troubleshooting", "/faq", "/changelog", "/website-privacy"]);
   });
 
   it("menus every page once, in the catalog's order, in groups that each hold a page", () => {

@@ -159,7 +159,7 @@ describe("DocsShellComponent", () => {
         ...DocsFixture.all(t, "a").map(u => `${u.textContent.trim() || `[${String(u.getAttribute("aria-label"))}]`}${u.querySelector(".nol-site-footer-link-icon") === null ? "" : "*"} ${String(u.getAttribute("href"))}`)])).toEqual([
         ["Product", "Download https://teamrun.noldova.com/download/", "Documentation /", "Changelog /changelog"],
         ["Connect", "GitHub* https://github.com/noldova-com/teamrun", "[X]* https://x.com/noldova",
-          "Privacy https://teamrun.noldova.com/privacy/"]
+          "Privacy /website-privacy"]
       ]);
       expect(DocsFixture.one(footer, ".nol-site-footer-line").textContent).toBe("Less copying between agents.\nMore work done.");
     });
@@ -463,7 +463,7 @@ describe("DocsShellComponent", () => {
         ["Organization", "Build your organization", "Message your team"],
         ["Tools teammates use", "Terminals", "Browser and pages", "Git and GitHub", "MCP servers", "Computer use", "Outside agents", "When usage runs out"],
         ["Providers and sign-in", "What each provider can do", "ACP agents"],
-        ["Settings", "Keyboard shortcuts", "Command line", "Privacy and network", "Troubleshooting", "FAQ", "Changelog"]
+        ["Settings", "Keyboard shortcuts", "Command line", "Privacy and network", "Troubleshooting", "FAQ", "Changelog", "Website privacy"]
       ]);
       expect(DocsFixture.all(nav, "a").map(t => t.getAttribute("href"))).toEqual(DocsCatalog.pages.map(t => t.link));
       expect(DocsFixture.all(nav, ":scope > a")).toEqual([]);
@@ -609,7 +609,7 @@ describe("DocsShellComponent", () => {
     expect(DocsFixture.one(header, ".nol-site-download").getAttribute("href")).toBe(`${website}/download/`);
     expect(DocsFixture.all(header, ".nol-site-social").map(t => t.getAttribute("href"))).toEqual(["https://github.com/noldova-com/teamrun", "https://x.com/noldova"]);
     expect(DocsFixture.all(DocsFixture.one(host, "nol-site-footer"), ".nol-site-footer-group a").map(t => t.getAttribute("href"))).toEqual([
-      `${website}/download/`, "/", "/changelog", "https://github.com/noldova-com/teamrun", "https://x.com/noldova", `${website}/privacy/`
+      `${website}/download/`, "/", "/changelog", "https://github.com/noldova-com/teamrun", "https://x.com/noldova", "/website-privacy"
     ]);
   });
 

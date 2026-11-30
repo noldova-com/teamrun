@@ -46,7 +46,8 @@ export class DocsCatalog {
     DocsCatalog.page(Resources.privacyTitle, "privacy", DocsGroup.Reference),
     DocsCatalog.page(Resources.troubleshootingTitle, "troubleshooting", DocsGroup.Reference),
     DocsCatalog.page(Resources.faqTitle, "faq", DocsGroup.Reference),
-    DocsCatalog.changelog
+    DocsCatalog.changelog,
+    DocsCatalog.page(Resources.websitePrivacyTitle, "website-privacy", DocsGroup.Reference)
   ];
   public static readonly menuGroups: readonly DocsMenuGroup[] = Object.values(DocsGroup)
     .map(t => new DocsMenuGroup(Resources.groupLabels[t], DocsCatalog.pages.filter(u => u.group === t)))

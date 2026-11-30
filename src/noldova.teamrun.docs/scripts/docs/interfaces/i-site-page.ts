@@ -8,13 +8,15 @@
 
 import type { ISiteConsoleMessage } from "./i-site-console-message.ts";
 import type { ISiteResponse } from "./i-site-response.ts";
+import type { ISiteViewportSize } from "./i-site-viewport-size.ts";
+import type { ISiteWaitOptions } from "./i-site-wait-options.ts";
 
 export interface ISitePage {
   on(event: "console", listener: (message: ISiteConsoleMessage) => void): void;
   on(event: "pageerror", listener: (error: Error) => void): void;
   goto(url: string): Promise<ISiteResponse | null>;
-  waitForFunction(expression: string, argument: undefined, options: { readonly timeout: number }): Promise<unknown>;
+  waitForFunction(expression: string, argument: undefined, options: ISiteWaitOptions): Promise<unknown>;
   evaluate(expression: string): Promise<unknown>;
-  setViewportSize(size: { readonly width: number; readonly height: number }): Promise<void>;
+  setViewportSize(size: ISiteViewportSize): Promise<void>;
   close(): Promise<void>;
 }

@@ -6,10 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ISiteLauncher } from "./i-site-launcher.ts";
+import type { IPlaywrightBrowsers } from "./i-playwright-browsers.ts";
 
 export interface IPlaywrightModule {
-  readonly default: {
-    readonly chromium: ISiteLauncher;
-  };
+  readonly default: IPlaywrightBrowsers;
 }

@@ -7,8 +7,9 @@
  */
 
 import type { ISitePage } from "./i-site-page.ts";
+import type { ISitePageOptions } from "./i-site-page-options.ts";
 
 export interface ISiteBrowser {
-  newPage(): Promise<ISitePage>;
+  newPage(options?: ISitePageOptions): Promise<ISitePage>;
   close(): Promise<void>;
 }
