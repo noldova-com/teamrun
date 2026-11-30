@@ -7,10 +7,11 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import * as testing from "@noldova/context.testing";
@@ -20,7 +21,7 @@ import { EntryRun } from "./fixtures/entry-run.fixture.ts";
 
 const reportPassingClass = (environment: NodeJS.ProcessEnv): string => {
   let text = "";
-  const reporter = new PackageTestEntry([], environment).createReporter(testing, t => { text += t; }, false);
+  const reporter = new PackageTestEntry([], environment, () => undefined).createReporter(testing, t => { text += t; }, false);
   const method = new testing.TestMethodResult("Sample", "SampleTests", "passesQuietly", undefined, [], testing.TestOutcome.Passed, 2, undefined, undefined);
   reporter.onClassCompleted(new testing.TestClassResult("Sample", "SampleTests", "sample.test.js", [method]));
   return text;
@@ -38,7 +39,7 @@ describe("PackageTestEntry's reporter", () => {
 
   it("still lists a failing test, a skipped test and the run's totals when the run skips test details", () => {
     let text = "";
-    const reporter = new PackageTestEntry([], { [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }).createReporter(testing, t => { text += t; }, false);
+    const reporter = new PackageTestEntry([], { [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }, () => undefined).createReporter(testing, t => { text += t; }, false);
     const passing = new testing.TestMethodResult("Sample", "SampleTests", "passesQuietly", undefined, [], testing.TestOutcome.Passed, 2, undefined, undefined);
     const failing = new testing.TestMethodResult("Sample", "SampleTests", "failsLoudly", undefined, [], testing.TestOutcome.Failed, 2, new Error("Broken."), undefined);
     const skipped = new testing.TestMethodResult("Sample", "SampleTests", "waitsForAServer", undefined, [], testing.TestOutcome.Skipped, 0, undefined, "Server unavailable.");
@@ -59,7 +60,8 @@ describe("PackageTestEntry's reporter", () => {
 
 const folders: string[] = [];
 
-const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = []): Promise<EntryRun> => {
+const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = [], written: readonly (readonly [string, string])[] = [],
+  writeError: (text: string) => void = () => undefined): Promise<EntryRun> => {
   const folder = mkdtempSync(path.join(tmpdir(), "package-test-entry-"));
   folders.push(folder);
   const testing = import.meta.resolve("@noldova/context.testing");
@@ -75,9 +77,11 @@ const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonl
   }
   for (const name of unloadable)
     writeFileSync(path.join(folder, `${name}.test.js`), `throw new Error("${name}.test.js was loaded.");\n`);
+  for (const [name, text] of written)
+    writeFileSync(path.join(folder, name), text);
   const result = path.join(folder, "result.json");
   const exitCode = await new PackageTestEntry(["@noldova/teamrun.sample", folder], { ...environment, [PackageTestEntry.RESULT_VARIABLE]: result,
-    [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }).runAsync();
+    [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }, writeError).runAsync();
   let files: readonly string[] = [];
   try {
     const written: unknown = JSON.parse(readFileSync(result, "utf8"));
@@ -136,5 +140,25 @@ describe("PackageTestEntry with isolated test files", () => {
 
     assert.deepEqual([every.exitCode, every.files], [0, ["@noldova/teamrun.sample/first.test.js", "@noldova/teamrun.sample/second.test.js", "@noldova/teamrun.sample/third.test.js"]]);
     assert.deepEqual([refused.exitCode, refused.files], [1, []]);
+  });
+});
+
+describe("PackageTestEntry when Node can't load a module the test files import", () => {
+  afterEach(() => {
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("names the module and prints Node's error with its code and stack, and leaves later loads to Node", async () => {
+    let errorText = "";
+    const { exitCode, files } = await runFilesAsync({}, [], [["fourth.test.js", "import \"./helper.data\";\n"], ["helper.data", "data\n"]], t => { errorText += t; });
+    const helper = pathToFileURL(path.join(realpathSync(String(folders.at(-1))), "helper.data")).href;
+    const later = await import(`${helper}?later`).then(() => null, (error: unknown) => error);
+
+    assert.deepEqual([exitCode, files], [1, []]);
+    assert.ok(errorText.includes(PackageTestEntry.formatUnloaded(helper)), errorText);
+    assert.ok(errorText.includes("code: 'ERR_UNKNOWN_FILE_EXTENSION'"), errorText);
+    assert.match(errorText, /\n {4}at /u);
+    assert.ok(later instanceof Error && "code" in later && later.code === "ERR_UNKNOWN_FILE_EXTENSION", String(later));
   });
 });
