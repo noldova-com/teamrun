@@ -19,7 +19,10 @@ class BlankPage {
 }
 
 describe("DocsTitleStrategy", () => {
+  let title: string;
+
   beforeEach(() => {
+    title = document.title;
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -30,6 +33,14 @@ describe("DocsTitleStrategy", () => {
         { provide: TitleStrategy, useClass: DocsTitleStrategy }
       ]
     });
+  });
+
+  afterEach(() => {
+    const meta = TestBed.inject(Meta);
+    meta.removeTag("property=\"og:title\"");
+    meta.removeTag("name=\"twitter:title\"");
+    meta.removeTag("property=\"og:url\"");
+    document.title = title;
   });
 
   it("gives each page its title as its share title, and its own address", async () => {
