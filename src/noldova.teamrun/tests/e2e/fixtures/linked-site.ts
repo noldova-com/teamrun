@@ -13,10 +13,13 @@ import { type ElectronApplication, type Page, expect } from "playwright/test";
 import { LocalServer } from "./local-server.ts";
 import { TeamRunApp } from "./teamrun-app.fixture.ts";
 
-type InputEvents = [number, string][];
+interface IInputEvent {
+  readonly at: number;
+  readonly type: string;
+}
 
 declare global {
-  var nolInput: InputEvents | undefined;
+  var nolInput: IInputEvent[] | undefined;
 }
 
 export interface ILinkStep {
@@ -111,12 +114,12 @@ export class LinkedSite {
     const [x = 0, y = 0] = await centreAsync();
     await application.evaluate(async ({ webContents }, { address, at, button }) => {
       const contents = webContents.getAllWebContents().find(t => t.getURL() === address);
-      const record: InputEvents = [];
+      const record: IInputEvent[] = [];
       globalThis.nolInput = record;
-      contents?.on("input-event", (_event, input) => record.push([Date.now(), input.type]));
+      contents?.on("input-event", (_event, input) => record.push({ at: Date.now(), type: input.type }));
       await contents?.executeJavaScript("window.nolEvents = []; for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'auxclick', 'blur', 'focus', 'visibilitychange']) "
         + "window.addEventListener(type, event => window.nolEvents.push([Date.now(), type, event.isTrusted]), true); true");
-      record.push([Date.now(), "sending"]);
+      record.push({ at: Date.now(), type: "sending" });
       contents?.sendInputEvent({ type: "mouseMove", x: at.x, y: at.y });
       contents?.sendInputEvent({ type: "mouseDown", x: at.x, y: at.y, button, clickCount: 1 });
       contents?.sendInputEvent({ type: "mouseUp", x: at.x, y: at.y, button, clickCount: 1 });
