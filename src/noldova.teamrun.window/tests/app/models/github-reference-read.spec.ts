@@ -44,4 +44,16 @@ describe("GitHubReferenceRead", () => {
 
     expect([first, second, stale, stopped, item.item()]).toEqual([1, 2, false, false, null]);
   });
+
+  it("keeps what an earlier read found while a later read runs, and shows the pending item again only after a stop", () => {
+    const item = new GitHubReferenceRead(reference, pending, false);
+    item.show(item.start(), read);
+
+    item.start();
+    const kept = item.item();
+    item.stop();
+    item.start();
+
+    expect([kept, item.item()]).toEqual([read, pending]);
+  });
 });

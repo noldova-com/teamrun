@@ -29,4 +29,12 @@ describe("ChatSpeed", () => {
     expect([ChatSpeed.merge([first], null), ChatSpeed.merge([first], other), ChatSpeed.merge([first, other], older), ChatSpeed.merge([first, other], newer)])
       .toEqual([[first], [first, other], [first, other], [other, newer]]);
   });
+
+  it("replaces a reply's speed with its own update, which comes with the same sequence", () => {
+    const running = new ChatSpeed("c1", "alice", 2, null, null);
+    const other = new ChatSpeed("c1", "bob", 1, null, null);
+    const updated = new ChatSpeed("c1", "alice", 2, null, "fast");
+
+    expect(ChatSpeed.merge([running, other], updated)).toEqual([other, updated]);
+  });
 });
