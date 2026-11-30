@@ -49,7 +49,8 @@ class RecordingRunner extends ProcessRunner {
     this.environments.push(recorded);
     const run = spawnSync(process.execPath, [path.join(this.production, "covered-file.js")], { env: { ...process.env, NODE_V8_COVERAGE: recorded[PackageTestEntry.COVERAGE_VARIABLE] } });
     assert.equal(run.status, 0);
-    const stoppedClaiming = Object.isUndefined(recorded[PackageTestEntry.CLAIMS_VARIABLE]) ? false : this.stops.shift() ?? false;
+    const stop = Object.isUndefined(recorded[PackageTestEntry.CLAIMS_VARIABLE]) ? false : this.stops.shift();
+    const stoppedClaiming = Object.isUndefined(stop) ? false : stop;
     if (Object.isNull(stoppedClaiming))
       return new ProcessEnd(1, null);
     writeFileSync(String(recorded[PackageTestEntry.RESULT_VARIABLE]), JSON.stringify({ discovered: 1, selected: 1, wanted: 1, passed: 1, failed: 0, skipped: 0, unreached: 0, skips: [],
