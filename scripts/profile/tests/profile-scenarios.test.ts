@@ -13,7 +13,23 @@ import { ProfileScenarios } from "../profile-scenarios.ts";
 
 const history = { scrollTop: 0, scrollHeight: 400, querySelectorAll: () => ({ length: 3 }) };
 
-const settleAsync = async (isFrameFirst: boolean): Promise<[boolean, readonly number[], readonly number[], readonly number[], readonly number[]]> => {
+class SettleRun {
+  public readonly settled: boolean;
+  public readonly frames: readonly number[];
+  public readonly waits: readonly number[];
+  public readonly cancelledFrames: readonly number[];
+  public readonly clearedWaits: readonly number[];
+
+  public constructor(settled: boolean, frames: readonly number[], waits: readonly number[], cancelledFrames: readonly number[], clearedWaits: readonly number[]) {
+    this.settled = settled;
+    this.frames = frames;
+    this.waits = waits;
+    this.cancelledFrames = cancelledFrames;
+    this.clearedWaits = clearedWaits;
+  }
+}
+
+const settleAsync = async (isFrameFirst: boolean): Promise<SettleRun> => {
   const frames: number[] = [];
   const waits: number[] = [];
   const cancelledFrames: number[] = [];
@@ -33,18 +49,18 @@ const settleAsync = async (isFrameFirst: boolean): Promise<[boolean, readonly nu
     return id;
   };
   const settled = await ProfileScenarios.settleFramesAsync(history, [2, 10, 60_000], frame, t => cancelledFrames.push(t), wait, t => clearedWaits.push(t));
-  return [settled, frames, waits, cancelledFrames, clearedWaits];
+  return new SettleRun(settled, frames, waits, cancelledFrames, clearedWaits);
 };
 
 describe("ProfileScenarios", () => {
   it("clears each step's timeout when its frame comes first, and settles once the history stays the same", async () => {
-    const [settled, frames, waits, cancelledFrames, clearedWaits] = await settleAsync(true);
+    const { settled, frames, waits, cancelledFrames, clearedWaits } = await settleAsync(true);
 
     assert.deepEqual([settled, frames, cancelledFrames, clearedWaits], [true, [1, 2, 3], [], waits]);
   });
 
   it("cancels each step's frame when its timeout comes first, and settles once the history stays the same", async () => {
-    const [settled, frames, waits, cancelledFrames, clearedWaits] = await settleAsync(false);
+    const { settled, frames, waits, cancelledFrames, clearedWaits } = await settleAsync(false);
 
     assert.deepEqual([settled, waits, cancelledFrames, clearedWaits], [true, [101, 102, 103], frames, []]);
   });

@@ -60,7 +60,17 @@ describe("PackageTestEntry's reporter", () => {
 
 const folders: string[] = [];
 
-const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = [], written: readonly (readonly [string, string])[] = [],
+class WrittenFile {
+  public readonly name: string;
+  public readonly text: string;
+
+  public constructor(name: string, text: string) {
+    this.name = name;
+    this.text = text;
+  }
+}
+
+const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = [], written: readonly WrittenFile[] = [],
   writeError: (text: string) => void = () => undefined): Promise<EntryRun> => {
   const folder = mkdtempSync(path.join(tmpdir(), "package-test-entry-"));
   folders.push(folder);
@@ -77,7 +87,7 @@ const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonl
   }
   for (const name of unloadable)
     writeFileSync(path.join(folder, `${name}.test.js`), `throw new Error("${name}.test.js was loaded.");\n`);
-  for (const [name, text] of written)
+  for (const { name, text } of written)
     writeFileSync(path.join(folder, name), text);
   const result = path.join(folder, "result.json");
   const exitCode = await new PackageTestEntry(["@noldova/teamrun.sample", folder], { ...environment, [PackageTestEntry.RESULT_VARIABLE]: result,
@@ -151,7 +161,7 @@ describe("PackageTestEntry when Node can't load a module the test files import",
 
   it("names the module and prints Node's error with its code and stack, and leaves later loads to Node", async () => {
     let errorText = "";
-    const { exitCode, files } = await runFilesAsync({}, [], [["fourth.test.js", "import \"./helper.data\";\n"], ["helper.data", "data\n"]], t => { errorText += t; });
+    const { exitCode, files } = await runFilesAsync({}, [], [new WrittenFile("fourth.test.js", "import \"./helper.data\";\n"), new WrittenFile("helper.data", "data\n")], t => { errorText += t; });
     const helper = pathToFileURL(path.join(realpathSync(String(folders.at(-1))), "helper.data")).href;
     const later = await import(`${helper}?later`).then(() => null, (error: unknown) => error);
 

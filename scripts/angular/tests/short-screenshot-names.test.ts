@@ -18,15 +18,27 @@ const folder = path.join(path.sep, "work", "failure-screenshots", "spec.ts");
 const longName = `${"fails-with-a-title-past-what-a-file-name-may-hold-".repeat(6)}1.png`;
 const image = Buffer.from("image");
 
-const fakeContext = (): IScreenshotCommandContext & { readonly sent: (readonly [string, string, IScreenshotOptions])[]; readonly logged: string[] } => {
-  const sent: (readonly [string, string, IScreenshotOptions])[] = [];
+class SentCommand {
+  public readonly command: string;
+  public readonly name: string;
+  public readonly options: IScreenshotOptions;
+
+  public constructor(command: string, name: string, options: IScreenshotOptions) {
+    this.command = command;
+    this.name = name;
+    this.options = options;
+  }
+}
+
+const fakeContext = (): IScreenshotCommandContext & { readonly sent: SentCommand[]; readonly logged: string[] } => {
+  const sent: SentCommand[] = [];
   const logged: string[] = [];
   return {
     sent,
     logged,
     project: { vitest: { logger: { log: message => void logged.push(message) }, onClose: () => undefined } },
     triggerCommand: (command, name, options) => {
-      sent.push([command, name, options]);
+      sent.push(new SentCommand(command, name, options));
       return Promise.resolve({ buffer: image, path: options.path ?? name });
     }
   };
@@ -85,7 +97,9 @@ describe("ShortScreenshotNames", () => {
 
     const saved = await new ShortScreenshotNames().screenshot(context, path.join(folder, longName), { save: true });
 
-    const [[command, name, options] = ["", "", {}]] = context.sent;
+    const [sent] = context.sent;
+    assert.ok(sent);
+    const { command, name, options } = sent;
     assert.equal(command, "__vitest_takeScreenshot");
     assert.equal(name, ShortScreenshotNames.shorten(path.join(folder, longName)));
     assert.deepEqual(options, { save: true, base64: undefined });
@@ -98,7 +112,9 @@ describe("ShortScreenshotNames", () => {
 
     const saved = await new ShortScreenshotNames().screenshot(context, "test-name", { path: path.join(folder, longName) });
 
-    const [[, name, options] = ["", "", {}]] = context.sent;
+    const [sent] = context.sent;
+    assert.ok(sent);
+    const { name, options } = sent;
     assert.equal(name, "test-name");
     assert.deepEqual(options, { path: ShortScreenshotNames.shorten(path.join(folder, longName)), save: true, base64: undefined });
     assert.equal(saved, options.path);
@@ -113,7 +129,7 @@ describe("ShortScreenshotNames", () => {
 
     assert.deepEqual(saved, { path: "short.png", base64: image.toString("base64") });
     assert.equal(unsaved, image.toString("base64"));
-    assert.deepEqual(context.sent.map(t => t[2]), [{ base64: true, save: true }, { save: false, base64: true }]);
+    assert.deepEqual(context.sent.map(t => t.options), [{ base64: true, save: true }, { save: false, base64: true }]);
     assert.deepEqual(context.logged, []);
   });
 });

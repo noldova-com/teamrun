@@ -17,6 +17,7 @@ import type { ProcessRunner } from "../processes/process-runner.ts";
 import { TemporaryFolder } from "../processes/temporary-folder.ts";
 import { NpmCommand } from "../toolchain/npm-command.ts";
 import { CdkCopyCheck } from "./cdk-copy-check.ts";
+import { CdkPackage } from "./cdk-package.ts";
 import type { ICheck } from "./interfaces/i-check.ts";
 
 export class CdkCopyRules implements ICheck {
@@ -37,7 +38,7 @@ export class CdkCopyRules implements ICheck {
     readonly name: string;
     readonly manifest: string;
     readonly npm: string | null;
-    readonly packages: readonly (readonly [string, string, Record<string, string>])[];
+    readonly packages: readonly CdkPackage[];
     readonly passes: boolean;
     readonly output: string;
   }[] = [
@@ -45,7 +46,7 @@ export class CdkCopyRules implements ICheck {
       name: "one copy the app and the kit share",
       manifest: CdkCopyRules.ROOT,
       npm: null,
-      packages: [[CdkCopyRules.CDK, "1.0.0", {}], [CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" }]],
+      packages: [new CdkPackage(CdkCopyRules.CDK, "1.0.0", {}), new CdkPackage(CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" })],
       passes: true,
       output: "Found one copy of @angular/cdk in the src/ workspace's install.\n"
     },
@@ -53,7 +54,7 @@ export class CdkCopyRules implements ICheck {
       name: "a copy of another version under the kit",
       manifest: CdkCopyRules.ROOT,
       npm: null,
-      packages: [[CdkCopyRules.CDK, "1.0.1", {}], [CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" }], [CdkCopyRules.NESTED_CDK, "1.0.0", {}]],
+      packages: [new CdkPackage(CdkCopyRules.CDK, "1.0.1", {}), new CdkPackage(CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" }), new CdkPackage(CdkCopyRules.NESTED_CDK, "1.0.0", {})],
       passes: false,
       output: `${CdkCopyRules.TWO_COPIES}  1.0.1 at node_modules/@angular/cdk\n  1.0.0 at node_modules/kit/node_modules/@angular/cdk\n${CdkCopyRules.ONE_VERSION}`
     },
@@ -61,7 +62,7 @@ export class CdkCopyRules implements ICheck {
       name: "a second copy of the same version under the kit",
       manifest: CdkCopyRules.ROOT,
       npm: null,
-      packages: [[CdkCopyRules.CDK, "1.0.0", {}], [CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" }], [CdkCopyRules.NESTED_CDK, "1.0.0", {}]],
+      packages: [new CdkPackage(CdkCopyRules.CDK, "1.0.0", {}), new CdkPackage(CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" }), new CdkPackage(CdkCopyRules.NESTED_CDK, "1.0.0", {})],
       passes: false,
       output: `${CdkCopyRules.TWO_COPIES}  1.0.0 at node_modules/@angular/cdk\n  1.0.0 at node_modules/kit/node_modules/@angular/cdk\n${CdkCopyRules.ONE_VERSION}`
     },
@@ -69,7 +70,7 @@ export class CdkCopyRules implements ICheck {
       name: "a copy of its own under the Angular project beside the kit's at the root",
       manifest: CdkCopyRules.ROOT,
       npm: null,
-      packages: [[CdkCopyRules.CDK, "1.0.0", {}], [CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" }], [CdkCopyRules.PROJECT_CDK, "1.0.0", {}]],
+      packages: [new CdkPackage(CdkCopyRules.CDK, "1.0.0", {}), new CdkPackage(CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" }), new CdkPackage(CdkCopyRules.PROJECT_CDK, "1.0.0", {})],
       passes: false,
       output: `${CdkCopyRules.TWO_COPIES}  1.0.0 at node_modules/@angular/cdk\n  1.0.0 at src/node_modules/@angular/cdk\n${CdkCopyRules.ONE_VERSION}`
     },
@@ -77,7 +78,7 @@ export class CdkCopyRules implements ICheck {
       name: "no copy, which the app and the kit still ask for",
       manifest: CdkCopyRules.ROOT,
       npm: null,
-      packages: [[CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" }]],
+      packages: [new CdkPackage(CdkCopyRules.KIT, "1.0.0", { "@angular/cdk": "1.0.0" })],
       passes: false,
       output: "npm ls found no @angular/cdk in the src/ workspace's install, so the check read nothing.\n"
     },
@@ -149,7 +150,7 @@ export class CdkCopyRules implements ICheck {
     return failures === 0;
   }
 
-  private static async installAsync(work: string, manifest: string, packages: readonly (readonly [string, string, Record<string, string>])[]): Promise<void> {
+  private static async installAsync(work: string, manifest: string, packages: readonly CdkPackage[]): Promise<void> {
     const project = path.join(work, CdkCopyRules.PROJECT);
     await mkdir(project, { recursive: true });
     await writeFile(path.join(work, "package.json"), manifest);
@@ -157,7 +158,7 @@ export class CdkCopyRules implements ICheck {
     const link = path.join(work, ...CdkCopyRules.PROJECT_LINK.split("/"));
     await mkdir(path.dirname(link), { recursive: true });
     await symlink(project, link, "junction");
-    for (const [folder, version, dependencies] of packages) {
+    for (const { folder, version, dependencies } of packages) {
       const file = path.join(work, ...folder.split("/"), "package.json");
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, JSON.stringify({ name: folder.split(CdkCopyRules.PACKAGE_SEPARATOR).pop(), version, dependencies }));

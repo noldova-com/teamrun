@@ -150,35 +150,35 @@ export class PagesBoundaryCheck implements ICheck {
   private static referencesOf(source: ts.SourceFile): readonly ModuleReference[] {
     const references: ModuleReference[] = [];
     const visit = (node: ts.Node): void => {
-      const reference = PagesBoundaryCheck.referenceOf(node);
+      const reference = PagesBoundaryCheck.referenceOf(node, source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
       if (!Object.isNull(reference))
-        references.push(new ModuleReference(reference[0], reference[1], source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
-          ts.isCallExpression(node)));
+        references.push(reference);
       node.forEachChild(visit);
     };
     source.forEachChild(visit);
     return references;
   }
 
-  private static referenceOf(node: ts.Node): readonly [specifier: string, names: readonly string[] | null] | null {
+  private static referenceOf(node: ts.Node, line: number): ModuleReference | null {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const clause = node.importClause;
       const bindings = clause?.namedBindings;
       const names = Object.isUndefined(clause) ? []
         : !Object.isUndefined(clause.name) || Object.isUndefined(bindings) || !ts.isNamedImports(bindings) ? null
           : bindings.elements.map(t => (t.propertyName ?? t.name).text);
-      return [node.moduleSpecifier.text, names];
+      return new ModuleReference(node.moduleSpecifier.text, names, line);
     }
     if (ts.isExportDeclaration(node) && !Object.isUndefined(node.moduleSpecifier) && ts.isStringLiteral(node.moduleSpecifier)) {
       const clause = node.exportClause;
-      return [node.moduleSpecifier.text, !Object.isUndefined(clause) && ts.isNamedExports(clause) ? clause.elements.map(t => (t.propertyName ?? t.name).text) : null];
+      return new ModuleReference(node.moduleSpecifier.text, !Object.isUndefined(clause) && ts.isNamedExports(clause) ? clause.elements.map(t => (t.propertyName ?? t.name).text) : null,
+        line);
     }
     if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference))
-      return [PagesBoundaryCheck.textOf(node.moduleReference.expression), null];
+      return new ModuleReference(PagesBoundaryCheck.textOf(node.moduleReference.expression), null, line);
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
-      return [PagesBoundaryCheck.textOf(node.arguments[0]), null];
+      return new ModuleReference(PagesBoundaryCheck.textOf(node.arguments[0]), null, line, true);
     if (ts.isImportTypeNode(node))
-      return [ts.isLiteralTypeNode(node.argument) ? PagesBoundaryCheck.textOf(node.argument.literal) : PagesBoundaryCheck.COMPUTED, null];
+      return new ModuleReference(ts.isLiteralTypeNode(node.argument) ? PagesBoundaryCheck.textOf(node.argument.literal) : PagesBoundaryCheck.COMPUTED, null, line);
     return null;
   }
 

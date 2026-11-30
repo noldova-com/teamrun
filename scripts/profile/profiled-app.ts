@@ -88,9 +88,10 @@ export class ProfiledApp {
       const found = Object.isNull(browser) ? null : await ProfiledApp.findExplorerAsync(browser, started);
       if (Object.isNull(browser) || Object.isNull(found))
         throw new Error(`TeamRun's explorer didn't show within ${ProfiledApp.START_LIMIT / 1000} s; connected: ${!Object.isNull(browser)}, exited: ${exited}.`);
-      await found[0].setViewportSize(ProfiledApp.VIEWPORT);
-      log(`ready in ${Date.now() - started} ms; frames: ${found[0].frames().length}; viewport ${ProfiledApp.VIEWPORT.width}x${ProfiledApp.VIEWPORT.height}`);
-      return new ProfiledApp(child, browser, found[0], found[1], data, log);
+      const page = found.page();
+      await page.setViewportSize(ProfiledApp.VIEWPORT);
+      log(`ready in ${Date.now() - started} ms; frames: ${page.frames().length}; viewport ${ProfiledApp.VIEWPORT.width}x${ProfiledApp.VIEWPORT.height}`);
+      return new ProfiledApp(child, browser, page, found, data, log);
     }
     catch (error) {
       log("the start failed; stopping the app and its runtime");
@@ -136,12 +137,12 @@ export class ProfiledApp {
     });
   }
 
-  private static async findExplorerAsync(browser: Browser, started: number): Promise<[Page, Frame] | null> {
+  private static async findExplorerAsync(browser: Browser, started: number): Promise<Frame | null> {
     while (Date.now() - started < ProfiledApp.START_LIMIT) {
       for (const page of browser.contexts().flatMap(t => t.pages()))
         for (const frame of page.frames())
           if (await frame.locator(ProfiledApp.EXPLORER).count().catch(() => 0) > 0)
-            return [page, frame];
+            return frame;
       await delay(ProfiledApp.FRAME_POLL);
     }
     return null;

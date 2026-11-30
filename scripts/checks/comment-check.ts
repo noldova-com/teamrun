@@ -21,11 +21,7 @@ import { StyleCommentReader } from "../structure/style-comment.reader.ts";
 import type { ICheck } from "./interfaces/i-check.ts";
 
 export class CommentCheck implements ICheck {
-  private static readonly READERS: ReadonlyMap<string, ICommentReader> = new Map([
-    ...[...SourceFile.SCRIPT_EXTENSIONS].map((t): [string, ICommentReader] => [t, new ScriptCommentReader()]),
-    ...[...SourceFile.STYLE_EXTENSIONS].map((t): [string, ICommentReader] => [t, new StyleCommentReader()]),
-    [".html", new MarkupCommentReader()]
-  ]);
+  private static readonly READERS: ReadonlyMap<string, ICommentReader> = CommentCheck.createReaders();
   private static readonly API_DECLARATIONS: RegExp = /(?:^|\/)src\/api\/[^/]+\.d\.ts$/;
   private static readonly LINE_FEED: string = "\n";
 
@@ -54,6 +50,16 @@ export class CommentCheck implements ICheck {
     }
     output.write(`Checked ${checked} files for comments other than the license header.\n`);
     return failures === 0;
+  }
+
+  private static createReaders(): ReadonlyMap<string, ICommentReader> {
+    const readers = new Map<string, ICommentReader>();
+    for (const extension of SourceFile.SCRIPT_EXTENSIONS)
+      readers.set(extension, new ScriptCommentReader());
+    for (const extension of SourceFile.STYLE_EXTENSIONS)
+      readers.set(extension, new StyleCommentReader());
+    readers.set(".html", new MarkupCommentReader());
+    return readers;
   }
 
   private static readCommentLines(reader: ICommentReader, text: string): readonly number[] {

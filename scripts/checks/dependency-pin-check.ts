@@ -16,6 +16,7 @@ import { PackageNaming } from "../packages/package-naming.ts";
 import { VersionRange } from "../packages/version-range.ts";
 import type { RepositoryFiles } from "../repository/repository-files.ts";
 import type { ICheck } from "./interfaces/i-check.ts";
+import { ShippedVersion } from "./shipped-version.ts";
 
 export class DependencyPinCheck implements ICheck {
   private static readonly MANIFEST_NAME: string = "package.json";
@@ -66,8 +67,8 @@ export class DependencyPinCheck implements ICheck {
       const ownVersion = manifest.startsWith(DependencyPinCheck.APP_FOLDER) ? productVersion : DependencyPinCheck.OWN_VERSION;
       findings.push(...DependencyPinCheck.validate(manifest, text, ownVersion), ...DependencyPinCheck.validateShared(manifest, text));
     }
-    const [pinFindings, compared] = await this.validateInstallPinsAsync(files, texts);
-    findings.push(...pinFindings);
+    const shipped = [...texts].filter(([file]) => file !== DependencyPinCheck.MANIFEST_NAME).flatMap(([file, text]) => DependencyPinCheck.readShipped(file, text));
+    findings.push(...await this.validateInstallPinsAsync(files, texts, shipped));
     const declarations = files.filter(t => t.startsWith(DependencyPinCheck.DECLARATION_FOLDER) && path.posix.basename(t) === DependencyPinCheck.DECLARATION_NAME);
     for (const declaration of declarations)
       findings.push(...DependencyPinCheck.validateDesktopCore(declaration, await this.readTextAsync(declaration), texts));
@@ -77,7 +78,7 @@ export class DependencyPinCheck implements ICheck {
 
     for (const finding of findings)
       output.write(`${finding}\n`);
-    output.write(`Checked the dependency versions of ${manifests.length} manifests, ${compared} shipped versions against their pins and locks, the npm configuration of ${lockfiles.length} lockfiles `
+    output.write(`Checked the dependency versions of ${manifests.length} manifests, ${shipped.length} shipped versions against their pins and locks, the npm configuration of ${lockfiles.length} lockfiles `
       + `and the Noldova Desktop range of ${declarations.length} module declarations.\n`);
     return findings.length === 0;
   }
@@ -187,7 +188,7 @@ export class DependencyPinCheck implements ICheck {
     return DependencyPinCheck.isRecord(entries) ? entries : {};
   }
 
-  private static readShipped(file: string, text: string): readonly (readonly [string, string, string, string, string])[] {
+  private static readShipped(file: string, text: string): readonly ShippedVersion[] {
     const manifest = DependencyPinCheck.parse(text);
     if (!DependencyPinCheck.isPackage(file, manifest))
       return [];
@@ -195,8 +196,7 @@ export class DependencyPinCheck implements ICheck {
       ? DependencyPinCheck.ANGULAR_FOLDER
       : DependencyPinCheck.ROOT_FOLDER;
     return DependencyPinCheck.SHIPPED_SECTIONS.flatMap(section => Object.entries(DependencyPinCheck.readRecord(manifest, section))
-      .filter((t): t is [string, string] => !PackageNaming.isOwn(t[0]) && Object.isString(t[1]))
-      .map(([name, version]) => [file, name, version, folder, section] satisfies readonly [string, string, string, string, string]));
+      .flatMap(([name, version]) => !PackageNaming.isOwn(name) && Object.isString(version) ? [new ShippedVersion(file, name, version, folder, section)] : []));
   }
 
   private static isPackage(file: string, manifest: unknown): manifest is Readonly<Record<string, unknown>> {
@@ -207,12 +207,11 @@ export class DependencyPinCheck implements ICheck {
     return Object.isObject(value) && !Array.isArray(value);
   }
 
-  private async validateInstallPinsAsync(files: readonly string[], texts: ReadonlyMap<string, string>): Promise<readonly [readonly string[], number]> {
-    const shipped = [...texts].filter(([file]) => file !== DependencyPinCheck.MANIFEST_NAME).flatMap(([file, text]) => DependencyPinCheck.readShipped(file, text));
+  private async validateInstallPinsAsync(files: readonly string[], texts: ReadonlyMap<string, string>, shipped: readonly ShippedVersion[]): Promise<readonly string[]> {
     if (shipped.length === 0)
-      return [[], 0];
+      return [];
     const findings: string[] = [];
-    for (const folder of new Set(shipped.map(t => t[3]))) {
+    for (const folder of new Set(shipped.map(t => t.folder))) {
       const manifest = path.posix.join(folder, DependencyPinCheck.MANIFEST_NAME);
       const lockfile = DependencyPinCheck.LOCKFILE_NAME;
       const pins = DependencyPinCheck.readRecord(DependencyPinCheck.parse(texts.get(manifest)), DependencyPinCheck.SHIPPED_SECTION);
@@ -220,7 +219,7 @@ export class DependencyPinCheck implements ICheck {
       const isRoot = folder === DependencyPinCheck.ROOT_FOLDER;
       const pinning = isRoot ? `the root ${manifest}` : manifest;
       const locking = `the root ${lockfile}`;
-      findings.push(...shipped.filter(t => t[3] === folder).flatMap(([file, name, version, , section]) => {
+      findings.push(...shipped.filter(t => t.folder === folder).flatMap(({ file, name, version, section }) => {
         const pin = pins[name];
         const range = VersionRange.parse(version);
         if (!Object.isNull(range) && Object.isString(pin) && !range.includes(pin))
@@ -241,7 +240,7 @@ export class DependencyPinCheck implements ICheck {
           + `${Object.isString(lockedVersion) ? `version ${lockedVersion}` : "no version"} of it; run npm install.`];
       }));
     }
-    return [findings, shipped.length];
+    return findings;
   }
 
   private async validateConfigurationAsync(files: readonly string[], file: string): Promise<readonly string[]> {
