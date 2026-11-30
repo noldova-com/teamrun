@@ -83,7 +83,7 @@ export class MethodTool implements IToolHandler {
         return payload[Resources.teammateIdField] === teammateId ? Resources.callerRefused : null;
       case ChangeGuard.ChatFiles: {
         const conversation = await this.conversations.findAsync(String(payload[Resources.conversationIdField]));
-        const count = conversation?.projectId === null ? await this.subjects.countFilesOfAsync(conversation.id) : 0;
+        const count = !Object.isNull(conversation) && Object.isNull(conversation.projectId) ? await this.subjects.countFilesOfAsync(conversation.id) : 0;
         return count > 0 ? Resources.chatFilesMoveRefused : null;
       }
       default:
@@ -93,7 +93,7 @@ export class MethodTool implements IToolHandler {
 
   private async isInProjectOfAsync(subject: JsonValue | undefined, chatId: string): Promise<boolean> {
     const project = await this.projectOfAsync(chatId);
-    return typeof subject === "string" && !Object.isNull(project) && (await this.conversations.findAsync(subject))?.projectId === project;
+    return Object.isString(subject) && !Object.isNull(project) && (await this.conversations.findAsync(subject))?.projectId === project;
   }
 
   private async projectOfAsync(chatId: string): Promise<string | null> {
@@ -109,7 +109,7 @@ export class MethodTool implements IToolHandler {
       subject: view.subject,
       title: view.title,
       details: view.details,
-      risk: this.change.descriptor.risk!.default,
+      risk: this.change.descriptor.risk.default,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]
     });
     if (!outcome.isAllowed)

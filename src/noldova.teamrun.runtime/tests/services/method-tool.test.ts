@@ -17,8 +17,8 @@ import {
   ToolFailureException
 } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { type Conversation, Organization, OrganizationParent, type Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { Conversation, Harness, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
 import { MethodTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
@@ -26,6 +26,8 @@ import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js
 
 @TestClass
 export class MethodToolTests {
+  private static readonly at: string = "2026-11-28T10:00:00.000Z";
+
   @TestMethod
   public async makesALowRiskChangeWithoutAskingAndAnswersWithTheMethodsResult(): Promise<void> {
     const services = new ChangeServices();
@@ -38,13 +40,17 @@ export class MethodToolTests {
       .handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c2", title: "Known bugs" }, permissions));
 
     Assert.areEqual(JSON.stringify([{ title: null, projectId: "p1" }]), JSON.stringify(handler.payloads));
-    Assert.areEqual(JSON.stringify(["teamrun.tools", 0]), JSON.stringify([handler.contexts[0]!.client, handler.contexts[0]!.connection]));
-    Assert.isTrue(handler.contexts[0]!.signal === call.signal);
+    const [context] = handler.contexts;
+    Assert.isDefined(context);
+    Assert.areEqual(JSON.stringify(["teamrun.tools", 0]), JSON.stringify([context.client, context.connection]));
+    Assert.isTrue(context.signal === call.signal);
     Assert.areEqual(0, permissions.requests.length);
     Assert.isTrue(call.hasMarkedSending);
-    Assert.areEqual(JSON.stringify({ id: "c9", title: "Plans" }), created.content[0]!.value);
-    Assert.isTrue(created.content[0]!.isUntrusted);
-    Assert.areEqual("Done.", renamed.content[0]!.value);
+    const [answer] = created.content;
+    Assert.isDefined(answer);
+    Assert.areEqual(JSON.stringify({ id: "c9", title: "Plans" }), answer.value);
+    Assert.isTrue(answer.isUntrusted);
+    Assert.areEqual("Done.", renamed.content.at(0)?.value);
   }
 
   @TestMethod
@@ -115,19 +121,19 @@ export class MethodToolTests {
   public async asksForEachRiskyChangeWithItsTitleAndDetailsBeforeCallingItsMethod(): Promise<void> {
     const services = new ChangeServices();
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
-    const cases: readonly [string, JsonObject][] = [
-      ["teamrun_forget_project", { project_id: "p2" }],
-      ["teamrun_delete_chat", { chat_id: "c3" }],
-      ["teamrun_remove_teammate_from_chat", { chat_id: "c2", teammate_id: "t2" }],
-      ["teamrun_cancel_replies", { chat_id: "c2" }],
-      ["teamrun_create_teammate", { name: "Cy", provider_id: "v2", model: "m3" }],
-      ["teamrun_update_teammate", { teammate_id: "t2", name: "Bea", effort: "low" }],
-      ["teamrun_delete_teammate", { teammate_id: "t2" }]
+    const cases: readonly ToolCase[] = [
+      new ToolCase("teamrun_forget_project", { project_id: "p2" }),
+      new ToolCase("teamrun_delete_chat", { chat_id: "c3" }),
+      new ToolCase("teamrun_remove_teammate_from_chat", { chat_id: "c2", teammate_id: "t2" }),
+      new ToolCase("teamrun_cancel_replies", { chat_id: "c2" }),
+      new ToolCase("teamrun_create_teammate", { name: "Cy", provider_id: "v2", model: "m3" }),
+      new ToolCase("teamrun_update_teammate", { teammate_id: "t2", name: "Bea", effort: "low" }),
+      new ToolCase("teamrun_delete_teammate", { teammate_id: "t2" })
     ];
 
     const handler = new RecordingMethod(() => Promise.resolve(null));
-    for (const [tool, input] of cases)
-      await MethodToolTests.toolOf(tool, services, handler).handleAsync(MethodToolTests.callOf("c1/t1", input, permissions));
+    for (const item of cases)
+      await MethodToolTests.toolOf(item.tool, services, handler).handleAsync(MethodToolTests.callOf("c1/t1", item.input, permissions));
 
     Assert.areEqual(cases.length, handler.payloads.length);
     Assert.areEqual(JSON.stringify([
@@ -193,7 +199,7 @@ export class MethodToolTests {
   @TestMethod
   public async sendsAndShowsTheContextWindowACallNamesAndTheOneAnUpdateKeeps(): Promise<void> {
     const services = new ChangeServices();
-    services.teammates[0] = { ...services.teammates[0], contextWindow: 200_000 } as Teammate;
+    services.teammates[0] = new Teammate("t1", "Ada", "Reviewer", "v1", Harness.Provider, "m1", "high", MethodToolTests.at, MethodToolTests.at, "fast", null, 200_000);
     const handler = new RecordingMethod(() => Promise.resolve(null));
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
 
@@ -253,26 +259,28 @@ export class MethodToolTests {
     const services = new ChangeServices();
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
     const handler = new RecordingMethod(() => Promise.resolve(null));
-    const cases: readonly [string, JsonObject, string][] = [
-      ["teamrun_forget_project", { project_id: "p1" }, "A teammate can't forget the project of the chat it is answering in, since its reply couldn't record the result."],
-      ["teamrun_delete_chat", { chat_id: "c1" }, "A teammate can't delete the chat it is answering in, since its reply couldn't record the result."],
-      ["teamrun_delete_chat", { chat_id: "c2" },
-        "A teammate can't delete a chat in the project it is answering in, since TeamRun changes no chat of a project while a turn runs there."],
-      ["teamrun_remove_teammate_from_chat", { chat_id: "c1", teammate_id: "t1" },
-        "A teammate can't remove itself from the chat it is answering in, since its reply couldn't record the result."],
-      ["teamrun_delete_teammate", { teammate_id: "t1" }, "A teammate can't delete itself while it answers, since its reply couldn't record the result."]
+    const cases: readonly RefusalCase[] = [
+      new RefusalCase("teamrun_forget_project", { project_id: "p1" }, "A teammate can't forget the project of the chat it is answering in, since its reply couldn't record the result."),
+      new RefusalCase("teamrun_delete_chat", { chat_id: "c1" }, "A teammate can't delete the chat it is answering in, since its reply couldn't record the result."),
+      new RefusalCase("teamrun_delete_chat", { chat_id: "c2" },
+        "A teammate can't delete a chat in the project it is answering in, since TeamRun changes no chat of a project while a turn runs there."),
+      new RefusalCase("teamrun_remove_teammate_from_chat", { chat_id: "c1", teammate_id: "t1" },
+        "A teammate can't remove itself from the chat it is answering in, since its reply couldn't record the result."),
+      new RefusalCase("teamrun_delete_teammate", { teammate_id: "t1" }, "A teammate can't delete itself while it answers, since its reply couldn't record the result.")
     ];
 
-    for (const [tool, input, message] of cases) {
-      const call = MethodToolTests.callOf("c1/t1", input, permissions);
-      const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(tool, services, handler).handleAsync(call), ToolFailureException);
-      Assert.areEqual(`Refused ${message}`, `${failure.failure.code} ${failure.failure.message}`);
+    for (const item of cases) {
+      const call = MethodToolTests.callOf("c1/t1", item.input, permissions);
+      const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(item.tool, services, handler).handleAsync(call), ToolFailureException);
+      Assert.areEqual(`Refused ${item.message}`, `${failure.failure.code} ${failure.failure.message}`);
       Assert.isFalse(call.hasMarkedSending);
     }
-    for (const [tool, input] of [["teamrun_remove_teammate_from_chat", { chat_id: "c1", teammate_id: "t1" }], ["teamrun_delete_teammate", { teammate_id: "t1" }],
-      ["teamrun_forget_project", { project_id: "p1" }], ["teamrun_delete_chat", { chat_id: "c3" }], ["teamrun_delete_chat", { chat_id: "missing" }]] as const)
-      await MethodToolTests.toolOf(tool, services, handler).handleAsync(MethodToolTests.callOf(tool === "teamrun_forget_project" ? "gone/t1" : "c1/default", input,
-        permissions));
+    const allowed = [new ToolCase("teamrun_remove_teammate_from_chat", { chat_id: "c1", teammate_id: "t1" }), new ToolCase("teamrun_delete_teammate", { teammate_id: "t1" }),
+      new ToolCase("teamrun_forget_project", { project_id: "p1" }), new ToolCase("teamrun_delete_chat", { chat_id: "c3" }),
+      new ToolCase("teamrun_delete_chat", { chat_id: "missing" })];
+    for (const item of allowed)
+      await MethodToolTests.toolOf(item.tool, services, handler).handleAsync(MethodToolTests.callOf(item.tool === "teamrun_forget_project" ? "gone/t1" : "c1/default",
+        item.input, permissions));
     await MethodToolTests.toolOf("teamrun_delete_chat", services, handler).handleAsync(MethodToolTests.callOf("gone/t1", { chat_id: "c2" }, permissions));
 
     Assert.areEqual(6, handler.payloads.length);
@@ -316,19 +324,19 @@ export class MethodToolTests {
 
   @TestMethod
   public async failsWithoutChangingWhenThePersonDoesntAllowIt(): Promise<void> {
-    const cases: readonly [PermissionDecision, string][] = [
-      [PermissionDecision.Denied, "Denied The person didn't allow it, so nothing changed."],
-      [PermissionDecision.DeniedAlways, "Denied The person didn't allow it, so nothing changed."],
-      [PermissionDecision.Expired, "Expired Nobody answered in time, so nothing changed."],
-      [PermissionDecision.Withdrawn, "Withdrawn The call ended before the person answered, so nothing changed."]
+    const cases: readonly DecisionCase[] = [
+      new DecisionCase(PermissionDecision.Denied, "Denied The person didn't allow it, so nothing changed."),
+      new DecisionCase(PermissionDecision.DeniedAlways, "Denied The person didn't allow it, so nothing changed."),
+      new DecisionCase(PermissionDecision.Expired, "Expired Nobody answered in time, so nothing changed."),
+      new DecisionCase(PermissionDecision.Withdrawn, "Withdrawn The call ended before the person answered, so nothing changed.")
     ];
     const handler = new RecordingMethod(() => Promise.resolve(null));
 
-    for (const [decision, expected] of cases) {
-      const call = MethodToolTests.callOf("c1/t1", { chat_id: "c3" }, new ScriptedPermissions(() => decision));
+    for (const item of cases) {
+      const call = MethodToolTests.callOf("c1/t1", { chat_id: "c3" }, new ScriptedPermissions(() => item.decision));
       const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_delete_chat", new ChangeServices(), handler).handleAsync(call),
         ToolFailureException);
-      Assert.areEqual(expected, `${failure.failure.code} ${failure.failure.message}`);
+      Assert.areEqual(item.expected, `${failure.failure.code} ${failure.failure.message}`);
       Assert.isFalse(call.hasMarkedSending);
     }
 
@@ -340,7 +348,7 @@ export class MethodToolTests {
     const services = new ChangeServices();
     const handler = new RecordingMethod(() => Promise.resolve(null));
     const renaming = new ScriptedPermissions(() => {
-      services.chats[2] = { ...services.chats[2]!, title: "Handbook" } as Conversation;
+      services.chats[2] = new Conversation("c3", "p2", "Handbook", MethodToolTests.at, MethodToolTests.at);
       return PermissionDecision.AllowedOnce;
     });
     const removing = new ScriptedPermissions(() => {
@@ -397,16 +405,16 @@ export class MethodToolTests {
     const services = new ChangeServices();
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
     const missing = new RecordingMethod(() => Promise.reject(new MethodFailureException(new Failure(FailureCode.NotFound, "No such item."))));
-    const cases: readonly [string, JsonObject][] = [
-      ["teamrun_forget_project", { project_id: "p9" }], ["teamrun_delete_chat", { chat_id: "c9" }],
-      ["teamrun_remove_teammate_from_chat", { chat_id: "c9", teammate_id: "t1" }], ["teamrun_remove_teammate_from_chat", { chat_id: "c1", teammate_id: "t9" }],
-      ["teamrun_remove_teammate_from_chat", { chat_id: "c1", teammate_id: "t2" }], ["teamrun_create_teammate", { name: "Cy", provider_id: "v9" }],
-      ["teamrun_update_teammate", { teammate_id: "t1", provider_id: "v9" }], ["teamrun_delete_teammate", { teammate_id: "t9" }]
+    const cases: readonly ToolCase[] = [
+      new ToolCase("teamrun_forget_project", { project_id: "p9" }), new ToolCase("teamrun_delete_chat", { chat_id: "c9" }),
+      new ToolCase("teamrun_remove_teammate_from_chat", { chat_id: "c9", teammate_id: "t1" }), new ToolCase("teamrun_remove_teammate_from_chat", { chat_id: "c1", teammate_id: "t9" }),
+      new ToolCase("teamrun_remove_teammate_from_chat", { chat_id: "c1", teammate_id: "t2" }), new ToolCase("teamrun_create_teammate", { name: "Cy", provider_id: "v9" }),
+      new ToolCase("teamrun_update_teammate", { teammate_id: "t1", provider_id: "v9" }), new ToolCase("teamrun_delete_teammate", { teammate_id: "t9" })
     ];
 
-    for (const [tool, input] of cases) {
-      const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(tool, services, missing)
-        .handleAsync(MethodToolTests.callOf("c2/t2", input, permissions)), ToolFailureException);
+    for (const item of cases) {
+      const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(item.tool, services, missing)
+        .handleAsync(MethodToolTests.callOf("c2/t2", item.input, permissions)), ToolFailureException);
       Assert.areEqual("OutcomeUncertain teamrun.notFound No such item.", `${failure.failure.code} ${failure.failure.moduleCode} ${failure.failure.message}`);
     }
 
@@ -417,18 +425,18 @@ export class MethodToolTests {
   @TestMethod
   public async reportsAMethodsFailureAsUncertainSinceItCameAfterThePointOfNoReturn(): Promise<void> {
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
-    const cases: readonly [unknown, string][] = [
-      [new MethodFailureException(new Failure(FailureCode.Conflict, "Taken.")), "OutcomeUncertain teamrun.conflict Taken."],
-      [new MethodFailureException(new Failure(FailureCode.Unavailable, "Closing.")), "OutcomeUncertain teamrun.unavailable Closing."],
-      [new Error("Broken."), "OutcomeUncertain null Broken."],
-      ["Lost.", "OutcomeUncertain null Lost."]
+    const cases: readonly ErrorCase[] = [
+      new ErrorCase(new MethodFailureException(new Failure(FailureCode.Conflict, "Taken.")), "OutcomeUncertain teamrun.conflict Taken."),
+      new ErrorCase(new MethodFailureException(new Failure(FailureCode.Unavailable, "Closing.")), "OutcomeUncertain teamrun.unavailable Closing."),
+      new ErrorCase(new Error("Broken."), "OutcomeUncertain null Broken."),
+      new ErrorCase("Lost.", "OutcomeUncertain null Lost.")
     ];
 
-    for (const [error, expected] of cases) {
+    for (const item of cases) {
       const call = MethodToolTests.callOf("c1/t1", { chat_id: "c2", title: "Known bugs" }, permissions);
       const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_rename_chat", new ChangeServices(),
-        new RecordingMethod(() => Promise.reject(error))).handleAsync(call), ToolFailureException);
-      Assert.areEqual(expected, `${failure.failure.code} ${String(failure.failure.moduleCode ?? null)} ${failure.failure.message}`);
+        new RecordingMethod(() => Promise.reject(item.error))).handleAsync(call), ToolFailureException);
+      Assert.areEqual(item.expected, `${failure.failure.code} ${String(failure.failure.moduleCode ?? null)} ${failure.failure.message}`);
       Assert.isTrue(call.hasMarkedSending);
     }
   }
@@ -439,8 +447,9 @@ export class MethodToolTests {
   }
 
   private static toolOf(name: string, services: ChangeServices, handler: IMethodHandler): MethodTool {
-    return new MethodTool("teamrun", TeamRunChanges.all.find(t => t.descriptor.name === name)!, handler, services.createSubjects(),
-      services.conversationsService);
+    const change = TeamRunChanges.all.find(t => t.descriptor.name === name);
+    Assert.isDefined(change);
+    return new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService);
   }
 
   private static callOf(scope: string, input: JsonObject, permissions: IToolCallPermissions): ToolCall {
@@ -457,7 +466,7 @@ class RecordingMethod implements IMethodHandler {
   }
 
   public get payloads(): JsonObject[] {
-    return this.contexts.map(t => t.payload as JsonObject);
+    return this.contexts.map(t => JsonReader.fromValue(t.payload).toJson());
   }
 
   public handleAsync(context: RequestContext): Promise<JsonValue> {
@@ -474,6 +483,48 @@ class MethodCase {
   public constructor(scope: string, input: JsonObject, expected: string) {
     this.scope = scope;
     this.input = input;
+    this.expected = expected;
+  }
+}
+
+class ToolCase {
+  public readonly tool: string;
+  public readonly input: JsonObject;
+
+  public constructor(tool: string, input: JsonObject) {
+    this.tool = tool;
+    this.input = input;
+  }
+}
+
+class RefusalCase {
+  public readonly tool: string;
+  public readonly input: JsonObject;
+  public readonly message: string;
+
+  public constructor(tool: string, input: JsonObject, message: string) {
+    this.tool = tool;
+    this.input = input;
+    this.message = message;
+  }
+}
+
+class DecisionCase {
+  public readonly decision: PermissionDecision;
+  public readonly expected: string;
+
+  public constructor(decision: PermissionDecision, expected: string) {
+    this.decision = decision;
+    this.expected = expected;
+  }
+}
+
+class ErrorCase {
+  public readonly error: unknown;
+  public readonly expected: string;
+
+  public constructor(error: unknown, expected: string) {
+    this.error = error;
     this.expected = expected;
   }
 }

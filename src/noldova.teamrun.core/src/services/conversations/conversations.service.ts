@@ -310,20 +310,38 @@ export class ConversationsService implements IConversationsService {
   }
 
   public async deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles: number | null = null): Promise<void> {
-    if (Object.isUndefined(transaction)) {
-      if (!Object.isNull(expectedFiles) && Object.isNull((await this.requireAsync(params.conversationId)).projectId))
-        await this.requireFilesAsync(params.conversationId, expectedFiles);
-      const sent = await this.context.database.connection.runInTransactionAsync(async t => {
-        const paths = await ConversationsService.sentPathsAsync(params.conversationId, t);
-        await this.deleteAsync(params, t);
-        return paths;
-      });
-      this.drafts?.removeChatFiles(params.conversationId);
-      this.drafts?.removeSentFiles(params.conversationId, sent);
+    if (!Object.isUndefined(transaction)) {
+      await this.deleteInAsync(params, transaction, false);
       return;
     }
+    const conversation = await this.requireAsync(params.conversationId);
+    const counts = !Object.isNull(expectedFiles) && Object.isNull(conversation.projectId);
+    const activity = this.context.projectActivity;
+    const folder = this.context.chatFolders.pathOf(conversation.id);
+    const holds = counts ? activity.enterAll([conversation.attachedFolder ?? folder, folder]) : [];
+    let sent: readonly string[];
+    try {
+      await this.requireFilesAsync(conversation.id, counts ? expectedFiles : null);
+      sent = await this.context.database.connection.runInTransactionAsync(async t => {
+        const paths = await ConversationsService.sentPathsAsync(params.conversationId, t);
+        await this.deleteInAsync(params, t, counts);
+        return paths;
+      });
+    }
+    finally {
+      for (const hold of holds)
+        activity.leave(hold);
+    }
+    this.drafts?.removeChatFiles(params.conversationId);
+    this.drafts?.removeSentFiles(params.conversationId, sent);
+  }
+
+  private async deleteInAsync(params: ConversationIdParams, transaction: SqlTransaction, held: boolean): Promise<void> {
     const conversation = await this.requireAsync(params.conversationId, transaction);
-    await this.requireIdleAsync(conversation, transaction);
+    if (held)
+      await this.requireNoOpenReplyAsync(conversation.id, transaction);
+    else
+      await this.requireIdleAsync(conversation, transaction);
     for (const member of await this.listMembersAsync(params, transaction))
       await this.removeMemberAsync(new ConversationMemberParams(conversation.id, member.teammateId), transaction);
     for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectApprovalsByConversation, [conversation.id])))

@@ -1435,8 +1435,8 @@ export interface IConversationsService {
    * @param params The conversation id.
    * @param transaction The transaction to delete in; its own when none is given.
    * @param expectedFiles The files the caller counted in the own folder of a conversation without a project; given with no
-   *   transaction, the folder is counted again before the delete, and ignored for a conversation of a project. `null`, the default,
-   *   counts nothing.
+   *   transaction, that folder and the one the conversation works in are held from turns and rewinds while the folder is counted
+   *   again and the conversation is deleted; ignored for a conversation of a project. `null`, the default, counts nothing.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open or
    *   its folder has an active turn or rewind, or when the folder doesn't hold `expectedFiles` files.
    */

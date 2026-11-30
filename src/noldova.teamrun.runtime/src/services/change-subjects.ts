@@ -63,7 +63,7 @@ export class ChangeSubjects {
       [Resources.placeTeammateIdField]: placeTeammateId, ...rest } = payload;
     if ([organizationId, departmentId, placeTeammateId].every(t => Object.isUndefined(t)))
       return rest;
-    if (typeof organizationId !== "string" || Object.isUndefined(departmentId) === Object.isUndefined(placeTeammateId))
+    if (!Object.isString(organizationId) || Object.isUndefined(departmentId) === Object.isUndefined(placeTeammateId))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.placeIncomplete));
     const placed = Object.isNull(teammateId) ? null
       : (await this.organization.findAsync(organizationId))?.parentOf(OrganizationParent.teammate(teammateId)) ?? null;
