@@ -540,7 +540,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForTools, null, null));
     }
     if (!Object.isUndefined(open)) {
-      if (open.isRunningTasks && JSON.stringify(this.servedTools.get(open)) !== JSON.stringify(tools))
+      if (open.isRetired && open.isRunningTasks)
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
+      else if (open.isRunningTasks && JSON.stringify(this.servedTools.get(open)) !== JSON.stringify(tools))
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForToolsChange, null, null));
       this.chats.delete(open);
       await open.stop();

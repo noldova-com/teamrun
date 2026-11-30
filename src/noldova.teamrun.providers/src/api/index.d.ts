@@ -5754,6 +5754,8 @@ export declare class Resources {
   public static readonly claudeChatEndedForTools: string;
   /** The note on a Claude turn that stopped the open chat, and its background tasks, because the tools TeamRun serves changed. */
   public static readonly claudeChatEndedForToolsChange: string;
+  /** The note on a Claude turn that stopped the open chat, and its background tasks, because its provider signed out while it ran. */
+  public static readonly claudeChatEndedForSignOut: string;
   /**
    * The `type` of a shared stdio server and a shared HTTP server in Claude's `mcpServers`, and the header that carries a bearer token.
    */

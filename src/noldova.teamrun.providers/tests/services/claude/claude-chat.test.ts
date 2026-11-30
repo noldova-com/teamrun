@@ -1438,10 +1438,13 @@ export class ClaudeChatTests {
       const first = await running;
       const keptForTask = busy.closeCount;
       host.factory.next = fresh;
-      const next = await adapter.runTurn(host.createRequest("Next", provider, "s-42"), new RecordingTurnListener(), new AbortController().signal);
+      const told = new RecordingTurnListener();
+      const next = await adapter.runTurn(host.createRequest("Next", provider, "s-42"), told, new AbortController().signal);
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 0, TurnOutcome.Completed, 1, 2]),
         JSON.stringify([first.outcome, keptForTask, next.outcome, busy.closeCount, host.factory.queries.length]));
+      Assert.areEqual(JSON.stringify(["", Resources.claudeChatEndedForSignOut]),
+        JSON.stringify([listener, told].map(t => t.details.filter(u => u.kind === DetailKind.Note).map(u => u.text).join("|"))));
     }
     finally { await adapter.shutdown(); }
   }
