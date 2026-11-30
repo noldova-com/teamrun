@@ -35,6 +35,7 @@ import {
   MessageAuthor,
   MessageDetail,
   MessagePage,
+  MessageSender,
   MessageStatus,
   MethodName,
   ObservedSettings,
@@ -107,6 +108,12 @@ export class SampleData {
 
   public static detail(sequence: number, kind: DetailKind, text: string): MessageDetail {
     return new MessageDetail(sequence, kind, text, null, SampleData.timestamp);
+  }
+
+  public static wake(id: string, conversationId: string, sequence: number, text: string): Message {
+    return new Message(id, conversationId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, text, { source: "chatWake", wakeId: `${id}-wake` }, SampleData.timestamp)],
+      null, SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender(conversationId, null, "TeamRun"));
   }
 
   public static page(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean): MessagePage {
