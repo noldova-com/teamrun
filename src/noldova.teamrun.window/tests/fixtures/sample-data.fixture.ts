@@ -208,4 +208,11 @@ export class SampleData {
     return new Message(message.id, message.conversationId, message.sequence, message.author, message.inReplyTo, status, details, message.provenance,
       message.createdAt, startedAt, endedAt);
   }
+
+  public static replyWithSpeed(requested: string | null, served: string | null, unavailable: string | null): Message {
+    const provenance = new Provenance("a1", new RequestedSettings("codex", "gpt-5", "high", requested),
+      new ObservedSettings("codex", "gpt-5", "high", "1.0", false, served, unavailable), "s1", false);
+    return new Message("r1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, SampleData.timestamp, SampleData.timestamp,
+      SampleData.timestamp, [], "alice", "Alice");
+  }
 }
