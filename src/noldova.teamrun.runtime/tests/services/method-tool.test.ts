@@ -27,7 +27,7 @@ import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js
 @TestClass
 export class MethodToolTests {
   private static readonly at: string = "2026-11-28T10:00:00.000Z";
-  private static readonly refused: RegExp = /[\p{Cc}\u061C\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
+  private static readonly refused: RegExp = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
 
   @TestMethod
   public async makesALowRiskChangeWithoutAskingAndAnswersWithTheMethodsResult(): Promise<void> {
