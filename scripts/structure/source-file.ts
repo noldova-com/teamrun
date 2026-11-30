@@ -34,7 +34,7 @@ export class SourceFile {
     const lineStart = text.lastIndexOf(SourceFile.LINE_SEPARATOR, index - 1) + 1;
     let quote: string | null = null;
     for (let position = lineStart; position < index; position++) {
-      const character = text[position] as string;
+      const character = text.charAt(position);
       if (Object.isNull(quote)) {
         if (SourceFile.QUOTES.includes(character))
           quote = character;

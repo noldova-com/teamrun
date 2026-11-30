@@ -104,9 +104,11 @@ export class GlobalMockCheck implements ICheck {
   private static findMocks(text: string): readonly FoundMock[] {
     const names = new Set<string>([GlobalMockCheck.MOCK_NAME]);
     for (const regex of GlobalMockCheck.MOCK_BINDINGS)
-      for (const match of text.matchAll(regex))
-        if (!SourceFile.isInString(text, match.index))
-          names.add(match[1] as string);
+      for (const match of text.matchAll(regex)) {
+        const name = match[1];
+        if (!Object.isUndefined(name) && !SourceFile.isInString(text, match.index))
+          names.add(name);
+      }
     const globals = GlobalMockCheck.GLOBALS.join("|");
     const builtIns = GlobalMockCheck.findBuiltInBindings(text);
     const loads = `(?:\\(\\s*)?(?:await\\s+)?(?:import|require)\\s*\\(\\s*["'\`]((?:node:)?[\\w/]+)["'\`]`;
@@ -115,14 +117,19 @@ export class GlobalMockCheck implements ICheck {
       const mock = GlobalMockCheck.escape(name);
       for (const match of text.matchAll(new RegExp(`(?<![\\w$])${mock}\\s*\\.\\s*timers\\b|\\{(?:[^{}]*,)?\\s*timers\\b[^{}]*\\}\\s*=\\s*(?:[\\w$]+\\s*\\.\\s*)*${mock}(?![\\w$]|\\s*[.([])`, "g")))
         mocks.push(new FoundMock(match.index, "the timers with mock.timers", null));
-      for (const match of text.matchAll(new RegExp(`(?<![\\w$])${mock}\\s*\\.\\s*(${GlobalMockCheck.KINDS.join("|")})\\s*\\(\\s*(?:globalThis\\s*\\.\\s*)?(${globals})\\b`, "g")))
-        mocks.push(new FoundMock(match.index, `a ${match[1] as string} of ${match[2] as string} with mock.${match[1] as string}`, null));
+      for (const match of text.matchAll(new RegExp(`(?<![\\w$])${mock}\\s*\\.\\s*(${GlobalMockCheck.KINDS.join("|")})\\s*\\(\\s*(?:globalThis\\s*\\.\\s*)?(${globals})\\b`, "g"))) {
+        const [, kind, global] = match;
+        if (!Object.isUndefined(kind) && !Object.isUndefined(global))
+          mocks.push(new FoundMock(match.index, `a ${kind} of ${global} with mock.${kind}`, null));
+      }
       for (const [binding, module] of builtIns)
         for (const match of text.matchAll(new RegExp(`(?<![\\w$])${mock}\\s*\\.\\s*method\\s*\\(\\s*${GlobalMockCheck.escape(binding)}(?![\\w$])`, "g")))
           mocks.push(new FoundMock(match.index, `a method of ${module} with mock.method`, module));
-      for (const match of text.matchAll(new RegExp(`(?<![\\w$])${mock}\\s*\\.\\s*method\\s*\\(\\s*${loads}`, "g")))
-        if (GlobalMockCheck.isBuiltIn(match[1] as string))
-          mocks.push(new FoundMock(match.index, `a method of ${match[1] as string} with mock.method`, match[1] as string));
+      for (const match of text.matchAll(new RegExp(`(?<![\\w$])${mock}\\s*\\.\\s*method\\s*\\(\\s*${loads}`, "g"))) {
+        const module = match[1];
+        if (!Object.isUndefined(module) && GlobalMockCheck.isBuiltIn(module))
+          mocks.push(new FoundMock(match.index, `a method of ${module} with mock.method`, module));
+      }
     }
     return mocks
       .filter(t => !SourceFile.isInString(text, t.index))
@@ -133,10 +140,10 @@ export class GlobalMockCheck implements ICheck {
     const bindings = new Map<string, string>();
     for (const regex of [GlobalMockCheck.IMPORT_FROM, GlobalMockCheck.REQUIRE_OR_IMPORT])
       for (const match of text.matchAll(regex)) {
-        const module = match[2] as string;
-        if (SourceFile.isInString(text, match.index) || !GlobalMockCheck.isBuiltIn(module))
+        const [, clause, module] = match;
+        if (Object.isUndefined(clause) || Object.isUndefined(module) || SourceFile.isInString(text, match.index) || !GlobalMockCheck.isBuiltIn(module))
           continue;
-        for (const name of GlobalMockCheck.readBindings(match[1] as string))
+        for (const name of GlobalMockCheck.readBindings(clause))
           bindings.set(name, module);
       }
     return bindings;
@@ -147,8 +154,8 @@ export class GlobalMockCheck implements ICheck {
     const named = GlobalMockCheck.NAMED_BINDINGS.exec(clause)?.[1];
     for (const specifier of named?.split(",") ?? []) {
       const parts = specifier.trim().split(GlobalMockCheck.SPECIFIER_RENAME);
-      const name = (parts[parts.length - 1] as string).trim();
-      if (GlobalMockCheck.IDENTIFIER.test(name))
+      const name = parts.at(-1)?.trim();
+      if (!Object.isUndefined(name) && GlobalMockCheck.IDENTIFIER.test(name))
         names.push(name);
     }
     for (const part of clause.replace(GlobalMockCheck.NAMED_BINDINGS, "").split(",")) {
