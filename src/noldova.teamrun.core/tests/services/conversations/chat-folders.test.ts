@@ -240,6 +240,22 @@ export class ChatFoldersTests {
   }
 
   @TestMethod
+  public async refusesTheCopyWhenAnAbsoluteLinkPointsIntoAFolderOfTheChatThatDoesntExistYet(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folders = new ChatFolders(directory.path);
+    const path = folders.prepare("c1");
+    symlinkSync(join(path, "missing", "deeper", "lib"), join(path, "dangling"), "junction");
+    const target = join(directory.path, "project");
+    mkdirSync(target);
+
+    const refused = await Assert.throwsAsync(() => folders.copyToAsync("c1", target, []), ServiceException);
+
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
+    Assert.areEqual(Resources.formatMoveLinks(["dangling"]), refused.info.message);
+    Assert.areEqual(0, readdirSync(target).length);
+  }
+
+  @TestMethod
   public async refusesTheCopyWhenALinkIntoTheChatsFolderNamesItInAnotherCaseOnWindows(): Promise<void> {
     if (process.platform !== "win32")
       return;
