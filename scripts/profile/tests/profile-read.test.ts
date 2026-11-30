@@ -15,17 +15,27 @@ import { ProfileRead } from "../profile-read.ts";
 
 const profile = path.join(import.meta.dirname, "fixtures", "small.cpuprofile");
 
-const runAsync = async (args: readonly string[]): Promise<[number, string]> => {
-  const output = new PassThrough();
-  let text = "";
-  output.on("data", (data: Buffer) => text += data.toString());
-  const code = await new ProfileRead(output).runAsync(args);
-  return [code, text];
-};
+class ReadRun {
+  public readonly code: number;
+  public readonly text: string;
+
+  public constructor(code: number, text: string) {
+    this.code = code;
+    this.text = text;
+  }
+
+  public static async runAsync(args: readonly string[]): Promise<ReadRun> {
+    const output = new PassThrough();
+    let text = "";
+    output.on("data", (data: Buffer) => text += data.toString());
+    const code = await new ProfileRead(output).runAsync(args);
+    return new ReadRun(code, text);
+  }
+}
 
 describe("ProfileRead", () => {
   it("prints the span, the busy time and each group's time, then the top self-time functions with their source, callers and callers' source", async () => {
-    const [code, text] = await runAsync([profile, "--groups", "keep,highlight", "--top", "2"]);
+    const { code, text } = await ReadRun.runAsync([profile, "--groups", "keep,highlight", "--top", "2"]);
 
     assert.equal(code, 0);
     assert.equal(text, [
@@ -43,7 +53,7 @@ describe("ProfileRead", () => {
   });
 
   it("prints the top eight without groups by default", async () => {
-    const [code, text] = await runAsync([profile]);
+    const { code, text } = await ReadRun.runAsync([profile]);
 
     assert.equal(code, 0);
     assert.match(text, /^small\.cpuprofile: span 15 ms, busy 8 ms\n/);
@@ -52,20 +62,20 @@ describe("ProfileRead", () => {
 
   it("shows the usage for a missing profile, an unknown option or a count that isn't a number", async () => {
     for (const args of [[], ["--top", "2"], [profile, "--top", "two"], [profile, "--depth", "2"], [profile, "--groups"]])
-      assert.deepEqual(await runAsync(args), [2, ProfileRead.USAGE]);
+      assert.deepEqual(await ReadRun.runAsync(args), new ReadRun(2, ProfileRead.USAGE));
   });
 
   it("fails with the reason for a missing file, a file that isn't JSON and an unknown group", async () => {
     const missing = path.join(import.meta.dirname, "fixtures", "missing.cpuprofile");
     const source = path.join(import.meta.dirname, "fixtures", "sources", "app.js");
 
-    const [missingCode, missingText] = await runAsync([missing]);
-    const [sourceCode, sourceText] = await runAsync([source]);
-    const [groupCode, groupText] = await runAsync([profile, "--groups", "nothing"]);
+    const unread = await ReadRun.runAsync([missing]);
+    const unparsed = await ReadRun.runAsync([source]);
+    const ungrouped = await ReadRun.runAsync([profile, "--groups", "nothing"]);
 
-    assert.deepEqual([missingCode, sourceCode, groupCode], [1, 1, 1]);
-    assert.match(missingText, /missing\.cpuprofile: ENOENT/);
-    assert.match(sourceText, /app\.js: .*JSON/s);
-    assert.match(groupText, /"nothing" is neither a known group/);
+    assert.deepEqual([unread.code, unparsed.code, ungrouped.code], [1, 1, 1]);
+    assert.match(unread.text, /missing\.cpuprofile: ENOENT/);
+    assert.match(unparsed.text, /app\.js: .*JSON/s);
+    assert.match(ungrouped.text, /"nothing" is neither a known group/);
   });
 });

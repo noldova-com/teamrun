@@ -15,6 +15,8 @@ import { PackageNaming } from "../packages/package-naming.ts";
 import type { RepositoryFiles } from "../repository/repository-files.ts";
 import { SourceTree } from "../structure/source-tree.ts";
 import type { SyntaxTreeReader } from "../structure/syntax-tree.reader.ts";
+import { ConceptKind } from "./concept-kind.ts";
+import { ConceptPlace } from "./concept-place.ts";
 import type { ICheck } from "./interfaces/i-check.ts";
 
 export class ConceptFolderCheck implements ICheck {
@@ -27,11 +29,11 @@ export class ConceptFolderCheck implements ICheck {
   private static readonly EXCEPTION_SUFFIX: string = "Exception";
   private static readonly CATEGORIES: ReadonlySet<string> = new Set(["api", "decorators", "enums", "exceptions", "extensions", "interfaces", "intrinsics", "models", "services", "types"]);
   private static readonly ANGULAR_FOLDERS: ReadonlySet<string> = new Set(["components", "directives"]);
-  private static readonly INTERFACES: readonly [folder: string, kind: string] = ["interfaces", "an interface"];
-  private static readonly ENUMS: readonly [folder: string, kind: string] = ["enums", "an enum"];
-  private static readonly EXCEPTIONS: readonly [folder: string, kind: string] = ["exceptions", "an exception class"];
-  private static readonly TYPES: readonly [folder: string, kind: string] = ["types", "a type alias"];
-  private static readonly KINDS: readonly (readonly [folder: string, kind: string])[] = [ConceptFolderCheck.INTERFACES, ConceptFolderCheck.ENUMS, ConceptFolderCheck.EXCEPTIONS, ConceptFolderCheck.TYPES];
+  private static readonly INTERFACES: ConceptKind = new ConceptKind("interfaces", "an interface");
+  private static readonly ENUMS: ConceptKind = new ConceptKind("enums", "an enum");
+  private static readonly EXCEPTIONS: ConceptKind = new ConceptKind("exceptions", "an exception class");
+  private static readonly TYPES: ConceptKind = new ConceptKind("types", "a type alias");
+  private static readonly KINDS: readonly ConceptKind[] = [ConceptFolderCheck.INTERFACES, ConceptFolderCheck.ENUMS, ConceptFolderCheck.EXCEPTIONS, ConceptFolderCheck.TYPES];
   private static readonly SEGMENT_SEPARATOR: string = "/";
   private static readonly ANONYMOUS: string = "(anonymous)";
   private static readonly RULE: string = "https://github.com/noldova-com/.github/blob/main/standards/stacks/TYPESCRIPT.md, Files and folders, puts each concept in its category folder, which holds only its kind, and its Names section names folders in lowercase kebab-case.";
@@ -73,7 +75,7 @@ export class ConceptFolderCheck implements ICheck {
         if (location !== packageFolder && !ConceptFolderCheck.KEBAB_CASE.test(folder))
           findings.add(`${location}: is not lowercase kebab-case; ${ConceptFolderCheck.RULE}`);
       }
-      const [root, category] = ConceptFolderCheck.locate(file);
+      const { root, category } = ConceptFolderCheck.locate(file);
       if (!Object.isNull(root) && !Object.isUndefined(category) && !ConceptFolderCheck.CATEGORIES.has(category)
         && !(root.endsWith(`${ConceptFolderCheck.SEGMENT_SEPARATOR}${ConceptFolderCheck.APP_FOLDER}`) && ConceptFolderCheck.ANGULAR_FOLDERS.has(category)))
         findings.add(`${root}/${category}: is not a concept category of its source tree; ${ConceptFolderCheck.RULE}`);
@@ -81,24 +83,24 @@ export class ConceptFolderCheck implements ICheck {
     return findings;
   }
 
-  private static locate(file: string): readonly [root: string | null, category: string | undefined] {
+  private static locate(file: string): ConceptPlace {
     const segments = file.split(ConceptFolderCheck.SEGMENT_SEPARATOR);
     const source = segments.indexOf(ConceptFolderCheck.SOURCE_FOLDER, 1);
     if (segments[0] !== ConceptFolderCheck.SOURCE_FOLDER || source === -1)
-      return [null, undefined];
+      return new ConceptPlace(null, undefined);
     const start = segments.slice(source + 1, source + 2).some(t => ConceptFolderCheck.SOURCE_TREES.has(t)) ? source + 2 : source + 1;
     const [category] = segments.slice(start, -1);
-    return [segments.slice(0, start).join(ConceptFolderCheck.SEGMENT_SEPARATOR), category];
+    return new ConceptPlace(segments.slice(0, start).join(ConceptFolderCheck.SEGMENT_SEPARATOR), category);
   }
 
   private static inspect(file: string, source: ts.SourceFile): readonly string[] {
-    const [root, category] = ConceptFolderCheck.locate(file);
+    const { root, category } = ConceptFolderCheck.locate(file);
     const isScript = Object.isNull(root);
     const folders = file.split(ConceptFolderCheck.SEGMENT_SEPARATOR).slice(0, -1);
-    const holder = ConceptFolderCheck.KINDS.find(t => isScript ? t === ConceptFolderCheck.INTERFACES && folders.includes(t[0]) : t[0] === category) ?? null;
+    const holder = ConceptFolderCheck.KINDS.find(t => isScript ? t === ConceptFolderCheck.INTERFACES && folders.includes(t.folder) : t.folder === category) ?? null;
     const concepts = source.statements.filter(t => ConceptFolderCheck.isConcept(t));
     if (!Object.isNull(holder) && concepts.length === 0)
-      return [`${file}: is in ${holder[0]}/ but declares no concept; ${ConceptFolderCheck.RULE}`];
+      return [`${file}: is in ${holder.folder}/ but declares no concept; ${ConceptFolderCheck.RULE}`];
 
     const findings: string[] = [];
     for (const concept of concepts) {
@@ -106,9 +108,9 @@ export class ConceptFolderCheck implements ICheck {
       const location = `${file}:${source.getLineAndCharacterOfPosition(concept.getStart(source)).line + 1}`;
       const name = concept.name?.text ?? ConceptFolderCheck.ANONYMOUS;
       if (!Object.isNull(kind) && kind !== holder)
-        findings.push(`${location}: ${name} is ${kind[1]} outside ${kind[0]}/; ${ConceptFolderCheck.RULE}`);
+        findings.push(`${location}: ${name} is ${kind.kind} outside ${kind.folder}/; ${ConceptFolderCheck.RULE}`);
       else if (!Object.isNull(holder) && kind !== holder)
-        findings.push(`${location}: ${name} is in ${holder[0]}/ but is not ${holder[1]}; ${ConceptFolderCheck.RULE}`);
+        findings.push(`${location}: ${name} is in ${holder.folder}/ but is not ${holder.kind}; ${ConceptFolderCheck.RULE}`);
     }
     return findings;
   }
@@ -117,7 +119,7 @@ export class ConceptFolderCheck implements ICheck {
     return ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement) || ts.isEnumDeclaration(statement);
   }
 
-  private static findKind(concept: ts.ClassDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration | ts.EnumDeclaration, isScript: boolean): readonly [folder: string, kind: string] | null {
+  private static findKind(concept: ts.ClassDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration | ts.EnumDeclaration, isScript: boolean): ConceptKind | null {
     if (ts.isInterfaceDeclaration(concept))
       return ConceptFolderCheck.INTERFACES;
     if (isScript)

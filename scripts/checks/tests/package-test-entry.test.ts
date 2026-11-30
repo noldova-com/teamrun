@@ -19,22 +19,70 @@ import * as testing from "@noldova/context.testing";
 import { PackageTestEntry } from "../package-test-entry.ts";
 import { EntryRun } from "./fixtures/entry-run.fixture.ts";
 
-const reportPassingClass = (environment: NodeJS.ProcessEnv): string => {
-  let text = "";
-  const reporter = new PackageTestEntry([], environment, () => undefined).createReporter(testing, t => { text += t; }, false);
-  const method = new testing.TestMethodResult("Sample", "SampleTests", "passesQuietly", undefined, [], testing.TestOutcome.Passed, 2, undefined, undefined);
-  reporter.onClassCompleted(new testing.TestClassResult("Sample", "SampleTests", "sample.test.js", [method]));
-  return text;
-};
+const folders: string[] = [];
+
+class WrittenFile {
+  public readonly name: string;
+  public readonly text: string;
+
+  public constructor(name: string, text: string) {
+    this.name = name;
+    this.text = text;
+  }
+}
+
+class EntryRuns {
+  public static reportPassingClass(environment: NodeJS.ProcessEnv): string {
+    let text = "";
+    const reporter = new PackageTestEntry([], environment, () => undefined).createReporter(testing, t => { text += t; }, false);
+    const method = new testing.TestMethodResult("Sample", "SampleTests", "passesQuietly", undefined, [], testing.TestOutcome.Passed, 2, undefined, undefined);
+    reporter.onClassCompleted(new testing.TestClassResult("Sample", "SampleTests", "sample.test.js", [method]));
+    return text;
+  }
+
+  public static async runFilesAsync(environment: NodeJS.ProcessEnv, unloadable: readonly string[] = [], written: readonly WrittenFile[] = [],
+    writeError: (text: string) => void = () => undefined): Promise<EntryRun> {
+    const folder = mkdtempSync(path.join(tmpdir(), "package-test-entry-"));
+    folders.push(folder);
+    const testing = import.meta.resolve("@noldova/context.testing");
+    for (const name of ["first", "second", "third"]) {
+      const className = `${name.charAt(0).toUpperCase()}${name.slice(1)}Tests`;
+      writeFileSync(path.join(folder, `${name}.test.js`), [
+        `import { TestClass, TestMethod } from ${JSON.stringify(testing)};`,
+        `export class ${className} { passes() {} }`,
+        `TestMethod(${className}.prototype.passes);`,
+        `TestClass(${className});`,
+        ""
+      ].join("\n"));
+    }
+    for (const name of unloadable)
+      writeFileSync(path.join(folder, `${name}.test.js`), `throw new Error("${name}.test.js was loaded.");\n`);
+    for (const { name, text } of written)
+      writeFileSync(path.join(folder, name), text);
+    const result = path.join(folder, "result.json");
+    const exitCode = await new PackageTestEntry(["@noldova/teamrun.sample", folder], { ...environment, [PackageTestEntry.RESULT_VARIABLE]: result,
+      [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }, writeError).runAsync();
+    let files: readonly string[] = [];
+    try {
+      const written: unknown = JSON.parse(readFileSync(result, "utf8"));
+      if (Object.isObject(written) && "files" in written && Array.isArray(written.files))
+        files = written.files.map(String).sort();
+    }
+    catch {
+      files = [];
+    }
+    return new EntryRun(exitCode, files);
+  }
+}
 
 describe("PackageTestEntry's reporter", () => {
   it("lists a passing test unless the run skips test details", () => {
-    assert.match(reportPassingClass({}), /passesQuietly/u);
-    assert.match(reportPassingClass({ [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "false" }), /passesQuietly/u);
+    assert.match(EntryRuns.reportPassingClass({}), /passesQuietly/u);
+    assert.match(EntryRuns.reportPassingClass({ [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "false" }), /passesQuietly/u);
   });
 
   it("leaves a passing test out when the run skips test details", () => {
-    assert.doesNotMatch(reportPassingClass({ [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }), /passesQuietly/u);
+    assert.doesNotMatch(EntryRuns.reportPassingClass({ [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }), /passesQuietly/u);
   });
 
   it("still lists a failing test, a skipped test and the run's totals when the run skips test details", () => {
@@ -58,42 +106,6 @@ describe("PackageTestEntry's reporter", () => {
   });
 });
 
-const folders: string[] = [];
-
-const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = [], written: readonly (readonly [string, string])[] = [],
-  writeError: (text: string) => void = () => undefined): Promise<EntryRun> => {
-  const folder = mkdtempSync(path.join(tmpdir(), "package-test-entry-"));
-  folders.push(folder);
-  const testing = import.meta.resolve("@noldova/context.testing");
-  for (const name of ["first", "second", "third"]) {
-    const className = `${name.charAt(0).toUpperCase()}${name.slice(1)}Tests`;
-    writeFileSync(path.join(folder, `${name}.test.js`), [
-      `import { TestClass, TestMethod } from ${JSON.stringify(testing)};`,
-      `export class ${className} { passes() {} }`,
-      `TestMethod(${className}.prototype.passes);`,
-      `TestClass(${className});`,
-      ""
-    ].join("\n"));
-  }
-  for (const name of unloadable)
-    writeFileSync(path.join(folder, `${name}.test.js`), `throw new Error("${name}.test.js was loaded.");\n`);
-  for (const [name, text] of written)
-    writeFileSync(path.join(folder, name), text);
-  const result = path.join(folder, "result.json");
-  const exitCode = await new PackageTestEntry(["@noldova/teamrun.sample", folder], { ...environment, [PackageTestEntry.RESULT_VARIABLE]: result,
-    [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }, writeError).runAsync();
-  let files: readonly string[] = [];
-  try {
-    const written: unknown = JSON.parse(readFileSync(result, "utf8"));
-    if (Object.isObject(written) && "files" in written && Array.isArray(written.files))
-      files = written.files.map(String).sort();
-  }
-  catch {
-    files = [];
-  }
-  return new EntryRun(exitCode, files);
-};
-
 describe("PackageTestEntry with isolated test files", () => {
   afterEach(() => {
     for (const folder of folders.splice(0))
@@ -101,22 +113,22 @@ describe("PackageTestEntry with isolated test files", () => {
   });
 
   it("runs only the one file it is given to run alone", async () => {
-    const { exitCode, files } = await runFilesAsync({ [PackageTestEntry.ALONE_VARIABLE]: "@noldova/teamrun.sample/second.test.js" });
+    const { exitCode, files } = await EntryRuns.runFilesAsync({ [PackageTestEntry.ALONE_VARIABLE]: "@noldova/teamrun.sample/second.test.js" });
 
     assert.equal(exitCode, 0);
     assert.deepEqual(files, ["@noldova/teamrun.sample/second.test.js"]);
   });
 
   it("loads no test file but the one it runs alone", async () => {
-    const { exitCode, files } = await runFilesAsync({ [PackageTestEntry.ALONE_VARIABLE]: "@noldova/teamrun.sample/second.test.js" }, ["fourth"]);
+    const { exitCode, files } = await EntryRuns.runFilesAsync({ [PackageTestEntry.ALONE_VARIABLE]: "@noldova/teamrun.sample/second.test.js" }, ["fourth"]);
 
     assert.equal(exitCode, 0);
     assert.deepEqual(files, ["@noldova/teamrun.sample/second.test.js"]);
   });
 
   it("fails without a result when the file to run alone belongs to no package it is given or doesn't exist", async () => {
-    const unknown = await runFilesAsync({ [PackageTestEntry.ALONE_VARIABLE]: "@noldova/teamrun.other/second.test.js" });
-    const missing = await runFilesAsync({ [PackageTestEntry.ALONE_VARIABLE]: "@noldova/teamrun.sample/fifth.test.js" });
+    const unknown = await EntryRuns.runFilesAsync({ [PackageTestEntry.ALONE_VARIABLE]: "@noldova/teamrun.other/second.test.js" });
+    const missing = await EntryRuns.runFilesAsync({ [PackageTestEntry.ALONE_VARIABLE]: "@noldova/teamrun.sample/fifth.test.js" });
 
     assert.deepEqual([unknown.exitCode, unknown.files], [1, []]);
     assert.deepEqual([missing.exitCode, missing.files], [1, []]);
@@ -125,7 +137,7 @@ describe("PackageTestEntry with isolated test files", () => {
   it("leaves the isolated files to their own processes when it claims test files", async () => {
     const claims = mkdtempSync(path.join(tmpdir(), "package-test-claims-"));
     folders.push(claims);
-    const { exitCode, files } = await runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: claims,
+    const { exitCode, files } = await EntryRuns.runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: claims,
       [PackageTestEntry.ISOLATED_VARIABLE]: JSON.stringify(["@noldova/teamrun.sample/first.test.js", "@noldova/teamrun.sample/third.test.js"]) });
 
     assert.equal(exitCode, 0);
@@ -135,8 +147,8 @@ describe("PackageTestEntry with isolated test files", () => {
   it("claims every file when none is isolated, and fails without a result when the isolated list isn't a list of files", async () => {
     const claims = mkdtempSync(path.join(tmpdir(), "package-test-claims-"));
     folders.push(claims);
-    const every = await runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: claims });
-    const refused = await runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: mkdtempSync(path.join(claims, "next-")), [PackageTestEntry.ISOLATED_VARIABLE]: "{" });
+    const every = await EntryRuns.runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: claims });
+    const refused = await EntryRuns.runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: mkdtempSync(path.join(claims, "next-")), [PackageTestEntry.ISOLATED_VARIABLE]: "{" });
 
     assert.deepEqual([every.exitCode, every.files], [0, ["@noldova/teamrun.sample/first.test.js", "@noldova/teamrun.sample/second.test.js", "@noldova/teamrun.sample/third.test.js"]]);
     assert.deepEqual([refused.exitCode, refused.files], [1, []]);
@@ -151,7 +163,7 @@ describe("PackageTestEntry when Node can't load a module the test files import",
 
   it("names the module and prints Node's error with its code and stack, and leaves later loads to Node", async () => {
     let errorText = "";
-    const { exitCode, files } = await runFilesAsync({}, [], [["fourth.test.js", "import \"./helper.data\";\n"], ["helper.data", "data\n"]], t => { errorText += t; });
+    const { exitCode, files } = await EntryRuns.runFilesAsync({}, [], [new WrittenFile("fourth.test.js", "import \"./helper.data\";\n"), new WrittenFile("helper.data", "data\n")], t => { errorText += t; });
     const helper = pathToFileURL(path.join(realpathSync(String(folders.at(-1))), "helper.data")).href;
     const later = await import(`${helper}?later`).then(() => null, (error: unknown) => error);
 
