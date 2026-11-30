@@ -32,6 +32,7 @@ import { ToolsUnavailableException } from "../../exceptions/tools-unavailable.ex
 import { UnsupportedVersionException } from "../../exceptions/unsupported-version.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
 import type { IAcpOwnMcpServersReader } from "../../interfaces/i-acp-own-mcp-servers.reader.js";
+import type { IAcpSignOutReader } from "../../interfaces/i-acp-sign-out.reader.js";
 import type { IAcpSteering } from "../../interfaces/i-acp-steering.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
@@ -286,8 +287,11 @@ export class AcpAdapter implements IProviderAdapter {
       throw new SignOutException(Resources.signOutNotSupported);
     if (Object.isNull(signOut))
       return await this.logOut(provider);
-    await this.stopRunning(provider);
-    const { client } = await this.createClient(provider, null);
+    await this.signOutStopped(provider, () => this.signOutByMethods(provider, signOut));
+  }
+
+  private async signOutByMethods(provider: Provider, signOut: IAcpSignOutReader): Promise<void> {
+    const { client } = this.launchClient(provider, null, await this.starter.readEnvironmentAsync(this.agent.baseEnvironment));
     try {
       const initialized = await this.initialize(client);
       for (const method of signOut.methods) {
