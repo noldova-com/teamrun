@@ -10,12 +10,24 @@ export class Wait {
   private static readonly POLL_INTERVAL: number = 10;
   private static readonly TIMEOUT: number = 5000;
 
-  public static async until(condition: () => boolean, failure: string, timeout: number = Wait.TIMEOUT): Promise<void> {
+  public static async until(condition: () => boolean, failure: string | (() => string), timeout: number = Wait.TIMEOUT): Promise<void> {
     const deadline = Date.now() + timeout;
     while (!condition()) {
       if (Date.now() > deadline)
-        throw new Error(failure);
+        throw new Error(typeof failure === "string" ? failure : failure());
       await new Promise(resolve => setTimeout(resolve, Wait.POLL_INTERVAL));
+    }
+  }
+
+  public static async within<T>(work: Promise<T>, milliseconds: number, failure: () => string): Promise<T> {
+    let bound: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([work, new Promise<never>((_resolve, reject) => {
+        bound = setTimeout(() => reject(new Error(failure())), milliseconds);
+      })]);
+    }
+    finally {
+      clearTimeout(bound);
     }
   }
 

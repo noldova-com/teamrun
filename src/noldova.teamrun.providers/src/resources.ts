@@ -1224,16 +1224,21 @@ export class Resources {
   public static readonly processExitWait: number = 2_000;
   public static readonly processListTimeout: number = 30_000;
   public static readonly powershellSessionAnswerLimit: number = 5_000;
+  public static readonly processTreeSlowEnd: number = Resources.processListTimeout / 2;
   public static readonly psExecutable: string = "ps";
   public static readonly psProcessListArguments: readonly string[] = ["-A", "-o", "pid=,ppid=,lstart="];
   public static readonly psProcessGroupArguments: readonly string[] = ["-A", "-o", "pid=,pgid=,lstart="];
   public static readonly psStartTolerance: number = 2000;
   public static readonly powershellExecutable: string = "powershell.exe";
   public static readonly powershellCommandArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
-  public static readonly powershellProcessListScript: string = "$cim = [Microsoft.Management.Infrastructure.CimSession]::Create([NullString]::Value); " +
+  public static readonly processQueriedPrefix: string = "queried";
+  public static readonly processQueriedPattern: RegExp = new RegExp(`^${Resources.processQueriedPrefix} (\\d+)\\r?$`, "m");
+  public static readonly powershellProcessListScript: string = "$watch = [System.Diagnostics.Stopwatch]::StartNew(); " +
+    "$cim = [Microsoft.Management.Infrastructure.CimSession]::Create([NullString]::Value); " +
     "try { foreach ($listed in $cim.QueryInstances('root/cimv2', 'WQL', 'SELECT ProcessId, ParentProcessId, CreationDate FROM Win32_Process')) { " +
     "$properties = $listed.CimInstanceProperties; $created = $properties['CreationDate'].Value; '{0} {1} {2}' -f $properties['ProcessId'].Value, " +
-    "$properties['ParentProcessId'].Value, $(if ($created) { ([DateTimeOffset]$created).ToUnixTimeMilliseconds() } else { 'unknown' }) } } finally { $cim.Dispose() }";
+    "$properties['ParentProcessId'].Value, $(if ($created) { ([DateTimeOffset]$created).ToUnixTimeMilliseconds() } else { 'unknown' }) } } " +
+    `finally { $cim.Dispose(); '${Resources.processQueriedPrefix} {0}' -f $watch.ElapsedMilliseconds }`;
   public static readonly powershellProcessListArguments: readonly string[] = [...Resources.powershellCommandArguments, Resources.powershellProcessListScript];
   public static readonly powershellSessionArguments: readonly string[] = [...Resources.powershellCommandArguments, "-"];
   public static readonly powershellSessionIdle: number = 30_000;
@@ -3648,8 +3653,9 @@ export class Resources {
       "try { $null = $p.Handle; $started = ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds(); " +
       "if ([Math]::Abs($started - $starts[$i]) -le 1) { $p.Kill(); " +
       "$null = $p.WaitForExit([int][Math]::Max(0, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)) } " +
-      `else { '${Resources.processSkippedPrefix} {0} started at {1}' -f $ids[$i], $started } } ` +
-      `catch { '${Resources.processSkippedPrefix} {0} {1}' -f $ids[$i], $_.Exception.GetType().Name } }; ` +
+      `elseif (-not $p.HasExited) { '${Resources.processSkippedPrefix} {0} started at {1}' -f $ids[$i], $started } } ` +
+      "catch { $failure = $_.Exception.GetType().Name; $exited = $false; try { $exited = $p.HasExited } catch { }; " +
+      `if (-not $exited) { '${Resources.processSkippedPrefix} {0} {1}' -f $ids[$i], $failure } } }; ` +
       Resources.powershellProcessListScript;
   }
 
@@ -3657,8 +3663,12 @@ export class Resources {
     return `Ending a process tree on Windows left ${String(processId)} running: ${reason}.`;
   }
 
-  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string): string {
-    return `A process listing on Windows through ${source} failed after ${String(milliseconds)} ms (${failure}).`;
+  public static formatTreeListing(source: string, milliseconds: number, query: string | null, failure: string | null): string {
+    return `${source} ${String(milliseconds)} ms${Object.isNull(query) ? "" : ` (query ${query} ms)`}${Object.isNull(failure) ? "" : `, ${failure}`}`;
+  }
+
+  public static formatTreeEndTimes(milliseconds: number, listings: readonly string[]): string {
+    return `Ending a process tree on Windows took ${String(milliseconds)} ms; its listings, the first and then each round's: ${listings.join("; ")}.`;
   }
 
   public static formatAntigravityPathUnsupported(path: string, version: string | null): string {
