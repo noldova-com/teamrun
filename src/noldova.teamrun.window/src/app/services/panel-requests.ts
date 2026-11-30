@@ -21,14 +21,15 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { PanelPage } from "../models/panel-page";
 import type { ChatStoreService } from "./chat-store.service";
 import { CommandTargetsService } from "./command-targets.service";
 import { ConversationActions } from "./conversation-actions";
 
 export class PanelRequests {
-  private static readonly pages: ReadonlyMap<PanelName, readonly [string, string, (store: ChatStoreService) => string]> = new Map([
-    [PanelName.Teammates, [Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, () => Resources.teammatesTitle]],
-    [PanelName.Providers, [Resources.providersDocumentName, Resources.providersDocumentInstance, (t: ChatStoreService) => t.providersTitle()]]
+  private static readonly pages: ReadonlyMap<PanelName, PanelPage> = new Map([
+    [PanelName.Teammates, new PanelPage(Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, () => Resources.teammatesTitle)],
+    [PanelName.Providers, new PanelPage(Resources.providersDocumentName, Resources.providersDocumentInstance, t => t.providersTitle())]
   ]);
   private static readonly views: ReadonlyMap<PanelName, string> = new Map([
     [PanelName.Projects, Resources.projectsViewName],
@@ -129,9 +130,9 @@ export class PanelRequests {
     else if (!Object.isUndefined(view))
       this.context.hideViewDock(view);
     else if (!Object.isUndefined(page) && payload.open)
-      this.context.openDocument(page[0], page[1], page[2](this.store));
+      page.open(this.context, this.store);
     else if (!Object.isUndefined(page))
-      this.context.closeDocument(page[0], page[1]);
+      page.close(this.context);
     else if (payload.open)
       this.openConversation(payload.conversationId!);
     else
