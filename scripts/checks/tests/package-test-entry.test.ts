@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -152,7 +152,7 @@ describe("PackageTestEntry when Node can't load a module the test files import",
   it("names the module and prints Node's error with its code and stack, and leaves later loads to Node", async () => {
     let errorText = "";
     const { exitCode, files } = await runFilesAsync({}, [], [["fourth.test.js", "import \"./helper.data\";\n"], ["helper.data", "data\n"]], t => { errorText += t; });
-    const helper = pathToFileURL(path.join(String(folders.at(-1)), "helper.data")).href;
+    const helper = pathToFileURL(path.join(realpathSync(String(folders.at(-1))), "helper.data")).href;
     const later = await import(`${helper}?later`).then(() => null, (error: unknown) => error);
 
     assert.deepEqual([exitCode, files], [1, []]);
