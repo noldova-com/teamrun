@@ -181,6 +181,8 @@ export class ReplyRun implements ITurnListener {
         await this.noteMovedAsync(moved, Object.isNull(handover) ? { source: Resources.sustainSource }
           : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
             ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, posted);
+      else if (posted)
+        await this.dropEarlyMoveNoteAsync();
       for (const note of notes)
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
@@ -955,6 +957,12 @@ export class ReplyRun implements ITurnListener {
       await this.appendDetailAsync(DetailKind.Note, moved, payload);
     else
       await this.replaceDetailAsync(early, new TurnDetail(DetailKind.Note, moved, payload, null));
+  }
+
+  private async dropEarlyMoveNoteAsync(): Promise<void> {
+    const early = this.message.details.at(-1);
+    if (!Object.isUndefined(early))
+      await this.updateAsync(this.message.withDetails(this.message.details.filter(t => t !== early)));
   }
 
   private async replaceDetailAsync(previous: MessageDetail, detail: TurnDetail): Promise<void> {
