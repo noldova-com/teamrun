@@ -42,7 +42,7 @@ export class TeamRunApp {
   private static readonly MAIN: string = path.join(TeamRunApp.APP_ROOT, "node_modules", "@noldova", "desktop.electron", "main.js");
   private static readonly CLI: string = path.join(TeamRunApp.APP_ROOT, "node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js");
   private static readonly DOUBLE: string = path.join(import.meta.dirname, "codex-double.ts");
-  private static readonly REGISTRY_DOUBLE: string = path.join(import.meta.dirname, "acp-registry-double.cjs");
+  private static readonly REGISTRY_DOUBLE: string = path.join(import.meta.dirname, "acp-registry-double.ts");
   private static readonly REGISTRY_LOG_VARIABLE: string = "TEAMRUN_ACP_REGISTRY_DOUBLE_LOG";
   private static readonly REFUSED_PREFIX: string = "refused ";
   private static readonly WORK_PREFIX: string = "tre-";

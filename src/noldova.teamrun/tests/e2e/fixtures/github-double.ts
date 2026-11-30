@@ -6,18 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-"use strict";
+import { appendFileSync, existsSync } from "node:fs";
+import path from "node:path";
 
-const { appendFileSync, existsSync } = require("node:fs");
-const path = require("node:path");
-
-const preloadRuntime = require("./runtime-preload.cjs");
+import { preloadRuntime } from "./runtime-preload.ts";
 
 const code = process.env["TEAMRUN_GITHUB_DOUBLE_CODE"];
 const log = process.env["TEAMRUN_GITHUB_DOUBLE_LOG"];
-const gitHubHosts = new Set(["github.com", "api.github.com"]);
-const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const webProtocols = new Set(["http:", "https:", "ws:", "wss:"]);
+const gitHubHosts: ReadonlySet<string> = new Set(["github.com", "api.github.com"]);
+const loopbackHosts: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const webProtocols: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:"]);
 const deviceCodeUrl = "https://github.com/login/device/code";
 const accessTokenUrl = "https://github.com/login/oauth/access_token";
 const verificationUri = process.env["TEAMRUN_GITHUB_DOUBLE_VERIFICATION"] ?? "https://github.com/login/device";
@@ -25,27 +23,25 @@ const userUrl = "https://api.github.com/user";
 const login = "octo-e2e";
 const realFetch = globalThis.fetch;
 
-const answer = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+const answer = (status: number, body: unknown, headers: Readonly<Record<string, string>> = {}): Response =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 
-const isApproved = () => existsSync(`${log}.approved`);
+const urlOf = (input: RequestInfo | URL): string => Object.isString(input) ? input : "href" in input ? input.href : input.url;
 
-const urlOf = input => Object.isString(input) ? input : input instanceof URL ? input.href : input.url;
+const methodOf = (input: RequestInfo | URL, init: RequestInit | undefined): string =>
+  init?.method ?? (Object.isString(input) || "href" in input ? "GET" : input.method);
 
-const methodOf = (input, init) => init?.method ?? (Object.isObject(input) && !(input instanceof URL) ? input.method : "GET");
+const processName = (): string => process.type ?? (process.env["ELECTRON_RUN_AS_NODE"] === "1" ? "runtime" : "node");
 
-const processName = () => process.type ?? (process.env["ELECTRON_RUN_AS_NODE"] === "1" ? "runtime" : "node");
-
-const preload = `--require "${__filename.split(path.sep).join("/")}"`;
+const preload = `--require "${import.meta.filename.split(path.sep).join("/")}"`;
 const inherited = process.env["NODE_OPTIONS"] ?? "";
 
-if (!Object.isUndefined(code) && !Object.isUndefined(log) && !inherited.includes(preload))
-  process.env["NODE_OPTIONS"] = inherited === "" ? preload : `${inherited} ${preload}`;
-
-if (!Object.isUndefined(code) && !Object.isUndefined(log))
-  preloadRuntime(__filename);
-
 if (!Object.isUndefined(code) && !Object.isUndefined(log)) {
-  globalThis.fetch = async (input, init) => {
+  const isApproved = (): boolean => existsSync(`${log}.approved`);
+  if (!inherited.includes(preload))
+    process.env["NODE_OPTIONS"] = inherited === "" ? preload : `${inherited} ${preload}`;
+  preloadRuntime(import.meta.filename);
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(urlOf(input));
     const request = `${methodOf(input, init)} ${url.href}`;
     if (!webProtocols.has(url.protocol) || loopbackHosts.has(url.hostname))
