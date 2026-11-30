@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { ProfileException } from "./profile.exception.ts";
 import type { ProfileGroup } from "./profile-group.ts";
 import { ProfileNode } from "./profile.node.ts";
-import { SampledNode } from "./sampled-node.ts";
+import { SampledNode } from "./sampled.node.ts";
 import { SelfTime } from "./self-time.ts";
 
 export class CpuProfile {
