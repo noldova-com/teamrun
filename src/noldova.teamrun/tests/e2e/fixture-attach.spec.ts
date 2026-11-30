@@ -8,6 +8,7 @@
 
 import { expect } from "playwright/test";
 
+import { LinkedSite } from "./fixtures/linked-site.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 async function refuseLeaveAsync(app: TeamRunApp): Promise<string> {
@@ -41,4 +42,25 @@ test("reads the main window's tree for a test's own snapshot at once after the w
   const tree = String(testInfo.attachments.find(t => t.name === "after-leave.txt")?.body ?? "");
 
   expect([tree.includes("button \"Settings\""), tree.includes("TimeoutError")]).toEqual([true, false]);
+});
+
+test("lists each web view's guest with its contents and every web contents with its type and address at teardown", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  const site = await LinkedSite.startAsync();
+  try {
+    await app.nameLocalSitesAsync(site.origin);
+    await site.openFirstAsync(page);
+    await site.expectShownAsync(app.electronApp, page, "One");
+
+    await app.attachAsync(testInfo, false);
+    const lines = String(testInfo.attachments.find(t => t.name === "web-views.txt")?.body ?? "").split("\n");
+
+    const url = site.urlOf("One");
+    const guest = lines.find(t => t.startsWith("guest connected=true ") && t.includes(` url=${url} `)) ?? "";
+    const id = /contents=(\d+)/u.exec(guest)?.[1] ?? "none";
+    expect([id, lines.some(t => t.startsWith(`contents ${id} type=webview url=${url} `))]).toEqual([expect.stringMatching(/^\d+$/u), true]);
+  }
+  finally {
+    await site.closeAsync();
+  }
 });
