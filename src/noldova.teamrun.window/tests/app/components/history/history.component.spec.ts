@@ -291,6 +291,7 @@ describe("HistoryComponent", () => {
     ChatStoreService.release(context);
     AppearanceFixture.reset();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("keeps the list's own calls working while its trace can't read what it records, and skips what the list doesn't have", () => {
@@ -1764,6 +1765,43 @@ describe("HistoryComponent", () => {
     expect(context.parametersOf(MethodName.WrittenImageRead)).toEqual(new WrittenImageReadParams("c3", "r1", stored).toJson());
     expect(context.count(MethodName.WrittenImageRead)).toBe(1);
     expect(context.count(MethodName.MessageSend)).toBe(0);
+  });
+
+  it("counts a chat's last rows once its late measurements come and the list settles, where a second's wait gives up while they're held", async () => {
+    const native = ResizeObserver;
+    const held: (() => void)[] = [];
+    let isHeld = true;
+    vi.stubGlobal("ResizeObserver", class extends native {
+      public constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          const deliver = (): void => callback(entries, observer);
+          if (isHeld)
+            held.push(deliver);
+          else
+            requestAnimationFrame(deliver);
+        });
+      }
+    });
+    const at = SampleData.timestamp;
+    const wake = (sequence: number): Message => new Message(`w${sequence}`, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, `TeamRun restarted before your sub-agent agent-${sequence} ended.`, { source: "chatWake", wakeId: `w${sequence}-wake` }, at)],
+      null, at, null, at, [], null, null, [], new MessageSender("c3", null, "TeamRun"));
+    const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Run them.")], null, at, null, at),
+      ...Array.from({ length: 9 }, (_, index) => wake(index + 1))];
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 10).toJson() : pageOf(t));
+    const rows = (): number => element().querySelectorAll("[data-nol-row]").length;
+    fixture.componentRef.setInput("chatId", "c3");
+    await open("c3");
+    const opened = rows();
+
+    await expect(until(() => expect(rows()).toBe(10))).rejects.toThrow();
+    isHeld = false;
+    for (const deliver of held.splice(0))
+      requestAnimationFrame(deliver);
+    await settle();
+
+    expect(opened).toBeLessThan(10);
+    expect(rows()).toBe(10);
   });
 
   describe.each([
