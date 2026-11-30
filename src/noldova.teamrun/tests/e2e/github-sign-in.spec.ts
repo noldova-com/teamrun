@@ -12,8 +12,8 @@ import path from "node:path";
 import { type Locator, type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
-import type { OpenedLinks } from "./fixtures/opened-links.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
+import type { OpenedLinks } from "./types/opened-links.ts";
 
 interface IEdges {
   readonly left: number;

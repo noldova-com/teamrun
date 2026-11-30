@@ -9,12 +9,13 @@
 import { expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
-import { test } from "./fixtures/teamrun-app.fixture.ts";
+import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 type ComposerErrors = string[];
 
 declare global {
   var composerErrors: ComposerErrors | undefined;
+  var composerFieldHeight: number | undefined;
 }
 
 const LINES: number = 12;
@@ -29,6 +30,12 @@ test.describe("the composer", () => {
       window.addEventListener("error", event => errors.push(event.message));
     });
     const field = page.getByRole("combobox", { name: "Message", exact: true });
+    const emptyHeight = await field.evaluate(element => {
+      new ResizeObserver(() => {
+        globalThis.composerFieldHeight = element.getBoundingClientRect().height;
+      }).observe(element);
+      return element.getBoundingClientRect().height;
+    });
 
     for (let send = 1; send <= SENDS; send++) {
       const last = `Line ${LINES} of message ${send}.`;
@@ -36,7 +43,7 @@ test.describe("the composer", () => {
       await expect(page.getByText(last)).toHaveCount(2, { timeout: 60_000 });
       await expect(field).toHaveValue("");
     }
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect.poll(() => page.evaluate(() => globalThis.composerFieldHeight), TeamRunApp.pollOf()).toBe(emptyHeight);
 
     expect(await page.evaluate(() => globalThis.composerErrors)).toEqual([]);
     expect(app.unexpectedFailures).toEqual([]);
