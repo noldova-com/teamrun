@@ -35,6 +35,7 @@ export class AcpAgentsService implements IAcpAgentsService {
   private readonly secrets: ISharedMcpSecrets;
   private readonly events: IEventSink;
   private readonly log: ILog | null;
+  private readonly adding: Set<string> = new Set();
 
   public constructor(context: DatabaseContext, registry: ProviderKindRegistry, kinds: IProviderKindsService, providers: IProvidersService, catalog: IAcpAgentCatalog,
     secrets: ISharedMcpSecrets, events: IEventSink, log: ILog | null = null) {
@@ -68,18 +69,31 @@ export class AcpAgentsService implements IAcpAgentsService {
   }
 
   public async addAsync(params: AcpAgentIdParams): Promise<ProviderKind> {
-    if (this.registry.has(params.id))
+    if (this.isTaken(params.id))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatAcpAgentAlreadyAdded(params.id), [params.id]);
-    const offer = await this.catalog.readOfferAsync(params.id);
-    if (Object.isNull(offer))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatAcpAgentNotListed(params.id), [params.id]);
-    if (!Object.isNull(offer.unavailable))
-      throw new ServiceException(ErrorCode.Unavailable, offer.unavailable, [params.id]);
-    return this.addStoredAsync(offer.stored);
+    this.adding.add(params.id);
+    try {
+      const offer = await this.catalog.readOfferAsync(params.id);
+      if (Object.isNull(offer))
+        throw new ServiceException(ErrorCode.NotFound, Resources.formatAcpAgentNotListed(params.id), [params.id]);
+      if (!Object.isNull(offer.unavailable))
+        throw new ServiceException(ErrorCode.Unavailable, offer.unavailable, [params.id]);
+      return await this.addStoredAsync(offer.stored);
+    }
+    finally {
+      this.adding.delete(params.id);
+    }
   }
 
-  public addLocalAsync(params: AcpLocalCommandAddParams): Promise<ProviderKind> {
-    return this.addStoredAsync(this.catalog.localOf(params, t => this.registry.has(t)));
+  public async addLocalAsync(params: AcpLocalCommandAddParams): Promise<ProviderKind> {
+    const stored = this.catalog.localOf(params, t => this.isTaken(t));
+    this.adding.add(stored.kind);
+    try {
+      return await this.addStoredAsync(stored);
+    }
+    finally {
+      this.adding.delete(stored.kind);
+    }
   }
 
   public async removeAsync(params: AcpAgentIdParams): Promise<void> {
@@ -101,6 +115,10 @@ export class AcpAgentsService implements IAcpAgentsService {
       void this.secrets.removeAsync(reference).catch((error: unknown) => this.log?.write(Resources.formatAcpAgentSecretKept(stored.kind, AcpAgentsService.describe(error))));
     await this.catalog.removeFilesAsync(stored);
     this.publishChanged();
+  }
+
+  private isTaken(kind: string): boolean {
+    return this.registry.has(kind) || this.adding.has(kind);
   }
 
   private async addStoredAsync(stored: AcpStoredAgent): Promise<ProviderKind> {

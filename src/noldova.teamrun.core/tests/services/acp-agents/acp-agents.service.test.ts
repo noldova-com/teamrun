@@ -29,6 +29,12 @@ class FakeAcpAgentCatalog implements IAcpAgentCatalog {
   public readonly listed: (readonly AcpStoredAgent[])[] = [];
   public refusals: ReadonlyMap<string, unknown> = new Map();
   public installation: FakeProviderKindInstallation | null = null;
+  public gate: Promise<void> | null = null;
+  private opening: (() => void) | null = null;
+
+  public nextOpening(): Promise<void> {
+    return new Promise(resolve => { this.opening = () => resolve(); });
+  }
 
   public listAsync(stored: readonly AcpStoredAgent[]): Promise<AcpAgentListing> {
     this.listed.push(stored);
@@ -47,15 +53,18 @@ class FakeAcpAgentCatalog implements IAcpAgentCatalog {
     return new AcpStoredAgent(isTaken("local-mine") ? "local-mine-2" : "local-mine", params.name, { secrets: params.secrets.map(t => t.reference) });
   }
 
-  public openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter> {
+  public async openAsync(stored: AcpStoredAgent, save: (json: JsonObject) => Promise<void>): Promise<IProviderAdapter> {
+    this.opening?.();
+    if (!Object.isNull(this.gate))
+      await this.gate;
     if (this.refusals.has(stored.kind))
-      return Promise.reject(this.refusals.get(stored.kind));
+      throw this.refusals.get(stored.kind);
     const adapter = new FakeProviderAdapter(stored.kind);
     if (!Object.isNull(this.installation))
       adapter.installation = this.installation;
     this.opened.set(stored.kind, adapter);
     this.saves.set(stored.kind, save);
-    return Promise.resolve(adapter);
+    return adapter;
   }
 
   public referencesOf(stored: AcpStoredAgent): readonly string[] {
@@ -151,6 +160,51 @@ export class AcpAgentsServiceTests {
 
       Assert.areEqual("local-mine,local-mine-2", [first.id, second.id].join(","));
       Assert.isTrue(host.registry.has("local-mine-2"));
+    });
+  }
+
+  @TestMethod
+  public refusesASecondAddOfAnAgentWhileTheFirstStillOpensAsAlreadyAdded(): Promise<void> {
+    return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
+      catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));
+      let open = (): void => undefined;
+      catalog.gate = new Promise(resolve => { open = () => resolve(); });
+
+      const opening = catalog.nextOpening();
+      const first = service.addAsync(new AcpAgentIdParams("droid"));
+      await opening;
+      const reached = catalog.nextOpening().then(() => "opened");
+      const second = service.addAsync(new AcpAgentIdParams("droid")).then(() => "added", (error: unknown) => error);
+      await Promise.race([second, reached]);
+      open();
+      const kind = await first;
+      const failure = await second;
+
+      Assert.areEqual("droid", kind.id);
+      Assert.isInstanceOf(failure, ServiceException);
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatAcpAgentAlreadyAdded("droid")}`, `${failure.info.name} ${failure.message}`);
+      Assert.areEqual("droid:Agent droid:{\"version\":\"1.0.0\"}", await AcpAgentsServiceTests.rowsAsync(host));
+    });
+  }
+
+  @TestMethod
+  public addsTwoLocalCommandsAddedAtOnceUnderTwoKinds(): Promise<void> {
+    return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
+      const params = new AcpLocalCommandAddParams("Mine", "node", [], []);
+      let open = (): void => undefined;
+      catalog.gate = new Promise(resolve => { open = () => resolve(); });
+
+      const opening = catalog.nextOpening();
+      const first = service.addLocalAsync(params);
+      await opening;
+      const reached = catalog.nextOpening();
+      const second = service.addLocalAsync(params);
+      await reached;
+      open();
+      const kinds = await Promise.all([first, second]);
+
+      Assert.areEqual("local-mine,local-mine-2", kinds.map(t => t.id).join(","));
+      Assert.isTrue(host.registry.has("local-mine") && host.registry.has("local-mine-2"));
     });
   }
 
