@@ -23,6 +23,7 @@ import "@noldova/context.core";
 import { type ISenderSends, type ISenderTokens, type ITeammatesService, Resources as CoreResources, type SendAsk } from "@noldova/teamrun.core";
 import { MentionResolver, MessageSendParams, TeammateMention } from "@noldova/teamrun.protocol";
 
+import { PermissionTitle } from "../models/permission-title.js";
 import { Resources } from "../resources.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { MethodFailures } from "./method-failures.js";
@@ -80,7 +81,7 @@ export class SendTool implements IToolHandler {
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, tool),
       subject: ask.chatId,
-      title: ask.title,
+      title: PermissionTitle.clean(ask.title),
       details: [
         { label: CoreResources.sendChatLabel, kind: PermissionDetailKind.Text, value: ask.chatTitle },
         { label: CoreResources.sendStartsLabel, kind: PermissionDetailKind.Text, value: ask.starts },

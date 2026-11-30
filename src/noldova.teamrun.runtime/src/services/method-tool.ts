@@ -24,6 +24,7 @@ import { type IConversationsService, Resources as CoreResources } from "@noldova
 
 import { ChangeGuard } from "../enums/change-guard.js";
 import type { ChangeView } from "../models/change-view.js";
+import { PermissionTitle } from "../models/permission-title.js";
 import type { TeamRunChange } from "../models/teamrun-change.js";
 import { Resources } from "../resources.js";
 import type { ChangeSubjects } from "./change-subjects.js";
@@ -107,7 +108,7 @@ export class MethodTool implements IToolHandler {
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, this.change.descriptor.name),
       subject: view.subject,
-      title: view.title,
+      title: PermissionTitle.clean(view.title),
       details: view.details,
       risk: this.change.descriptor.risk.default,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]

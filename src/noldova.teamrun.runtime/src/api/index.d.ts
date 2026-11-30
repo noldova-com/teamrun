@@ -1293,6 +1293,19 @@ export declare class ChangeView {
 }
 
 /**
+ * A permission request's title as Noldova Desktop takes it: on one line, with no control or bidirectional control character.
+ */
+export declare class PermissionTitle {
+  /**
+   * Cleans a title built from names and titles that people or agents wrote: removes each format character, such as a bidirectional control or a
+   * zero-width space, and turns each run of white space and control characters, such as a tab or a line break, into one space.
+   * @param text The title as built.
+   * @returns The title, trimmed.
+   */
+  public static clean(text: string): string;
+}
+
+/**
  * One of TeamRun's change tools: its descriptor, the method it calls, and whether and when it asks the person first.
  */
 export declare class TeamRunChange {
