@@ -14,17 +14,25 @@ import { expect } from "playwright/test";
 import { LinkedSite } from "./fixtures/linked-site.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
+type WindowLeave = "no window" | "pending" | "refused" | "allowed";
+
+declare global {
+  var windowLeave: WindowLeave | undefined;
+}
+
 async function refuseLeaveAsync(app: TeamRunApp): Promise<string> {
   const page = await app.startAsync();
   await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible({ timeout: 30_000 });
   const address = page.url();
   await app.electronApp.evaluate(({ webContents }, shown) => {
     const contents = webContents.getAllWebContents().find(t => t.getURL() === shown);
-    Object.assign(globalThis, { windowLeave: contents === undefined ? "no window" : "pending" });
-    contents?.on("will-navigate", event => Object.assign(globalThis, { windowLeave: event.defaultPrevented ? "refused" : "allowed" }));
+    globalThis.windowLeave = contents === undefined ? "no window" : "pending";
+    contents?.on("will-navigate", event => {
+      globalThis.windowLeave = event.defaultPrevented ? "refused" : "allowed";
+    });
     void contents?.executeJavaScript("location.href = 'https://example.com/'; true");
   }, address);
-  await expect.poll(() => app.electronApp.evaluate(() => String(Reflect.get(globalThis, "windowLeave"))), TeamRunApp.pollOf(30_000)).toBe("refused");
+  await expect.poll(() => app.electronApp.evaluate(() => String(globalThis.windowLeave)), TeamRunApp.pollOf(30_000)).toBe("refused");
   return address;
 }
 

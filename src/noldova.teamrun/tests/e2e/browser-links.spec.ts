@@ -10,6 +10,7 @@ import { type Locator, type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
+import type { OpenedLinks } from "./types/opened-links.ts";
 
 interface IBox {
   readonly left: number;
@@ -194,14 +195,14 @@ test("Settings' Browser Links page lines up with Settings' other pages and keeps
 test("a link clicked in a reply opens in the app's browser as the Links settings say by default, and Ctrl+click opens it in the person's browser", async ({ app }) => {
   const page = await app.openChatAsync();
   await app.electronApp.evaluate(({ shell }) => {
-    const opened: string[] = [];
-    Reflect.set(globalThis, "openedLinks", opened);
+    const opened: OpenedLinks = [];
+    globalThis.openedLinks = opened;
     shell.openExternal = (url: string): Promise<void> => {
       opened.push(url);
       return Promise.resolve();
     };
   });
-  const openedAsync = (): Promise<unknown> => app.electronApp.evaluate(() => Reflect.get(globalThis, "openedLinks"));
+  const openedAsync = (): Promise<OpenedLinks | undefined> => app.electronApp.evaluate(() => globalThis.openedLinks);
   await app.sendAsync(`${CodexDouble.REPLY_PREFIX}See [${LINK_TEXT}](${LINK}).`);
   const links = page.getByRole("link", { name: LINK_TEXT, exact: true });
   await expect(links).toHaveCount(2, { timeout: 60_000 });
