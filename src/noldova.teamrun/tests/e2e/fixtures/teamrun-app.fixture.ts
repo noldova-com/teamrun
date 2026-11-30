@@ -17,6 +17,7 @@ import type { Size } from "electron";
 import { type ElectronApplication, type Locator, type Page, type TestInfo, _electron, test as base, expect } from "playwright/test";
 
 import type { IDesktopBridge } from "../interfaces/i-desktop-bridge.ts";
+import type { ITabRow } from "../interfaces/i-tab-row.ts";
 import type { ITeamRunFixtures } from "../interfaces/i-team-run-fixtures.ts";
 import type { IWebViewElement } from "../interfaces/i-web-view-element.ts";
 import type { IWindowBounds } from "../interfaces/i-window-bounds.ts";
@@ -185,7 +186,7 @@ export class TeamRunApp {
     const group = TeamRunApp.groupOf(page, name);
     const tab = TeamRunApp.tabOf(page, name);
     await expect(async () => {
-      const row = await group.locator(".nol-tab-group-scroller").evaluate(scroller => {
+      const row = await group.locator(".nol-tab-group-scroller").evaluate((scroller): ITabRow => {
         const box = scroller.getBoundingClientRect();
         const buttons = scroller.querySelector(":scope > .nol-tab-group-actions")?.getBoundingClientRect();
         return {
