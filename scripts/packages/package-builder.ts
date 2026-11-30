@@ -18,6 +18,7 @@ import type { NpmCommand } from "../toolchain/npm-command.ts";
 import { TypeScriptCompiler } from "../toolchain/typescript-compiler.ts";
 import { ArchiveReader } from "./archive.reader.ts";
 import type { BuildLayout } from "./build-layout.ts";
+import { PackageCopy } from "./package-copy.ts";
 import type { PackageManifest } from "./package-manifest.ts";
 import type { PackageVersions } from "./package-versions.ts";
 import { PackageException } from "./package.exception.ts";
@@ -74,7 +75,7 @@ export class PackageBuilder {
     const inputs = [
       this.layout.locateSource(manifest, PackageBuilder.MANIFEST_FILE),
       this.layout.locateSource(manifest, PackageBuilder.SOURCE_FOLDER),
-      ...this.listCopies(manifest).map(([source]) => source)
+      ...this.listCopies(manifest).map(t => t.source)
     ];
     const scripts = this.layout.locateSource(manifest, PackageBuilder.SCRIPTS_FOLDER);
     if (existsSync(scripts))
@@ -106,14 +107,14 @@ export class PackageBuilder {
       throw new PackageException(`${operation} failed with exit code ${result.exitCode}:\n${result.text}`);
   }
 
-  private static async listFilesAsync(source: string, entry: string): Promise<readonly (readonly [string, string])[]> {
+  private static async listFilesAsync(source: string, entry: string): Promise<readonly PackageCopy[]> {
     if (!(await stat(source)).isDirectory())
-      return [[source, entry]];
-    const files: (readonly [string, string])[] = [];
+      return [new PackageCopy(source, entry)];
+    const files: PackageCopy[] = [];
     for (const name of (await readdir(source, { recursive: true })).sort()) {
       const file = path.join(source, name);
       if ((await stat(file)).isFile())
-        files.push([file, `${entry}/${name.split(path.sep).join(path.posix.sep)}`]);
+        files.push(new PackageCopy(file, `${entry}/${name.split(path.sep).join(path.posix.sep)}`));
     }
     return files;
   }
@@ -133,8 +134,8 @@ export class PackageBuilder {
       await this.compileAsync(manifest, PackageBuilder.SOURCE_FOLDER, this.layout.locateSource(manifest, PackageBuilder.SOURCE_FOLDER), output);
     await this.stampResourcesAsync(output);
     await writeFile(path.join(output, PackageBuilder.MANIFEST_FILE), this.versions.stampManifest(manifest, await readFile(this.layout.locateSource(manifest, PackageBuilder.MANIFEST_FILE), "utf8")));
-    for (const [source, name] of this.listCopies(manifest))
-      await copyFile(source, path.join(output, name));
+    for (const { source, entry } of this.listCopies(manifest))
+      await copyFile(source, path.join(output, entry));
     if (!buildsItself)
       await this.copyDeclarationsAsync(path.dirname(declarations), output);
   }
@@ -147,8 +148,8 @@ export class PackageBuilder {
       throw new PackageException([...differences, PackageBuilder.INPUTS_RULE].join("\n"));
   }
 
-  public async listCopiesAsync(manifest: PackageManifest): Promise<readonly (readonly [string, string])[]> {
-    const copies: (readonly [string, string])[] = [...this.listCopies(manifest)];
+  public async listCopiesAsync(manifest: PackageManifest): Promise<readonly PackageCopy[]> {
+    const copies: PackageCopy[] = [...this.listCopies(manifest)];
     const script = this.layout.locateSource(manifest, ...PackageBuilder.BUILD_SCRIPT);
     if (existsSync(script))
       for (const source of await this.listScriptInputsAsync(manifest, script))
@@ -164,7 +165,7 @@ export class PackageBuilder {
     const packed = await this.archives.readAsync(archive);
     const differences: string[] = [];
     for (const source of copies)
-      for (const [file, entry] of await PackageBuilder.listFilesAsync(source, `${PackageBuilder.ARCHIVE_FOLDER}/${path.basename(source)}`)) {
+      for (const { source: file, entry } of await PackageBuilder.listFilesAsync(source, `${PackageBuilder.ARCHIVE_FOLDER}/${path.basename(source)}`)) {
         const copy = packed.get(entry);
         const origin = path.relative(this.layout.root, file).split(path.sep).join(path.posix.sep);
         if (Object.isUndefined(copy))
@@ -175,11 +176,11 @@ export class PackageBuilder {
     return differences;
   }
 
-  private listCopies(manifest: PackageManifest): readonly (readonly [string, string])[] {
-    const optional = [PackageBuilder.README_FILE, ...PackageBuilder.MODULE_FILES].map(t => [this.layout.locateSource(manifest, t), t] as const);
+  private listCopies(manifest: PackageManifest): readonly PackageCopy[] {
+    const optional = [PackageBuilder.README_FILE, ...PackageBuilder.MODULE_FILES].map(t => new PackageCopy(this.layout.locateSource(manifest, t), t));
     return [
-      [path.join(this.layout.root, PackageBuilder.LICENSE_FILE), PackageBuilder.LICENSE_FILE],
-      ...optional.filter(([source]) => existsSync(source))
+      new PackageCopy(path.join(this.layout.root, PackageBuilder.LICENSE_FILE), PackageBuilder.LICENSE_FILE),
+      ...optional.filter(t => existsSync(t.source))
     ];
   }
 

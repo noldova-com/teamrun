@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { ProfileException } from "./profile.exception.ts";
 import type { ProfileGroup } from "./profile-group.ts";
 import { ProfileNode } from "./profile.node.ts";
+import { SampledNode } from "./sampled.node.ts";
 import { SelfTime } from "./self-time.ts";
 
 export class CpuProfile {
@@ -55,28 +56,23 @@ export class CpuProfile {
     return busy;
   }
 
-  public get sampledNodes(): readonly (readonly [ProfileNode, number])[] {
-    return [...this.selfTimes].map(([id, milliseconds]) => [this.nodeOf(id), milliseconds] as const);
+  public get sampledNodes(): readonly SampledNode[] {
+    return [...this.selfTimes].map(([id, milliseconds]) => new SampledNode(this.nodeOf(id), milliseconds));
   }
 
   public inclusiveMillisecondsOf(groups: readonly ProfileGroup[]): ReadonlyMap<string, number> {
-    const totals = new Map<string, number>(groups.map(t => [t.name, 0]));
-    for (const [id, milliseconds] of this.selfTimes) {
-      const stack = [this.nodeOf(id), ...this.callersOf(id, Number.POSITIVE_INFINITY)];
-      for (const group of groups.filter(t => stack.some(u => t.includes(u))))
-        totals.set(group.name, totals.get(group.name)! + milliseconds);
-    }
-    return totals;
+    const stacks = new Map(this.sampledNodes.map(t => [t, [t.node, ...this.callersOf(t.node.id, Number.POSITIVE_INFINITY)]]));
+    return new Map(groups.map(group => [group.name, [...stacks].filter(([, stack]) => stack.some(t => group.includes(t))).reduce((total, [sampled]) => total + sampled.milliseconds, 0)]));
   }
 
   public topSelfTimes(count: number): readonly SelfTime[] {
-    const byLabel = new Map<string, { node: ProfileNode; milliseconds: number }>();
+    const byLabel = new Map<string, SampledNode>();
     for (const [id, milliseconds] of this.selfTimes) {
       const node = this.nodeOf(id);
       if (CpuProfile.NOT_CODE.has(node.functionName))
         continue;
       const found = byLabel.get(node.label);
-      byLabel.set(node.label, { node: found?.node ?? node, milliseconds: (found?.milliseconds ?? 0) + milliseconds });
+      byLabel.set(node.label, new SampledNode(found?.node ?? node, (found?.milliseconds ?? 0) + milliseconds));
     }
     return [...byLabel.values()].sort((a, b) => b.milliseconds - a.milliseconds).slice(0, count)
       .map(t => new SelfTime(t.node, t.milliseconds, this.callersOf(t.node.id, CpuProfile.CALLER_LIMIT)));

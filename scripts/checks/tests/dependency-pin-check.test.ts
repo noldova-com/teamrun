@@ -19,6 +19,7 @@ import { ProcessRunner } from "../../processes/process-runner.ts";
 import { Git } from "../../repository/git.ts";
 import { RepositoryFiles } from "../../repository/repository-files.ts";
 import { DependencyPinCheck } from "../dependency-pin-check.ts";
+import { CheckOutput } from "./fixtures/check-output.fixture.ts";
 
 const folders: string[] = [];
 
@@ -30,6 +31,16 @@ const DECLARATION = "src/noldova.teamrun/module.json";
 const PART = "src/noldova.teamrun.runtime/package.json";
 const WINDOW = "src/noldova.teamrun.window/package.json";
 const ANGULAR = "@angular/core";
+
+class SharedPin {
+  public readonly shared: string;
+  public readonly pin: string;
+
+  public constructor(shared: string, pin: string) {
+    this.shared = shared;
+    this.pin = pin;
+  }
+}
 
 const write = (root: string, file: string, text: string): void => {
   mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -64,12 +75,12 @@ const repositoryAsync = async (sample: {
   return root;
 };
 
-const runAsync = async (sample: Parameters<typeof repositoryAsync>[0] = {}): Promise<{ passed: boolean; text: string }> => {
+const runAsync = async (sample: Parameters<typeof repositoryAsync>[0] = {}): Promise<CheckOutput> => {
   const root = await repositoryAsync(sample);
   let text = "";
   const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
   const passed = await new DependencyPinCheck(root, new RepositoryFiles(root, new Git(root, new ProcessRunner()))).runAsync(output);
-  return { passed, text };
+  return new CheckOutput(passed, text);
 };
 
 describe("DependencyPinCheck", () => {
@@ -137,7 +148,7 @@ describe("DependencyPinCheck", () => {
     ]);
   });
 
-  for (const [shared, pin] of [[CONTEXT, "0.0.2"], [KIT, "0.0.97"]] as const)
+  for (const { shared, pin } of [new SharedPin(CONTEXT, "0.0.2"), new SharedPin(KIT, "0.0.97")])
     it(`fails an exact peer on ${shared}, which takes a range so a release of its own reaches TeamRun with one pin change`, async () => {
       const { passed, text } = await runAsync({ peers: { [RUNTIME]: ">=0.0.72 <0.1.0", [shared]: pin },
         pins: { [RUNTIME]: "0.0.72", [CONTEXT]: "0.0.2", [TERMINAL]: "0.0.62", [KIT]: "0.0.97" } });

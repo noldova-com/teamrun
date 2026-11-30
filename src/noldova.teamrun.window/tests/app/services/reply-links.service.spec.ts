@@ -1,0 +1,151 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+
+import "@noldova/context.core";
+import { LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
+import { ConversationIdParams, DetailKind, EventName, LinkedPaths, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+
+import { ImageOpenMode } from "../../../src/app/enums/image-open-mode";
+import { ViewedImage } from "../../../src/app/models/viewed-image";
+import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { ImageViewerService } from "../../../src/app/services/image-viewer.service";
+import { ReplyLinksService } from "../../../src/app/services/reply-links.service";
+import { Resources } from "../../../src/resources";
+import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { ImageViewerWalk } from "../../fixtures/image-viewer-walk.fixture";
+import { RanCommand } from "../../fixtures/ran-command.fixture";
+import { SampleData } from "../../fixtures/sample-data.fixture";
+import { Wait } from "../../fixtures/wait.fixture";
+
+describe("ReplyLinksService", () => {
+  const linked = SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+    [SampleData.detail(0, DetailKind.Text, "See [a](out/a.png), [b](out/b.png) and [the notes](docs/notes.md).")]);
+  let context: FakeWindowPartContext;
+  let store: ChatStoreService;
+  let links: ReplyLinksService;
+
+  beforeEach(async () => {
+    context = SampleData.createContext();
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider, ImageViewerService.provider,
+      ReplyLinksService] });
+    store = TestBed.inject(ChatStoreService);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    links = TestBed.inject(ReplyLinksService);
+  });
+
+  afterEach(() => ChatStoreService.release(context));
+
+  it("names a path by its last part on either separator, keeping a path with none", () => {
+    expect([ReplyLinksService.nameOf("D:\\repo\\notes.md"), ReplyLinksService.nameOf("/repo/notes.md"), ReplyLinksService.nameOf("notes.md"),
+      ReplyLinksService.nameOf("/repo/")]).toEqual(["notes.md", "notes.md", "notes.md", "/repo/"]);
+  });
+
+  it("finds a link's path in the chat's folder first, then as a full path, and none for a relative link without a folder", () => {
+    expect([ReplyLinksService.pathOf("a.md", "/repo"), ReplyLinksService.pathOf("/elsewhere/a.md", "/repo"), ReplyLinksService.pathOf("a.md", null)])
+      .toEqual(["/repo/a.md", "/elsewhere/a.md", null]);
+  });
+
+  it("opens a web link through the window, a chat link as its chat, and nothing for an unknown chat", () => {
+    links.openLink("https://example.com", LinkGesture.Plain);
+    links.openLink(`${Resources.chatLinkPrefix}c1`, LinkGesture.Plain);
+    links.openLink(`${Resources.chatLinkPrefix}missing`, LinkGesture.Plain);
+
+    expect([context.links, context.openedDocuments.map(t => [t.name, t.instance])]).toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
+  });
+
+  it("shows a chat's page in the browser under the chat's project", async () => {
+    links.showChatPage("c1");
+
+    await Wait.until(() => expect(context.ranCommands).toEqual([new RanCommand(Resources.browserOpenPageCommand,
+      { [Resources.browserProfileKeyField]: "p1", [Resources.browserInstanceField]: "c1" })]));
+  });
+
+  it("only shows a full-path image in its folder, opens another file, and shows the file when it can't be opened", async () => {
+    links.openFile("/elsewhere/shot.png", SampleData.userMessage, null);
+    links.openFile("/elsewhere/notes.md", SampleData.userMessage, null);
+    await Wait.until(() => expect([context.shownInFolder, context.openedFiles]).toEqual([["/elsewhere/shot.png"], ["/elsewhere/notes.md"]]));
+    context.openFileFailure = "Not opened";
+
+    links.openFile("/elsewhere/plan.md", SampleData.userMessage, null);
+
+    await Wait.until(() => expect(context.shownInFolder).toEqual(["/elsewhere/shot.png", "/elsewhere/plan.md"]));
+    expect(context.shownNotices()).toEqual([]);
+  });
+
+  it("opens a full-path link outside the chat's folder as a full path, and refuses a link that leaves the folder", async () => {
+    links.openFile("/elsewhere/shot.png", linked, "D:\\repo");
+    links.openFile("/elsewhere/notes.md", linked, "D:\\repo");
+    links.openFile("../outside.md", linked, "D:\\repo");
+
+    await Wait.until(() => expect([context.shownInFolder, context.openedFiles, context.shownNotices().map(t => t.text)])
+      .toEqual([["/elsewhere/shot.png"], ["/elsewhere/notes.md"], [Resources.formatLinkedFileRefused("outside.md")]]));
+    expect(document.querySelector("nol-teamrun-image-viewer")).toBeNull();
+  });
+
+  it("reports a file that can't be opened or shown, and a link that names no file it may open", async () => {
+    context.openFileFailure = "Not opened";
+    context.showInFolderFailure = "Not shown";
+
+    links.openFile("/elsewhere/plan.md", SampleData.userMessage, null);
+    links.openFile("plan.md", SampleData.userMessage, null);
+
+    await Wait.until(() => expect(context.shownNotices().map(t => t.text).toSorted())
+      .toEqual([Resources.formatLinkedFileFailed("plan.md"), Resources.formatLinkedFileRefused("plan.md")].toSorted()));
+  });
+
+  it("opens an image the reply links to in the chat's folder in the viewer among the reply's linked images and the ones passed, each once", async () => {
+    context.fail(MethodName.WrittenImageRead, "Not read");
+    const path = "D:\\repo\\out/a.png";
+    const copy = new ViewedImage(ViewedImage.written("c1", "m2", path).key, "c1", "copy.png", "image/png", path, null, "m2");
+
+    links.openFile("out/b.png", linked, "D:\\repo", [copy, ViewedImage.fromData("m2-extra", "c1", "c.png", "image/png", "AAAA")]);
+    await Wait.until(() => expect(ImageViewerWalk.shownName).toBe("b.png"));
+    const names = await ImageViewerWalk.namesAsync();
+    await ImageViewerWalk.closeAsync();
+
+    expect([names, context.openedDocuments, context.openedFiles, context.shownInFolder]).toEqual([["a.png", "b.png", "c.png"], [], [], []]);
+  });
+
+  it("opens an image the reply links to in the chat's folder in a tab when the setting says so", () => {
+    context.changeSetting(Resources.imageOpenModeSetting, ImageOpenMode.Tab);
+
+    links.openFile("out/b.png", linked, "D:\\repo");
+
+    expect([context.openedDocuments.map(t => [t.name, t.title]), document.querySelector("nol-teamrun-image-viewer")])
+      .toEqual([[[Resources.imageDocumentName, "b.png"]], null]);
+  });
+
+  it("opens a file in the chat's folder that isn't a linked image as a file, and shows a folder in the file manager", async () => {
+    const folder = "D:\\repo\\docs";
+    context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === folder)).toJson());
+
+    links.openFile("docs/notes.md", linked, "D:\\repo");
+    links.openFile("out/z.png", linked, "D:\\repo");
+    links.openFile("docs", linked, "D:\\repo");
+
+    await Wait.until(() => expect([context.openedFiles.toSorted(), context.shownInFolder]).toEqual([["D:\\repo\\docs/notes.md", "D:\\repo\\out/z.png"], [folder]]));
+    expect([context.openedDocuments, document.querySelector("nol-teamrun-image-viewer"), context.shownNotices()]).toEqual([[], null, []]);
+  });
+
+  it("reports nothing when a file of a deleted chat can't be opened or shown", async () => {
+    context.openFileFailure = "Not opened";
+    context.showInFolderFailure = "Not shown";
+    const user = SampleData.userMessage;
+    const other = new Message("m9", "c9", 0, user.author, null, MessageStatus.Completed, user.details, null, SampleData.timestamp, null, SampleData.timestamp);
+    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    await Wait.until(() => expect(store.isDeleted("c1")).toBe(true));
+
+    links.openFile("/elsewhere/plan.md", linked, null);
+    links.openFile("/elsewhere/other.md", other, null);
+
+    await Wait.until(() => expect(context.shownNotices().map(t => t.text)).toEqual([Resources.formatLinkedFileFailed("other.md")]));
+    expect(context.shownInFolder).toEqual(["/elsewhere/plan.md", "/elsewhere/other.md"]);
+  });
+});

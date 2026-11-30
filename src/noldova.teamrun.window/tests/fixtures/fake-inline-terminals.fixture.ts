@@ -21,14 +21,19 @@ export class FakeInlineTerminal implements IInlineTerminal {
   public readonly maximumRows: number;
   public readonly rowHeight: WritableSignal<number> = signal(0);
   public readonly events: string[] = [];
+  private readonly sized: boolean;
 
-  public constructor(sessionId: string, maximumRows: number) {
+  public constructor(sessionId: string, maximumRows: number, rowHeight: number = 0) {
     this.sessionId = sessionId;
     this.maximumRows = maximumRows;
+    this.sized = rowHeight > 0;
+    this.rowHeight.set(rowHeight);
+    this.size(maximumRows);
   }
 
   public setMaximumRows(rows: number): void {
     this.events.push(`rows ${rows}`);
+    this.size(rows);
   }
 
   public setShown(shown: boolean): void {
@@ -42,13 +47,19 @@ export class FakeInlineTerminal implements IInlineTerminal {
   public dispose(): void {
     this.events.push("dispose");
   }
+
+  private size(rows: number): void {
+    if (this.sized)
+      this.element.style.height = `${rows * this.rowHeight()}px`;
+  }
 }
 
 export class FakeInlineTerminals {
   public readonly opened: FakeInlineTerminal[] = [];
+  public rowHeight: number = 0;
 
   public open(sessionId: string, rows: number): FakeInlineTerminal {
-    const terminal = new FakeInlineTerminal(sessionId, rows);
+    const terminal = new FakeInlineTerminal(sessionId, rows, this.rowHeight);
     this.opened.push(terminal);
     return terminal;
   }
