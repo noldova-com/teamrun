@@ -17,6 +17,7 @@ import { type ElectronApplication, type Locator, type Page, type TestInfo, _elec
 
 import type { IDesktopBridge } from "../interfaces/i-desktop-bridge.ts";
 import type { ITeamRunFixtures } from "../interfaces/i-team-run-fixtures.ts";
+import type { IWebViewElement } from "../interfaces/i-web-view-element.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { PollTiming } from "./poll-timing.ts";
@@ -612,11 +613,10 @@ export class TeamRunApp {
   }
 
   private static async readWebViewsAsync(application: ElectronApplication): Promise<string> {
-    const guests = await Promise.all(application.windows().filter(t => !t.isClosed()).map(t => t.evaluate(() => [...document.querySelectorAll("webview")].map(u => {
-      const read = (name: string): string => {
+    const guests = await Promise.all(application.windows().filter(t => !t.isClosed()).map(t => t.evaluate(() => [...document.querySelectorAll<IWebViewElement>("webview")].map(u => {
+      const read = (call: () => number | string): string => {
         try {
-          const member: unknown = Reflect.get(u, name);
-          return typeof member === "function" ? String(Reflect.apply(member, u, [])) : "none";
+          return String(call());
         }
         catch (error) {
           return `throws ${String(error)}`;
@@ -624,7 +624,7 @@ export class TeamRunApp {
       };
       const box = u.getBoundingClientRect();
       const style = getComputedStyle(u);
-      return `guest connected=${u.isConnected} contents=${read("getWebContentsId")} url=${read("getURL")} partition=${u.getAttribute("partition")} size=${box.width}x${box.height} display=${style.display} visibility=${style.visibility}`;
+      return `guest connected=${u.isConnected} contents=${read(() => u.getWebContentsId())} url=${read(() => u.getURL())} partition=${u.getAttribute("partition")} size=${box.width}x${box.height} display=${style.display} visibility=${style.visibility}`;
     })).catch((error: unknown) => [`guests of ${t.url()} not read: ${String(error)}`])));
     const contents = await application.evaluate(({ webContents }) => webContents.getAllWebContents()
       .map(t => `contents ${t.id} type=${t.getType()} url=${t.getURL()} loading=${t.isLoading()} crashed=${t.isCrashed()}`))
