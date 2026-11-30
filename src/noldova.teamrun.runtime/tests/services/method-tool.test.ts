@@ -27,7 +27,7 @@ import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js
 @TestClass
 export class MethodToolTests {
   private static readonly at: string = "2026-11-28T10:00:00.000Z";
-  private static readonly refused: RegExp = /[\p{Cc}  ‪-‮⁦-⁩]/u;
+  private static readonly refused: RegExp = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
 
   @TestMethod
   public async makesALowRiskChangeWithoutAskingAndAnswersWithTheMethodsResult(): Promise<void> {
@@ -158,9 +158,9 @@ export class MethodToolTests {
     const handler = new RecordingMethod(() => Promise.resolve(null));
 
     await MethodToolTests.toolOf("teamrun_create_teammate", new ChangeServices(), handler)
-      .handleAsync(MethodToolTests.callOf("c1/t1", { name: "\tCy‮⁦ Lee\r\n", provider_id: "v2" }, permissions));
+      .handleAsync(MethodToolTests.callOf("c1/t1", { name: "\tCy\u202E\u2066 Lee\r\n", provider_id: "v2" }, permissions));
 
-    Assert.areEqual(JSON.stringify([["Add the teammate Cy Lee", false, "\tCy‮⁦ Lee\r\n"]]),
+    Assert.areEqual(JSON.stringify([["Add the teammate Cy Lee", false, "\tCy\u202E\u2066 Lee\r\n"]]),
       JSON.stringify(permissions.requests.map(t => [t.title, MethodToolTests.refused.test(t.title), t.details[0]?.value])));
     Assert.areEqual(1, handler.payloads.length);
   }

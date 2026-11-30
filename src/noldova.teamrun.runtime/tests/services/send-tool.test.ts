@@ -20,7 +20,7 @@ import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js
 
 @TestClass
 export class SendToolTests {
-  private static readonly refused: RegExp = /[\p{Cc}  ‪-‮⁦-⁩]/u;
+  private static readonly refused: RegExp = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
 
   @TestMethod
   public async asksThePersonWhatCoreDescribesThenSendsInProcessWithTheStartsItAllowedAsTheTurnThatOpenedTheSession(): Promise<void> {
@@ -46,12 +46,12 @@ export class SendToolTests {
 
   @TestMethod
   public async asksWithTheChatTitleCleanedOfControlAndBidirectionalControlCharactersAndShowsTheChatAsItIs(): Promise<void> {
-    const sends = new ScriptedSends(new SendAsk("c2", "Bu\tgs‮", "Send a message to the chat \"Bu\tgs‮\"", "Bo"));
+    const sends = new ScriptedSends(new SendAsk("c2", "Bu\tgs\u202E", "Send a message to the chat \"Bu\tgs\u202E\"", "Bo"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
 
-    Assert.areEqual(JSON.stringify([["Send a message to the chat \"Bu gs\"", false, "Bu\tgs‮"]]),
+    Assert.areEqual(JSON.stringify([["Send a message to the chat \"Bu gs\"", false, "Bu\tgs\u202E"]]),
       JSON.stringify(permissions.requests.map(t => [t.title, SendToolTests.refused.test(t.title), t.details[0]?.value])));
     Assert.areEqual(1, sends.sent.length);
   }
