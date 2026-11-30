@@ -60,7 +60,7 @@ describe("TeammatesViewComponent", () => {
     return found;
   };
   const onDisabledProvider = (context: FakeWindowPartContext): void => {
-    const off = new Provider("a2", "codex", "Off", "D:\profiles\off", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, false);
+    const off = new Provider("a2", "codex", "Off", "D:\\profiles\\off", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, false);
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
     data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t"));
   };

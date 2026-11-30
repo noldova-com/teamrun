@@ -205,17 +205,17 @@ describe("ReplyHistoryRowComponent", () => {
   });
 
   it("puts an edit that lands while a read is in flight into the next read, and shows the newer diff", async () => {
-    let reply = edited("r1", "D:\repo\a.ts", "early");
+    let reply = edited("r1", "D:\\repo\\a.ts", "early");
     const first = pending();
     let calls = 0;
     openFile(reply);
     await create(new Map([["r1", () => ++calls === 1 ? first.promise : Promise.resolve(reply.toJson())]]), reply);
 
-    reply = edited("r1", "D:\repo\a.ts", "late");
+    reply = edited("r1", "D:\\repo\\a.ts", "late");
     history.restoreChanged("r1", new Set([0]));
     await show(reply);
     expect(context.count(MethodName.MessageDetails)).toBe(1);
-    first.resolve(edited("r1", "D:\repo\a.ts", "early").toJson());
+    first.resolve(edited("r1", "D:\\repo\\a.ts", "early").toJson());
 
     await Wait.until(() => expect(element().querySelector(".diff")?.textContent ?? "").toContain("+late"));
     expect(context.count(MethodName.MessageDetails)).toBe(1);
