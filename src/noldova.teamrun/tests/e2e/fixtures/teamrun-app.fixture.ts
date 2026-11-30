@@ -13,11 +13,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
+import type { Size } from "electron";
 import { type ElectronApplication, type Locator, type Page, type TestInfo, _electron, test as base, expect } from "playwright/test";
 
 import type { IDesktopBridge } from "../interfaces/i-desktop-bridge.ts";
 import type { ITeamRunFixtures } from "../interfaces/i-team-run-fixtures.ts";
 import type { IWebViewElement } from "../interfaces/i-web-view-element.ts";
+import type { IWindowBounds } from "../interfaces/i-window-bounds.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { PollTiming } from "./poll-timing.ts";
@@ -330,11 +332,7 @@ export class TeamRunApp {
   }
 
   public static isUnwritten(error: unknown): boolean {
-    return TeamRunApp.isRecord(error) && TeamRunApp.UNWRITTEN_CODES.includes(String(error["code"]));
-  }
-
-  private static isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-    return Object.isObject(value) && !Object.isFunction(value);
+    return Object.isObject(error) && !Object.isFunction(error) && "code" in error && TeamRunApp.UNWRITTEN_CODES.includes(String(error.code));
   }
 
   private static statusOf(pid: number): ProcessStatus | null {
@@ -406,14 +404,15 @@ export class TeamRunApp {
     }, wanted);
     let previous = String.empty;
     const unsettled = async (): Promise<string> => {
-      const sizes = await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(t => ({ content: t.getContentSize(), bounds: t.getBounds() })));
-      const inner = await window.evaluate(() => [innerWidth, innerHeight]);
+      const sizes = await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
+        .map((t): IWindowBounds => ({ content: t.getContentBounds(), bounds: t.getBounds() })));
+      const inner = await window.evaluate((): Size => ({ width: innerWidth, height: innerHeight }));
       const shown = JSON.stringify([sizes, inner]);
       const isSettled = shown === previous;
       previous = shown;
-      const misfits = sizes.filter(t => !TeamRunApp.fits(t.content[0] ?? 0, wanted.width, t.bounds.width, area.width)
-        || !TeamRunApp.fits(t.content[1] ?? 0, wanted.height, t.bounds.height, area.height));
-      return isSettled && misfits.length === 0 && sizes.some(t => t.content[0] === inner[0] && t.content[1] === inner[1]) ? String.empty : shown;
+      const misfits = sizes.filter(t => !TeamRunApp.fits(t.content.width, wanted.width, t.bounds.width, area.width)
+        || !TeamRunApp.fits(t.content.height, wanted.height, t.bounds.height, area.height));
+      return isSettled && misfits.length === 0 && sizes.some(t => t.content.width === inner.width && t.content.height === inner.height) ? String.empty : shown;
     };
     await expect.poll(unsettled, {
       message: `the window at Desktop's default size, which the specs were written against, or as near it as a screen whose work area is ${area.width}×${area.height} allows`,
