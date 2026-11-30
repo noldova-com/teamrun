@@ -177,12 +177,9 @@ export class ReplyRun implements ITurnListener {
     try {
       await this.startAsync();
       this.writes = this.startWrites();
-      if (!Object.isNull(moved))
-        await this.noteMovedAsync(moved, Object.isNull(handover) ? { source: Resources.sustainSource }
-          : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
-            ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, posted);
-      else if (posted)
-        await this.dropEarlyMoveNoteAsync();
+      await this.noteMovedAsync(moved, Object.isNull(handover) ? { source: Resources.sustainSource }
+        : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
+          ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, posted);
       for (const note of notes)
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
@@ -245,11 +242,10 @@ export class ReplyRun implements ITurnListener {
     this.stopNote = Resources.formatTurnStopped(reason);
   }
 
-  public async answerAsync(note: string, unmoved: boolean = false): Promise<void> {
+  public async answerAsync(note: string, moved: string | null = null, posted: boolean = false): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
-    if (unmoved)
-      await this.dropEarlyMoveNoteAsync();
+    await this.noteMovedAsync(moved, { source: Resources.sustainSource }, posted);
     await this.appendDetailAsync(DetailKind.Note, note, null);
     await this.updateAsync(this.message.withStatus(MessageStatus.Completed, ReplyRun.now()));
     this.finished = true;
@@ -953,18 +949,16 @@ export class ReplyRun implements ITurnListener {
     return detail;
   }
 
-  private async noteMovedAsync(moved: string, payload: JsonValue, posted: boolean): Promise<void> {
+  private async noteMovedAsync(moved: string | null, payload: JsonValue, posted: boolean): Promise<void> {
     const early = posted ? this.message.details.at(-1) : undefined;
-    if (Object.isUndefined(early))
+    if (Object.isNull(moved)) {
+      if (!Object.isUndefined(early))
+        await this.updateAsync(this.message.withDetails(this.message.details.filter(t => t !== early)));
+    }
+    else if (Object.isUndefined(early))
       await this.appendDetailAsync(DetailKind.Note, moved, payload);
     else
       await this.replaceDetailAsync(early, new TurnDetail(DetailKind.Note, moved, payload, null));
-  }
-
-  private async dropEarlyMoveNoteAsync(): Promise<void> {
-    const early = this.message.details.at(-1);
-    if (!Object.isUndefined(early))
-      await this.updateAsync(this.message.withDetails(this.message.details.filter(t => t !== early)));
   }
 
   private async replaceDetailAsync(previous: MessageDetail, detail: TurnDetail): Promise<void> {

@@ -1715,11 +1715,11 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
             const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path);
             const descriptor = this.registry.get(requested.kind).descriptor;
             const refusal = compacts ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
-            const unmoved = !Object.isNull(posted) && Object.isNull(sustained);
+            const moved = sustained?.note ?? null;
             if (!Object.isNull(refusal))
-              await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), unmoved);
+              await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, !Object.isNull(posted));
             else if (compacts && Object.isNull(resume))
-              await run.answerAsync(Resources.nothingToCompact, unmoved);
+              await run.answerAsync(Resources.nothingToCompact, moved, !Object.isNull(posted));
             else {
               const adapter = this.registry.get(requested.kind);
               const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;

@@ -20,6 +20,8 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 @TestClass
 export class SustainTurnsTests {
   private static readonly hour: number = 3_600_000;
+  private static readonly compactReason: string = "it lists no compact command";
+  private static readonly compactRefusal: string = Resources.formatCompactRefused("Fake provider", SustainTurnsTests.compactReason);
 
   @TestMethod
   public async movesTheTurnAfterALimitToTheFirstFallbackAndBackOnceTheLimitResets(): Promise<void> {
@@ -1175,21 +1177,53 @@ export class SustainTurnsTests {
     host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
     await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("limit-ask"));
     host.adapter.limits.delete(work.id);
-    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
-    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(),
-      abilities: new ProviderAbilities({ ...cells, [ProviderAbility.Compact]: AbilityCell.cannot("it lists no compact command") }).toJson() });
+    await SustainTurnsTests.refuseCompactAsync(host, bob);
+    const asked = host.adapter.requests.length;
+
+    await SustainTurnsTests.ask(host, conversation, bob, "/compact");
+
+    Assert.areEqual(`${spare.id}|summary|${MessageStatus.Completed}||true`, await SustainTurnsTests.compactAnswerAsync(host, conversation, asked, SustainTurnsTests.compactRefusal));
+  }
+
+  @TestMethod
+  public async dropsTheMoveNotePostedBeforeTheSummaryWhenACompactAskIsAnsweredOnTheAccountItsSessionIsOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(other.id, null, null)] }));
+    await SustainTurnsTests.prepareSummaryRoomAsync(host, conversation, spare);
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
+    await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("first-ask"));
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("compacting-ask"));
+    host.adapter.extraDetails = [];
+    await SustainTurnsTests.refuseCompactAsync(host, bob);
+    const asked = host.adapter.requests.length;
+
+    await SustainTurnsTests.ask(host, conversation, bob, "/compact");
+
+    Assert.areEqual(`${spare.id}|summary|${MessageStatus.Completed}||true`, await SustainTurnsTests.compactAnswerAsync(host, conversation, asked, SustainTurnsTests.compactRefusal));
+  }
+
+  @TestMethod
+  public async replacesTheMoveNotePostedBeforeTheSummaryWithTheNextFallbacksWhenACompactAskIsAnsweredThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(other.id, null, null)] }));
+    await SustainTurnsTests.prepareSummaryRoomAsync(host, conversation, spare);
+    await SustainTurnsTests.ask(host, conversation, bob, "first-ask");
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    await SustainTurnsTests.ask(host, conversation, bob, "compacting-ask");
+    host.adapter.extraDetails = [];
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
     await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { role: SustainTurnsTests.longAsk("role") }));
     const asked = host.adapter.requests.length;
 
     await SustainTurnsTests.ask(host, conversation, bob, "/compact");
 
-    const requests = host.adapter.requests.slice(asked);
-    const last = (await SustainTurnsTests.repliesAsync(host, conversation)).at(-1);
-    Assert.areEqual(`${spare.id}|${Resources.formatOwnSummaryPrompt(String.empty)}|${MessageStatus.Completed}|0|true`, [requests.filter(t => t.isolated).at(-1)?.provider?.id,
-      requests.filter(t => t.isolated).at(-1)?.prompt.slice(0, Resources.formatOwnSummaryPrompt(String.empty).length), last?.status,
-      last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).length,
-      last?.details.some(t => t.text === Resources.formatCompactRefused("Fake provider", "it lists no compact command"))].join("|"));
-    Assert.isFalse(requests.some(t => !t.isolated));
+    const moved = Resources.formatSustainMoved("Fake provider", other.label, null, work.label);
+    Assert.areEqual(`${spare.id}|summary|${MessageStatus.Completed}|${moved}|true`, await SustainTurnsTests.compactAnswerAsync(host, conversation, asked, Resources.nothingToCompact));
   }
 
   @TestMethod
@@ -1253,6 +1287,22 @@ export class SustainTurnsTests {
     Assert.areEqual(`${summarizer.id}|${Resources.formatOwnSummaryPrompt(String.empty)}|${ran.id}|${MessageStatus.Completed}|0`, [requests.filter(t => t.isolated).at(-1)?.provider?.id,
       requests.filter(t => t.isolated).at(-1)?.prompt.slice(0, Resources.formatOwnSummaryPrompt(String.empty).length), requests.at(-1)?.provider?.id, last?.status,
       last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).length].join("|"));
+  }
+
+  private static async refuseCompactAsync(host: CoreHost, teammate: Teammate): Promise<void> {
+    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(),
+      abilities: new ProviderAbilities({ ...cells, [ProviderAbility.Compact]: AbilityCell.cannot(SustainTurnsTests.compactReason) }).toJson() });
+    await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { role: SustainTurnsTests.longAsk("role") }));
+  }
+
+  private static async compactAnswerAsync(host: CoreHost, conversation: Conversation, asked: number, answer: string): Promise<string> {
+    const requests = host.adapter.requests.slice(asked);
+    const summary = requests.filter(t => t.isolated).at(-1);
+    const last = (await SustainTurnsTests.repliesAsync(host, conversation)).at(-1);
+    return [summary?.provider?.id, summary?.prompt.startsWith(Resources.formatOwnSummaryPrompt(String.empty)) === true && !requests.some(t => !t.isolated) ? "summary" : "turn",
+      last?.status, last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).map(t => t.text).join(","),
+      last?.details.some(t => t.text === answer)].join("|");
   }
 
   private static longAsk(text: string): string {
