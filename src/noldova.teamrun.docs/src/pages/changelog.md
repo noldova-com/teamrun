@@ -7,7 +7,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 ## 0.0.12
 
-*November 29, 2026*
+*November 30, 2026*
 
 Git's actions as commands with keys, tabs that scroll, and a clearer first run.
 
