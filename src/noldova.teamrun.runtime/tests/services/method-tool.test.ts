@@ -166,9 +166,9 @@ export class MethodToolTests {
   }
 
   @TestMethod
-  @TestData("؜")
-  @TestData("‎")
-  @TestData("‏")
+  @TestData("\u061C")
+  @TestData("\u200E")
+  @TestData("\u200F")
   public async asksWithATitleCleanedOfAMarkDesktopRefusesAndRunsTheChange(mark: string): Promise<void> {
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
     const handler = new RecordingMethod(() => Promise.resolve(null));
