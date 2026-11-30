@@ -7,6 +7,13 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Fixed
+
+- **Welcome:** the chat Start chatting opens after Your first teammate now answers with that teammate, under its own name and avatar, instead of the default teammate on the same provider (#321).
+- **Terminal:** a code block's Run starts its terminal at the size of the pane that shows it, so the command's lines wrap at the pane's width rather than at 80 columns, overwriting their own start: TeamRun ships terminal 0.0.9, and Git 0.0.11, which builds on it (#319).
+
+## 0.0.12
+
 ### Changed
 
 - **Git:** TeamRun ships Git 0.0.10 and the terminal 0.0.8 it needs: Git's Workspaces and Repository views sit on the left after Explorer, which a fresh install still opens first, and the Commit view sits after Git on the right; GitHub's sign-in moves from Settings → GitHub to the GitHub card on Settings → Accounts and hosts, which opens it in a dialog; and a file's Stage and Discard buttons in the Git view show as you point at its row (#302).
@@ -15,11 +22,9 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
-- **Terminal:** a code block's Run starts its terminal at the size of the pane that shows it, so the command's lines wrap at the pane's width rather than at 80 columns, overwriting their own start: TeamRun ships terminal 0.0.9, and git 0.0.11, which builds on it (#319).
 - **Desktop:** TeamRun runs on Noldova Desktop 0.0.20: once TeamRun is quitting, exiting or recovering from a crash, no window opens before it exits, not from the tray, a second start or the macOS Dock; and F10 and a lone Alt leave alone a key a field handled or one typed while composing (#304).
 - **Providers:** on a first run, Add provider and Found on this computer now come right after Your providers, before the tool update note, so the welcome's window shows both without scrolling (#320).
 - **Welcome:** the Providers tab takes the name of the step it shows, Your first teammate, while that step shows, and Activity, Changes, Plans, Sub-agents and Background tasks say No chat open while no chat is shown, rather than speak of a chat that doesn't exist yet (#322).
-- **Welcome:** the chat Start chatting opens after Your first teammate now answers with that teammate, under its own name and avatar, instead of the default teammate on the same provider (#321).
 - **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
 
 ## 0.0.11

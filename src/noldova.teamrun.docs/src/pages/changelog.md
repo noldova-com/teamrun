@@ -5,6 +5,28 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.12
+
+*November 30, 2026*
+
+Git's actions as commands with keys, tabs that scroll, and a clearer first run.
+
+- **Git, rearranged.**
+  Git's Workspaces and Repository views sit on the left after Explorer, and the Commit view sits after Git on the right.
+  A file's Stage and Discard buttons show as you point at its row.
+  GitHub's sign-in moves to the GitHub card on Settings → Accounts and hosts.
+- **Git actions as commands.**
+  Fetch, Pull, Push, Stash, Stage all, Commit and New branch are commands: Search finds them, and each can take a key in Settings › Keyboard shortcuts.
+  Push is Mod+P, Stash is Mod+Shift+S and New branch is Mod+Shift+N.
+- **Tabs that scroll.**
+  A row of tabs that doesn't fit scrolls sideways instead of hiding the tabs past its end, and keeps the shown tab whole in view.
+- **Quitting, cleanly.**
+  Once TeamRun is quitting, no window opens before it exits, whether from the tray, a second start or the macOS Dock.
+  F10 and a lone Alt leave alone a key a field has already used.
+- **A clearer first run.**
+  Add provider and Found on this computer come right after Your providers, so the welcome window shows both without scrolling.
+  The Providers tab is called Your first teammate while that step shows, and the side views say No chat open until a chat is shown.
+
 ## 0.0.11
 
 *November 28, 2026*

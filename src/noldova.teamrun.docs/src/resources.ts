@@ -15,7 +15,7 @@ export class Resources {
   public static readonly websiteLabel: string = "TeamRun website";
   public static readonly downloadLink: string = "https://teamrun.noldova.com/download/";
   public static readonly downloadLabel: string = "Download";
-  public static readonly privacyLink: string = "https://teamrun.noldova.com/privacy/";
+  public static readonly privacyLink: string = "/website-privacy";
   public static readonly privacyLabel: string = "Privacy";
   public static readonly repositoryLink: string = "https://github.com/noldova-com/teamrun";
   public static readonly repositoryLabel: string = "GitHub";
@@ -71,6 +71,7 @@ export class Resources {
   public static readonly shortcutsTitle: string = "Keyboard shortcuts";
   public static readonly commandLineTitle: string = "Command line";
   public static readonly privacyTitle: string = "Privacy and network";
+  public static readonly websitePrivacyTitle: string = "Website privacy";
   public static readonly troubleshootingTitle: string = "Troubleshooting";
   public static readonly faqTitle: string = "FAQ";
   public static readonly changelogTitle: string = "Changelog";
@@ -90,6 +91,11 @@ export class Resources {
 
   public static formatPageTitle(title: string): string {
     return `Noldova TeamRun — ${title === Resources.siteTitle ? "Docs" : title}`;
+  }
+
+  public static formatPageAddress(url: string): string {
+    const path = url.replace(/[?#].*$/u, String.empty).replace(/^\/+|\/+$/gu, String.empty);
+    return path === String.empty ? Resources.siteLink : `${Resources.siteLink}${path}/`;
   }
 
   public static formatVersion(version: string): string {

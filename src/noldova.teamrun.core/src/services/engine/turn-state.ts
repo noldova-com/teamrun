@@ -17,6 +17,7 @@ export class TurnState {
   public readonly runs: Map<string, ActiveRun> = new Map();
   public readonly replyRuns: Map<ReplyWork, ReplyRun> = new Map();
   public readonly runWaits: Map<ReplyWork, Set<() => void>> = new Map();
+  public readonly continuing: Set<string> = new Set();
   public readonly sessions: TurnToolSession[] = [];
   public closing: boolean = false;
 }

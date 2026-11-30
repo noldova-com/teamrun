@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type { Writable } from "node:stream";
@@ -44,6 +45,21 @@ export class DocsSiteCheck implements ICheck {
     "JSON.stringify({ words: [...document.querySelectorAll('.nol-markdown-table th, .nol-markdown-table td')].flatMap(cell => { const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT); const words = []; for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) for (const word of (node.textContent ?? '').matchAll(/[\\p{L}\\p{N}_]+/gu)) { const range = document.createRange(); range.setStart(node, word.index); range.setEnd(node, word.index + word[0].length); if (new Set([...range.getClientRects()].filter(t => t.width > 0).map(t => Math.round(t.top))).size > 1) words.push(word[0]); } return words; }), names: [...document.querySelectorAll('.nol-docs-page .nol-markdown-table code')].filter(t => t.getClientRects().length > 1).map(t => t.textContent ?? '') })";
   private static readonly SITE_STYLES: string = "getComputedStyle(document.documentElement).getPropertyValue('--nol-site-shell-gutter').trim()";
   private static readonly NEXT_FRAME: string = "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(0))))";
+  private static readonly SHARE_TAGS: string =
+    "JSON.stringify(Object.fromEntries([['title', 'title'], ['description', 'meta[name=\"description\"]'], ['type', 'meta[property=\"og:type\"]'], ['ogTitle', 'meta[property=\"og:title\"]'], ['twitterTitle', 'meta[name=\"twitter:title\"]'], ['ogDescription', 'meta[property=\"og:description\"]'], ['twitterDescription', 'meta[name=\"twitter:description\"]'], ['url', 'meta[property=\"og:url\"]'], ['site', 'meta[name=\"twitter:site\"]'], ['card', 'meta[name=\"twitter:card\"]'], ['image', 'meta[property=\"og:image\"]'], ['twitterImage', 'meta[name=\"twitter:image\"]'], ['width', 'meta[property=\"og:image:width\"]'], ['height', 'meta[property=\"og:image:height\"]'], ['alt', 'meta[property=\"og:image:alt\"]'], ['twitterAlt', 'meta[name=\"twitter:image:alt\"]']].map(([name, selector]) => { const tags = document.head.querySelectorAll(selector); return [name, tags.length !== 1 ? '' : name === 'title' ? tags[0].textContent ?? '' : tags[0].getAttribute('content') ?? '']; })))";
+  private static readonly SHARE_TYPE: string = "website";
+  private static readonly SHARE_SITE: string = "@noldova";
+  private static readonly SITE_LINK: string = "https://teamrun.noldova.dev/";
+  private static readonly LARGE_CARD: string = "summary_large_image";
+  private static readonly SHARE_WIDTH: number = 2400;
+  private static readonly SHARE_HEIGHT: number = 1260;
+  private static readonly PNG_NAME: string = "PNG";
+  private static readonly PNG_NAME_START: number = 1;
+  private static readonly PNG_NAME_END: number = 4;
+  private static readonly PNG_WIDTH_OFFSET: number = 16;
+  private static readonly PNG_HEIGHT_OFFSET: number = 20;
+  private static readonly PNG_HEADER_LENGTH: number = 24;
+  private static readonly LATIN1: BufferEncoding = "latin1";
   private static readonly WIDTHS: readonly number[] = [1280, 375];
   private static readonly VIEW_HEIGHT: number = 800;
 
@@ -63,9 +79,12 @@ export class DocsSiteCheck implements ICheck {
     const browser = await (await this.loadPlaywrightAsync()).default.chromium.launch();
     try {
       const findings: string[] = [];
+      const images = new Set<string>();
       const links = await this.readMenuAsync(browser, address, findings);
       for (const link of links)
-        await this.checkPageAsync(browser, address, link.link, link.title, findings);
+        await this.checkPageAsync(browser, address, link.link, link.title, findings, images);
+      for (const image of images)
+        await this.checkShareImageAsync(image, findings);
       for (const finding of findings)
         output.write(`${finding}\n`);
       output.write(`Opened ${links.length} pages of ${DocsSiteCheck.SITE_FOLDER} that the site's menu links.\n`);
@@ -105,7 +124,7 @@ export class DocsSiteCheck implements ICheck {
     }
   }
 
-  private async checkPageAsync(browser: ISiteBrowser, address: string, link: string, title: string, findings: string[]): Promise<void> {
+  private async checkPageAsync(browser: ISiteBrowser, address: string, link: string, title: string, findings: string[], images: Set<string>): Promise<void> {
     const page = await browser.newPage();
     const errors: string[] = [];
     DocsSiteCheck.collectErrors(page, errors);
@@ -137,6 +156,18 @@ export class DocsSiteCheck implements ICheck {
     finally {
       await page.close();
     }
+    await this.checkServedTagsAsync(browser, address, link, findings, images);
+  }
+
+  private async checkServedTagsAsync(browser: ISiteBrowser, address: string, link: string, findings: string[], images: Set<string>): Promise<void> {
+    const page = await browser.newPage({ javaScriptEnabled: false });
+    try {
+      await page.goto(new URL(link, address).href);
+      DocsSiteCheck.checkShareTags(JsonFields.parse(String(await page.evaluate(DocsSiteCheck.SHARE_TAGS)), link), link, findings, images);
+    }
+    finally {
+      await page.close();
+    }
   }
 
   private static async checkWrapsAsync(page: ISitePage, link: string, width: number, findings: string[]): Promise<void> {
@@ -149,6 +180,41 @@ export class DocsSiteCheck implements ICheck {
       findings.push(DocsSiteCheck.wordsBroken(link, width, words));
     if (names.length > 0)
       findings.push(DocsSiteCheck.namesWrapped(link, width, names));
+  }
+
+  private static checkShareTags(tags: JsonFields, link: string, findings: string[], images: Set<string>): void {
+    const title = tags.text("title");
+    const description = tags.text("description");
+    const isDescribed = title.length > 0 && tags.text("ogTitle") === title && tags.text("twitterTitle") === title
+      && description.length > 0 && tags.text("ogDescription") === description && tags.text("twitterDescription") === description
+      && tags.text("url") === new URL(link, DocsSiteCheck.SITE_LINK).href && tags.text("type") === DocsSiteCheck.SHARE_TYPE && tags.text("site") === DocsSiteCheck.SHARE_SITE;
+    if (!isDescribed)
+      findings.push(DocsSiteCheck.notDescribed(link));
+    const image = tags.text("image");
+    const isShared = tags.text("card") === DocsSiteCheck.LARGE_CARD && image.startsWith(DocsSiteCheck.SITE_LINK) && tags.text("twitterImage") === image
+      && tags.text("width") === String(DocsSiteCheck.SHARE_WIDTH) && tags.text("height") === String(DocsSiteCheck.SHARE_HEIGHT)
+      && tags.text("alt").length > 0 && tags.text("twitterAlt") === tags.text("alt");
+    if (!isShared) {
+      findings.push(DocsSiteCheck.notShared(link));
+      return;
+    }
+    images.add(new URL(image).pathname);
+  }
+
+  private async checkShareImageAsync(image: string, findings: string[]): Promise<void> {
+    let png: Buffer;
+    try {
+      png = await readFile(path.join(this.root, DocsSiteCheck.SITE_FOLDER, decodeURIComponent(image)));
+    }
+    catch {
+      findings.push(DocsSiteCheck.shareImageMissing(image));
+      return;
+    }
+    const isSized = png.length >= DocsSiteCheck.PNG_HEADER_LENGTH
+      && png.subarray(DocsSiteCheck.PNG_NAME_START, DocsSiteCheck.PNG_NAME_END).toString(DocsSiteCheck.LATIN1) === DocsSiteCheck.PNG_NAME
+      && png.readUInt32BE(DocsSiteCheck.PNG_WIDTH_OFFSET) === DocsSiteCheck.SHARE_WIDTH && png.readUInt32BE(DocsSiteCheck.PNG_HEIGHT_OFFSET) === DocsSiteCheck.SHARE_HEIGHT;
+    if (!isSized)
+      findings.push(DocsSiteCheck.shareImageWrong(image));
   }
 
   private static namesOf(value: unknown, link: string): readonly string[] {
@@ -201,6 +267,24 @@ export class DocsSiteCheck implements ICheck {
 
   private static namesWrapped(link: string, width: number, names: readonly string[]): string {
     return `${link} at ${width}px wide wraps names, key names or types that stay on one line: ${names.map(t => `"${t}"`).join(", ")}.`;
+  }
+
+  private static notDescribed(link: string): string {
+    return `${link} should be served, without scripts, with og:title and twitter:title equal to its title, og:description and twitter:description equal to its description, `
+      + `og:url ${new URL(link, DocsSiteCheck.SITE_LINK).href}, og:type "${DocsSiteCheck.SHARE_TYPE}" and twitter:site "${DocsSiteCheck.SHARE_SITE}", so a link to it names the page.`;
+  }
+
+  private static notShared(link: string): string {
+    return `${link} should have twitter:card "${DocsSiteCheck.LARGE_CARD}", the same og:image and twitter:image on ${DocsSiteCheck.SITE_LINK}, og:image:width ${DocsSiteCheck.SHARE_WIDTH}, `
+      + `og:image:height ${DocsSiteCheck.SHARE_HEIGHT}, and the same og:image:alt and twitter:image:alt, so a link to it shows its share image.`;
+  }
+
+  private static shareImageMissing(image: string): string {
+    return `The share image ${image} isn't in ${DocsSiteCheck.SITE_FOLDER}.`;
+  }
+
+  private static shareImageWrong(image: string): string {
+    return `The share image ${image} should be a ${DocsSiteCheck.SHARE_WIDTH} × ${DocsSiteCheck.SHARE_HEIGHT} PNG.`;
   }
 
   private static logged(link: string, error: string): string {

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ConversationEngine, OwnSummaryUnansweredException, Resources, SessionCarry, TurnDetail, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
+import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
@@ -314,6 +314,88 @@ export class SustainTurnsTests {
     const replies = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).filter(t => t.teammateId === bob.id);
     Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed}`, replies.map(t => t.status).join(","));
     Assert.areEqual(replies[0]?.inReplyTo, replies[1]?.inReplyTo);
+  }
+
+  @TestMethod
+  public async readsAnOutsideMessageWhoseReplyStopsAtALimitAsWorkingWhileItsContinuationRunsThenAsAnsweredWithTheContinuationsText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.turnTexts = [["Started"], ["Continued"]];
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = (request: TurnRequest): Promise<void> => request.provider?.id === work.id ? Promise.resolve() : gate.promise;
+    const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await host.adapter.requested(2);
+    const working = await host.engine.readOutsideAsync(handle);
+    host.adapter.holdTurn = null;
+    gate.resolve();
+    await host.engine.waitForIdle();
+    const answered = await host.engine.readOutsideAsync(handle);
+
+    Assert.areEqual(OutsideReplyState.Working, working.state);
+    Assert.areEqual(`${OutsideReplyState.Answered} Continued`, `${answered.state} ${answered.text}`);
+  }
+
+  @TestMethod
+  public async readsAnOutsideMessageWhoseReplyStoppedAtALimitAsWorkingWhileTheEngineStillDecidesItsContinuation(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.turnTexts = [["Started"], ["Continued"]];
+    const deciding = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const findWindowTokensAsync = host.messages.findWindowTokensAsync.bind(host.messages);
+    host.messages.findWindowTokensAsync = async (providerId, model, transaction) => {
+      if (providerId === spare.id) {
+        deciding.resolve();
+        await gate.promise;
+      }
+      return findWindowTokensAsync(providerId, model, transaction);
+    };
+    const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await deciding.promise;
+    const stored = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json_extract(json, '$.status') AS status FROM messages WHERE json_extract(json, '$.teammateId') = ?",
+      [bob.id]));
+    const undecided = await host.engine.readOutsideAsync(handle);
+    host.messages.findWindowTokensAsync = findWindowTokensAsync;
+    gate.resolve();
+    await host.engine.waitForIdle();
+    const answered = await host.engine.readOutsideAsync(handle);
+
+    Assert.areEqual(MessageStatus.Failed, stored.map(t => t.readString("status")).join());
+    Assert.areEqual(OutsideReplyState.Working, undecided.state);
+    Assert.areEqual(`${OutsideReplyState.Answered} Continued`, `${answered.state} ${answered.text}`);
+  }
+
+  @TestMethod
+  public async publishesAReplyStoppedAtALimitAgainOnceNoEntryIsLeftSoAWaitingReadWakesOnItsFailure(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
+    const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(2, SustainTurnsTests.failuresPublished(host, bob.id));
+    Assert.areEqual(OutsideReplyState.Failed, (await host.engine.readOutsideAsync(handle)).state);
+  }
+
+  @TestMethod
+  public async publishesAReplyStoppedAtALimitAgainWhenDecidingItsContinuationFailsSoAWaitingReadWakesOnItsFailure(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const findWindowTokensAsync = host.messages.findWindowTokensAsync.bind(host.messages);
+    host.messages.findWindowTokensAsync = async (providerId, model, transaction) => {
+      if (providerId === spare.id)
+        throw new Error("The window's tokens can't be read.");
+      return findWindowTokensAsync(providerId, model, transaction);
+    };
+    const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await Assert.throwsAsync(() => host.engine.waitForIdle(), Error);
+
+    Assert.areEqual(2, SustainTurnsTests.failuresPublished(host, bob.id));
+    Assert.areEqual(OutsideReplyState.Failed, (await host.engine.readOutsideAsync(handle)).state);
   }
 
   @TestMethod
@@ -1111,6 +1193,12 @@ export class SustainTurnsTests {
 
   private static async errorsAsync(host: CoreHost, conversation: Conversation): Promise<readonly string[]> {
     return (await SustainTurnsTests.repliesAsync(host, conversation)).flatMap(t => t.details.filter(d => d.kind === DetailKind.Error).map(d => d.text));
+  }
+
+  private static failuresPublished(host: CoreHost, teammateId: string): number {
+    const updates = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload)).filter(t => t.teammateId === teammateId);
+    const latest = updates.at(-1)?.id;
+    return updates.filter(t => t.id === latest && t.status === MessageStatus.Failed).length;
   }
 
   private static stopped(label: string): string {
