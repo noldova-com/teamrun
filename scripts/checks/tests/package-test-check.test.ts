@@ -36,10 +36,12 @@ class RecordingRunner extends ProcessRunner {
   public readonly environments: NodeJS.ProcessEnv[] = [];
 
   private readonly production: string;
+  private readonly stops: (boolean | null)[];
 
-  public constructor(production: string) {
+  public constructor(production: string, stops: readonly (boolean | null)[]) {
     super();
     this.production = production;
+    this.stops = [...stops];
   }
 
   public override async runToEndAsync(_command: string, _commandArguments: readonly string[], _directory: string, environment?: NodeJS.ProcessEnv): Promise<ProcessEnd> {
@@ -47,13 +49,17 @@ class RecordingRunner extends ProcessRunner {
     this.environments.push(recorded);
     const run = spawnSync(process.execPath, [path.join(this.production, "covered-file.js")], { env: { ...process.env, NODE_V8_COVERAGE: recorded[PackageTestEntry.COVERAGE_VARIABLE] } });
     assert.equal(run.status, 0);
+    const stop = Object.isUndefined(recorded[PackageTestEntry.CLAIMS_VARIABLE]) ? false : this.stops.shift();
+    const stoppedClaiming = Object.isUndefined(stop) ? false : stop;
+    if (Object.isNull(stoppedClaiming))
+      return new ProcessEnd(1, null);
     writeFileSync(String(recorded[PackageTestEntry.RESULT_VARIABLE]), JSON.stringify({ discovered: 1, selected: 1, wanted: 1, passed: 1, failed: 0, skipped: 0, unreached: 0, skips: [],
-      files: ["@noldova/teamrun.sample/tests/sample.test.js"] }));
+      files: ["@noldova/teamrun.sample/tests/sample.test.js"], stoppedClaiming }));
     return new ProcessEnd(0, null);
   }
 }
 
-const runAsync = async (args: readonly string[], isolatedTests: readonly string[] = []): Promise<PackageCheckRun> => {
+const runAsync = async (args: readonly string[], isolatedTests: readonly string[] = [], stops: readonly (boolean | null)[] = [false]): Promise<PackageCheckRun> => {
   const root = mkdtempSync(path.join(tmpdir(), "package-test-check-"));
   folders.push(root);
   mkdirSync(path.join(root, "src", "noldova.teamrun.sample", "src"), { recursive: true });
@@ -63,13 +69,13 @@ const runAsync = async (args: readonly string[], isolatedTests: readonly string[
   mkdirSync(production, { recursive: true });
   writeFileSync(path.join(production, "covered-file.js"), "const value = 1;\nglobalThis.coveredValue = value;\n");
   writeFileSync(path.join(production, "uncovered-file.js"), "globalThis.uncoveredValue = 2;\n");
-  const runner = new RecordingRunner(production);
+  const runner = new RecordingRunner(production, stops);
   const environment: NodeJS.ProcessEnv = { ...process.env, NOLDOVA_TEST_SHARDS: "1" };
   delete environment[PackageTestEntry.SKIP_DETAILS_VARIABLE];
   let text = "";
   const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
   await new PackageTestCheck(root, new CompiledBuild(root, runner, environment), runner, environment, null, TestOptions.parse(args)).runAsync(output);
-  assert.equal(runner.environments.length, 1 + isolatedTests.length);
+  assert.equal(runner.environments.length, stops.length + isolatedTests.length);
   return new PackageCheckRun(runner.environments[0]?.[PackageTestEntry.SKIP_DETAILS_VARIABLE], text, runner.environments);
 };
 
@@ -118,20 +124,42 @@ describe("PackageTestCheck with a package's isolated tests", () => {
       [isolated, "@noldova/teamrun.sample/services/b.test.js", false],
       [isolated, undefined, true]
     ]);
-    assert.match(text, /Running the package tests in one process, after taking turns at 2 test files that run alone, each in a process of its own\./u);
-    assert.match(text, /Test process 3 of 3 ran for/u);
+    assert.match(text, /Running the package tests in one process at a time, taking the next test file for up to 120 s before a new process goes on, after taking turns at 2 test files that run alone, each in a process of its own\./u);
+    assert.match(text, /Test process 3 ran for/u);
   });
 
   it("names no isolated file when its package lists none", async () => {
     const { text, environments } = await runAsync([]);
 
     assert.deepEqual(environments.map(t => t[PackageTestEntry.ISOLATED_VARIABLE]), ["[]"]);
-    assert.match(text, /Running the package tests in one process\./u);
+    assert.match(text, /Running the package tests in one process at a time, taking the next test file for up to 120 s before a new process goes on\./u);
   });
 
   it("names a single isolated file as one test file", async () => {
     const { text } = await runAsync([], ["a.test.ts"]);
 
     assert.match(text, /after taking turns at 1 test file that runs alone/u);
+  });
+});
+
+describe("PackageTestCheck's processes that take test files", () => {
+  afterEach(() => {
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("gives each process a fifth of the limit to take test files, and starts a new process while the last one stopped taking them", async () => {
+    const { text, environments } = await runAsync([], ["a.test.ts"], [true, true, false]);
+
+    assert.deepEqual(environments.map(t => t[PackageTestEntry.CLAIMING_VARIABLE]), [undefined, "120000", "120000", "120000"]);
+    assert.deepEqual(environments.map(t => path.basename(String(t[PackageTestEntry.RESULT_VARIABLE]))), ["test-result-1.json", "test-result-2.json", "test-result-3.json", "test-result-4.json"]);
+    assert.match(text, /Test process 4 ran for/u);
+  });
+
+  it("starts no new process after one that ended without its result", async () => {
+    const { text, environments } = await runAsync([], [], [true, null]);
+
+    assert.equal(environments.length, 2);
+    assert.match(text, /The test process ended .* before writing its result, before any test started in process 2\./u);
   });
 });

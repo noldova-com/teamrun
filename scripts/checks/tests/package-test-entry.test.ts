@@ -63,15 +63,17 @@ class EntryRuns {
     const exitCode = await new PackageTestEntry(["@noldova/teamrun.sample", folder], { ...environment, [PackageTestEntry.RESULT_VARIABLE]: result,
       [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }, writeError).runAsync();
     let files: readonly string[] = [];
+    let stoppedClaiming = false;
     try {
       const written: unknown = JSON.parse(readFileSync(result, "utf8"));
       if (Object.isObject(written) && "files" in written && Array.isArray(written.files))
         files = written.files.map(String).sort();
+      stoppedClaiming = Object.isObject(written) && "stoppedClaiming" in written && written.stoppedClaiming === true;
     }
     catch {
       files = [];
     }
-    return new EntryRun(exitCode, files);
+    return new EntryRun(exitCode, files, stoppedClaiming);
   }
 }
 
@@ -150,8 +152,42 @@ describe("PackageTestEntry with isolated test files", () => {
     const every = await EntryRuns.runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: claims });
     const refused = await EntryRuns.runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: mkdtempSync(path.join(claims, "next-")), [PackageTestEntry.ISOLATED_VARIABLE]: "{" });
 
-    assert.deepEqual([every.exitCode, every.files], [0, ["@noldova/teamrun.sample/first.test.js", "@noldova/teamrun.sample/second.test.js", "@noldova/teamrun.sample/third.test.js"]]);
+    assert.deepEqual([every.exitCode, every.files, every.stoppedClaiming], [0, ["@noldova/teamrun.sample/first.test.js", "@noldova/teamrun.sample/second.test.js",
+      "@noldova/teamrun.sample/third.test.js"], false]);
     assert.deepEqual([refused.exitCode, refused.files], [1, []]);
+  });
+
+  it("stops taking test files once it has run for its claiming time, after at least one file, and says so in its result", async () => {
+    const claims = mkdtempSync(path.join(tmpdir(), "package-test-claims-"));
+    folders.push(claims);
+    const environment = { [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.CLAIMING_VARIABLE]: "0" };
+    const runs: EntryRun[] = [];
+    for (let index = 0; index < 3; index++)
+      runs.push(await EntryRuns.runFilesAsync(environment));
+
+    assert.deepEqual(runs.map(t => [t.exitCode, t.files.map(u => path.basename(u)), t.stoppedClaiming]), [
+      [0, ["first.test.js"], true],
+      [0, ["second.test.js"], true],
+      [0, ["third.test.js"], false]
+    ]);
+  });
+
+  it("says it didn't stop when the claiming time is up but every file after its own is taken or isolated, so no empty process follows", async () => {
+    const taken = mkdtempSync(path.join(tmpdir(), "package-test-claims-"));
+    const isolating = mkdtempSync(path.join(tmpdir(), "package-test-claims-"));
+    folders.push(taken, isolating);
+    for (const marker of ["1", "2"])
+      writeFileSync(path.join(taken, marker), String.empty);
+    writeFileSync(path.join(isolating, "1"), String.empty);
+
+    const afterTaken = await EntryRuns.runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: taken, [PackageTestEntry.CLAIMING_VARIABLE]: "0" });
+    const afterIsolated = await EntryRuns.runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: isolating, [PackageTestEntry.CLAIMING_VARIABLE]: "0",
+      [PackageTestEntry.ISOLATED_VARIABLE]: JSON.stringify(["@noldova/teamrun.sample/third.test.js"]) });
+
+    assert.deepEqual([afterTaken, afterIsolated].map(t => [t.exitCode, t.files.map(u => path.basename(u)), t.stoppedClaiming]), [
+      [0, ["first.test.js"], false],
+      [0, ["first.test.js"], false]
+    ]);
   });
 });
 
