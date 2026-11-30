@@ -20,7 +20,7 @@ import { AuthStatus, MessageAttachment, Provider, ProviderMode, ReplyAction, Req
   from "@noldova/teamrun.protocol";
 import {
   type AcpAdapter, AcpMcpTool, AcpModelMember, AcpPermissionSwitch, CommandRunner, CursorPlanReader, GrokUsageReader, NodeProcessStarter, ProcessTree, ProviderTimings,
-  Resources, SettingUnavailableException, SharedMcpLaunch
+  Resources, SettingUnavailableException, SharedMcpLaunch, SignInException
 } from "@noldova/teamrun.providers";
 import { ElapsedDelayTimer } from "../../fixtures/elapsed-delay-timer.fixture.js";
 import { FailureKeepingAcpAdapter } from "../../fixtures/failure-keeping-acp-adapter.fixture.js";
@@ -1007,6 +1007,27 @@ export class AcpAdapterTests {
     Assert.areEqual(JSON.stringify(AcpAdapterTests.folders(host.directory.resolve("person"))),
       JSON.stringify(AcpAdapterTests.foldersOf(starter.environments[0]!)));
     Assert.areEqual(profile, starter.environments[0]!["GROK_HOME"]);
+  }
+
+  @TestMethod
+  public async endsASignInCancelledWhileItsAgentStartsAndStopsTheAgent(): Promise<void> {
+    await using host = new GrokTestHost();
+    const starter = new WatchingProcessStarter(() => undefined);
+    const read = Promise.withResolvers<void>();
+    starter.reading = read.promise;
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], resumable), host.directory.path, true, true, false);
+    const provider = new Provider("a1", "fake-acp", "Work", host.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
+    const cancel = new AbortController();
+    const signingIn = host.createAcpAdapter(agent, starter).signIn(provider, cancel.signal);
+    await Wait.until(() => starter.reads >= 1, "The sign-in did not read the agent's environment.");
+
+    cancel.abort();
+    read.resolve();
+
+    const failure = await Assert.throwsAsync(() => signingIn, SignInException);
+    Assert.areEqual(Resources.formatSignInCancelled(agent.descriptor.displayName), failure.message);
+    Assert.areEqual(1, starter.started.length);
+    await host.programs.endedAt(1);
   }
 
   @TestMethod

@@ -3380,6 +3380,10 @@ export class Resources {
     return `${kind} is signing out of this connection.`;
   }
 
+  public static formatSignInCancelled(kind: string): string {
+    return `The ${kind} sign-in was cancelled.`;
+  }
+
   public static formatStoppedForShutdown(kind: string): string {
     return `${kind} was stopped because TeamRun is closing.`;
   }
