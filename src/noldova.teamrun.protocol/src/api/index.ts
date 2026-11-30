@@ -53,6 +53,7 @@ export { ChatResponder, ChatResponder as ConversationResponder } from "../models
 export { DefaultTeammate } from "../models/default-teammate.js";
 export { ForkedSession } from "../models/forked-session.js";
 export { ChatCreateParams, ChatCreateParams as ConversationCreateParams } from "../models/methods/chat-create-params.js";
+export { ChatDeleteParams } from "../models/methods/chat-delete-params.js";
 export { ChatIdParams, ChatIdParams as ConversationIdParams } from "../models/methods/chat-id-params.js";
 export { ChatListParams, ChatListParams as ConversationListParams } from "../models/methods/chat-list-params.js";
 export { ChatMoveParams, ChatMoveParams as ConversationMoveParams } from "../models/methods/chat-move-params.js";

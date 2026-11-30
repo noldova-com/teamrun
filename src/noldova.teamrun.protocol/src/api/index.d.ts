@@ -990,7 +990,8 @@ export declare enum MethodName {
    * Moves a chat into a project. A chat without a project first has its own folder's files copied into the project,
    * refused whole when the project already holds a file of one of their names, and its folder is then deleted. Refused while a reply
    * runs in the chat, and with `Conflict` naming what runs while a background command, a helper or a teammate's background work of the
-   * chat still runs. Parameters: `ChatMoveParams`. Result: the `Chat`.
+   * chat still runs. With `expectedFiles`, refused with `Conflict` when the chat's own folder no longer holds that many files.
+   * Parameters: `ChatMoveParams`. Result: the `Chat`.
    */
   ConversationMove = "ConversationMove",
   /**
@@ -1001,7 +1002,8 @@ export declare enum MethodName {
   ConversationPlace = "ConversationPlace",
   /**
    * Deletes a chat with its messages and approvals, and a chat without a project also with its own folder and that
-   * folder's checkpoints. Parameters: `ChatIdParams`. Result: none, `null` on the wire.
+   * folder's checkpoints. With `expectedFiles`, refused with `Conflict` when that folder no longer holds that many files.
+   * Parameters: `ChatDeleteParams`. Result: none, `null` on the wire.
    */
   ConversationDelete = "ConversationDelete",
   /**
@@ -7109,8 +7111,49 @@ export declare const ConversationCreateParams: typeof ChatCreateParams;
 export type ConversationCreateParams = ChatCreateParams;
 
 /**
- * Parameters of the methods that address one chat, such as `ConversationDelete`,
- * `ConversationTouch` and `ApprovalList`.
+ * Parameters of `ConversationDelete`: the chat, and how many files the caller counted in its own folder.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatDeleteParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * How many files the caller counted in the chat's own folder, so the delete is refused when the folder holds another number by
+   * the time it runs; `null` when the caller didn't count.
+   */
+  public readonly expectedFiles: number | null;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param expectedFiles How many files the caller counted in the chat's own folder; `null`, the default, when it didn't count.
+   * @throws ArgumentException when `chatId` is blank.
+   * @throws ArgumentOutOfRangeException when `expectedFiles` is negative.
+   */
+  public constructor(chatId: string, expectedFiles?: number | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, and optionally `expectedFiles`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when `chatId` is missing or blank, or `expectedFiles` isn't an integer or `null`, naming its path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatDeleteParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, and `expectedFiles` when it isn't `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of the methods that address one chat, such as `ConversationTouch` and `ApprovalList`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -8714,14 +8757,21 @@ export declare class ChatMoveParams {
    * The id of the project the chat moves to; must not be blank.
    */
   public readonly projectId: string;
+  /**
+   * How many files the caller counted in the chat's own folder, so the move is refused when the folder holds another number by
+   * the time it runs; `null` when the caller didn't count.
+   */
+  public readonly expectedFiles: number | null;
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param projectId The id of the project the chat moves to.
+   * @param expectedFiles How many files the caller counted in the chat's own folder; `null`, the default, when it didn't count.
    * @throws ArgumentException when `chatId`, `projectId` are blank.
+   * @throws ArgumentOutOfRangeException when `expectedFiles` is negative.
    */
-  public constructor(chatId: string, projectId: string);
+  public constructor(chatId: string, projectId: string, expectedFiles?: number | null);
 
   /**
    * The chat's id, by its earlier name.
@@ -8731,16 +8781,16 @@ export declare class ChatMoveParams {
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `projectId`.
+   * @param value The untrusted value, expected to carry `conversationId`, `projectId`, and optionally `expectedFiles`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
-   * @throws JsonException when a field is missing or blank, naming its path.
+   * @throws JsonException when a field is missing or blank, or `expectedFiles` isn't an integer or `null`, naming its path.
    */
   public static fromJson(value: unknown, path?: string): ChatMoveParams;
 
   /**
    * Renders the wire shape.
-   * @returns An object with `conversationId`, `projectId`.
+   * @returns An object with `conversationId`, `projectId`, and `expectedFiles` when it isn't `null`.
    */
   public toJson(): JsonObject;
 }

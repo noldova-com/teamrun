@@ -1424,7 +1424,8 @@ export interface IConversationsService {
    * @param params The conversation id and the project id.
    * @returns The moved conversation.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation or the project does not exist, also when the project
-   * is forgotten during the copy; `ErrorCode.Conflict` when either is busy, or as `ChatFolders.copyToAsync` refuses the copy.
+   * is forgotten during the copy; `ErrorCode.Conflict` when either is busy, when the params' `expectedFiles` isn't the number of
+   * files the folder holds once it is held, or as `ChatFolders.copyToAsync` refuses the copy.
    */
   moveAsync(params: ConversationMoveParams): Promise<Conversation>;
 
@@ -1432,10 +1433,14 @@ export interface IConversationsService {
    * Deletes a conversation with its messages and approvals, logging every deletion. A conversation without a project keeps its own
    * folder until the engine's `releaseFolderAsync` deletes it.
    * @param params The conversation id.
+   * @param transaction The transaction to delete in; its own when none is given.
+   * @param expectedFiles The files the caller counted in the own folder of a conversation without a project; given with no
+   *   transaction, the folder is counted again before the delete, and ignored for a conversation of a project. `null`, the default,
+   *   counts nothing.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open or
-   *   its folder has an active turn or rewind.
+   *   its folder has an active turn or rewind, or when the folder doesn't hold `expectedFiles` files.
    */
-  deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<void>;
+  deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
 
   /**
    * Counts the files in a conversation's own folder, its `.git` left out, reading the folder without holding up other requests.
@@ -5815,6 +5820,14 @@ export declare class Resources {
   public static formatMoveLinks(paths: readonly string[]): string;
 
   /**
+   * Says that a chat's move or delete was refused because its folder no longer holds the files the caller counted.
+   * @param expected The files the caller counted.
+   * @param files The files the folder holds now.
+   * @returns The refusal.
+   */
+  public static formatChatFilesChanged(expected: number, files: number): string;
+
+  /**
    * The log line of a move that failed with copies it couldn't remove from the project, which the person removes by hand.
    * @param conversationId The conversation id.
    * @param paths The copies left, in the order the removal tried them.
@@ -7831,7 +7844,7 @@ export declare class ConversationsService implements IConversationsService {
    * Deletes a conversation as `IConversationsService.deleteAsync` says; given no transaction, it runs in its own and removes the
    * draft's files once that commits, and given one, it leaves the files to the caller.
    */
-  public deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<void>;
+  public deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
 
   /**
    * @inheritdoc

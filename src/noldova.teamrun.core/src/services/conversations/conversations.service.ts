@@ -236,6 +236,7 @@ export class ConversationsService implements IConversationsService {
     const holds = activity.enterAll([project.rootPath, this.context.chatFolders.pathOf(conversation.id)]);
     const copies: string[] = [];
     try {
+      await this.requireFilesAsync(conversation.id, params.expectedFiles);
       await this.context.chatFolders.copyToAsync(conversation.id, project.rootPath, copies);
       return await this.moveRecordAsync(params);
     }
@@ -308,8 +309,10 @@ export class ConversationsService implements IConversationsService {
     });
   }
 
-  public async deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<void> {
+  public async deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles: number | null = null): Promise<void> {
     if (Object.isUndefined(transaction)) {
+      if (!Object.isNull(expectedFiles) && Object.isNull((await this.requireAsync(params.conversationId)).projectId))
+        await this.requireFilesAsync(params.conversationId, expectedFiles);
       const sent = await this.context.database.connection.runInTransactionAsync(async t => {
         const paths = await ConversationsService.sentPathsAsync(params.conversationId, t);
         await this.deleteAsync(params, t);
@@ -339,6 +342,14 @@ export class ConversationsService implements IConversationsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteConversation, [conversation.id]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, conversation.id, ChangeOperation.Delete, JSON.stringify(conversation.toJson()), transaction);
+  }
+
+  private async requireFilesAsync(conversationId: string, expectedFiles: number | null): Promise<void> {
+    if (Object.isNull(expectedFiles))
+      return;
+    const files = await this.context.chatFolders.countFilesAsync(conversationId);
+    if (files !== expectedFiles)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatFilesChanged(expectedFiles, files), [conversationId]);
   }
 
   private static async sentPathsAsync(conversationId: string, transaction: SqlTransaction): Promise<readonly string[]> {

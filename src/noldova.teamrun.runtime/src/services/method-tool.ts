@@ -23,6 +23,7 @@ import "@noldova/context.core";
 import { type IConversationsService, Resources as CoreResources } from "@noldova/teamrun.core";
 
 import { ChangeGuard } from "../enums/change-guard.js";
+import type { ChangeView } from "../models/change-view.js";
 import type { TeamRunChange } from "../models/teamrun-change.js";
 import { Resources } from "../resources.js";
 import type { ChangeSubjects } from "./change-subjects.js";
@@ -51,11 +52,12 @@ export class MethodTool implements IToolHandler {
     const refusal = await this.refusalOfAsync(payload, chatId, teammateId);
     if (!Object.isNull(refusal))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, refusal));
-    if (this.change.asks && (this.change.asksInOwnChat || payload[Resources.conversationIdField] !== chatId))
-      await this.askAsync(call, payload);
+    const asked = this.change.asks && (this.change.asksInOwnChat || payload[Resources.conversationIdField] !== chatId) ? await this.askAsync(call, payload) : null;
+    const counted = this.change.guard === ChangeGuard.ChatFiles ? 0 : asked?.files ?? null;
+    const sent = Object.isNull(counted) ? payload : { ...payload, [Resources.expectedFilesField]: counted };
     call.markSending();
     try {
-      const result = await this.handler.handleAsync(new RequestContext(Resources.toolsClient, payload, call.signal, Resources.toolsConnection));
+      const result = await this.handler.handleAsync(new RequestContext(Resources.toolsClient, sent, call.signal, Resources.toolsConnection));
       const text = Object.isNull(result) ? Resources.changeDone : JSON.stringify(result);
       return new ToolResult([ToolContent.fromText(text, Resources.formatToolOrigin(this.change.descriptor.name))]);
     }
@@ -98,10 +100,10 @@ export class MethodTool implements IToolHandler {
     return (await this.conversations.findAsync(chatId))?.projectId ?? null;
   }
 
-  private async askAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>): Promise<void> {
+  private async askAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
     const view = await this.subjects.viewOfAsync(this.change, payload);
     if (Object.isNull(view))
-      return;
+      return null;
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, this.change.descriptor.name),
       subject: view.subject,
@@ -114,5 +116,6 @@ export class MethodTool implements IToolHandler {
       throw new ToolFailureException(MethodFailures.ofDecision(outcome.decision));
     if ((await this.subjects.viewOfAsync(this.change, payload))?.state !== view.state)
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Stale, Resources.changedBeforeAllowed));
+    return view;
   }
 }

@@ -15,6 +15,7 @@ import {
   AttachmentReadParams,
   WrittenImageReadParams,
   ConversationMemberParams,
+  ChatDeleteParams,
   ChatFindParams,
   ChatFolderAttachParams,
   ChatMemberModeParams,
@@ -477,10 +478,10 @@ export class RequestDispatcher {
         return moved.toJson();
       }
       case MethodName.ConversationDelete: {
-        const params = ConversationIdParams.fromJson(payload);
-        await this.conversations.deleteAsync(params);
-        await this.publishDeletedAsync([params.conversationId]);
-        await this.cleanUpAsync(() => this.engine.releaseFolderAsync(params.conversationId));
+        const params = ChatDeleteParams.fromJson(payload);
+        await this.conversations.deleteAsync(new ConversationIdParams(params.chatId), undefined, params.expectedFiles);
+        await this.publishDeletedAsync([params.chatId]);
+        await this.cleanUpAsync(() => this.engine.releaseFolderAsync(params.chatId));
         return null;
       }
       case MethodName.ConversationFolderCount:

@@ -111,7 +111,7 @@ export class ChangeSubjects {
       ChangeSubjects.detail(Resources.chatLabel, chat.title),
       ...Object.isNull(project) ? [] : [ChangeSubjects.detail(Resources.projectLabel, project.name)],
       ...files === 0 ? [] : [ChangeSubjects.detail(Resources.filesLabel, String(files))]
-    ], JSON.stringify([chat.title, project?.name ?? null, files]));
+    ], JSON.stringify([chat.title, project?.name ?? null, files]), countsFiles ? files : null);
   }
 
   private async memberOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {

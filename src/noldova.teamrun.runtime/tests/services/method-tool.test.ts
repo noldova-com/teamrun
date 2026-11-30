@@ -290,6 +290,7 @@ export class MethodToolTests {
     await MethodToolTests.toolOf("teamrun_cancel_replies", services, handler).handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c4" }, permissions));
 
     Assert.areEqual(3, handler.payloads.length);
+    Assert.areEqual("3,none,none", handler.payloads.map(t => t["expectedFiles"] ?? "none").join(","));
     Assert.areEqual(JSON.stringify([["c5", "Delete the chat \"Scratch\" and the 3 files it holds", [["Chat", "Text", "Scratch"], ["Files", "Text", "3"]]],
       ["p1", "Forget the project \"Site\" and delete its 2 chats", [["Project", "Text", "Site"], ["Folder", "Code", "/work/site"], ["Chats", "Text", "2"]]],
       ["c4", "Stop the replies in the chat \"Notes\"", [["Chat", "Text", "Notes"]]]]),
@@ -310,6 +311,7 @@ export class MethodToolTests {
     Assert.areEqual("Refused A teammate can't move a chat without a project whose folder holds files; the person moves it with Move to project… in TeamRun's window, which asks first.", `${failure.failure.code} ${failure.failure.message}`);
     Assert.isFalse(call.hasMarkedSending);
     Assert.areEqual("c4,c3,missing", handler.payloads.map(t => t["chatId"]).join(","));
+    Assert.areEqual("0,0,0", handler.payloads.map(t => t["expectedFiles"]).join(","));
   }
 
   @TestMethod
