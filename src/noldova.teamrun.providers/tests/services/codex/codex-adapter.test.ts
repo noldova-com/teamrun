@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -124,14 +124,13 @@ export class CodexAdapterTests {
     const before = host.createProvider("acc-1", "work");
     const after = host.createProvider("acc-1", "home");
     mkdirSync(after.profileDir, { recursive: true });
-    writeFileSync(join(after.profileDir, "initialize-release"), String.empty);
+    writeFileSync(join(after.profileDir, "initialize-release"), "\n");
     try {
       const listing = adapter.listModels(before).then(() => "listed", (error: unknown) => error);
       await Wait.untilOrSettled(() => existsSync(join(before.profileDir, "initialize-held")), listing);
       const moved = await adapter.checkSignIn(after);
       const atMove = await Promise.race([listing, Promise.resolve("pending")]);
-      writeFileSync(join(before.profileDir, "initialize-release-next"), "fail");
-      renameSync(join(before.profileDir, "initialize-release-next"), join(before.profileDir, "initialize-release"));
+      writeFileSync(join(before.profileDir, "initialize-release"), "fail\n");
       const failure = await listing;
       await host.programs.endedAt(1);
 
@@ -1001,7 +1000,7 @@ export class CodexAdapterTests {
       await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "initialize-held")), signing);
       controller.abort();
       const cancelled = await signing;
-      writeFileSync(host.directory.resolve("profile", "initialize-release"), String.empty);
+      writeFileSync(host.directory.resolve("profile", "initialize-release"), "\n");
       await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "The started app-server had no idle limit.");
       await host.programs.endedAt(1);
 
@@ -1022,7 +1021,7 @@ export class CodexAdapterTests {
     const team = host.createProvider("acc-2", "team");
     const listener = new RecordingTurnListener();
     mkdirSync(work.profileDir, { recursive: true });
-    writeFileSync(join(work.profileDir, "initialize-release"), String.empty);
+    writeFileSync(join(work.profileDir, "initialize-release"), "\n");
     await adapter.runTurn(host.createRequest("background", work), listener, new AbortController().signal);
     await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
     const listing = adapter.listModels(team).then(() => null, (error: unknown) => error);
@@ -1030,7 +1029,7 @@ export class CodexAdapterTests {
 
     const stopping = adapter.shutdown();
     await Wait.untilOrSettled(() => existsSync(join(work.profileDir, "terminate-held")), stopping);
-    writeFileSync(join(team.profileDir, "initialize-release"), String.empty);
+    writeFileSync(join(team.profileDir, "initialize-release"), "\n");
     const listed = await listing;
     writeFileSync(join(work.profileDir, "terminate-release"), String.empty);
     await stopping;
