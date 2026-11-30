@@ -11,7 +11,12 @@
     ],
     "types": [
       "node"
-    ]
+    ],
+    "paths": {
+      "electron": [
+        "../../../../app/node_modules/electron"
+      ]
+    }
   },
   "include": [
     "**/*.ts"
