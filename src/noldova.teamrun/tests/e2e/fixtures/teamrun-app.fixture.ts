@@ -538,6 +538,12 @@ export class TeamRunApp {
       if (failed)
         process.stdout.write(`window ${index}, ${window.url()}:\n${tree}\n`);
     }
+    if (!Object.isNull(application)) {
+      const views = await TeamRunApp.withinAsync(TeamRunApp.readWebViewsAsync(application), TeamRunApp.SNAPSHOT_TIMEOUT, `reading them took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
+      await testInfo.attach("web-views.txt", { body: views, contentType: "text/plain" });
+      if (failed)
+        process.stdout.write(`web views:\n${views}\n`);
+    }
     await testInfo.attach("main-output.txt", { body: this.output.join(""), contentType: "text/plain" });
     await testInfo.attach("console.txt", { body: this.console.join("\n"), contentType: "text/plain" });
     for (const file of [this.codexLog, this.registryLog, path.join(this.data, "logs", "runtime.log"), path.join(this.data, "logs", "main.log")])
@@ -603,6 +609,27 @@ export class TeamRunApp {
       .filter(t => !t.isDestroyed() && t.getURL() === shown)
       .map(t => t.executeJavaScript("history.replaceState(history.state, '', location.href)").then(() => null, () => null))), address);
     await TeamRunApp.withinAsync(ended.then(() => null, () => null), TeamRunApp.SNAPSHOT_TIMEOUT, null);
+  }
+
+  private static async readWebViewsAsync(application: ElectronApplication): Promise<string> {
+    const guests = await Promise.all(application.windows().filter(t => !t.isClosed()).map(t => t.evaluate(() => [...document.querySelectorAll("webview")].map(u => {
+      const read = (name: string): string => {
+        try {
+          const member: unknown = Reflect.get(u, name);
+          return typeof member === "function" ? String(Reflect.apply(member, u, [])) : "none";
+        }
+        catch (error) {
+          return `throws ${String(error)}`;
+        }
+      };
+      const box = u.getBoundingClientRect();
+      const style = getComputedStyle(u);
+      return `guest connected=${u.isConnected} contents=${read("getWebContentsId")} url=${read("getURL")} partition=${u.getAttribute("partition")} size=${box.width}x${box.height} display=${style.display} visibility=${style.visibility}`;
+    })).catch((error: unknown) => [`guests of ${t.url()} not read: ${String(error)}`])));
+    const contents = await application.evaluate(({ webContents }) => webContents.getAllWebContents()
+      .map(t => `contents ${t.id} type=${t.getType()} url=${t.getURL()} loading=${t.isLoading()} crashed=${t.isCrashed()}`))
+      .catch((error: unknown) => [`web contents not read: ${String(error)}`]);
+    return [...guests.flat(), ...contents].join("\n");
   }
 
   private static async withinAsync<T>(promise: Promise<T>, limit: number, fallback: T): Promise<T> {
