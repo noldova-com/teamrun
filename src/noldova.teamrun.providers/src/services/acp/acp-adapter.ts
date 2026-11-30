@@ -252,7 +252,6 @@ export class AcpAdapter implements IProviderAdapter {
     try {
       this.throwIfAborted(signal);
       const initialized = await this.initialize(client);
-      this.throwIfAborted(signal);
       if (this.agent.authenticates && Object.isNull(this.agent.isSignedIn(provider)) && this.canAuthenticate(initialized))
         return;
       if (this.needsNoSignIn(provider, initialized))

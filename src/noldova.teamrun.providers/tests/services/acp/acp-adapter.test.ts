@@ -1031,6 +1031,22 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async endsASignInCancelledBeforeItStartsWithoutReadingTheEnvironmentOrStartingTheAgent(): Promise<void> {
+    await using host = new GrokTestHost();
+    const starter = new WatchingProcessStarter(() => undefined);
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], resumable), host.directory.path, true, true, false);
+    const provider = new Provider("a1", "fake-acp", "Work", host.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
+    const cancel = new AbortController();
+    cancel.abort();
+
+    const failure = await Assert.throwsAsync(() => host.createAcpAdapter(agent, starter).signIn(provider, cancel.signal), SignInException);
+
+    Assert.areEqual(Resources.formatSignInCancelled(agent.descriptor.displayName), failure.message);
+    Assert.areEqual(0, starter.reads);
+    Assert.areEqual(0, starter.started.length);
+  }
+
+  @TestMethod
   public async startsNoAgentForATurnWhoseEnvironmentIsStillBeingReadWhenItShutsDown(): Promise<void> {
     await using host = new GrokTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
