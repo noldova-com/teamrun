@@ -64,9 +64,9 @@ export class CanvasStore {
       if (Object.isUndefined(onPage))
         throw new PageException(ToolFailureCode.Refused, PagesResources.canvasPageUnknown);
       const pageId = onPage.id;
-      await this.requireRoomAsync(chatId, manifest.artboards, PagesStore.fileSize(folder, path), transaction);
       const right = Math.max(-PagesResources.artboardGap, ...manifest.artboards.filter(t => t.canvasPage === pageId).map(t => t.x + t.width));
       const write = await this.pages.shownAsync(chatId, folder, author, path, title, null, null, transaction);
+      await this.requireRoomAsync(chatId, manifest.artboards, write.page.bytes, transaction);
       const page = write.page;
       const artboard = new CanvasArtboard(randomUUID(), page.id, page.version, pageId, place.x ?? right + PagesResources.artboardGap, place.y ?? 0,
         place.width ?? PagesResources.artboardWidth, place.height ?? PagesResources.artboardHeight, title, false, false, null);
@@ -94,8 +94,8 @@ export class CanvasStore {
         write = await this.pages.editedAsync(chatId, author, before.page.id, before.page.version, next, [], title, transaction);
       }
       else {
-        await this.requireRoomAsync(chatId, others, PagesStore.fileSize(folder, path), transaction);
         write = await this.pages.shownAsync(chatId, folder, author, path, title ?? before.page.title, before.page.id, before.page.version, transaction);
+        await this.requireRoomAsync(chatId, others, write.page.bytes, transaction);
       }
       const revised = CanvasStore.withPage(artboard, write.page, title ?? artboard.title);
       return new CanvasRevision(await this.savedAsync(current, author,

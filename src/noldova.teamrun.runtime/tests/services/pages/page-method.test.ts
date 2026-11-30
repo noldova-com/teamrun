@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import "@noldova/context.core";
@@ -45,6 +46,50 @@ export class PageMethodTests {
     finally {
       await harness.pages.closeAsync();
     }
+  }
+
+  @TestMethod
+  public async opensAPageWhenItsViewsCantBeListedOrGivenOriginsAndLogsEachByTheErrorsKind(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>one</p>");
+    const id = await harness.showAsync();
+    const serving = new PagesServing();
+    serving.views = [PagesServing.viewOf("v1", id)];
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    try {
+      serving.webViews.answer("setAllowedOriginsAsync", () => Promise.reject(new RangeError("Gone.")));
+      const unset = PageView.fromJson(await serving.callAsync("teamrun.pageOpen", { pageId: id, version: null }));
+      const failure: unknown = "No views.";
+      serving.webViews.answer("list", () => {
+        throw failure;
+      });
+      const unlisted = PageView.fromJson(await serving.callAsync("teamrun.pageOpen", { pageId: id, version: null }));
+
+      Assert.areEqual(`${id},${id}`, `${unset.page.id},${unlisted.page.id}`);
+      Assert.areEqual(["A page view's origins could not be set (RangeError).", "The page views could not be listed to set their origins (string)."].join("\n"),
+        harness.lines.join("\n"));
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
+  public async refusesAnOpenThatPagesClosedDuringAndGivesNoViewOriginsAfterTheyWereCleared(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>one</p>");
+    const id = await harness.showAsync();
+    const serving = new PagesServing();
+    serving.views = [PagesServing.viewOf("v1", id)];
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    const refusing = Assert.throwsAsync(() => serving.callAsync("teamrun.pageOpen", { pageId: id, version: null }), MethodFailureException);
+
+    await harness.pages.closeAsync();
+    const refused = await refusing;
+
+    Assert.areEqual(`${FailureCode.Unavailable} The page server isn't running, so the page can't be shown. Restart the app to try again.`,
+      `${refused.failure.code} ${refused.failure.message}`);
+    Assert.areEqual("v1:", serving.allowed.slice(1).map(([viewId, origins]) => `${viewId}:${origins.join(",")}`).join(";"));
   }
 
   @TestMethod

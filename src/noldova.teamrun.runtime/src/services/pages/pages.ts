@@ -67,7 +67,7 @@ export class Pages {
       this.channels.set(event, context.declareEvent(PagesResources.formatQualifiedName(context.moduleId, event)));
     for (const method of Object.values(PageMethodName))
       context.registerMethod(PagesResources.formatQualifiedName(context.moduleId, method),
-        new PageMethod(method, this.store, this.server, () => context.webViews, document, t => this.publish(PageEventName.PageUpdated, t)));
+        new PageMethod(method, this.store, this.server, () => this.origins, t => this.publish(PageEventName.PageUpdated, t)));
     try {
       await this.server.listenAsync();
     }
@@ -82,10 +82,11 @@ export class Pages {
   }
 
   public async closeAsync(): Promise<void> {
+    const origins = this.origins;
+    this.origins = null;
     await this.ping?.closeAsync();
     this.ping = null;
-    await this.origins?.clearAsync();
-    this.origins = null;
+    await origins?.clearAsync();
     await this.server.closeAsync();
   }
 

@@ -17,6 +17,7 @@ import { type ElectronApplication, type Locator, type Page, type TestInfo, _elec
 
 import type { IDesktopBridge } from "../interfaces/i-desktop-bridge.ts";
 import type { ITeamRunFixtures } from "../interfaces/i-team-run-fixtures.ts";
+import type { IWebViewElement } from "../interfaces/i-web-view-element.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { PollTiming } from "./poll-timing.ts";
@@ -539,6 +540,12 @@ export class TeamRunApp {
       if (failed)
         process.stdout.write(`window ${index}, ${window.url()}:\n${tree}\n`);
     }
+    if (!Object.isNull(application)) {
+      const views = await TeamRunApp.withinAsync(TeamRunApp.readWebViewsAsync(application), TeamRunApp.SNAPSHOT_TIMEOUT, `reading them took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
+      await testInfo.attach("web-views.txt", { body: views, contentType: "text/plain" });
+      if (failed)
+        process.stdout.write(`web views:\n${views}\n`);
+    }
     await testInfo.attach("main-output.txt", { body: this.output.join(""), contentType: "text/plain" });
     await testInfo.attach("console.txt", { body: this.console.join("\n"), contentType: "text/plain" });
     const logs = path.join(this.data, "logs");
@@ -618,6 +625,26 @@ export class TeamRunApp {
       .filter(t => !t.isDestroyed() && t.getURL() === shown)
       .map(t => t.executeJavaScript("history.replaceState(history.state, '', location.href)").then(() => null, () => null))), address);
     await TeamRunApp.withinAsync(ended.then(() => null, () => null), TeamRunApp.SNAPSHOT_TIMEOUT, null);
+  }
+
+  private static async readWebViewsAsync(application: ElectronApplication): Promise<string> {
+    const guests = await Promise.all(application.windows().filter(t => !t.isClosed()).map(t => t.evaluate(() => [...document.querySelectorAll<IWebViewElement>("webview")].map(u => {
+      const read = (call: () => number | string): string => {
+        try {
+          return String(call());
+        }
+        catch (error) {
+          return `throws ${String(error)}`;
+        }
+      };
+      const box = u.getBoundingClientRect();
+      const style = getComputedStyle(u);
+      return `guest connected=${u.isConnected} contents=${read(() => u.getWebContentsId())} url=${read(() => u.getURL())} partition=${u.getAttribute("partition")} size=${box.width}x${box.height} display=${style.display} visibility=${style.visibility}`;
+    })).catch((error: unknown) => [`guests of ${t.url()} not read: ${String(error)}`])));
+    const contents = await application.evaluate(({ webContents }) => webContents.getAllWebContents()
+      .map(t => `contents ${t.id} type=${t.getType()} url=${t.getURL()} loading=${t.isLoading()} crashed=${t.isCrashed()}`))
+      .catch((error: unknown) => [`web contents not read: ${String(error)}`]);
+    return [...guests.flat(), ...contents].join("\n");
   }
 
   private static async withinAsync<T>(promise: Promise<T>, limit: number, fallback: T): Promise<T> {
