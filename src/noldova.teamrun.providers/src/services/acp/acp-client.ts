@@ -235,7 +235,8 @@ export class AcpClient {
 
   private abandon(error: Error): void {
     this.failPending(error);
-    void this.stop().catch(() => undefined);
+    const listener = this.listener;
+    void this.stop().catch(() => undefined).then(() => this.handled).then(() => listener?.onExitAsync()).catch(() => undefined);
   }
 
   private handle(message: JsonReader): void {

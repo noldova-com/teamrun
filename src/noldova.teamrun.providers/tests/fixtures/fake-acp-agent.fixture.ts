@@ -944,6 +944,11 @@ export class FakeAcpAgent {
         return;
       const end = JsonReader.parse(readFileSync(signal, "utf8"));
       if (end.hasField("exit") && end.readBoolean("exit")) process.exit(9);
+      if (end.hasField("invalid") && end.readBoolean("invalid")) {
+        clearInterval(timer);
+        process.stdout.write("invalid json\n");
+        return;
+      }
       finish(end);
       task.kill();
     }, 20);
