@@ -295,6 +295,27 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async asksThePersonForAnAskWithoutAllowOnceEvenInAModeThatAsksForNothing(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const ask = new PermissionAsk("browser.navigate", "Open status.example.net", { module: "browser", subject: "status.example.net", risk: "Medium", details: [] },
+      false, "Allow this site for the workspace", null, undefined, false);
+
+    const allowing = host.engine.askPermissionAsync("session-1", "browser", ask, new AbortController().signal);
+    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowAlways"));
+    const allowed = await allowing;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("allowAlways,deny", asked.options.map(t => t.id).join(","));
+    Assert.areEqual(PermissionAnswer.AllowedAlways, allowed);
+  }
+
+  @TestMethod
   public async asksThePersonForAnAskTheBaseRemembersForTheChatEvenInAModeThatAsksForNothing(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
