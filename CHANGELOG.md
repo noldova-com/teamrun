@@ -9,10 +9,13 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Git:** TeamRun ships Git 0.0.9 and the terminal 0.0.8 it needs: Git's Workspaces and Repository views sit on the left after Explorer, which a fresh install still opens first, and the Commit view sits after Git on the right; GitHub's sign-in moves from Settings → GitHub to the GitHub card on Settings → Accounts and hosts, which opens it in a dialog; and a file's Stage and Discard buttons in the Git view show as you point at its row (#302).
+- **Git:** TeamRun ships Git 0.0.10 and the terminal 0.0.8 it needs: Git's Workspaces and Repository views sit on the left after Explorer, which a fresh install still opens first, and the Commit view sits after Git on the right; GitHub's sign-in moves from Settings → GitHub to the GitHub card on Settings → Accounts and hosts, which opens it in a dialog; and a file's Stage and Discard buttons in the Git view show as you point at its row (#302).
+- **Git:** with Git 0.0.10, the Git view's actions are commands that Search and Show all commands find and that take a key in Settings › Keyboard shortcuts: Fetch, Pull, Push (Mod+P), Stash (Mod+Shift+S), Stage all, Commit and New branch (Mod+Shift+N), each on while a Git view is open and its button is; and Recent actions lists the journal's actions the first time it opens, rather than "No actions yet" (#302).
+- **Tabs:** TeamRun runs on Noldova Desktop 0.0.19: a group's row of tabs that doesn't fit scrolls sideways instead of hiding the tabs past its end, and keeps the shown tab whole in view (#302).
 
 ### Fixed
 
+- **Providers:** on a first run, Add provider and Found on this computer now come right after Your providers, before the tool update note, so the welcome's window shows both without scrolling (#320).
 - **Welcome:** the chat Start chatting opens after Your first teammate now answers with that teammate, under its own name and avatar, instead of the default teammate on the same provider (#321).
 - **Providers:** Muse Code's install reads as it runs: What each provider can do and the Providers page say the provider's **Install** runs Muse Code's install command in TeamRun's terminal, not yet checked with Muse Code, and no longer that TeamRun doesn't run it (#289).
 

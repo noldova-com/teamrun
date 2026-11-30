@@ -300,7 +300,7 @@ describe("ProvidersViewComponent", () => {
     vi.restoreAllMocks();
   });
 
-  it("lists every provider under its kind's heading in Your providers, with no kind beside its name, above Found on this computer and Add provider, in the " +
+  it("lists every provider under its kind's heading in Your providers, with no kind beside its name, above Add provider and Found on this computer, in the " +
     "window's own store", async () => {
     await create();
 
@@ -2160,9 +2160,9 @@ describe("ProvidersViewComponent", () => {
         .answer(MethodName.ProviderKindInstallationList, () => [
           new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.20.0", null).toJson()])
         .answer(MethodName.ProviderKindInstallationCheck, () => checked.promise));
-      const check = button(".nol-teamrun-your-providers .nol-teamrun-update-checks .nol-teamrun-check-updates");
+      const check = button(".nol-teamrun-found-providers .nol-teamrun-update-checks .nol-teamrun-check-updates");
 
-      expect([texts(".nol-teamrun-your-providers .nol-teamrun-update-checks-note"), check.textContent?.trim(), check.disabled, headNote("antigravity")])
+      expect([texts(".nol-teamrun-found-providers .nol-teamrun-update-checks-note"), check.textContent?.trim(), check.disabled, headNote("antigravity")])
         .toEqual([[Resources.toolUpdateChecksNote], Resources.checkUpdatesLabel, false, []]);
       expect(element().querySelector(".nol-teamrun-update-checks")?.getAttribute("role")).toBe("note");
       check.click();
@@ -2819,7 +2819,7 @@ describe("ProvidersViewComponent", () => {
     });
 
     it("frames each list in a card with the menu border and the card's corners and a line in that border between its rows but none after the last, and spaces the " +
-      "parts and Add provider apart", async () => {
+      "parts apart with Add provider between them", async () => {
       providers.push(signedIn("c1", "codex", "Second"));
       await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
       const yours = part(element(), ".nol-teamrun-your-providers");
@@ -2843,8 +2843,8 @@ describe("ProvidersViewComponent", () => {
       expect(items.map(t => style(t).borderBottomWidth)).toEqual(["0px", "0px"]);
       AppearanceFixture.expectPixels(box(items[0] ?? list).top, box(list).top + width);
       AppearanceFixture.expectPixels(box(items[1] ?? list).bottom, box(list).bottom - width);
-      AppearanceFixture.expectPixels(box(found).top - box(yours).bottom, space(6));
-      AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).top - box(found).bottom, space(6));
+      AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).top - box(yours).bottom, space(6));
+      AppearanceFixture.expectPixels(box(found).top - box(button(".nol-teamrun-add")).bottom, space(6));
       AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).left, box(list).left);
       expect([...button(".nol-teamrun-add").classList].filter(t => t.startsWith("nol-button-"))).toEqual([]);
     });
@@ -2991,11 +2991,11 @@ describe("ProvidersViewComponent", () => {
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
     });
 
-    it("puts the tool update note in muted text on the list's left edge a step under the rows, and Check for updates outlined at its right edge a step after " +
-      "the note, centred on it", async () => {
-      await create();
-      const checks = part(element(), ".nol-teamrun-your-providers .nol-teamrun-update-checks");
-      const list = part(element(), ".nol-teamrun-your-providers .nol-teamrun-provider-groups");
+    it("puts the tool update note in muted text on the found list's left edge a step under its rows, and Check for updates outlined at its right edge a step " +
+      "after the note, centred on it", async () => {
+      await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+      const checks = part(element(), ".nol-teamrun-found-providers .nol-teamrun-update-checks");
+      const list = part(element(), ".nol-teamrun-found-providers .nol-teamrun-provider-groups");
       const note = part(checks, ".nol-teamrun-update-checks-note");
       const check = part(checks, ".nol-teamrun-check-updates");
       const center = (target: Element): number => box(target).top + box(target).height / 2;
@@ -3606,6 +3606,25 @@ describe("ProvidersViewComponent", () => {
       expect(button(".nol-teamrun-skip").getBoundingClientRect().right).toBeLessThanOrEqual(button(".nol-teamrun-continue").getBoundingClientRect().left);
       expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.FirstLaunchFinish)]).toEqual([store.kinds().length, 0]);
     });
+
+    it("shows Add provider and the first provider found without scrolling, above the tool update note, in a view of the size a first run's window gives it",
+      async () => {
+        providers = [];
+        await welcomed(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
+        element().style.width = "29.875rem";
+        element().style.height = "31.375rem";
+        await settle();
+        const body = part(".nol-teamrun-providers-body").getBoundingClientRect();
+        const add = button(".nol-teamrun-add").getBoundingClientRect();
+        const first = part(".nol-teamrun-found-item").getBoundingClientRect();
+        const found = part(".nol-teamrun-found-providers").getBoundingClientRect();
+        const list = part(".nol-teamrun-found-providers .nol-teamrun-provider-groups").getBoundingClientRect();
+
+        expect(part(".nol-teamrun-providers-body").scrollTop).toBe(0);
+        expect([add.top >= body.top, add.bottom <= body.bottom + 0.5, first.top >= body.top, first.bottom <= body.bottom + 0.5]).toEqual([true, true, true, true]);
+        expect(add.bottom).toBeLessThanOrEqual(found.top + 0.5);
+        expect(part(".nol-teamrun-found-providers .nol-teamrun-update-checks").getBoundingClientRect().top).toBeGreaterThanOrEqual(list.bottom - 0.5);
+      });
 
     it("keeps Continue off until a provider is signed in", async () => {
       providers = [home];
