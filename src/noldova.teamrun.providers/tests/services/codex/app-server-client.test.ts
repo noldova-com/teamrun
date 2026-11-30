@@ -507,8 +507,7 @@ export class AppServerClientTests {
     };
   }
 
-  private static async startThread(client: { request(method: string, params: JsonValue, timeout: number): Promise<JsonValue> }): Promise<string> {
-    const started = await client.request("thread/start", { cwd: "D:/work" }, 1000);
-    return String((started as { thread: { id: string } }).thread.id);
+  private static async startThread(client: AppServerClient): Promise<string> {
+    return JsonReader.fromValue(await client.request("thread/start", { cwd: "D:/work" }, 1000)).readObject("thread").readString("id");
   }
 }
