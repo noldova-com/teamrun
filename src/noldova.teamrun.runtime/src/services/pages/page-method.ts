@@ -7,12 +7,13 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { type IMethodHandler, type IRuntimeWebViews, MethodFailureException, type RequestContext, ToolFailureCode } from "@noldova/desktop.runtime";
+import { type IMethodHandler, MethodFailureException, type RequestContext, ToolFailureCode } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type Page, PageAuthor, PageEditedListRequest, PageListRequest, PageMethodName, PageRequest, PageView } from "@noldova/teamrun.protocol";
 
 import { PageException } from "../../exceptions/pages/page.exception.js";
+import type { PageOrigins } from "./page-origins.js";
 import type { PageServer } from "./page-server.js";
 import { PagesResources } from "./pages-resources.js";
 import type { PagesStore } from "./pages-store.js";
@@ -21,17 +22,14 @@ export class PageMethod implements IMethodHandler {
   private readonly name: PageMethodName;
   private readonly store: PagesStore;
   private readonly server: PageServer;
-  private readonly views: () => IRuntimeWebViews;
-  private readonly document: string;
+  private readonly origins: () => PageOrigins | null;
   private readonly restored: (page: Page) => void;
 
-  public constructor(name: PageMethodName, store: PagesStore, server: PageServer, views: () => IRuntimeWebViews, document: string,
-    restored: (page: Page) => void) {
+  public constructor(name: PageMethodName, store: PagesStore, server: PageServer, origins: () => PageOrigins | null, restored: (page: Page) => void) {
     this.name = name;
     this.store = store;
     this.server = server;
-    this.views = views;
-    this.document = document;
+    this.origins = origins;
     this.restored = restored;
   }
 
@@ -61,17 +59,21 @@ export class PageMethod implements IMethodHandler {
   }
 
   private async openAsync(request: PageRequest): Promise<PageView> {
-    if (!this.server.isListening)
-      throw new MethodFailureException(new Failure(FailureCode.Unavailable, PagesResources.serverNotListening));
+    this.requireOpen();
     const page = await this.store.findAsync(request.pageId);
     const versions = await this.store.versionsAsync(page.id);
     const version = request.version ?? page.version;
     if (!versions.some(t => t.version === version))
       throw new PageException(ToolFailureCode.Refused, PagesResources.versionUnknown);
-    const origins = [this.server.origin, ...PagesResources.sourceOrigins];
-    await Promise.all(this.views().list().filter(t => t.pane.name.text === this.document && t.pane.instance === page.id)
-      .map(t => this.views().setAllowedOriginsAsync(t.id, origins)));
+    await this.requireOpen().allowPageAsync(page.id);
     return new PageView(page, versions, version, this.server.addressOf(page.id, request.version), this.store.copyOf(page));
+  }
+
+  private requireOpen(): PageOrigins {
+    const origins = this.origins();
+    if (Object.isNull(origins) || !this.server.isListening)
+      throw new MethodFailureException(new Failure(FailureCode.Unavailable, PagesResources.serverNotListening));
+    return origins;
   }
 
   private async restoreAsync(request: PageRequest): Promise<Page> {
