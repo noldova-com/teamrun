@@ -11,6 +11,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import "@noldova/context.core";
 import type { Frame, Locator, Page } from "playwright";
 
+import type { IElementCount } from "./interfaces/i-element-count.ts";
+import type { ISettleLimits } from "./interfaces/i-settle-limits.ts";
+
 export class ProfileScenarios {
   public static readonly STRESS_TITLE: RegExp = /\d[\d,]* messages/;
   private static readonly TYPED: number = 40;
@@ -69,7 +72,7 @@ export class ProfileScenarios {
   }
 
   public static async settleFramesAsync(t: { readonly scrollTop: number; readonly scrollHeight: number; querySelectorAll(selectors: string): { readonly length: number } },
-    [stable, limit, milliseconds]: readonly [number, number, number], frame: (callback: () => void) => number = requestAnimationFrame,
+    { stable, limit, milliseconds }: ISettleLimits, frame: (callback: () => void) => number = requestAnimationFrame,
     cancelFrame: (handle: number) => void = cancelAnimationFrame, wait: (callback: () => void, after: number) => number = setTimeout,
     cancelWait: (handle: number) => void = clearTimeout): Promise<boolean> {
     const deadline = performance.now() + milliseconds;
@@ -178,7 +181,8 @@ export class ProfileScenarios {
     await this.moveToAsync("Split", ProfileScenarios.MENU_STEPS, "ArrowRight");
     await this.frame.getByRole("menuitem", { name: "Split right" }).waitFor();
     await this.moveToAsync("Split right", ProfileScenarios.SUBMENU_STEPS, "Enter");
-    await this.frame.waitForFunction(([selector, count]) => document.querySelectorAll(selector).length > count, [ProfileScenarios.TAB_GROUP, before] as const);
+    const groupsAfter: IElementCount = { selector: ProfileScenarios.TAB_GROUP, count: before };
+    await this.frame.waitForFunction(({ selector, count }: IElementCount) => document.querySelectorAll(selector).length > count, groupsAfter);
     await groups.first().click({ position: { x: 5, y: 5 } });
     await this.openStressAsync();
     this.log(`tabs after split: ${await this.tabs.count()}, groups: ${await groups.count()}`);
@@ -196,7 +200,8 @@ export class ProfileScenarios {
   }
 
   private async settleAsync(viewport: Locator): Promise<void> {
-    const settled = await viewport.evaluate(ProfileScenarios.settleFramesAsync, [ProfileScenarios.STABLE_FRAMES, ProfileScenarios.SETTLE_FRAMES, ProfileScenarios.SETTLE_LIMIT] as const);
+    const limits: ISettleLimits = { stable: ProfileScenarios.STABLE_FRAMES, limit: ProfileScenarios.SETTLE_FRAMES, milliseconds: ProfileScenarios.SETTLE_LIMIT };
+    const settled = await viewport.evaluate(ProfileScenarios.settleFramesAsync, limits);
     if (!settled)
       throw new Error(`The history didn't settle within ${ProfileScenarios.SETTLE_FRAMES} frames or ${ProfileScenarios.SETTLE_LIMIT / 1000} s.`);
   }

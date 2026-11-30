@@ -12,6 +12,8 @@ import { describe, it } from "node:test";
 
 import type { IScreenshotCommandContext } from "../interfaces/i-screenshot-command-context.ts";
 import type { IScreenshotOptions } from "../interfaces/i-screenshot-options.ts";
+import type { ITakenScreenshot } from "../interfaces/i-taken-screenshot.ts";
+import type { IVitestPluginContext } from "../interfaces/i-vitest-plugin-context.ts";
 import { ShortScreenshotNames } from "../short-screenshot-names.ts";
 
 const folder = path.join(path.sep, "work", "failure-screenshots", "spec.ts");
@@ -30,19 +32,16 @@ class SentCommand {
   }
 }
 
-const fakeContext = (): IScreenshotCommandContext & { readonly sent: SentCommand[]; readonly logged: string[] } => {
-  const sent: SentCommand[] = [];
-  const logged: string[] = [];
-  return {
-    sent,
-    logged,
-    project: { vitest: { logger: { log: message => void logged.push(message) }, onClose: () => undefined } },
-    triggerCommand: (command, name, options) => {
-      sent.push(new SentCommand(command, name, options));
-      return Promise.resolve({ buffer: image, path: options.path ?? name });
-    }
-  };
-};
+class FakeScreenshotContext implements IScreenshotCommandContext {
+  public readonly sent: SentCommand[] = [];
+  public readonly logged: string[] = [];
+  public readonly project: IVitestPluginContext = { vitest: { logger: { log: message => void this.logged.push(message) }, onClose: () => undefined } };
+
+  public triggerCommand(command: string, name: string, options: IScreenshotOptions): Promise<ITakenScreenshot> {
+    this.sent.push(new SentCommand(command, name, options));
+    return Promise.resolve({ buffer: image, path: options.path ?? name });
+  }
+}
 
 describe("ShortScreenshotNames", () => {
   it("keeps a path whose file name is no longer than its cut form, 121 bytes for a .png", () => {
@@ -93,7 +92,7 @@ describe("ShortScreenshotNames", () => {
   });
 
   it("sends Vitest's failure screenshot, which has no path, to the provider under the cut name and logs the long one beside the saved path", async () => {
-    const context = fakeContext();
+    const context = new FakeScreenshotContext();
 
     const saved = await new ShortScreenshotNames().screenshot(context, path.join(folder, longName), { save: true });
 
@@ -108,7 +107,7 @@ describe("ShortScreenshotNames", () => {
   });
 
   it("cuts a long path a test gives and keeps the name Vitest gave", async () => {
-    const context = fakeContext();
+    const context = new FakeScreenshotContext();
 
     const saved = await new ShortScreenshotNames().screenshot(context, "test-name", { path: path.join(folder, longName) });
 
@@ -121,7 +120,7 @@ describe("ShortScreenshotNames", () => {
   });
 
   it("gives the image beside the path when asked for base64, gives the image alone when not saving, and logs nothing for a name that fits", async () => {
-    const context = fakeContext();
+    const context = new FakeScreenshotContext();
     const command = new ShortScreenshotNames();
 
     const saved = await command.screenshot(context, "short.png", { base64: true });
