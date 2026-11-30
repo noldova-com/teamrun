@@ -45,8 +45,8 @@ export class Build {
 
     try {
       if (listsCopies) {
-        for (const [source, name, entry] of await this.build.listCopiesAsync())
-          this.output.write(`${source}\t${name}\t${entry}\n`);
+        for (const { source, packageName, entry } of await this.build.listCopiesAsync())
+          this.output.write(`${source}\t${packageName}\t${entry}\n`);
         this.output.write(`${Build.LIST_COPIES_END}\n`);
         return 0;
       }
