@@ -45,6 +45,7 @@ describe("ProviderEditor", () => {
     await Wait.until(() => expect(folder instanceof HTMLInputElement ? folder.value : null).toBe("D:\\profiles\\other"));
     const chosen = context.folderChoices;
     PartReads.one(document, "nol-teamrun-provider-dialog .nol-teamrun-cancel").click();
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-provider-dialog")).toBeNull());
 
     expect([name, chosen]).toEqual([SampleData.provider.label, 1]);
   });

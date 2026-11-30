@@ -44,4 +44,26 @@ describe("EngineResync", () => {
 
     expect([twice, listener.heard]).toEqual([2, 3]);
   });
+
+  it("calls a listener subscribed during a resync only from the next one", () => {
+    const context = new FakeWindowPartContext();
+    const late = new ResyncListener();
+    EngineResync.on(context, () => EngineResync.on(context, late.hear));
+
+    EngineResync.request(context);
+    const first = late.heard;
+    EngineResync.request(context);
+
+    expect([first, late.heard]).toEqual([0, 1]);
+  });
+
+  it("does nothing when a window with no listeners requests a resync", () => {
+    const context = new FakeWindowPartContext();
+    const listener = new ResyncListener();
+    EngineResync.on(new FakeWindowPartContext(), listener.hear);
+
+    EngineResync.request(context);
+
+    expect(listener.heard).toBe(0);
+  });
 });

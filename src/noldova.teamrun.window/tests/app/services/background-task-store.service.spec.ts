@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import {
   BackgroundTask,
+  BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskOutputPayload,
   BackgroundTaskStatus,
@@ -19,7 +20,9 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { BackgroundTaskStoreService } from "../../../src/app/services/background-task-store.service";
+import { EngineResync } from "../../../src/app/services/engine-resync";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { HeldAnswers } from "../../fixtures/held-answers.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -115,5 +118,296 @@ describe("BackgroundTaskStoreService", () => {
       new Set(), new Set()]);
     expect([tasks.stopErrors().get("t3")?.includes("Not stopped"), tasks.outputFailed().has("t3"), tasks.clearErrors().get("c1")?.includes("Not cleared"),
       tasks.clearing().size]).toEqual([true, true, true, 0]);
+  });
+
+  it("gives a window one store, and a released store hears none of the window's events and drops the list it was waiting for", async () => {
+    const lists = new HeldAnswers();
+    const reads = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskList, () => lists.next()).answer(MethodName.BackgroundTaskRead, () => reads.next());
+    tasks.watch("c1");
+    const same = BackgroundTaskStoreService.of(context);
+
+    BackgroundTaskStoreService.release(context);
+    const events = context.events;
+    const reading = tasks.readOutput(done);
+    lists.resolve(0, SampleData.tasks([running, done]));
+    reads.resolve(0, done.toJson());
+    await reading;
+
+    expect([same === tasks, BackgroundTaskStoreService.of(context) === tasks, events, tasks.tasksOf("c1")]).toEqual([true, false, [], []]);
+  });
+
+  it("lists its chats again on a state change and on an engine resync, keeping the newer list when an older one answers late", async () => {
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    const lists = new HeldAnswers();
+    const reads = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskList, () => lists.next()).answer(MethodName.BackgroundTaskRead, () => reads.next());
+
+    context.emit(EventName.StateInvalidated, null);
+    EngineResync.request(context);
+    lists.resolve(1, SampleData.tasks([running]));
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2"]));
+    const reading = tasks.readOutput(running);
+    lists.resolve(0, SampleData.tasks([running, agent, done], true, 3));
+    reads.resolve(0, running.toJson());
+    await reading;
+
+    expect([lists.count, tasks.tasksOf("c1").map(t => t.id), tasks.unlistedOf("c1")]).toEqual([2, ["t2"], 0]);
+  });
+
+  it("drops a list or its failure that answers after the chat was deleted, and lists the chat afresh when watched again", async () => {
+    const lists = new HeldAnswers();
+    const reads = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskList, () => lists.next()).answer(MethodName.BackgroundTaskRead, () => reads.next());
+    tasks.watch("c1");
+    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    tasks.watch("c1");
+    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    const reading = tasks.readOutput(done);
+    lists.resolve(0, SampleData.tasks([running, agent, done], true, 3));
+    lists.reject(1, new Error("Not listed"));
+    reads.resolve(0, done.toJson());
+    await reading;
+    const dropped = [tasks.tasksOf("c1"), tasks.unlistedOf("c1"), tasks.loadErrorOf("c1")];
+
+    tasks.watch("c1");
+    lists.resolve(2, SampleData.tasks([running, agent, done], true, 3));
+
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    expect(dropped).toEqual([[], 0, null]);
+  });
+
+  it("asks for one page at a time, drops a page or its failure that answers after the chat was deleted, and asks no page once the chat is gone", async () => {
+    const pages = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskList, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId)
+      ? SampleData.tasks([running, agent, done], true, 3) : pages.next());
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+
+    const paging = tasks.loadMore("c1");
+    const again = tasks.loadMore("c1");
+    const asked = [pages.count, tasks.loadingMore().has("c1")];
+    await again;
+    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    pages.resolve(0, SampleData.tasks([later], false, 3));
+    await paging;
+    const dropped = [tasks.tasksOf("c1"), tasks.loadingMore().size];
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    const failing = tasks.loadMore("c1");
+    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    pages.reject(1, new Error("No page"));
+    await failing;
+    const failed = tasks.loadErrorOf("c1");
+    await tasks.loadMore("c1");
+    tasks.retry("c1");
+
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    expect([asked, dropped, failed, pages.count, context.count(MethodName.BackgroundTaskList)]).toEqual([[1, true], [[], 0], null, 2, 5]);
+  });
+
+  it("keeps a finished task's read output when its chat is listed again, rereads a running task's, and reads no list as an empty one", async () => {
+    const read = new BackgroundTask("t1", "c1", "r1", "codex", "npm test", BackgroundTaskStatus.Completed, 0, at, at, "passed");
+    const reread = new BackgroundTask("t2", "c1", "r1", "codex", "npm run dev", BackgroundTaskStatus.Running, null, at, null, "ready again");
+    context.answer(MethodName.BackgroundTaskRead, t => BackgroundTaskIdParams.fromJson(t).taskId === "t1" ? read.toJson() : reread.toJson());
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    await tasks.readOutput(done);
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running.withoutOutput(), agent, done], true, 3));
+
+    context.emit(EventName.StateInvalidated, null);
+
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => [t.id, t.output])).toEqual([["t2", "ready again"], ["t3", ""], ["t1", "passed"]]));
+    const reads = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskRead))
+      .map(t => BackgroundTaskIdParams.fromJson(t.parameters).taskId);
+    context.answer(MethodName.BackgroundTaskList, () => null);
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(tasks.tasksOf("c1")).toEqual([]));
+    expect([reads, tasks.unlistedOf("c1"), tasks.loadErrorOf("c1")]).toEqual([["t1", "t2"], 0, null]);
+  });
+
+  it("reads a task's output again when more arrives during the read only, keeps output it already has, and clears a read's failure when read again", async () => {
+    const reads = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskRead, () => reads.next());
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    await tasks.loadMore("c1");
+
+    const failing = tasks.readOutput(done);
+    context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c1", "t1", "more").toJson());
+    reads.reject(0, new Error("Not read"));
+    await failing;
+    const failed = tasks.outputFailed().has("t1");
+    context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c1", "t1", "early").toJson());
+    const retrying = tasks.readOutput(done);
+    const cleared = tasks.outputFailed().has("t1");
+    reads.resolve(1, new BackgroundTask("t1", "c1", "r1", "codex", "npm test", BackgroundTaskStatus.Completed, 0, at, at, "passed").toJson());
+    await Wait.until(() => expect(tasks.outputLoading().has("t1")).toBe(false));
+    await retrying;
+    const growing = tasks.readOutput(later);
+    const loading = tasks.outputLoading().has("t4");
+    context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c1", "t4", "more").toJson());
+    reads.resolve(2, new BackgroundTask("t4", "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, "li").toJson());
+    await Wait.until(() => expect(reads.count).toBe(4));
+    reads.resolve(3, new BackgroundTask("t4", "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, "list").toJson());
+    await growing;
+    const kept = tasks.readOutput(running);
+    reads.resolve(4, new BackgroundTask("t2", "c1", "r1", "codex", "npm run dev", BackgroundTaskStatus.Running, null, at, null, "old").toJson());
+    await kept;
+
+    expect([failed, cleared, loading, reads.count, tasks.tasksOf("c1").map(t => [t.id, t.output]), tasks.outputLoading().size])
+      .toEqual([true, false, true, 5, [["t2", "ready"], ["t3", ""], ["t1", "passed"], ["t4", "list"]], 0]);
+  });
+
+  it("keeps a stop or a read that answers after its task was cleared from bringing it back or reporting a failure, even once the chat is deleted", async () => {
+    const stops = new HeldAnswers();
+    const reads = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskStop, () => stops.next()).answer(MethodName.BackgroundTaskRead, () => reads.next());
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+
+    const stopped = tasks.stop(done);
+    const unstopped = tasks.stop(done);
+    const reading = tasks.readOutput(done);
+    const unread = tasks.readOutput(done);
+    const pending = [tasks.stopping().has("t1"), tasks.outputLoading().has("t1")];
+    context.emit(EventName.BackgroundTasksCleared, new BackgroundTasksClearedPayload("c1", at, 1).toJson());
+    stops.resolve(0, done.toJson());
+    stops.reject(1, new Error("Not stopped"));
+    reads.resolve(0, new BackgroundTask("t1", "c1", "r1", "codex", "npm test", BackgroundTaskStatus.Completed, 0, at, at, "passed").toJson());
+    reads.reject(1, new Error("Not read"));
+    await Promise.all([stopped, unstopped, reading, unread]);
+    const cleared = [tasks.tasksOf("c1").map(t => t.id), tasks.stopErrors().size, tasks.outputFailed().size, tasks.stopping().size, tasks.outputLoading().size];
+    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    const gone = tasks.stop(running);
+    stops.reject(2, new Error("Not stopped"));
+    await gone;
+
+    expect([pending, cleared, tasks.stopErrors().size]).toEqual([[true, true], [["t2", "t3"], 0, 0, 0, 0], 0]);
+  });
+
+  it("clears a chat's finished tasks, dropping their stop errors, read failures and the page after them, and shows the clear until it answers", async () => {
+    const finishing = new BackgroundTask("t5", "c1", "r1", "codex", "npm run build", BackgroundTaskStatus.Completed, 0, at, SampleData.touchedAt, null);
+    const clears = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, done, finishing], true, 3))
+      .fail(MethodName.BackgroundTaskStop, "Not stopped").fail(MethodName.BackgroundTaskRead, "Not read").fail(MethodName.BackgroundTaskClearFinished, "Not cleared");
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    await tasks.stop(running);
+    await tasks.stop(done);
+    await tasks.readOutput(done);
+    await tasks.readOutput(finishing);
+    await tasks.clearFinished("c1");
+    context.answer(MethodName.BackgroundTaskClearFinished, () => clears.next());
+
+    const clearing = tasks.clearFinished("c1");
+    const pending = [tasks.clearing().has("c1"), tasks.clearErrors().has("c1")];
+    clears.resolve(0, new BackgroundTasksClearedPayload("c1", at, 1).toJson());
+    await clearing;
+    await tasks.loadMore("c1");
+    context.emit(EventName.BackgroundTasksCleared, new BackgroundTasksClearedPayload("c9", at, 0).toJson());
+
+    expect([pending, tasks.tasksOf("c1").map(t => t.id), [...tasks.stopErrors().keys()], [...tasks.outputFailed()], tasks.clearing().size,
+      tasks.unlistedOf("c1"), context.count(MethodName.BackgroundTaskList), tasks.tasksOf("c9")])
+      .toEqual([[true, false], ["t2", "t5"], ["t2"], ["t5"], 0, 0, 1, []]);
+  });
+
+  it("words a failure that isn't an error by its own text, and clears a stop's failure when stopped again", async () => {
+    const lists = new HeldAnswers();
+    const stops = new HeldAnswers();
+    const clears = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskList, () => lists.next()).answer(MethodName.BackgroundTaskStop, () => stops.next())
+      .answer(MethodName.BackgroundTaskClearFinished, () => clears.next());
+    tasks.watch("c1");
+    lists.reject(0, "Not listed");
+    await Wait.until(() => expect(tasks.loadErrorOf("c1")).toBe("Not listed"));
+    tasks.retry("c1");
+    lists.resolve(1, SampleData.tasks([running, agent, done], true, 3));
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+
+    const paging = tasks.loadMore("c1");
+    lists.reject(2, "No page");
+    await paging;
+    const page = tasks.loadErrorOf("c1");
+    const stopping = tasks.stop(running);
+    stops.reject(0, "Not stopped");
+    await stopping;
+    const stopError = tasks.stopErrors().get("t2");
+    const restopping = tasks.stop(running);
+    const cleared = tasks.stopErrors().has("t2");
+    stops.resolve(1, running.toJson());
+    await restopping;
+    const clearing = tasks.clearFinished("c1");
+    clears.reject(0, "Not cleared");
+    await clearing;
+
+    expect([page, stopError, cleared, tasks.clearErrors().get("c1")]).toEqual(["No page", "Not stopped", false, "Not cleared"]);
+  });
+
+  it("leaves out a task or output of a chat it doesn't list, and output for a task it doesn't list", async () => {
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+
+    context.emit(EventName.BackgroundTaskUpdated, new BackgroundTask("t9", "c9", "r1", "codex", "ls", BackgroundTaskStatus.Running, null, at, null, "").toJson());
+    context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c9", "t9", "more").toJson());
+    context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c1", "t9", "more").toJson());
+
+    expect([tasks.tasksOf("c9"), tasks.tasksOf("c1").map(t => [t.id, t.output])]).toEqual([[], [["t2", "ready"], ["t3", ""], ["t1", null]]]);
+  });
+
+  it("finds a sub-agent's task only while it runs for its own message, never a command, and counts a message's own running commands", async () => {
+    const finishedAgent = new BackgroundTask("t5", "c1", "r1", "codex", "Review", BackgroundTaskStatus.Completed, 0, at, at, "", "s2");
+    const elsewhere = new BackgroundTask("t6", "c1", "r2", "codex", "npm run watch", BackgroundTaskStatus.Running, null, at, null, "");
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, agent, finishedAgent, elsewhere]));
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(4));
+
+    expect([tasks.subAgentTaskOf("c1", "r1", null), tasks.subAgentTaskOf("c1", "r1", "s2"), tasks.subAgentTaskOf("c1", "r1", "s1")?.id,
+      tasks.runningCountOf("c1", "r1"), tasks.runningCountOf("c1", "r2")]).toEqual([null, null, "t3", 1, 1]);
+  });
+
+  it("retries the whole list once a page or a fresh list has answered after a page's failure", async () => {
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    context.fail(MethodName.BackgroundTaskList, "No page");
+    await tasks.loadMore("c1");
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([later], false, 3));
+    tasks.retry("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(4));
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, done], true, 2));
+    tasks.retry("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2", "t1"]));
+
+    context.fail(MethodName.BackgroundTaskList, "No page");
+    await tasks.loadMore("c1");
+    const failed = tasks.loadErrorOf("c1");
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, agent, done], true, 3));
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    const reloaded = tasks.loadErrorOf("c1");
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running], false, 0));
+    tasks.retry("c1");
+
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2"]));
+    expect([failed?.includes("No page"), reloaded, context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskList))
+      .map(t => BackgroundTaskListParams.fromJson(t.parameters).afterTaskId)]).toEqual([true, null, [null, "t1", "t1", null, "t1", null, null]]);
+  });
+
+  it("forgets a deleted chat's failures and count, and lists it afresh when retried", async () => {
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    context.fail(MethodName.BackgroundTaskList, "No page").fail(MethodName.BackgroundTaskClearFinished, "Not cleared");
+    await tasks.loadMore("c1");
+    await tasks.clearFinished("c1");
+    const before = [tasks.loadErrorOf("c1")?.includes("No page"), tasks.clearErrors().has("c1"), tasks.unlistedOf("c1")];
+
+    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    const after = [tasks.loadErrorOf("c1"), tasks.clearErrors().has("c1"), tasks.unlistedOf("c1")];
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, agent, done], true, 3));
+    tasks.retry("c1");
+
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    expect([before, after]).toEqual([[true, true, 2], [null, false, 0]]);
   });
 });

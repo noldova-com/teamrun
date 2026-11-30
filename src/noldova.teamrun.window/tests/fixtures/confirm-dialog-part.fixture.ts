@@ -16,11 +16,13 @@ export class ConfirmDialogPart {
   public readonly title: string | undefined;
   public readonly text: string;
   public readonly confirmLabel: string | undefined;
+  public readonly isOpenedOnCancel: boolean;
 
   private constructor(root: HTMLElement) {
     this.title = PartReads.text(root, ".nol-dialog-title");
     this.text = root.textContent ?? "";
     this.confirmLabel = PartReads.text(root, ".nol-teamrun-confirm");
+    this.isOpenedOnCancel = document.activeElement === root.querySelector(".nol-teamrun-cancel");
   }
 
   public static get isOpen(): boolean {
@@ -29,6 +31,7 @@ export class ConfirmDialogPart {
 
   public static async openedAsync(): Promise<ConfirmDialogPart> {
     await Wait.until(() => expect(PartReads.text(document, `${ConfirmDialogPart.DIALOG} .nol-teamrun-confirm`) ?? "").not.toBe(""));
+    await Wait.until(() => expect(document.querySelector(ConfirmDialogPart.DIALOG)?.contains(document.activeElement)).toBe(true));
     return new ConfirmDialogPart(PartReads.one(document, ConfirmDialogPart.DIALOG));
   }
 

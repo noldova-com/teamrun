@@ -36,14 +36,15 @@ describe("UnrestrictedModeConfirmation", () => {
     expect([chosen, ConfirmDialogPart.isOpen]).toEqual([["ask", "none"], false]);
   });
 
-  it("asks before an unrestricted mode, naming the mode and what it means, and chooses it once confirmed", async () => {
+  it("asks before an unrestricted mode, naming the mode and what it means, opens on Cancel, and chooses it once confirmed", async () => {
     UnrestrictedModeConfirmation.choose(TestBed.inject(DialogService), unrestricted, "Codex", () => chosen.push("yolo"));
     const dialog = await ConfirmDialogPart.openedAsync();
-    const asked = [dialog.title, dialog.confirmLabel, dialog.text.includes(Resources.formatUnrestrictedModeText("Codex", "Runs every command.")), chosen.length];
+    const asked = [dialog.title, dialog.confirmLabel, dialog.text.includes(Resources.formatUnrestrictedModeText("Codex", "Runs every command.")),
+      dialog.isOpenedOnCancel, chosen.length];
 
     await ConfirmDialogPart.answerAsync(true);
 
-    expect([asked, chosen]).toEqual([[Resources.formatUnrestrictedModeTitle("Full access"), Resources.formatUseMode("Full access"), true, 0], ["yolo"]]);
+    expect([asked, chosen]).toEqual([[Resources.formatUnrestrictedModeTitle("Full access"), Resources.formatUseMode("Full access"), true, true, 0], ["yolo"]]);
   });
 
   it("chooses nothing when the question is closed", async () => {

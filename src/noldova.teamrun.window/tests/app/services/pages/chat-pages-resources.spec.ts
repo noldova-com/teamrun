@@ -44,12 +44,18 @@ describe("ChatPagesResources", () => {
   });
 
   it("finds Pages' tools at the end of a qualified tool name, and no other tool", () => {
-    expect(["teamrun_show_page", "mcp__pages__teamrun_edit_page", "pages.teamrun_canvas_arrange", "teamrun_show_pages", "other_tool"]
-      .map(t => ChatPagesResources.toolNameEnd.exec(t)?.[1] ?? null)).toEqual(["teamrun_show_page", "teamrun_edit_page", "teamrun_canvas_arrange", null, null]);
+    expect(["teamrun_show_page", "mcp__pages__teamrun_edit_page", "pages.teamrun_canvas_arrange", "pages:teamrun_read_page", "pages/teamrun_list_pages",
+      "teamrun_show_pages", "myteamrun_show_page", "other_tool"].map(t => ChatPagesResources.toolNameEnd.exec(t)?.[1] ?? null))
+      .toEqual(["teamrun_show_page", "teamrun_edit_page", "teamrun_canvas_arrange", "teamrun_read_page", "teamrun_list_pages", null, null, null]);
   });
 
   it("moves a row's focus by one within the list, or to its ends", () => {
     expect(["ArrowDown", "ArrowUp", "Home", "End"].map(t => [ChatPagesResources.rowKeys.get(t)?.(0, 3), ChatPagesResources.rowKeys.get(t)?.(2, 3)]))
       .toEqual([[1, 2], [0, 1], [0, 0], [2, 2]]);
+  });
+
+  it("takes a page's file name after its last slash or backslash", () => {
+    expect(["D:\\pages\\plan.html", "/pages/plan.html", "plan.html", "/pages/"].map(t => ChatPagesResources.fileNamePattern.exec(t)?.[0] ?? null))
+      .toEqual(["plan.html", "plan.html", "plan.html", null]);
   });
 });

@@ -38,12 +38,12 @@ describe("BrowserAvailability", () => {
     const context = new FakeWindowPartContext();
     BrowserAvailability.register(context);
     context.changeDependency(Resources.browserModuleId, true);
-    const before = BrowserAvailability.isActive(context);
+    const before = [BrowserAvailability.isActive(context), context.dependencyListeners.size];
 
     BrowserAvailability.release(context);
     BrowserAvailability.release(context);
     context.changeDependency(Resources.browserModuleId, true);
 
-    expect([before, BrowserAvailability.isActive(context)]).toEqual([true, false]);
+    expect([before, BrowserAvailability.isActive(context), context.dependencyListeners.size]).toEqual([[true, 1], false, 0]);
   });
 });

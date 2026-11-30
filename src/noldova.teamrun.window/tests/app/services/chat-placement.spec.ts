@@ -56,13 +56,14 @@ describe("ChatPlacement", () => {
     files = 3;
     const moving = placement.moveToProject(loose, SampleData.otherProject);
     const dialog = await ConfirmDialogPart.openedAsync();
-    const asked = [dialog.title, dialog.text.includes(Resources.formatMoveText(3, "other")), dialog.confirmLabel, context.count(MethodName.ConversationMove)];
+    const asked = [dialog.title, dialog.text.includes(Resources.formatMoveText(3, "other")), dialog.confirmLabel, dialog.isOpenedOnCancel,
+      context.count(MethodName.ConversationMove)];
 
     await moving;
     await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(context.count(MethodName.ConversationMove)).toBe(1));
 
-    expect(asked).toEqual([Resources.moveTitle, true, Resources.moveConfirmLabel, 0]);
+    expect(asked).toEqual([Resources.moveTitle, true, Resources.moveConfirmLabel, true, 0]);
   });
 
   it("leaves a loose chat where it is when the move is declined, or when its files can't be counted", async () => {
@@ -88,6 +89,15 @@ describe("ChatPlacement", () => {
       ConversationMoveParams.fromJson(context.parametersOf(MethodName.ConversationMove))]).toEqual([[0, 0], "D:\\other", new ConversationMoveParams("c1", "p2")]);
   });
 
+  it("leaves the chat where it is when the chosen folder can't be opened as a project", async () => {
+    context.chosenFolder = "D:\\other";
+    context.fail(MethodName.ProjectOpen, "Not a folder");
+
+    await placement.moveToFolder(SampleData.conversation);
+
+    expect([context.count(MethodName.ProjectOpen), context.count(MethodName.ConversationMove)]).toEqual([1, 0]);
+  });
+
   it("attaches a chosen folder at once to a chat with none, and asks before replacing one", async () => {
     context.chosenFolder = "D:\\docs";
     await placement.attachFolder(SampleData.conversation);
@@ -95,11 +105,12 @@ describe("ChatPlacement", () => {
 
     await placement.attachFolder(SampleData.conversation.withAttachedFolder("D:\\old", SampleData.timestamp));
     const dialog = await ConfirmDialogPart.openedAsync();
-    const asked = [dialog.title, dialog.text.includes(Resources.formatReplaceFolderText("D:\\old", "D:\\docs")), context.count(MethodName.ChatFolderAttach)];
+    const asked = [dialog.title, dialog.text.includes(Resources.formatReplaceFolderText("D:\\old", "D:\\docs")), dialog.isOpenedOnCancel,
+      context.count(MethodName.ChatFolderAttach)];
     await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(context.count(MethodName.ChatFolderAttach)).toBe(2));
 
-    expect([first, asked]).toEqual([new ChatFolderAttachParams("c1", "D:\\docs"), [Resources.replaceFolderTitle, true, 1]]);
+    expect([first, asked]).toEqual([new ChatFolderAttachParams("c1", "D:\\docs"), [Resources.replaceFolderTitle, true, true, 1]]);
   });
 
   it("attaches nothing when no folder is chosen, and detaches the chat's folder", async () => {
