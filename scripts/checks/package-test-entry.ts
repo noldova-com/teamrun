@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { closeSync, openSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, writeSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import path from "node:path";
@@ -187,14 +187,16 @@ export class PackageTestEntry {
         const claiming = Number(this.environment[PackageTestEntry.CLAIMING_VARIABLE]);
         const claimed: DiscoveredTestClass[] = [];
         classResults = [];
-        for (const [index, group] of PackageTestEntry.groupByFile(selected).entries()) {
+        const groups = PackageTestEntry.groupByFile(selected);
+        const isIsolated = (group: readonly DiscoveredTestClass[]): boolean => group.some(t => isolated.has(PackageTestEntry.fileOf(t)));
+        for (const [index, group] of groups.entries()) {
           if (progress.isStopping)
             break;
           if (claimed.length > 0 && Date.now() - started >= claiming) {
-            stoppedClaiming = true;
+            stoppedClaiming = groups.some((t, u) => u >= index && !isIsolated(t) && !existsSync(path.join(claims, String(u))));
             break;
           }
-          if (group.some(t => isolated.has(PackageTestEntry.fileOf(t))) || !PackageTestEntry.claim(claims, index))
+          if (isIsolated(group) || !PackageTestEntry.claim(claims, index))
             continue;
           claimed.push(...group);
           classResults.push(...await PackageTestEntry.executeAsync(testing, group, progress));
