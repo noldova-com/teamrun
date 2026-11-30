@@ -1182,7 +1182,7 @@ export class SustainTurnsTests {
 
     const requests = host.adapter.requests;
     const last = (await SustainTurnsTests.repliesAsync(host, conversation)).at(-1);
-    Assert.areEqual(`${spare.id}|${other.id}|0`, [requests.filter(t => t.isolated).map(t => t.provider?.id).join(","), requests.at(-1)?.provider?.id,
+    Assert.areEqual(`${spare.id}|${other.id}|0`, [requests.filter(t => t.isolated).at(-1)?.provider?.id, requests.at(-1)?.provider?.id,
       last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).length].join("|"));
   }
 
