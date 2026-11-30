@@ -1155,7 +1155,7 @@ export class SustainTurnsTests {
     await SustainTurnsTests.ask(host, conversation, bob, "compacting-ask");
     host.adapter.extraDetails = [];
     host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
-    await SustainTurnsTests.ask(host, conversation, bob, "limit-ask");
+    await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("limit-ask"));
     host.adapter.limits.delete(work.id);
 
     await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("after-ask"));
