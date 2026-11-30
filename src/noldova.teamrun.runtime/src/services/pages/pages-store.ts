@@ -190,10 +190,6 @@ export class PagesStore {
     return result;
   }
 
-  public static fileSize(folder: string, path: string): number {
-    return statSync(PagesStore.fileIn(folder, path)).size;
-  }
-
   public static withEdits(html: string, edits: readonly PageTextEdit[]): string {
     let text = html;
     for (const [index, edit] of edits.entries()) {
