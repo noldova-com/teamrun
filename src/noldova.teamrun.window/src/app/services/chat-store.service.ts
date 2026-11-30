@@ -184,7 +184,7 @@ export class ChatStoreService {
   };
 
   private static readonly ACTIVE_STATUSES: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
-  private static readonly REPLY_MARK_EVENTS: readonly EventName[] = [EventName.ReplyThinking, EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded];
+  private static readonly REPLY_MARK_EVENTS: readonly string[] = [EventName.ReplyThinking, EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded];
   private static readonly stores: WeakMap<IWindowPartContext, ChatStoreService> = new WeakMap();
   private static readonly sustainFields: readonly string[] = [ProtocolResources.sustainField, ProtocolResources.fallbacksField, ProtocolResources.resetsSoonestFirstField];
 
