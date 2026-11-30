@@ -1026,7 +1026,7 @@ export declare enum MethodName {
   /**
    * Removes a message and everything after it, marks the chat so that its next reply starts a fresh provider
    * session fed with the kept transcript, and optionally restores the project's files to the snapshot taken before the
-   * removed reply started (git projects). Parameters: `ChatRewindParams`. Result:
+   * removed reply started (with or without Git). Parameters: `ChatRewindParams`. Result:
    * `ChatRewindResult`. Fails with `Conflict` while a reply is open, `NotFound` for an unknown chat
    * or message, and `Internal` when the messages can't be removed; after files were restored, that refusal says so, with the error's message.
    */
