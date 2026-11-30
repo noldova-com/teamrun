@@ -243,12 +243,14 @@ export class AcpAdapter implements IProviderAdapter {
   }
 
   public async signIn(provider: Provider, signal: AbortSignal): Promise<void> {
+    this.throwIfAborted(signal);
     const { client } = await this.createClient(provider, null, true);
     const stop = (): void => {
       void client.stop().catch(() => undefined);
     };
     signal.addEventListener(Resources.abortEvent, stop, { once: true });
     try {
+      this.throwIfAborted(signal);
       const initialized = await this.initialize(client);
       if (this.agent.authenticates && Object.isNull(this.agent.isSignedIn(provider)) && this.canAuthenticate(initialized))
         return;
@@ -1434,6 +1436,11 @@ export class AcpAdapter implements IProviderAdapter {
 
   private isAuthRequired(error: unknown): boolean {
     return error instanceof AcpRequestException && (error.code === Resources.acpAuthRequiredCode || this.agent.isSignedOutRefusal?.(error.code, error.message) === true);
+  }
+
+  private throwIfAborted(signal: AbortSignal): void {
+    if (signal.aborted)
+      throw new SignInException(Resources.formatSignInCancelled(this.descriptor.displayName));
   }
 
   private static takesImages(initialized: JsonReader): boolean {

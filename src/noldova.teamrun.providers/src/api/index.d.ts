@@ -6993,6 +6993,10 @@ export declare class Resources {
   public static formatAcpLogoutUnsupported(kind: string, version: string | null): string;
   public static formatSigningOut(kind: string): string;
   /**
+   * Says a sign-in ended because the person cancelled it or it ran past its limit.
+   */
+  public static formatSignInCancelled(kind: string): string;
+  /**
    * Says the provider didn't start because TeamRun began closing while its environment was read.
    */
   public static formatStoppedForShutdown(kind: string): string;
