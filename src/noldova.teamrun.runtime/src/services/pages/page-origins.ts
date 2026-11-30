@@ -31,6 +31,10 @@ export class PageOrigins {
     await Promise.all(this.pageViews().map(t => this.setAsync(t.id, this.origins)));
   }
 
+  public async allowPageAsync(pageId: string): Promise<void> {
+    await Promise.all(this.pageViews().filter(t => t.pane.instance === pageId).map(t => this.setAsync(t.id, this.origins)));
+  }
+
   public async clearAsync(): Promise<void> {
     this.releases.splice(0).forEach(t => t());
     this.origins = [];
