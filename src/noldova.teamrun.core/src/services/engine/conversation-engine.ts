@@ -1760,13 +1760,8 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
             if (useFork)
               await this.conversations.setForkedSessionAsync(conversation.id, null);
           }
-          let continuation: ReplyWork | null;
-          try {
-            continuation = await this.continueAfterLimitAsync(item, run);
-          }
-          finally {
-            this.state.continuing.delete(reply.id);
-          }
+          const continuation = await this.continueAfterLimitAsync(item, run);
+          this.state.continuing.delete(reply.id);
           if (!Object.isNull(continuation))
             work.splice(index + 1, 0, continuation);
           else
@@ -1775,10 +1770,17 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
           item.end();
         }
         catch (error) {
-          this.state.continuing.delete(reply.id);
+          const wasContinuing = this.state.continuing.delete(reply.id);
           this.followed.delete(item);
           this.releaseWake(item);
           failures.push(error);
+          try {
+            if (wasContinuing)
+              await this.republishFailedAsync(reply.id);
+          }
+          catch (unpublished) {
+            failures.push(unpublished);
+          }
           try {
             await this.failPendingRepliesAsync([item], error);
           }

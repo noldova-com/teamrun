@@ -368,7 +368,7 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
-  public async readsAnOutsideMessageWhoseReplyStoppedAtALimitAsFailedOnceNoEntryIsLeftToContinueIt(): Promise<void> {
+  public async publishesAReplyStoppedAtALimitAgainOnceNoEntryIsLeftSoAWaitingReadWakesOnItsFailure(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
     host.adapter.limits.set(work.id, new UsageLimit(null));
@@ -376,6 +376,25 @@ export class SustainTurnsTests {
     const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
     await host.engine.waitForIdle();
 
+    Assert.areEqual(2, SustainTurnsTests.failuresPublished(host, bob.id));
+    Assert.areEqual(OutsideReplyState.Failed, (await host.engine.readOutsideAsync(handle)).state);
+  }
+
+  @TestMethod
+  public async publishesAReplyStoppedAtALimitAgainWhenDecidingItsContinuationFailsSoAWaitingReadWakesOnItsFailure(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const findWindowTokensAsync = host.messages.findWindowTokensAsync.bind(host.messages);
+    host.messages.findWindowTokensAsync = async (providerId, model, transaction) => {
+      if (providerId === spare.id)
+        throw new Error("The window's tokens can't be read.");
+      return findWindowTokensAsync(providerId, model, transaction);
+    };
+    const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await Assert.throwsAsync(() => host.engine.waitForIdle(), Error);
+
+    Assert.areEqual(2, SustainTurnsTests.failuresPublished(host, bob.id));
     Assert.areEqual(OutsideReplyState.Failed, (await host.engine.readOutsideAsync(handle)).state);
   }
 
@@ -1174,6 +1193,12 @@ export class SustainTurnsTests {
 
   private static async errorsAsync(host: CoreHost, conversation: Conversation): Promise<readonly string[]> {
     return (await SustainTurnsTests.repliesAsync(host, conversation)).flatMap(t => t.details.filter(d => d.kind === DetailKind.Error).map(d => d.text));
+  }
+
+  private static failuresPublished(host: CoreHost, teammateId: string): number {
+    const updates = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload)).filter(t => t.teammateId === teammateId);
+    const latest = updates.at(-1)?.id;
+    return updates.filter(t => t.id === latest && t.status === MessageStatus.Failed).length;
   }
 
   private static stopped(label: string): string {
