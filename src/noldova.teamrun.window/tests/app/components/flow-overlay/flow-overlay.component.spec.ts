@@ -1,0 +1,89 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+
+import "@noldova/context.core";
+
+import { OrganizationFlowStage } from "../../../../src/app/enums/organization-flow-stage";
+import { OrganizationFlow } from "../../../../src/app/models/organization-flow";
+import { FlowOverlayHost } from "../../../fixtures/flow-overlay-host.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+
+describe("FlowOverlayComponent", () => {
+  let fixture: ComponentFixture<FlowOverlayHost>;
+  let overlay: HTMLElement;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({});
+    fixture = TestBed.createComponent(FlowOverlayHost);
+    fixture.autoDetectChanges();
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-flow-overlay")).not.toBeNull());
+    overlay = PartReads.one(PartReads.elementOf(fixture.nativeElement), "nol-teamrun-flow-overlay");
+  });
+
+  it("covers its container without taking the pointer, hidden from the reader, and draws nothing without flows", () => {
+    const canvas = PartReads.one(PartReads.elementOf(fixture.nativeElement), ".canvas").getBoundingClientRect();
+    const box = overlay.getBoundingClientRect();
+
+    expect([box.left, box.top, box.width, box.height, getComputedStyle(overlay).pointerEvents, overlay.getAttribute("aria-hidden"),
+      overlay.querySelectorAll("path, .pulse, .glow").length]).toEqual([canvas.left, canvas.top, 300, 200, "none", "true", 0]);
+  });
+
+  it("marches a written message along the route between its nodes, in the receiver's color", async () => {
+    fixture.componentInstance.colors.set(new Map([["leader", "rgb(1, 2, 3)"]]));
+    fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);
+    await Wait.until(() => expect(overlay.querySelector("path.route")).not.toBeNull());
+    const route = PartReads.one(overlay, "path.route");
+
+    expect([route.getAttribute("d"), route.classList.contains("writing"), getComputedStyle(route).stroke, overlay.querySelectorAll(".pulse, .glow").length])
+      .toEqual(["M 101 10 L 101 30", true, "rgb(1, 2, 3)", 0]);
+  });
+
+  it("sends a pulse along the route of a sent message and says it arrived when the pulse ends", async () => {
+    fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Sent)]);
+    await Wait.until(() => expect(overlay.querySelector(".pulse")).not.toBeNull());
+    const pulse = PartReads.one(overlay, ".pulse");
+
+    pulse.dispatchEvent(new AnimationEvent("animationend"));
+
+    expect([PartReads.one(overlay, "path.route").classList.contains("sent"), pulse.style.offsetPath, fixture.componentInstance.arrived])
+      .toEqual([true, 'path("M 101 10 L 101 30")', ["f1"]]);
+  });
+
+  it("lights the receiving node over its box once a message arrives, and says it finished when the light ends", async () => {
+    fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Arrived)]);
+    await Wait.until(() => expect(overlay.querySelector(".glow")).not.toBeNull());
+    const glow = PartReads.one(overlay, ".glow");
+    const canvas = PartReads.one(PartReads.elementOf(fixture.nativeElement), ".canvas").getBoundingClientRect();
+    const box = glow.getBoundingClientRect();
+
+    glow.dispatchEvent(new AnimationEvent("animationend"));
+
+    expect([box.left - canvas.left, box.top - canvas.top, box.width, box.height, overlay.querySelector("path"), fixture.componentInstance.finished])
+      .toEqual([60, 30, 100, 40, null, ["f1"]]);
+  });
+
+  it("fades an abandoned message's route and says it finished when the fade ends", async () => {
+    fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Abandoned)]);
+    await Wait.until(() => expect(overlay.querySelector("path.abandoned")).not.toBeNull());
+
+    PartReads.one(overlay, "path.abandoned").dispatchEvent(new AnimationEvent("animationend"));
+
+    expect(fixture.componentInstance.finished).toEqual(["f1"]);
+  });
+
+  it("draws no route to a node it can't find", async () => {
+    fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "missing", OrganizationFlowStage.Writing),
+      new OrganizationFlow("f2", "you", "leader", OrganizationFlowStage.Writing)]);
+    await Wait.until(() => expect(overlay.querySelectorAll("path.route").length).toBe(1));
+
+    expect(overlay.querySelectorAll(".pulse, .glow").length).toBe(0);
+  });
+});
