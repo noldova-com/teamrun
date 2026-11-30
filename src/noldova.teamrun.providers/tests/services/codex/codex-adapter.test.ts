@@ -861,6 +861,31 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async endsAnAppServerWhoseSignInWasCancelledWhileItStartedAfterItsIdleLimit(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release" }, host.command,
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 500, 500, 200, 1, 20));
+    const controller = new AbortController();
+    try {
+      const signing = adapter.signIn(host.createProvider(), controller.signal, { openLink: (): void => undefined })
+        .then(() => "resolved", (error: unknown) => error instanceof Error ? error.message : null);
+      await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "initialize-held")), signing);
+      controller.abort();
+      const cancelled = await signing;
+      writeFileSync(host.directory.resolve("profile", "initialize-release"), String.empty);
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "The started app-server had no idle limit.");
+      await host.programs.endedAt(1);
+
+      Assert.areEqual("The Codex sign-in was cancelled.", cancelled);
+      Assert.areEqual(1, host.programs.started.length);
+      Assert.areEqual(0, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async failsASignInWhoseEndCodexReportsUnreadablyAndCancelsItsLogin(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "unreadable" });

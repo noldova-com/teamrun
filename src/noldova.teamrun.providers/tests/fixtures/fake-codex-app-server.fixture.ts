@@ -289,6 +289,17 @@ export class FakeCodexAppServer {
     if (mode === "exit") {
       process.exit(3);
     }
+    const release = join(String(process.env["CODEX_HOME"]), "initialize-release");
+    if (mode === "release" && !existsSync(release)) {
+      FakeCodexAppServer.mark("initialize-held", String(id));
+      const poll = setInterval(() => {
+        if (!existsSync(release))
+          return;
+        clearInterval(poll);
+        this.handleInitialize(id);
+      }, 10);
+      return;
+    }
     if (mode === "hang") {
       FakeCodexAppServer.mark("initialize-held", String(id));
       setTimeout(() => process.exit(4), 60_000);
