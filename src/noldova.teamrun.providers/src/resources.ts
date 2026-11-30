@@ -3663,8 +3663,12 @@ export class Resources {
     return `Ending a process tree on Windows left ${String(processId)} running: ${reason}.`;
   }
 
-  public static formatTreeListing(source: string, milliseconds: number, query: string | null, failure: string | null): string {
-    return `${source} ${String(milliseconds)} ms${Object.isNull(query) ? "" : ` (query ${query} ms)`}${Object.isNull(failure) ? "" : `, ${failure}`}`;
+  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string): string {
+    return `A process listing on Windows through ${source} failed after ${String(milliseconds)} ms (${failure}).`;
+  }
+
+  public static formatTreeListing(source: string, milliseconds: number, query: string | null): string {
+    return `${source} ${String(milliseconds)} ms${Object.isNull(query) ? "" : ` (query ${query} ms)`}`;
   }
 
   public static formatTreeEndTimes(milliseconds: number, listings: readonly string[]): string {

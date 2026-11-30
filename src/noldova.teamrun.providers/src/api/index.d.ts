@@ -4323,7 +4323,8 @@ export declare class Resources {
   public static readonly processSkippedPrefix: string;
   public static readonly processSkippedPattern: RegExp;
   /**
-   * The sources `formatTreeListing` names, and the failure it gives for a listing that ran out of time.
+   * The sources `formatTreeListingFailed` and `formatTreeListing` name, and the failure `formatTreeListingFailed` gives for a listing that ran
+   * out of time.
    */
   public static readonly keptPowershellSource: string;
   public static readonly newPowershellSource: string;
@@ -6399,18 +6400,25 @@ export declare class Resources {
   public static formatTreeKillSkipped(processId: number, reason: string): string;
 
   /**
-   * One listing of a tree's end on Windows, for `formatTreeEndTimes`.
+   * The line a tree's process listing on Windows writes to its log when the listing fails or runs out of time, as it happens.
+   * @param source Where it ran: `keptPowershellSource` or `newPowershellSource`.
+   * @param milliseconds How long it ran.
+   * @param failure The failure's type, or `listingTimedOut`.
+   */
+  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string): string;
+
+  /**
+   * One listing of a tree's end on Windows that answered, for `formatTreeEndTimes`.
    * @param source Where it ran: `keptPowershellSource` or `newPowershellSource`.
    * @param milliseconds How long it ran.
    * @param query The milliseconds its script gave for the query, or `null` when it gave none.
-   * @param failure The failure's type, `listingTimedOut`, or `null` when it answered.
    */
-  public static formatTreeListing(source: string, milliseconds: number, query: string | null, failure: string | null): string;
+  public static formatTreeListing(source: string, milliseconds: number, query: string | null): string;
 
   /**
    * The line a tree's end on Windows writes to its log when it took longer than `processTreeSlowEnd`, or left the tree listed or a round failed.
    * @param milliseconds How long the end took.
-   * @param listings Each listing, from `formatTreeListing`: the first, then each round's.
+   * @param listings Each listing that answered, from `formatTreeListing`: the first, then each round's.
    */
   public static formatTreeEndTimes(milliseconds: number, listings: readonly string[]): string;
 
@@ -11065,9 +11073,10 @@ export declare class ProcessTerminator {
  * it stops with the tree reported ended even if a process of it still shows, and writes to its log which processes still showed or which round
  * failed, and each process a round's script left running, with the start it read or why. Its listings and rounds run in its `IPowershellSession` when it has
  * one, and otherwise each in a new PowerShell, and a script the session
- * fails or runs out of time on runs once more in a new PowerShell, so a stalled session doesn't leave the tree running. It keeps where each listing
- * ran, how long it took, how long its query took and whether it failed or ran out of time, and writes them to its log once, when the end took longer
- * than `processTreeSlowEnd` or didn't clear the tree.
+ * fails or runs out of time on runs once more in a new PowerShell, so a stalled session doesn't leave the tree running. A listing that fails or
+ * runs out of time is written to its log as it happens, with where it ran and how long it took; for each listing that answers it keeps where it ran,
+ * how long it took and how long its query took, and writes them to its log once, when the end took longer than `processTreeSlowEnd` or didn't clear
+ * the tree.
  * Elsewhere it sends `SIGSTOP` to each process of the tree and lists again until no new process shows under it, at most `processTreeFreezeRounds`
  * listings, so a parent can't start its next process meanwhile; then `SIGTERM` and `SIGCONT` to each it stopped. Once those have ended, or after
  * the grace, it holds what is left still the same way, new children included, and sends `SIGKILL` to each. A process whose signal fails, such as

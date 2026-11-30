@@ -516,7 +516,7 @@ export class ProcessTreeTests {
     Assert.areEqual(JSON.stringify([Resources.powershellProcessListScript, ...Array.from({ length: Resources.processTreeFreezeRounds },
       () => Resources.formatProcessEndScript([task], [start + 10_000]))]), JSON.stringify(session.calls.map(t => t[0])));
     Assert.areEqual(JSON.stringify([Resources.formatTreeLeftListed([new ListedProcess(task, start + 10_000)]), Resources.formatTreeEndTimes(0,
-      Array.from({ length: Resources.processTreeFreezeRounds + 1 }, () => Resources.formatTreeListing(Resources.keptPowershellSource, 0, null, null)))]),
+      Array.from({ length: Resources.processTreeFreezeRounds + 1 }, () => Resources.formatTreeListing(Resources.keptPowershellSource, 0, null)))]),
     JSON.stringify(log.lines));
   }
 
@@ -538,9 +538,9 @@ export class ProcessTreeTests {
     Assert.areEqual(JSON.stringify([Resources.powershellProcessListScript, Resources.formatProcessEndScript([task], [start + 10_000])]),
       JSON.stringify(session.calls.map(t => t[0])));
     Assert.areEqual(1, runner.calls);
-    Assert.areEqual(JSON.stringify([Resources.formatTreeEndRoundFailed(1, failure), Resources.formatTreeEndTimes(0, [
-      Resources.formatTreeListing(Resources.keptPowershellSource, 0, null, null), Resources.formatTreeListing(Resources.keptPowershellSource, 0, null, "Error"),
-      Resources.formatTreeListing(Resources.newPowershellSource, 0, null, failure)])]), JSON.stringify(log.lines));
+    Assert.areEqual(JSON.stringify([Resources.formatTreeListingFailed(Resources.keptPowershellSource, 0, "Error"),
+      Resources.formatTreeListingFailed(Resources.newPowershellSource, 0, failure), Resources.formatTreeEndRoundFailed(1, failure),
+      Resources.formatTreeEndTimes(0, [Resources.formatTreeListing(Resources.keptPowershellSource, 0, null)])]), JSON.stringify(log.lines));
   }
 
   @TestMethod
@@ -565,8 +565,8 @@ export class ProcessTreeTests {
       .endTree(task, start + 30_000, ProcessTreeTests.ANCESTOR);
 
     Assert.isTrue(ended);
-    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeEndTimes(2 * each, [Resources.formatTreeListing(Resources.keptPowershellSource, each, "40", null),
-      Resources.formatTreeListing(Resources.keptPowershellSource, each, "30", null)])] : []), JSON.stringify(log.lines));
+    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeEndTimes(2 * each, [Resources.formatTreeListing(Resources.keptPowershellSource, each, "40"),
+      Resources.formatTreeListing(Resources.keptPowershellSource, each, "30")])] : []), JSON.stringify(log.lines));
   }
 
   @TestMethod
@@ -603,10 +603,10 @@ export class ProcessTreeTests {
   }
 
   @TestMethod
-  @TestData("win32", 1, 1)
-  @TestData("linux", 0, 1)
+  @TestData("win32", 1, 1, true)
+  @TestData("linux", 0, 1, false)
   public async listsThroughItsSessionOnlyOnWindowsThenThroughANewPowershellAndEndsNothingWhenBothFail(platform: string, sessionCalls: number,
-    runnerCalls: number): Promise<void> {
+    runnerCalls: number, logged: boolean): Promise<void> {
     const session = new ListingPowershellSession([null]);
     const runner = new ListingCommandRunner([null]);
     const log = new RecordingLog();
@@ -616,30 +616,22 @@ export class ProcessTreeTests {
 
     Assert.isFalse(ended);
     Assert.areEqual(JSON.stringify([sessionCalls, runnerCalls]), JSON.stringify([session.calls.length, runner.calls]));
-    Assert.areEqual("[]", JSON.stringify(log.lines));
+    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeListingFailed(Resources.keptPowershellSource, 0, "Error"),
+      Resources.formatTreeListingFailed(Resources.newPowershellSource, 0, "Error")] : []), JSON.stringify(log.lines));
   }
 
   @TestMethod
   @TestData("win32", true)
   @TestData("linux", false)
-  public async writesAFailedSessionAndANewPowershellsTimedOutListingOnlyOnWindowsWhenTheyRunPastTheBound(platform: string, logged: boolean): Promise<void> {
-    const timer = new ManualTimer();
-    const failing = new ListingPowershellSession([null]);
-    const session: IPowershellSession = {
-      run: (script, timeout) => {
-        timer.jump(Resources.processTreeSlowEnd + 1);
-        return failing.run(script, timeout);
-      }
-    };
+  public async writesANewPowershellsListingThatTimedOutToItsLogOnlyOnWindows(platform: string, logged: boolean): Promise<void> {
     const log = new RecordingLog();
 
-    const ended = await new ProcessTree(platform, new ListingCommandRunner([""], null, undefined, true), process.env, 10_000, timer, 100, undefined, session,
-      undefined, log).endTree(process.pid, Date.now(), process.ppid);
+    const ended = await new ProcessTree(platform, new ListingCommandRunner([""], null, undefined, true), process.env, 10_000, new RecordedDelayTimer(), 100,
+      undefined, null, undefined, log).endTree(process.pid, Date.now(), process.ppid);
 
     Assert.isFalse(ended);
-    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeEndTimes(Resources.processTreeSlowEnd + 1, [
-      Resources.formatTreeListing(Resources.keptPowershellSource, Resources.processTreeSlowEnd + 1, null, "Error"),
-      Resources.formatTreeListing(Resources.newPowershellSource, 0, null, Resources.listingTimedOut)])] : []), JSON.stringify(log.lines));
+    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeListingFailed(Resources.newPowershellSource, 0, Resources.listingTimedOut)] : []),
+      JSON.stringify(log.lines));
   }
 
   @TestMethod
@@ -706,6 +698,7 @@ export class ProcessTreeTests {
       await Wait.until(() => !ProcessTreeTests.runs(root), () => `The process still ran; the tree's log: ${log.lines.join(" ")}`);
 
       Assert.isTrue(ended);
+      Assert.areEqual(windows, log.lines.some(t => t.includes(Resources.keptPowershellSource)));
       Assert.areEqual(JSON.stringify(windows ? [[Resources.powershellSessionAnswerLimit, true]] : []), JSON.stringify(asked));
       Assert.isTrue(runner.timeouts.length > 0);
       Assert.areEqual(JSON.stringify(runner.timeouts.map((_timeout, index) => windows && index === 0

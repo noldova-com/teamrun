@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 export class Wait {
   private static readonly POLL_INTERVAL: number = 10;
   private static readonly TIMEOUT: number = 5000;
@@ -14,7 +16,7 @@ export class Wait {
     const deadline = Date.now() + timeout;
     while (!condition()) {
       if (Date.now() > deadline)
-        throw new Error(typeof failure === "string" ? failure : failure());
+        throw new Error(Object.isString(failure) ? failure : failure());
       await new Promise(resolve => setTimeout(resolve, Wait.POLL_INTERVAL));
     }
   }

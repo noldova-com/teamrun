@@ -262,12 +262,15 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
     const started = this.timer.now();
     try {
       const result = await work();
-      stop.listings.push(Resources.formatTreeListing(source, this.timer.now() - started, Resources.processQueriedPattern.exec(result.stdout)?.[1] ?? null,
-        result.timedOut ? Resources.listingTimedOut : null));
+      const milliseconds = this.timer.now() - started;
+      if (result.timedOut)
+        this.log?.write(Resources.formatTreeListingFailed(source, milliseconds, Resources.listingTimedOut));
+      else
+        stop.listings.push(Resources.formatTreeListing(source, milliseconds, Resources.processQueriedPattern.exec(result.stdout)?.[1] ?? null));
       return result.stdout;
     }
     catch (error: unknown) {
-      stop.listings.push(Resources.formatTreeListing(source, this.timer.now() - started, null, error instanceof Error ? error.name : typeof error));
+      this.log?.write(Resources.formatTreeListingFailed(source, this.timer.now() - started, error instanceof Error ? error.name : typeof error));
       throw error;
     }
   }
