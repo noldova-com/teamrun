@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, it, mock } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
@@ -21,7 +21,7 @@ import { EntryRun } from "./fixtures/entry-run.fixture.ts";
 
 const reportPassingClass = (environment: NodeJS.ProcessEnv): string => {
   let text = "";
-  const reporter = new PackageTestEntry([], environment).createReporter(testing, t => { text += t; }, false);
+  const reporter = new PackageTestEntry([], environment, () => undefined).createReporter(testing, t => { text += t; }, false);
   const method = new testing.TestMethodResult("Sample", "SampleTests", "passesQuietly", undefined, [], testing.TestOutcome.Passed, 2, undefined, undefined);
   reporter.onClassCompleted(new testing.TestClassResult("Sample", "SampleTests", "sample.test.js", [method]));
   return text;
@@ -39,7 +39,7 @@ describe("PackageTestEntry's reporter", () => {
 
   it("still lists a failing test, a skipped test and the run's totals when the run skips test details", () => {
     let text = "";
-    const reporter = new PackageTestEntry([], { [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }).createReporter(testing, t => { text += t; }, false);
+    const reporter = new PackageTestEntry([], { [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }, () => undefined).createReporter(testing, t => { text += t; }, false);
     const passing = new testing.TestMethodResult("Sample", "SampleTests", "passesQuietly", undefined, [], testing.TestOutcome.Passed, 2, undefined, undefined);
     const failing = new testing.TestMethodResult("Sample", "SampleTests", "failsLoudly", undefined, [], testing.TestOutcome.Failed, 2, new Error("Broken."), undefined);
     const skipped = new testing.TestMethodResult("Sample", "SampleTests", "waitsForAServer", undefined, [], testing.TestOutcome.Skipped, 0, undefined, "Server unavailable.");
@@ -60,7 +60,8 @@ describe("PackageTestEntry's reporter", () => {
 
 const folders: string[] = [];
 
-const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = [], written: readonly (readonly [string, string])[] = []): Promise<EntryRun> => {
+const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonly string[] = [], written: readonly (readonly [string, string])[] = [],
+  writeError: (text: string) => void = () => undefined): Promise<EntryRun> => {
   const folder = mkdtempSync(path.join(tmpdir(), "package-test-entry-"));
   folders.push(folder);
   const testing = import.meta.resolve("@noldova/context.testing");
@@ -80,7 +81,7 @@ const runFilesAsync = async (environment: NodeJS.ProcessEnv, unloadable: readonl
     writeFileSync(path.join(folder, name), text);
   const result = path.join(folder, "result.json");
   const exitCode = await new PackageTestEntry(["@noldova/teamrun.sample", folder], { ...environment, [PackageTestEntry.RESULT_VARIABLE]: result,
-    [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }).runAsync();
+    [PackageTestEntry.SKIP_DETAILS_VARIABLE]: "true" }, writeError).runAsync();
   let files: readonly string[] = [];
   try {
     const written: unknown = JSON.parse(readFileSync(result, "utf8"));
@@ -144,19 +145,13 @@ describe("PackageTestEntry with isolated test files", () => {
 
 describe("PackageTestEntry when Node can't load a module the test files import", () => {
   afterEach(() => {
-    mock.restoreAll();
     for (const folder of folders.splice(0))
       rmSync(folder, { recursive: true, force: true });
   });
 
   it("names the module and prints Node's error with its code and stack, and leaves later loads to Node", async () => {
     let errorText = "";
-    mock.method(process.stderr, "write", (chunk: string | Uint8Array): boolean => {
-      errorText += String(chunk);
-      return true;
-    });
-    const { exitCode, files } = await runFilesAsync({}, [], [["fourth.test.js", "import \"./helper.data\";\n"], ["helper.data", "data\n"]]);
-    mock.restoreAll();
+    const { exitCode, files } = await runFilesAsync({}, [], [["fourth.test.js", "import \"./helper.data\";\n"], ["helper.data", "data\n"]], t => { errorText += t; });
     const helper = pathToFileURL(path.join(String(folders.at(-1)), "helper.data")).href;
     const later = await import(`${helper}?later`).then(() => null, (error: unknown) => error);
 

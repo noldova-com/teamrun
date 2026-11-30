@@ -49,11 +49,13 @@ export class PackageTestEntry {
 
   private readonly commandArguments: readonly string[];
   private readonly environment: NodeJS.ProcessEnv;
+  private readonly writeError: (text: string) => void;
   private isStopped: boolean = false;
 
-  public constructor(commandArguments: readonly string[], environment: NodeJS.ProcessEnv) {
+  public constructor(commandArguments: readonly string[], environment: NodeJS.ProcessEnv, writeError: (text: string) => void) {
     this.commandArguments = commandArguments;
     this.environment = environment;
+    this.writeError = writeError;
   }
 
   public static formatStopped(unreached: number): string {
@@ -196,7 +198,7 @@ export class PackageTestEntry {
     }
     catch (error) {
       reporter.stop();
-      process.stderr.write(`${inspect(error)}\n`);
+      this.writeError(`${inspect(error)}\n`);
       return PackageTestEntry.FAILED_EXIT_CODE;
     }
     this.isStopped = progress.isStopping;
@@ -267,6 +269,6 @@ export class PackageTestEntry {
 
 if (import.meta.main) {
   delete process.env[PackageTestEntry.COVERAGE_VARIABLE];
-  const entry = new PackageTestEntry(process.argv.slice(2), process.env);
+  const entry = new PackageTestEntry(process.argv.slice(2), process.env, t => process.stderr.write(t));
   entry.end(await entry.runAsync());
 }
