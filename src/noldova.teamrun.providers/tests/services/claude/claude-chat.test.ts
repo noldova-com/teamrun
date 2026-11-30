@@ -1419,6 +1419,34 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async startsANewQueryForTheNextTurnOfAChatRetiredBySignOutWhileItsTaskStillRuns(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const gate = new GateStep();
+    const busy = new FakeClaudeQuery([SdkMessages.init("s-42", "none", null, []), SdkMessages.taskStarted("s-42", "server", undefined, true, "npm start"), gate,
+      SdkMessages.success("s-42", "Started"), new WaitForInputStep(), SdkMessages.success("s-42", "Reused"), new WaitForCloseStep()]);
+    const fresh = new FakeClaudeQuery([SdkMessages.init("s-42", "none", null, []), SdkMessages.success("s-42", "Fresh"), new WaitForCloseStep()]);
+    host.factory.next = busy;
+    const listener = new RecordingTurnListener();
+
+    try {
+      const running = adapter.runTurn(host.createRequest("Start", provider), listener, new AbortController().signal);
+      await Wait.until(() => listener.starts.length === 1, "The busy turn did not start.");
+      await adapter.signOut(provider);
+      gate.open();
+      const first = await running;
+      const keptForTask = busy.closeCount;
+      host.factory.next = fresh;
+      const next = await adapter.runTurn(host.createRequest("Next", provider, "s-42"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 0, TurnOutcome.Completed, 1, 2]),
+        JSON.stringify([first.outcome, keptForTask, next.outcome, busy.closeCount, host.factory.queries.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async closesADeletedChatsIdleQueryNowAndItsBusyQueryWhenItsTurnEnds(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

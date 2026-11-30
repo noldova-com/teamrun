@@ -529,7 +529,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy);
-    if (!Object.isUndefined(open) && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
+    if (!Object.isUndefined(open) && !open.isRetired && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
       && !open.isClosed) {
       if (open.adopts(request.tools)) {
         if (!request.requested.planFirst)

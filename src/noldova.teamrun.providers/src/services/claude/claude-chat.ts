@@ -140,6 +140,10 @@ export class ClaudeChat {
     return this.tasks.hasRunning || this.subAgents.hasRunning || this.live.size > 0;
   }
 
+  public get isRetired(): boolean {
+    return this.retired;
+  }
+
   public get isBusy(): boolean {
     return !Object.isNull(this.pending);
   }
