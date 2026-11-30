@@ -96,6 +96,30 @@ export class CanvasStoreTests {
   }
 
   @TestMethod
+  public async checksTheRoomWithTheSizeAFileOfInvalidUtf8DecodesToBeforeWritingAnything(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("small.html", "b");
+    pages.file("big.html", "a".repeat(CanvasStoreTests.MAXIMUM_PAGE));
+    pages.file("four.html", "a".repeat(4 * 1024 * 1024));
+    pages.file("invalid.html", Buffer.alloc(512 * 1024, 0xff));
+    const id = await CanvasStoreTests.canvasAsync(pages);
+    const paths = ["small.html", ...Array.from({ length: 9 }, () => "big.html"), "four.html"];
+    for (const [index, path] of paths.entries())
+      await pages.callAsync(CanvasStoreTests.add, { canvas_id: id, base_version: index + 1, path, title: "Big" });
+    const artboard = (await pages.callAsync(CanvasStoreTests.read, { canvas_id: id })).readObject("manifest").readObjectArray("artboards")[0]
+      ?.readString("id") ?? String.empty;
+
+    const refused = [
+      await pages.failureAsync(CanvasStoreTests.add, { canvas_id: id, base_version: 12, path: "invalid.html", title: "Invalid" }),
+      await pages.failureAsync(CanvasStoreTests.revise, { canvas_id: id, base_version: 12, artboard_id: artboard, path: "invalid.html" })
+    ];
+
+    Assert.areEqual(`${CanvasStoreTests.CANVAS_TOO_LARGE}|${CanvasStoreTests.CANVAS_TOO_LARGE}`, refused.join("|"));
+    const read = await pages.callAsync(CanvasStoreTests.read, { canvas_id: id });
+    Assert.areEqual("12 11", `${String(read.readInteger("version"))} ${String(read.readObject("manifest").readObjectArray("artboards").length)}`);
+  }
+
+  @TestMethod
   public async keepsTheLast50VersionsOfACanvas(): Promise<void> {
     using pages = new PagesHarness();
     const id = await CanvasStoreTests.canvasAsync(pages);
