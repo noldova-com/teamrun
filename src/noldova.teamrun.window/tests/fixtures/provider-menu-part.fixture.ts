@@ -21,7 +21,6 @@ import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
 
 export class ProviderMenuPart {
-  private static readonly MENU: string = ".cdk-overlay-container nol-menu";
   public static readonly signsOut: ProviderKind = new ProviderKind("grok", "Grok", true, true, null, null, true);
   public static readonly confirmsAtPrompt: ProviderKind = new ProviderKind("devin", "Devin", true, true, null, null, false, null, false, null, false, null, null, false,
     true);
@@ -29,6 +28,7 @@ export class ProviderMenuPart {
     SampleData.abilities({ [ProviderAbility.SignOut]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet") }));
   public static readonly signsOutInTerminal: ProviderKind = new ProviderKind("copilot", "GitHub Copilot", true, false, null,
     new ProviderProfile("COPILOT_HOME", "copilot login", null, "copilot"), false, "/logout");
+  private static readonly MENU: string = ".cdk-overlay-container nol-menu";
   public readonly context: FakeWindowPartContext;
   public readonly terminals: FakeTerminalLauncher;
   public readonly reports: string[] = [];
@@ -55,6 +55,10 @@ export class ProviderMenuPart {
     return PartReads.buttonOf(PartReads.one(this.root, ".nol-teamrun-row-menu"));
   }
 
+  public get store(): ChatStoreService {
+    return this.fixture.componentInstance.store();
+  }
+
   public get menu(): HTMLElement | null {
     return document.querySelector<HTMLElement>(ProviderMenuPart.MENU);
   }
@@ -75,6 +79,10 @@ export class ProviderMenuPart {
     return part;
   }
 
+  public static withoutServer(status: AuthStatus): Provider {
+    return new Provider("a1", "grok", "Desk", "D:\\profiles\\grok", status, null, "1.0", SampleData.timestamp, null, SampleData.timestamp, true, false, null);
+  }
+
   public async openAsync(): Promise<HTMLElement> {
     this.trigger.click();
     await Wait.until(() => expect(this.menu).not.toBeNull());
@@ -83,6 +91,14 @@ export class ProviderMenuPart {
 
   public async labelsAsync(): Promise<string[]> {
     const labels = PartReads.texts(await this.openAsync(), "button[nol-menu-item] .nol-menu-item-label");
+    await this.closeAsync();
+    return labels;
+  }
+
+  public async disabledLabelsAsync(): Promise<string[]> {
+    const menu = await this.openAsync();
+    const labels = [...menu.querySelectorAll("button[nol-menu-item]")].filter(t => t.getAttribute("aria-disabled") === "true")
+      .map(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? "");
     await this.closeAsync();
     return labels;
   }

@@ -12,6 +12,7 @@ import "@noldova/context.core";
 
 import { OrganizationFlowStage } from "../../../../src/app/enums/organization-flow-stage";
 import { OrganizationFlow } from "../../../../src/app/models/organization-flow";
+import { Resources } from "../../../../src/resources";
 import { FlowOverlayHost } from "../../../fixtures/flow-overlay-host.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -42,22 +43,25 @@ describe("FlowOverlayComponent", () => {
     await Wait.until(() => expect(overlay.querySelector("path.route")).not.toBeNull());
     const route = PartReads.one(overlay, "path.route");
 
-    expect([route.getAttribute("d"), route.classList.contains("writing"), getComputedStyle(route).stroke, overlay.querySelectorAll(".pulse, .glow").length])
-      .toEqual(["M 101 10 L 101 30", true, "rgb(1, 2, 3)", 0]);
+    expect([route.getAttribute("d"), route.classList.contains("writing"), getComputedStyle(route).stroke, getComputedStyle(route).animationDuration,
+      overlay.querySelectorAll(".pulse, .glow").length]).toEqual(["M 101 10 L 101 30", true, "rgb(1, 2, 3)", `${Resources.organizationFlowWritingDuration / 1000}s`, 0]);
   });
 
-  it("sends a pulse along the route of a sent message and says it arrived when the pulse ends", async () => {
+  it("sends a pulse in the receiver's color along the route of a sent message and says it arrived when the pulse ends", async () => {
+    fixture.componentInstance.colors.set(new Map([["leader", "rgb(1, 2, 3)"]]));
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Sent)]);
     await Wait.until(() => expect(overlay.querySelector(".pulse")).not.toBeNull());
     const pulse = PartReads.one(overlay, ".pulse");
 
     pulse.dispatchEvent(new AnimationEvent("animationend"));
 
-    expect([PartReads.one(overlay, "path.route").classList.contains("sent"), pulse.style.offsetPath, fixture.componentInstance.arrived])
-      .toEqual([true, 'path("M 101 10 L 101 30")', ["f1"]]);
+    expect([PartReads.one(overlay, "path.route").classList.contains("sent"), pulse.style.offsetPath, getComputedStyle(pulse).backgroundColor,
+      getComputedStyle(pulse).animationDuration, fixture.componentInstance.arrived])
+      .toEqual([true, 'path("M 101 10 L 101 30")', "rgb(1, 2, 3)", `${Resources.organizationFlowPulseDuration / 1000}s`, ["f1"]]);
   });
 
-  it("lights the receiving node over its box once a message arrives, and says it finished when the light ends", async () => {
+  it("lights the receiving node over its box in its color once a message arrives, and says it finished when the light ends", async () => {
+    fixture.componentInstance.colors.set(new Map([["leader", "rgb(1, 2, 3)"]]));
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Arrived)]);
     await Wait.until(() => expect(overlay.querySelector(".glow")).not.toBeNull());
     const glow = PartReads.one(overlay, ".glow");
@@ -66,17 +70,19 @@ describe("FlowOverlayComponent", () => {
 
     glow.dispatchEvent(new AnimationEvent("animationend"));
 
-    expect([box.left - canvas.left, box.top - canvas.top, box.width, box.height, overlay.querySelector("path"), fixture.componentInstance.finished])
-      .toEqual([60, 30, 100, 40, null, ["f1"]]);
+    expect([box.left - canvas.left, box.top - canvas.top, box.width, box.height, getComputedStyle(glow).getPropertyValue("--nol-teamrun-flow-color"),
+      getComputedStyle(glow).animationDuration, overlay.querySelector("path"), fixture.componentInstance.finished])
+      .toEqual([60, 30, 100, 40, "rgb(1, 2, 3)", `${Resources.organizationFlowGlowDuration / 1000}s`, null, ["f1"]]);
   });
 
   it("fades an abandoned message's route and says it finished when the fade ends", async () => {
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Abandoned)]);
     await Wait.until(() => expect(overlay.querySelector("path.abandoned")).not.toBeNull());
+    const route = PartReads.one(overlay, "path.abandoned");
 
-    PartReads.one(overlay, "path.abandoned").dispatchEvent(new AnimationEvent("animationend"));
+    route.dispatchEvent(new AnimationEvent("animationend"));
 
-    expect(fixture.componentInstance.finished).toEqual(["f1"]);
+    expect([getComputedStyle(route).animationDuration, fixture.componentInstance.finished]).toEqual([`${Resources.organizationFlowFadeDuration / 1000}s`, ["f1"]]);
   });
 
   it("draws no route to a node it can't find", async () => {
@@ -86,6 +92,7 @@ describe("FlowOverlayComponent", () => {
 
     expect(overlay.querySelectorAll(".pulse, .glow").length).toBe(0);
   });
+
   it("colors a route in the sender's color when the receiver has none, and in the accent when neither has one", async () => {
     fixture.componentInstance.colors.set(new Map([["you", "rgb(4, 5, 6)"]]));
     fixture.componentInstance.flows.set([new OrganizationFlow("f1", "you", "leader", OrganizationFlowStage.Writing)]);

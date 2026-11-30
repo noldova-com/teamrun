@@ -25,8 +25,8 @@ import { Wait } from "./wait.fixture";
   imports: [SustainSettingsComponent],
   template: `
     <div style="inline-size: 50rem">
-      <nol-teamrun-sustain-settings [store]="store" [providerId]="providerId()" [model]="null" [effort]="null" [disabled]="disabled()" [refusal]="refusal()"
-        [(sustain)]="sustain" [(fallbacks)]="fallbacks" [(resetsSoonestFirst)]="soonest" />
+      <nol-teamrun-sustain-settings [store]="store" [providerId]="providerId()" [model]="model()" [effort]="effort()" [disabled]="disabled()" [refusal]="refusal()"
+        [(sustain)]="sustain" [(fallbacks)]="fallbacks" [(resetsSoonestFirst)]="soonest"><span class="nol-test-projected">Extra</span></nol-teamrun-sustain-settings>
     </div>
   `
 })
@@ -34,6 +34,8 @@ export class SustainSettingsHost {
   public static readonly storeToken: InjectionToken<ChatStoreService> = new InjectionToken<ChatStoreService>("SustainSettingsHost.store");
   public readonly store: ChatStoreService = inject(SustainSettingsHost.storeToken);
   public readonly providerId: WritableSignal<string> = signal("a1");
+  public readonly model: WritableSignal<string | null> = signal(null);
+  public readonly effort: WritableSignal<string | null> = signal(null);
   public readonly disabled: WritableSignal<boolean> = signal(false);
   public readonly refusal: WritableSignal<string | null> = signal(null);
   public readonly sustain: WritableSignal<boolean> = signal(false);
@@ -80,12 +82,12 @@ export class SustainSettingsPart {
     return PartReads.buttonOf(this.one(".nol-teamrun-add-fallback"));
   }
 
-  public static reporting(kind: ProviderKind, sessionsChecked: boolean = true): ProviderKind {
-    return new ProviderKind(kind.id, kind.displayName, true, false, null, kind.profile, false, null, false, null, false, null, null, false, false, undefined, null, false,
-      true, true, sessionsChecked);
+  public static reporting(kind: ProviderKind, sessionsChecked: boolean = true, carriesSessions: boolean = true, defaultModelName: string | null = null): ProviderKind {
+    return new ProviderKind(kind.id, kind.displayName, true, false, defaultModelName, kind.profile, false, null, false, null, false, null, null, false, false, undefined, null,
+      false, true, carriesSessions, sessionsChecked);
   }
 
-  public static async createAsync(sessionsChecked: boolean = true): Promise<SustainSettingsPart> {
+  public static async createAsync(sessionsChecked: boolean = true, setUp?: (context: FakeWindowPartContext) => void): Promise<SustainSettingsPart> {
     const context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [SustainSettingsPart.reporting(SampleData.codex, sessionsChecked).toJson(),
         SustainSettingsPart.reporting(SampleData.claude, sessionsChecked).toJson(),
@@ -93,9 +95,10 @@ export class SustainSettingsPart {
       .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(),
         new Provider("a5", "claude", "Personal", "D:\\profiles\\personal", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson(),
         new Provider("g1", "grok", "Space", "D:\\profiles\\grok", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson()]);
+    setUp?.(context);
     TestBed.configureTestingModule({ providers: [{ provide: SustainSettingsHost.storeToken, useFactory: () => ChatStoreService.of(context) }] });
     const store = ChatStoreService.of(context);
-    await Wait.until(() => expect([store.loaded(), store.providers().length, store.kinds().length]).toEqual([true, 3, 3]));
+    await Wait.until(() => expect([store.loaded(), store.providers().length > 0, store.kinds().length > 0]).toEqual([true, true, true]));
     const fixture = TestBed.createComponent(SustainSettingsHost);
     fixture.autoDetectChanges();
     const part = new SustainSettingsPart(context, fixture);
@@ -117,6 +120,13 @@ export class SustainSettingsPart {
 
   public choice(row: number, selector: string): HTMLElement {
     return PartReads.elementOf(this.rows[row]?.querySelector(`${selector} .nol-select-button`));
+  }
+
+  public heldControls(): boolean[] {
+    const marked = [...this.root.querySelectorAll<HTMLElement>("nol-switch [role=switch], nol-checkbox .nol-checkbox-box, nol-select .nol-select-button")];
+    const buttons = [this.add, this.button(1, ".nol-teamrun-fallback-down"), this.button(2, ".nol-teamrun-fallback-up"), this.button(1, ".nol-teamrun-fallback-remove"),
+      this.button(2, ".nol-teamrun-fallback-remove")];
+    return [...buttons.map(t => t.disabled), ...marked.map(t => t.getAttribute("aria-disabled") === "true")];
   }
 
   public async turnOnAsync(): Promise<void> {

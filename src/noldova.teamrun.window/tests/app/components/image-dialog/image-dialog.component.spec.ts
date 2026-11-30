@@ -61,4 +61,38 @@ describe("ImageDialogComponent", () => {
 
     await Wait.until(() => expect(document.activeElement).toBe(opener));
   });
+
+  it("puts the focus on its close button when it opens", async () => {
+    await Wait.until(() => expect(document.activeElement?.matches(`${dialogName} ${Resources.imageCloseSelector}`)).toBe(true));
+  });
+
+  it("gives focus back to the element it was handed rather than the one focused as it opened", async () => {
+    const target = document.createElement("button");
+    target.textContent = "Image";
+    document.body.append(target);
+    PartReads.elementOf(document.querySelector(`${dialogName} ${Resources.imageCloseSelector}`)).click();
+    await Wait.until(() => expect(document.activeElement).toBe(opener));
+    const image = ViewedImage.fromData("plain.png", "c1", "plain.png", "image/png", ImagePixels.png(20, 10, "blue"));
+    ImageDialogComponent.open(TestBed.inject(DialogService), ImageViewerService.of(context), new ImageViewerData(image), target);
+    await Wait.until(() => expect(PartReads.text(document, `${dialogName} .nol-teamrun-image-viewer-name`)).toBe("plain.png"));
+
+    PartReads.elementOf(document.querySelector(`${dialogName} ${Resources.imageCloseSelector}`)).click();
+    await Wait.until(() => expect(document.querySelector(dialogName)).toBeNull());
+
+    await Wait.until(() => expect(document.activeElement).toBe(target));
+    target.remove();
+  });
+
+  it("closes without an element handed to it, leaving the focus on the one focused as it opened", async () => {
+    PartReads.elementOf(document.querySelector(`${dialogName} ${Resources.imageCloseSelector}`)).click();
+    await Wait.until(() => expect(document.activeElement).toBe(opener));
+    const image = ViewedImage.fromData("plain.png", "c1", "plain.png", "image/png", ImagePixels.png(20, 10, "blue"));
+    ImageDialogComponent.open(TestBed.inject(DialogService), ImageViewerService.of(context), new ImageViewerData(image), null);
+    await Wait.until(() => expect(PartReads.text(document, `${dialogName} .nol-teamrun-image-viewer-name`)).toBe("plain.png"));
+
+    PartReads.elementOf(document.querySelector(`${dialogName} ${Resources.imageCloseSelector}`)).click();
+    await Wait.until(() => expect(document.querySelector(dialogName)).toBeNull());
+
+    await Wait.until(() => expect(document.activeElement).toBe(opener));
+  });
 });

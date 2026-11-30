@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { EnvironmentInjector } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -15,6 +17,7 @@ import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { PlanViewComponent } from "../../../../src/app/components/plan-view/plan-view.component";
+import { ReplyHistoryComponent } from "../../../../src/app/components/reply-history/reply-history.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
@@ -62,5 +65,16 @@ describe("PlanViewComponent", () => {
 
     expect([root.querySelector("[role='feed']")?.getAttribute("aria-label"), context.count(MethodName.MessagePlanPage) > 0, context.count(MethodName.MessageActivityPage),
       context.count(MethodName.MessageChangesPage), text.width > 0, text.height > 0]).toEqual([Resources.plansTitle, true, 0, 0, true, true]);
+  });
+
+  it("gives the plans their own Markdown environment and closes it when it closes", async () => {
+    await Wait.until(() => expect(fixture.debugElement.query(By.directive(ReplyHistoryComponent))).not.toBeNull());
+    const environment = fixture.debugElement.query(By.directive(ReplyHistoryComponent)).injector.get(EnvironmentInjector);
+    const open = environment.get(EnvironmentInjector) === environment;
+
+    fixture.destroy();
+
+    expect([open, environment === TestBed.inject(EnvironmentInjector)]).toEqual([true, false]);
+    expect(() => environment.get(EnvironmentInjector)).toThrowError(/NG0205/);
   });
 });

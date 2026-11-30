@@ -73,17 +73,36 @@ describe("InlineTerminalComponent", () => {
     expect([asked, part.starter.runs.at(-1)?.[5]]).toEqual([["group", Resources.shellRunBusy, Resources.shellRunBusy, true, true], TerminalRunBusy.Interrupt]);
   });
 
-  it("takes Ctrl+` inside the terminal to the chat's message box and leaves other keys alone", async () => {
+  it("takes Ctrl+` inside the terminal to the chat's message box, out of the terminal's reach, and leaves other keys alone", async () => {
+    part = await InlineTerminalPart.createAsync(["session-1"]);
+    const focused: string[] = [];
+    const reached: string[] = [];
+    const removeComposer = CommandTargetsService.of(part.context).provideComposer("c1", () => focused.push("c1"));
+    await part.runAsync(0);
+    await Wait.until(() => expect(part.live.firstElementChild).not.toBeNull());
+    Required.of(part.live.firstElementChild).addEventListener("keydown", event => reached.push(event instanceof KeyboardEvent ? event.code : event.type));
+
+    const passed = [part.press({ ctrlKey: true }), part.press({ ctrlKey: true, shiftKey: true }), part.press({}), part.press({ ctrlKey: true, altKey: true }),
+      part.press({ ctrlKey: true, metaKey: true }), part.press({ ctrlKey: true, key: "a", code: "KeyA" })];
+    removeComposer();
+
+    expect([passed, focused, reached]).toEqual([[false, true, true, true, true, true], ["c1"], ["Backquote", "Backquote", "Backquote", "Backquote", "KeyA"]]);
+  });
+
+  it("lets the terminal go and leaves Ctrl+` alone once its block is gone", async () => {
     part = await InlineTerminalPart.createAsync(["session-1"]);
     const focused: string[] = [];
     const removeComposer = CommandTargetsService.of(part.context).provideComposer("c1", () => focused.push("c1"));
     await part.runAsync(0);
     await Wait.until(() => expect(part.live.firstElementChild).not.toBeNull());
+    const live = part.live;
+    const terminal = Required.of(part.fakes.opened[0]);
 
-    const passed = [part.press({ ctrlKey: true }), part.press({ ctrlKey: true, shiftKey: true }), part.press({})];
+    part.fixture.destroy();
+    const passed = InlineTerminalPart.pressOn(live, { ctrlKey: true });
     removeComposer();
 
-    expect([passed, focused]).toEqual([[false, true, true], ["c1"]]);
+    expect([terminal.element.parentElement, terminal.events.at(-1), passed, focused]).toEqual([null, "hidden", true, []]);
   });
 
   it("asks at its block while the terminal is busy, and New terminal runs in a terminal of its own at that block", async () => {

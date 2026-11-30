@@ -8,10 +8,18 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
+import { ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+
 import { ProviderListComponent } from "../../../../src/app/components/provider-list/provider-list.component";
+import { UsageLevel } from "../../../../src/app/enums/usage-level";
+import { ProviderListGroup } from "../../../../src/app/models/provider-list-group";
+import { ProviderRow } from "../../../../src/app/models/provider-row";
+import { UsageMeter } from "../../../../src/app/models/usage-meter";
 import { Resources } from "../../../../src/resources";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { ProviderListHost } from "../../../fixtures/provider-list-host.fixture";
+import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ProviderListComponent", () => {
@@ -38,6 +46,88 @@ describe("ProviderListComponent", () => {
       PartReads.text(root, ".nol-teamrun-group-count"), PartReads.one(root, ".nol-teamrun-provider-list").getAttribute("aria-label"),
       PartReads.texts(root, ".nol-teamrun-item-name"), PartReads.texts(root, ".test-step"), PartReads.texts(root, ".test-menu")])
       .toEqual(["Your providers", "Codex", "3", "Codex", ["Desk", "Home", "Found"], ["Sign in Desk", "Sign in Home"], ["Menu Desk", "Menu Home"]]);
+  });
+
+  it("leaves out a group's note, notice and actions when it has none", async () => {
+    fixture.componentInstance.groups.set([ProviderListHost.group([ProviderListHost.row("a1", "Desk")])]);
+    await Wait.until(() => expect(root.querySelector(".nol-teamrun-item")).not.toBeNull());
+
+    expect(root.querySelector(".nol-teamrun-group-note, .nol-teamrun-group-notice, .nol-teamrun-group-actions")).toBeNull();
+  });
+
+  it("heads a group with its note and its actions, and puts its install notice between the head and the rows", async () => {
+    fixture.componentInstance.kindActionsShown.set(true);
+    fixture.componentInstance.groups.set([new ProviderListGroup("codex", "Codex", [ProviderListHost.row("a1", "Desk")], [], "Preview",
+      new ProviderKindInstallation("codex", ProviderKindInstallState.Installed, null, 0, 0, null, null, true, null, null, "Restart to finish."))]);
+    await Wait.until(() => expect(root.querySelector(".nol-teamrun-group-notice")).not.toBeNull());
+    const heading = PartReads.one(root, ".nol-teamrun-group-heading").getBoundingClientRect();
+    const actions = PartReads.one(root, ".nol-teamrun-group-actions").getBoundingClientRect();
+    const notice = PartReads.one(root, ".nol-teamrun-group-notice").getBoundingClientRect();
+    const item = PartReads.one(root, ".nol-teamrun-item").getBoundingClientRect();
+
+    expect([PartReads.text(root, ".nol-teamrun-group-note"), PartReads.text(root, ".nol-teamrun-group-actions .test-kind"), PartReads.text(root, ".nol-teamrun-group-notice"),
+      heading.right <= actions.left, heading.bottom <= notice.top, notice.bottom <= item.top])
+      .toEqual(["Preview", "Add Codex", "Restart to finish.", true, true, true]);
+  });
+
+  it("leaves out the account line and the plan when it has neither, and shows the limits note in place of limits", async () => {
+    fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Signed in", "nol-teamrun-status-dot", "", "",
+      false, false, false, null, null, Resources.noPlanTag, [], "No limits read yet.", null, null)])]);
+    await Wait.until(() => expect(root.querySelector(".nol-teamrun-no-limits")).not.toBeNull());
+    const cell = PartReads.one(root, ".nol-teamrun-limits-cell").getBoundingClientRect();
+    const note = PartReads.one(root, ".nol-teamrun-no-limits").getBoundingClientRect();
+
+    expect([root.querySelector(".nol-teamrun-account, .nol-teamrun-plan-tag, .nol-teamrun-limit"), PartReads.text(root, ".nol-teamrun-no-limits"),
+      note.left >= cell.left && note.right <= cell.right]).toEqual([null, "No limits read yet.", true]);
+  });
+
+  it("dims the name of a provider that is turned off", async () => {
+    fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk", false), "Off", "nol-teamrun-status-dot",
+      "me@example.com", "", false, false, false, null, null, "Pro", [], null, null, null), ProviderListHost.row("a2", "Home")])]);
+    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
+    const names = [...root.querySelectorAll<HTMLElement>(".nol-teamrun-item-name")];
+
+    expect([names.map(t => t.classList.contains("nol-teamrun-unavailable")), names.map(t => getComputedStyle(t).opacity)]).toEqual([[true, false], ["0.5", "1"]]);
+  });
+
+  describe.each(ThemeCase.every.filter(t => t.forcedColors === "none"))("in $look", ({ mode }) => {
+    beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
+
+    afterEach(() => AppearanceFixture.reset());
+
+    it("names a row's status on its dot, and shows its warning, its command and a noted account, tinting the row", async () => {
+      fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Signed in", "nol-teamrun-status-dot",
+        "Sign in again", "", true, false, false, null, null, "Pro", [], null, "The sign-in expires soon.", "codex login"), ProviderListHost.row("a2", "Home")])]);
+      await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
+      const items = [...root.querySelectorAll<HTMLElement>(".nol-teamrun-item")];
+      const accounts = [...root.querySelectorAll<HTMLElement>(".nol-teamrun-account")];
+
+      expect([PartReads.one(root, ".nol-teamrun-status-dot").getAttribute("aria-label"), PartReads.text(root, ".nol-teamrun-account-warning"),
+        PartReads.text(root, ".nol-teamrun-account-command"), accounts.map(t => t.classList.contains("nol-teamrun-account-note")),
+        accounts.map(t => getComputedStyle(t).color === AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted")),
+        items.map(t => t.classList.contains("nol-teamrun-item-warning")),
+        getComputedStyle(PartReads.elementOf(items[0])).backgroundColor !== getComputedStyle(PartReads.elementOf(items[1])).backgroundColor,
+        root.querySelectorAll(".nol-teamrun-account-warning, .nol-teamrun-account-command").length])
+        .toEqual(["Signed in", "The sign-in expires soon.", "codex login", [true, false], [true, false], [true, false], true, 2]);
+    });
+
+    it("shows a limit with no percent without a meter, and a critical meter in its own color, its bar as wide as its percent", async () => {
+      fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Signed in", "nol-teamrun-status-dot",
+        "me@example.com", "", false, false, false, null, null, "Pro", [new UsageMeter("5h", null, "Unknown", UsageLevel.Normal, "Five hours"),
+          new UsageMeter("Week", 50, "50%", UsageLevel.Critical, "A week")], null, null, null), ProviderListHost.row("a2", "Home")])]);
+      await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-limit")).toHaveLength(3));
+      const limits = [...root.querySelectorAll<HTMLElement>(".nol-teamrun-limit")];
+      const unknown = PartReads.elementOf(limits[0]);
+      const meter = PartReads.one(PartReads.elementOf(limits[1]), ".nol-teamrun-meter");
+      const bar = PartReads.one(meter, ".nol-teamrun-meter-bar").getBoundingClientRect();
+      const texts = [...root.querySelectorAll<HTMLElement>(".nol-teamrun-meter-text")];
+      const colors = texts.map(t => getComputedStyle(t).color);
+
+      expect([unknown.querySelector(".nol-teamrun-meter"), unknown.querySelectorAll(".nol-teamrun-meter-room").length, meter.classList.contains("nol-teamrun-meter-critical"),
+        texts.map(t => t.classList.contains("nol-teamrun-meter-critical")), Math.abs(bar.width - meter.clientWidth / 2) <= 1,
+        colors.map(t => [t === AppearanceFixture.readColor(FixtureTheme.theme, mode, "error"), t === AppearanceFixture.readColor(FixtureTheme.theme, mode, "avatar-amber-text")])])
+        .toEqual([null, 1, true, [false, true, false], true, [[false, false], [true, false], [false, true]]]);
+    });
   });
 
   it("lays a row out as name, plan, limits and then its step before its menu, all inside the row", async () => {
@@ -71,11 +161,35 @@ describe("ProviderListComponent", () => {
       .toEqual([ProviderListComponent.questionIdOf("a1"), "Remove it?", null, true]);
   });
 
+  it("keeps the row it asks about free of the failed and warning tints, its warning and its limits note", async () => {
+    fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Error", "nol-teamrun-status-dot",
+      "Not logged in.", "", false, true, true, null, null, "Pro", [], "No limits read yet.", "The sign-in expires soon.", null)])]);
+    await Wait.until(() => expect(root.querySelector(".nol-teamrun-no-limits")).not.toBeNull());
+    const before = [...PartReads.one(root, ".nol-teamrun-item").classList].filter(t => t.startsWith("nol-teamrun-item-")).sort();
+
+    fixture.componentInstance.asking.set("a1");
+    await Wait.until(() => expect(root.querySelector(".nol-teamrun-question")).not.toBeNull());
+
+    expect([before, [...PartReads.one(root, ".nol-teamrun-item").classList].filter(t => t.startsWith("nol-teamrun-item-")),
+      root.querySelector(".nol-teamrun-no-limits, .nol-teamrun-account-warning")]).toEqual([["nol-teamrun-item-failed", "nol-teamrun-item-warning"], [], null]);
+  });
+
   it("shows a found profile's folder and its state with its plan", async () => {
     fixture.componentInstance.groups.set([ProviderListHost.group([], [ProviderListHost.found()])]);
     await Wait.until(() => expect(root.querySelector(".nol-teamrun-found-item")).not.toBeNull());
 
     expect([PartReads.text(root, ".nol-teamrun-found-folder"), PartReads.text(root, ".nol-teamrun-found-account"), PartReads.text(root, ".nol-teamrun-found-state")])
       .toEqual(["D:\\profiles\\found", "you@example.com", `Not added${Resources.titleSeparator}Plus`]);
+  });
+
+  it("shows a found profile's state alone when it has no plan, with its actions at the row's end", async () => {
+    fixture.componentInstance.groups.set([ProviderListHost.group([], [ProviderListHost.found(null)])]);
+    await Wait.until(() => expect(root.querySelector(".nol-teamrun-found-item")).not.toBeNull());
+    const item = PartReads.one(root, ".nol-teamrun-found-item").getBoundingClientRect();
+    const state = PartReads.one(root, ".nol-teamrun-found-state").getBoundingClientRect();
+    const action = PartReads.one(root, ".nol-teamrun-found-item .test-found").getBoundingClientRect();
+
+    expect([PartReads.text(root, ".nol-teamrun-found-state"), PartReads.text(root, ".test-found"), state.right <= action.left, action.right <= item.right])
+      .toEqual(["Not added", "Add Found", true, true]);
   });
 });

@@ -24,15 +24,18 @@ import { SampleData } from "./sample-data.fixture";
   template: `
     <div style="inline-size: 50rem">
       <nol-teamrun-provider-list label="Your providers" empty="None yet." [groups]="groups()" [asking]="asking()" question="Remove it?"
-        [rowStep]="step" [rowActions]="actions" />
+        [rowStep]="step" [rowActions]="actions" [kindActions]="kindActionsShown() ? kindMenu : null" [foundActions]="foundMenu" />
     </div>
     <ng-template #step let-row><button type="button" class="test-step">Sign in {{ row.provider.label }}</button></ng-template>
     <ng-template #actions let-row><button type="button" class="test-menu">Menu {{ row.provider.label }}</button></ng-template>
+    <ng-template #kindMenu let-group><button type="button" class="test-kind">Add {{ group.name }}</button></ng-template>
+    <ng-template #foundMenu let-row><button type="button" class="test-found">Add {{ row.profile.label }}</button></ng-template>
   `
 })
 export class ProviderListHost {
   public readonly groups: WritableSignal<readonly ProviderListGroup[]> = signal([]);
   public readonly asking: WritableSignal<string | null> = signal(null);
+  public readonly kindActionsShown: WritableSignal<boolean> = signal(false);
 
   public static row(id: string, label: string, failed: boolean = false, sameAccountAs: string | null = null): ProviderRow {
     const provider = new Provider(id, "codex", label, `D:\\profiles\\${id}`, failed ? AuthStatus.Error : AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp,
@@ -41,9 +44,13 @@ export class ProviderListHost {
       null, sameAccountAs, "Pro", [new UsageMeter("5h", 40, "40%", UsageLevel.Warning, "Five hours")], null, null, null);
   }
 
-  public static found(): ProviderFoundRow {
+  public static provider(id: string, label: string, enabled: boolean = true): Provider {
+    return new Provider(id, "codex", label, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp, enabled);
+  }
+
+  public static found(plan: string | null = "Plus"): ProviderFoundRow {
     return new ProviderFoundRow(new DiscoveredProfile("codex", "D:\\profiles\\found", "Found", false, AuthStatus.LoggedIn), "Found", "Not added", "nol-teamrun-status-dot",
-      "you@example.com", "", true, "Plus");
+      "you@example.com", "", true, plan);
   }
 
   public static group(rows: readonly ProviderRow[], found: readonly ProviderFoundRow[] = []): ProviderListGroup {

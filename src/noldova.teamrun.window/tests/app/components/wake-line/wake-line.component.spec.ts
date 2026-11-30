@@ -138,4 +138,48 @@ describe("WakeLineComponent", () => {
     expect([PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded"), part.texts(".wake-reply-text"),
       part.store.messageControlsOf("c1", SampleData.userMessage.id)?.wakeChoice()]).toEqual(["true", ["Done with the review."], true]);
   });
+
+  it("opens from its chevron too, turning the chevron from collapsed to expanded", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    const collapsed = part.text(".wake-chevron");
+
+    PartReads.one(part.root, ".wake-chevron").click();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies")).not.toBeNull());
+
+    expect([collapsed, part.text(".wake-chevron"), PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded")])
+      .toEqual([Resources.collapsedIcon, Resources.expandedIcon, "true"]);
+  });
+
+  it("shows only the heading of a reply that carries no text", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Failed, null)], null, null));
+    await part.toggleAsync();
+
+    expect([part.texts(".wake-reply-heading"), part.texts(".wake-reply-text")])
+      .toEqual([[Resources.formatWakeReplyHeading("Bob", MessageStatus.Failed, null)], []]);
+  });
+
+  it("shows no notes under a teammate's message, only under a person's", async () => {
+    const noted = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "Sent by the schedule.", null, SampleData.timestamp)], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
+      SampleData.timestamp);
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null), noted);
+
+    expect([part.text(".wake-toggle"), part.texts(".wake-note")]).toEqual([Resources.wakeReceivedLabel, []]);
+  });
+
+  it("stays closed when its state is open but it has nothing to show", async () => {
+    const state = new MessageControlState();
+    state.wakeChoice.set(true);
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", null)),
+      SampleData.userMessage, false, state);
+
+    expect([part.text(".wake-label"), part.root.querySelector(".wake-replies"), part.root.querySelectorAll(".wake-toggle, .wake-chevron").length])
+      .toEqual([Resources.formatTaskWakeLabel(ProtocolResources.wakeCommandTask, "npm test", "exit 0"), null, 0]);
+  });
+
+  it("gives its line the label id its row names it by", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null), SampleData.userMessage, false, null, "nol-teamrun-wake-m1");
+
+    expect(PartReads.one(part.root, "p.wake-line").id).toBe("nol-teamrun-wake-m1");
+  });
 });

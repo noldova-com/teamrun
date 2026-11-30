@@ -10,6 +10,7 @@ import {
   AcpAgentEntry,
   AcpAgentListing,
   AuthStatus,
+  EventName,
   MethodName,
   Provider,
   ProviderCreateParams,
@@ -75,8 +76,12 @@ describe("ProviderAddComponent", () => {
 
     part.card("Claude Code").click();
     await Wait.until(() => expect(part.pressed).toEqual(["Claude Code"]));
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const chosen = getComputedStyle(part.card("Claude Code"));
+    const other = getComputedStyle(part.card("Codex"));
 
-    expect(part.text(".nol-teamrun-shown-as")).toBe(Resources.formatShownAs(part.nameField.value, "Claude Code"));
+    expect([part.nameField.value, part.text(".nol-teamrun-shown-as"), chosen.borderTopColor === other.borderTopColor, chosen.boxShadow === other.boxShadow])
+      .toEqual([Resources.nextProviderName([]), Resources.formatShownAs(Resources.nextProviderName([]), "Claude Code"), false, false]);
   });
 
   it("uses a chosen existing folder and names it", async () => {
@@ -141,6 +146,7 @@ describe("ProviderAddComponent", () => {
 
     part.rename("  ");
     await Wait.until(() => expect(part.save.disabled).toBe(true));
+    expect(part.text(".nol-teamrun-shown-as")).toBe("");
     part.rename("...");
     await Wait.until(() => expect(part.save.disabled).toBe(false));
     part.press("Enter");
@@ -180,7 +186,7 @@ describe("ProviderAddComponent", () => {
     await Wait.until(() => expect(part.button(".nol-teamrun-add-cancel").disabled).toBe(true));
     part.press("Escape", part.one(".nol-teamrun-add-panel"));
 
-    expect(part.closed).toBe(0);
+    expect([part.closed, part.save.disabled, part.nameField.disabled]).toEqual([0, true, true]);
     created.resolve(new Provider("a9", "codex", "Personal", "D:\\profiles\\new", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp).toJson());
     await Wait.until(() => expect(part.closed).toBe(1));
   });
@@ -270,6 +276,9 @@ describe("ProviderAddComponent", () => {
     part.context.fail(MethodName.ProviderKindInstallCancel, "The install can't be stopped now.");
     part.button(".nol-teamrun-add-cancel-install").click();
     await Wait.until(() => expect(part.text(".nol-teamrun-add-error")).toBe("The install can't be stopped now."));
+    part.context.answer(MethodName.ProviderKindInstallCancel, () => null);
+    part.button(".nol-teamrun-add-cancel-install").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-error")).toBeNull());
   });
 
   it("says what to run for a type the user installs, shows a failed look's error, and looks for it again from Try again with no terminal", async () => {
@@ -399,5 +408,195 @@ describe("ProviderAddComponent", () => {
     await Wait.until(() => expect(document.querySelector("nol-teamrun-acp-agents-dialog")).toBeNull());
 
     expect([part.pressed, part.context.count(MethodName.AcpAgentList) > 0]).toEqual([["Claude Code"], true]);
+  });
+
+  it("tells which type is chosen when it opens and on each choice", async () => {
+    part = await ProviderAddPart.createAsync();
+    await Wait.until(() => expect(part.chosenKinds).toEqual(["codex"]));
+
+    part.card("Claude Code").click();
+    await Wait.until(() => expect(part.chosenKinds).toEqual(["codex", "claude"]));
+  });
+
+  it("notes each card's state: installed with its own copy's or its tool's version, or not installed with no command to run", async () => {
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
+      .answer(MethodName.ProviderKindInstallationList, () => [new ProviderKindInstallation("claude", ProviderKindInstallState.Installed, null, 0, 0, "2.1.0").toJson()])
+      .answer(MethodName.ProviderToolList, () => [new ProviderTool("codex", true, "0.9.0", null).toJson(), new ProviderTool("grok", false, null, null).toJson()]));
+
+    expect(["Codex", "Claude Code", "Grok CLI"].map(t => PartReads.text(part.card(t), ".nol-teamrun-kind-card-note")))
+      .toEqual([Resources.formatKindInstalledNote("0.9.0"), Resources.formatKindInstalledNote("2.1.0"), Resources.kindMissingNote]);
+    part.card("Grok CLI").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Grok CLI"]));
+
+    expect(part.root.querySelector(".nol-teamrun-add-step")).toBeNull();
+  });
+
+  it("chooses the ACP card when every type is taken, with no shown name and Add off", async () => {
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [singleCodex.toJson()]));
+
+    part.press("Enter");
+
+    expect([part.pressed, part.text(".nol-teamrun-shown-as"), part.save.disabled, part.created]).toEqual([[Resources.acpCardName], "", true, []]);
+  });
+
+  it("shows an install's progress with its share done, and leaves the bar without a share, and Cancel out, where the install can't say or be stopped", async () => {
+    const running = new ProviderKindInstallation("claude", ProviderKindInstallState.Installing, null, 250, 1000);
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindInstallationList, () => [running.toJson()]));
+    part.card("Claude Code").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-bar")).not.toBeNull());
+    const shown = [part.text(".nol-teamrun-add-progress-text"), part.one(".nol-teamrun-add-bar").getAttribute("aria-valuenow"), part.box(".nol-teamrun-add-bar").width > 0];
+
+    part.context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("claude", ProviderKindInstallState.Installing, null, 500, 1000, null, null, false)
+      .toJson());
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-cancel-install")).toBeNull());
+    const fixed = part.one(".nol-teamrun-add-bar").getAttribute("aria-valuenow");
+    part.context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("claude", ProviderKindInstallState.Installing).toJson());
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-cancel-install")).not.toBeNull());
+
+    expect([shown, fixed, part.one(".nol-teamrun-add-bar").getAttribute("aria-valuenow")])
+      .toEqual([[Resources.formatAddInstalling("Claude Code", running), "0.25", true], null, null]);
+  });
+
+  it("installs a type TeamRun installs itself even when its tool names a command to run", async () => {
+    const installed = new ProviderKindInstallation("claude", ProviderKindInstallState.Installed, null, 0, 0, "2.1.0");
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindInstallationList, () => [notInstalled.toJson()])
+      .answer(MethodName.ProviderToolList, () => [new ProviderTool("claude", false, null, "npm install -g claude").toJson()])
+      .answer(MethodName.ProviderKindInstall, () => installed.toJson()));
+    part.card("Claude Code").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Claude Code"]));
+    const step = part.root.querySelector(".nol-teamrun-add-step");
+
+    part.save.click();
+    await Wait.until(() => expect(part.closed).toBe(1));
+
+    expect([step, part.context.count(MethodName.ProviderKindInstall), part.terminals.launches.length, part.created.length]).toEqual([null, 1, 0, 1]);
+  });
+
+  it("keeps a failed install's error for a type TeamRun installs", async () => {
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindInstallationList, () => [notInstalled.toJson()])
+      .fail(MethodName.ProviderKindInstall, "The download stopped."));
+    part.card("Claude Code").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Claude Code"]));
+
+    part.save.click();
+    await Wait.until(() => expect([part.text(".nol-teamrun-add-error"), part.nameField.disabled, part.context.count(MethodName.ProviderKindInstall)])
+      .toEqual(["The download stopped.", false, 1]));
+
+    expect([part.created, part.closed]).toEqual([[], 0]);
+  });
+
+  it("adds nothing once it is closed while its type installs", async () => {
+    const install = new DeferredResponse();
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindInstallationList, () => [notInstalled.toJson()])
+      .answer(MethodName.ProviderKindInstall, () => install.promise));
+    part.card("Claude Code").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Claude Code"]));
+    part.save.click();
+    await Wait.until(() => expect(part.context.count(MethodName.ProviderKindInstall)).toBe(1));
+
+    part.one(".nol-teamrun-add-cancel").click();
+    install.resolve(new ProviderKindInstallation("claude", ProviderKindInstallState.Installed, null, 0, 0, "2.1.0").toJson());
+    await Wait.until(() => expect([part.store.installations().get("claude")?.state, part.nameField.disabled]).toEqual([ProviderKindInstallState.Installed, false]));
+
+    expect([part.closed, part.created]).toEqual([1, []]);
+  });
+
+  it("adds nothing once it is removed while its type installs", async () => {
+    const install = new DeferredResponse();
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindInstallationList, () => [notInstalled.toJson()])
+      .answer(MethodName.ProviderKindInstall, () => install.promise));
+    part.card("Claude Code").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Claude Code"]));
+    part.save.click();
+    await Wait.until(() => expect(part.context.count(MethodName.ProviderKindInstall)).toBe(1));
+
+    part.fixture.destroy();
+    install.resolve(new ProviderKindInstallation("claude", ProviderKindInstallState.Installed, null, 0, 0, "2.1.0").toJson());
+    await Wait.until(() => expect(part.store.installations().get("claude")?.state).toBe(ProviderKindInstallState.Installed));
+
+    expect([part.closed, part.created]).toEqual([0, []]);
+  });
+
+  it("chooses, when it opens again, the type whose install terminal still runs", async () => {
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
+      .answer(MethodName.ProviderToolList, () => [new ProviderTool("grok", false, null, command).toJson()]));
+    part.card("Grok CLI").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Grok CLI"]));
+    part.save.click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-terminal")).not.toBeNull());
+    part.one(".nol-teamrun-add-cancel").click();
+
+    part = await part.reopenAsync();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-terminal .nol-teamrun-fake-terminal")).not.toBeNull());
+
+    expect([part.pressed, part.box(".nol-teamrun-add-terminal").top >= part.box(".nol-teamrun-add-panel").bottom]).toEqual([["Grok CLI"], true]);
+  });
+
+  it("holds Try again while it looks for a type's tool again", async () => {
+    const tools = new DeferredResponse();
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
+      .answer(MethodName.ProviderToolList, () => [new ProviderTool("grok", false, null, command).toJson()]));
+    part.card("Grok CLI").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-look-again")).not.toBeNull());
+    const free = part.button(".nol-teamrun-add-look-again").disabled;
+
+    part.context.answer(MethodName.ProviderToolList, () => tools.promise);
+    part.button(".nol-teamrun-add-look-again").click();
+    await Wait.until(() => expect(part.button(".nol-teamrun-add-look-again").disabled).toBe(true));
+    tools.resolve([new ProviderTool("grok", false, null, command).toJson()]);
+    await Wait.until(() => expect(part.button(".nol-teamrun-add-look-again").disabled).toBe(false));
+
+    expect(free).toBe(false);
+  });
+
+  it("keeps a chosen folder when a later folder choice is dropped", async () => {
+    part = await ProviderAddPart.createAsync("D:\\mine");
+    part.one(".nol-teamrun-use-folder").click();
+    await Wait.until(() => expect(part.text(".nol-teamrun-add-folder-text")).toBe(Resources.formatExistingFolderNote("D:\\mine")));
+
+    part.nextFolder = null;
+    part.one(".nol-teamrun-use-folder").click();
+    const dropped = await part.folderChoice;
+    await part.fixture.whenStable();
+
+    expect([dropped, part.text(".nol-teamrun-add-folder-text")]).toEqual([null, Resources.formatExistingFolderNote("D:\\mine")]);
+  });
+
+  it("clears a failed add's error when another type is chosen and when Add is pressed again", async () => {
+    const created = new DeferredResponse();
+    part = await ProviderAddPart.createAsync(null, t => t.fail(MethodName.ProviderCreate, "Folder taken"));
+    part.save.click();
+    await Wait.until(() => expect(part.text(".nol-teamrun-add-error")).toBe("Folder taken"));
+
+    part.card("Claude Code").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-error")).toBeNull());
+    part.save.click();
+    await Wait.until(() => expect(part.text(".nol-teamrun-add-error")).toBe("Folder taken"));
+    part.context.answer(MethodName.ProviderCreate, () => created.promise);
+    part.save.click();
+    await Wait.until(() => expect([part.root.querySelector(".nol-teamrun-add-error"), part.save.disabled]).toEqual([null, true]));
+    created.resolve(new Provider("a9", "claude", "Work", "D:\\profiles\\new", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp).toJson());
+    await Wait.until(() => expect(part.closed).toBe(1));
+  });
+
+  it("holds Add and Try again while another action runs and lets them go once it ends", async () => {
+    const forgot = new DeferredResponse();
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), antigravity.toJson()])
+      .answer(MethodName.ProviderKindInstallationList, () => [unavailable.toJson()])
+      .answer(MethodName.ProjectForget, () => forgot.promise));
+    const free = part.save.disabled;
+
+    const forgetting = part.store.forgetProject("p-gone");
+    await Wait.until(() => expect(part.save.disabled).toBe(true));
+    part.card("Antigravity").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-try-again")).not.toBeNull());
+    const held = part.button(".nol-teamrun-add-try-again").disabled;
+    forgot.resolve(null);
+    await forgetting;
+    await Wait.until(() => expect(part.button(".nol-teamrun-add-try-again").disabled).toBe(false));
+    part.card("Codex").click();
+    await Wait.until(() => expect(part.save.disabled).toBe(false));
+
+    expect([free, held]).toEqual([false, true]);
   });
 });

@@ -6,16 +6,30 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AuthStatus, EventName, MethodName, ProviderIdParams, SignInLinkPayload } from "@noldova/teamrun.protocol";
+import {
+  AuthStatus,
+  EventName,
+  MethodName,
+  ProviderIdParams,
+  ProviderKind,
+  ProviderKindInstallation,
+  ProviderKindInstallState,
+  ProviderProfile,
+  SignInLinkPayload
+} from "@noldova/teamrun.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { ProviderStepPart } from "../../../fixtures/provider-step-part.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ProviderStepComponent", () => {
   const url = "https://auth.example.com/oauth/authorize?state=1";
+  const signsOutInTerminal = new ProviderKind("claude", "Claude Code", true, false, null, new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", null, "claude"),
+    false, "/logout");
   let part: ProviderStepPart;
 
   afterEach(() => part.release());
@@ -134,5 +148,79 @@ describe("ProviderStepComponent", () => {
 
     expect([first, part.one(".nol-teamrun-step-sign-in").getAttribute("aria-label")])
       .toEqual([[Resources.signInLabel], Resources.formatKindAction(Resources.signInAgainLabel, "Desk")]);
+  });
+
+  it("offers Sign in again for a signed-out provider whose last check left a message", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, "Not logged in."));
+
+    expect(part.labels).toEqual([Resources.signInAgainLabel]);
+  });
+
+  it("offers Sign in again for a provider in error with no message", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.Error));
+
+    expect(part.labels).toEqual([Resources.signInAgainLabel]);
+  });
+
+  it("offers nothing for a turned-off provider that is signed out", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "grok", false));
+
+    expect(part.labels).toEqual([]);
+  });
+
+  it("offers nothing for a signed-out provider whose type can't sign in from here", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut), new ProviderKind("grok", "Grok", true, false));
+
+    expect(part.labels).toEqual([]);
+  });
+
+  it("offers nothing for a signed-out provider with no tool path whose type isn't installed", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "grok", true, null), ProviderStepPart.grok, true,
+      [new ProviderKindInstallation("grok", ProviderKindInstallState.NotInstalled)]);
+
+    expect(part.labels).toEqual([]);
+  });
+
+  it("holds Sign in while another action runs and lets it go once that action ends", async () => {
+    const forgot = new DeferredResponse();
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut));
+    part.context.answer(MethodName.ProjectForget, () => forgot.promise);
+    const free = PartReads.buttonOf(part.one(".nol-teamrun-step-sign-in")).disabled;
+
+    const forgetting = part.store.forgetProject("p-gone");
+    await Wait.until(() => expect(PartReads.buttonOf(part.one(".nol-teamrun-step-sign-in")).disabled).toBe(true));
+    forgot.resolve(null);
+    await forgetting;
+    await Wait.until(() => expect(PartReads.buttonOf(part.one(".nol-teamrun-step-sign-in")).disabled).toBe(false));
+
+    expect(free).toBe(false);
+  });
+
+  it("offers no Sign in while the provider signs out in a terminal, and offers it again once that terminal closes", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.Expired, null, "claude"), signsOutInTerminal);
+    const first = part.labels;
+
+    const signingOut = part.store.signOutInTerminal("a1");
+    await Wait.until(() => expect(part.terminals.launches).toHaveLength(1));
+    await Wait.until(() => expect(part.labels).toEqual([]));
+    part.terminals.end(0);
+    await signingOut;
+    await Wait.until(() => expect(part.labels).toEqual([Resources.signInLabel]));
+
+    expect(first).toEqual([Resources.signInLabel]);
+  });
+
+  it("keeps only Cancel while a terminal sign-in's terminal starts, and adds Show terminal once it runs", async () => {
+    const command = new DeferredResponse();
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "claude"), ProviderStepPart.inTerminal);
+    part.context.answer(MethodName.ProviderSignInCommand, () => command.promise);
+
+    part.one(".nol-teamrun-step-sign-in").click();
+    await Wait.until(() => expect([part.context.count(MethodName.ProviderSignInCommand), part.labels]).toEqual([1, [Resources.cancelLabel]]));
+    const launched = part.terminals.launches.length;
+    command.resolve(null);
+    await Wait.until(() => expect(part.labels).toEqual([Resources.showTerminalLabel, Resources.cancelLabel]));
+
+    expect(launched).toBe(0);
   });
 });

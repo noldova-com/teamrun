@@ -6,10 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AuthStatus, MethodName, ProviderEnabledParams, ProviderIdParams } from "@noldova/teamrun.protocol";
+import {
+  AuthStatus,
+  EventName,
+  MethodName,
+  ProviderEnabledParams,
+  ProviderIdParams,
+  ProviderKindInstallation,
+  ProviderKindInstallState,
+  ProviderSignIns
+} from "@noldova/teamrun.protocol";
+import { ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { ProviderMenuPart } from "../../../fixtures/provider-menu-part.fixture";
 import { ProviderStepPart } from "../../../fixtures/provider-step-part.fixture";
@@ -31,8 +43,23 @@ describe("ProviderMenuComponent", () => {
 
     expect([part.trigger.getAttribute("aria-label"), menu.getAttribute("aria-label"), menu.getBoundingClientRect().top >= trigger.bottom,
       PartReads.texts(menu, "button[nol-menu-item] .nol-menu-item-label").at(-1),
-      PartReads.one(menu, "nol-menu-separator").getBoundingClientRect().bottom <= remove.getBoundingClientRect().top])
-      .toEqual([Resources.formatProviderMenu("Desk"), Resources.formatProviderMenu("Desk"), true, Resources.removeProviderLabel, true]);
+      PartReads.one(menu, "nol-menu-separator").getBoundingClientRect().bottom <= remove.getBoundingClientRect().top,
+      getComputedStyle(part.root).display])
+      .toEqual([Resources.formatProviderMenu("Desk"), Resources.formatProviderMenu("Desk"), true, Resources.removeProviderLabel, true, "contents"]);
+  });
+
+  it("shows Remove in a color of its own, apart from Edit's, in light and dark", async () => {
+    part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedIn));
+    onTestFinished(() => AppearanceFixture.reset());
+    const colors: string[][] = [];
+    for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      const menu = await part.openAsync();
+      colors.push([getComputedStyle(PartReads.one(menu, ".nol-teamrun-remove")).color, getComputedStyle(PartReads.one(menu, ".nol-teamrun-edit")).color]);
+      await part.closeAsync();
+    }
+
+    expect(colors.map(t => t[0] !== t[1])).toEqual([true, true]);
   });
 
   it("offers edit, check, the profile folder, disable and remove for an enabled provider", async () => {
@@ -57,6 +84,88 @@ describe("ProviderMenuComponent", () => {
     await Wait.until(() => expect(part.context.count(MethodName.ProviderSetEnabled)).toBe(1));
 
     expect(ProviderEnabledParams.fromJson(part.context.parametersOf(MethodName.ProviderSetEnabled))).toMatchObject({ providerId: "a1", enabled: false });
+  });
+
+  it("enables a disabled provider from its menu", async () => {
+    part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedIn).withEnabled(false));
+
+    await part.chooseAsync(".nol-teamrun-enable");
+    await Wait.until(() => expect(part.context.count(MethodName.ProviderSetEnabled)).toBe(1));
+
+    expect(ProviderEnabledParams.fromJson(part.context.parametersOf(MethodName.ProviderSetEnabled))).toMatchObject({ providerId: "a1", enabled: true });
+  });
+
+  it("offers only the profile folder and Remove for a provider whose kind isn't known", async () => {
+    part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.Unknown, null, "gone"));
+
+    expect(await part.labelsAsync()).toEqual([Resources.showProfileFolderLabel, Resources.removeProviderLabel]);
+  });
+
+  it("offers Sign in to a provider without a server of its own only while its kind is installed", async () => {
+    part = await ProviderMenuPart.createAsync(ProviderMenuPart.withoutServer(AuthStatus.Unknown));
+    const installed = (await part.labelsAsync()).includes(Resources.signInLabel);
+
+    part.context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("grok", ProviderKindInstallState.NotInstalled).toJson());
+    await Wait.until(() => expect(part.store.isInstalled("grok")).toBe(false));
+
+    expect([installed, (await part.labelsAsync()).includes(Resources.signInLabel)]).toEqual([true, false]);
+  });
+
+  it("holds every action but the profile folder while the chat is busy", async () => {
+    part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.Unknown), [ProviderMenuPart.signsOut]);
+    const answer = new DeferredResponse();
+    part.context.answer(MethodName.ProviderSetEnabled, () => answer.promise);
+    await part.chooseAsync(".nol-teamrun-disable");
+    await Wait.until(() => expect(part.store.isBusy()).toBe(true));
+
+    const unknown = await part.disabledLabelsAsync();
+    await part.showAsync(ProviderStepPart.provider(AuthStatus.LoggedIn));
+    const signedIn = await part.disabledLabelsAsync();
+    await part.showAsync(ProviderStepPart.provider(AuthStatus.LoggedIn).withEnabled(false));
+    const disabled = await part.disabledLabelsAsync();
+    answer.resolve(ProviderStepPart.provider(AuthStatus.Unknown).withEnabled(false).toJson());
+    await Wait.until(() => expect(part.store.isBusy()).toBe(false));
+
+    expect([unknown, signedIn, disabled, await part.disabledLabelsAsync()]).toEqual([
+      [Resources.signInLabel, Resources.editProviderMenuLabel, Resources.checkProviderLabel, Resources.disableProviderLabel, Resources.removeProviderLabel],
+      [Resources.signOutLabel, Resources.editProviderMenuLabel, Resources.checkProviderLabel, Resources.disableProviderLabel, Resources.removeProviderLabel],
+      [Resources.editProviderMenuLabel, Resources.enableProviderLabel, Resources.removeProviderLabel],
+      []]);
+  });
+
+  it("offers no sign-in, sign-out or check and holds edit and remove while the provider signs in elsewhere", async () => {
+    part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.Unknown), [ProviderMenuPart.signsOut]);
+    part.context.emit(EventName.ProviderSignInsChanged, new ProviderSignIns(["a1"]).toJson());
+    await Wait.until(() => expect(part.store.signingIn().has("a1")).toBe(true));
+
+    const unknown = [await part.labelsAsync(), await part.disabledLabelsAsync()];
+    await part.showAsync(ProviderStepPart.provider(AuthStatus.LoggedIn));
+    const signedIn = await part.labelsAsync();
+    part.context.emit(EventName.ProviderSignInsChanged, new ProviderSignIns([]).toJson());
+    await Wait.until(() => expect(part.store.signingIn().size).toBe(0));
+
+    expect([unknown, signedIn, (await part.labelsAsync()).includes(Resources.signOutLabel)]).toEqual([
+      [[Resources.editProviderMenuLabel, Resources.showProfileFolderLabel, Resources.disableProviderLabel, Resources.removeProviderLabel],
+        [Resources.editProviderMenuLabel, Resources.removeProviderLabel]],
+      [Resources.editProviderMenuLabel, Resources.showProfileFolderLabel, Resources.disableProviderLabel, Resources.removeProviderLabel],
+      true]);
+  });
+
+  it("offers no sign-in or sign-out and holds edit while a terminal sign-in runs", async () => {
+    part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.Unknown, null, "copilot"), [ProviderMenuPart.signsOutInTerminal]);
+    await part.chooseAsync(".nol-teamrun-sign-in");
+    await Wait.until(() => expect(part.store.terminalSignIns().has("a1")).toBe(true));
+
+    const unknown = [await part.labelsAsync(), await part.disabledLabelsAsync()];
+    await part.showAsync(ProviderStepPart.provider(AuthStatus.LoggedIn, null, "copilot"));
+    const signedIn = await part.labelsAsync();
+    part.terminals.end(0);
+    await Wait.until(() => expect(part.store.terminalSignIns().size).toBe(0));
+
+    expect([part.terminals.launches.length, unknown, signedIn]).toEqual([1,
+      [[Resources.editProviderMenuLabel, Resources.checkProviderLabel, Resources.showProfileFolderLabel, Resources.disableProviderLabel, Resources.removeProviderLabel],
+        [Resources.editProviderMenuLabel]],
+      [Resources.editProviderMenuLabel, Resources.checkProviderLabel, Resources.showProfileFolderLabel, Resources.disableProviderLabel, Resources.removeProviderLabel]]);
   });
 
   it("asks its owner to remove the provider", async () => {
@@ -116,7 +225,7 @@ describe("ProviderMenuComponent", () => {
     expect([cancelled, ProviderIdParams.fromJson(part.context.parametersOf(MethodName.ProviderSignOut)).providerId]).toEqual([0, "a1"]);
   });
 
-  it("shows Sign out disabled, with the reason on hover, on a signed-in provider whose kind can't sign out here, and none on a signed-out one", async () => {
+  it("shows Sign out disabled, with the reason on hover, on a signed-in provider whose kind can't sign out here, and none on a signed-out or disabled one", async () => {
     part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedIn, null, "pi"), [ProviderMenuPart.refusesSignOut]);
     const signOut = PartReads.one(await part.openAsync(), ".nol-teamrun-sign-out");
     const item = signOut.getBoundingClientRect();
@@ -130,23 +239,30 @@ describe("ProviderMenuComponent", () => {
     await userEvent.unhover(signOut);
     await part.closeAsync();
     await part.showAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "pi"));
+    const signedOut = (await part.labelsAsync()).includes(Resources.signOutLabel);
+    await part.showAsync(ProviderStepPart.provider(AuthStatus.LoggedIn, null, "pi").withEnabled(false));
 
     expect([off, tooltip.width > 0, tooltip.top >= item.bottom - 0.5 || tooltip.bottom <= item.top + 0.5, part.context.count(MethodName.ProviderSignOut),
-      (await part.labelsAsync()).includes(Resources.signOutLabel)]).toEqual(["true", true, true, 0, false]);
+      signedOut, (await part.labelsAsync()).includes(Resources.signOutLabel)]).toEqual(["true", true, true, 0, false, false]);
   });
 
-  it("offers Stop sign-out in place of Sign out while a terminal sign-out runs, and stops it from there", async () => {
+  it("offers Stop sign-out in place of Sign out, and holds edit, while a terminal sign-out runs on an enabled provider, and stops it from there", async () => {
     part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedIn, null, "copilot"), [ProviderMenuPart.signsOutInTerminal]);
     await part.chooseAsync(".nol-teamrun-sign-out");
     await part.answerAsync(".nol-teamrun-confirm");
     await Wait.until(() => expect(part.terminals.launches).toHaveLength(1));
     const running = await part.labelsAsync();
+    const held = await part.disabledLabelsAsync();
+    await part.showAsync(ProviderStepPart.provider(AuthStatus.LoggedIn, null, "copilot").withEnabled(false));
+    const disabled = await part.labelsAsync();
+    await part.showAsync(ProviderStepPart.provider(AuthStatus.LoggedIn, null, "copilot"));
 
     await part.chooseAsync(".nol-teamrun-stop-sign-out");
     await Wait.until(() => expect(part.terminals.closes).toEqual([0]));
     await Wait.until(async () => expect(await part.labelsAsync()).toContain(Resources.signOutLabel));
 
-    expect([running[0], running.includes(Resources.signOutLabel), part.context.count(MethodName.ProviderCheck)]).toEqual([Resources.stopSignOutLabel, false, 0]);
+    expect([running[0], running.includes(Resources.signOutLabel), held, disabled.includes(Resources.stopSignOutLabel), part.context.count(MethodName.ProviderCheck)])
+      .toEqual([Resources.stopSignOutLabel, false, [Resources.editProviderMenuLabel], false, 0]);
   });
 
   it("opens the provider's editor from its menu, starting from its name", async () => {

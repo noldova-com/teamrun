@@ -38,6 +38,10 @@ export class ProviderTerminalPart {
     const terminals = new FakeEmbeddedTerminals();
     if (!Object.isNull(refusal))
       terminals.refuse(refusal);
+    return await ProviderTerminalPart.createWithAsync(terminals);
+  }
+
+  public static async createWithAsync(terminals: FakeEmbeddedTerminals): Promise<ProviderTerminalPart> {
     const part = new ProviderTerminalPart(terminals);
     await part.fixture.whenStable();
     return part;

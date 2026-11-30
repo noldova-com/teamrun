@@ -28,18 +28,22 @@ export class WakeLinePart {
   private readonly message: Message;
   private readonly alone: boolean;
   private readonly state: MessageControlState | null;
+  private readonly labelId: string | null;
 
-  private constructor(context: FakeWindowPartContext, received: WakeReceived, message: Message, alone: boolean, state: MessageControlState | null) {
+  private constructor(context: FakeWindowPartContext, received: WakeReceived, message: Message, alone: boolean, state: MessageControlState | null,
+    labelId: string | null) {
     this.context = context;
     this.received = received;
     this.message = message;
     this.alone = alone;
     this.state = state;
+    this.labelId = labelId;
     this.fixture = TestBed.createComponent(WakeLineComponent);
     this.fixture.componentRef.setInput("message", message);
     this.fixture.componentRef.setInput("received", received);
     this.fixture.componentRef.setInput("alone", alone);
     this.fixture.componentRef.setInput("state", state);
+    this.fixture.componentRef.setInput("labelId", labelId);
     this.fixture.autoDetectChanges();
   }
 
@@ -52,10 +56,10 @@ export class WakeLinePart {
   }
 
   public static async createAsync(received: WakeReceived, message: Message = SampleData.userMessage, alone: boolean = false,
-    state: MessageControlState | null = null): Promise<WakeLinePart> {
+    state: MessageControlState | null = null, labelId: string | null = null): Promise<WakeLinePart> {
     const context = SampleData.createContext();
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
-    const part = new WakeLinePart(context, received, message, alone, state);
+    const part = new WakeLinePart(context, received, message, alone, state, labelId);
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
     await part.shownAsync();
     return part;
@@ -69,7 +73,7 @@ export class WakeLinePart {
 
   public async createdAgainAsync(): Promise<WakeLinePart> {
     this.fixture.destroy();
-    const part = new WakeLinePart(this.context, this.received, this.message, this.alone, this.state);
+    const part = new WakeLinePart(this.context, this.received, this.message, this.alone, this.state, this.labelId);
     await part.shownAsync();
     return part;
   }

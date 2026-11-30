@@ -14,6 +14,7 @@ import { Conversation, Harness, MethodName, type Provider, Teammate, TeammateCre
 import { FirstTeammateComponent } from "../../src/app/components/first-teammate/first-teammate.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { Resources } from "../../src/resources";
+import { DeferredResponse } from "./deferred-response.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
@@ -46,6 +47,10 @@ export class FirstTeammatePart {
     return PartReads.buttonOf(this.one(".nol-teamrun-start-chatting"));
   }
 
+  public get providerButton(): HTMLElement {
+    return this.one("nol-select.nol-teamrun-provider .nol-select-button");
+  }
+
   public get teammateDialog(): HTMLElement {
     return PartReads.one(document, "nol-teamrun-teammate-dialog");
   }
@@ -63,6 +68,18 @@ export class FirstTeammatePart {
 
   public static async createAsync(configure: (context: FakeWindowPartContext) => void = () => undefined,
     providers: readonly Provider[] = [SampleData.provider]): Promise<FirstTeammatePart> {
+    const part = await FirstTeammatePart.mountAsync(configure, providers);
+    await Wait.until(() => expect(part.nameField.value).not.toBe(""));
+    return part;
+  }
+
+  public static async createUnnamedAsync(providers: readonly Provider[]): Promise<FirstTeammatePart> {
+    const part = await FirstTeammatePart.mountAsync(() => undefined, providers);
+    await Wait.until(() => expect(part.text(".nol-teamrun-first-teammate-title")).toBe(Resources.firstTeammateStepTitle));
+    return part;
+  }
+
+  private static async mountAsync(configure: (context: FakeWindowPartContext) => void, providers: readonly Provider[]): Promise<FirstTeammatePart> {
     const context = SampleData.createContext()
       .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
       .answer(MethodName.TeammateCreate, t => {
@@ -78,13 +95,15 @@ export class FirstTeammatePart {
     fixture.componentRef.setInput("store", store);
     fixture.componentRef.setInput("context", context);
     fixture.autoDetectChanges();
-    const part = new FirstTeammatePart(context, fixture);
-    await Wait.until(() => expect(part.nameField.value).not.toBe(""));
-    return part;
+    return new FirstTeammatePart(context, fixture);
   }
 
   public one(selector: string): HTMLElement {
     return PartReads.one(this.root, selector);
+  }
+
+  public button(selector: string): HTMLButtonElement {
+    return PartReads.buttonOf(this.one(selector));
   }
 
   public text(selector: string): string | undefined {
@@ -95,9 +114,16 @@ export class FirstTeammatePart {
     return PartReads.text(root, "nol-select.nol-teamrun-provider .nol-select-value");
   }
 
-  public async chooseProviderAsync(label: string): Promise<void> {
-    await SelectChoice.chooseAsync(this.one("nol-select.nol-teamrun-provider .nol-select-button"), label);
+  public async chooseProviderAsync(label: string): Promise<string[]> {
+    const offered = await SelectChoice.chooseAsync(this.providerButton, label);
     await Wait.until(() => expect(this.chosenProvider()).toBe(label));
+    return offered;
+  }
+
+  public holdCreation(): DeferredResponse {
+    const creation = new DeferredResponse();
+    this.context.answer(MethodName.TeammateCreate, () => creation.promise);
+    return creation;
   }
 
   public async typeAsync(name: string): Promise<void> {

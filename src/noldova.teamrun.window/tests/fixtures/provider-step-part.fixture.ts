@@ -9,7 +9,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { AuthStatus, MethodName, Provider, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
+import { AuthStatus, MethodName, Provider, ProviderKind, type ProviderKindInstallation, ProviderProfile } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 
@@ -28,6 +28,7 @@ export class ProviderStepPart {
     new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login"));
   public readonly context: FakeWindowPartContext;
   public readonly terminals: FakeTerminalLauncher;
+  public readonly store: ChatStoreService;
   public readonly signIn: DeferredResponse = new DeferredResponse();
   public readonly reports: string[] = [];
   public readonly fixture: ComponentFixture<ProviderStepComponent>;
@@ -36,6 +37,7 @@ export class ProviderStepPart {
   private constructor(context: FakeWindowPartContext, terminals: FakeTerminalLauncher, store: ChatStoreService, provider: Provider) {
     this.context = context;
     this.terminals = terminals;
+    this.store = store;
     this.fixture = TestBed.createComponent(ProviderStepComponent);
     this.fixture.componentRef.setInput("store", store);
     this.fixture.componentRef.setInput("provider", provider);
@@ -59,13 +61,16 @@ export class ProviderStepPart {
     return found;
   }
 
-  public static provider(status: AuthStatus, lastError: string | null = null, kind: string = "grok"): Provider {
-    return new Provider("a1", kind, "Desk", "D:\\profiles\\grok", status, null, "1.0", SampleData.timestamp, lastError, SampleData.timestamp, true, false,
-      "D:\\bin\\grok");
+  public static provider(status: AuthStatus, lastError: string | null = null, kind: string = "grok", enabled: boolean = true,
+    binaryPath: string | null = "D:\\bin\\grok"): Provider {
+    return new Provider("a1", kind, "Desk", "D:\\profiles\\grok", status, null, "1.0", SampleData.timestamp, lastError, SampleData.timestamp, enabled, false,
+      binaryPath);
   }
 
-  public static async createAsync(provider: Provider, kind: ProviderKind = ProviderStepPart.grok, clipboard: boolean = true): Promise<ProviderStepPart> {
+  public static async createAsync(provider: Provider, kind: ProviderKind = ProviderStepPart.grok, clipboard: boolean = true,
+    installations: readonly ProviderKindInstallation[] = []): Promise<ProviderStepPart> {
     const context = SampleData.createContext().answer(MethodName.ProviderList, () => [provider.toJson()])
+      .answer(MethodName.ProviderKindInstallationList, () => installations.map(t => t.toJson()))
       .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), kind.toJson()])
       .answer(MethodName.ProviderSignInCommand, () => null)
       .answer(MethodName.ProviderCheck, () => provider.toJson());

@@ -26,16 +26,24 @@ export class ProviderAddPart {
   public readonly store: ChatStoreService;
   public readonly terminals: FakeTerminalLauncher;
   public readonly fixture: ComponentFixture<ProviderAddComponent>;
+  public readonly chosenKinds: (string | null)[] = [];
   public closed: number = 0;
+  public nextFolder: string | null;
+  public folderChoice: Promise<string | null> = Promise.resolve(null);
 
   private constructor(context: FakeWindowPartContext, store: ChatStoreService, terminals: FakeTerminalLauncher, folder: string | null) {
     this.context = context;
     this.store = store;
     this.terminals = terminals;
+    this.nextFolder = folder;
     this.fixture = TestBed.createComponent(ProviderAddComponent);
     this.fixture.componentRef.setInput("store", store);
-    this.fixture.componentRef.setInput("chooseFolder", () => Promise.resolve(folder));
+    this.fixture.componentRef.setInput("chooseFolder", () => {
+      this.folderChoice = Promise.resolve(this.nextFolder);
+      return this.folderChoice;
+    });
     this.fixture.componentInstance.closed.subscribe(() => this.closed++);
+    this.fixture.componentInstance.chosenKind.subscribe(t => this.chosenKinds.push(t));
     this.root.style.inlineSize = "40rem";
     this.fixture.autoDetectChanges();
   }
@@ -67,7 +75,7 @@ export class ProviderAddPart {
   public static async createAsync(folder: string | null = null, configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<ProviderAddPart> {
     const context = SampleData.createContext().answer(MethodName.ProviderCreate, t => {
       const params = ProviderCreateParams.fromJson(t);
-      return new Provider("a9", params.kind, params.label, params.profileDir ?? "D:\profiles\new", AuthStatus.Unknown, null, null, null, null,
+      return new Provider("a9", params.kind, params.label, params.profileDir ?? "D:\\profiles\\new", AuthStatus.Unknown, null, null, null, null,
         SampleData.timestamp).toJson();
     }).answer(MethodName.ProviderToolList, () => []);
     configure(context);
@@ -77,6 +85,13 @@ export class ProviderAddPart {
     await Wait.until(() => expect([store.loaded(), store.kinds().length > 0]).toEqual([true, true]));
     await store.refreshTools();
     const part = new ProviderAddPart(context, store, terminals, folder);
+    await Wait.until(() => expect(part.nameField.value).not.toBe(""));
+    return part;
+  }
+
+  public async reopenAsync(): Promise<ProviderAddPart> {
+    this.fixture.destroy();
+    const part = new ProviderAddPart(this.context, this.store, this.terminals, this.nextFolder);
     await Wait.until(() => expect(part.nameField.value).not.toBe(""));
     return part;
   }

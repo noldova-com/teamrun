@@ -36,8 +36,14 @@ describe("TreeItemDirective", () => {
       .toEqual(["Label a1", "a", ["a1"], null]);
   });
 
-  it("asks to expand only while collapsed, and to collapse and activate whenever asked", () => {
+  it("belongs to the tree it is given, and counts as expanded only when it says so", () => {
+    expect([host.keys.map(t => host.item(t).owner() === host.tree), host.keys.map(t => host.item(t).isExpanded())])
+      .toEqual([[true, true, true, true], [true, false, false, false]]);
+  });
+
+  it("asks to expand only while collapsed, never as a leaf, and to collapse and activate whenever asked", () => {
     host.item("a").expand();
+    host.item("a1").expand();
     host.item("b").expand();
     host.item("a").collapse();
     host.item("b").activate();
