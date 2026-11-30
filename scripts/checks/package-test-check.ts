@@ -32,7 +32,6 @@ import { FailedTest } from "./failed-test.ts";
 import type { FlakyRecord } from "./flaky-record.ts";
 import { FlakyTest } from "./flaky-test.ts";
 import type { ISelectableCheck } from "./interfaces/i-selectable-check.ts";
-import { IsolatedTest } from "./isolated-test.ts";
 import { PackageCoverage } from "./package-coverage.ts";
 import { PackageTestEntry } from "./package-test-entry.ts";
 import { ShardProgress } from "./shard-progress.ts";
@@ -47,6 +46,8 @@ export class PackageTestCheck implements ISelectableCheck {
   private static readonly WINDOW_ENTRY: string = "api/window.ts";
   private static readonly SOURCE_MAPS_OPTION: string = "--enable-source-maps";
   private static readonly RUN_LIMIT_MILLISECONDS: number = 600_000;
+  private static readonly CLAIMING_MILLISECONDS: number = PackageTestCheck.RUN_LIMIT_MILLISECONDS / 5;
+  private static readonly STOPPED_CLAIMING_FIELD: string = "stoppedClaiming";
   private static readonly RESULT_SEGMENTS: readonly string[] = ["_build", "test-result.json"];
   private static readonly RERUN_RESULT_SEGMENTS: readonly string[] = ["_build", "test-rerun-result.json"];
   private static readonly PROGRESS_SEGMENTS: readonly string[] = ["_build", "test-progress.txt"];
@@ -74,6 +75,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private readonly flaky: FlakyRecord | null;
   private readonly skipsTestDetails: boolean;
   private readonly coverage: PackageCoverage;
+  private started: number = 0;
 
   public readonly title: string = "Package tests and coverage";
 
@@ -100,8 +102,8 @@ export class PackageTestCheck implements ISelectableCheck {
 `;
   }
 
-  public static formatRan(index: number, count: number, milliseconds: number): string {
-    return `Test process ${index + 1} of ${count} ran for ${(milliseconds / 1000).toFixed(1)} s.
+  public static formatRan(index: number, milliseconds: number): string {
+    return `Test process ${index + 1} ran for ${(milliseconds / 1000).toFixed(1)} s.
 `;
   }
 
@@ -200,7 +202,8 @@ export class PackageTestCheck implements ISelectableCheck {
   }
 
   private static formatShards(count: number, isolated: number): string {
-    const shards = count === 1 ? "Running the package tests in one process" : `Running the package tests in ${count} processes, each taking the next test file`;
+    const taking = `taking the next test file for up to ${PackageTestCheck.CLAIMING_MILLISECONDS / 1000} s before a new process goes on`;
+    const shards = count === 1 ? `Running the package tests in one process at a time, ${taking}` : `Running the package tests in ${count} processes at a time, each ${taking}`;
     if (isolated === 0)
       return `${shards}.\n`;
     return `${shards}, after taking turns at ${isolated === 1 ? "1 test file that runs" : `${isolated} test files that run`} alone, each in a process of its own.\n`;
@@ -276,13 +279,14 @@ export class PackageTestCheck implements ISelectableCheck {
     if (!Object.isUndefined(resultFile))
       await rm(resultFile, { force: true });
     output.write(PackageTestCheck.formatShards(count, isolated.length));
-    const total = count + isolated.length;
-    const shards = Array.from({ length: total }, (_, t) => t);
-    const alone = isolated.map((t, u) => new IsolatedTest(count + u, t));
-    const ends = await Promise.allSettled(shards.slice(0, count).map(t => this.runLaneAsync(t, total, alone, commandArguments, environment, claims, output)));
+    this.started = 0;
+    const alone = [...isolated];
+    const pool = { ...environment, [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.CLAIMING_VARIABLE]: String(PackageTestCheck.CLAIMING_MILLISECONDS) };
+    const ends = await Promise.allSettled(Array.from({ length: count }, () => this.runLaneAsync(alone, commandArguments, environment, pool, output)));
     for (const end of ends)
       if (end.status === "rejected")
         throw end.reason;
+    const shards = Array.from({ length: this.started }, (_, t) => t);
     if (!Object.isUndefined(resultFile))
       await PackageTestCheck.mergeResultAsync(shards.map(t => PackageTestCheck.shardFile(resultFile, t)), resultFile);
     if (!Object.isUndefined(resultsFile) && !Object.isUndefined(resultFile) && existsSync(resultFile))
@@ -290,15 +294,25 @@ export class PackageTestCheck implements ISelectableCheck {
     return ends.every(t => t.status === "fulfilled" && t.value);
   }
 
-  private async runLaneAsync(index: number, total: number, alone: IsolatedTest[], commandArguments: readonly string[], environment: NodeJS.ProcessEnv,
-    claims: string, output: Writable): Promise<boolean> {
+  private async runLaneAsync(alone: string[], commandArguments: readonly string[], environment: NodeJS.ProcessEnv, pool: NodeJS.ProcessEnv,
+    output: Writable): Promise<boolean> {
     let isPassing = true;
     for (let next = alone.shift(); !Object.isUndefined(next); next = alone.shift())
-      isPassing = await this.runShardAsync(next.index, total, commandArguments, { ...environment, [PackageTestEntry.ALONE_VARIABLE]: next.file }, output) && isPassing;
-    return await this.runShardAsync(index, total, commandArguments, { ...environment, [PackageTestEntry.CLAIMS_VARIABLE]: claims }, output) && isPassing;
+      isPassing = await this.runShardAsync(this.started++, commandArguments, { ...environment, [PackageTestEntry.ALONE_VARIABLE]: next }, output) && isPassing;
+    for (;;) {
+      const index = this.started++;
+      isPassing = await this.runShardAsync(index, commandArguments, pool, output) && isPassing;
+      if (!await PackageTestCheck.stoppedClaimingAsync(pool[PackageTestEntry.RESULT_VARIABLE], index))
+        return isPassing;
+    }
   }
 
-  private async runShardAsync(index: number, count: number, commandArguments: readonly string[], environment: NodeJS.ProcessEnv, output: Writable): Promise<boolean> {
+  private static async stoppedClaimingAsync(resultFile: string | undefined, index: number): Promise<boolean> {
+    const shards = Object.isUndefined(resultFile) ? null : await PackageTestCheck.readShardsAsync([PackageTestCheck.shardFile(resultFile, index)]);
+    return shards?.[0]?.field(PackageTestCheck.STOPPED_CLAIMING_FIELD) === true;
+  }
+
+  private async runShardAsync(index: number, commandArguments: readonly string[], environment: NodeJS.ProcessEnv, output: Writable): Promise<boolean> {
     const progressFile = PackageTestCheck.shardFile(path.join(this.root, ...PackageTestCheck.PROGRESS_SEGMENTS), index);
     const shardEnvironment: NodeJS.ProcessEnv = { ...environment, [PackageTestEntry.PROGRESS_VARIABLE]: progressFile };
     for (const variable of [PackageTestEntry.RESULT_VARIABLE, PackageTestEntry.RESULTS_VARIABLE]) {
@@ -309,7 +323,7 @@ export class PackageTestCheck implements ISelectableCheck {
     for (const file of [progressFile, shardEnvironment[PackageTestEntry.RESULT_VARIABLE], shardEnvironment[PackageTestEntry.RESULTS_VARIABLE]])
       if (!Object.isUndefined(file))
         await rm(file, { force: true });
-    const place = async (): Promise<string> => `${PackageTestCheck.formatPlace(await PackageTestCheck.readProgressAsync(progressFile))} in process ${index + 1} of ${count}`;
+    const place = async (): Promise<string> => `${PackageTestCheck.formatPlace(await PackageTestCheck.readProgressAsync(progressFile))} in process ${index + 1}`;
     let end: ProcessEnd;
     const started = Date.now();
     try {
@@ -321,7 +335,7 @@ export class PackageTestCheck implements ISelectableCheck {
       throw error;
     }
     finally {
-      output.write(PackageTestCheck.formatRan(index, count, Date.now() - started));
+      output.write(PackageTestCheck.formatRan(index, Date.now() - started));
     }
     const resultFile = shardEnvironment[PackageTestEntry.RESULT_VARIABLE];
     if (!Object.isUndefined(resultFile) && !existsSync(resultFile))

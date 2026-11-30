@@ -27,6 +27,7 @@ export class PackageTestEntry {
   public static readonly RESULTS_VARIABLE: string = "NOLDOVA_TEST_RESULTS_FILE";
   public static readonly PROGRESS_VARIABLE: string = "NOLDOVA_TEST_PROGRESS_FILE";
   public static readonly CLAIMS_VARIABLE: string = "NOLDOVA_TEST_CLAIMS";
+  public static readonly CLAIMING_VARIABLE: string = "NOLDOVA_TEST_CLAIMING_MILLISECONDS";
   public static readonly ISOLATED_VARIABLE: string = "NOLDOVA_TEST_ISOLATED";
   public static readonly ALONE_VARIABLE: string = "NOLDOVA_TEST_ALONE";
   public static readonly COVERAGE_VARIABLE: string = "NODE_V8_COVERAGE";
@@ -158,6 +159,7 @@ export class PackageTestEntry {
   }
 
   public async runAsync(): Promise<number> {
+    const started = Date.now();
     const testing = await import("@noldova/context.testing");
     const { PackageTestProgress } = await import("./package-test-progress.ts");
     const reporter = this.createReporter(testing, t => process.stdout.write(t), process.stdout.isTTY === true);
@@ -165,6 +167,7 @@ export class PackageTestEntry {
     const claims = this.environment[PackageTestEntry.CLAIMS_VARIABLE];
     let result: TestRunResult;
     let wanted: number;
+    let stoppedClaiming = false;
     try {
       const filters = this.readList(PackageTestEntry.FILTERS_VARIABLE, PackageTestEntry.FILTERS_INVALID);
       const projects = this.readProjects();
@@ -181,11 +184,16 @@ export class PackageTestEntry {
         classResults = await PackageTestEntry.executeAsync(testing, selected, progress);
       else {
         const isolated = new Set(this.readList(PackageTestEntry.ISOLATED_VARIABLE, PackageTestEntry.ISOLATED_INVALID));
+        const claiming = Number(this.environment[PackageTestEntry.CLAIMING_VARIABLE]);
         const claimed: DiscoveredTestClass[] = [];
         classResults = [];
         for (const [index, group] of PackageTestEntry.groupByFile(selected).entries()) {
           if (progress.isStopping)
             break;
+          if (claimed.length > 0 && Date.now() - started >= claiming) {
+            stoppedClaiming = true;
+            break;
+          }
           if (group.some(t => isolated.has(PackageTestEntry.fileOf(t))) || !PackageTestEntry.claim(claims, index))
             continue;
           claimed.push(...group);
@@ -224,7 +232,8 @@ export class PackageTestEntry {
         skipped: result.skipped,
         unreached,
         skips,
-        files: [...new Set(methods.map(t => t.file))]
+        files: [...new Set(methods.map(t => t.file))],
+        stoppedClaiming
       }));
     const resultsFile = this.environment[PackageTestEntry.RESULTS_VARIABLE];
     if (!Object.isUndefined(resultsFile))
