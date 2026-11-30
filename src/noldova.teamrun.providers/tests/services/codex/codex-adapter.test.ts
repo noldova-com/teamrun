@@ -97,6 +97,51 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsAnAppServerInAProvidersNewProfileFolderAfterItsOldOneEnded(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    try {
+      await adapter.checkSignIn(before);
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "No wait was due within the idle limit.");
+      await host.programs.endedAt(1);
+      const moved = await adapter.checkSignIn(after);
+
+      Assert.areEqual(after.profileDir, moved.identity?.email);
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(1, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async endsBothAppServersWhenTheOneOfAProvidersOldFolderFailsToStartAfterItMoved(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "hang" }, host.command,
+      new ProviderTimings(5000, 5000, 300, 60_000, 1000, 300, 500, 500, 200, 1, 20));
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    try {
+      const listing = adapter.listModels(before).then(() => null, (error: unknown) => error);
+      await Wait.untilOrSettled(() => existsSync(join(before.profileDir, "initialize-held")), listing);
+      const moved = await adapter.checkSignIn(after);
+      const failure = await listing;
+      await host.programs.endedAt(2);
+
+      Assert.isInstanceOf(failure, AppServerUnavailableException);
+      Assert.areEqual(AuthStatus.Error, moved.authStatus);
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(0, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async carriesAThreadsRolloutFileIntoTheOtherAccountsProfileReplacingAnEarlierCopy(): Promise<void> {
     using host = new CodexTestHost();
     const from = host.createProvider("acc-1", "work");
