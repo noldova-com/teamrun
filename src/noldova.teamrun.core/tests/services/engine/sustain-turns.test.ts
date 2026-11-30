@@ -1209,15 +1209,16 @@ export class SustainTurnsTests {
   public async replacesTheMoveNotePostedBeforeTheSummaryWithTheNextFallbacksWhenACompactAskIsAnsweredThere(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
-    const other = await host.createProviderAsync("fake", "Other");
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(other.id, null, null)] }));
     await SustainTurnsTests.prepareSummaryRoomAsync(host, conversation, spare);
     await SustainTurnsTests.ask(host, conversation, bob, "first-ask");
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
     await SustainTurnsTests.ask(host, conversation, bob, "compacting-ask");
     host.adapter.extraDetails = [];
     host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { role: SustainTurnsTests.longAsk("role") }));
+    await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("limit-ask"));
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(other.id, null, null)],
+      role: SustainTurnsTests.longAsk("role") }));
     const asked = host.adapter.requests.length;
 
     await SustainTurnsTests.ask(host, conversation, bob, "/compact");
