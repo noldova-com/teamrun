@@ -150,6 +150,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly router: CodexRequestRouter = new CodexRequestRouter();
   private readonly itemReader: CodexItemReader = new CodexItemReader();
   private readonly clients: Map<string, Promise<AppServerClient>> = new Map();
+  private readonly keys: Map<string, string> = new Map();
   private readonly keepingOwnServers: WeakSet<Promise<AppServerClient>> = new WeakSet();
   private readonly totals: Map<string, TokenTotals> = new Map();
   private readonly reportedWindows: Map<string, number> = new Map();
@@ -1137,6 +1138,20 @@ export class CodexAdapter implements IProviderAdapter {
     void client.stop();
   }
 
+  private retireMoved(provider: Provider | null, key: string): void {
+    if (Object.isNull(provider))
+      return;
+    const previous = this.keys.get(provider.id);
+    this.keys.set(provider.id, key);
+    if (Object.isUndefined(previous) || previous === key)
+      return;
+    const moved = this.clients.get(previous);
+    if (Object.isUndefined(moved))
+      return;
+    this.clients.delete(previous);
+    void moved.then(client => this.retire(client), () => undefined);
+  }
+
   private retire(client: AppServerClient): void {
     if (this.leased.includes(client))
       this.retired.add(client);
@@ -1148,6 +1163,7 @@ export class CodexAdapter implements IProviderAdapter {
     if (this.stopped)
       return Promise.reject(new ProviderStoppedException(Resources.codexShutDown));
     const key = CodexAdapter.keyOf(provider);
+    this.retireMoved(provider, key);
     const keepsOwnServers = CodexAdapter.keepsOwnServers(provider);
     const existing = this.clients.get(key);
     if (!Object.isUndefined(existing))
@@ -1502,7 +1518,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static keyOf(provider: Provider | null): string {
-    return Object.isNull(provider) ? Resources.defaultProfileKey : provider.id;
+    return Object.isNull(provider) ? Resources.defaultProfileKey : JSON.stringify([provider.id, provider.profileDir]);
   }
 
   private static createExitHandler(turn: CodexTurn): IExitHandler {

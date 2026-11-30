@@ -76,6 +76,27 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsAnAppServerInAProvidersNewProfileFolderAndEndsTheOldOne(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
+    const before = host.createProvider("acc-1", "work");
+    const after = host.createProvider("acc-1", "home");
+    try {
+      const first = await adapter.checkSignIn(before);
+      const second = await adapter.checkSignIn(after);
+      Assert.areEqual(before.profileDir, first.identity?.email);
+      Assert.areEqual(after.profileDir, second.identity?.email);
+      await host.programs.endedAt(1);
+
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(1, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async carriesAThreadsRolloutFileIntoTheOtherAccountsProfileReplacingAnEarlierCopy(): Promise<void> {
     using host = new CodexTestHost();
     const from = host.createProvider("acc-1", "work");
