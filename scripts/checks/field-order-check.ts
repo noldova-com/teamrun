@@ -82,9 +82,8 @@ export class FieldOrderCheck implements ICheck {
   }
 
   private static usesClass(lines: readonly string[], start: number, className: string): boolean {
-    let end = start + 1;
-    while (end < lines.length && !FieldOrderCheck.MEMBER_START.test(lines[end] as string))
-      end++;
+    const next = lines.slice(start + 1).findIndex(t => FieldOrderCheck.MEMBER_START.test(t));
+    const end = next === -1 ? lines.length : start + 1 + next;
     const declaration = lines.slice(start, end).join(FieldOrderCheck.LINE_SEPARATOR);
     return declaration.includes(`${className}.`) || declaration.includes(`new ${className}(`);
   }

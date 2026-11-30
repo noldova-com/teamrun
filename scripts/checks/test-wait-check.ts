@@ -127,10 +127,13 @@ export class TestWaitCheck implements ICheck {
     const files = new Map<string, number>();
     if (start === -1)
       return files;
-    for (let index = start + 2; index < lines.length && (lines[index] as string).startsWith(TestWaitCheck.TABLE_ROW_PREFIX); index++) {
-      const file = TestWaitCheck.LIST_ROW.exec(lines[index] as string)?.[1];
+    const first = start + 2;
+    for (const [offset, line] of lines.slice(first).entries()) {
+      if (!line.startsWith(TestWaitCheck.TABLE_ROW_PREFIX))
+        break;
+      const file = TestWaitCheck.LIST_ROW.exec(line)?.[1];
       if (!Object.isUndefined(file))
-        files.set(file, index + 1);
+        files.set(file, first + offset + 1);
     }
     return files;
   }
