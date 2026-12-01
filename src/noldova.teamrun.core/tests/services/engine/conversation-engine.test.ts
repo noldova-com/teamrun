@@ -1328,6 +1328,29 @@ export class ConversationEngineTests {
   }
 
   @TestMethod
+  public async notesThatFilesGitIgnoresMayBeListedWhenGitCantBeAskedInARepository(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n", ".gitignore": "/_build/\n" });
+    execFileSync("git", ["init", "-q"], { cwd: folder, windowsHide: true });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    host.adapter.writeFiles = { "base.txt": "changed\n", "_build/out.json": "{}\n" };
+    const path = String(process.env["PATH"]);
+    process.env["PATH"] = join(host.directory.path, "none");
+    let details: readonly MessageDetail[];
+    try {
+      const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change things"));
+      await host.engine.waitForIdle();
+      details = (await host.messages.findAsync(String(result.replies[0]?.id)))?.details ?? [];
+    }
+    finally {
+      process.env["PATH"] = path;
+    }
+
+    Assert.areEqual(Resources.ignoresNotCheckedNote, details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.isTrue(details.some(t => t.kind === DetailKind.FileChange && t.text.includes("out.json")));
+  }
+
+  @TestMethod
   public async listsTheFileACommandEditedPastMoreIgnoredFilesThanTheChangesHoldThatComeFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), { "src/chat.ts": "one\n", ".gitignore": "/_build/\n" });

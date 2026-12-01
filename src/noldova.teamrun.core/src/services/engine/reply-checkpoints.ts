@@ -49,24 +49,23 @@ export class ReplyCheckpoints {
     const compared = await this.service.compareAsync(new CompareRequest(folder, checkpoint, null), signal);
     if (!compared.outcome.isCompared)
       return ReplyEvidence.refused(compared.outcome.value);
-    const unreported = compared.changes.map(t => [t, join(workFolder.path, ...t.path.split(Resources.checkpointPathSeparator))] as const)
-      .filter(([, path]) => !isReported(path));
-    const ignored = await this.ignores.ignoredAsync(workFolder.path, unreported.map(([change]) => change.path), signal);
-    const shown = unreported.filter(([change]) => !ignored.has(change.path));
+    const unreported = compared.changes.filter(t => !isReported(ReplyCheckpoints.pathOf(workFolder, t)));
+    const ignored = await this.ignores.ignoredAsync(workFolder.path, unreported.map(t => t.path), signal);
+    const shown = unreported.filter(t => !ignored.paths.has(t.path));
     const kept = shown.slice(0, Resources.maximumEvidenceFiles);
     let isComplete = kept.length === shown.length;
     let budget = Resources.maximumEvidenceDiffBytes;
     const changes: WorkingTreeChange[] = [];
-    for (const [change, path] of kept) {
+    for (const change of kept) {
       const readable = change.status !== ChangeStatus.Unknown;
       const limit = Math.min(Resources.maximumDiffBytes, budget);
       const read = readable && limit > 0 ? await this.readAsync(folder, checkpoint, change, limit, signal) : null;
       budget -= read?.content.length ?? 0;
       const leftOut = readable && (Object.isNull(read) || (read.isCut && limit < Resources.maximumDiffBytes));
       isComplete &&= !leftOut;
-      changes.push(new WorkingTreeChange(path, ReplyCheckpoints.kindOf(change), ReplyCheckpoints.diffOf(read)));
+      changes.push(new WorkingTreeChange(ReplyCheckpoints.pathOf(workFolder, change), ReplyCheckpoints.kindOf(change), ReplyCheckpoints.diffOf(read)));
     }
-    return ReplyEvidence.compared(changes, isComplete);
+    return ReplyEvidence.compared(changes, isComplete, ignored.isChecked);
   }
 
   public async restoreAsync(workFolder: WorkFolder, checkpoint: string, files: readonly string[] | null): Promise<CheckpointRestore> {
@@ -86,6 +85,10 @@ export class ReplyCheckpoints {
 
   private async readAsync(folder: FolderReference, checkpoint: string, change: Change, limit: number, signal: AbortSignal | undefined): Promise<ReadResult> {
     return await this.service.readAsync(new ReadRequest(folder, checkpoint, change.path, new DiffTarget(null), limit), signal);
+  }
+
+  private static pathOf(workFolder: WorkFolder, change: Change): string {
+    return join(workFolder.path, ...change.path.split(Resources.checkpointPathSeparator));
   }
 
   private static diffOf(read: ReadResult | null): string | null {
