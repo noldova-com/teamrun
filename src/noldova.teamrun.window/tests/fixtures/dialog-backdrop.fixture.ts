@@ -10,23 +10,31 @@ import { Wait } from "./wait.fixture";
 
 export class DialogBackdrop {
   public static async goneAsync(selector: string = ".cdk-overlay-backdrop"): Promise<void> {
+    const observers: MutationObserver[] = [];
     const backdrops = [...document.querySelectorAll(selector)];
-    await Wait.settled(Promise.all(backdrops.map(t => DialogBackdrop.removedAsync(t))), "The dialog's backdrop fading out");
+    try {
+      await Wait.settled(Promise.all(backdrops.map(t => DialogBackdrop.removedAsync(t, observers))), "The dialog's backdrop fading out");
+    }
+    finally {
+      for (const observer of observers)
+        observer.disconnect();
+    }
   }
 
-  private static removedAsync(backdrop: Element): Promise<void> {
+  private static removedAsync(backdrop: Element, observers: MutationObserver[]): Promise<void> {
     return new Promise<void>(resolve => {
+      if (!backdrop.isConnected) {
+        resolve();
+        return;
+      }
       const observer = new MutationObserver(() => {
         if (backdrop.isConnected)
           return;
         observer.disconnect();
         resolve();
       });
+      observers.push(observer);
       observer.observe(document.documentElement, { childList: true, subtree: true });
-      if (!backdrop.isConnected) {
-        observer.disconnect();
-        resolve();
-      }
     });
   }
 }
