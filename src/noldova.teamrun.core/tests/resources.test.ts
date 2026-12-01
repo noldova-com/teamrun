@@ -173,7 +173,7 @@ export class ResourcesTests {
     Assert.areEqual("@@ -4,3 +3,0 @@", Resources.formatDiffHunk(3, 3, 3, 0));
     Assert.areEqual("@@ -11,2 +13,3 @@", Resources.formatDiffHunk(10, 2, 12, 3));
     Assert.areEqual("This chat's folder wasn't compared after this reply, so changes its commands made aren't listed.", Resources.uncomparedWorkingTree);
-    Assert.areEqual("No checkpoint of this chat's folder was taken before this reply, so only the changes its tools reported are listed, and a rewind that removes it can't restore just the files it changed.", Resources.checkpointNotTakenNote);
+    Assert.areEqual("No checkpoint of this chat's folder was taken before this reply, so only the changes its tools reported are listed: a rewind to this reply can't restore its files, and one to an earlier reply restores the whole folder.", Resources.checkpointNotTakenNote);
     Assert.areEqual("--- /dev/null\n+++ b/a.ts\n@@ -0,0 +1,2 @@\n+x\n+y", Resources.formatAddedFileDiff("a.ts", ["x", "y"]));
     Assert.areEqual("m-3.png", Resources.formatImageFileName("m", 3, ".png"));
     Assert.areEqual("The project \"p\" does not exist.", Resources.formatProjectNotFound("p"));

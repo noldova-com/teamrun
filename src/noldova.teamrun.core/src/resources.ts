@@ -953,7 +953,7 @@ export class Resources {
   public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
-  public static readonly checkpointNotTakenNote: string = "No checkpoint of this chat's folder was taken before this reply, so only the changes its tools reported are listed, and a rewind that removes it can't restore just the files it changed.";
+  public static readonly checkpointNotTakenNote: string = "No checkpoint of this chat's folder was taken before this reply, so only the changes its tools reported are listed: a rewind to this reply can't restore its files, and one to an earlier reply restores the whole folder.";
   public static readonly uncomparedWorkingTree: string = "This chat's folder wasn't compared after this reply, so changes its commands made aren't listed.";
   public static readonly utf8Encoding: BufferEncoding = "utf8";
   public static readonly diffContextLines: number = 3;
