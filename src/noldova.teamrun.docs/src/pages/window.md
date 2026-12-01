@@ -8,9 +8,9 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 
 | Part | Where | What's in it |
 |---|---|---|
-| **Explorer** | Left | **New chat**, **Open folder** and **Open browser**, then your **Pinned** chats, your **Organizations**, your **Projects** and your **Chats** without a project. |
+| **Explorer** | Left, before Git's **Workspaces** and **Repository** | **New chat**, **Open folder** and **Open browser**, then your **Pinned** chats, your **Organizations**, your **Projects** and your **Chats** without a project. |
 | **The chat** | Middle | The chat's history, the members bar and the message box. Teammates, Providers, an organization and other pages open here as tabs too. |
-| **Right dock** | Right | **Background tasks**, **Pages** and **Git** on top; **Plans** and **Sub-agents** below. |
+| **Right dock** | Right | **Background tasks**, **Pages**, **Git** and Git's **Commit** view on top; **Plans** and **Sub-agents** below. |
 | **Bottom dock** | Bottom | **Activity** and **Changes**, and your terminals once you open one. |
 | **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. |
 

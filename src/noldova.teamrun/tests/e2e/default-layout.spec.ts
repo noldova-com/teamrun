@@ -8,7 +8,6 @@
 
 import { expect, type Page } from "playwright/test";
 
-import { SavedLayout } from "./fixtures/saved-layout.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 interface IGroupPlace {
@@ -34,33 +33,12 @@ class DockGroup {
 }
 
 const EXPECTED: readonly DockGroup[] = [
-  new DockGroup("Left", ["view/teamrun.projects"], "view/teamrun.projects"),
-  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.backgroundTasks"),
+  new DockGroup("Left", ["view/teamrun.projects", "view/git.workspaces", "view/git.repository"], "view/teamrun.projects"),
+  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view", "view/git.commitView"], "view/teamrun.backgroundTasks"),
   new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents"], "view/teamrun.plan"),
   new DockGroup("Bottom", ["view/teamrun.activity", "view/teamrun.changes"], "view/teamrun.activity")
 ];
 const SCHEMES: readonly ("light" | "dark")[] = ["light", "dark"];
-const SEARCH_FIELD: string = "nol-window-row .nol-window-row-search";
-const SEARCH_PANE: string = ".cdk-overlay-container .nol-search-pane";
-
-class SearchCommand {
-  public readonly name: string;
-  public readonly title: string;
-
-  public constructor(name: string, title: string) {
-    this.name = name;
-    this.title = title;
-  }
-}
-
-const KEPT_COMMAND: SearchCommand = new SearchCommand("desktop.resetLayout", "Reset the layout");
-const REMOVED_COMMANDS: readonly SearchCommand[] = [
-  new SearchCommand("git.openHistory", "Open history"),
-  new SearchCommand("git.openWorkspace", "Open dashboard"),
-  new SearchCommand("git.openAcross", "Across repositories"),
-  new SearchCommand("git.cloneRepository", "Git: Clone repository…"),
-  new SearchCommand("git.initRepository", "Git: Initialize repository…")
-];
 
 interface IRowPlace {
   readonly rowLeft: number;
@@ -140,7 +118,7 @@ async function dragAsync(page: Page, key: string, after: string): Promise<void> 
   await expect(page.locator(`nol-tab[data-tab-key='${key}']`)).toBeFocused();
 }
 
-test("a fresh install opens Explorer alone on the left, Background tasks, Pages and Git above Plans and Sub-agents on the right, and Activity and Changes along the bottom under both, each group showing its first tab, and Reset the layout returns to it after a view moves group, another tab shows and the dock is resized", async ({ app }, testInfo) => {
+test("a fresh install opens Explorer first on the left, before Git's Workspaces and Repository, Background tasks, Pages, Git and Commit above Plans and Sub-agents on the right, and Activity and Changes along the bottom under both, each group showing its first tab, and Reset the layout returns to it after a view moves group, another tab shows and the dock is resized", async ({ app }, testInfo) => {
   const page = await app.startAsync();
   await expect(page.locator("nol-tab[data-tab-key='view/teamrun.projects']")).toBeVisible({ timeout: 60_000 });
 
@@ -188,39 +166,5 @@ test("a fresh install opens Explorer alone on the left, Background tasks, Pages 
   await page.keyboard.press("Enter");
 
   await expect.poll(() => placesAsync(page), TeamRunApp.pollOf(30_000)).toEqual(fresh);
-  expect(app.unexpectedFailures).toEqual([]);
-});
-
-test("a layout saved with Git's Workspaces, Repository and Commit tabs opens without them, and Search offers none of the Git parts TeamRun leaves out", async ({ app }) => {
-  const page = await app.startAsync();
-  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(60_000)).toEqual(EXPECTED);
-  const before = await TeamRunApp.savedLayoutAsync(page);
-  await TeamRunApp.showTabAsync(page, "Pages");
-  const pagesShown = EXPECTED.map(t => t.tabs.includes("view/teamrun.pages") ? new DockGroup(t.side, t.tabs, "view/teamrun.pages") : t);
-  let saved: unknown = null;
-  await expect.poll(async () => {
-    saved = await SavedLayout.readAsync(page);
-    return [JSON.stringify({ payload: saved }) !== before && !Object.isNull(saved), SavedLayout.tabsAdded(saved, "teamrun.projects", ["git.workspaces", "git.repository"]) > 0,
-      SavedLayout.tabsAdded(saved, "git.view", ["git.commitView"]) > 0];
-  }, { ...TeamRunApp.pollOf(30_000), message: "the window saved its layout with Pages shown, and it holds Explorer's and Git's tabs to add the removed ones beside" })
-    .toEqual([true, true, true]);
-  await page.evaluate(layout => window.desktop.writeLayout(layout), saved);
-  expect(await TeamRunApp.savedLayoutAsync(page), "the saved layout holds Git's removed tabs").toContain("git.workspaces");
-  await page.reload();
-
-  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(60_000)).toEqual(pagesShown);
-  for (const removed of REMOVED_COMMANDS) {
-    await page.locator(SEARCH_FIELD).click();
-    const search = page.getByRole("combobox", { name: /^Search / });
-    const options = page.locator(SEARCH_PANE).getByRole("option");
-    await search.fill(`>${KEPT_COMMAND.title}`);
-    await expect(options.first()).toHaveAttribute("data-item", new RegExp(`/${KEPT_COMMAND.name}$`));
-    await search.fill(`>${removed.title}`);
-    await expect.poll(() => options.evaluateAll(items => items.map(t => t.getAttribute("data-item"))), TeamRunApp.pollOf())
-      .not.toContainEqual(expect.stringMatching(new RegExp(`/${KEPT_COMMAND.name}$`)));
-    expect(await options.evaluateAll(items => items.map(t => t.getAttribute("data-item"))), `Search offers ${removed.title}`)
-      .not.toContainEqual(expect.stringMatching(new RegExp(`/${removed.name}$`)));
-    await page.keyboard.press("Escape");
-  }
   expect(app.unexpectedFailures).toEqual([]);
 });
