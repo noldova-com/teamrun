@@ -4540,6 +4540,11 @@ export declare class Resources {
    */
   public static readonly incompleteWorkingTreeEvidence: string;
   /**
+   * The note of a reply before whose turn the checkpoints module refused or failed to take a checkpoint; it stands in for
+   * `Resources.uncomparedWorkingTree` on that reply.
+   */
+  public static readonly checkpointNotTakenNote: string;
+  /**
    * The note of a reply whose listed changes may hold files Git ignores, since Git couldn't be asked which it ignores.
    */
   public static readonly ignoresNotCheckedNote: string;
