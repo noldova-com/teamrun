@@ -81,6 +81,11 @@ export class ResourcesTests {
     Assert.areEqual("Moved to Claude, Spare because Work reached its usage limit; new session with a handover, since the session was still running a task",
       Resources.formatSustainHeld("Claude", "Spare", null, "Work"));
     Assert.areEqual("Moved to Codex, Codex because its usage reset", Resources.formatSustainReturned("Codex", "Codex", null));
+    Assert.areEqual(["Moved to Codex, Spare because Work is turned off; new session with a handover",
+      "Moved to Claude, Spare because Work is signed out; same session",
+      "Moved to Claude, Spare because Work is of a kind TeamRun doesn't have; new session with a handover, since the session was still running a task"].join("|"),
+    [Resources.formatSustainMoved("Codex", "Spare", null, "Work", Resources.sustainTurnedOff), Resources.formatSustainKept("Claude", "Spare", null, "Work", Resources.sustainSignedOut),
+      Resources.formatSustainHeld("Claude", "Spare", null, "Work", Resources.sustainKindMissing)].join("|"));
     Assert.areEqual("Codex, Work|Codex, Codex", [Resources.formatSustainAccount("Codex", "Work"), Resources.formatSustainAccount("Codex", "Codex")].join("|"));
   }
 

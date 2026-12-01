@@ -27,6 +27,7 @@ Each entry after the first says what a move to it does:
 **After the teammate's own choice, use the entry whose usage resets soonest first** is on by default.
 With it on, once the teammate's own entry is out, TeamRun takes the entry whose plan resets earliest, so usage that would reset unused is spent first.
 With it off, the list's order holds.
+Either way, a teammate that already moved stays on that account while it has usage left, so its session goes on there.
 
 ## Which providers it works with
 
@@ -112,6 +113,7 @@ The reply that moves starts with a muted note, such as:
 - "Moved to Codex, Team, GPT-5.5 because Personal reached its usage limit; same session"
 - "Moved to Codex, Team, GPT-5.5 because Personal reached its usage limit; new session with a handover"
 - "…; new session with a handover, since the session was still running a task"
+- "Moved to Codex, Team, GPT-5.5 because Personal is turned off; new session with a handover", or "is signed out", when that account can't reply.
 - "Moved to Codex, Work, GPT-5.5 because its usage reset", for a return to the first entry.
 
 A note with a handover ends with **Show handover**, which opens what the new session was sent and what was left out.

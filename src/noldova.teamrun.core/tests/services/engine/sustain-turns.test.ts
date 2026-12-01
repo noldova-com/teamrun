@@ -9,13 +9,14 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
+import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, AuthStatus, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
 export class SustainTurnsTests {
@@ -270,7 +271,7 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
-  public async movesToTheFallbackWhosePlanResetsSoonestWhenTheTeammateAsksForThat(): Promise<void> {
+  public async movesAChatsFirstTurnToTheFallbackWhosePlanResetsSoonestWhenTheTeammateAsksForThatAndKeepsAMovedSessionWhereItIs(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
     const soon = await host.createProviderAsync("fake", "Soon");
@@ -284,9 +285,12 @@ export class SustainTurnsTests {
     await SustainTurnsTests.ask(host, conversation, bob, "in list order");
     await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { resetsSoonestFirst: true }));
     await SustainTurnsTests.ask(host, conversation, bob, "soonest first");
+    const second = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    await SustainTurnsTests.ask(host, second, bob, "soonest first");
 
-    Assert.areEqual([work.id, spare.id, spare.id, soon.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("fake-large", host.adapter.requests[3]?.requested.model);
+    Assert.areEqual([work.id, spare.id, spare.id, spare.id, soon.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual("fake-large", host.adapter.requests[4]?.requested.model);
+    Assert.areEqual(Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"), (await SustainTurnsTests.notesAsync(host, conversation)).join("|"));
   }
 
   @TestMethod
@@ -534,6 +538,35 @@ export class SustainTurnsTests {
     Assert.areEqual([work.id, spare.id, spare.id, extra.id, extra.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual([Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"),
       Resources.formatSustainMoved("Fake provider", "Extra", null, "Spare")].join("|"), (await SustainTurnsTests.notesAsync(host, conversation)).join("|"));
+  }
+
+  @TestMethod
+  public async saysTheAccountTheSessionLeftIsTurnedOffSignedOutOrOfAKindNoLongerThereWhenThatIsWhyItMoves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.registry.register(new FakeProviderAdapter("other"));
+    const extra = await host.createProviderAsync("fake", "Extra");
+    const far = await host.createProviderAsync("other", "Far");
+    const last = await host.createProviderAsync("fake", "Last");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [spare, extra, far, last].map(t => new TeammateFallback(t.id, null, null)),
+      resetsSoonestFirst: false }));
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const signedIn = host.adapter.signInCheck;
+    await SustainTurnsTests.ask(host, conversation, bob, "one");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(spare.id, false));
+    await SustainTurnsTests.ask(host, conversation, bob, "two");
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+    await host.providers.checkAsync(new ProviderIdParams(extra.id));
+    host.adapter.signInCheck = signedIn;
+    await SustainTurnsTests.ask(host, conversation, bob, "three");
+    host.registry.unregister("other");
+
+    await SustainTurnsTests.ask(host, conversation, bob, "four");
+
+    const notes = await SustainTurnsTests.notesAsync(host, conversation);
+    Assert.areEqual([work.id, spare.id, extra.id, last.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(["Work reached its usage limit", "Spare is turned off", "Extra is signed out", "Far is of a kind TeamRun doesn't have"].join("|"),
+      notes.map(t => t.slice(t.indexOf(" because ") + " because ".length, t.indexOf(";"))).join("|"));
   }
 
   @TestMethod
@@ -1186,7 +1219,7 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
-  public async dropsTheMoveNotePostedBeforeTheSummaryWhenACompactAskIsAnsweredOnTheAccountItsSessionIsOn(): Promise<void> {
+  public async answersACompactAskOnTheAccountItsSessionIsOnWithoutASummaryOrAMoveNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
     const other = await host.createProviderAsync("fake", "Other");
@@ -1202,7 +1235,7 @@ export class SustainTurnsTests {
 
     await SustainTurnsTests.ask(host, conversation, bob, "/compact");
 
-    Assert.areEqual(`${spare.id}|summary|${MessageStatus.Completed}||true`, await SustainTurnsTests.compactAnswerAsync(host, conversation, asked, SustainTurnsTests.compactRefusal));
+    Assert.areEqual(`|turn|${MessageStatus.Completed}||true`, await SustainTurnsTests.compactAnswerAsync(host, conversation, asked, SustainTurnsTests.compactRefusal));
   }
 
   @TestMethod
@@ -1245,7 +1278,7 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
-  public async dropsTheMoveNotePostedBeforeTheSummaryWhenTheTurnRunsOnTheAccountItsSessionIsOn(): Promise<void> {
+  public async runsTheTurnOnTheAccountItsSessionIsOnWithoutASummaryOrAMoveNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
     const other = await host.createProviderAsync("fake", "Other");
@@ -1256,10 +1289,14 @@ export class SustainTurnsTests {
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
     await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("compacting-ask"));
     host.adapter.extraDetails = [];
+    const asked = host.adapter.requests.length;
 
     await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("after-ask"));
 
-    await SustainTurnsTests.assertRanWithoutMoveNoteAsync(host, conversation, spare, other);
+    const requests = host.adapter.requests.slice(asked);
+    const last = (await SustainTurnsTests.repliesAsync(host, conversation)).at(-1);
+    Assert.areEqual(`${other.id}|${MessageStatus.Completed}|0`, [requests.map(t => t.provider?.id).join(","), last?.status,
+      last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).length].join("|"));
   }
 
   @TestMethod

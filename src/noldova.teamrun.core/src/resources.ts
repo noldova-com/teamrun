@@ -199,6 +199,10 @@ export class Resources {
   public static readonly deleteSharedMcpServer: string = "DELETE FROM sharedMcpServers WHERE id = ?";
   public static readonly sharedMcpServersSource: string = "sharedMcpServers";
   public static readonly sustainSource: string = "sustain";
+  public static readonly sustainLimitReached: string = "reached its usage limit";
+  public static readonly sustainTurnedOff: string = "is turned off";
+  public static readonly sustainSignedOut: string = "is signed out";
+  public static readonly sustainKindMissing: string = "is of a kind TeamRun doesn't have";
   public static readonly sustainStoppedField: string = "stopped";
   public static readonly sustainHandoverField: string = "handover";
   public static readonly sustainCarriedField: string = "carried";
@@ -1073,16 +1077,16 @@ export class Resources {
     return `The computer-use grant "${grantId}" does not exist or was already revoked.`;
   }
 
-  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} reached its usage limit; new session with a handover`;
+  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
+    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; new session with a handover`;
   }
 
-  public static formatSustainKept(kind: string, label: string, model: string | null, from: string): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} reached its usage limit; same session`;
+  public static formatSustainKept(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
+    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; same session`;
   }
 
-  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string): string {
-    return `${Resources.formatSustainMoved(kind, label, model, from)}, since the session was still running a task`;
+  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
+    return `${Resources.formatSustainMoved(kind, label, model, from, why)}, since the session was still running a task`;
   }
 
   public static formatSustainTarget(kind: string, label: string, model: string | null): string {

@@ -4221,6 +4221,22 @@ export declare class Resources {
    */
   public static readonly sustainSource: string;
   /**
+   * Why a move note says Sustain left an account: "reached its usage limit".
+   */
+  public static readonly sustainLimitReached: string;
+  /**
+   * Why a move note says Sustain left an account that is turned off: "is turned off".
+   */
+  public static readonly sustainTurnedOff: string;
+  /**
+   * Why a move note says Sustain left an account that is signed out: "is signed out".
+   */
+  public static readonly sustainSignedOut: string;
+  /**
+   * Why a move note says Sustain left an account whose provider kind TeamRun doesn't have: "is of a kind TeamRun doesn't have".
+   */
+  public static readonly sustainKindMissing: string;
+  /**
    * The payload field that marks a reply's error as stopped at a usage limit, so the window shows its one stopped line; an earlier reply's Sustain
    * note with no entry left carries it too.
    */
@@ -5145,22 +5161,23 @@ export declare class Resources {
   public static formatSustainEntryModelUnlisted(model: string, kind: string): string;
 
   /**
-   * The note on a reply that Sustain moved off an account at its usage limit: the entry it moved to as `formatSustainTarget` names it, and the
-   * label of the account that reached its limit; the move starts a new session with a handover.
+   * The note on a reply that Sustain moved off an account: the entry it moved to as `formatSustainTarget` names it, the label of the account it
+   * left and why, `sustainLimitReached` by default or `sustainTurnedOff`, `sustainSignedOut` or `sustainKindMissing`; the move starts a new session
+   * with a handover.
    */
-  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string): string;
+  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string, why?: string): string;
 
   /**
    * The note on a reply that Sustain moved to another account of the same provider, which resumes the same session there: as `formatSustainMoved`,
    * ending "same session".
    */
-  public static formatSustainKept(kind: string, label: string, model: string | null, from: string): string;
+  public static formatSustainKept(kind: string, label: string, model: string | null, from: string, why?: string): string;
 
   /**
    * The note on a reply that Sustain moved to another account of the same provider while the provider still ran a task in the session, so the move
    * starts a new session with a handover: `formatSustainMoved`, then why the session wasn't kept.
    */
-  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string): string;
+  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string, why?: string): string;
 
   /**
    * The entry a Sustain note names: the account as `formatSustainAccount` names it, and the model when the entry has one.
@@ -8624,24 +8641,27 @@ export declare class SustainRouter {
   public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string) => Promise<boolean>, timer: ITimer);
 
   /**
-   * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the first usable fallback with usage left,
-   * in the list's order or, with `resetsSoonestFirst`, the one whose plan window resets soonest; the teammate's own when none is left.
+   * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the usable fallback with usage left on the session's
+   * account, so a session that moved stays there, then the first other one, in the list's order or, with `resetsSoonestFirst`, the one whose plan
+   * window resets soonest; the teammate's own when none is left.
    * @param teammate The teammate whose turn starts.
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
+   * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
-  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>): Promise<TeammateFallback>;
+  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback>;
 
   /**
    * Chooses the entry as `chooseAsync` does, but tells when none is left: the teammate's own while it has usage left and the chain hasn't tried it,
-   * or while Sustain is off, else the first usable fallback with usage left that the chain hasn't tried.
+   * or while Sustain is off, else the usable fallback with usage left that the chain hasn't tried, on `current`'s account first.
    * @param teammate The teammate whose reply goes on.
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
+   * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
-  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>): Promise<TeammateFallback | null>;
+  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback | null>;
 
   /**
    * Tells whether an account has no usage left now: its kept limit hasn't ended, or its plan is used up.

@@ -2462,6 +2462,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 ### Which entry a turn uses
 
 - At the start of each of a teammate's turns, with Sustain on, the engine takes the first entry with usage left, in the list's order or, with the option above, the teammate's own entry and then the entry that resets soonest.
+  A session that moved to another entry's account stays there while that entry has usage left and the reply's chain hasn't tried it, so another entry coming back or resetting sooner moves nothing.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
   Every entry's provider reports its limits, so an entry that is in either has room or will move the teammate on at its first limit.
 - So the teammate returns to its first entry by itself, at the first turn after that entry's usage resets.
@@ -2530,6 +2531,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 ### What the chat shows
 
 - A move adds one note to the turn's reply that moves, a continuation's or a new turn's, before its first output: "Moved to <provider>, <account>, <model> because <from account> reached its usage limit; same session" or "…; new session with a handover".
+  When the account it left can't reply, the note says so in place of the limit: "is turned off", "is signed out" or "is of a kind TeamRun doesn't have".
 - A move that would have kept its session but couldn't says why after "new session with a handover", as "since the session was still running a task" when the provider hadn't released it.
 - The note of a move with a handover opens what the handover carried: the new session's first prompt as it was sent, folded under the note, with its line naming what was left out and how the teammate reads it.
 - A return to the first entry adds the same note, with "because its usage reset".

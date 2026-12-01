@@ -1810,7 +1810,9 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       return null;
     const prepared = item.provenance.requested;
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id)));
+    const member = await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id));
+    const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id), current));
   }
 
   private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
@@ -1835,7 +1837,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       .withPlanFirst(await this.plansFirstAsync(reply.conversationId, provider.kind, teammate.id));
     const left = await this.providers.findAsync(from ?? own.providerId);
     const note = from === entry.providerId || Object.isNull(left) ? null
-      : ConversationEngine.movedNoteOf(carry, this.kindNameOf(provider), provider.label, entry.model, left.label);
+      : ConversationEngine.movedNoteOf(carry, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));
     return new SustainedSettings(requested, note);
   }
 
@@ -2005,12 +2007,20 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     return await this.accountOfSessionAsync(member) === provider?.id ? session : null;
   }
 
-  private static movedNoteOf(carry: SessionCarry | null, kind: string, label: string, model: string | null, from: string): string {
+  private static movedNoteOf(carry: SessionCarry | null, kind: string, label: string, model: string | null, from: string, why: string): string {
     if (carry === SessionCarry.Carried)
-      return Resources.formatSustainKept(kind, label, model, from);
+      return Resources.formatSustainKept(kind, label, model, from, why);
     if (carry === SessionCarry.Held)
-      return Resources.formatSustainHeld(kind, label, model, from);
-    return Resources.formatSustainMoved(kind, label, model, from);
+      return Resources.formatSustainHeld(kind, label, model, from, why);
+    return Resources.formatSustainMoved(kind, label, model, from, why);
+  }
+
+  private leftWhyOf(left: Provider): string {
+    if (!left.enabled)
+      return Resources.sustainTurnedOff;
+    if (left.authStatus === AuthStatus.LoggedOut)
+      return Resources.sustainSignedOut;
+    return this.registry.has(left.kind) ? Resources.sustainLimitReached : Resources.sustainKindMissing;
   }
 
   private async carryOfAsync(member: ConversationMember | null, provider: Provider): Promise<CarriedSession | null> {
