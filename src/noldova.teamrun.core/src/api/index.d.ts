@@ -4436,6 +4436,11 @@ export declare class Resources {
    */
   public static readonly gitCheckIgnoreArguments: readonly string[];
   /**
+   * The prefix each path sent to `git check-ignore --stdin` gets, so Git takes it as a path rather than a pathspec whose leading `:` is
+   * magic; it is taken off each path Git answers with.
+   */
+  public static readonly gitLiteralPathPrefix: string;
+  /**
    * The exit codes with which Git's listings succeed.
    */
   public static readonly gitListedExitCodes: readonly number[];

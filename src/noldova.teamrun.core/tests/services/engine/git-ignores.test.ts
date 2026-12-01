@@ -123,6 +123,17 @@ export class GitIgnoresTests {
   }
 
   @TestMethod
+  public async takesAPathWhoseNameStartsWithAColonAsAPathAndNotAsPathspecMagic(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folder = GitIgnoresTests.repository(directory.path);
+    writeFileSync(join(folder, ".gitignore"), "/_build/\n*.log\n/out/\n");
+
+    const found = await new GitIgnores().ignoredAsync(folder, [...GitIgnoresTests.changed, ":out/a.js", ":!x.txt"]);
+
+    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+  }
+
+  @TestMethod
   public async passesOverMacOSsStandInGitWhenTheActiveDeveloperFolderIsMissing(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const folder = GitIgnoresTests.repository(directory.path);
@@ -302,29 +313,36 @@ export class GitIgnoresTests {
     return folder;
   }
 
-  private static async neverAnsweredAsync(parent: string): Promise<{ readonly path: string; close(): void }> {
+  private static async neverAnsweredAsync(parent: string): Promise<NeverAnswered> {
     if (process.platform !== "win32") {
       const path = join(parent, "never");
       execFileSync("mkfifo", [path]);
-      return { path, close: () => undefined };
+      return new NeverAnswered(path, () => undefined);
     }
     const sockets: Socket[] = [];
     const server = createServer(t => sockets.push(t));
     const path = `\\\\.\\pipe\\teamrun-${randomUUID()}`;
     await new Promise<void>(resolve => server.listen(path, resolve));
-    return {
-      path: path.replaceAll("\\", "/"),
-      close: () => {
-        for (const socket of sockets)
-          socket.destroy();
-        server.close();
-      }
-    };
+    return new NeverAnswered(path.replaceAll("\\", "/"), () => {
+      for (const socket of sockets)
+        socket.destroy();
+      server.close();
+    });
   }
 
   private static git(folder: string, ...args: string[]): void {
     execFileSync("git", ["-c", "user.name=TeamRun", "-c", "user.email=teamrun@example.com", "-c", "protocol.file.allow=always", ...args],
       { cwd: folder, windowsHide: true, stdio: "ignore" });
+  }
+}
+
+class NeverAnswered {
+  public readonly path: string;
+  public readonly close: () => void;
+
+  public constructor(path: string, close: () => void) {
+    this.path = path;
+    this.close = close;
   }
 }
 
