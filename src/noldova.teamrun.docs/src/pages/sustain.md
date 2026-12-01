@@ -113,6 +113,7 @@ The reply that moves starts with a muted note, such as:
 - "Moved to Codex, Team, GPT-5.5 because Personal reached its usage limit; same session"
 - "Moved to Codex, Team, GPT-5.5 because Personal reached its usage limit; new session with a handover"
 - "…; new session with a handover, since the session was still running a task"
+- "Moved to Codex, Team, GPT-5.5 because Personal is turned off; new session with a handover", or "is signed out", when that account can't reply.
 - "Moved to Codex, Work, GPT-5.5 because its usage reset", for a return to the first entry.
 
 A note with a handover ends with **Show handover**, which opens what the new session was sent and what was left out.

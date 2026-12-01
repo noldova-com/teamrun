@@ -540,6 +540,24 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
+  public async saysTheAccountTheSessionLeftIsTurnedOffWhenThatIsWhyItMoves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    const extra = await host.createProviderAsync("fake", "Extra");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(extra.id, null, null)],
+      resetsSoonestFirst: false }));
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await SustainTurnsTests.ask(host, conversation, bob, "one");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(spare.id, false));
+
+    await SustainTurnsTests.ask(host, conversation, bob, "two");
+
+    Assert.areEqual([work.id, spare.id, extra.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual([Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"),
+      "Moved to Fake provider, Extra because Spare is turned off; new session with a handover"].join("|"), (await SustainTurnsTests.notesAsync(host, conversation)).join("|"));
+  }
+
+  @TestMethod
   public async endsALimitWithoutAResetAtThePlanResetItsFailedTurnReportedWithNoLaterRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);

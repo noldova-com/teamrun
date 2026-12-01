@@ -2531,6 +2531,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 ### What the chat shows
 
 - A move adds one note to the turn's reply that moves, a continuation's or a new turn's, before its first output: "Moved to <provider>, <account>, <model> because <from account> reached its usage limit; same session" or "…; new session with a handover".
+  When the account it left can't reply, the note says so in place of the limit: "is turned off", "is signed out" or "is of a kind TeamRun doesn't have".
 - A move that would have kept its session but couldn't says why after "new session with a handover", as "since the session was still running a task" when the provider hadn't released it.
 - The note of a move with a handover opens what the handover carried: the new session's first prompt as it was sent, folded under the note, with its line naming what was left out and how the teammate reads it.
 - A return to the first entry adds the same note, with "because its usage reset".

@@ -4221,6 +4221,22 @@ export declare class Resources {
    */
   public static readonly sustainSource: string;
   /**
+   * Why a move note says Sustain left an account: "reached its usage limit".
+   */
+  public static readonly sustainLimitReached: string;
+  /**
+   * Why a move note says Sustain left an account that is turned off: "is turned off".
+   */
+  public static readonly sustainTurnedOff: string;
+  /**
+   * Why a move note says Sustain left an account that is signed out: "is signed out".
+   */
+  public static readonly sustainSignedOut: string;
+  /**
+   * Why a move note says Sustain left an account whose provider kind TeamRun doesn't have: "is of a kind TeamRun doesn't have".
+   */
+  public static readonly sustainKindMissing: string;
+  /**
    * The payload field that marks a reply's error as stopped at a usage limit, so the window shows its one stopped line; an earlier reply's Sustain
    * note with no entry left carries it too.
    */
@@ -5145,22 +5161,23 @@ export declare class Resources {
   public static formatSustainEntryModelUnlisted(model: string, kind: string): string;
 
   /**
-   * The note on a reply that Sustain moved off an account at its usage limit: the entry it moved to as `formatSustainTarget` names it, and the
-   * label of the account that reached its limit; the move starts a new session with a handover.
+   * The note on a reply that Sustain moved off an account: the entry it moved to as `formatSustainTarget` names it, the label of the account it
+   * left and why, `sustainLimitReached` by default or `sustainTurnedOff`, `sustainSignedOut` or `sustainKindMissing`; the move starts a new session
+   * with a handover.
    */
-  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string): string;
+  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string, why?: string): string;
 
   /**
    * The note on a reply that Sustain moved to another account of the same provider, which resumes the same session there: as `formatSustainMoved`,
    * ending "same session".
    */
-  public static formatSustainKept(kind: string, label: string, model: string | null, from: string): string;
+  public static formatSustainKept(kind: string, label: string, model: string | null, from: string, why?: string): string;
 
   /**
    * The note on a reply that Sustain moved to another account of the same provider while the provider still ran a task in the session, so the move
    * starts a new session with a handover: `formatSustainMoved`, then why the session wasn't kept.
    */
-  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string): string;
+  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string, why?: string): string;
 
   /**
    * The entry a Sustain note names: the account as `formatSustainAccount` names it, and the model when the entry has one.

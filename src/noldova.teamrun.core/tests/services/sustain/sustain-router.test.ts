@@ -14,6 +14,17 @@ import { Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallb
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
+class RouterSetup {
+  public readonly limits: AccountLimits;
+  public readonly router: SustainRouter;
+  public readonly unusable: Set<string> = new Set<string>();
+
+  public constructor(host: CoreHost, usages: readonly PlanUsage[]) {
+    this.limits = new AccountLimits(host.context);
+    this.router = new SustainRouter(this.limits, () => usages, t => Promise.resolve(!this.unusable.has(t)), new ManualTimer());
+  }
+}
+
 @TestClass
 export class SustainRouterTests {
   private static readonly hour: number = 3_600_000;
@@ -21,7 +32,7 @@ export class SustainRouterTests {
   @TestMethod
   public async keepsTheOwnEntryWhileItHasUsageOrWhileSustainIsOffAndElseTakesTheFirstUsableFallbackWithUsage(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const { limits, router, unusable } = SustainRouterTests.arrange(host, []);
+    const { limits, router, unusable } = new RouterSetup(host, []);
     const own = new TeammateFallback("work", "model-b", "low");
     const off = SustainRouterTests.teammate(false, false, ["off", "out", "spare", "other"]);
     const on = SustainRouterTests.teammate(true, false, ["off", "out", "spare", "other"]);
@@ -39,7 +50,7 @@ export class SustainRouterTests {
   @TestMethod
   public async staysOnTheOwnEntryAndCallsTheTeammateOutWhenNoFallbackIsLeft(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const { limits, router } = SustainRouterTests.arrange(host, []);
+    const { limits, router } = new RouterSetup(host, []);
     const own = new TeammateFallback("work", null, null);
     const on = SustainRouterTests.teammate(true, false, ["spare"]);
     const off = SustainRouterTests.teammate(false, false, ["spare"]);
@@ -61,7 +72,7 @@ export class SustainRouterTests {
     const hour = SustainRouterTests.hour;
     const usages = [SustainRouterTests.usage("late", [5 * hour]), SustainRouterTests.usage("soon", [3 * hour, hour]), SustainRouterTests.usage("tied", [hour]),
       SustainRouterTests.usage("unset", [null])];
-    const { limits, router } = SustainRouterTests.arrange(host, usages);
+    const { limits, router } = new RouterSetup(host, usages);
     await limits.recordAsync("work", new Date(0).toISOString(), null);
     const own = new TeammateFallback("work", null, null);
     const choice = async (entries: readonly string[]): Promise<string> => (await router.chooseAsync(SustainRouterTests.teammate(true, true, entries), own)).providerId;
@@ -75,7 +86,7 @@ export class SustainRouterTests {
     await using host = await CoreHost.createAsync();
     const until = new Date(SustainRouterTests.hour).toISOString();
     const used = new PlanUsage("fake", "full", [new PlanWindow(PlanWindowName.FiveHour, 100, until)], new Date(0).toISOString(), null, true, until);
-    const { limits, router } = SustainRouterTests.arrange(host, [used, SustainRouterTests.usage("spare", [null])]);
+    const { limits, router } = new RouterSetup(host, [used, SustainRouterTests.usage("spare", [null])]);
     await limits.recordAsync("work", new Date(0).toISOString(), new Date(2 * SustainRouterTests.hour).toISOString());
     const own = new TeammateFallback("work", null, null);
     const on = SustainRouterTests.teammate(true, false, ["spare", "other"]);
@@ -95,7 +106,7 @@ export class SustainRouterTests {
   public async keepsTheFallbackTheSessionIsOnWhileItHasUsageAndTheChainHasntTriedItThoughAnotherResetsSooner(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const hour = SustainRouterTests.hour;
-    const { limits, router, unusable } = SustainRouterTests.arrange(host, [SustainRouterTests.usage("late", [5 * hour]), SustainRouterTests.usage("soon", [hour]),
+    const { limits, router, unusable } = new RouterSetup(host, [SustainRouterTests.usage("late", [5 * hour]), SustainRouterTests.usage("soon", [hour]),
       SustainRouterTests.usage("gone", [2 * hour])]);
     await limits.recordAsync("work", new Date(0).toISOString(), null);
     const own = new TeammateFallback("work", null, null);
@@ -110,12 +121,6 @@ export class SustainRouterTests {
 
     Assert.areEqual("late,soon,soon,soon,late", kept.join(","));
     Assert.areEqual("soon,soon", [await choice("late"), await choice("gone")].join(","));
-  }
-
-  private static arrange(host: CoreHost, usages: readonly PlanUsage[]): { limits: AccountLimits; router: SustainRouter; unusable: Set<string> } {
-    const limits = new AccountLimits(host.context);
-    const unusable = new Set<string>();
-    return { limits, router: new SustainRouter(limits, () => usages, t => Promise.resolve(!unusable.has(t)), new ManualTimer()), unusable };
   }
 
   private static teammate(sustain: boolean, resetsSoonestFirst: boolean, fallbacks: readonly string[]): Teammate {
