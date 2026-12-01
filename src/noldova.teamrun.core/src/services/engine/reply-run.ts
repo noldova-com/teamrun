@@ -114,6 +114,7 @@ export class ReplyRun implements ITurnListener {
   private failedTurn: TurnResult | null = null;
   private stopNote: string | null = null;
   private afterTurn: AbortSignal = new AbortController().signal;
+  private isUncaptured: boolean = false;
   private readonly steerable: (() => Promise<void>) | null;
   private readonly account: string | null;
   private allOut: string | null = null;
@@ -183,6 +184,8 @@ export class ReplyRun implements ITurnListener {
       for (const note of notes)
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
+      if (this.isUncaptured)
+        await this.appendDetailAsync(DetailKind.Note, Resources.checkpointNotTakenNote, ReplyRun.partialNote());
       const result = await adapter.runTurn(request, this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -493,6 +496,7 @@ export class ReplyRun implements ITurnListener {
       const captured = await this.checkpoints.captureAsync(this.folder, this.message.id, this.run.signal);
       if (Object.isNull(captured.checkpoint)) {
         this.log?.write(Resources.formatCheckpointNotTaken(this.message.id, captured.outcome.value));
+        this.isUncaptured = true;
         return null;
       }
       await this.messages.setCheckpointAsync(this.message.id, captured.checkpoint.id);
@@ -502,6 +506,7 @@ export class ReplyRun implements ITurnListener {
       if (this.run.signal.aborted)
         throw error;
       this.log?.write(Resources.formatCheckpointNotTaken(this.message.id, Resources.formatFailureKind(error)));
+      this.isUncaptured = true;
       return null;
     }
     finally {
@@ -528,6 +533,8 @@ export class ReplyRun implements ITurnListener {
       return await this.notComparedAsync(evidence.refusal);
     if (!evidence.isComplete)
       await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
+    if (!evidence.isIgnoreChecked)
+      await this.appendDetailAsync(DetailKind.Note, Resources.ignoresNotCheckedNote, ReplyRun.changesNote());
     const root = this.folder.path;
     this.windows.close(Date.now());
     const changes = evidence.changes.filter(t => this.windows.covers(t.path, root));
@@ -559,7 +566,8 @@ export class ReplyRun implements ITurnListener {
     if (commands.length === 0)
       return;
     if (!compared || Object.isNull(this.folder)) {
-      await this.appendDetailAsync(DetailKind.Note, Resources.uncomparedWorkingTree, ReplyRun.partialNote());
+      if (!this.isUncaptured)
+        await this.appendDetailAsync(DetailKind.Note, Resources.uncomparedWorkingTree, ReplyRun.partialNote());
       return;
     }
     const root = this.folder.path;

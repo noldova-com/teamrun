@@ -4545,6 +4545,15 @@ export declare class Resources {
    */
   public static readonly wakeCheckpointNote: string;
   /**
+   * The note of a reply before whose turn the checkpoints module refused or failed to take a checkpoint; it stands in for
+   * `Resources.uncomparedWorkingTree` on that reply.
+   */
+  public static readonly checkpointNotTakenNote: string;
+  /**
+   * The note of a reply whose listed changes may hold files Git ignores, since Git couldn't be asked which it ignores.
+   */
+  public static readonly ignoresNotCheckedNote: string;
+  /**
    * The note of a reply that ran commands when the chat's folder wasn't compared after it.
    */
   public static readonly uncomparedWorkingTree: string;
@@ -9043,13 +9052,18 @@ export declare class ReplyEvidence {
    * The checkpoints module's outcome when it couldn't compare, or `null` when it did.
    */
   public readonly refusal: string | null;
+  /**
+   * Whether the paths Git ignores were checked, so none of them is among the changes; when not, ignored files may be listed.
+   */
+  public readonly isIgnoreChecked: boolean;
 
   /**
    * Evidence the module compared.
    * @param changes The changes kept.
    * @param isComplete Whether nothing was left out.
+   * @param isIgnoreChecked Whether the paths Git ignores were checked.
    */
-  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean): ReplyEvidence;
+  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean): ReplyEvidence;
 
   /**
    * Evidence the module couldn't compare.
@@ -9395,10 +9409,36 @@ export declare class GitIgnores {
    * @param folder The chat's folder.
    * @param paths The changed paths to check.
    * @param signal Stops the check.
-   * @returns The ignored paths: none when no path is given, the folder isn't in a Git repository, no Git is found, or Git can't start, fails,
-   * runs out of time or is stopped. It settles only once Git has ended, and throws any other failure.
+   * @returns The ignored paths, checked: none when no path is given or no folder holding `folder` has a `.git` entry. Unchecked, with none,
+   * when such a folder has one but no Git is found, or Git can't start, fails, runs out of time or is stopped, or the check is stopped
+   * before it starts. It settles only once Git has ended, and throws any other failure.
    */
-  public ignoredAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlySet<string>>;
+  public ignoredAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<IgnoredPaths>;
+}
+
+/**
+ * The paths `GitIgnores` found Git ignores, and whether it could ask.
+ */
+export declare class IgnoredPaths {
+  /**
+   * No paths, from a check that couldn't ask Git in a folder that is in a repository.
+   */
+  public static readonly unchecked: IgnoredPaths;
+
+  /**
+   * The paths Git ignores; none when unchecked.
+   */
+  public readonly paths: ReadonlySet<string>;
+  /**
+   * Whether Git answered, or the folder is in no repository, so nothing is ignored.
+   */
+  public readonly isChecked: boolean;
+
+  /**
+   * The paths of a check that Git answered, or that needed no Git.
+   * @param paths The ignored paths.
+   */
+  public static checked(paths: ReadonlySet<string>): IgnoredPaths;
 }
 
 /**
