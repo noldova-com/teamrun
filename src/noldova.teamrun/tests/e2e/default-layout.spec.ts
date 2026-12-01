@@ -33,12 +33,88 @@ class DockGroup {
 }
 
 const EXPECTED: readonly DockGroup[] = [
-  new DockGroup("Left", ["view/teamrun.projects", "view/git.workspaces", "view/git.repository"], "view/teamrun.projects"),
-  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view", "view/git.commitView"], "view/teamrun.backgroundTasks"),
+  new DockGroup("Left", ["view/teamrun.projects"], "view/teamrun.projects"),
+  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.backgroundTasks"),
   new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents"], "view/teamrun.plan"),
   new DockGroup("Bottom", ["view/teamrun.activity", "view/teamrun.changes"], "view/teamrun.activity")
 ];
 const SCHEMES: readonly ("light" | "dark")[] = ["light", "dark"];
+const REMOVED_TITLES: readonly string[] = ["Workspaces", "Repository", "Commit", "Dashboard", "Across repositories", "Clone", "Initialize"];
+const KEPT_GIT_ITEMS: readonly string[] = ["git.view", "git.history", "git.openHistory", "git.commitDocument", "git.commands", "git.openCommandLog", "git.conflicts", "git.openConflicts",
+  "git.conflictDetail", "git.interactiveRebase", "git.rebasePreview", "git.accounts", "git.gravatar", "git.fetchChanges", "git.pullChanges", "git.pushChanges", "git.stashChanges",
+  "git.stageAll", "git.commitChanges", "git.newBranch"];
+const REMOVED_VIEWS: readonly string[] = ["git.workspaces", "git.repository", "git.commitView"];
+
+class SavedLayoutEdit {
+  public apply(node: unknown): unknown {
+    if (Array.isArray(node))
+      return node.map(t => this.apply(t));
+    if (typeof node !== "object" || Object.isNull(node))
+      return node;
+    const edited: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node))
+      if (key !== "recent")
+        edited[key] = this.apply(value);
+    const tabs = edited["tabs"];
+    if (!Array.isArray(tabs))
+      return edited;
+    const views = tabs.map(t => SavedLayoutEdit.viewOf(t));
+    if (views.includes("teamrun.projects"))
+      edited["tabs"] = [...tabs, { view: REMOVED_VIEWS[0] }, { view: REMOVED_VIEWS[1] }];
+    else if (views.includes("git.view"))
+      edited["tabs"] = [...tabs, { view: REMOVED_VIEWS[2] }];
+    else if (views.includes("teamrun.plan"))
+      edited["tabs"] = [...tabs, { view: "teamrun.changes" }];
+    else if (views.includes("teamrun.activity"))
+      edited["tabs"] = tabs.filter(t => SavedLayoutEdit.viewOf(t) !== "teamrun.changes");
+    return edited;
+  }
+
+  public static payloadOf(read: unknown): unknown {
+    return typeof read === "object" && !Object.isNull(read) && "payload" in read ? read.payload : null;
+  }
+
+  private static viewOf(tab: unknown): unknown {
+    return typeof tab === "object" && !Object.isNull(tab) && "view" in tab ? tab.view : null;
+  }
+}
+
+async function searchItemsAsync(page: Page, text: string): Promise<readonly string[]> {
+  await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+  const search = page.getByRole("combobox", { name: /^Search / });
+  await expect(search).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+KeyA");
+  await page.keyboard.type(text);
+  await expect(search).toHaveValue(text);
+  await expect(page.locator("nol-quick-input")).toHaveAttribute("data-searching", "false");
+  const items = await page.getByRole("option").evaluateAll(options => options.map(t => t.getAttribute("data-item") ?? String.empty));
+  await page.keyboard.press("Escape");
+  await expect(search).toBeHidden();
+  return items;
+}
+
+async function viewMenuAsync(app: TeamRunApp, page: Page): Promise<readonly string[]> {
+  const bar = page.locator("nol-menu-bar button[data-place='desktop.view']");
+  if (await bar.isVisible()) {
+    await bar.click();
+    const rows = page.locator(".nol-place-menu-item, .nol-place-menu-submenu");
+    await expect(rows.first()).toBeVisible();
+    const labels = (await rows.allTextContents()).map(t => t.trim());
+    await page.keyboard.press("Escape");
+    return labels;
+  }
+  return app.electronApp.evaluate(({ Menu }) => {
+    const labels: string[] = [];
+    const read = (menu: ReturnType<typeof Menu.getApplicationMenu> | undefined): void => {
+      for (const item of menu?.items ?? []) {
+        labels.push(item.label);
+        read(item.submenu);
+      }
+    };
+    read(Menu.getApplicationMenu()?.items.find(t => t.label === "View" || t.label === "&View")?.submenu);
+    return labels;
+  });
+}
 
 interface IRowPlace {
   readonly rowLeft: number;
@@ -118,7 +194,7 @@ async function dragAsync(page: Page, key: string, after: string): Promise<void> 
   await expect(page.locator(`nol-tab[data-tab-key='${key}']`)).toBeFocused();
 }
 
-test("a fresh install opens Explorer first on the left, before Git's Workspaces and Repository, Background tasks, Pages, Git and Commit above Plans and Sub-agents on the right, and Activity and Changes along the bottom under both, each group showing its first tab, and Reset the layout returns to it after a view moves group, another tab shows and the dock is resized", async ({ app }, testInfo) => {
+test("a fresh install opens Explorer alone on the left, Background tasks, Pages and Git above Plans and Sub-agents on the right, and Activity and Changes along the bottom under both, each group showing its first tab, and Reset the layout returns to it after a view moves group, another tab shows and the dock is resized", async ({ app }, testInfo) => {
   const page = await app.startAsync();
   await expect(page.locator("nol-tab[data-tab-key='view/teamrun.projects']")).toBeVisible({ timeout: 60_000 });
 
@@ -134,9 +210,9 @@ test("a fresh install opens Explorer first on the left, before Git's Workspaces 
     .toEqual([true, true, true, true, true, true, true, true, true, true, true]);
   const row = await rightRowAsync(page);
   const end = row.overflowLeft ?? row.rowRight;
-  expect([row.pagesLeft >= row.rowLeft && row.pagesRight <= end, row.gitRight > end, !Object.isNull(row.overflowLeft), row.scrolls],
-    `at ${String(width)}×${String(height)} Pages' tab shows whole exactly when it fits after Background tasks, and Git, past the row's end, is reached by scrolling the row or through Show all tabs`)
-    .toEqual([row.backgroundRight + row.pagesWidth <= end, true, true, true]);
+  expect([row.pagesLeft >= row.rowLeft && row.pagesRight <= end, row.gitRight <= end || (!Object.isNull(row.overflowLeft) && row.scrolls)],
+    `at ${String(width)}×${String(height)} Pages' tab shows whole exactly when it fits after Background tasks, and Git shows whole or, past the row's end, is reached by scrolling the row or through Show all tabs`)
+    .toEqual([row.backgroundRight + row.pagesWidth <= end, true]);
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await testInfo.attach(`fresh-install-${scheme}.png`, { body: await page.screenshot(), contentType: "image/png" });
@@ -166,5 +242,49 @@ test("a fresh install opens Explorer first on the left, before Git's Workspaces 
   await page.keyboard.press("Enter");
 
   await expect.poll(() => placesAsync(page), TeamRunApp.pollOf(30_000)).toEqual(fresh);
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await testInfo.attach(`reset-layout-${scheme}.png`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+  await page.emulateMedia({ colorScheme: null });
+  expect(app.unexpectedFailures).toEqual([]);
+});
+
+test("Search and the View menu offer Git's view and History, and none of Workspaces, Repository, the Commit view, the Dashboard, Across repositories, Clone or Initialize", async ({ app }) => {
+  const page = await app.startAsync();
+  await expect(page.locator("nol-tab[data-tab-key='view/git.view']")).toBeAttached({ timeout: 60_000 });
+
+  const history = await searchItemsAsync(page, "History");
+  expect(history.some(t => t.endsWith("/git.openHistory")), `Search for History lists Git's History: ${history.join(", ")}`).toBe(true);
+  const found: string[] = [];
+  for (const text of REMOVED_TITLES)
+    found.push(...(await searchItemsAsync(page, text)).filter(t => !KEPT_GIT_ITEMS.some(u => t.endsWith(`/${u}`)) && t.includes("/git.")));
+  expect(found).toEqual([]);
+
+  const menu = await viewMenuAsync(app, page);
+  expect([menu.length > 0, menu.filter(t => REMOVED_TITLES.some(u => t.includes(u)))]).toEqual([true, []]);
+  expect(app.unexpectedFailures).toEqual([]);
+});
+
+test("a layout saved with Git's Workspaces, Repository and Commit view tabs opens without them, keeping the rest of what was saved", async ({ app }) => {
+  const page = await app.startAsync();
+  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(EXPECTED);
+  await TeamRunApp.showTabAsync(page, "Pages");
+  await expect.poll(async () => SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())), TeamRunApp.pollOf(30_000)).not.toBeNull();
+  const edited = new SavedLayoutEdit().apply(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())));
+  await page.evaluate(t => window.desktop.writeLayout(t), edited);
+  expect(JSON.stringify(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())))).toBe(JSON.stringify(edited));
+
+  expect(app.quit()).toContain("\"outcome\":\"Quit\"");
+  expect(await app.waitForExitAsync()).toBe(0);
+  const restarted = await app.startAsync();
+
+  await expect.poll(async () => namesOf(await placesAsync(restarted)), TeamRunApp.pollOf(30_000)).toEqual([
+    EXPECTED[0],
+    new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.pages"),
+    new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents", "view/teamrun.changes"], "view/teamrun.plan"),
+    new DockGroup("Bottom", ["view/teamrun.activity"], "view/teamrun.activity")
+  ]);
+  await expect(restarted.locator("nol-tab[data-tab-key='view/git.workspaces'], nol-tab[data-tab-key='view/git.repository'], nol-tab[data-tab-key='view/git.commitView']")).toHaveCount(0);
   expect(app.unexpectedFailures).toEqual([]);
 });
