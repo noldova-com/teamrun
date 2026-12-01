@@ -8,6 +8,7 @@
 
 import { expect, type Page } from "playwright/test";
 
+import { SavedLayout } from "./fixtures/saved-layout.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 interface IGroupPlace {
@@ -41,7 +42,6 @@ const EXPECTED: readonly DockGroup[] = [
 const SCHEMES: readonly ("light" | "dark")[] = ["light", "dark"];
 const SEARCH_FIELD: string = "nol-window-row .nol-window-row-search";
 const SEARCH_PANE: string = ".cdk-overlay-container .nol-search-pane";
-const VIEW_PREFIX: string = "view/";
 
 class SearchCommand {
   public readonly name: string;
@@ -61,24 +61,6 @@ const REMOVED_COMMANDS: readonly SearchCommand[] = [
   new SearchCommand("git.cloneRepository", "Git: Clone repository…"),
   new SearchCommand("git.initRepository", "Git: Initialize repository…")
 ];
-
-function isTabOf(value: unknown, view: string): boolean {
-  return value instanceof Object && Object.values(value).some(t => t === view || t === `${VIEW_PREFIX}${view}`);
-}
-
-function tabsAdded(value: unknown, after: string, views: readonly string[]): number {
-  if (!(value instanceof Object))
-    return 0;
-  const list: unknown[] | null = Array.isArray(value) ? value : null;
-  let count = (list ?? Object.values(value)).reduce<number>((sum, t) => sum + tabsAdded(t, after, views), 0);
-  const index = list?.findIndex(t => isTabOf(t, after)) ?? -1;
-  if (!Object.isNull(list) && index >= 0) {
-    const tab = JSON.stringify(list[index]);
-    list.splice(index + 1, 0, ...views.map((t): unknown => JSON.parse(tab.replace(`"${after}"`, `"${t}"`).replace(`"${VIEW_PREFIX}${after}"`, `"${VIEW_PREFIX}${t}"`))));
-    count++;
-  }
-  return count;
-}
 
 interface IRowPlace {
   readonly rowLeft: number;
@@ -217,10 +199,9 @@ test("a layout saved with Git's Workspaces, Repository and Commit tabs opens wit
   const pagesShown = EXPECTED.map(t => t.tabs.includes("view/teamrun.pages") ? new DockGroup(t.side, t.tabs, "view/teamrun.pages") : t);
   let saved: unknown = null;
   await expect.poll(async () => {
-    const read: unknown = await page.evaluate(() => window.desktop.readLayout());
-    saved = read instanceof Object && "payload" in read ? read.payload : null;
-    return [JSON.stringify(read) !== before && !Object.isNull(saved), tabsAdded(saved, "teamrun.projects", ["git.workspaces", "git.repository"]) > 0,
-      tabsAdded(saved, "git.view", ["git.commitView"]) > 0];
+    saved = await SavedLayout.readAsync(page);
+    return [JSON.stringify({ payload: saved }) !== before && !Object.isNull(saved), SavedLayout.tabsAdded(saved, "teamrun.projects", ["git.workspaces", "git.repository"]) > 0,
+      SavedLayout.tabsAdded(saved, "git.view", ["git.commitView"]) > 0];
   }, { ...TeamRunApp.pollOf(30_000), message: "the window saved its layout with Pages shown, and it holds Explorer's and Git's tabs to add the removed ones beside" })
     .toEqual([true, true, true]);
   await page.evaluate(layout => window.desktop.writeLayout(layout), saved);
