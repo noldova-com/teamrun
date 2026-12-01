@@ -23,6 +23,7 @@ import { OrganizationScope } from "../../../../src/app/services/organization-sco
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { DialogBackdrop } from "../../../fixtures/dialog-backdrop.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -69,7 +70,7 @@ describe("OrganizationAddTeammateDialogComponent", () => {
   };
   const closedAsync = async (): Promise<void> => {
     await Wait.until(() => expect(document.querySelector("nol-teamrun-organization-add-teammate-dialog")).toBeNull());
-    await Wait.until(() => expect(document.querySelector(".cdk-overlay-backdrop")).toBeNull());
+    await DialogBackdrop.goneAsync();
   };
   const open = async (parent: OrganizationParent, title: string, place: () => Promise<null> = () => Promise.resolve(null)): Promise<void> => {
     context = SampleData.createContext().answer(MethodName.OrganizationList, () => [organization.toJson()]).answer(MethodName.TeammatePlace, t => {
