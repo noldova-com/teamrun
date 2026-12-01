@@ -36,14 +36,13 @@ describe("DialogBackdrop", () => {
       vi.restoreAllMocks();
     });
 
-    it("waits for a backdrop the page removes 1.5 s later, and settles only once it is removed", async () => {
+    it("still waits 1.5 s on for a backdrop that stays, and settles only once it is removed", async () => {
       const shown = backdrop();
-      setTimeout(() => shown.remove(), 1_500);
 
       const gone = tracked(DialogBackdrop.goneAsync());
-      await vi.advanceTimersByTimeAsync(1_499);
+      await vi.advanceTimersByTimeAsync(1_500);
       const doneBefore = gone.done();
-      await vi.advanceTimersByTimeAsync(1);
+      shown.remove();
       await gone.work;
 
       expect([doneBefore, gone.done(), vi.getTimerCount()]).toEqual([false, true, 0]);
