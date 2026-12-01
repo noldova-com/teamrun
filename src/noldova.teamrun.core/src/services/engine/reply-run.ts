@@ -524,6 +524,8 @@ export class ReplyRun implements ITurnListener {
       return await this.notComparedAsync(evidence.refusal);
     if (!evidence.isComplete)
       await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
+    if (!evidence.isIgnoreChecked && evidence.changes.length > 0)
+      await this.appendDetailAsync(DetailKind.Note, Resources.ignoresNotCheckedNote, ReplyRun.changesNote());
     const root = this.folder.path;
     this.windows.close(Date.now());
     const changes = evidence.changes.filter(t => this.windows.covers(t.path, root));

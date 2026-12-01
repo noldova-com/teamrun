@@ -173,6 +173,7 @@ export class ResourcesTests {
     Assert.areEqual("@@ -4,3 +3,0 @@", Resources.formatDiffHunk(3, 3, 3, 0));
     Assert.areEqual("@@ -11,2 +13,3 @@", Resources.formatDiffHunk(10, 2, 12, 3));
     Assert.areEqual("This chat's folder wasn't compared after this reply, so changes its commands made aren't listed.", Resources.uncomparedWorkingTree);
+    Assert.areEqual("Couldn't check which files Git ignores in this chat's folder, so files it ignores may be listed among this reply's changes.", Resources.ignoresNotCheckedNote);
     Assert.areEqual("--- /dev/null\n+++ b/a.ts\n@@ -0,0 +1,2 @@\n+x\n+y", Resources.formatAddedFileDiff("a.ts", ["x", "y"]));
     Assert.areEqual("m-3.png", Resources.formatImageFileName("m", 3, ".png"));
     Assert.areEqual("The project \"p\" does not exist.", Resources.formatProjectNotFound("p"));

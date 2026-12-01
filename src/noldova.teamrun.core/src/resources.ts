@@ -953,6 +953,7 @@ export class Resources {
   public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
+  public static readonly ignoresNotCheckedNote: string = "Couldn't check which files Git ignores in this chat's folder, so files it ignores may be listed among this reply's changes.";
   public static readonly uncomparedWorkingTree: string = "This chat's folder wasn't compared after this reply, so changes its commands made aren't listed.";
   public static readonly utf8Encoding: BufferEncoding = "utf8";
   public static readonly diffContextLines: number = 3;
