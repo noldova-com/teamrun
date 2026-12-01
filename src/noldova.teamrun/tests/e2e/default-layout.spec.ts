@@ -53,7 +53,7 @@ class SearchCommand {
   }
 }
 
-const KEPT_COMMAND: SearchCommand = new SearchCommand("git.fetchChanges", "Git: Fetch");
+const KEPT_COMMAND: SearchCommand = new SearchCommand("desktop.resetLayout", "Reset the layout");
 const REMOVED_COMMANDS: readonly SearchCommand[] = [
   new SearchCommand("git.openHistory", "Open history"),
   new SearchCommand("git.openWorkspace", "Open dashboard"),
