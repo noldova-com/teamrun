@@ -40,8 +40,6 @@ describe("RewindDialogComponent", () => {
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    await fixture.whenStable();
   };
   const field = <T extends HTMLElement>(selector: string): T => {
     const found = element().querySelector<T>(selector);
@@ -323,9 +321,8 @@ describe("RewindDialogComponent", () => {
     expect(closes).toBe(2);
 
     answer.resolve(rewound().toJson());
-    await settle();
 
-    expect(closes).toBe(3);
+    await Wait.until(() => expect(closes).toBe(3));
   });
 
   describe.each([
