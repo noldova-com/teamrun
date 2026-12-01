@@ -20,6 +20,16 @@ on:
         description: The TeamRun release to deploy, such as teamrun-0.0.10, whose noldova-com/downloads release names the main commit it was built from
         required: true
         type: string
+  workflow_call:
+    inputs:
+      environment:
+        description: The environment whose label moves, staging or production
+        required: true
+        type: string
+      tag:
+        description: The TeamRun release to deploy, such as teamrun-0.0.10, whose noldova-com/downloads release names the main commit it was built from
+        required: true
+        type: string
 
 permissions: {}
 
