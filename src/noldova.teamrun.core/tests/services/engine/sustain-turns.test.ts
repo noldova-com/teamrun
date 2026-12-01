@@ -9,13 +9,14 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
+import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, AuthStatus, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
 export class SustainTurnsTests {
@@ -540,21 +541,32 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
-  public async saysTheAccountTheSessionLeftIsTurnedOffWhenThatIsWhyItMoves(): Promise<void> {
+  public async saysTheAccountTheSessionLeftIsTurnedOffSignedOutOrOfAKindNoLongerThereWhenThatIsWhyItMoves(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    host.registry.register(new FakeProviderAdapter("other"));
     const extra = await host.createProviderAsync("fake", "Extra");
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(extra.id, null, null)],
+    const far = await host.createProviderAsync("other", "Far");
+    const last = await host.createProviderAsync("fake", "Last");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [spare, extra, far, last].map(t => new TeammateFallback(t.id, null, null)),
       resetsSoonestFirst: false }));
     host.adapter.limits.set(work.id, new UsageLimit(null));
+    const signedIn = host.adapter.signInCheck;
     await SustainTurnsTests.ask(host, conversation, bob, "one");
     await host.providers.setEnabledAsync(new ProviderEnabledParams(spare.id, false));
-
     await SustainTurnsTests.ask(host, conversation, bob, "two");
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+    await host.providers.checkAsync(new ProviderIdParams(extra.id));
+    host.adapter.signInCheck = signedIn;
+    await SustainTurnsTests.ask(host, conversation, bob, "three");
+    host.registry.unregister("other");
 
-    Assert.areEqual([work.id, spare.id, extra.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual([Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"),
-      "Moved to Fake provider, Extra because Spare is turned off; new session with a handover"].join("|"), (await SustainTurnsTests.notesAsync(host, conversation)).join("|"));
+    await SustainTurnsTests.ask(host, conversation, bob, "four");
+
+    const notes = await SustainTurnsTests.notesAsync(host, conversation);
+    Assert.areEqual([work.id, spare.id, extra.id, last.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(["Work reached its usage limit", "Spare is turned off", "Extra is signed out", "Far is of a kind TeamRun doesn't have"].join("|"),
+      notes.map(t => t.slice(t.indexOf(" because ") + " because ".length, t.indexOf(";"))).join("|"));
   }
 
   @TestMethod
