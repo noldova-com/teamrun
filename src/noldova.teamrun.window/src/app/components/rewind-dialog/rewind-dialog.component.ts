@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type InputSignal, type OnInit, type OutputEmitterRef, type Signal, type WritableSignal, computed, input, output, signal }
-  from "@angular/core";
+import { Component, type InputSignal, type OnInit, type OutputEmitterRef, PendingTasks, type Signal, type WritableSignal, computed, effect, inject, input, output,
+  signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type Message, MessageAuthor, ProviderAbility } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, DialogDescriptionDirective, FieldMessageComponent, FieldMessageKind }
-  from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, DialogDescriptionDirective, FieldMessageComponent,
+  FieldMessageKind } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { AbilityRefusal } from "../../models/ability-refusal";
@@ -37,6 +37,7 @@ export class RewindDialogComponent implements OnInit {
   protected readonly rewinding: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly wholeFolderReason: WritableSignal<string | null> = signal(null);
+  protected readonly wholeFolderNote: Signal<string | null> = computed(() => this.restoreFiles() ? this.wholeFolderReason() : null);
   protected readonly forkUnavailable: Signal<string | null> = computed(() => {
     const target = this.message();
     const store = this.store();
@@ -50,8 +51,20 @@ export class RewindDialogComponent implements OnInit {
     return Object.isNull(refusal) ? Resources.formatForkUnavailable(kind.displayName) : Resources.formatForkRefused(refusal);
   });
 
+  private readonly announcer: Announcer = inject(Announcer);
+  private readonly tasks: PendingTasks = inject(PendingTasks);
+
+  public constructor() {
+    effect(() => {
+      const note = this.wholeFolderNote();
+      if (!Object.isNull(note))
+        this.announcer.announce(note, AnnouncementPoliteness.Polite);
+    });
+  }
+
   public ngOnInit(): void {
-    void this.store().readWholeFolderReason(this.message()).then(t => this.wholeFolderReason.set(t));
+    const done = this.tasks.add();
+    void this.store().readWholeFolderReason(this.message()).then(t => this.wholeFolderReason.set(t)).finally(done);
   }
 
   protected dismiss(): void {
