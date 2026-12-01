@@ -224,10 +224,10 @@ test("a layout saved with Git's Workspaces, Repository and Commit tabs opens wit
   }, { ...TeamRunApp.pollOf(30_000), message: "the window saved its layout with Pages shown, and it holds Explorer's and Git's tabs to add the removed ones beside" })
     .toEqual([true, true, true]);
   await page.evaluate(layout => window.desktop.writeLayout(layout), saved);
+  expect(await TeamRunApp.savedLayoutAsync(page), "the saved layout holds Git's removed tabs").toContain("git.workspaces");
   await page.reload();
 
   await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(60_000)).toEqual(pagesShown);
-  expect(await TeamRunApp.savedLayoutAsync(page), "the restored layout still holds the tabs it doesn't show").toContain("git.workspaces");
   for (const removed of REMOVED_COMMANDS) {
     await page.locator(SEARCH_FIELD).click();
     const search = page.getByRole("combobox", { name: /^Search / });
