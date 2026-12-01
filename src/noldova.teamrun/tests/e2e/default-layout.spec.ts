@@ -74,6 +74,16 @@ class SavedLayoutEdit {
     return typeof read === "object" && !Object.isNull(read) && "payload" in read ? read.payload : null;
   }
 
+  public static activeOf(node: unknown, view: string): unknown {
+    if (Array.isArray(node))
+      return node.map(t => SavedLayoutEdit.activeOf(t, view)).find(t => !Object.isNull(t)) ?? null;
+    if (typeof node !== "object" || Object.isNull(node))
+      return null;
+    if ("tabs" in node && Array.isArray(node.tabs) && node.tabs.some(t => SavedLayoutEdit.viewOf(t) === view))
+      return "active" in node && typeof node.active === "number" ? SavedLayoutEdit.viewOf(node.tabs[node.active]) : null;
+    return SavedLayoutEdit.activeOf(Object.values(node), view);
+  }
+
   private static viewOf(tab: unknown): unknown {
     return typeof tab === "object" && !Object.isNull(tab) && "view" in tab ? tab.view : null;
   }
@@ -270,7 +280,8 @@ test("a layout saved with Git's Workspaces, Repository and Commit view tabs open
   const page = await app.startAsync();
   await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(EXPECTED);
   await TeamRunApp.showTabAsync(page, "Pages");
-  await expect.poll(async () => SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())), TeamRunApp.pollOf(30_000)).not.toBeNull();
+  await expect.poll(async () => SavedLayoutEdit.activeOf(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())), "teamrun.pages"),
+    { message: "the window saved its layout with Pages shown", ...TeamRunApp.pollOf(30_000) }).toBe("teamrun.pages");
   const edited = new SavedLayoutEdit().apply(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())));
   await page.evaluate(t => window.desktop.writeLayout(t), edited);
   expect(JSON.stringify(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())))).toBe(JSON.stringify(edited));
