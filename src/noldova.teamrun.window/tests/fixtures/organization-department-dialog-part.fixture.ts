@@ -16,6 +16,7 @@ import { OrganizationDepartmentDialogComponent } from "../../src/app/components/
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { OrganizationScope } from "../../src/app/services/organization-scope";
 import { OrganizationStoreService } from "../../src/app/services/organization-store.service";
+import { DialogBackdrop } from "./dialog-backdrop.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
@@ -78,7 +79,7 @@ export class OrganizationDepartmentDialogPart {
 
   public async closedAsync(): Promise<void> {
     await Wait.until(() => expect(document.querySelector(OrganizationDepartmentDialogPart.DIALOG)).toBeNull());
-    await Wait.until(() => expect(document.querySelector(".cdk-overlay-backdrop")).toBeNull());
+    await DialogBackdrop.goneAsync();
   }
 
   public release(): void {
