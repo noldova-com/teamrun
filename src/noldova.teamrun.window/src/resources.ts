@@ -494,6 +494,7 @@ export class Resources {
     [MessageStatus.Interrupted]: "Interrupted"
   };
   public static readonly rewindTitle: string = "Rewind the chat";
+  public static readonly rewoundWithoutFilesTitle: string = "Rewound the chat, but not its files";
   public static readonly rewindWithinSessionAction: string = "rewind within its session";
   public static readonly rewindRemovedText: string = "This message and everything after it will be removed.";
   public static readonly rewindKeptText: string =
