@@ -148,6 +148,10 @@ export class ClaudeChat {
     return !Object.isNull(this.pending);
   }
 
+  public get isReserved(): boolean {
+    return this.reserved;
+  }
+
   public attach(query: IClaudeQuery, mode: PermissionMode): void {
     this.query = query;
     this.mode = mode;

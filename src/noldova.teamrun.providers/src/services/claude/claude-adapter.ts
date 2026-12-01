@@ -537,7 +537,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const key = ClaudeAdapter.keyOf(command, request, effort, profileDir, tools);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
-    const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy);
+    const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
     try {
       if (!Object.isUndefined(open) && !open.isRetired && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
         && !open.isClosed) {
@@ -590,15 +590,21 @@ export class ClaudeAdapter implements IProviderAdapter {
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
     this.servedTools.set(chat, tools);
-    const own = await this.ownServersOf(request, environment);
-    const others = ClaudeAdapter.serversOf(request, served, environment);
-    const servers = { ...own, ...others };
-    passed = Object.keys(servers);
-    const settle = Object.keys(servers).length > 0 ? await this.serve(chat, query, servers, Object.keys(own).filter(t => !Object.hasOwn(others, t)), request, listener) : null;
-    const sender = ClaudeAdapter.senderOf(request);
-    if (withheld && Object.keys(sender).length > 0)
-      await chat.setSender(query, sender, listener);
-    return [chat, settle];
+    try {
+      const own = await this.ownServersOf(request, environment);
+      const others = ClaudeAdapter.serversOf(request, served, environment);
+      const servers = { ...own, ...others };
+      passed = Object.keys(servers);
+      const settle = Object.keys(servers).length > 0 ? await this.serve(chat, query, servers, Object.keys(own).filter(t => !Object.hasOwn(others, t)), request, listener) : null;
+      const sender = ClaudeAdapter.senderOf(request);
+      if (withheld && Object.keys(sender).length > 0)
+        await chat.setSender(query, sender, listener);
+      return [chat, settle];
+    }
+    catch (error) {
+      chat.endUnused();
+      throw error;
+    }
   }
 
   public async readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null> {

@@ -1006,6 +1006,59 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async closesANewChatWhenTheNoteThatClaudeRefusedItsSenderFails(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-new", "none", null, []), SdkMessages.success("s-new", "done"), new WaitForCloseStep()]);
+    query.flagSettingsFailure = new Error("settings closed");
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.refusedDetail = Resources.formatClaudeSenderRefused("");
+
+    try {
+      const failure = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Hi", new RequestedSettings("claude", null, null), null, [], null, null,
+        { [ProtocolResources.senderTokenVariable]: "sender-1" }), listener, new AbortController().signal).then(() => null, (error: unknown) => error);
+      await Wait.until(() => query.closeCount === 1, "The new chat was not closed after its sender's note failed.");
+
+      Assert.areEqual("The listener refused the detail.", failure instanceof Error ? failure.message : null);
+      Assert.areEqual(1, host.factory.queries.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async opensANewQueryForATurnThatResumesAKeptChatAnotherTurnHasReservedAndLeavesThatTurnItsChat(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []), new StampedStep(SdkMessages.success("s-kept", "Started")),
+      new WaitForInputStep(), new StampedStep(SdkMessages.success("s-kept", "Kept")), new WaitForCloseStep()]);
+    host.factory.next = query;
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-kept", "none", null, []), SdkMessages.success("s-kept", "Again")]));
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const request = (prompt: string, resume: string | null): TurnRequest => new TurnRequest(provider, host.directory.path, prompt,
+      new RequestedSettings("claude", null, null), resume, [], null, null, { [ProtocolResources.senderTokenVariable]: "sender-1" });
+    const first = await adapter.runTurn(request("Start", null), new RecordingTurnListener(), new AbortController().signal);
+    const reads = query.serverStatusReads;
+    const read = new GateStep();
+    query.serverStatusGate = read;
+
+    try {
+      const held = adapter.runTurn(request("Kept", first.nativeSessionId), new RecordingTurnListener(), new AbortController().signal);
+      await Wait.until(() => query.serverStatusReads === reads + 1, "The held turn did not read the servers' status.");
+      const again = await adapter.runTurn(request("Again", first.nativeSessionId), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, again.outcome);
+      Assert.areEqual(2, host.factory.queries.length);
+      Assert.areEqual("s-kept", host.factory.optionsList[1]?.resume);
+      read.open();
+      Assert.areEqual(TurnOutcome.Completed, (await held).outcome);
+      Assert.areEqual(2, query.inputs.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async releasesAKeptChatWhenTheNoteThatItEndsForExpiredToolsFailsSoItsSilenceLimitStarts(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
