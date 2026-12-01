@@ -75,22 +75,7 @@ export class KeptSessions {
       const going = await this.messages.listOutlinesAsync(conversation.id, target.sequence === 0 ? null : target.sequence - 1);
       const firstReply = going.find(t => t.author === MessageAuthor.Provider);
       const restored = params.restoreFiles && !Object.isUndefined(firstReply) ? await this.restoreAsync(folder, firstReply, going) : null;
-      const history = await this.messages.listOutlinesAsync(conversation.id, null);
-      const kept = history.filter(t => t.sequence < target.sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
-      const forked = await this.tryForkAsync(folder.path, kept[kept.length - 1],
-        going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
-      const [removed, marked] = await this.context.database.connection.runInTransactionAsync(async (transaction)
-        : Promise<readonly [readonly Message[], Conversation]> => {
-        for (const teammateId of new Set(going.map(t => t.teammateId).filter((id): id is string => !Object.isNull(id)))) {
-          const member = new ConversationMemberParams(conversation.id, teammateId);
-          if (!Object.isNull(await this.conversations.findMemberAsync(member, transaction)))
-            await this.conversations.setMemberSessionAsync(member, null, false, undefined, transaction);
-        }
-        const gone = await this.conversations.removeFromAsync(conversation.id, target.sequence, transaction);
-        return [gone, Object.isNull(forked)
-          ? await this.conversations.setSessionResetAsync(conversation.id, true, transaction)
-          : await this.conversations.setForkedSessionAsync(conversation.id, forked, transaction)];
-      }).catch((error: unknown) => {
+      const [removed, marked, isForked] = await this.removeFromAsync(conversation.id, target.sequence, folder.path, going).catch((error: unknown) => {
         throw Object.isNullOrUndefined(restored?.files) ? error
           : new ServiceException(ErrorCode.Internal,
             Resources.formatRewindNotSavedAfterRestore(error instanceof Error ? error.message : String(error)), [], { cause: error });
@@ -99,7 +84,7 @@ export class KeptSessions {
       this.events.publish(new Event(EventName.ConversationRewound, new ConversationRewoundPayload(conversation.id, target.sequence).toJson()));
       this.events.publish(new Event(EventName.StateInvalidated, null));
 
-      return new ConversationRewindResult(marked, removed.map(t => t.id), restored?.files ?? null, !Object.isNull(forked), restored?.refusal ?? null);
+      return new ConversationRewindResult(marked, removed.map(t => t.id), restored?.files ?? null, isForked, restored?.refusal ?? null);
     }
     finally {
       this.context.projectActivity.leave(projectLease);
@@ -188,6 +173,25 @@ export class KeptSessions {
 
   private static ranIn(folder: WorkFolder, folderId: string | null): boolean {
     return Object.isNull(folderId) || folderId === folder.id;
+  }
+
+  private async removeFromAsync(conversationId: string, sequence: number, workingDirectory: string, going: readonly Message[])
+    : Promise<readonly [readonly Message[], Conversation, boolean]> {
+    const history = await this.messages.listOutlinesAsync(conversationId, null);
+    const kept = history.filter(t => t.sequence < sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
+    const forked = await this.tryForkAsync(workingDirectory, kept[kept.length - 1],
+      going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
+    return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<readonly [readonly Message[], Conversation, boolean]> => {
+      for (const teammateId of new Set(going.map(t => t.teammateId).filter((id): id is string => !Object.isNull(id)))) {
+        const member = new ConversationMemberParams(conversationId, teammateId);
+        if (!Object.isNull(await this.conversations.findMemberAsync(member, transaction)))
+          await this.conversations.setMemberSessionAsync(member, null, false, undefined, transaction);
+      }
+      const gone = await this.conversations.removeFromAsync(conversationId, sequence, transaction);
+      return [gone, Object.isNull(forked)
+        ? await this.conversations.setSessionResetAsync(conversationId, true, transaction)
+        : await this.conversations.setForkedSessionAsync(conversationId, forked, transaction), !Object.isNull(forked)];
+    });
   }
 
   private async tryForkAsync(workingDirectory: string, kept: Message | undefined, removed: readonly Message[]): Promise<ForkedSession | null> {
