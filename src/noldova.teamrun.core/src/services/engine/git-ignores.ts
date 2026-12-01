@@ -24,13 +24,10 @@ export class GitIgnores {
       const git = GitIgnores.locate();
       if (Object.isNull(git))
         return new Set();
-      const isListed = GitIgnores.matcher(GitIgnores.split(await GitIgnores.runAsync(git, folder, Resources.gitListIgnoredArguments, String.empty,
-        Resources.gitListedExitCodes, signal)));
-      const removed = paths.filter(t => !isListed(t) && !existsSync(join(folder, t)));
-      const asked = removed.length === 0 ? [] : await GitIgnores.ignoredRemovedAsync(git, folder, removed, signal)
-        .catch((error: unknown) => GitIgnores.unanswered(error, []));
-      const isAsked = GitIgnores.matcher(asked);
-      return new Set(paths.filter(t => isListed(t) || isAsked(t)));
+      const inside = paths.filter(t => !isAbsolute(t) && t !== Resources.parentDirectory
+        && !t.startsWith(`${Resources.parentDirectory}${Resources.checkpointPathSeparator}`));
+      const isIgnored = GitIgnores.matcher(await GitIgnores.ignoredPathsAsync(git, folder, inside, signal));
+      return new Set(paths.filter(isIgnored));
     }
     catch (error) {
       return GitIgnores.unanswered(error, new Set<string>());
@@ -67,17 +64,33 @@ export class GitIgnores {
   }
 
   private static matcher(listed: readonly string[]): (path: string) => boolean {
-    const files = new Set(listed);
-    const folders = listed.filter(t => t.endsWith(Resources.checkpointPathSeparator));
-    return path => files.has(path) || folders.some(t => path.startsWith(t));
+    const names = new Set(listed);
+    return path => names.has(path) || GitIgnores.isUnder(path, t => names.has(`${t}${Resources.checkpointPathSeparator}`));
   }
 
-  private static removedTops(folder: string, paths: readonly string[]): readonly string[] {
+  private static isUnder(path: string, isFolder: (folder: string) => boolean): boolean {
+    for (let parent = GitIgnores.parentOf(path); parent.length > 0; parent = GitIgnores.parentOf(parent)) {
+      if (isFolder(parent))
+        return true;
+    }
+    return false;
+  }
+
+  private static topsOf(folder: string, paths: readonly string[]): readonly string[] {
     const tops = new Set<string>();
+    const found = new Map<string, boolean>();
+    const exists = (parent: string): boolean => {
+      let known = found.get(parent);
+      if (Object.isUndefined(known)) {
+        known = existsSync(join(folder, parent));
+        found.set(parent, known);
+      }
+      return known;
+    };
     for (const path of paths) {
       let top = path;
       let parent = GitIgnores.parentOf(top);
-      while (parent.length > 0 && !existsSync(join(folder, parent))) {
+      while (parent.length > 0 && !exists(parent)) {
         top = parent;
         parent = GitIgnores.parentOf(top);
       }
@@ -90,19 +103,19 @@ export class GitIgnores {
     return path.slice(0, Math.max(0, path.lastIndexOf(Resources.checkpointPathSeparator)));
   }
 
-  private static async ignoredRemovedAsync(git: string, folder: string, removed: readonly string[],
+  private static async ignoredPathsAsync(git: string, folder: string, paths: readonly string[],
     signal: AbortSignal | undefined): Promise<readonly string[]> {
     const staged = await GitIgnores.runAsync(git, folder, Resources.gitListStagedArguments, String.empty, Resources.gitListedExitCodes, signal);
     const entries = GitIgnores.split(staged);
     const tracked = new Set(entries.map(t => GitIgnores.stagedPathOf(t)));
-    const links = entries.filter(t => t.startsWith(Resources.gitlinkPrefix)).map(t => GitIgnores.stagedPathOf(t));
-    const asked = (path: string): boolean => !tracked.has(path)
-      && !links.some(u => path.startsWith(`${u}${Resources.checkpointPathSeparator}`));
-    const untracked = removed.filter(asked);
-    const tops = GitIgnores.removedTops(folder, untracked).filter(asked);
+    const links = new Set(entries.filter(t => t.startsWith(Resources.gitlinkPrefix)).map(t => GitIgnores.stagedPathOf(t)));
+    const asked = (path: string): boolean => !tracked.has(path) && !GitIgnores.isUnder(path, t => links.has(t));
+    const untracked = paths.filter(asked);
+    const tops = GitIgnores.topsOf(folder, untracked).filter(asked);
     const ignoredTops = await GitIgnores.checkAsync(git, folder, tops, signal);
     const isTopIgnored = GitIgnores.matcher(ignoredTops);
-    const rest = untracked.filter(t => !tops.includes(t) && !isTopIgnored(t));
+    const isTop = new Set(tops);
+    const rest = untracked.filter(t => !isTop.has(t) && !isTopIgnored(t));
     return [...ignoredTops, ...await GitIgnores.checkAsync(git, folder, rest, signal)];
   }
 
@@ -112,7 +125,8 @@ export class GitIgnores {
 
   private static async checkAsync(git: string, folder: string, paths: readonly string[], signal: AbortSignal | undefined): Promise<readonly string[]> {
     return paths.length === 0 ? [] : GitIgnores.split(await GitIgnores.runAsync(git, folder, Resources.gitCheckIgnoreArguments,
-      paths.map(t => `${t}${Resources.nullSeparator}`).join(String.empty), Resources.gitCheckedExitCodes, signal));
+      paths.map(t => `${Resources.gitLiteralPathPrefix}${t}${Resources.nullSeparator}`).join(String.empty), Resources.gitCheckedExitCodes, signal))
+      .map(t => t.slice(Resources.gitLiteralPathPrefix.length));
   }
 
   private static split(output: string): readonly string[] {
