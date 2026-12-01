@@ -9,8 +9,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ApprovalAsk, Resources, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake } from "@noldova/teamrun.core";
@@ -212,10 +213,10 @@ export class WakeRepliesTests {
     await host.engine.waitForIdle();
     const [woken] = await WakeRepliesTests.afterAsync(host, conversation.id, sent.replies[0]?.sequence ?? 0);
     const shown = await host.messages.findAsync(woken?.id ?? "");
-    const change = shown?.details.find(t => t.kind === DetailKind.FileChange)?.payload as { changes: { path: string }[] } | undefined;
+    const change = JsonReader.fromValue(shown?.details.find(t => t.kind === DetailKind.FileChange)?.payload ?? {});
 
     Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(woken?.id ?? "")));
-    Assert.areEqual(join(folder, "woken.txt"), change?.changes.map(t => t.path).join(","));
+    Assert.areEqual(join(folder, "woken.txt"), change.readObjectArray("changes").map(t => t.readString("path")).join(","));
   }
 
   @TestMethod
