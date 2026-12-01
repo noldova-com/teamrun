@@ -78,6 +78,7 @@ If the box already held a draft, TeamRun asks whether to replace it.
 The restore covers only the paths the removed replies changed.
 A file changed by something else, such as a pull or your own edit, stays as it is.
 When TeamRun can't be sure a reply listed every file it changed, the whole folder is restored instead.
+That also undoes your own edits since that reply, so the rewind dialog says so under the box, and why, before you choose **Rewind**.
 
 When TeamRun can't restore the files, the rewind says why, such as another program having changed them, or the chat having moved to another folder since.
 

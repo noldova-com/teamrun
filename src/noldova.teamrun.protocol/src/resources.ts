@@ -484,6 +484,7 @@ export class Resources {
   public static readonly forkedSessionField: string = "forkedSession";
   public static readonly sessionKeptField: string = "sessionKept";
   public static readonly restoreRefusalField: string = "restoreRefusal";
+  public static readonly wholeFolderReasonField: string = "wholeFolderReason";
   public static readonly chatField: string = "chat";
   public static readonly conversationField: string = Resources.chatField;
   public static readonly sentField: string = "sent";

@@ -44,6 +44,7 @@ import {
   ConversationResponderParams,
   ConversationRewindParams,
   ConversationRewindResult,
+  ChatRewindScope,
   ConversationRewoundPayload,
   type ConversationSearchHit,
   ConversationSearchParams,
@@ -1458,6 +1459,16 @@ export class ChatStoreService {
     }, report);
 
     return result;
+  }
+
+  public async readWholeFolderReason(target: Message): Promise<string | null> {
+    const params = new ConversationRewindParams(target.conversationId, target.id, true);
+    try {
+      return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson())).wholeFolderReason;
+    }
+    catch {
+      return null;
+    }
   }
 
   public offerRewoundDraft(target: Message): void {

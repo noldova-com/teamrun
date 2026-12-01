@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type InputSignal, type OutputEmitterRef, type Signal, type WritableSignal, computed, input, output, signal }
-  from "@angular/core";
+import { Component, type InputSignal, type OnInit, type OutputEmitterRef, PendingTasks, type Signal, type WritableSignal, computed, effect, inject, input, output,
+  signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type Message, MessageAuthor, ProviderAbility } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, DialogDescriptionDirective, FieldMessageComponent } from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, DialogDescriptionDirective, FieldMessageComponent,
+  FieldMessageKind } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { AbilityRefusal } from "../../models/ability-refusal";
@@ -23,9 +24,10 @@ import type { ChatStoreService } from "../../services/chat-store.service";
   templateUrl: "./rewind-dialog.component.html",
   styleUrls: ["../settings-dialog.css", "./rewind-dialog.component.css"]
 })
-export class RewindDialogComponent {
+export class RewindDialogComponent implements OnInit {
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly warning: FieldMessageKind = FieldMessageKind.Warning;
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
   public readonly message: InputSignal<Message> = input.required<Message>();
@@ -34,6 +36,8 @@ export class RewindDialogComponent {
   protected readonly restoreFiles: WritableSignal<boolean> = signal(true);
   protected readonly rewinding: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
+  protected readonly wholeFolderReason: WritableSignal<string | null> = signal(null);
+  protected readonly wholeFolderNote: Signal<string | null> = computed(() => this.restoreFiles() ? this.wholeFolderReason() : null);
   protected readonly forkUnavailable: Signal<string | null> = computed(() => {
     const target = this.message();
     const store = this.store();
@@ -46,6 +50,22 @@ export class RewindDialogComponent {
     const refusal = AbilityRefusal.of(kind, ProviderAbility.Fork, Resources.rewindWithinSessionAction);
     return Object.isNull(refusal) ? Resources.formatForkUnavailable(kind.displayName) : Resources.formatForkRefused(refusal);
   });
+
+  private readonly announcer: Announcer = inject(Announcer);
+  private readonly tasks: PendingTasks = inject(PendingTasks);
+
+  public constructor() {
+    effect(() => {
+      const note = this.wholeFolderNote();
+      if (!Object.isNull(note))
+        this.announcer.announce(note, AnnouncementPoliteness.Polite);
+    });
+  }
+
+  public ngOnInit(): void {
+    const done = this.tasks.add();
+    void this.store().readWholeFolderReason(this.message()).then(t => this.wholeFolderReason.set(t)).finally(done);
+  }
 
   protected dismiss(): void {
     if (!this.rewinding())

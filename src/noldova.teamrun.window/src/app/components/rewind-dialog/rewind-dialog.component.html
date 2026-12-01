@@ -13,6 +13,9 @@ LICENSE file in the root directory of this source tree.
       <nol-checkbox class="nol-teamrun-restore-files" [checked]="restoreFiles()" [disabled]="rewinding()" (checkedChange)="restoreFiles.set($event)">
         {{ resources.restoreFilesLabel }}
       </nol-checkbox>
+      @if (wholeFolderNote(); as reason) {
+        <nol-field-message class="nol-teamrun-rewind-whole-folder" [kind]="warning">{{ reason }}</nol-field-message>
+      }
     </div>
     @if (error(); as message) {
       <nol-field-message class="nol-teamrun-dialog-error">{{ message }}</nol-field-message>

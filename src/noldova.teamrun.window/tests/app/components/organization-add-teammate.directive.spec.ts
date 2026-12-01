@@ -18,6 +18,7 @@ import { OrganizationAddTeammateDirective } from "../../../src/app/components/or
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { OrganizationStoreService } from "../../../src/app/services/organization-store.service";
 import { Resources } from "../../../src/resources";
+import { DialogBackdrop } from "../../fixtures/dialog-backdrop.fixture";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../fixtures/part-reads.fixture";
 import { RecordedRequest } from "../../fixtures/recorded-request.fixture";
@@ -52,7 +53,7 @@ describe("OrganizationAddTeammateDirective", () => {
   const closeAsync = async (): Promise<void> => {
     dialog()?.querySelector<HTMLElement>(".nol-teamrun-cancel")?.click();
     await Wait.until(() => expect(dialog()).toBeNull());
-    await Wait.until(() => expect(document.querySelector(".cdk-overlay-backdrop")).toBeNull());
+    await DialogBackdrop.goneAsync();
   };
 
   beforeEach(async () => {

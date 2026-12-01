@@ -316,11 +316,14 @@ Each page must be served, read without scripts, with its own share tags, written
 The "Docs" workflow, `.github/workflows/docs.yml`, runs on each push to `main`, as the UI kit's does: it builds the site with the organization's shared `docs-image.yml`, at the `.github` repository's version its `uses:` line pins, whose image keeps no request log, running `npm ci --no-audit --no-fund && npm run build:docs`, into the image `ghcr.io/noldova-com/teamrun-angular-docs`, tagged with the commit, then moves the image's `latest` label to it, which the sandbox follows.
 The header shows the latest version [CHANGELOG.md](CHANGELOG.md) names as released at that commit.
 
-The "Deploy" workflow, `.github/workflows/deploy.yml`, started by hand on `main` with `staging` or `production` and a TeamRun release tag, such as `teamrun-0.0.10`, reads that release in noldova-com/downloads, takes the one teamrun commit its "Built from" line names, checks that `main` holds it, finds the image tagged with that commit, waits on the `deploy-staging` or `deploy-production` environment, and moves that label to it, which staging or production follows; it refuses to run while the environment doesn't exist, since a run would create it unprotected:
+The "Deploy" workflow, `.github/workflows/deploy.yml`, run on `main` with `staging` or `production` and a TeamRun release tag, such as `teamrun-0.0.10`, reads that release in noldova-com/downloads, takes the one teamrun commit its "Built from" line names, checks that `main` holds it, finds the image tagged with that commit, waits on the `deploy-staging` or `deploy-production` environment, and moves that label to it, which staging or production follows; it refuses to run while the environment doesn't exist, since a run would create it unprotected:
 
 ```sh
 gh workflow run deploy.yml -f environment=staging -f tag=teamrun-<version>
 ```
+
+It runs on its own after each release: once Release TeamRun in noldova-com/releases has published, it sends this repository the `teamrun-released` repository dispatch with the release's tag, and "Deploy the release", `.github/workflows/deploy-release.yml`, runs "Deploy" for staging, then for production only once staging has passed.
+Starting it by hand, as above, deploys a release again or moves a label back.
 
 The site counts visits to its production, teamrun.noldova.dev, with Cloudflare Web Analytics, which sets no cookie and stores nothing in the browser.
 `VisitCounter`, started once as the app starts, adds Cloudflare's beacon, `https://static.cloudflareinsights.com/beacon.min.js`, to the page's head as a deferred script with the site's token, from the site's own script in the browser and on that host only: the prerendered pages hold no script of Cloudflare's, and staging, the sandbox and local runs load none.

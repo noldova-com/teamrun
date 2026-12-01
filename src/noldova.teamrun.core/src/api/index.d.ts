@@ -49,6 +49,7 @@ import type {
   ConversationResponderParams,
   ConversationRewindParams,
   ConversationRewindResult,
+  ChatRewindScope,
   ConversationSearchParams,
   ConversationSearchResult,
   ChatFindParams,
@@ -2455,6 +2456,15 @@ export interface IConversationEngine {
   rewindAsync(params: ConversationRewindParams): Promise<ConversationRewindResult>;
 
   /**
+   * Answers what `rewindAsync` with the same parameters would restore, without restoring or removing anything.
+   * @param params Which message to cut from and whether to restore files.
+   * @returns Why the restore would put back the whole folder, or a `null` reason when it would restore only the removed replies'
+   * files, none, or refuse.
+   * @throws ServiceException `NotFound` for an unknown conversation, project, or message, or a message of another conversation.
+   */
+  rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope>;
+
+  /**
    * Deletes the own folder of a conversation that is gone or now has a project, after the checkpoints module deletes that folder's
    * checkpoints. A folder whose checkpoints are held up by an interrupted restore, or that the system refuses to delete, is kept and
    * logged, for the next `sweepFoldersAsync`. Never rejects.
@@ -4326,6 +4336,14 @@ export declare class Resources {
    * Why a rewind restored no files when the reply's checkpoint was taken of a folder the chat no longer works in.
    */
   public static readonly checkpointFolderChangedRefusal: string;
+  /**
+   * Why a rewind with Restore files puts back the whole folder when a later removed reply took no checkpoint.
+   */
+  public static readonly wholeFolderNoCheckpointReason: string;
+  /**
+   * Why a rewind with Restore files puts back the whole folder when a removed reply's changed files aren't all known.
+   */
+  public static readonly wholeFolderPartialEvidenceReason: string;
   /**
    * Why a rewind restored no files, in plain words, by the checkpoints module's outcome.
    */
@@ -10203,6 +10221,11 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * conversation; `Conflict` while a reply is open.
    */
   public rewindAsync(params: ConversationRewindParams): Promise<ConversationRewindResult>;
+
+  /**
+   * See {@link IConversationEngine.rewindScopeAsync}.
+   */
+  public rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope>;
 
   /**
    * See {@link IConversationEngine.releaseFolderAsync}.

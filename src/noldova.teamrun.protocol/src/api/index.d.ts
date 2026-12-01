@@ -1034,6 +1034,13 @@ export declare enum MethodName {
    */
   ConversationRewind = "ConversationRewind",
   /**
+   * Answers what a `ConversationRewind` with the same parameters would restore, without restoring or removing anything:
+   * why it would put back the whole folder rather than only the files the removed replies changed, or `null` when it would restore
+   * only those files, none, or refuse. Parameters: `ChatRewindParams`. Result: `ChatRewindScope`. Fails with `NotFound` for an
+   * unknown chat or message.
+   */
+  ChatRewindScope = "ChatRewindScope",
+  /**
    * Finds chats whose title or message texts contain a text, case-insensitively for ASCII, one hit per
    * chat (the title when it matches, else the latest matching message with a snippet), the latest first.
    * Parameters: `ChatSearchParams`. Result: `ChatSearchResult`.
@@ -9404,6 +9411,42 @@ export declare const ConversationRewindResult: typeof ChatRewindResult;
  * @deprecated Use `ChatRewindResult`; the earlier name goes in a later release.
  */
 export type ConversationRewindResult = ChatRewindResult;
+
+/**
+ * Result of `ChatRewindScope`: why a rewind with Restore files would put back the whole folder, as it was before the first removed
+ * reply, rather than only the files the removed replies changed.
+ *
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatRewindScope {
+  /**
+   * Why the restore would cover the whole folder, in plain words, as for a removed reply that took no checkpoint or whose changed
+   * files aren't all known; `null` when it would restore only the removed replies' files, none, or refuse.
+   */
+  public readonly wholeFolderReason: string | null;
+
+  /**
+   * Initializes the scope.
+   * @param wholeFolderReason Why the restore would cover the whole folder, or `null`.
+   */
+  public constructor(wholeFolderReason: string | null);
+
+  /**
+   * Reads the scope from untrusted JSON.
+   * @param value The untrusted value, expected to carry `wholeFolderReason`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The scope.
+   * @throws JsonException when the field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatRewindScope;
+
+  /**
+   * Renders the scope.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
 
 /**
  * Payload of `ConversationRewound`: which chat was cut and from which sequence on.

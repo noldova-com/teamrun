@@ -33,6 +33,7 @@ import { OrganizationStoreService } from "../../../../src/app/services/organizat
 import { TeammateStatusStoreService } from "../../../../src/app/services/teammate-status-store.service";
 import { Resources } from "../../../../src/resources";
 import { CheckedLabel } from "../../../fixtures/checked-label.fixture";
+import { DialogBackdrop } from "../../../fixtures/dialog-backdrop.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -992,7 +993,7 @@ describe("OrganizationViewComponent", () => {
         inDialog(".nol-teamrun-confirm").textContent?.trim() ?? ""];
     };
     const fadedAsync = async (): Promise<void> => {
-      await Wait.until(() => expect(document.querySelector(".cdk-overlay-backdrop:not(.cdk-overlay-backdrop-showing)")).toBeNull());
+      await DialogBackdrop.goneAsync(".cdk-overlay-backdrop:not(.cdk-overlay-backdrop-showing)");
     };
     const answerAsync = async (selector: string): Promise<void> => {
       inDialog(selector).click();

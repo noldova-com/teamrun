@@ -1,0 +1,43 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Deploy the release
+
+# Release TeamRun in noldova-com/releases sends this dispatch once it has published a release, with its tag, such as
+# teamrun-0.0.12. The docs move to it on staging, then on production only once staging has.
+on:
+  repository_dispatch:
+    types: [teamrun-released]
+
+permissions: {}
+
+concurrency:
+  group: deploy-release
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    name: Deploy the docs to staging
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    with:
+      environment: staging
+      tag: ${{ github.event.client_payload.tag }}
+
+  production:
+    name: Deploy the docs to production
+    needs: staging
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    with:
+      environment: production
+      tag: ${{ github.event.client_payload.tag }}

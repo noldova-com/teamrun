@@ -64,6 +64,7 @@ import {
   ConversationResponderParams,
   ConversationRewindParams,
   ConversationRewindResult,
+  ChatRewindScope,
   ConversationSearchParams,
   ConversationSearchResult,
   ChatFindParams,
@@ -794,6 +795,8 @@ export class RequestDispatcherTests {
     const messagesFound = MessageSearchResult.fromJson(
       await RequestDispatcherTests.succeed(host, MethodName.MessageSearch, new ConversationSearchParams("zzz-none", 5).toJson()));
     Assert.areEqual(`${conversation.id}:0`, `${chats.hits[0]?.chatId}:${messagesFound.total}`);
+    const scope = ChatRewindScope.fromJson(
+      await RequestDispatcherTests.succeed(host, MethodName.ChatRewindScope, new ConversationRewindParams(conversation.id, sent.sent.id, false).toJson()));
     const rewound = ConversationRewindResult.fromJson(
       await RequestDispatcherTests.succeed(host, MethodName.ConversationRewind, new ConversationRewindParams(conversation.id, sent.sent.id, false).toJson()));
     const deleted = await RequestDispatcherTests.succeed(host, MethodName.ConversationDelete, new ConversationIdParams(conversation.id).toJson());
@@ -806,6 +809,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(1, RequestDispatcherTests.objects(providers).length);
     Assert.areEqual(1, RequestDispatcherTests.objects(projects).length);
     Assert.areEqual("Renamed", renamed.title);
+    Assert.isNull(scope.wholeFolderReason);
     Assert.areEqual(1, RequestDispatcherTests.objects(conversations).length);
     Assert.areEqual("Hello", sent.sent.details[0]?.text);
     Assert.areEqual("Working", RequestDispatcherTests.objects(messages).map(t => Message.fromJson(t.toJson()))[1]?.details[0]?.text);

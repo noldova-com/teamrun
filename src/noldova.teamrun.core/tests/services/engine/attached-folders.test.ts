@@ -349,9 +349,11 @@ export class AttachedFoldersTests {
     await AttachedFoldersTests.attachAsync(host, replaced.id, docs);
     await AttachedFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(detached.id).toJson());
 
+    const scope = await host.engine.rewindScopeAsync(new ConversationRewindParams(replaced.id, first.sent.id, true));
     const afterReplace = await host.engine.rewindAsync(new ConversationRewindParams(replaced.id, first.sent.id, true));
     const afterDetach = await host.engine.rewindAsync(new ConversationRewindParams(detached.id, other.sent.id, true));
 
+    Assert.isNull(scope.wholeFolderReason);
     Assert.areEqual(2, host.checkpoints.captures.length);
     Assert.areEqual(`null ${Resources.checkpointFolderChangedRefusal}`, `${afterReplace.restoredFiles} ${afterReplace.restoreRefusal}`);
     Assert.areEqual(`null ${Resources.checkpointFolderChangedRefusal}`, `${afterDetach.restoredFiles} ${afterDetach.restoreRefusal}`);
