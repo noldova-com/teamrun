@@ -7,73 +7,57 @@
  */
 
 import { DialogBackdrop } from "./dialog-backdrop.fixture";
+import { PageBackdrops } from "./page-backdrops.fixture";
+import { TrackedWork } from "./tracked-work.fixture";
 
 describe("DialogBackdrop", () => {
   describe("goneAsync", () => {
-    const added: Element[] = [];
-    const backdrop = (): HTMLElement => {
-      const element = document.createElement("div");
-      element.classList.add("cdk-overlay-backdrop");
-      document.body.append(element);
-      added.push(element);
-      return element;
-    };
-    const tracked = (work: Promise<void>): { readonly done: () => boolean; readonly work: Promise<void> } => {
-      let done = false;
-      return { done: () => done, work: work.then(() => {
-        done = true;
-      }) };
-    };
+    const page = new PageBackdrops();
 
     beforeEach(() => {
       vi.useFakeTimers();
     });
 
     afterEach(() => {
-      for (const element of added.splice(0))
-        element.remove();
+      page.removeAll();
       vi.useRealTimers();
       vi.restoreAllMocks();
     });
 
     it("still waits 1.5 s on for a backdrop that stays, and settles only once it is removed", async () => {
-      const shown = backdrop();
+      const shown = page.show();
 
-      const gone = tracked(DialogBackdrop.goneAsync());
+      const gone = new TrackedWork(DialogBackdrop.goneAsync());
       await vi.advanceTimersByTimeAsync(1_500);
-      const doneBefore = gone.done();
+      const doneBefore = gone.isDone();
       shown.remove();
-      await gone.work;
+      await gone.settled;
 
-      expect([doneBefore, gone.done(), vi.getTimerCount()]).toEqual([false, true, 0]);
+      expect([doneBefore, gone.isDone(), vi.getTimerCount()]).toEqual([false, true, 0]);
     });
 
     it("doesn't count a backdrop moved into another host as gone, and settles once that host is removed", async () => {
-      const shown = backdrop();
-      const host = document.createElement("div");
-      document.body.append(host);
-      added.push(host);
+      const shown = page.show();
+      const host = page.host();
 
-      const gone = tracked(DialogBackdrop.goneAsync());
+      const gone = new TrackedWork(DialogBackdrop.goneAsync());
       host.append(shown);
       await vi.advanceTimersByTimeAsync(0);
-      const doneWhileMoved = gone.done();
+      const doneWhileMoved = gone.isDone();
       host.remove();
-      await gone.work;
+      await gone.settled;
 
-      expect([doneWhileMoved, gone.done()]).toEqual([false, true]);
+      expect([doneWhileMoved, gone.isDone()]).toEqual([false, true]);
     });
 
-    it("settles at once, leaving no timer, when the backdrop is already gone", async () => {
-      backdrop().remove();
-
+    it("settles at once, leaving no timer, when the page has no backdrop", async () => {
       await DialogBackdrop.goneAsync();
 
       expect(vi.getTimerCount()).toBe(0);
     });
 
     it("keeps waiting for 10 s while a backdrop stays, then rejects naming the fade and disconnects its observer", async () => {
-      backdrop();
+      page.show();
       const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
       let failure: unknown = null;
 

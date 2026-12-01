@@ -23,10 +23,6 @@ export class DialogBackdrop {
 
   private static removedAsync(backdrop: Element, observers: MutationObserver[]): Promise<void> {
     return new Promise<void>(resolve => {
-      if (!backdrop.isConnected) {
-        resolve();
-        return;
-      }
       const observer = new MutationObserver(() => {
         if (backdrop.isConnected)
           return;
