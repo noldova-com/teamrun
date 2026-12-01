@@ -29,6 +29,7 @@ import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
+import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -980,6 +981,59 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, 2]), JSON.stringify([changed.outcome, kept, host.factory.queries.length]));
     Assert.areEqual(JSON.stringify(["", Resources.claudeChatEndedForToolsChange]),
       JSON.stringify([next, listener].map(t => t.details.filter(u => u.kind === DetailKind.Note).map(u => u.text).join("|"))));
+  }
+
+  @TestMethod
+  public async releasesAKeptChatWhoseNextTurnFailsBeforeSendingSoItClosesAtItsIdleLimitWithoutASecondQuery(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []), new StampedStep(SdkMessages.success("s-kept", "Started")),
+      new WaitForCloseStep()]);
+    host.factory.next = query;
+    const first = await adapter.runTurn(host.createRequest("Start"), new RecordingTurnListener(), new AbortController().signal);
+    const removed = new MessageAttachment("shot.png", "image/png", 10, host.directory.resolve("shot.png"));
+
+    try {
+      const failure = await adapter.runTurn(new TurnRequest(null, host.directory.path, "Look", new RequestedSettings("claude", null, null), first.nativeSessionId, [removed]),
+        new RecordingTurnListener(), new AbortController().signal).then(() => null, (error: unknown) => error);
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "The kept chat started no idle limit after its failed turn.");
+      await Wait.until(() => query.closeCount === 1, "The kept chat was not closed at its idle limit.");
+
+      Assert.areEqual("ENOENT", failure instanceof Error && "code" in failure ? failure.code : null);
+      Assert.areEqual(1, host.factory.queries.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async releasesAKeptChatWhenTheNoteThatItEndsForExpiredToolsFailsSoItsSilenceLimitStarts(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-kept", "Started")),
+      new WaitForCloseStep()
+    ]);
+
+    try {
+      await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, new RecordingMcpEndpoint(tokens, "turn-1")), new RecordingTurnListener(),
+        new AbortController().signal);
+      now = CoreResources.sessionTokenLifetime;
+      const listener = new RecordingTurnListener();
+      listener.refusedDetail = Resources.claudeChatEndedForTools;
+
+      const failure = await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Again", "s-kept", new RecordingMcpEndpoint(tokens, "turn-2")), listener,
+        new AbortController().signal).then(() => null, (error: unknown) => error);
+
+      Assert.areEqual("The listener refused the detail.", failure instanceof Error ? failure.message : null);
+      Assert.areEqual(1, host.idleTimer.pendingWithin(host.timings.silenceLimit));
+      Assert.areEqual(1, host.factory.queries.length);
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod
