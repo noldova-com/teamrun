@@ -454,56 +454,65 @@ export class ClaudeAdapter implements IProviderAdapter {
     profileDir: string | null, listener: ITurnListener, signal: AbortSignal, shutdowns: number): Promise<ClaudeTurn> {
     const [chat, settle] = await this.openChat(command, request, resume, effort, profileDir, listener, shutdowns,
       await ServedToolNames.listAsync(request.tools, signal));
-    const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
-      Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
-      request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow);
-    const asked = request.compacts ? null : request.command;
-    const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
-    const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
-    const refusal = this.commandRefusalOf(request, asked, alone, listed);
-    if (!Object.isNull(asked) && signal.aborted)
-      await turn.endUnsentAsync(null);
-    else if (!Object.isNull(refusal))
-      await turn.endUnsentAsync(refusal);
-    if (!Object.isNull(turn.outcome)) {
-      chat.endUnused();
+    let started = false;
+    try {
+      const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
+        Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
+        request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow);
+      const asked = request.compacts ? null : request.command;
+      const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
+      const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
+      const refusal = this.commandRefusalOf(request, asked, alone, listed);
+      if (!Object.isNull(asked) && signal.aborted)
+        await turn.endUnsentAsync(null);
+      else if (!Object.isNull(refusal))
+        await turn.endUnsentAsync(refusal);
+      if (!Object.isNull(turn.outcome)) {
+        chat.endUnused();
+        return turn;
+      }
+      const sent = alone ?? (!Object.isNull(resume) && this.sessionsWithoutChat.delete(resume) ? request.freshPrompt ?? text : text);
+      const message = ClaudePrompt.create(request, sent, randomUUID());
+      let graceTimer: NodeJS.Timeout | null = null;
+      const onAbort = (): void => chat.interrupt(turn);
+      if (signal.aborted)
+        onAbort();
+      else
+        signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
+
+      const settling = new AbortController();
+      void settle?.(AbortSignal.any([settling.signal, chat.abort.signal, signal]))
+        .catch(error => this.log?.write(Resources.formatClaudeServerSettleFailed(FailureDescriber.describe(error))));
+
+      try {
+        chat.allowIdleCompaction(request.compactsWhenIdle);
+        started = true;
+        await chat.run(turn, message, ClaudeAdapter.senderOf(request), () => {
+          graceTimer ??= setTimeout(() => chat.abort.abort(), this.timings.abortGrace);
+        });
+      }
+      finally {
+        settling.abort();
+        signal.removeEventListener(Resources.abortEvent, onAbort);
+        if (!Object.isNull(alone) && Object.isNull(resume) && !Object.isNull(turn.sessionId))
+          this.sessionsWithoutChat.add(turn.sessionId);
+        if (!Object.isNull(graceTimer))
+          clearTimeout(graceTimer);
+        if (!Object.isNull(chat.sessionId))
+          this.keepPlan(chat.sessionId, chat.plan);
+        if (request.isolated) {
+          this.chats.delete(chat);
+          void chat.stop();
+        }
+      }
+
       return turn;
     }
-    const sent = alone ?? (!Object.isNull(resume) && this.sessionsWithoutChat.delete(resume) ? request.freshPrompt ?? text : text);
-    const message = ClaudePrompt.create(request, sent, randomUUID());
-    let graceTimer: NodeJS.Timeout | null = null;
-    const onAbort = (): void => chat.interrupt(turn);
-    if (signal.aborted)
-      onAbort();
-    else
-      signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
-
-    const settling = new AbortController();
-    void settle?.(AbortSignal.any([settling.signal, chat.abort.signal, signal]))
-      .catch(error => this.log?.write(Resources.formatClaudeServerSettleFailed(FailureDescriber.describe(error))));
-
-    try {
-      chat.allowIdleCompaction(request.compactsWhenIdle);
-      await chat.run(turn, message, ClaudeAdapter.senderOf(request), () => {
-        graceTimer ??= setTimeout(() => chat.abort.abort(), this.timings.abortGrace);
-      });
+    catch (error) {
+      if (!started)
+        chat.endUnused();
+      throw error;
     }
-    finally {
-      settling.abort();
-      signal.removeEventListener(Resources.abortEvent, onAbort);
-      if (!Object.isNull(alone) && Object.isNull(resume) && !Object.isNull(turn.sessionId))
-        this.sessionsWithoutChat.add(turn.sessionId);
-      if (!Object.isNull(graceTimer))
-        clearTimeout(graceTimer);
-      if (!Object.isNull(chat.sessionId))
-        this.keepPlan(chat.sessionId, chat.plan);
-      if (request.isolated) {
-        this.chats.delete(chat);
-        void chat.stop();
-      }
-    }
-
-    return turn;
   }
 
   private commandRefusalOf(request: TurnRequest, asked: string | null, alone: string | null, listed: readonly string[]): string | null {
@@ -528,24 +537,30 @@ export class ClaudeAdapter implements IProviderAdapter {
     const key = ClaudeAdapter.keyOf(command, request, effort, profileDir, tools);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
-    const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy);
-    if (!Object.isUndefined(open) && !open.isRetired && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
-      && !open.isClosed) {
-      if (open.adopts(request.tools)) {
-        if (!request.requested.planFirst)
-          await open.ensureMode(ClaudeModes.of(request.requested.mode), listener);
-        return [open, null];
+    const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
+    try {
+      if (!Object.isUndefined(open) && !open.isRetired && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
+        && !open.isClosed) {
+        if (open.adopts(request.tools)) {
+          if (!request.requested.planFirst)
+            await open.ensureMode(ClaudeModes.of(request.requested.mode), listener);
+          return [open, null];
+        }
+        if (open.isServed && !Object.isNull(endpoint))
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForTools, null, null));
       }
-      if (open.isServed && !Object.isNull(endpoint))
-        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForTools, null, null));
+      if (!Object.isUndefined(open)) {
+        if (open.isRetired && open.isRunningTasks)
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
+        else if (open.isRunningTasks && JSON.stringify(this.servedTools.get(open)) !== JSON.stringify(tools))
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForToolsChange, null, null));
+        this.chats.delete(open);
+        await open.stop();
+      }
     }
-    if (!Object.isUndefined(open)) {
-      if (open.isRetired && open.isRunningTasks)
-        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
-      else if (open.isRunningTasks && JSON.stringify(this.servedTools.get(open)) !== JSON.stringify(tools))
-        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForToolsChange, null, null));
-      this.chats.delete(open);
-      await open.stop();
+    catch (error) {
+      open?.endUnused();
+      throw error;
     }
 
     const base = await this.readBeforeStartAsync(shutdowns);
@@ -575,15 +590,21 @@ export class ClaudeAdapter implements IProviderAdapter {
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
     this.servedTools.set(chat, tools);
-    const own = await this.ownServersOf(request, environment);
-    const others = ClaudeAdapter.serversOf(request, served, environment);
-    const servers = { ...own, ...others };
-    passed = Object.keys(servers);
-    const settle = Object.keys(servers).length > 0 ? await this.serve(chat, query, servers, Object.keys(own).filter(t => !Object.hasOwn(others, t)), request, listener) : null;
-    const sender = ClaudeAdapter.senderOf(request);
-    if (withheld && Object.keys(sender).length > 0)
-      await chat.setSender(query, sender, listener);
-    return [chat, settle];
+    try {
+      const own = await this.ownServersOf(request, environment);
+      const others = ClaudeAdapter.serversOf(request, served, environment);
+      const servers = { ...own, ...others };
+      passed = Object.keys(servers);
+      const settle = Object.keys(servers).length > 0 ? await this.serve(chat, query, servers, Object.keys(own).filter(t => !Object.hasOwn(others, t)), request, listener) : null;
+      const sender = ClaudeAdapter.senderOf(request);
+      if (withheld && Object.keys(sender).length > 0)
+        await chat.setSender(query, sender, listener);
+      return [chat, settle];
+    }
+    catch (error) {
+      chat.endUnused();
+      throw error;
+    }
   }
 
   public async readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null> {
