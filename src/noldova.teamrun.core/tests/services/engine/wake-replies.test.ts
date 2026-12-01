@@ -9,6 +9,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -167,6 +168,29 @@ export class WakeRepliesTests {
       [DetailKind.Note, "Started when a background task ended.", { source: "wake" }],
       [DetailKind.Command, "> npm test", { command: "npm test" }],
       [DetailKind.Note, "This reply's turn started before TeamRun could take a checkpoint, so changes made at its very start may not be listed, and a rewind that removes it puts back the whole folder.", { source: Resources.workingTreeSource, changesNote: true, partialEvidence: true }]
+    ]]), JSON.stringify(woken.map(t => t?.details.map(u => [u.kind, u.text, u.payload]))));
+  }
+
+  @TestMethod
+  public async notesThatNoCheckpointWasTakenForAWakeReplyWhoseCaptureIsRefused(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    host.checkpoints.captureOutcome = CaptureOutcome.FolderMissing;
+
+    const captured = host.listener.next(EventName.ReplyCheckpointEnded);
+    const wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null)) ?? null;
+    await captured;
+    await wake?.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm test", { command: "npm test" }, "w-1"));
+    wake?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    const woken = await WakeRepliesTests.findAllAsync(host, await WakeRepliesTests.afterAsync(host, conversation.id, sent.replies[0]?.sequence ?? 0));
+
+    Assert.areEqual(JSON.stringify([[
+      [DetailKind.Note, "Started when a background task ended.", { source: "wake" }],
+      [DetailKind.Note, Resources.checkpointNotTakenNote, { source: Resources.workingTreeSource, changesNote: true, partialEvidence: true }],
+      [DetailKind.Command, "> npm test", { command: "npm test" }]
     ]]), JSON.stringify(woken.map(t => t?.details.map(u => [u.kind, u.text, u.payload]))));
   }
 
