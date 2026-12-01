@@ -11,7 +11,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **Git:** TeamRun ships Git 0.0.15 and checkpoints 0.0.8 (#424):
   - a discard, or a stash apply or pop, waits at most 2 minutes for its checkpoint, and changes nothing past that, saying to try again;
-  - undoing a discard or a stash apply waits at most 2 minutes for its preview and 2 for its restore, rather than holding the Git view busy for good, and while a restore past that still puts files back, Git refuses every write to that repository, saying so;
+  - undoing a discard, or a stash apply or pop, waits at most 2 minutes for its preview and 2 for its restore, rather than holding the Git view busy for good, and while a restore past that still puts files back, Git refuses every write to that repository, saying so;
   - an undo of a discard checks only the paths it puts back, so a branch or another file that changed since no longer refuses it, and the Git view says why an undo was refused;
   - a checkpoint of given paths, such as a discard's, reads only those paths, however large the rest of the folder is;
   - after a restore that recovered its folder, a later checkpoint keeps its empty folders, so they no longer show as deleted;
