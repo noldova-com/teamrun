@@ -48,7 +48,7 @@ describe("PreInstallImportCheck", () => {
   it("passes on this repository, whose pre-install scripts load only Node's own modules", async () => {
     const { passed, text } = await runIn(REPOSITORY, PreInstallImportCheck.ENTRY_POINTS);
 
-    assert.deepEqual([passed, text], [true, "scripts/set-version.ts and scripts/installs/root-install.ts, which run before npm ci, and the 2 files they import load only Node's own modules.\n"]);
+    assert.deepEqual([passed, text], [true, "scripts/set-version.ts and scripts/installs/root-install.ts, which run before npm ci, and the 3 files they import load only Node's own modules.\n"]);
   });
 
   it("follows static, re-exported and dynamic imports of its own files, each once, through a cycle", async () => {

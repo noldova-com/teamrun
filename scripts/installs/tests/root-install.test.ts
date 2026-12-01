@@ -47,11 +47,19 @@ const OTHER: readonly string[] = [...REQUESTS, "8 error code EINTEGRITY", "9 err
 
 const readCalls = (record: string): { values: string[]; directory: string; logs: string }[] => JSON.parse(readFileSync(record, "utf8"));
 
-const runAsync = async (root: string, environment: NodeJS.ProcessEnv, isWithScripts: boolean = false): Promise<{ exitCode: number; text: string; waits: number[] }> => {
+const runAsync = async (root: string, environment: NodeJS.ProcessEnv, isWithScripts: boolean = false, runTime: number = 0): Promise<{ exitCode: number; text: string; waits: number[] }> => {
   let text = "";
   const waits: number[] = [];
+  let time = 0;
+  let isStarted = false;
+  const now = (): number => {
+    if (isStarted)
+      time += runTime;
+    isStarted = true;
+    return time;
+  };
   const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
-  const exitCode = await new RootInstall(root, environment, output, isWithScripts, async milliseconds => { waits.push(milliseconds); }).runAsync();
+  const exitCode = await new RootInstall(root, environment, output, isWithScripts, async milliseconds => { waits.push(milliseconds); time += milliseconds; }, now).runAsync();
   return { exitCode, text, waits };
 };
 
@@ -83,7 +91,7 @@ describe("RootInstall", () => {
     const { exitCode, text, waits } = await runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: results({ exitCode: 3, log: OTHER }, { exitCode: 0 }) });
 
     assert.deepEqual([exitCode, readCalls(record).length, waits], [3, 1, []]);
-    assert.equal(text.includes("runs once more"), false);
+    assert.equal(text.includes("runs again"), false);
   });
 
   it("returns npm ci's exit code at once when a connection timed out before any read", async () => {
@@ -94,7 +102,7 @@ describe("RootInstall", () => {
     assert.deepEqual([exitCode, readCalls(record).length, waits], [1, 1, []]);
   });
 
-  it("runs npm ci once more after a pause when a read stalled, says so with the last requests, and passes when the second try does", async () => {
+  it("runs npm ci again after a pause when a read stalled, says so with the last requests, and passes when the second try does", async () => {
     const { root, npm, record } = createRoot();
 
     const { exitCode, text, waits } = await runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: results({ exitCode: 1, log: STALLED }, { exitCode: 0 }) });
@@ -103,16 +111,53 @@ describe("RootInstall", () => {
     assert.deepEqual([exitCode, calls.length, waits], [0, 2, [5000]]);
     assert.deepEqual(calls.map(t => t.values), [["ci", "--ignore-scripts", "--no-audit", "--no-fund"], ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]]);
     assert.equal(text, "The root has no node_modules, so npm ci installs the root's and src/'s packages first, with install scripts off.\n"
-      + "npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs once more in 5 seconds. Its last requests:\n"
+      + "npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs again in 5 seconds. Its last requests:\n"
       + REQUESTS.slice(-5).map(t => `${t}\n`).join(""));
   });
 
-  it("fails with the second try's exit code when npm ci stops on the network twice, and tries no third time", async () => {
+  it("passes when npm ci stops on the network twice and the third try installs, after pauses of 5 then 30 seconds", async () => {
     const { root, npm, record } = createRoot();
 
-    const { exitCode, waits } = await runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: results({ exitCode: 1, log: ABORTED }, { exitCode: 2, log: STALLED }, { exitCode: 0 }) });
+    const { exitCode, text, waits } = await runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: results({ exitCode: 1, log: ABORTED }, { exitCode: 1, log: STALLED }, { exitCode: 0 }) });
 
-    assert.deepEqual([exitCode, readCalls(record).length, waits], [2, 2, [5000]]);
+    assert.deepEqual([exitCode, readCalls(record).length, waits], [0, 3, [5000, 30000]]);
+    assert.deepEqual(text.split("\n").filter(t => t.startsWith("npm ci stopped")).map(t => /runs again in (\d+) seconds/.exec(t)?.[1]), ["5", "30"]);
+  });
+
+  it("fails with the fourth try's exit code when npm ci stops on the network four times, after pauses of 5, 30 and 60 seconds, and tries no fifth time", async () => {
+    const { root, npm, record } = createRoot();
+
+    const { exitCode, waits } = await runAsync(root, { ...process.env, npm_execpath: npm,
+      FAKE_NPM_RESULTS: results({ exitCode: 1, log: ABORTED }, { exitCode: 1, log: STALLED }, { exitCode: 1, log: ABORTED }, { exitCode: 2, log: STALLED }, { exitCode: 0 }) });
+
+    assert.deepEqual([exitCode, readCalls(record).length, waits], [2, 4, [5000, 30000, 60000]]);
+  });
+
+  it("stops with a reason, without its pause, once the next try would start more than 10 minutes after the first", async () => {
+    const { root, npm, record } = createRoot();
+
+    const { exitCode, text, waits } = await runAsync(root, { ...process.env, npm_execpath: npm,
+      FAKE_NPM_RESULTS: results({ exitCode: 1, log: STALLED }, { exitCode: 1, log: STALLED }, { exitCode: 3, log: STALLED }, { exitCode: 0 }) }, false, 200000);
+
+    assert.deepEqual([exitCode, readCalls(record).length, waits], [3, 3, [5000, 30000]]);
+    assert.equal(text.endsWith("npm ci stopped on a read that stalled again, and another run would start more than 10 minutes after the first, so the install fails.\n"), true);
+  });
+
+  it("starts the last try, after its 60 seconds, when that leaves it 10 seconds inside the 10 minutes", async () => {
+    const { root, npm, record } = createRoot();
+
+    const { exitCode, waits } = await runAsync(root, { ...process.env, npm_execpath: npm,
+      FAKE_NPM_RESULTS: results({ exitCode: 1, log: STALLED }, { exitCode: 1, log: STALLED }, { exitCode: 1, log: STALLED }, { exitCode: 0 }) }, false, 165000);
+
+    assert.deepEqual([exitCode, readCalls(record).length, waits], [0, 4, [5000, 30000, 60000]]);
+  });
+
+  it("fails at once with npm ci's exit code when a try after a stall fails for another reason than the network", async () => {
+    const { root, npm, record } = createRoot();
+
+    const { exitCode, waits } = await runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: results({ exitCode: 1, log: STALLED }, { exitCode: 4, log: OTHER }, { exitCode: 0 }) });
+
+    assert.deepEqual([exitCode, readCalls(record).length, waits], [4, 2, [5000]]);
   });
 
   it("runs npm ci with install scripts on for install:root, though the root has node_modules, and says nothing first", async () => {
@@ -125,7 +170,7 @@ describe("RootInstall", () => {
     assert.deepEqual(readCalls(record).map(t => t.values), [["ci", "--no-audit", "--no-fund"]]);
   });
 
-  it("runs install:root's npm ci once more after a pause when a connection was reset, with install scripts on both times", async () => {
+  it("runs install:root's npm ci again after a pause when a connection was reset, with install scripts on both times", async () => {
     const { root, npm, record } = createRoot();
 
     const { exitCode, text, waits } = await runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: results({ exitCode: 1, log: ABORTED }, { exitCode: 0 }) }, true);
