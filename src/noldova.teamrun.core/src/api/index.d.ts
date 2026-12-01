@@ -4540,6 +4540,11 @@ export declare class Resources {
    */
   public static readonly incompleteWorkingTreeEvidence: string;
   /**
+   * The note of a reply whose turn the provider started itself on a wake, after which TeamRun took its checkpoint; it marks the evidence
+   * partial, so a rewind that removes the reply restores the whole folder.
+   */
+  public static readonly wakeCheckpointNote: string;
+  /**
    * The note of a reply that ran commands when the chat's folder wasn't compared after it.
    */
   public static readonly uncomparedWorkingTree: string;

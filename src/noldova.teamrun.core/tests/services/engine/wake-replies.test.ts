@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -150,7 +151,7 @@ export class WakeRepliesTests {
   }
 
   @TestMethod
-  public async notesThatTheFolderWasntComparedAfterAWakeReplyThatRanACommand(): Promise<void> {
+  public async notesThatAWakeReplysCheckpointCameAfterItsTurnStartedWhenItRanACommand(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
     const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
@@ -165,8 +166,30 @@ export class WakeRepliesTests {
     Assert.areEqual(JSON.stringify([[
       [DetailKind.Note, "Started when a background task ended.", { source: "wake" }],
       [DetailKind.Command, "> npm test", { command: "npm test" }],
-      [DetailKind.Note, Resources.uncomparedWorkingTree, { source: Resources.workingTreeSource, changesNote: true, partialEvidence: true }]
+      [DetailKind.Note, "This reply's turn started before TeamRun could take a checkpoint, so changes made at its very start may not be listed, and a rewind that removes it puts back the whole folder.", { source: Resources.workingTreeSource, changesNote: true, partialEvidence: true }]
     ]]), JSON.stringify(woken.map(t => t?.details.map(u => [u.kind, u.text, u.payload]))));
+  }
+
+  @TestMethod
+  public async takesACheckpointForAWakeReplyAndListsTheFilesItsTurnChanged(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = join(host.directory.path, "repo");
+    mkdirSync(folder);
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    const wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null)) ?? null;
+    await host.engine.waitForIdle();
+    writeFileSync(join(folder, "woken.txt"), "built\n");
+    wake?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    const [woken] = await WakeRepliesTests.afterAsync(host, conversation.id, sent.replies[0]?.sequence ?? 0);
+    const shown = await host.messages.findAsync(woken?.id ?? "");
+    const change = shown?.details.find(t => t.kind === DetailKind.FileChange)?.payload as { changes: { path: string }[] } | undefined;
+
+    Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(woken?.id ?? "")));
+    Assert.areEqual("woken.txt", change?.changes.map(t => t.path).join(","));
   }
 
   @TestMethod

@@ -213,11 +213,15 @@ export class ReplyRun implements ITurnListener {
     try {
       await this.startAsync();
       this.writes = this.startWrites();
+      const checkpoint = await this.captureAsync();
       const result = await wake.follow(this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
+      const compared = await this.reportChangesAsync(checkpoint, this.afterTurn);
+      if (!Object.isNull(checkpoint))
+        await this.appendDetailAsync(DetailKind.Note, Resources.wakeCheckpointNote, ReplyRun.partialNote());
       await this.reportCommandWritesAsync();
-      await this.reportCommandNotesAsync(false);
+      await this.reportCommandNotesAsync(compared);
       await this.completeAsync(result);
     }
     catch (error) {
