@@ -91,6 +91,27 @@ export class SustainRouterTests {
       .map(t => String(t)).join(","));
   }
 
+  @TestMethod
+  public async keepsTheFallbackTheSessionIsOnWhileItHasUsageAndTheChainHasntTriedItThoughAnotherResetsSooner(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const hour = SustainRouterTests.hour;
+    const { limits, router, unusable } = SustainRouterTests.arrange(host, [SustainRouterTests.usage("late", [5 * hour]), SustainRouterTests.usage("soon", [hour]),
+      SustainRouterTests.usage("gone", [2 * hour])]);
+    await limits.recordAsync("work", new Date(0).toISOString(), null);
+    const own = new TeammateFallback("work", null, null);
+    const on = SustainRouterTests.teammate(true, true, ["soon", "late", "gone"]);
+    const choice = async (current: string | null, tried: ReadonlySet<string> = new Set<string>()): Promise<string> =>
+      (await router.chooseAsync(on, own, tried, current)).providerId;
+
+    const kept = [await choice("late"), await choice(null), await choice("work"), await choice("late", new Set(["late"])),
+      String((await router.nextAsync(on, own, new Set<string>(), "late"))?.providerId)];
+    unusable.add("gone");
+    await limits.recordAsync("late", new Date(0).toISOString(), null);
+
+    Assert.areEqual("late,soon,soon,soon,late", kept.join(","));
+    Assert.areEqual("soon,soon", [await choice("late"), await choice("gone")].join(","));
+  }
+
   private static arrange(host: CoreHost, usages: readonly PlanUsage[]): { limits: AccountLimits; router: SustainRouter; unusable: Set<string> } {
     const limits = new AccountLimits(host.context);
     const unusable = new Set<string>();

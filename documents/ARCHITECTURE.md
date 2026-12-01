@@ -2462,6 +2462,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 ### Which entry a turn uses
 
 - At the start of each of a teammate's turns, with Sustain on, the engine takes the first entry with usage left, in the list's order or, with the option above, the teammate's own entry and then the entry that resets soonest.
+  A session that moved to another entry's account stays there while that entry has usage left and the reply's chain hasn't tried it, so another entry coming back or resetting sooner moves nothing.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
   Every entry's provider reports its limits, so an entry that is in either has room or will move the teammate on at its first limit.
 - So the teammate returns to its first entry by itself, at the first turn after that entry's usage resets.

@@ -25,14 +25,15 @@ export class SustainRouter {
     this.timer = timer;
   }
 
-  public async chooseAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string> = new Set<string>()): Promise<TeammateFallback> {
-    return await this.nextAsync(teammate, own, tried) ?? own;
+  public async chooseAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string> = new Set<string>(), current: string | null = null): Promise<TeammateFallback> {
+    return await this.nextAsync(teammate, own, tried, current) ?? own;
   }
 
-  public async nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>): Promise<TeammateFallback | null> {
+  public async nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current: string | null = null): Promise<TeammateFallback | null> {
     if (!teammate.sustain || (!tried.has(own.providerId) && !await this.isAccountOutAsync(own.providerId)))
       return own;
-    return (await this.leftAsync(teammate)).find(t => !tried.has(t.providerId)) ?? null;
+    const left = (await this.leftAsync(teammate)).filter(t => !tried.has(t.providerId));
+    return left.find(t => t.providerId === current) ?? left[0] ?? null;
   }
 
   public async resetOfAsync(providerId: string): Promise<string | null> {

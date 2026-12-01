@@ -1810,7 +1810,9 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       return null;
     const prepared = item.provenance.requested;
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id)));
+    const member = await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id));
+    const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id), current));
   }
 
   private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {

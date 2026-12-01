@@ -9,6 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Sustain:** a teammate that moved to a fallback account stays there while that account has usage left, instead of moving on, with a note that it had reached its usage limit, when another entry resets sooner or comes back ahead of it (#51).
 - **Welcome:** the chat Start chatting opens after Your first teammate now answers with that teammate, under its own name and avatar, instead of the default teammate on the same provider (#321).
 - **Terminal:** a code block's Run starts its terminal at the size of the pane that shows it, so the command's lines wrap at the pane's width rather than at 80 columns, overwriting their own start: TeamRun ships terminal 0.0.9, and Git 0.0.11, which builds on it (#319).
 

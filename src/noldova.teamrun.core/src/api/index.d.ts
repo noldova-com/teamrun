@@ -8624,24 +8624,27 @@ export declare class SustainRouter {
   public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string) => Promise<boolean>, timer: ITimer);
 
   /**
-   * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the first usable fallback with usage left,
-   * in the list's order or, with `resetsSoonestFirst`, the one whose plan window resets soonest; the teammate's own when none is left.
+   * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the usable fallback with usage left on the session's
+   * account, so a session that moved stays there, then the first other one, in the list's order or, with `resetsSoonestFirst`, the one whose plan
+   * window resets soonest; the teammate's own when none is left.
    * @param teammate The teammate whose turn starts.
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
+   * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
-  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>): Promise<TeammateFallback>;
+  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback>;
 
   /**
    * Chooses the entry as `chooseAsync` does, but tells when none is left: the teammate's own while it has usage left and the chain hasn't tried it,
-   * or while Sustain is off, else the first usable fallback with usage left that the chain hasn't tried.
+   * or while Sustain is off, else the usable fallback with usage left that the chain hasn't tried, on `current`'s account first.
    * @param teammate The teammate whose reply goes on.
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
+   * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
-  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>): Promise<TeammateFallback | null>;
+  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback | null>;
 
   /**
    * Tells whether an account has no usage left now: its kept limit hasn't ended, or its plan is used up.

@@ -270,7 +270,7 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
-  public async movesToTheFallbackWhosePlanResetsSoonestWhenTheTeammateAsksForThat(): Promise<void> {
+  public async movesAChatsFirstTurnToTheFallbackWhosePlanResetsSoonestWhenTheTeammateAsksForThatAndKeepsAMovedSessionWhereItIs(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
     const soon = await host.createProviderAsync("fake", "Soon");
@@ -284,9 +284,12 @@ export class SustainTurnsTests {
     await SustainTurnsTests.ask(host, conversation, bob, "in list order");
     await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { resetsSoonestFirst: true }));
     await SustainTurnsTests.ask(host, conversation, bob, "soonest first");
+    const second = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    await SustainTurnsTests.ask(host, second, bob, "soonest first");
 
-    Assert.areEqual([work.id, spare.id, spare.id, soon.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("fake-large", host.adapter.requests[3]?.requested.model);
+    Assert.areEqual([work.id, spare.id, spare.id, spare.id, soon.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual("fake-large", host.adapter.requests[4]?.requested.model);
+    Assert.areEqual(Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"), (await SustainTurnsTests.notesAsync(host, conversation)).join("|"));
   }
 
   @TestMethod
@@ -1186,7 +1189,7 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
-  public async dropsTheMoveNotePostedBeforeTheSummaryWhenACompactAskIsAnsweredOnTheAccountItsSessionIsOn(): Promise<void> {
+  public async answersACompactAskOnTheAccountItsSessionIsOnWithoutASummaryOrAMoveNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
     const other = await host.createProviderAsync("fake", "Other");
@@ -1202,7 +1205,7 @@ export class SustainTurnsTests {
 
     await SustainTurnsTests.ask(host, conversation, bob, "/compact");
 
-    Assert.areEqual(`${spare.id}|summary|${MessageStatus.Completed}||true`, await SustainTurnsTests.compactAnswerAsync(host, conversation, asked, SustainTurnsTests.compactRefusal));
+    Assert.areEqual(`|turn|${MessageStatus.Completed}||true`, await SustainTurnsTests.compactAnswerAsync(host, conversation, asked, SustainTurnsTests.compactRefusal));
   }
 
   @TestMethod
@@ -1245,7 +1248,7 @@ export class SustainTurnsTests {
   }
 
   @TestMethod
-  public async dropsTheMoveNotePostedBeforeTheSummaryWhenTheTurnRunsOnTheAccountItsSessionIsOn(): Promise<void> {
+  public async runsTheTurnOnTheAccountItsSessionIsOnWithoutASummaryOrAMoveNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
     const other = await host.createProviderAsync("fake", "Other");
@@ -1256,10 +1259,14 @@ export class SustainTurnsTests {
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
     await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("compacting-ask"));
     host.adapter.extraDetails = [];
+    const asked = host.adapter.requests.length;
 
     await SustainTurnsTests.ask(host, conversation, bob, SustainTurnsTests.longAsk("after-ask"));
 
-    await SustainTurnsTests.assertRanWithoutMoveNoteAsync(host, conversation, spare, other);
+    const requests = host.adapter.requests.slice(asked);
+    const last = (await SustainTurnsTests.repliesAsync(host, conversation)).at(-1);
+    Assert.areEqual(`${other.id}|${MessageStatus.Completed}|0`, [requests.map(t => t.provider?.id).join(","), last?.status,
+      last?.details.filter(t => SustainTurnsTests.sourceOf(t.payload) === Resources.sustainSource).length].join("|"));
   }
 
   @TestMethod

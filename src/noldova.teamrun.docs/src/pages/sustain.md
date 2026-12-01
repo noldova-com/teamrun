@@ -27,6 +27,7 @@ Each entry after the first says what a move to it does:
 **After the teammate's own choice, use the entry whose usage resets soonest first** is on by default.
 With it on, once the teammate's own entry is out, TeamRun takes the entry whose plan resets earliest, so usage that would reset unused is spent first.
 With it off, the list's order holds.
+Either way, a teammate that already moved stays on that account while it has usage left, so its session goes on there.
 
 ## Which providers it works with
 
