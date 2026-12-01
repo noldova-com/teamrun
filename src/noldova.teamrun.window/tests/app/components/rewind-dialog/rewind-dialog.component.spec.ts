@@ -10,10 +10,11 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import { AbilityCell, ConversationListParams, ConversationRewindParams, ConversationRewindResult, DetailKind, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind,
+import { AbilityCell, ChatRewindScope, ConversationListParams, ConversationRewindParams, ConversationRewindResult, DetailKind, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind,
   RequestedSettings } from "@noldova/teamrun.protocol";
-import { DialogService, DialogTokens, ThemeMode } from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, DialogService, DialogTokens, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import type { MockInstance } from "vitest";
 
 import { RewindDialogComponent } from "../../../../src/app/components/rewind-dialog/rewind-dialog.component";
 import type { RewoundDraft } from "../../../../src/app/models/rewound-draft";
@@ -34,11 +35,10 @@ describe("RewindDialogComponent", () => {
   let fixture: ComponentFixture<RewindDialogComponent>;
   let closes: number;
   let draftsAtClose: (RewoundDraft | null)[];
+  let announce: MockInstance<Announcer["announce"]>;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const settle = async (): Promise<void> => {
-    await fixture.whenStable();
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     await fixture.whenStable();
   };
   const field = <T extends HTMLElement>(selector: string): T => {
@@ -70,11 +70,17 @@ describe("RewindDialogComponent", () => {
     t.answer(MethodName.ProviderKindList, () => kinds.map(u => u.toJson()));
   };
   const text = (): string | undefined => field(".nol-teamrun-rewind-text").textContent?.trim();
+  const reason = "A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder.";
+  const wholeFolder = (t: FakeWindowPartContext): void => {
+    t.answer(MethodName.ChatRewindScope, () => new ChatRewindScope(reason).toJson());
+  };
+  const note = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-teamrun-rewind-whole-folder");
   const create = async (configure: (context: FakeWindowPartContext) => void = () => undefined, select: boolean = true,
     message: Message = SampleData.userMessage): Promise<void> => {
     context = SampleData.createContext();
     configure(context);
     TestBed.configureTestingModule({ providers: [{ provide: DialogTokens.titleId, useValue: "nol-teamrun-dialog-title" }] });
+    announce = vi.spyOn(TestBed.inject(Announcer), "announce");
     store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     if (select)
@@ -152,6 +158,73 @@ describe("RewindDialogComponent", () => {
     await create(showing(messages), true, target);
 
     expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`);
+  });
+
+  it("says before a rewind with Restore files that it puts back the whole folder, and why, and nothing once the box is cleared", async () => {
+    await create(wholeFolder);
+    await Wait.until(() => expect(note()?.textContent?.trim()).toBe(reason));
+
+    const params = ConversationRewindParams.fromJson(context.parametersOf(MethodName.ChatRewindScope));
+    expect(`${params.conversationId} ${params.messageId} ${params.restoreFiles}`).toBe(`${SampleData.conversation.id} ${SampleData.userMessage.id} true`);
+    expect(note()?.classList.contains("nol-field-message-warning")).toBe(true);
+
+    box().click();
+    await settle();
+
+    expect(note()).toBeNull();
+
+    box().click();
+    await settle();
+
+    expect(note()?.textContent?.trim()).toBe(reason);
+  });
+
+  it("says the whole-folder note politely each time it appears, and nothing while the box is cleared", async () => {
+    await create(wholeFolder);
+    await Wait.until(() => expect(announce.mock.calls).toEqual([[reason, AnnouncementPoliteness.Polite]]));
+
+    box().click();
+    await settle();
+
+    expect(announce.mock.calls).toEqual([[reason, AnnouncementPoliteness.Polite]]);
+
+    box().click();
+    await settle();
+
+    expect(announce.mock.calls).toEqual([[reason, AnnouncementPoliteness.Polite], [reason, AnnouncementPoliteness.Polite]]);
+  });
+
+  it("holds the dialog unstable until it knows whether a restore puts back the whole folder", async () => {
+    const scope = new DeferredResponse();
+    let reached: () => void = () => undefined;
+    const reading = new Promise<void>(resolve => reached = resolve);
+    const created = create(t => t.answer(MethodName.ChatRewindScope, () => {
+      reached();
+      return scope.promise;
+    }));
+    await reading;
+    const stableWhileReading = fixture.isStable();
+    scope.resolve(new ChatRewindScope(reason).toJson());
+    await created;
+
+    expect([stableWhileReading, note()?.textContent?.trim()]).toEqual([false, reason]);
+  });
+
+  it.each([
+    { scope: "covers only the removed replies' files", configure: (t: FakeWindowPartContext): void => {
+      t.answer(MethodName.ChatRewindScope, () => new ChatRewindScope(null).toJson());
+    } },
+    { scope: "can't be read", configure: (t: FakeWindowPartContext): void => {
+      t.fail(MethodName.ChatRewindScope, "Core is gone.");
+    } }
+  ])("says nothing about the folder when the restore's scope $scope", async ({ configure }) => {
+    await create(configure);
+    await fixture.whenStable();
+
+    expect(context.parametersOf(MethodName.ChatRewindScope)).toBeDefined();
+    expect(note()).toBeNull();
+    expect(element().querySelector("nol-field-message")).toBeNull();
+    expect(announce).not.toHaveBeenCalled();
   });
 
   it("keeps the files as they are when the person clears the box", async () => {
@@ -248,9 +321,8 @@ describe("RewindDialogComponent", () => {
     expect(closes).toBe(2);
 
     answer.resolve(rewound().toJson());
-    await settle();
 
-    expect(closes).toBe(3);
+    await Wait.until(() => expect(closes).toBe(3));
   });
 
   describe.each([
@@ -320,6 +392,27 @@ describe("RewindDialogComponent", () => {
         AppearanceFixture.expectPixels(part.left, form.left);
       expect(text.right).toBeLessThanOrEqual(form.right + 0.5);
       expect(restore.right).toBeLessThanOrEqual(form.right + 0.5);
+    });
+
+    it("puts the whole-folder note in the warning colour a step under the box, from the form's start edge and within its end", async () => {
+      await create(wholeFolder);
+      await Wait.until(() => expect(note()).not.toBeNull());
+      const probe = document.createElement("span");
+      probe.style.color = "var(--nol-warning)";
+      element().append(probe);
+      const warning = getComputedStyle(probe).color;
+      probe.remove();
+      const form = rect(field("form"));
+      const restore = rect(field(".nol-teamrun-restore-files"));
+      const choice = rect(field(".nol-teamrun-rewind-choice"));
+      const whole = rect(field(".nol-teamrun-rewind-whole-folder"));
+
+      AppearanceFixture.expectPixels(whole.top - restore.bottom, space(3) + space(1));
+      AppearanceFixture.expectPixels(whole.left, form.left);
+      AppearanceFixture.expectPixels(whole.bottom, choice.bottom);
+      expect(whole.right).toBeLessThanOrEqual(form.right + 0.5);
+      expect(whole.height).toBeGreaterThan(0);
+      expect(getComputedStyle(field(".nol-teamrun-rewind-whole-folder")).color).toBe(warning);
     });
 
     it("puts Close as a text button before Rewind, half a rem apart, with Rewind at the end of the actions", async () => {

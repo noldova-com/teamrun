@@ -10,14 +10,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult } from "@noldova/checkpoints.protocol";
+import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ConversationEngine, Resources } from "@noldova/teamrun.core";
+import { ServiceException } from "@noldova/teamrun.services";
 import {
   ConversationCreateParams,
   ConversationIdParams,
   ConversationMoveParams,
   ConversationRewindParams,
+  ErrorCode,
   EventName,
   MessageListParams,
   MessageSendParams,
@@ -209,6 +212,35 @@ export class KeptSessionsTests {
     Assert.areEqual("first\n", readFileSync(join(folder, "notes.md"), "utf8"));
     Assert.areEqual(`${chat.id} ${chat.folder}`, `${host.checkpoints.previews[0]?.folder.identity} ${host.checkpoints.previews[0]?.folder.path}`);
     Assert.isTrue(existsSync(join(folder, ".git", "HEAD")));
+  }
+
+  @TestMethod
+  public async answersWhyARewindPutsBackTheWholeFolderOnlyForARestoreItWouldRun(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    host.checkpoints.captureError = new Error("capture");
+    const second = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "Second"));
+    await host.engine.waitForIdle();
+    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates,
+      host.registry, host.events);
+    const scope = async (from: ConversationEngine, messageId: string, restoreFiles: boolean): Promise<string> =>
+      String((await from.rewindScopeAsync(new ConversationRewindParams(chat.id, messageId, restoreFiles))).wholeFolderReason);
+
+    const answers = [await scope(host.engine, first.sent.id, true), await scope(host.engine, first.sent.id, false), await scope(engine, first.sent.id, true),
+      await scope(host.engine, second.sent.id, true)];
+    await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [second.replies[0]?.id ?? String.empty]));
+    answers.push(await scope(host.engine, second.sent.id, true));
+    const unknown = await Assert.throwsAsync(() => scope(host.engine, "nope", true), ServiceException);
+    const foreign = await Assert.throwsAsync(() => host.engine.rewindScopeAsync(new ConversationRewindParams(other.id, first.sent.id, true)), ServiceException);
+    const refused = await engine.rewindAsync(new ConversationRewindParams(chat.id, first.sent.id, true));
+
+    Assert.areEqual(["A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it "
+      + "removes, undoing every change since then, your own included.", "null", "null", "null", "null"].join("|"), answers.join("|"));
+    Assert.areEqual(`${ErrorCode.NotFound} ${ErrorCode.NotFound}`, `${unknown.info.name} ${foreign.info.name}`);
+    Assert.areEqual(`null ${Resources.noCheckpointRefusal}`, `${refused.restoredFiles} ${refused.restoreRefusal}`);
   }
 
   @TestMethod

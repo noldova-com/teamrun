@@ -1888,8 +1888,10 @@ export class ConversationEngineTests {
     writeFileSync(join(folder, "other.txt"), "outside\n");
     writeFileSync(join(folder, "late.txt"), "late\n");
 
+    const scope = await host.engine.rewindScopeAsync(new ConversationRewindParams(conversation.id, sent.sent.id, true));
     const result = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, sent.sent.id, true));
 
+    Assert.isNull(scope.wholeFolderReason);
     Assert.areEqual(JSON.stringify(["base.txt", "relative.txt", "reported.txt", ...sep === "/" ? [] : ["a/b.txt"]].sort()),
       JSON.stringify([...host.checkpoints.previews[0]?.paths ?? []].sort()));
     Assert.areEqual(1, result.restoredFiles);
@@ -1914,13 +1916,15 @@ export class ConversationEngineTests {
       const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Edit"));
       await host.engine.waitForIdle();
       const notes = (await host.messages.findAsync(sent.replies[0]?.id ?? String.empty))?.details.filter(t => t.kind === DetailKind.Note) ?? [];
+      const scope = await host.engine.rewindScopeAsync(new ConversationRewindParams(conversation.id, sent.sent.id, true));
       const result = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, sent.sent.id, true));
-      results.push([...notes.map(t => `${t.text}:${JSON.stringify(t.payload)}`), JSON.stringify(host.checkpoints.previews[0]?.paths), result.restoredFiles,
-        readFileSync(join(folder, "base.txt"), "utf8")].join("|"));
+      results.push([...notes.map(t => `${t.text}:${JSON.stringify(t.payload)}`), scope.wholeFolderReason, JSON.stringify(host.checkpoints.previews[0]?.paths),
+        result.restoredFiles, readFileSync(join(folder, "base.txt"), "utf8")].join("|"));
     }
 
     const note = `${Resources.incompleteWorkingTreeEvidence}:${JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true })}`;
-    Assert.areEqual([`${note}|null|1|one\n`, `${note}|null|1|one\n`].join(","), results.join(","));
+    const reason = "Not every file a reply this rewind removes changed is known, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.";
+    Assert.areEqual([`${note}|${reason}|null|1|one\n`, `${note}|${reason}|null|1|one\n`].join(","), results.join(","));
   }
 
   @TestMethod
@@ -1936,8 +1940,10 @@ export class ConversationEngineTests {
     await host.engine.waitForIdle();
     const details = (await host.messages.findAsync(sent.replies[0]?.id ?? String.empty))?.details ?? [];
 
+    const scope = await host.engine.rewindScopeAsync(new ConversationRewindParams(conversation.id, sent.sent.id, true));
     const result = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, sent.sent.id, true));
 
+    Assert.areEqual("Not every file a reply this rewind removes changed is known, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.", scope.wholeFolderReason);
     Assert.isTrue(details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
     Assert.areEqual("null", JSON.stringify(host.checkpoints.previews[0]?.paths));
     Assert.areEqual(Resources.maximumEvidenceFiles + 1, result.restoredFiles);
@@ -1960,8 +1966,10 @@ export class ConversationEngineTests {
     const secondReply = await host.messages.findAsync(second.replies[0]?.id ?? String.empty);
     const secondCheckpoint = await host.messages.findCheckpointAsync(second.replies[0]?.id ?? String.empty);
 
+    const scope = await host.engine.rewindScopeAsync(new ConversationRewindParams(conversation.id, first.sent.id, true));
     const result = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, first.sent.id, true));
 
+    Assert.areEqual("A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.", scope.wholeFolderReason);
     Assert.isNull(secondCheckpoint);
     Assert.areEqual(MessageStatus.Completed, secondReply?.status);
     Assert.areEqual(Resources.checkpointNotTakenNote, secondReply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));

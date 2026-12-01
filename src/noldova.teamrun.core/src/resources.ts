@@ -905,6 +905,8 @@ export class Resources {
   public static readonly checkpointPathSeparator: string = "/";
   public static readonly noCheckpointRefusal: string = "No checkpoint was taken before that reply, so no files were restored.";
   public static readonly checkpointFolderChangedRefusal: string = "The chat's folder has changed since that reply, so no files were restored.";
+  public static readonly wholeFolderNoCheckpointReason: string = "A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.";
+  public static readonly wholeFolderPartialEvidenceReason: string = "Not every file a reply this rewind removes changed is known, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.";
   public static readonly restoreRefusals: ReadonlyMap<string, string> = new Map([
     ["CheckpointMissing", "The checkpoint taken before that reply is gone, so no files were restored."],
     ["FolderMissing", "The project's folder is missing, so no files were restored."],
