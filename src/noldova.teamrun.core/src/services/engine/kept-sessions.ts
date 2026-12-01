@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type Conversation, ConversationMemberParams, type ConversationRewindParams, ConversationRewindResult, ConversationRewoundPayload, ErrorCode, Event, EventName,
+import { ConversationMemberParams, type ConversationRewindParams, ConversationRewindResult, ConversationRewoundPayload, ErrorCode, Event, EventName,
   ForkedSession, type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
@@ -19,6 +19,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import { CheckpointRestore } from "../../models/checkpoint-restore.js";
 import { ForkRequest } from "../../models/fork-request.js";
+import { RewoundChat } from "../../models/rewound-chat.js";
 import { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -75,31 +76,16 @@ export class KeptSessions {
       const going = await this.messages.listOutlinesAsync(conversation.id, target.sequence === 0 ? null : target.sequence - 1);
       const firstReply = going.find(t => t.author === MessageAuthor.Provider);
       const restored = params.restoreFiles && !Object.isUndefined(firstReply) ? await this.restoreAsync(folder, firstReply, going) : null;
-      const history = await this.messages.listOutlinesAsync(conversation.id, null);
-      const kept = history.filter(t => t.sequence < target.sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
-      const forked = await this.tryForkAsync(folder.path, kept[kept.length - 1],
-        going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
-      const [removed, marked] = await this.context.database.connection.runInTransactionAsync(async (transaction)
-        : Promise<readonly [readonly Message[], Conversation]> => {
-        for (const teammateId of new Set(going.map(t => t.teammateId).filter((id): id is string => !Object.isNull(id)))) {
-          const member = new ConversationMemberParams(conversation.id, teammateId);
-          if (!Object.isNull(await this.conversations.findMemberAsync(member, transaction)))
-            await this.conversations.setMemberSessionAsync(member, null, false, undefined, transaction);
-        }
-        const gone = await this.conversations.removeFromAsync(conversation.id, target.sequence, transaction);
-        return [gone, Object.isNull(forked)
-          ? await this.conversations.setSessionResetAsync(conversation.id, true, transaction)
-          : await this.conversations.setForkedSessionAsync(conversation.id, forked, transaction)];
-      }).catch((error: unknown) => {
+      const rewound = await this.removeFromAsync(conversation.id, target.sequence, folder.path, going).catch((error: unknown) => {
         throw Object.isNullOrUndefined(restored?.files) ? error
           : new ServiceException(ErrorCode.Internal,
             Resources.formatRewindNotSavedAfterRestore(error instanceof Error ? error.message : String(error)), [], { cause: error });
       });
-      this.removeSentFiles(conversation.id, removed.filter(t => t.id !== target.id || t.author !== MessageAuthor.User));
+      this.removeSentFiles(conversation.id, rewound.removed.filter(t => t.id !== target.id || t.author !== MessageAuthor.User));
       this.events.publish(new Event(EventName.ConversationRewound, new ConversationRewoundPayload(conversation.id, target.sequence).toJson()));
       this.events.publish(new Event(EventName.StateInvalidated, null));
 
-      return new ConversationRewindResult(marked, removed.map(t => t.id), restored?.files ?? null, !Object.isNull(forked), restored?.refusal ?? null);
+      return new ConversationRewindResult(rewound.conversation, rewound.removed.map(t => t.id), restored?.files ?? null, rewound.isForked, restored?.refusal ?? null);
     }
     finally {
       this.context.projectActivity.leave(projectLease);
@@ -188,6 +174,24 @@ export class KeptSessions {
 
   private static ranIn(folder: WorkFolder, folderId: string | null): boolean {
     return Object.isNull(folderId) || folderId === folder.id;
+  }
+
+  private async removeFromAsync(conversationId: string, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<RewoundChat> {
+    const history = await this.messages.listOutlinesAsync(conversationId, null);
+    const kept = history.filter(t => t.sequence < sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
+    const forked = await this.tryForkAsync(workingDirectory, kept[kept.length - 1],
+      going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
+    return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<RewoundChat> => {
+      for (const teammateId of new Set(going.map(t => t.teammateId).filter((id): id is string => !Object.isNull(id)))) {
+        const member = new ConversationMemberParams(conversationId, teammateId);
+        if (!Object.isNull(await this.conversations.findMemberAsync(member, transaction)))
+          await this.conversations.setMemberSessionAsync(member, null, false, undefined, transaction);
+      }
+      const gone = await this.conversations.removeFromAsync(conversationId, sequence, transaction);
+      return new RewoundChat(gone, Object.isNull(forked)
+        ? await this.conversations.setSessionResetAsync(conversationId, true, transaction)
+        : await this.conversations.setForkedSessionAsync(conversationId, forked, transaction), !Object.isNull(forked));
+    });
   }
 
   private async tryForkAsync(workingDirectory: string, kept: Message | undefined, removed: readonly Message[]): Promise<ForkedSession | null> {

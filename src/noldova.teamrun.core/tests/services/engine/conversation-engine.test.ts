@@ -2152,6 +2152,28 @@ export class ConversationEngineTests {
   }
 
   @TestMethod
+  public async saysTheFilesWereRestoredWhenARewindFailsAfterTheRestoreBeforeItsTransaction(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    host.adapter.writeFiles = { "base.txt": "reply\n" };
+    const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change"));
+    await host.engine.waitForIdle();
+    const failure = new Error("The chat's history couldn't be read.");
+    const listOutlines = host.messages.listOutlinesAsync.bind(host.messages);
+    let reads = 0;
+    host.messages.listOutlinesAsync = (conversationId, afterSequence, transaction) =>
+      ++reads === 2 ? Promise.reject(failure) : listOutlines(conversationId, afterSequence, transaction);
+
+    const thrown = await Assert.throwsAsync(() => host.engine.rewindAsync(new ConversationRewindParams(conversation.id, sent.sent.id, true)), ServiceException);
+
+    const described = RequestDispatcher.describe(thrown);
+    Assert.areEqual(`${ErrorCode.Internal}:${Resources.formatRewindNotSavedAfterRestore(failure.message)}:true`,
+      `${described.name}:${described.message}:${thrown.cause === failure}`);
+    Assert.areEqual("2:one\n", `${(await host.messages.listAsync(new MessageListParams(conversation.id, null))).length}:${readFileSync(join(folder, "base.txt"), "utf8")}`);
+  }
+
+  @TestMethod
   public async failsARewindThatRestoresNoFilesWithItsOwnErrorWhenItsMessagesCantBeRemoved(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
