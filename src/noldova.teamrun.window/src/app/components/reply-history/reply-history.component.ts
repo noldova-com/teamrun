@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, inject, input, type InputSignal, type Signal, signal, untracked, viewChild, type WritableSignal } from "@angular/core";
+import { Component, DestroyRef, computed, effect, inject, input, type InputSignal, type Signal, signal, untracked, viewChild, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { ReplyPanel, type ReplySummary } from "@noldova/teamrun.protocol";
@@ -42,6 +42,7 @@ export class ReplyHistoryComponent {
   private shownFocus: MessageFocus | null = null;
   private pinnedId: string | null = null;
   private revealing: MessageFocus | null = null;
+  private pinFrame: number | null = null;
 
   public readonly panel: InputSignal<ReplyPanel> = input.required<ReplyPanel>();
 
@@ -61,6 +62,10 @@ export class ReplyHistoryComponent {
     (this.history.source()?.length() ?? 0) === 0 && !this.history.loading() && Object.isNull(this.history.error()));
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      if (!Object.isNull(this.pinFrame))
+        cancelAnimationFrame(this.pinFrame);
+    });
     effect(() => {
       const conversationId = this.store.shownConversationId();
       const panel = this.panel();
@@ -114,6 +119,15 @@ export class ReplyHistoryComponent {
   }
 
   protected keepPinned(source: ReplyHistorySource, list: VirtualListComponent<ReplySummary>): void {
+    if (Object.isNull(this.pinnedId) || !Object.isNull(this.pinFrame))
+      return;
+    this.pinFrame = requestAnimationFrame(() => {
+      this.pinFrame = null;
+      this.revealPinned(source, list);
+    });
+  }
+
+  private revealPinned(source: ReplyHistorySource, list: VirtualListComponent<ReplySummary>): void {
     if (Object.isNull(this.pinnedId))
       return;
     const index = source.items.findIndex(t => t.preview.id === this.pinnedId);
