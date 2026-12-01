@@ -140,7 +140,17 @@ describe("RootInstall", () => {
       FAKE_NPM_RESULTS: results({ exitCode: 1, log: STALLED }, { exitCode: 1, log: STALLED }, { exitCode: 3, log: STALLED }, { exitCode: 0 }) }, false, 200000);
 
     assert.deepEqual([exitCode, readCalls(record).length, waits], [3, 3, [5000, 30000]]);
-    assert.equal(text.endsWith("npm ci stopped on a read that stalled again, and another run would start more than 10 minutes after the first, so the install fails.\n"), true);
+    assert.equal(text.endsWith("npm ci stopped on a read that stalled, and another run would start more than 10 minutes after the first, so the install fails.\n"), true);
+  });
+
+  it("stops after the first try alone, with the same reason, when that try stalled after 10 minutes", async () => {
+    const { root, npm, record } = createRoot();
+
+    const { exitCode, text, waits } = await runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: results({ exitCode: 1, log: ABORTED }, { exitCode: 0 }) }, false, 600000);
+
+    assert.deepEqual([exitCode, readCalls(record).length, waits], [1, 1, []]);
+    assert.equal(text, "The root has no node_modules, so npm ci installs the root's and src/'s packages first, with install scripts off.\n"
+      + "npm ci stopped on a read that stalled, and another run would start more than 10 minutes after the first, so the install fails.\n");
   });
 
   it("starts the last try, after its 60 seconds, when that leaves it 10 seconds inside the 10 minutes", async () => {

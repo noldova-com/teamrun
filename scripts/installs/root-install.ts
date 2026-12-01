@@ -63,7 +63,7 @@ export class RootInstall {
   }
 
   private static formatOutOfTime(): string {
-    return `npm ci stopped on a read that stalled again, and another run would start more than ${RootInstall.RETRY_LIMIT / 60000} minutes after the first, so the install fails.\n`;
+    return `npm ci stopped on a read that stalled, and another run would start more than ${RootInstall.RETRY_LIMIT / 60000} minutes after the first, so the install fails.\n`;
   }
 
   public async runAsync(): Promise<number> {
