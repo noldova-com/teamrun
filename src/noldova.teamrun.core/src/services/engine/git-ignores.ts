@@ -26,7 +26,7 @@ export class GitIgnores {
         return new Set();
       const inside = paths.filter(t => !isAbsolute(t) && t !== Resources.parentDirectory
         && !t.startsWith(`${Resources.parentDirectory}${Resources.checkpointPathSeparator}`));
-      const isIgnored = GitIgnores.matcher(inside.length === 0 ? [] : await GitIgnores.ignoredPathsAsync(git, folder, inside, signal));
+      const isIgnored = GitIgnores.matcher(await GitIgnores.ignoredPathsAsync(git, folder, inside, signal));
       return new Set(paths.filter(isIgnored));
     }
     catch (error) {
