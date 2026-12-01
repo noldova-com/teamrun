@@ -14,7 +14,7 @@ import { delimiter, extname, join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { GitIgnores } from "@noldova/teamrun.core";
+import { GitIgnores, type IgnoredPaths } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
@@ -30,7 +30,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed);
 
-    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log:true", `${[...found.paths].join(",")}:${found.isChecked}`);
   }
 
   @TestMethod
@@ -47,7 +47,7 @@ export class GitIgnoresTests {
     const found = await new GitIgnores().ignoredAsync(folder,
       [...GitIgnoresTests.changed, "pkg/mod.py", "pkg/trace.log", "gone/deep/a.txt", "gone/deep/run.log", "src/gone.ts"]);
 
-    Assert.areEqual("_build/deep/map.js,debug.log,pkg/trace.log,gone/deep/run.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log,pkg/trace.log,gone/deep/run.log", [...found.paths].join(","));
   }
 
   @TestMethod
@@ -61,7 +61,7 @@ export class GitIgnoresTests {
     const found = await GitIgnoresTests.withVariableAsync("GIT_TRACE", trace, () => new GitIgnores().ignoredAsync(folder, ["base.txt", "kept.log", "src/chat.ts"]));
 
     const traced = readFileSync(trace, "utf8");
-    Assert.areEqual(0, found.size);
+    Assert.areEqual(0, found.paths.size);
     Assert.areEqual("true false", [traced.includes("ls-files -z --stage"), traced.includes("check-ignore")].map(String).join(" "));
   }
 
@@ -74,7 +74,7 @@ export class GitIgnoresTests {
     const found = await GitIgnoresTests.withVariableAsync("GIT_TRACE", trace, () => new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed));
 
     const traced = readFileSync(trace, "utf8");
-    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
     Assert.areEqual("true false", [traced.includes("check-ignore -z --stdin"), traced.includes("--others")].map(String).join(" "));
   }
 
@@ -85,7 +85,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(`${folder}\0`, GitIgnoresTests.changed);
 
-    Assert.areEqual(0, found.size);
+    Assert.areEqual(0, found.paths.size);
   }
 
   @TestMethod
@@ -109,7 +109,7 @@ export class GitIgnoresTests {
     const found = await GitIgnoresTests.withVariableAsync("PATH", [unreadable, String(process.env["PATH"])].join(delimiter),
       () => new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed));
 
-    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
   }
 
   @TestMethod
@@ -119,7 +119,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(folder, [...GitIgnoresTests.changed, "../outside.log"]);
 
-    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
   }
 
   @TestMethod
@@ -130,7 +130,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(folder, [...GitIgnoresTests.changed, ":out/a.js", ":!x.txt"]);
 
-    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
   }
 
   @TestMethod
@@ -138,15 +138,15 @@ export class GitIgnoresTests {
     using directory = new TemporaryDataDirectory();
     const folder = GitIgnoresTests.repository(directory.path);
     const missing = join(directory.path, "Developer");
-    const check = (): Promise<ReadonlySet<string>> => new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed);
-    const fromUsrBin = (): Promise<ReadonlySet<string>> => GitIgnoresTests.withVariableAsync("PATH", "/usr/bin", check);
+    const check = (): Promise<IgnoredPaths> => new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed);
+    const fromUsrBin = (): Promise<IgnoredPaths> => GitIgnoresTests.withVariableAsync("PATH", "/usr/bin", check);
 
     const passedOver = await GitIgnoresTests.withVariableAsync("DEVELOPER_DIR", missing, fromUsrBin);
     const kept = await GitIgnoresTests.withVariableAsync("DEVELOPER_DIR", null, fromUsrBin);
     const elsewhere = await GitIgnoresTests.withVariableAsync("DEVELOPER_DIR", missing, check);
 
     const expected: Readonly<Record<string, readonly number[]>> = { darwin: [0, 2], linux: [2, 2, 2], win32: [0, 0, 2] };
-    const sizes = [passedOver.size, kept.size, ...process.platform === "darwin" ? [] : [elsewhere.size]];
+    const sizes = [passedOver.paths.size, kept.paths.size, ...process.platform === "darwin" ? [] : [elsewhere.paths.size]];
     Assert.areEqual(JSON.stringify(expected[process.platform]), JSON.stringify(sizes));
   }
 
@@ -166,7 +166,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(folder, ["_build/deep/map.js", "inner/new.txt", "inner/gen/x.txt", "debug.log", "base.txt"]);
 
-    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
   }
 
   @TestMethod
@@ -178,7 +178,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed);
 
-    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
     Assert.isFalse(existsSync(join(folder, "fsmonitor-ran.txt")));
   }
 
@@ -195,7 +195,7 @@ export class GitIgnoresTests {
     const broken = await GitIgnoresTests.withVariableAsync("PATH", ["relative", programs].join(delimiter),
       () => new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed));
 
-    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([missing.size, broken.size]));
+    Assert.areEqual(JSON.stringify([0, 0, false, false]), JSON.stringify([missing.paths.size, broken.paths.size, missing.isChecked, broken.isChecked]));
   }
 
   @TestMethod
@@ -205,7 +205,7 @@ export class GitIgnoresTests {
     const never = await GitIgnoresTests.neverAnsweredAsync(directory.path);
     GitIgnoresTests.git(folder, "config", "include.path", never.path);
 
-    let found: ReadonlySet<string>;
+    let found: IgnoredPaths;
     try {
       found = await GitIgnoresTests.withVariableAsync("TEAMRUN_GIT_TIMEOUT_MS", "500",
         () => new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed));
@@ -214,7 +214,7 @@ export class GitIgnoresTests {
       never.close();
     }
 
-    Assert.areEqual(0, found.size);
+    Assert.areEqual("0:false", `${found.paths.size}:${found.isChecked}`);
   }
 
   @TestMethod
@@ -225,7 +225,7 @@ export class GitIgnoresTests {
     GitIgnoresTests.git(folder, "config", "include.path", never.path);
     const controller = new AbortController();
 
-    let found: ReadonlySet<string>;
+    let found: IgnoredPaths;
     try {
       const pending = new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed, controller.signal);
       controller.abort();
@@ -236,7 +236,7 @@ export class GitIgnoresTests {
     }
     rmSync(directory.path, { recursive: true });
 
-    Assert.areEqual(0, found.size);
+    Assert.areEqual("0:false", `${found.paths.size}:${found.isChecked}`);
   }
 
   @TestMethod
@@ -246,7 +246,7 @@ export class GitIgnoresTests {
 
     const stopped = await new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed, AbortSignal.abort());
 
-    Assert.areEqual(0, stopped.size);
+    Assert.areEqual("0:false", `${stopped.paths.size}:${stopped.isChecked}`);
   }
 
   @TestMethod
@@ -256,7 +256,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed, new AbortController().signal);
 
-    Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
+    Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
   }
 
   @TestMethod
@@ -268,7 +268,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(folder, ["debug.log"]);
 
-    Assert.areEqual(0, found.size);
+    Assert.areEqual("0:true", `${found.paths.size}:${found.isChecked}`);
   }
 
   @TestMethod
@@ -277,7 +277,7 @@ export class GitIgnoresTests {
 
     const found = await new GitIgnores().ignoredAsync(GitIgnoresTests.repository(directory.path), []);
 
-    Assert.areEqual(0, found.size);
+    Assert.areEqual("0:true", `${found.paths.size}:${found.isChecked}`);
   }
 
   private static async withVariableAsync<T>(name: string, value: string | null, action: () => Promise<T>): Promise<T> {

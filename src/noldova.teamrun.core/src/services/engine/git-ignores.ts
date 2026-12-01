@@ -8,36 +8,46 @@
 
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
+import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
 
 import "@noldova/context.core";
 
 import { GitCheckException } from "../../exceptions/git-check.exception.js";
+import { IgnoredPaths } from "../../models/ignored-paths.js";
 import { Resources } from "../../resources.js";
 
 export class GitIgnores {
-  public async ignoredAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlySet<string>> {
-    if (paths.length === 0 || signal?.aborted === true)
-      return new Set();
+  public async ignoredAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<IgnoredPaths> {
+    if (paths.length === 0)
+      return IgnoredPaths.checked(new Set<string>());
+    if (signal?.aborted === true)
+      return IgnoredPaths.unchecked;
     try {
       const git = GitIgnores.locate();
       if (Object.isNull(git))
-        return new Set();
+        return GitIgnores.unanswered(folder);
       const inside = paths.filter(t => !isAbsolute(t) && t !== Resources.parentDirectory
         && !t.startsWith(`${Resources.parentDirectory}${Resources.checkpointPathSeparator}`));
       const isIgnored = GitIgnores.matcher(await GitIgnores.ignoredPathsAsync(git, folder, inside, signal));
-      return new Set(paths.filter(isIgnored));
+      return IgnoredPaths.checked(new Set(paths.filter(isIgnored)));
     }
     catch (error) {
-      return GitIgnores.unanswered(error, new Set<string>());
+      if (error instanceof GitCheckException)
+        return GitIgnores.unanswered(folder);
+      throw error;
     }
   }
 
-  private static unanswered<T>(error: unknown, nothing: T): T {
-    if (error instanceof GitCheckException)
-      return nothing;
-    throw error;
+  private static unanswered(folder: string): IgnoredPaths {
+    let current = resolve(folder);
+    while (!existsSync(join(current, Resources.gitDirectoryName))) {
+      const parent = dirname(current);
+      if (parent === current)
+        return IgnoredPaths.checked(new Set<string>());
+      current = parent;
+    }
+    return IgnoredPaths.unchecked;
   }
 
   private static locate(): string | null {

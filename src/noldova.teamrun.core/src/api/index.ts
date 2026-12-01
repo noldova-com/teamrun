@@ -111,6 +111,7 @@ export { FileSnapshot } from "../models/file-snapshot.js";
 export { DiffRun } from "../models/diff-run.js";
 export { DiffHunk } from "../models/diff-hunk.js";
 export { ReplyEvidence } from "../models/reply-evidence.js";
+export { IgnoredPaths } from "../models/ignored-paths.js";
 export { QuestionAsk } from "../models/question-ask.js";
 export { QueuedAnswer } from "../models/queued-answer.js";
 export { SendAsk } from "../models/send-ask.js";
