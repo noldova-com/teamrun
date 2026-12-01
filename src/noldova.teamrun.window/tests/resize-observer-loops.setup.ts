@@ -11,7 +11,7 @@ import { ResizeObserverLoops } from "./fixtures/resize-observer-loops.fixture";
 const loops = ResizeObserverLoops.shared;
 
 afterEach(({ task }) => {
-  expect(loops.take(), `"${task.name}" or the test before it set off a ResizeObserver loop`).toEqual([]);
+  expect.soft(loops.take(), `"${task.name}" or the test before it set off a ResizeObserver loop`).toEqual([]);
 });
 
 afterAll(async () => {
