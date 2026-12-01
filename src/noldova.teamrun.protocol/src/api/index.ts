@@ -66,6 +66,7 @@ export { ProjectsLayoutSaveParams } from "../models/methods/projects-layout-save
 export { ComposerDefaultSaveParams } from "../models/methods/composer-default-save-params.js";
 export { ChatRewindParams, ChatRewindParams as ConversationRewindParams } from "../models/methods/chat-rewind-params.js";
 export { ChatRewindResult, ChatRewindResult as ConversationRewindResult } from "../models/methods/chat-rewind-result.js";
+export { ChatRewindScope } from "../models/methods/chat-rewind-scope.js";
 export { ChatSearchHit, ChatSearchHit as ConversationSearchHit } from "../models/methods/chat-search-hit.js";
 export { ChatSearchParams, ChatSearchParams as ConversationSearchParams } from "../models/methods/chat-search-params.js";
 export { ChatSearchResult, ChatSearchResult as ConversationSearchResult } from "../models/methods/chat-search-result.js";

@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ConversationMemberParams, type ConversationRewindParams, ConversationRewindResult, ConversationRewoundPayload, ErrorCode, Event, EventName,
-  ForkedSession, type Message, MessageAuthor } from "@noldova/teamrun.protocol";
+import { ChatRewindScope, type Conversation, ConversationMemberParams, type ConversationRewindParams, ConversationRewindResult, ConversationRewoundPayload,
+  ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -19,6 +19,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import { CheckpointRestore } from "../../models/checkpoint-restore.js";
 import { ForkRequest } from "../../models/fork-request.js";
+import { RestorePlan } from "../../models/restore-plan.js";
 import { RewoundChat } from "../../models/rewound-chat.js";
 import { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
@@ -65,11 +66,7 @@ export class KeptSessions {
     const folder = await this.requireWorkFolderAsync(conversation, true);
     if (!Object.isNull(await this.messages.findOpenReplyAsync(conversation.id)))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(conversation.id), [conversation.id]);
-    const target = await this.messages.findAsync(params.messageId);
-    if (Object.isNull(target))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(params.messageId), [params.messageId]);
-    if (target.conversationId !== conversation.id)
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotInConversation(target.id, conversation.id), [target.id, conversation.id]);
+    const target = await this.requireTargetAsync(conversation, params.messageId);
 
     const projectLease = this.context.projectActivity.enter(folder.path);
     try {
@@ -90,6 +87,18 @@ export class KeptSessions {
     finally {
       this.context.projectActivity.leave(projectLease);
     }
+  }
+
+  public async rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope> {
+    const conversation = await this.requireConversationAsync(params.conversationId);
+    const folder = await this.requireWorkFolderAsync(conversation, false);
+    const target = await this.requireTargetAsync(conversation, params.messageId);
+    const going = await this.messages.listOutlinesAsync(conversation.id, target.sequence === 0 ? null : target.sequence - 1);
+    const firstReply = going.find(t => t.author === MessageAuthor.Provider);
+    if (!params.restoreFiles || Object.isUndefined(firstReply) || Object.isNull(this.checkpoints))
+      return new ChatRewindScope(null);
+    const plan = await this.planRestoreAsync(folder, firstReply, going);
+    return new ChatRewindScope(plan instanceof RestorePlan ? plan.wholeFolderReason : null);
   }
 
   public async releaseFolderAsync(conversationId: string, signal?: AbortSignal): Promise<void> {
@@ -153,23 +162,44 @@ export class KeptSessions {
     });
   }
 
+  private async requireTargetAsync(conversation: Conversation, messageId: string): Promise<Message> {
+    const target = await this.messages.findAsync(messageId);
+    if (Object.isNull(target))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(messageId), [messageId]);
+    if (target.conversationId !== conversation.id)
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotInConversation(target.id, conversation.id), [target.id, conversation.id]);
+    return target;
+  }
+
   private async restoreAsync(folder: WorkFolder, reply: Message, going: readonly Message[]): Promise<CheckpointRestore> {
+    if (Object.isNull(this.checkpoints))
+      return CheckpointRestore.refused(Resources.noCheckpointRefusal);
+    const plan = await this.planRestoreAsync(folder, reply, going);
+    return plan instanceof CheckpointRestore ? plan : await this.checkpoints.restoreAsync(folder, plan.checkpoint, plan.files);
+  }
+
+  private async planRestoreAsync(folder: WorkFolder, reply: Message, going: readonly Message[]): Promise<RestorePlan | CheckpointRestore> {
     if (!KeptSessions.ranIn(folder, await this.messages.findCheckpointFolderAsync(reply.id)))
       return CheckpointRestore.refused(Resources.checkpointFolderChangedRefusal);
     const checkpoint = await this.messages.findCheckpointAsync(reply.id);
-    if (Object.isNull(checkpoint) || Object.isNull(this.checkpoints))
+    if (Object.isNull(checkpoint))
       return CheckpointRestore.refused(Resources.noCheckpointRefusal);
     const replies: Message[] = [];
-    let isPartial = false;
+    let wholeFolderReason: string | null = null;
     for (const t of going.filter(u => u.author === MessageAuthor.Provider)) {
       const message = await this.requireMessageAsync(t.id);
       if (Object.isNull(message.startedAt) || !KeptSessions.ranIn(folder, await this.messages.findCheckpointFolderAsync(t.id)))
         continue;
-      if (Object.isNull(await this.messages.findCheckpointAsync(t.id)) || ReplyRun.hasPartialEvidence(message.details))
-        isPartial = true;
+      wholeFolderReason ??= await this.wholeFolderReasonAsync(message);
       replies.push(message);
     }
-    return await this.checkpoints.restoreAsync(folder, checkpoint, isPartial ? null : replies.flatMap(t => ReplyRun.reportedFiles(t.details)));
+    return new RestorePlan(checkpoint, Object.isNull(wholeFolderReason) ? replies.flatMap(t => ReplyRun.reportedFiles(t.details)) : null, wholeFolderReason);
+  }
+
+  private async wholeFolderReasonAsync(reply: Message): Promise<string | null> {
+    if (Object.isNull(await this.messages.findCheckpointAsync(reply.id)))
+      return Resources.wholeFolderNoCheckpointReason;
+    return ReplyRun.hasPartialEvidence(reply.details) ? Resources.wholeFolderPartialEvidenceReason : null;
   }
 
   private static ranIn(folder: WorkFolder, folderId: string | null): boolean {

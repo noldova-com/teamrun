@@ -27,6 +27,7 @@ import {
   ConversationIdParams,
   type ConversationRewindParams,
   ConversationRewindResult,
+  type ChatRewindScope,
   type Department,
   DetailEventPayload,
   DetailKind,
@@ -850,6 +851,10 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
 
   public rewindAsync(params: ConversationRewindParams): Promise<ConversationRewindResult> {
     return this.keptSessions.rewindAsync(params);
+  }
+
+  public rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope> {
+    return this.keptSessions.rewindScopeAsync(params);
   }
 
   public releaseFolderAsync(conversationId: string): Promise<void> {

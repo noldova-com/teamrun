@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import { AbilityCell, ConversationListParams, ConversationRewindParams, ConversationRewindResult, DetailKind, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind,
+import { AbilityCell, ChatRewindScope, ConversationListParams, ConversationRewindParams, ConversationRewindResult, DetailKind, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind,
   RequestedSettings } from "@noldova/teamrun.protocol";
 import { DialogService, DialogTokens, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -70,6 +70,11 @@ describe("RewindDialogComponent", () => {
     t.answer(MethodName.ProviderKindList, () => kinds.map(u => u.toJson()));
   };
   const text = (): string | undefined => field(".nol-teamrun-rewind-text").textContent?.trim();
+  const reason = "A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder.";
+  const wholeFolder = (t: FakeWindowPartContext): void => {
+    t.answer(MethodName.ChatRewindScope, () => new ChatRewindScope(reason).toJson());
+  };
+  const note = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-teamrun-rewind-whole-folder");
   const create = async (configure: (context: FakeWindowPartContext) => void = () => undefined, select: boolean = true,
     message: Message = SampleData.userMessage): Promise<void> => {
     context = SampleData.createContext();
@@ -152,6 +157,40 @@ describe("RewindDialogComponent", () => {
     await create(showing(messages), true, target);
 
     expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`);
+  });
+
+  it("says before a rewind with Restore files that it puts back the whole folder, and why, and nothing once the box is cleared", async () => {
+    await create(wholeFolder);
+
+    const params = ConversationRewindParams.fromJson(context.parametersOf(MethodName.ChatRewindScope));
+    expect(`${params.conversationId} ${params.messageId} ${params.restoreFiles}`).toBe(`${SampleData.conversation.id} ${SampleData.userMessage.id} true`);
+    expect(note()?.textContent?.trim()).toBe(reason);
+    expect(note()?.classList.contains("nol-field-message-warning")).toBe(true);
+
+    box().click();
+    await settle();
+
+    expect(note()).toBeNull();
+
+    box().click();
+    await settle();
+
+    expect(note()?.textContent?.trim()).toBe(reason);
+  });
+
+  it.each([
+    { scope: "covers only the removed replies' files", configure: (t: FakeWindowPartContext): void => {
+      t.answer(MethodName.ChatRewindScope, () => new ChatRewindScope(null).toJson());
+    } },
+    { scope: "can't be read", configure: (t: FakeWindowPartContext): void => {
+      t.fail(MethodName.ChatRewindScope, "Core is gone.");
+    } }
+  ])("says nothing about the folder when the restore's scope $scope", async ({ configure }) => {
+    await create(configure);
+
+    expect(context.parametersOf(MethodName.ChatRewindScope)).toBeDefined();
+    expect(note()).toBeNull();
+    expect(element().querySelector("nol-field-message")).toBeNull();
   });
 
   it("keeps the files as they are when the person clears the box", async () => {
@@ -320,6 +359,26 @@ describe("RewindDialogComponent", () => {
         AppearanceFixture.expectPixels(part.left, form.left);
       expect(text.right).toBeLessThanOrEqual(form.right + 0.5);
       expect(restore.right).toBeLessThanOrEqual(form.right + 0.5);
+    });
+
+    it("puts the whole-folder note in the warning colour a step under the box, from the form's start edge and within its end", async () => {
+      await create(wholeFolder);
+      const probe = document.createElement("span");
+      probe.style.color = "var(--nol-warning)";
+      element().append(probe);
+      const warning = getComputedStyle(probe).color;
+      probe.remove();
+      const form = rect(field("form"));
+      const restore = rect(field(".nol-teamrun-restore-files"));
+      const choice = rect(field(".nol-teamrun-rewind-choice"));
+      const whole = rect(field(".nol-teamrun-rewind-whole-folder"));
+
+      AppearanceFixture.expectPixels(whole.top - restore.bottom, space(3) + space(1));
+      AppearanceFixture.expectPixels(whole.left, form.left);
+      AppearanceFixture.expectPixels(whole.bottom, choice.bottom);
+      expect(whole.right).toBeLessThanOrEqual(form.right + 0.5);
+      expect(whole.height).toBeGreaterThan(0);
+      expect(getComputedStyle(field(".nol-teamrun-rewind-whole-folder")).color).toBe(warning);
     });
 
     it("puts Close as a text button before Rewind, half a rem apart, with Rewind at the end of the actions", async () => {

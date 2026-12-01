@@ -498,6 +498,8 @@ export class RequestDispatcher {
       }
       case MethodName.ConversationRewind:
         return (await this.engine.rewindAsync(ConversationRewindParams.fromJson(payload))).toJson();
+      case MethodName.ChatRewindScope:
+        return (await this.engine.rewindScopeAsync(ConversationRewindParams.fromJson(payload))).toJson();
       case MethodName.ConversationSearch:
         return (await this.conversations.searchAsync(ConversationSearchParams.fromJson(payload))).toJson();
       case MethodName.ChatFind:

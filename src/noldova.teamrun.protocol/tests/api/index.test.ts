@@ -146,6 +146,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatRenameParams);
     Assert.isDefined(api.ChatRewindParams);
     Assert.isDefined(api.ChatRewindResult);
+    Assert.isDefined(api.ChatRewindScope);
     Assert.isDefined(api.ChatSearchHit);
     Assert.isDefined(api.ChatSearchParams);
     Assert.isDefined(api.ChatSearchResult);

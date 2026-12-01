@@ -26,6 +26,7 @@ import type {
   ConversationResponderParams,
   ConversationRewindParams,
   ConversationRewindResult,
+  ChatRewindScope,
   LinkedPaths,
   Message,
   MessageIdParams,
@@ -75,6 +76,7 @@ export interface IConversationEngine {
   planFirstAsync(conversationId: string): Promise<void>;
   decideAsync(params: ApprovalDecideParams): Promise<Approval>;
   rewindAsync(params: ConversationRewindParams): Promise<ConversationRewindResult>;
+  rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope>;
   releaseFolderAsync(conversationId: string): Promise<void>;
   openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation>;
   createChatAsync(params: ConversationCreateParams): Promise<Conversation>;

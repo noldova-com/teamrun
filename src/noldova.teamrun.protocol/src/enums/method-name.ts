@@ -101,6 +101,7 @@ export enum MethodName {
   ChatFolderAttach = "ChatFolderAttach",
   ChatFolderDetach = "ChatFolderDetach",
   ConversationRewind = "ConversationRewind",
+  ChatRewindScope = "ChatRewindScope",
   ConversationSearch = "ConversationSearch",
   ChatFind = "ChatFind",
   MessageSearch = "MessageSearch",
