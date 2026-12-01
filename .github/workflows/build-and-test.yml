@@ -27,14 +27,14 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@1bfe65a51c68165f6df9baea440adbd21b9aeab4 # v2.60.2
+    uses: noldova-com/.github/.github/workflows/versions.yml@107a53548fea94684e3d461fae1b0d526f4ad201 # v2.61.0
     permissions: {}
     with:
       targets: linux-x64 linux-arm64 windows-x64 windows-arm64 macos-x64 macos-arm64
 
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@1bfe65a51c68165f6df9baea440adbd21b9aeab4 # v2.60.2
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@107a53548fea94684e3d461fae1b0d526f4ad201 # v2.61.0
     permissions:
       contents: read
       packages: read
@@ -68,7 +68,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: matrix.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@1bfe65a51c68165f6df9baea440adbd21b9aeab4 # v2.60.2
+        uses: noldova-com/.github/.github/actions/dev-drive@107a53548fea94684e3d461fae1b0d526f4ad201 # v2.61.0
         with:
           path: ${{ env.CHECKOUT }}
 
@@ -81,15 +81,15 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.14.0'
           package-manager-cache: false
 
       - name: Verify the toolchain
         run: |
           node --version
           npm --version
-          test "$(node --version)" = v26.13.1
-          test "$(npm --version)" = 11.20.0
+          test "$(node --version)" = v26.14.0
+          test "$(npm --version)" = 11.21.3
 
       - name: Install the dependencies
         working-directory: ${{ env.CHECKOUT || github.workspace }}
@@ -149,15 +149,15 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.14.0'
           package-manager-cache: false
 
       - name: Verify the toolchain
         run: |
           node --version
           npm --version
-          test "$(node --version)" = v26.13.1
-          test "$(npm --version)" = 11.20.0
+          test "$(node --version)" = v26.14.0
+          test "$(npm --version)" = 11.21.3
 
       - name: Install the dependencies
         timeout-minutes: 8

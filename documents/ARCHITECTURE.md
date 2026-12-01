@@ -42,7 +42,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - Every TeamRun package takes Noldova Desktop's, context's and the kit's packages as peer dependencies, so the app installs one copy of each; the Dependency pins check fails on one among a package's dependencies.
   Its peers on Noldova Desktop's packages take `noldovaDesktop`, and those on context's and the kit's packages a range of the same form, from the version the module builds against, or one below it, to the next minor, now `>=0.0.8 <0.1.0` and `>=0.0.18 <0.1.0`; the Dependency pins check fails when a peer on context's or the kit's packages names an exact version or starts more than one version below the pin, or when the ranges differ from `noldovaDesktop`, end elsewhere, or leave out the pin of the project that installs the package, the root's, or `src/`'s for the window part.
 - **Node's API:** the runtime part runs in the app's main process on the Node.js that Electron embeds, 24.22.0 in Noldova Desktop 0.0.9's Electron 44.9.1, so it calls only what that Node has.
-  The build type-checks it against `@types/node` 26 and the tests run on Node 26.13.1, so a call only Node 26 has passes both, and a review keeps it out.
+  The build type-checks it against `@types/node` 26 and the tests run on Node 26.14.0, so a call only Node 26 has passes both, and a review keeps it out.
 
 ## The window part
 
