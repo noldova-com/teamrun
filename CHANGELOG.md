@@ -7,6 +7,11 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Changed
+
+- **Git:** TeamRun takes only the Git view from Git: History, the Commit view, Workspaces, the Repository view, the Dashboard, Across repositories, Clone and Initialize appear in no layout, menu, Search or shortcut, a fresh install and Reset the layout show Explorer alone on the left, and a layout saved with their tabs opens without them (#416).
+- **Git:** TeamRun ships Git 0.0.15 and checkpoints 0.0.8: undoing a discard or a stash apply waits at most 2 minutes for its preview and 2 for its restore, rather than holding the Git view busy for good, and checkpoints bounds every wait on its own Git processes (#416).
+
 ### Fixed
 
 - **Sustain:** a teammate that moved to a fallback account stays there while that account has usage left, instead of moving on, with a note that it had reached its usage limit, when another entry resets sooner or comes back ahead of it; a move off an account that is turned off or signed out says so, instead of that it reached its usage limit (#51).
