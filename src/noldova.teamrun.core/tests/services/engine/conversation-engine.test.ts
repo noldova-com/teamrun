@@ -303,6 +303,7 @@ export class ConversationEngineTests {
 
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(before.replies[0]!.id))?.status);
     Assert.isNull(await host.messages.findCheckpointAsync(before.replies[0]!.id));
+    Assert.areEqual(Resources.checkpointNotTakenNote, (await host.messages.findAsync(before.replies[0]?.id ?? String.empty))?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(after.replies[0]!.id))?.status);
     Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(after.replies[0]!.id)));
     Assert.isUndefined((await host.messages.findAsync(after.replies[0]!.id))?.details.find(t => t.kind === DetailKind.FileChange));
@@ -1483,8 +1484,9 @@ export class ConversationEngineTests {
       notes.push(details.filter(t => t.kind === DetailKind.Note).map(t => `${t.text}:${JSON.stringify(t.payload)}`).join("|"));
     }
 
-    const note = `${Resources.uncomparedWorkingTree}:${JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true })}`;
-    Assert.areEqual([note, note, note].join(","), notes.join(","));
+    const payload = JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true });
+    const note = `${Resources.uncomparedWorkingTree}:${payload}`;
+    Assert.areEqual([`${Resources.checkpointNotTakenNote}:${payload}`, note, note].join(","), notes.join(","));
   }
 
   @TestMethod
@@ -1939,7 +1941,7 @@ export class ConversationEngineTests {
 
     Assert.isNull(secondCheckpoint);
     Assert.areEqual(MessageStatus.Completed, secondReply?.status);
-    Assert.isFalse(secondReply?.details.some(t => t.kind === DetailKind.Note) ?? true);
+    Assert.areEqual(Resources.checkpointNotTakenNote, secondReply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
     Assert.areEqual("null", JSON.stringify(host.checkpoints.previews[0]?.paths));
     Assert.areEqual(2, result.restoredFiles);
     Assert.areEqual("base.txt:one\n", readdirSync(folder).map(t => `${t}:${readFileSync(join(folder, t), "utf8")}`).join());
