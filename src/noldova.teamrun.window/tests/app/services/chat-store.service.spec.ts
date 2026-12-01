@@ -11,7 +11,7 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandRun, FailureCode, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   AcpAgentEntry,
@@ -2738,6 +2738,25 @@ describe("ChatStoreService", () => {
     await store.rewind(SampleData.userMessage, false);
     expect(ids()).toEqual([]);
     expect(store.pendingApprovals()).toEqual([]);
+  });
+
+  it("posts why no files came back when a rewind's restore is refused, and nothing when they did", async () => {
+    const marked = new Conversation("c1", "p1", "Chat", SampleData.timestamp, SampleData.timestamp, true);
+    const refusal = "The chat's folder has changed since that reply, so no files were restored.";
+    context.answer(MethodName.ConversationRewind, t => new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId], null, false, refusal).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+
+    const result = await store.rewind(SampleData.userMessage, true);
+    const refused = context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text, t.severity, t.open]);
+    context.answer(MethodName.ConversationRewind, t => new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId], 2).toJson());
+    context.emit(EventName.MessageCreated, SampleData.reply.toJson());
+    await store.rewind(SampleData.reply, true);
+
+    expect(result?.restoreRefusal).toBe(refusal);
+    expect(refused).toEqual([[Resources.formatNoticeKey(ChatAction.Rewind, "m1"), Resources.rewoundWithoutFilesTitle, refusal, NotificationSeverity.Error,
+      new CommandRun(QualifiedName.parse(Resources.openChatCommand), { [Resources.chatIdArgument]: "c1" })]]);
+    expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.key)).toEqual([Resources.formatNoticeKey(ChatAction.Rewind, "m1")]);
   });
 
   it("empties the shown rows of a chat whose index was forgotten once a rewind from elsewhere comes", async () => {

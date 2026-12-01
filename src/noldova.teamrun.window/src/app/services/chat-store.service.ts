@@ -1453,6 +1453,8 @@ export class ChatStoreService {
       this.applyRewound(new ConversationRewoundPayload(conversationId, fromSequence));
       const removed = new Set(result.removedMessageIds);
       this.approvalsSignal.update(t => t.filter(u => !removed.has(u.messageId)));
+      if (!Object.isNull(result.restoreRefusal))
+        this.actionFailed(ChatAction.Rewind, target.id, conversationId, NotificationSeverity.Error, () => Resources.rewoundWithoutFilesTitle)(result.restoreRefusal);
     }, report);
 
     return result;
