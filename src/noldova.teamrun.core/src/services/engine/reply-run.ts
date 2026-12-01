@@ -218,7 +218,7 @@ export class ReplyRun implements ITurnListener {
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
       const compared = await this.reportChangesAsync(checkpoint, this.afterTurn);
-      if (!Object.isNull(checkpoint))
+      if (!Object.isNull(checkpoint) && this.message.details.some(t => t.kind === DetailKind.Command || t.kind === DetailKind.FileChange))
         await this.appendDetailAsync(DetailKind.Note, Resources.wakeCheckpointNote, ReplyRun.partialNote());
       await this.reportCommandWritesAsync();
       await this.reportCommandNotesAsync(compared);

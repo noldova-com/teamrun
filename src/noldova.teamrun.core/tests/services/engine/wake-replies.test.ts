@@ -179,8 +179,10 @@ export class WakeRepliesTests {
     const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
+    const captured = host.listener.next(EventName.ReplyCheckpointEnded);
     const wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null)) ?? null;
-    await host.engine.waitForIdle();
+    await captured;
+    await wake?.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm run build", { command: "npm run build", status: "inProgress" }, "w-1"));
     writeFileSync(join(folder, "woken.txt"), "built\n");
     wake?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
@@ -189,7 +191,7 @@ export class WakeRepliesTests {
     const change = shown?.details.find(t => t.kind === DetailKind.FileChange)?.payload as { changes: { path: string }[] } | undefined;
 
     Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(woken?.id ?? "")));
-    Assert.areEqual("woken.txt", change?.changes.map(t => t.path).join(","));
+    Assert.areEqual(join(folder, "woken.txt"), change?.changes.map(t => t.path).join(","));
   }
 
   @TestMethod

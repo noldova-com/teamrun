@@ -2282,14 +2282,13 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
 
   private async followWithToolsAsync(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): Promise<void> {
     const requested = await this.startedRequestedAsync(item.message);
-    const run = this.createRun(item, null, requested);
+    const run = this.createRun(item, folder, requested);
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
     this.state.replyRuns.set(item, run);
     for (const resume of this.state.runWaits.get(item) ?? [])
       resume();
     try {
       await wake.useToolsAsync(tools);
-      await this.messages.setCheckpointFolderAsync(item.message.id, folder.id);
       await run.followAsync(wake);
     }
     finally {
