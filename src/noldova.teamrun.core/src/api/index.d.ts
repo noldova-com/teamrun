@@ -4428,11 +4428,6 @@ export declare class Resources {
    */
   public static readonly gitSafeArguments: readonly string[];
   /**
-   * The arguments that list, once and ended by `Resources.nullSeparator`, the untracked paths Git ignores in the folder, a folder ignored
-   * whole as one path ending in `/`.
-   */
-  public static readonly gitListIgnoredArguments: readonly string[];
-  /**
    * The arguments that list the index's entries, each ended by `Resources.nullSeparator`, to find its submodules.
    */
   public static readonly gitListStagedArguments: readonly string[];
@@ -9356,15 +9351,15 @@ export declare class ReplyCheckpoints {
 }
 
 /**
- * The paths among a reply's working-tree changes that the person's Git ignores, from one `git ls-files --others --ignored --exclude-standard
- * --directory` walk of the folder, which never lists a tracked file or a path inside a submodule. Git is the one found in the path's absolute
+ * The paths among a reply's working-tree changes that the person's Git ignores, asked of Git for those paths only, never by a walk of the
+ * folder: the index takes out tracked paths and those inside a submodule, and `git check-ignore --stdin` checks the rest. Git is the one found in the path's absolute
  * folders, started in its own folder with `-C` and with the folder's `core.fsmonitor` program off, so no program the folder names runs.
  */
 export declare class GitIgnores {
   /**
-   * Gets the paths among `paths`, relative to `folder` with `/` between names, that Git ignores in `folder`: those it lists, those inside
-   * a folder it lists, and removed paths whose highest missing folder, or the path itself, it ignores, those in a submodule left out; when the check of the removed
-   * paths fails, the listed ones are still given. Git
+   * Gets the paths among `paths`, relative to `folder` with `/` between names, that Git ignores in `folder`: untracked paths it ignores, and
+   * removed paths whose highest missing folder it ignores; a tracked path, a path in a submodule and a path outside `folder` are never
+   * ignored. Git
    * is the first one in the path's absolute folders, read at each call, passing over macOS's stand-in when the active developer
    * folder is missing; it runs for at most `Resources.gitTimeout` milliseconds, or `Resources.gitTimeoutVariable`'s value.
    * @param folder The chat's folder.

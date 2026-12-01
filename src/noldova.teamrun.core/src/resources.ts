@@ -925,7 +925,6 @@ export class Resources {
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
   public static readonly gitSafeArguments: readonly string[] = ["-c", "core.fsmonitor=false"];
-  public static readonly gitListIgnoredArguments: readonly string[] = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"];
   public static readonly gitListStagedArguments: readonly string[] = ["ls-files", "-z", "--stage"];
   public static readonly gitCheckIgnoreArguments: readonly string[] = ["check-ignore", "-z", "--stdin"];
   public static readonly gitListedExitCodes: readonly number[] = [0];

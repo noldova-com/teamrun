@@ -58,11 +58,24 @@ export class GitIgnoresTests {
       rmSync(join(folder, name));
     const trace = join(directory.path, "trace.txt");
 
+    const found = await GitIgnoresTests.withVariableAsync("GIT_TRACE", trace, () => new GitIgnores().ignoredAsync(folder, ["base.txt", "kept.log", "src/chat.ts"]));
+
+    const traced = readFileSync(trace, "utf8");
+    Assert.areEqual(0, found.size);
+    Assert.areEqual("true false", [traced.includes("ls-files -z --stage"), traced.includes("check-ignore")].map(String).join(" "));
+  }
+
+  @TestMethod
+  public async asksGitAboutTheChangedPathsOnlyAndNeverListsTheWholeFolder(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folder = GitIgnoresTests.repository(directory.path);
+    const trace = join(directory.path, "trace.txt");
+
     const found = await GitIgnoresTests.withVariableAsync("GIT_TRACE", trace, () => new GitIgnores().ignoredAsync(folder, GitIgnoresTests.changed));
 
     const traced = readFileSync(trace, "utf8");
     Assert.areEqual("_build/deep/map.js,debug.log", [...found].join(","));
-    Assert.areEqual("true false", [traced.includes("ls-files -z --stage"), traced.includes("check-ignore")].map(String).join(" "));
+    Assert.areEqual("true false", [traced.includes("check-ignore -z --stdin"), traced.includes("--others")].map(String).join(" "));
   }
 
   @TestMethod
@@ -100,7 +113,7 @@ export class GitIgnoresTests {
   }
 
   @TestMethod
-  public async keepsTheListedPathsWhenGitCantCheckTheRemovedOnes(): Promise<void> {
+  public async asksNothingAboutAPathOutsideTheFolderAndFindsTheOthers(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const folder = GitIgnoresTests.repository(directory.path);
 
