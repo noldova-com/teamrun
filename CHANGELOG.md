@@ -32,6 +32,7 @@ The pull request that then names the version here on `main` also adds the releas
   - a checkpoint of given paths, such as a discard's, reads only those paths, however large the rest of the folder is;
   - after a restore that recovered its folder, a later checkpoint keeps its empty folders, so they no longer show as deleted;
   - checkpoints bounds every wait on its own Git processes.
+- **Git:** TeamRun ships Git 0.0.19 and checkpoints 0.0.11 (#449): comparing a checkpoint with the folder walks only the paths that changed since the newest whole capture, through Git's fsmonitor daemon, and comparing a checkpoint of given paths, such as a discard's, reads only those paths, so both take a fraction of the time in a large folder.
 
 ### Fixed
 
