@@ -19,6 +19,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Chats:** a reply that waits for its plan's approval keeps offering Approve plan after you scroll up a long chat and back, instead of losing it when the rows above arrived out of order, which left the teammate waiting without asking you (#440).
 - **Sustain:** a teammate that moved to a fallback account stays there while that account has usage left, instead of moving on, with a note that it had reached its usage limit, when another entry resets sooner or comes back ahead of it; a move off an account that is turned off or signed out says so, instead of that it reached its usage limit (#51).
 - **Rewind:** when a rewind restored the files but then failed before removing its messages, for example while reading the chat's history, it says the files came back and the messages were kept, as it already did when removing them failed (#418).
 - **Rewind:** a reply a teammate started itself when a background task ended now takes a checkpoint and lists the files it changed, so a rewind past it can put the folder back, instead of having none (#418).
