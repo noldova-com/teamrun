@@ -7,6 +7,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+## 0.0.13
+
 ### Changed
 
 - **Modules:** TeamRun ships Noldova Desktop 0.0.29, terminal 0.0.11, Git 0.0.18, checkpoints 0.0.10, the browser 0.0.8, computer use 0.0.3, the code editor 0.0.3 and the UI kit 0.0.54, on Angular 22.3.2 (#435):
