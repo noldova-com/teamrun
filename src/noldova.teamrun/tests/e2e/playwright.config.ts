@@ -16,6 +16,8 @@ export default defineConfig({
   testDir: import.meta.dirname,
   testMatch: "*.spec.ts",
   timeout: 300_000,
+  globalTimeout: 2_100_000,
+  globalTeardown: path.join(import.meta.dirname, "fixtures", "global-teardown.ts"),
   workers: 1,
   retries: 0,
   forbidOnly: true,

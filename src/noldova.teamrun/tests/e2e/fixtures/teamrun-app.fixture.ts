@@ -21,8 +21,10 @@ import type { ITabRow } from "../interfaces/i-tab-row.ts";
 import type { ITeamRunFixtures } from "../interfaces/i-team-run-fixtures.ts";
 import type { IWebViewElement } from "../interfaces/i-web-view-element.ts";
 import type { IWindowBounds } from "../interfaces/i-window-bounds.ts";
+import { BoundedCommand } from "./bounded-command.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
+import { LaunchedApps } from "./launched-apps.ts";
 import { PollTiming } from "./poll-timing.ts";
 import { ProcessStatus } from "./process-status.ts";
 import { StartedProcess } from "./started-process.ts";
@@ -379,11 +381,16 @@ export class TeamRunApp {
     });
     this.application = application;
     const child = application.process();
+    const pid = child.pid;
+    if (process.platform !== "win32" && !Object.isUndefined(pid))
+      LaunchedApps.add(pid);
     this.child = child;
     this.hasExited = false;
     child.stdout?.on("data", (data: Buffer) => this.output.push(data.toString()));
     child.stderr?.on("data", (data: Buffer) => this.output.push(data.toString()));
     child.once("exit", () => {
+      if (!Object.isUndefined(pid))
+        LaunchedApps.remove(pid);
       if (this.child === child)
         this.hasExited = true;
     });
@@ -473,8 +480,8 @@ export class TeamRunApp {
   }
 
   public run(args: readonly string[]): string {
-    const result = spawnSync(TeamRunApp.electron, [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`],
-      { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, timeout: TeamRunApp.QUIT_TIMEOUT });
+    const result = BoundedCommand.run(TeamRunApp.electron, [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`],
+      { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }, TeamRunApp.QUIT_TIMEOUT);
     return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
   }
 
@@ -670,7 +677,7 @@ export class TeamRunApp {
   }
 
   private static startedBefore(pid: number, file: string): boolean {
-    const result = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+    const result = BoundedCommand.run("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
     const started = Date.parse((result.stdout ?? "").trim());
     return Number.isFinite(started) && started <= statSync(file).mtimeMs;
   }
