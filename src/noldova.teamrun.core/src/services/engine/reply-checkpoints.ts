@@ -24,6 +24,7 @@ import {
 } from "@noldova/checkpoints.protocol";
 import "@noldova/context.core";
 
+import { TimeoutException } from "../../exceptions/timeout.exception.js";
 import type { ICheckpointsService } from "../../interfaces/i-checkpoints.service.js";
 import { CheckpointRestore } from "../../models/checkpoint-restore.js";
 import { ReplyEvidence } from "../../models/reply-evidence.js";
@@ -34,17 +35,56 @@ import { GitIgnores } from "./git-ignores.js";
 
 export class ReplyCheckpoints {
   private readonly service: ICheckpointsService;
+  private readonly deadline: number;
+  private readonly deleteDeadline: number;
   private readonly ignores: GitIgnores = new GitIgnores();
+  private readonly restoring: Map<string, Promise<void>> = new Map();
 
-  public constructor(service: ICheckpointsService) {
+  public constructor(service: ICheckpointsService, deadline: number = Resources.checkpointDeadline, deleteDeadline: number = Resources.checkpointDeleteDeadline) {
     this.service = service;
+    this.deadline = deadline;
+    this.deleteDeadline = deleteDeadline;
   }
 
   public async captureAsync(folder: WorkFolder, replyId: string, signal?: AbortSignal): Promise<CaptureResult> {
-    return await this.service.captureAsync(new CaptureRequest(ReplyCheckpoints.referenceOf(folder), Resources.formatCheckpointLabel(replyId)), signal);
+    const request = new CaptureRequest(ReplyCheckpoints.referenceOf(folder), Resources.formatCheckpointLabel(replyId));
+    return await ReplyCheckpoints.withinAsync(within => this.service.captureAsync(request, within), this.deadline, Resources.captureTimedOut, signal);
   }
 
   public async changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal?: AbortSignal): Promise<ReplyEvidence> {
+    return await ReplyCheckpoints.withinAsync(within => this.compareAsync(workFolder, checkpoint, isReported, within), this.deadline, Resources.compareTimedOut, signal);
+  }
+
+  public async restoreAsync(workFolder: WorkFolder, checkpoint: string, files: readonly string[] | null): Promise<CheckpointRestore> {
+    if (this.restoring.has(workFolder.path))
+      return CheckpointRestore.refused(Resources.restoreStillRunningRefusal);
+    const folder = ReplyCheckpoints.referenceOf(workFolder);
+    const scope = Object.isNull(files) ? null : ReplyCheckpoints.scopeOf(workFolder.path, files);
+    try {
+      const previewed = await ReplyCheckpoints.withinAsync(within => this.service.previewRestoreAsync(new PreviewRequest(folder, checkpoint, scope), within),
+        this.deadline, Resources.previewTimedOut);
+      if (Object.isNull(previewed.plan))
+        return CheckpointRestore.refused(Resources.formatRestoreRefusal(previewed.outcome.value));
+      const plan = previewed.plan;
+      const restored = await ReplyCheckpoints.withinAsync(within => this.service.restoreAsync(new RestoreRequest(folder, plan), within),
+        this.deadline, Resources.restoreTimedOut, undefined, running => this.holdUntilSettled(workFolder.path, running));
+      return restored.outcome.isRestored ? CheckpointRestore.restored(plan.steps.length)
+        : CheckpointRestore.refused(Resources.formatRestoreRefusal(restored.outcome.value));
+    }
+    catch (error) {
+      if (error instanceof TimeoutException)
+        return CheckpointRestore.refused(error.message);
+      throw error;
+    }
+  }
+
+  public async deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean> {
+    const request = new DeleteFolderRequest(ReplyCheckpoints.referenceOf(folder));
+    const deleted = await ReplyCheckpoints.withinAsync(within => this.service.deleteFolderAsync(request, within), this.deleteDeadline, Resources.deleteTimedOut, signal);
+    return deleted.outcome.value === Resources.checkpointsDeleted;
+  }
+
+  private async compareAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal: AbortSignal): Promise<ReplyEvidence> {
     const folder = ReplyCheckpoints.referenceOf(workFolder);
     const compared = await this.service.compareAsync(new CompareRequest(folder, checkpoint, null), signal);
     if (!compared.outcome.isCompared)
@@ -68,23 +108,39 @@ export class ReplyCheckpoints {
     return ReplyEvidence.compared(changes, isComplete, ignored.isChecked);
   }
 
-  public async restoreAsync(workFolder: WorkFolder, checkpoint: string, files: readonly string[] | null): Promise<CheckpointRestore> {
-    const folder = ReplyCheckpoints.referenceOf(workFolder);
-    const previewed = await this.service.previewRestoreAsync(new PreviewRequest(folder, checkpoint, Object.isNull(files) ? null : ReplyCheckpoints.scopeOf(workFolder.path, files)));
-    if (Object.isNull(previewed.plan))
-      return CheckpointRestore.refused(Resources.formatRestoreRefusal(previewed.outcome.value));
-    const restored = await this.service.restoreAsync(new RestoreRequest(folder, previewed.plan));
-    return restored.outcome.isRestored ? CheckpointRestore.restored(previewed.plan.steps.length)
-      : CheckpointRestore.refused(Resources.formatRestoreRefusal(restored.outcome.value));
-  }
-
-  public async deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean> {
-    const deleted = await this.service.deleteFolderAsync(new DeleteFolderRequest(ReplyCheckpoints.referenceOf(folder)), signal);
-    return deleted.outcome.value === Resources.checkpointsDeleted;
-  }
-
-  private async readAsync(folder: FolderReference, checkpoint: string, change: Change, limit: number, signal: AbortSignal | undefined): Promise<ReadResult> {
+  private async readAsync(folder: FolderReference, checkpoint: string, change: Change, limit: number, signal: AbortSignal): Promise<ReadResult> {
     return await this.service.readAsync(new ReadRequest(folder, checkpoint, change.path, new DiffTarget(null), limit), signal);
+  }
+
+  private holdUntilSettled(path: string, running: Promise<unknown>): void {
+    this.restoring.set(path, running.then(() => undefined, () => undefined).finally(() => this.restoring.delete(path)));
+  }
+
+  private static async withinAsync<T>(run: (signal: AbortSignal) => Promise<T>, deadline: number, timedOut: string, signal?: AbortSignal,
+    onLeft?: (running: Promise<T>) => void): Promise<T> {
+    const timer = new AbortController();
+    const timeout = setTimeout(() => timer.abort(new TimeoutException(timedOut)), deadline);
+    const within = Object.isUndefined(signal) ? timer.signal : AbortSignal.any([signal, timer.signal]);
+    const { promise: stopped, reject } = Promise.withResolvers<never>();
+    const stop = (): void => reject(within.reason);
+    let running: Promise<T> | null = null;
+    try {
+      running = run(within);
+      if (within.aborted)
+        stop();
+      else
+        within.addEventListener("abort", stop, { once: true });
+      return await Promise.race([running, stopped]);
+    }
+    catch (error) {
+      if (within.aborted && !Object.isNull(running))
+        onLeft?.(running);
+      throw error;
+    }
+    finally {
+      clearTimeout(timeout);
+      within.removeEventListener("abort", stop);
+    }
   }
 
   private static pathOf(workFolder: WorkFolder, change: Change): string {

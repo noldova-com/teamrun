@@ -381,6 +381,43 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async startsItsTurnWithoutACheckpointAndSaysSoWhenTheCaptureOutlivesItsDeadline(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const conversation = await host.createConversationAsync(project);
+    host.checkpoints.holds = "capture";
+    host.checkpoints.isAbortIgnored = true;
+    const late = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "late", 0, new ReplyCheckpoints(host.checkpoints, 50),
+      new WorkFolder(project.id, project.rootPath));
+
+    await late.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync("late");
+    Assert.areEqual(`${MessageStatus.Completed} 1`, `${stored?.status} ${host.adapter.requests.length}`);
+    Assert.isTrue(stored?.details.some(t => t.text === Resources.checkpointNotTakenNote) ?? false);
+    Assert.areEqual([`${EventName.ReplyCheckpointStarted}:late`, `${EventName.ReplyCheckpointEnded}:late`].join(","), ReplyRunTests.checkpointEvents(host).join(","));
+  }
+
+  @TestMethod
+  public async endsAndMarksPartialTheEvidenceOfAReplyWhoseCompareOutlivesItsDeadline(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const conversation = await host.createConversationAsync(project);
+    host.checkpoints.holds = "compare";
+    host.checkpoints.isAbortIgnored = true;
+    const late = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "late", 0, new ReplyCheckpoints(host.checkpoints, 50),
+      new WorkFolder(project.id, project.rootPath));
+
+    await late.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync("late");
+    Assert.areEqual(`${MessageStatus.Completed} 1`, `${stored?.status} ${host.checkpoints.compares.length}`);
+    Assert.isTrue(stored?.details.some(t => t.text === Resources.incompleteWorkingTreeEvidence) ?? false);
+  }
+
+  @TestMethod
   public async abortsTheCompareOfAReplyStoppedAfterItsTurnReturnedWhileItsLastToolCallsAreStored(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

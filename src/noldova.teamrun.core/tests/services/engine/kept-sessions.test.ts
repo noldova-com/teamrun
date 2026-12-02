@@ -13,7 +13,7 @@ import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationEngine, Resources } from "@noldova/teamrun.core";
+import { ConversationEngine, Resources, TimeoutException } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   ConversationCreateParams,
@@ -294,6 +294,20 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async keepsAFolderWhoseCheckpointsArentDeletedInTimeAndLogsWhy(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    host.checkpoints.deleteError = new TimeoutException(Resources.deleteTimedOut);
+
+    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+
+    Assert.isTrue(existsSync(folder));
+    Assert.areEqual(Resources.formatChatFolderKept(chat.id, Resources.deleteTimedOut), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async deletesTheFolderAloneWithoutTheCheckpointsModule(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates,
@@ -381,7 +395,7 @@ export class KeptSessionsTests {
 
     await host.engine.sweepFoldersAsync(stop.signal);
 
-    Assert.areEqual("true", signals.map(t => String(t === stop.signal)).join(","));
+    Assert.areEqual("true", signals.map(t => String(t?.aborted === true && t.reason === stop.signal.reason)).join(","));
     Assert.areEqual(Resources.formatChatFolderKept(first ?? "", "AbortError"), host.log.lines.join("\n"));
     Assert.areEqual(2, host.context.chatFolders.list().length);
   }

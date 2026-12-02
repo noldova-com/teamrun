@@ -62,7 +62,8 @@ export class FakeCheckpoints implements ICheckpointsService {
   public restoreError: Error | null = null;
   public captureOutcome: CaptureOutcome | null = null;
   public compareOutcome: CompareOutcome | null = null;
-  public holds: "capture" | "compare" | null = null;
+  public holds: "capture" | "compare" | "preview" | "restore" | "delete" | null = null;
+  public isAbortIgnored: boolean = false;
   public previewGate: (() => Promise<void>) | null = null;
   public readonly signals: (AbortSignal | undefined)[] = [];
   public readBytes: number = 0;
@@ -70,6 +71,7 @@ export class FakeCheckpoints implements ICheckpointsService {
   public restoreOutcome: RestoreOutcome | null = null;
   public readonly statuses: Map<string, ChangeStatus> = new Map();
   private readonly checkpoints: Map<string, Map<string, Buffer>> = new Map();
+  private readonly held: (() => void)[] = [];
   private taken: number = 0;
 
   public captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult> {
@@ -79,7 +81,7 @@ export class FakeCheckpoints implements ICheckpointsService {
     if (signal?.aborted === true)
       return Promise.reject(signal.reason as Error);
     if (this.holds === "capture")
-      return FakeCheckpoints.holdAsync(signal);
+      return this.holdAsync(signal);
     if (!Object.isNull(this.captureError))
       return Promise.reject(this.captureError);
     if (!Object.isNull(this.captureOutcome))
@@ -100,7 +102,7 @@ export class FakeCheckpoints implements ICheckpointsService {
     if (!Object.isNull(this.compareError))
       return Promise.reject(this.compareError);
     if (this.holds === "compare")
-      return FakeCheckpoints.holdAsync(signal);
+      return this.holdAsync(signal);
     if (!Object.isNull(this.compareOutcome))
       return Promise.resolve(new CompareResult(this.compareOutcome, []));
     const before = this.checkpoints.get(request.from);
@@ -141,9 +143,12 @@ export class FakeCheckpoints implements ICheckpointsService {
     return Promise.resolve(new ReadResult(ReadOutcome.Read, content, diff.length));
   }
 
-  public previewRestoreAsync(request: PreviewRequest): Promise<PreviewResult> {
+  public previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult> {
     this.previews.push(request);
+    this.signals.push(signal);
     ChangeSignal.notify();
+    if (this.holds === "preview")
+      return this.holdAsync(signal);
     if (!Object.isNull(this.previewGate))
       return this.previewGate().then(() => new PreviewResult(PreviewOutcome.CheckpointMissing, null));
     if (!Object.isNull(this.previewError))
@@ -165,9 +170,12 @@ export class FakeCheckpoints implements ICheckpointsService {
     return Promise.resolve(new PreviewResult(PreviewOutcome.Planned, new RestorePlan(request.checkpoint, steps, [], 0, 0, FakeCheckpoints.STATE, scope)));
   }
 
-  public restoreAsync(request: RestoreRequest): Promise<RestoreResult> {
+  public restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult> {
     this.restores.push(request);
+    this.signals.push(signal);
     ChangeSignal.notify();
+    if (this.holds === "restore")
+      return this.holdAsync(signal);
     if (!Object.isNull(this.restoreError))
       return Promise.reject(this.restoreError);
     if (!Object.isNull(this.restoreOutcome)) {
@@ -188,9 +196,12 @@ export class FakeCheckpoints implements ICheckpointsService {
     return Promise.resolve(new RestoreResult(RestoreOutcome.Restored, this.before(), null));
   }
 
-  public deleteFolderAsync(request: DeleteFolderRequest): Promise<DeleteFolderResult> {
+  public deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult> {
     this.deletes.push(request);
+    this.signals.push(signal);
     ChangeSignal.notify();
+    if (this.holds === "delete")
+      return this.holdAsync(signal);
     if (!Object.isNull(this.deleteError))
       return Promise.reject(this.deleteError);
     return Promise.resolve(new DeleteFolderResult(this.deleteOutcome));
@@ -205,8 +216,18 @@ export class FakeCheckpoints implements ICheckpointsService {
     return this.take(null);
   }
 
-  private static holdAsync<T>(signal: AbortSignal | undefined): Promise<T> {
-    return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true }));
+  public releaseHeld(): void {
+    for (const release of this.held.splice(0))
+      release();
+  }
+
+  private holdAsync<T>(signal: AbortSignal | undefined): Promise<T> {
+    return new Promise((_, reject) => {
+      const fail = (): void => reject(new Error("The held call was released."));
+      this.held.push(fail);
+      if (!this.isAbortIgnored)
+        signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+    });
   }
 
   private static filesOf(folder: string): Map<string, Buffer> {

@@ -11,6 +11,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { ChatRewindScope, type Conversation, ConversationMemberParams, type ConversationRewindParams, ConversationRewindResult, ConversationRewoundPayload,
   ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
+import { TimeoutException } from "../../exceptions/timeout.exception.js";
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -114,7 +115,7 @@ export class KeptSessions {
       folders.remove(conversationId);
     }
     catch (error) {
-      this.log?.write(Resources.formatChatFolderKept(conversationId, Resources.formatFailureKind(error)));
+      this.log?.write(Resources.formatChatFolderKept(conversationId, error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error)));
     }
   }
 
