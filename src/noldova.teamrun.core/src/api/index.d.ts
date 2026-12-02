@@ -4349,7 +4349,8 @@ export declare class Resources {
    */
   public static readonly previewTimedOut: string;
   /**
-   * Why a rewind didn't wait for its restore past `checkpointDeadline`: the module may still be putting files back.
+   * Why a rewind didn't wait for its restore past `checkpointDeadline`: the module may still be putting files back, and the folder takes no
+   * replies or moves until it ends.
    */
   public static readonly restoreTimedOut: string;
   /**
@@ -5931,6 +5932,14 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatChatFolderKept(conversationId: string, reason: string): string;
+
+  /**
+   * The log line for a rewind's restore that outlived its deadline, once it ends.
+   * @param conversationId The conversation id.
+   * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
+   * @returns The line.
+   */
+  public static formatLateRestoreEnded(conversationId: string, outcome: string): string;
 
   /**
    * The log line when a provider could not close the sessions a deleted chat kept open between turns.
@@ -9395,12 +9404,12 @@ export declare class StoppedCommands {
  */
 export declare class ReplyCheckpoints {
   /**
+   * A capture, a compare with its reads, a preview and a restore may each take `Resources.checkpointDeadline`, and a delete
+   * `Resources.checkpointDeleteDeadline`, as the timer counts them.
    * @param service The checkpoints module's service.
-   * @param deadline How long, in milliseconds, a capture, a compare with its reads, a preview and a restore may each take;
-   * `Resources.checkpointDeadline` by default.
-   * @param deleteDeadline How long, in milliseconds, a delete may take; `Resources.checkpointDeleteDeadline` by default.
+   * @param timer Counts the deadlines; a `NodeTimer` by default.
    */
-  public constructor(service: ICheckpointsService, deadline?: number, deleteDeadline?: number);
+  public constructor(service: ICheckpointsService, timer?: ITimer);
 
   /**
    * Takes a checkpoint of the work folder before a reply.
@@ -9443,6 +9452,13 @@ export declare class ReplyCheckpoints {
    * @returns How many paths the plan changed, or why nothing was restored.
    */
   public restoreAsync(workFolder: WorkFolder, checkpoint: string, files: readonly string[] | null): Promise<CheckpointRestore>;
+
+  /**
+   * The restore of the work folder left running past its deadline, while it runs.
+   * @param workFolder The work folder.
+   * @returns A promise of how it ended once it settles, the module's outcome or the failure's kind, which never rejects; or null when none runs.
+   */
+  public lateRestoreOf(workFolder: WorkFolder): Promise<string> | null;
 
   /**
    * Deletes all of the work folder's checkpoints.
@@ -10256,6 +10272,8 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * Removes a message and everything after it, marks the conversation so that its next reply starts a fresh provider
    * session fed with the kept transcript, and, when asked, restores the project's folder to the checkpoint the checkpoints
    * module took before the first removed reply, through the module's preview of the restore.
+   * The rewind holds the project against turns and moves while it runs; when its restore outlived its deadline, until that restore
+   * ends, which writes how it ended to the log.
    * @param params Which message to cut from and whether to restore files.
    * @returns The conversation as marked, the ids removed, how many files the restore changed (`null` without one), whether
    * the provider's session continues (forked through the last kept reply when the provider can and every removed reply ran

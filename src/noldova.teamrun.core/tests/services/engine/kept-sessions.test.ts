@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult } from "@noldova/checkpoints.protocol";
+import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult, RestoreOutcome } from "@noldova/checkpoints.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -212,6 +212,37 @@ export class KeptSessionsTests {
     Assert.areEqual("first\n", readFileSync(join(folder, "notes.md"), "utf8"));
     Assert.areEqual(`${chat.id} ${chat.folder}`, `${host.checkpoints.previews[0]?.folder.identity} ${host.checkpoints.previews[0]?.folder.path}`);
     Assert.isTrue(existsSync(join(folder, ".git", "HEAD")));
+  }
+
+  @TestMethod
+  public async holdsTheFolderAgainstRepliesAndMovesUntilARestoreThatOutlivedItsDeadlineEndsAndLogsHowItEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    host.adapter.writeFiles = { "notes.md": "first\n" };
+    await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    host.adapter.writeFiles = { "notes.md": "second\n" };
+    const second = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "Second"));
+    await host.engine.waitForIdle();
+    host.checkpoints.holds = "restore";
+    host.checkpoints.isAbortIgnored = true;
+    const rewinding = host.engine.rewindAsync(new ConversationRewindParams(chat.id, second.sent.id, true));
+    await host.until("the restore", () => host.checkpoints.restores.length === 1);
+    host.timer.advance(Resources.checkpointDeadline);
+    const rewound = await rewinding;
+    const held = host.context.projectActivity.tryEnterTurn(folder);
+    host.checkpoints.holds = null;
+
+    host.checkpoints.settleHeldRestores(null);
+    await host.until("the late restore's end", () => host.log.lines.length > 0);
+
+    const turn = host.context.projectActivity.tryEnterTurn(folder);
+    Assert.isNotNull(turn);
+    host.context.projectActivity.leave(turn);
+    Assert.areEqual(`${Resources.restoreTimedOut} null`, `${rewound.restoreRefusal} ${String(held)}`);
+    Assert.areEqual(Resources.formatLateRestoreEnded(chat.id, RestoreOutcome.Restored.value), host.log.lines.join("\n"));
   }
 
   @TestMethod

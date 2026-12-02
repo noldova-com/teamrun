@@ -86,7 +86,14 @@ export class KeptSessions {
       return new ConversationRewindResult(rewound.conversation, rewound.removed.map(t => t.id), restored?.files ?? null, rewound.isForked, restored?.refusal ?? null);
     }
     finally {
-      this.context.projectActivity.leave(projectLease);
+      const late = this.checkpoints?.lateRestoreOf(folder) ?? null;
+      if (Object.isNull(late))
+        this.context.projectActivity.leave(projectLease);
+      else
+        void late.then(outcome => {
+          this.log?.write(Resources.formatLateRestoreEnded(conversation.id, outcome));
+          this.context.projectActivity.leave(projectLease);
+        });
     }
   }
 

@@ -71,6 +71,7 @@ export class FakeCheckpoints implements ICheckpointsService {
   public restoreOutcome: RestoreOutcome | null = null;
   public readonly statuses: Map<string, ChangeStatus> = new Map();
   private readonly checkpoints: Map<string, Map<string, Buffer>> = new Map();
+  private readonly heldRestores: ((error: Error | null) => void)[] = [];
   private taken: number = 0;
 
   public captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult> {
@@ -173,8 +174,12 @@ export class FakeCheckpoints implements ICheckpointsService {
     this.restores.push(request);
     this.signals.push(signal);
     ChangeSignal.notify();
-    if (this.holds === "restore")
-      return this.holdAsync(signal);
+    if (this.holds === "restore") {
+      const held = this.holdAsync<RestoreResult>(signal);
+      const { promise: settled, resolve, reject } = Promise.withResolvers<RestoreResult>();
+      this.heldRestores.push(error => Object.isNull(error) ? resolve(new RestoreResult(RestoreOutcome.Restored, this.before(), null)) : reject(error));
+      return Promise.race([held, settled]);
+    }
     if (!Object.isNull(this.restoreError))
       return Promise.reject(this.restoreError);
     if (!Object.isNull(this.restoreOutcome)) {
@@ -204,6 +209,11 @@ export class FakeCheckpoints implements ICheckpointsService {
     if (!Object.isNull(this.deleteError))
       return Promise.reject(this.deleteError);
     return Promise.resolve(new DeleteFolderResult(this.deleteOutcome));
+  }
+
+  public settleHeldRestores(error: Error | null): void {
+    for (const settle of this.heldRestores.splice(0))
+      settle(error);
   }
 
   private take(label: string | null): Checkpoint {
