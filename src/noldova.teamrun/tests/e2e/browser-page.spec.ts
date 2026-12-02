@@ -291,3 +291,11 @@ test("a teammate's click, key, typing into a password field and submit of the fo
     await LocalServer.closeAsync(awayServer);
   }
 });
+
+test("starts the app with the engine's random local port for each new connection off, whose connect at times fails with ERR_NO_BUFFER_SPACE on Windows", async ({ app }) => {
+  await app.startAsync();
+
+  const disabled = await app.electronApp.evaluate(({ app: electron }) => electron.commandLine.getSwitchValue("disable-features"));
+
+  expect(disabled.split(",")).toContain("TcpPortRandomizationWin");
+});
