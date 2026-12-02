@@ -24,7 +24,8 @@ The pull request that then names the version here on `main` also adds the releas
   - a view's or document's own toolbar band sits on its tab page's background, the panel colour in a covering tab and the window colour in a docked one, rather than a darker strip across the top of a covering tab;
   - F6 and Shift+F6 move through the window's regions, as do Ctrl+F6 and Ctrl+Shift+F6 (Cmd on macOS) anywhere, and Settings' keyboard shortcuts list shows every key a command holds;
   - a feed that follows its end, such as a reply history, rests with its last row's bottom less than a pixel from the view's bottom rather than cut by up to a pixel;
-  - Git's actions report what they refused or what failed as notifications that stay until dismissed, and a push refused because the branch is behind offers Fetch and Force push.
+  - Git's actions report what they refused or what failed as notifications that stay until dismissed, and a push refused because the branch is behind offers Fetch and Force push;
+  - Settings › About has a Licenses heading whose Show license files link opens the license files the app ships, and documents asked for while the saved layout loads open in the order they were asked for, so the last one ends in front (#377).
 - **Layout:** TeamRun takes only Git's own view and History from the Git module, so Workspaces, Repository, the Commit view, the Dashboard, Across repositories, Clone and Initialize are gone from the layout, the menus, Search and the shortcuts; a fresh install and Reset the layout show Explorer alone on the left and Background tasks, Pages and Git on the right, and a layout saved with the removed tabs opens without them (#416).
 - **Git:** TeamRun ships Git 0.0.15 and checkpoints 0.0.8 (#424):
   - a discard, or a stash apply or pop, waits at most 2 minutes for its checkpoint, and changes nothing past that, saying to try again;
@@ -47,6 +48,26 @@ The pull request that then names the version here on `main` also adds the releas
 - **Terminal:** a code block's Run starts its terminal at the size of the pane that shows it, so the command's lines wrap at the pane's width rather than at 80 columns, overwriting their own start: TeamRun ships terminal 0.0.9, and Git 0.0.11, which builds on it (#319).
 - **Chats:** to leave the files Git ignores out of a reply's changes, TeamRun asks Git about the changed files only, instead of listing every ignored file in the chat's folder after each reply (#418).
 - **Chats:** when Git can't be asked which files it ignores in a repository's folder, a reply's changes say that ignored files may be listed among them, instead of listing them without a word (#418).
+- **Rewind:** when a rewind's restore of the files is refused, for example because the chat's folder changed since that reply, the chat says its files stayed as they are, instead of rewinding without a word about them (#418).
+- **Chats:** a reply that starts thinking while the window reads the chats keeps its Thinking mark for the rest of its run (#65).
+- **Chats:** a chat or teammate name with a tab, a line break or a bidirectional control character, such as a right-to-left mark, no longer gets its permission requests refused (#388, #395).
+- **Chats:** in an unrestricted mode, a permission request that offers no Allow once, such as the browser's Allow this site for the workspace, waits for you, instead of the site being denied without a card (#80).
+- **Chats:** moving a chat into a project or deleting it counts its files again after you answer, so a file written while the question showed is no longer copied or deleted without being counted (#86).
+- **Chats:** a link into a chat's folder that a tool wrote from the folder's real path, such as one reached through a linked data folder or named in another case, is read as inside the folder when the chat moves (#83).
+- **Sustain:** a move to a fallback account chooses its account once, so a change while the session carried over, such as another teammate's limit or an account turned off, no longer runs the turn on a third account (#45).
+- **Sustain:** a note that a turn moved to another account no longer stays when the turn doesn't move (#50).
+- **Teammates:** a teammate that reads the replies to a message it sent reads the latest one, so a reply continued after a usage limit, or handed to another teammate, is read from where it went on (#81).
+- **Claude:** a kept Claude chat whose turn fails before it runs is released, instead of holding its process open until TeamRun quits and starting a second one for the next turn (#49).
+- **Claude:** Sign out also retires the chats whose replies were running, so the next turn no longer reuses one under the old sign-in (#70).
+- **Codex:** after Edit… points a Codex provider at another folder, checks, turns, Sign in and Sign out use that folder's account (#68).
+- **Codex:** a turn that ends without Codex saying it completed still shows its last streamed text (#57).
+- **Codex:** a Codex sign-in cancelled while its server starts no longer leaves that server running until TeamRun quits (#72).
+- **Agents:** an ACP sign-in cancelled while its agent starts ends, and the agent stops, instead of the provider staying in progress (#67).
+- **Agents:** Sign out of Grok, Cursor or fx stops their agents and holds new turns until it ends, so no turn runs under the account being signed out (#69, #348).
+- **Agents:** when TeamRun drops an ACP agent for a malformed message, its background tasks and wake end at once, instead of staying Running until the silence limit (#74).
+- **Agents:** adding an ACP agent while the same one is still being added, or adding again one whose stored row didn't open, says it is already added, instead of failing with a database error (#82, #354).
+- **Canvas:** an artboard added or revised from a file counts the size the file decodes to against the canvas's 50 MB, so a file of invalid text can no longer carry a canvas past it (#87).
+- **Pages:** a page opened while Pages closes is refused, instead of being given its origins after the close (#88).
 
 ## 0.0.12
 

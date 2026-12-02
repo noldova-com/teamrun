@@ -5,6 +5,34 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.13
+
+*December 2, 2026*
+
+Rewinds that say what happened to your files, Git that never waits for good, a tidier layout and steadier sign-outs.
+
+- **Rewinds that tell you.**
+  The Rewind dialog says, before it runs, when Restore files would put back the whole folder, and why.
+  A rewind says when its files stayed as they were, or came back while its messages were kept.
+  A reply before which no checkpoint could be taken says so, and a reply a teammate started itself now takes one.
+- **Git that never waits for good.**
+  A discard, a stash apply or pop, and their undo wait at most 2 minutes, then say to try again.
+  An undo checks only the files it puts back, and says why when it's refused.
+  Git's actions report what they refused or what failed as notifications, and a push refused because your branch is behind offers Fetch and Force push.
+- **A tidier layout.**
+  TeamRun keeps Git's own view and History, so a fresh layout shows Explorer alone on the left and Background tasks, Pages and Git on the right.
+  Each dock's tab row has a Maximize button, and F6 moves through the window's regions.
+- **Steadier sign-outs.**
+  Signing out of Claude, Codex, Grok, Cursor or fx stops the provider's work under that account, so no turn runs on the old sign-in.
+  A sign-in you cancel while its agent starts ends, and the agent stops.
+- **Your accounts, kept.**
+  A teammate that moved to a fallback account stays there while it has usage left, and says why when it moves off one that is turned off or signed out.
+- **Permission requests and plans that reach you.**
+  A chat or teammate name with a tab, a line break or a right-to-left mark no longer gets its requests refused, and a site request in an unrestricted mode waits for you.
+  A plan waiting for your approval keeps its Approve plan after you scroll a long chat.
+- **Licenses.**
+  Settings › About has a Show license files link.
+
 ## 0.0.12
 
 *November 30, 2026*
