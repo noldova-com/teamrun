@@ -5979,6 +5979,13 @@ export declare class Resources {
   public static formatProjectBusy(root: string): string;
 
   /**
+   * Describes a project operation refused while only a restore that outlived its deadline holds the root.
+   * @param root The held project root.
+   * @returns The conflict message.
+   */
+  public static formatRestoreFinishing(root: string): string;
+
+  /**
    * Composes the prompt of the first message after a rewind: the kept transcript, then the message, said by the user or sent from another chat.
    * @param fromPerson Whether the person wrote the message, rather than a teammate of another chat.
    */
@@ -7638,6 +7645,13 @@ export declare class ProjectActivity {
    * @throws Error when resolving an existing filesystem path fails.
    */
   public enterAll(rootPaths: readonly string[]): readonly string[];
+
+  /**
+   * Marks a rewind's claim as held only for its restore that outlived its deadline, so a turn, rewind or move it refuses says
+   * `formatRestoreFinishing` rather than `formatProjectBusy`; a key that is no rewind's changes nothing.
+   * @param id The key returned by `enter`.
+   */
+  public holdForRestore(id: string): void;
 
   /**
    * Releases one turn or rewind without affecting any other activity. Safe to repeat.

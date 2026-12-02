@@ -1554,6 +1554,10 @@ export class Resources {
     return `The ${kind} sessions a deleted chat kept open were not closed: ${reason}.`;
   }
 
+  public static formatRestoreFinishing(root: string): string {
+    return `A restore of the files at "${root}" is still finishing. Try again when it ends.`;
+  }
+
   public static formatProjectBusy(root: string): string {
     return `The project at "${root}" has an active turn or rewind. Wait for it to finish before changing its files or chats.`;
   }

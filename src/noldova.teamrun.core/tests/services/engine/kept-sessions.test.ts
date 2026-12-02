@@ -13,7 +13,7 @@ import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult,
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationEngine, Resources, TimeoutException } from "@noldova/teamrun.core";
+import { ConversationEngine, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   ConversationCreateParams,
@@ -233,6 +233,7 @@ export class KeptSessionsTests {
     host.timer.advance(Resources.checkpointDeadline);
     const rewound = await rewinding;
     const held = host.context.projectActivity.tryEnterTurn(folder);
+    const refusal = Assert.throws(() => host.context.projectActivity.requireIdle(folder), ServiceException).message;
     host.checkpoints.holds = null;
 
     host.checkpoints.settleHeldRestores(null);
@@ -241,7 +242,7 @@ export class KeptSessionsTests {
     const turn = host.context.projectActivity.tryEnterTurn(folder);
     Assert.isNotNull(turn);
     host.context.projectActivity.leave(turn);
-    Assert.areEqual(`${Resources.restoreTimedOut} null`, `${rewound.restoreRefusal} ${String(held)}`);
+    Assert.areEqual(`${Resources.restoreTimedOut} null ${Resources.formatRestoreFinishing(ProjectActivity.rootOf(folder))}`, `${rewound.restoreRefusal} ${String(held)} ${refusal}`);
     Assert.areEqual(Resources.formatLateRestoreEnded(chat.id, RestoreOutcome.Restored.value), host.log.lines.join("\n"));
   }
 

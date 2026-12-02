@@ -9,7 +9,7 @@
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 
-import { ProjectActivity } from "@noldova/teamrun.core";
+import { ProjectActivity, Resources } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
@@ -34,6 +34,29 @@ export class ProjectActivityTests {
     Assert.throws(() => activity.requireIdle(alias), ServiceException);
     activity.leave(child);
     activity.requireIdle(physical);
+  }
+
+  @TestMethod
+  public saysARestoreIsStillFinishingWhenOnlyAHeldRewindRefusesATurnAMoveOrARewind(): void {
+    using directory = new TemporaryDataDirectory();
+    const activity = new ProjectActivity();
+    const root = ProjectActivity.rootOf(directory.path);
+    const rewind = activity.enter(directory.path);
+    const turn = activity.enterTurn(join(directory.path, "..", "elsewhere"));
+    activity.holdForRestore(turn);
+    const busy = Assert.throws(() => activity.requireIdle(directory.path), ServiceException).message;
+    activity.holdForRestore(rewind);
+
+    const refused = [() => activity.enterTurn(directory.path), () => activity.requireIdle(directory.path), () => activity.enter(directory.path)]
+      .map(t => Assert.throws(t, ServiceException).message);
+
+    activity.leave(rewind);
+    const again = activity.enter(directory.path);
+    const after = Assert.throws(() => activity.requireIdle(directory.path), ServiceException).message;
+    activity.leave(again);
+    activity.leave(turn);
+    Assert.areEqual([Resources.formatProjectBusy(root), ...refused.map(() => Resources.formatRestoreFinishing(root)), Resources.formatProjectBusy(root)].join("\n"),
+      [busy, ...refused, after].join("\n"));
   }
 
   @TestMethod

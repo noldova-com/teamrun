@@ -89,11 +89,13 @@ export class KeptSessions {
       const late = this.checkpoints?.lateRestoreOf(folder) ?? null;
       if (Object.isNull(late))
         this.context.projectActivity.leave(projectLease);
-      else
+      else {
+        this.context.projectActivity.holdForRestore(projectLease);
         void late.then(outcome => {
           this.log?.write(Resources.formatLateRestoreEnded(conversation.id, outcome));
           this.context.projectActivity.leave(projectLease);
         });
+      }
     }
   }
 
