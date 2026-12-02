@@ -1419,7 +1419,10 @@ export class ChatStoreService {
   }
 
   public awaitsPlanApproval(message: Message): boolean {
-    return this.messageIndexOf(message.conversationId).at(-1)?.id === message.id && message.awaitsPlanApproval(this.findConversation(message.conversationId));
+    const history = this.windowOf(message.conversationId)?.history() ?? null;
+    if (Object.isNull(history))
+      return false;
+    return message.sequence === history.length() - 1 && message.awaitsPlanApproval(this.findConversation(message.conversationId));
   }
 
   public async approvePlan(message: Message): Promise<boolean> {

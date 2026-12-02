@@ -35,6 +35,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Chats:** a reply that waits for its plan's approval keeps offering Approve plan after you scroll up a long chat and back, instead of losing it when the rows above arrived out of order, which left the teammate waiting without asking you (#440).
 - **Sustain:** a teammate that moved to a fallback account stays there while that account has usage left, instead of moving on, with a note that it had reached its usage limit, when another entry resets sooner or comes back ahead of it; a move off an account that is turned off or signed out says so, instead of that it reached its usage limit (#51).
 - **Rewind:** when a rewind restored the files but then failed before removing its messages, for example while reading the chat's history, it says the files came back and the messages were kept, as it already did when removing them failed (#418).
 - **Checkpoints:** a checkpoint, a reply's comparison, a rewind's restore and its preview each wait at most 2 minutes for the checkpoints module, and a moved or deleted chat's checkpoints 10 seconds, instead of holding the reply, the rewind or the move for good: a reply then goes on without its checkpoint or with partial changes, a rewind restores nothing and says why, and while a restore it stopped waiting for still runs the folder takes no replies or moves, and a chat's folder is kept and tried again at the next start (#418).
