@@ -50,6 +50,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { QuestionRowFixture } from "../../../fixtures/question-row.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { HistoryComponent } from "../../../../src/app/components/history/history.component";
@@ -1596,14 +1597,7 @@ describe("HistoryComponent", () => {
         new ApprovalQuestion("name", "Name", "Which name?", [], false, true, false)]);
     const reply = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.AwaitingApproval, [SampleData.detail(0, DetailKind.Text, "Message 5000")],
       SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null);
-    const card = (): Element | null => rowOf(5_000)?.querySelector("nol-teamrun-question-card") ?? null;
-    const field = (selector: string): HTMLInputElement => {
-      const found = card()?.querySelector<HTMLInputElement>(selector);
-      if (Object.isNullOrUndefined(found))
-        throw new Error(`The question card has no ${selector}.`);
-      return found;
-    };
-    const draft = (): unknown => store().messageControlsOf("c1", "m5000")?.draftOf("q1") ?? null;
+    const question = new QuestionRowFixture(store, () => rowOf(5_000), "c1", "m5000", "q1");
     const away = async (): Promise<void> => {
       list().reveal(4_920, VirtualListAlign.Start);
       await until(() => expect(rowOf(5_000)).toBeUndefined(), { timeout: revealLimit });
@@ -1616,24 +1610,24 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await until(() => expect(rowOf(5_000)).toBeDefined());
     context.emit(EventName.ApprovalCreated, asking.toJson());
-    await until(() => expect(card()).not.toBeNull());
+    await until(() => expect(question.card()).not.toBeNull());
 
-    field(".nol-choice-row input").click();
-    Object.assign(field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
+    question.field(".nol-choice-row input").click();
+    Object.assign(question.field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
     await fixture.whenStable();
-    expect([field(".nol-choice-row input").checked, field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
+    expect([question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
     await away();
-    expect(draft()).not.toBeNull();
+    expect(question.draft()).not.toBeNull();
     list().reveal(5_000, VirtualListAlign.Start);
-    await until(() => expect(card()).not.toBeNull(), { timeout: revealLimit });
+    await until(() => expect(question.card()).not.toBeNull(), { timeout: revealLimit });
     await settle();
-    expect([field(".nol-choice-row input").checked, field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
+    expect([question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
 
     await away();
-    expect(draft()).not.toBeNull();
+    expect(question.draft()).not.toBeNull();
     context.emit(EventName.ApprovalUpdated, asking.withCancellation(SampleData.timestamp).toJson());
     await fixture.whenStable();
-    expect(draft()).toBeNull();
+    expect(question.draft()).toBeNull();
   });
 
   it("keeps a pending question's pick and typed text while its row is away, when the rows above arrive before the rows between them and it", { timeout: 3 * revealLimit }, async () => {
@@ -1644,14 +1638,7 @@ describe("HistoryComponent", () => {
         new ApprovalQuestion("name", "Name", "Which name?", [], false, true, false)]);
     const reply = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.AwaitingApproval, [SampleData.detail(0, DetailKind.Text, "Message 5000")],
       SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null);
-    const card = (): Element | null => rowOf(5_000)?.querySelector("nol-teamrun-question-card") ?? null;
-    const field = (selector: string): HTMLInputElement => {
-      const found = card()?.querySelector<HTMLInputElement>(selector);
-      if (Object.isNullOrUndefined(found))
-        throw new Error(`The question card has no ${selector}.`);
-      return found;
-    };
-    const draft = (): unknown => store().messageControlsOf("c1", "m5000")?.draftOf("q1") ?? null;
+    const question = new QuestionRowFixture(store, () => rowOf(5_000), "c1", "m5000", "q1");
     await open("c1");
     await until(() => expect(rowOf(4_999)).toBeDefined());
     await until(() => expect(reads()).toContain(4_950));
@@ -1659,23 +1646,23 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await until(() => expect(rowOf(5_000)).toBeDefined());
     context.emit(EventName.ApprovalCreated, asking.toJson());
-    await until(() => expect(card()).not.toBeNull());
-    field(".nol-choice-row input").click();
-    Object.assign(field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
+    await until(() => expect(question.card()).not.toBeNull());
+    question.field(".nol-choice-row input").click();
+    Object.assign(question.field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
     await fixture.whenStable();
 
     list().reveal(4_860, VirtualListAlign.Start);
     await until(() => expect(store().history()?.find("m4850")?.sequence).toBe(4_850), { timeout: revealLimit });
     expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([false, undefined]);
-    expect(draft()).not.toBeNull();
+    expect(question.draft()).not.toBeNull();
     between.resolve(pageOf(new MessagePageParams("c1", 4_950, null, 50).toJson()));
     await until(() => expect(store().history()?.find("m4900")?.sequence).toBe(4_900));
-    expect(draft()).not.toBeNull();
+    expect(question.draft()).not.toBeNull();
 
     list().reveal(5_000, VirtualListAlign.Start);
-    await until(() => expect(card()).not.toBeNull(), { timeout: revealLimit });
+    await until(() => expect(question.card()).not.toBeNull(), { timeout: revealLimit });
     await settle();
-    expect([field(".nol-choice-row input").checked, field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
+    expect([question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
   });
 
   it("keeps a pending question's pick and typed text through a far jump and back, and forgets them once the question closes while it's far away", { timeout: 3 * revealLimit }, async () => {
@@ -1684,14 +1671,7 @@ describe("HistoryComponent", () => {
         new ApprovalQuestion("name", "Name", "Which name?", [], false, true, false)]);
     const reply = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.AwaitingApproval, [SampleData.detail(0, DetailKind.Text, "Message 5000")],
       SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null);
-    const card = (): Element | null => rowOf(5_000)?.querySelector("nol-teamrun-question-card") ?? null;
-    const field = (selector: string): HTMLInputElement => {
-      const found = card()?.querySelector<HTMLInputElement>(selector);
-      if (Object.isNullOrUndefined(found))
-        throw new Error(`The question card has no ${selector}.`);
-      return found;
-    };
-    const draft = (): unknown => store().messageControlsOf("c1", "m5000")?.draftOf("q1") ?? null;
+    const question = new QuestionRowFixture(store, () => rowOf(5_000), "c1", "m5000", "q1");
     const farAway = async (): Promise<void> => {
       list().reveal(4_000, VirtualListAlign.Start);
       await until(() => expect(rowOf(4_000)).toBeDefined(), { timeout: revealLimit });
@@ -1703,23 +1683,23 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await until(() => expect(rowOf(5_000)).toBeDefined());
     context.emit(EventName.ApprovalCreated, asking.toJson());
-    await until(() => expect(card()).not.toBeNull());
+    await until(() => expect(question.card()).not.toBeNull());
 
-    field(".nol-choice-row input").click();
-    Object.assign(field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
+    question.field(".nol-choice-row input").click();
+    Object.assign(question.field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
     await fixture.whenStable();
     await farAway();
-    expect(draft()).not.toBeNull();
+    expect(question.draft()).not.toBeNull();
     list().reveal(5_000, VirtualListAlign.Start);
-    await until(() => expect(card()).not.toBeNull(), { timeout: revealLimit });
+    await until(() => expect(question.card()).not.toBeNull(), { timeout: revealLimit });
     await settle();
-    expect([field(".nol-choice-row input").checked, field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
+    expect([question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
 
     await farAway();
-    expect(draft()).not.toBeNull();
+    expect(question.draft()).not.toBeNull();
     context.emit(EventName.ApprovalUpdated, asking.withCancellation(SampleData.timestamp).toJson());
     await fixture.whenStable();
-    expect(draft()).toBeNull();
+    expect(question.draft()).toBeNull();
   });
 
   it("keeps the pick and typed text of a question that arrives after a far jump and back, through the next far jump and back", { timeout: 4 * revealLimit }, async () => {
@@ -1728,13 +1708,7 @@ describe("HistoryComponent", () => {
         new ApprovalQuestion("name", "Name", "Which name?", [], false, true, false)]);
     const reply = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.AwaitingApproval, [SampleData.detail(0, DetailKind.Text, "Message 5000")],
       SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null);
-    const card = (): Element | null => rowOf(5_000)?.querySelector("nol-teamrun-question-card") ?? null;
-    const field = (selector: string): HTMLInputElement => {
-      const found = card()?.querySelector<HTMLInputElement>(selector);
-      if (Object.isNullOrUndefined(found))
-        throw new Error(`The question card has no ${selector}.`);
-      return found;
-    };
+    const question = new QuestionRowFixture(store, () => rowOf(5_000), "c1", "m5000", "q1");
     const farAway = async (): Promise<void> => {
       list().reveal(4_000, VirtualListAlign.Start);
       await until(() => expect(rowOf(4_000)).toBeDefined(), { timeout: revealLimit });
@@ -1750,17 +1724,17 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await until(() => expect(rowOf(5_000)).toBeDefined());
     context.emit(EventName.ApprovalCreated, asking.toJson());
-    await until(() => expect(card()).not.toBeNull());
+    await until(() => expect(question.card()).not.toBeNull());
 
-    field(".nol-choice-row input").click();
-    Object.assign(field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
+    question.field(".nol-choice-row input").click();
+    Object.assign(question.field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
     await fixture.whenStable();
     await farAway();
     list().reveal(5_000, VirtualListAlign.Start);
-    await until(() => expect(card()).not.toBeNull(), { timeout: revealLimit });
+    await until(() => expect(question.card()).not.toBeNull(), { timeout: revealLimit });
     await settle();
 
-    expect([indexed, field(".nol-choice-row input").checked, field(".nol-teamrun-question-other").value]).toEqual([false, true, "Atlas"]);
+    expect([indexed, question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([false, true, "Atlas"]);
   });
 
   it("asks for the first message in the messages' column, its first 18px line 2rem down, while its conversation has none, and shows the first that comes", async () => {
