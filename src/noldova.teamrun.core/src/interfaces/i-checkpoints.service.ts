@@ -13,7 +13,7 @@ export interface ICheckpointsService {
   captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult>;
   compareAsync(request: CompareRequest, signal?: AbortSignal): Promise<CompareResult>;
   readAsync(request: ReadRequest, signal?: AbortSignal): Promise<ReadResult>;
-  previewRestoreAsync(request: PreviewRequest): Promise<PreviewResult>;
-  restoreAsync(request: RestoreRequest): Promise<RestoreResult>;
+  previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
+  restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
 }

@@ -9,11 +9,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult } from "@noldova/checkpoints.protocol";
+import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult, RestoreOutcome } from "@noldova/checkpoints.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationEngine, Resources } from "@noldova/teamrun.core";
+import { ConversationEngine, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   ConversationCreateParams,
@@ -215,6 +215,38 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async holdsTheFolderAgainstRepliesAndMovesUntilARestoreThatOutlivedItsDeadlineEndsAndLogsHowItEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    host.adapter.writeFiles = { "notes.md": "first\n" };
+    await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    host.adapter.writeFiles = { "notes.md": "second\n" };
+    const second = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "Second"));
+    await host.engine.waitForIdle();
+    host.checkpoints.holds = "restore";
+    host.checkpoints.isAbortIgnored = true;
+    const rewinding = host.engine.rewindAsync(new ConversationRewindParams(chat.id, second.sent.id, true));
+    await host.until("the restore", () => host.checkpoints.restores.length === 1);
+    host.timer.advance(Resources.checkpointDeadline);
+    const rewound = await rewinding;
+    const held = host.context.projectActivity.tryEnterTurn(folder);
+    const refusal = Assert.throws(() => host.context.projectActivity.requireIdle(folder), ServiceException).message;
+    host.checkpoints.holds = null;
+
+    host.checkpoints.settleHeldRestores(null);
+    await host.until("the late restore's end", () => host.log.lines.length > 0);
+
+    const turn = host.context.projectActivity.tryEnterTurn(folder);
+    Assert.isNotNull(turn);
+    host.context.projectActivity.leave(turn);
+    Assert.areEqual(`${Resources.restoreTimedOut} null ${Resources.formatRestoreFinishing(ProjectActivity.rootOf(folder))}`, `${rewound.restoreRefusal} ${String(held)} ${refusal}`);
+    Assert.areEqual(Resources.formatLateRestoreEnded(chat.id, RestoreOutcome.Restored.value), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async answersWhyARewindPutsBackTheWholeFolderOnlyForARestoreItWouldRun(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
@@ -291,6 +323,20 @@ export class KeptSessionsTests {
 
     Assert.isTrue(existsSync(folder));
     Assert.areEqual(Resources.formatChatFolderKept(chat.id, "TypeError"), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsAFolderWhoseCheckpointsArentDeletedInTimeAndLogsWhy(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    host.checkpoints.deleteError = new TimeoutException(Resources.deleteTimedOut);
+
+    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+
+    Assert.isTrue(existsSync(folder));
+    Assert.areEqual(Resources.formatChatFolderKept(chat.id, Resources.deleteTimedOut), host.log.lines.join("\n"));
   }
 
   @TestMethod
@@ -381,7 +427,7 @@ export class KeptSessionsTests {
 
     await host.engine.sweepFoldersAsync(stop.signal);
 
-    Assert.areEqual("true", signals.map(t => String(t === stop.signal)).join(","));
+    Assert.areEqual("true", signals.map(t => String(t?.aborted === true && t.reason === stop.signal.reason)).join(","));
     Assert.areEqual(Resources.formatChatFolderKept(first ?? "", "AbortError"), host.log.lines.join("\n"));
     Assert.areEqual(2, host.context.chatFolders.list().length);
   }

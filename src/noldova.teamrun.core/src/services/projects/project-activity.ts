@@ -19,11 +19,12 @@ import { Resources } from "../../resources.js";
 export class ProjectActivity {
   private readonly turns: Map<string, string> = new Map();
   private readonly rewinds: Map<string, string> = new Map();
+  private readonly finishing: Set<string> = new Set();
   private readonly waiting: Set<() => void> = new Set();
 
   public enterTurn(rootPath: string): string {
     const root = ProjectActivity.rootOf(rootPath);
-    this.check(root, this.rewinds.values());
+    this.check(root, this.rewinds);
     return this.addTurn(root);
   }
 
@@ -50,8 +51,8 @@ export class ProjectActivity {
   public enterAll(rootPaths: readonly string[]): readonly string[] {
     const roots = rootPaths.map(t => ProjectActivity.rootOf(t));
     for (const root of roots) {
-      this.check(root, this.turns.values());
-      this.check(root, this.rewinds.values());
+      this.check(root, this.turns);
+      this.check(root, this.rewinds);
     }
     return roots.map(root => {
       const id = Guid.createVersion7().toString();
@@ -60,16 +61,22 @@ export class ProjectActivity {
     });
   }
 
+  public holdForRestore(id: string): void {
+    if (this.rewinds.has(id))
+      this.finishing.add(id);
+  }
+
   public leave(id: string): void {
     this.turns.delete(id);
+    this.finishing.delete(id);
     if (this.rewinds.delete(id))
       this.releaseWaiting();
   }
 
   public requireIdle(rootPath: string): void {
     const root = ProjectActivity.rootOf(rootPath);
-    this.check(root, this.turns.values());
-    this.check(root, this.rewinds.values());
+    this.check(root, this.turns);
+    this.check(root, this.rewinds);
   }
 
   public static rootOf(rootPath: string): string {
@@ -95,9 +102,12 @@ export class ProjectActivity {
     return id;
   }
 
-  private check(root: string, roots: Iterable<string>): void {
-    if (ProjectActivity.holds(root, roots))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatProjectBusy(root), [root]);
+  private check(root: string, leases: ReadonlyMap<string, string>): void {
+    const held = [...leases].filter(t => ProjectActivity.holds(root, [t[1]]));
+    if (held.length === 0)
+      return;
+    const message = held.every(t => this.finishing.has(t[0])) ? Resources.formatRestoreFinishing(root) : Resources.formatProjectBusy(root);
+    throw new ServiceException(ErrorCode.Conflict, message, [root]);
   }
 
   private static holds(root: string, roots: Iterable<string>): boolean {
