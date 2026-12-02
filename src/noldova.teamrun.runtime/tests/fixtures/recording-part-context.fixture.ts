@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 
 import type { NotificationPost } from "@noldova/desktop.protocol";
 import {
+  type AttachedPseudoTerminal,
   type ClientClosure,
   DiagnosticRedactor,
   EventChannel,
@@ -24,6 +25,7 @@ import {
   type IRuntimeFiles,
   type IRuntimePartContext,
   type IRuntimeWebViews,
+  type LastingPseudoTerminalRecord,
   NotificationHandle,
   type OwnedProcess,
   PermissionCenter,
@@ -159,6 +161,18 @@ export class RecordingPartContext implements IRuntimePartContext {
 
   public startPseudoTerminalAsync(_request: PseudoTerminalRequest): Promise<PseudoTerminal> {
     return Promise.reject(new Error("The fixture starts no pseudo-terminals."));
+  }
+
+  public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]> {
+    return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
+  }
+
+  public attachPseudoTerminalAsync(_key: string): Promise<AttachedPseudoTerminal> {
+    return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
+  }
+
+  public forgetPseudoTerminalAsync(_key: string): Promise<void> {
+    return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
   }
 
   public registerMethod(name: string, handler: IMethodHandler): void {

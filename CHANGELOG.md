@@ -9,7 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Modules:** TeamRun ships Noldova Desktop 0.0.28, terminal 0.0.11, Git 0.0.17, checkpoints 0.0.10, the browser 0.0.8, computer use 0.0.3, the code editor 0.0.3 and the UI kit 0.0.53, on Angular 22.3.2 (#435):
+- **Modules:** TeamRun ships Noldova Desktop 0.0.29, terminal 0.0.11, Git 0.0.18, checkpoints 0.0.10, the browser 0.0.8, computer use 0.0.3, the code editor 0.0.3 and the UI kit 0.0.54, on Angular 22.3.2 (#435):
   - each dock's tab row has a Maximize button, which hides the documents area and folds the other docks to their strips, and the layout is kept across reloads;
   - a tab shown again gets back the element last focused in it, and presses made as a tab reappears reach its page, and a click into a view as its tab shows again leaves the keyboard's focus in that view;
   - the window's page loads from Noldova Desktop's own scheme rather than from `file://`, so no other local page shares its origin;
@@ -20,6 +20,9 @@ The pull request that then names the version here on `main` also adds the releas
   - computer use on Windows no longer reads its own pointer input or long typing as the person's, and on macOS a drag always releases its button and modifiers;
   - the code editor's caret blinks, stays solid after a selection change and respects reduced motion, and a 1,000,000-line file opens without a pause;
   - terminal text lines up with its tab's label, and a tab dragged over a terminal drops where its guides show.
+  - F6 and Shift+F6 move through the window's regions, as do Ctrl+F6 and Ctrl+Shift+F6 (Cmd on macOS) anywhere, and Settings' keyboard shortcuts list shows every key a command holds;
+  - a feed that follows its end, such as a reply history, rests with its last row's bottom less than a pixel from the view's bottom rather than cut by up to a pixel;
+  - Git's actions report what they refused or what failed as notifications that stay until dismissed, a push refused because the branch is behind offers Fetch and Force push, and the Dashboard and workspaces sort by any column.
 - **Git:** TeamRun ships Git 0.0.15 and checkpoints 0.0.8 (#424):
   - a discard, or a stash apply or pop, waits at most 2 minutes for its checkpoint, and changes nothing past that, saying to try again;
   - undoing a discard, or a stash apply or pop, waits at most 2 minutes for its preview and 2 for its restore, rather than holding the Git view busy for good, and while a restore past that still puts files back, Git refuses every write to that repository, saying so;
