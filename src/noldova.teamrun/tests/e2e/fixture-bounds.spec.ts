@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -15,27 +15,14 @@ import "@noldova/context.core";
 import { expect } from "playwright/test";
 
 import { BoundedCommand } from "./fixtures/bounded-command.ts";
+import { HolderProcess } from "./fixtures/holder-process.ts";
 import { LaunchedApps } from "./fixtures/launched-apps.ts";
-import { leftoversOf } from "./fixtures/leftovers-reporter.ts";
+import LeftoversReporter from "./fixtures/leftovers-reporter.ts";
+import { ProcessControl } from "./fixtures/process-control.ts";
 import { StartedTests } from "./fixtures/started-tests.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
-const HOLD: string = "setInterval(() => undefined, 1000)";
-const holderOf = (stdio: string, isTermIgnored: boolean): string => `const child = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(HOLD)}], { stdio: "${stdio}" });
-require("node:fs").writeFileSync(process.argv[1], String(child.pid));
-${isTermIgnored ? "process.on(\"SIGTERM\", () => undefined);" : String.empty}
-${HOLD};`;
-const HOLDER: string = holderOf("inherit", true);
-const readPid = (file: string): number | null => {
-  const text = existsSync(file) ? readFileSync(file, "utf8") : String.empty;
-  return /^\d+$/.test(text) ? Number(text) : null;
-};
-
-const pidOf = (child: ChildProcess): number => {
-  if (Object.isUndefined(child.pid))
-    throw new Error("The process didn't start.");
-  return child.pid;
-};
+const HOLDER: string = HolderProcess.scriptOf("inherit", true);
 
 test.describe("the end-to-end fixture's bounds", () => {
   test("fails a command it waits for by naming it once its limit passes, even one that ignores TERM and whose child holds its output open", () => {
@@ -48,9 +35,9 @@ test.describe("the end-to-end fixture's bounds", () => {
       expect(Date.now() - started).toBeLessThan(20_000);
     }
     finally {
-      const child = readPid(file);
-      if (!Object.isNull(child) && TeamRunApp.isRunning(child))
-        process.kill(child, "SIGKILL");
+      const child = TeamRunApp.readPid(file);
+      if (!Object.isNull(child) && ProcessControl.isRunning(child))
+        ProcessControl.stop(child);
       rmSync(work, { recursive: true, force: true });
     }
   });
@@ -61,11 +48,11 @@ test.describe("the end-to-end fixture's bounds", () => {
     const started = path.join(folder, "started-test.txt");
     try {
       StartedTests.begin("hangs.spec.ts › waits for ever, line 12", started);
-      const unfinished = [leftoversOf(apps, started), leftoversOf(apps, started)];
+      const unfinished = [LeftoversReporter.linesOf(apps, started), LeftoversReporter.linesOf(apps, started)];
       StartedTests.begin("ends.spec.ts › ends, line 3", started);
       StartedTests.end(started);
 
-      expect([...unfinished, leftoversOf(apps, started)]).toEqual([["The run ended while a test was still running: hangs.spec.ts › waits for ever, line 12"], [], []]);
+      expect([...unfinished, LeftoversReporter.linesOf(apps, started)]).toEqual([["The run ended while a test was still running: hangs.spec.ts › waits for ever, line 12"], [], []]);
     }
     finally {
       rmSync(folder, { recursive: true, force: true });
@@ -77,24 +64,27 @@ test.describe("the end-to-end fixture's bounds", () => {
     const folder = mkdtempSync(path.join(tmpdir(), "tra-"));
     const records = path.join(folder, "launched");
     const file = path.join(folder, "child.pid");
-    const leader = spawn(process.execPath, ["-e", holderOf("ignore", false), file], { detached: true, stdio: "ignore" });
+    const leader = spawn(process.execPath, ["-e", HolderProcess.scriptOf("ignore", false), file], { detached: true, stdio: "ignore" });
     const exited = spawn(process.execPath, ["-e", "undefined"], { stdio: "ignore" });
-    const pid = pidOf(leader);
+    const pid = HolderProcess.pidOf(leader);
     try {
       await new Promise<void>(resolve => exited.once("exit", () => resolve()));
-      await expect.poll(() => readPid(file)).not.toBeNull();
-      const child = readPid(file);
+      await expect.poll(() => TeamRunApp.readPid(file)).not.toBeNull();
+      const child = TeamRunApp.readPid(file);
       LaunchedApps.add(pid, records);
-      LaunchedApps.add(pidOf(exited), records);
+      LaunchedApps.add(HolderProcess.pidOf(exited), records);
 
       const ended = LaunchedApps.endLeftovers(records);
 
       expect(ended).toEqual([pid]);
-      await expect.poll(() => [TeamRunApp.isRunning(pid), Object.isNull(child) || TeamRunApp.isRunning(child), existsSync(records)]).toEqual([false, false, false]);
+      await expect.poll(() => [ProcessControl.isRunning(pid), Object.isNull(child) || ProcessControl.isRunning(child), existsSync(records)]).toEqual([false, false, false]);
     }
     finally {
-      if (TeamRunApp.isRunning(pid))
-        process.kill(-pid, "SIGKILL");
+      const child = TeamRunApp.readPid(file);
+      if (ProcessControl.isRunning(pid))
+        ProcessControl.stopGroup(pid);
+      if (!Object.isNull(child) && ProcessControl.isRunning(child))
+        ProcessControl.stop(child);
       rmSync(folder, { recursive: true, force: true });
     }
   });
