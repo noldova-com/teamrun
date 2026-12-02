@@ -66,6 +66,7 @@ export class CheckpointsModule implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.part.deactivateAsync();
+    await this.context.endProcessesAsync();
     this.folder[Symbol.dispose]();
   }
 }
@@ -84,6 +85,7 @@ export class CheckpointsPartContext implements IRuntimePartContext {
   public readonly moduleId: string = "checkpoints";
   public readonly services: Map<string, object> = new Map();
   public readonly settings: IModuleSettings;
+  private readonly running: Set<OwnedProcess> = new Set();
 
   public constructor(moduleFolder: string) {
     this.moduleFolder = moduleFolder;
@@ -196,9 +198,16 @@ export class CheckpointsPartContext implements IRuntimePartContext {
       return new ProcessExit(code as number | null, signal as NodeJS.Signals | null);
     });
     await once(child, "spawn");
-    return new OwnedProcess(child, request.program, new Date(), exited, async () => {
+    const owned = new OwnedProcess(child, request.program, new Date(), exited, async () => {
       child.kill();
     });
+    this.running.add(owned);
+    void exited.then(() => this.running.delete(owned));
+    return owned;
+  }
+
+  public async endProcessesAsync(): Promise<void> {
+    await Promise.all([...this.running].map(t => t.stopAsync()));
   }
 
   public readEnvironmentAsync(): Promise<Readonly<Record<string, string>>> {
