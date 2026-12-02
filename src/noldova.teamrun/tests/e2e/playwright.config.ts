@@ -17,10 +17,9 @@ export default defineConfig({
   testMatch: "*.spec.ts",
   timeout: 300_000,
   globalTimeout: 2_100_000,
-  globalTeardown: path.join(import.meta.dirname, "fixtures", "global-teardown.ts"),
   workers: 1,
   retries: 0,
   forbidOnly: true,
   outputDir: path.join(output, "results"),
-  reporter: [["list"], ["json", { outputFile: path.join(output, "report.json") }]]
+  reporter: [["list"], ["json", { outputFile: path.join(output, "report.json") }], [path.join(import.meta.dirname, "fixtures", "leftovers-reporter.ts")]]
 });

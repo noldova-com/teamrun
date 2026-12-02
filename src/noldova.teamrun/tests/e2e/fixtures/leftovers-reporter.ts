@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { Reporter } from "playwright/types/testReporter";
 
 import { LaunchedApps } from "./launched-apps.ts";
 import { StartedTests } from "./started-tests.ts";
@@ -19,7 +20,13 @@ export function leftoversOf(apps: string = LaunchedApps.FOLDER, started: string 
   ];
 }
 
-export default function globalTeardown(): void {
-  for (const line of leftoversOf())
-    console.error(line);
+export default class LeftoversReporter implements Reporter {
+  public onEnd(): void {
+    for (const line of leftoversOf())
+      console.error(line);
+  }
+
+  public printsToStdio(): boolean {
+    return false;
+  }
 }

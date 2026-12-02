@@ -15,8 +15,8 @@ import "@noldova/context.core";
 import { expect } from "playwright/test";
 
 import { BoundedCommand } from "./fixtures/bounded-command.ts";
-import { leftoversOf } from "./fixtures/global-teardown.ts";
 import { LaunchedApps } from "./fixtures/launched-apps.ts";
+import { leftoversOf } from "./fixtures/leftovers-reporter.ts";
 import { StartedTests } from "./fixtures/started-tests.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
