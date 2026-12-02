@@ -1669,7 +1669,8 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, later.toJson());
     await until(() => expect(rowOf(5_001)).toBeDefined(), { timeout: revealLimit });
     await settle();
-    expect([rowOf(5_000)?.querySelector("nol-teamrun-plan-card") === null, rowOf(5_000)?.querySelector("nol-teamrun-plan-card .approve") ?? null]).toEqual([false, null]);
+    expect([rowOf(5_000) !== undefined, rowOf(5_000)?.querySelector("nol-teamrun-plan-card") === null, rowOf(5_000)?.querySelector("nol-teamrun-plan-card .approve") ?? null])
+      .toEqual([true, false, null]);
   });
 
   it("keeps a pending question's pick and typed text through a far jump and back, and forgets them once the question closes while it's far away", { timeout: 3 * revealLimit }, async () => {
