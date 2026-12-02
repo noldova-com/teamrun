@@ -1576,7 +1576,7 @@ describe("ChatStoreService", () => {
     expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
   });
 
-  it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one doesn't", async () => {
+  it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one or one of a chat whose history isn't open doesn't", async () => {
     const planned = new Message("m4", "c1", 4, MessageAuthor.Provider, "m3", MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
       new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
@@ -1584,7 +1584,8 @@ describe("ChatStoreService", () => {
     const earlier = new Message("m2", "c1", 2, MessageAuthor.Provider, "m1", MessageStatus.Completed, planned.details, planned.provenance, SampleData.timestamp,
       SampleData.timestamp, SampleData.timestamp);
     const chat = [...numbered.slice(0, 2), earlier, ...numbered.slice(3, 4), planned];
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.withPlanFirst(true).toJson()])
+    const unopened = new Conversation("c9", "p1", "Unopened", SampleData.timestamp, SampleData.timestamp).withPlanFirst(true);
+    context.answer(MethodName.ConversationList, () => [SampleData.conversation.withPlanFirst(true).toJson(), unopened.toJson()])
       .answer(MethodName.MessagePage, t => pageOf(chat, t).toJson());
     await store.initialize();
     await store.selectConversation("c1");
@@ -1594,6 +1595,8 @@ describe("ChatStoreService", () => {
 
     expect(store.messageIndex().map(t => t.id)).toEqual(["m0"]);
     expect([store.awaitsPlanApproval(planned), store.awaitsPlanApproval(earlier)]).toEqual([true, false]);
+    expect(store.awaitsPlanApproval(new Message("m9", "c9", 0, MessageAuthor.Provider, null, MessageStatus.Completed, planned.details, planned.provenance,
+      SampleData.timestamp, SampleData.timestamp, SampleData.timestamp))).toBe(false);
   });
 
   it("removes what a rewind from elsewhere took while the history was reading", async () => {
