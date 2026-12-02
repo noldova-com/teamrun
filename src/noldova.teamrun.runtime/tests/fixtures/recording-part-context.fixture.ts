@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 
 import type { NotificationPost } from "@noldova/desktop.protocol";
 import {
+  type AttachedPseudoTerminal,
   type ClientClosure,
   DiagnosticRedactor,
   EventChannel,
@@ -24,6 +25,7 @@ import {
   type IRuntimeFiles,
   type IRuntimePartContext,
   type IRuntimeWebViews,
+  type LastingPseudoTerminalRecord,
   NotificationHandle,
   type OwnedProcess,
   PermissionCenter,
@@ -161,6 +163,18 @@ export class RecordingPartContext implements IRuntimePartContext {
     return Promise.reject(new Error("The fixture starts no pseudo-terminals."));
   }
 
+  public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]> {
+    return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
+  }
+
+  public attachPseudoTerminalAsync(_key: string): Promise<AttachedPseudoTerminal> {
+    return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
+  }
+
+  public forgetPseudoTerminalAsync(_key: string): Promise<void> {
+    return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
+  }
+
   public registerMethod(name: string, handler: IMethodHandler): void {
     if (name === this.refusedMethod)
       throw new Error(`The fixture refuses ${name}.`);
@@ -226,6 +240,10 @@ export class RecordingPartContext implements IRuntimePartContext {
 
   public onDependencyChanged(_listener: (moduleId: string, isActive: boolean) => void): () => void {
     throw new Error("The fixture has no optional dependencies.");
+  }
+
+  public onWindowKeys(_listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
+    throw new Error("The fixture keeps no state under window keys.");
   }
 
   private record(text: string): void {

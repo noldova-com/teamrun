@@ -12,6 +12,8 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { NotificationPost, SettingEntry, SettingOption, SettingScope } from "@noldova/desktop.protocol";
 import {
+  type AccentEdgeReach,
+  type AccentEdgeSide,
   type CommandContribution,
   type DockSide,
   type DocumentContribution,
@@ -68,6 +70,7 @@ import { WorkingMark } from "./working-mark.fixture";
 
 export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly productName: string = "TeamRun";
+  public readonly windowKey: string = "main";
   public readonly settingOptions: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly refreshedSettings: string[] = [];
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting];
@@ -181,6 +184,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture registers no selection sources.");
   }
 
+  public registerCloseCheck(_document: string, _check: (instance: string) => Promise<boolean>): () => void {
+    throw new Error("The fixture registers no close checks.");
+  }
+
+  public registerPathOpener(_open: (path: string) => void): () => void {
+    throw new Error("The fixture registers no path openers.");
+  }
+
   public registerSettingsPage(page: SettingsPageContribution): void {
     if (!declaration.contributes.settingsPages.includes(page.name))
       throw new Error(`TeamRun's module.json does not declare the Settings page ${page.name}.`);
@@ -206,6 +217,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
 
   public viewDockOf(_name: string, _instance?: string): Signal<DockSide | null> {
     throw new Error("The fixture has no docks.");
+  }
+
+  public viewGroupOf(_name: string, _instance?: string): Signal<string | null> {
+    throw new Error("The fixture has no tab groups.");
+  }
+
+  public showViewAccentEdge(_name: string, _sides: readonly AccentEdgeSide[], _instance?: string, _reach?: AccentEdgeReach): () => void {
+    throw new Error("The fixture draws no accent edges.");
   }
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {

@@ -17,6 +17,7 @@ import {
   NotificationHandle,
   OwnedProcess,
   ProcessExit,
+  type AttachedPseudoTerminal,
   type ClientClosure,
   type IMethodHandler,
   type IModuleDatabase,
@@ -27,6 +28,7 @@ import {
   type IRuntimePartContext,
   type IRuntimeWebViews,
   type IToolsContext,
+  type LastingPseudoTerminalRecord,
   type ProcessRequest,
   type PseudoTerminal,
   type PseudoTerminalRequest,
@@ -158,6 +160,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("onDependencyChanged");
   }
 
+  public onWindowKeys(_listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
+    CheckpointsPartContext.unused("onWindowKeys");
+  }
+
   public postNotification(_post: NotificationPost): NotificationHandle {
     return new NotificationHandle(crypto.randomUUID(), () => false, () => undefined);
   }
@@ -201,6 +207,18 @@ export class CheckpointsPartContext implements IRuntimePartContext {
 
   public startPseudoTerminalAsync(_request: PseudoTerminalRequest): Promise<PseudoTerminal> {
     return CheckpointsPartContext.unused("startPseudoTerminalAsync");
+  }
+
+  public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]> {
+    return CheckpointsPartContext.unused("listLastingPseudoTerminalsAsync");
+  }
+
+  public attachPseudoTerminalAsync(_key: string): Promise<AttachedPseudoTerminal> {
+    return CheckpointsPartContext.unused("attachPseudoTerminalAsync");
+  }
+
+  public forgetPseudoTerminalAsync(_key: string): Promise<void> {
+    return CheckpointsPartContext.unused("forgetPseudoTerminalAsync");
   }
 
   private static environmentOf(request: ProcessRequest): NodeJS.ProcessEnv {
