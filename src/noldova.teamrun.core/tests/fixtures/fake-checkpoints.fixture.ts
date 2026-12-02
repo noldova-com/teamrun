@@ -71,7 +71,6 @@ export class FakeCheckpoints implements ICheckpointsService {
   public restoreOutcome: RestoreOutcome | null = null;
   public readonly statuses: Map<string, ChangeStatus> = new Map();
   private readonly checkpoints: Map<string, Map<string, Buffer>> = new Map();
-  private readonly held: (() => void)[] = [];
   private taken: number = 0;
 
   public captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult> {
@@ -216,15 +215,8 @@ export class FakeCheckpoints implements ICheckpointsService {
     return this.take(null);
   }
 
-  public releaseHeld(): void {
-    for (const release of this.held.splice(0))
-      release();
-  }
-
   private holdAsync<T>(signal: AbortSignal | undefined): Promise<T> {
     return new Promise((_, reject) => {
-      const fail = (): void => reject(new Error("The held call was released."));
-      this.held.push(fail);
       if (!this.isAbortIgnored)
         signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
     });
