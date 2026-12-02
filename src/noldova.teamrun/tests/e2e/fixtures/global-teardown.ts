@@ -6,9 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { LaunchedApps } from "./launched-apps.ts";
+import { StartedTests } from "./started-tests.ts";
+
+export function leftoversOf(apps: string = LaunchedApps.FOLDER, started: string = StartedTests.FILE): readonly string[] {
+  const unfinished = StartedTests.takeUnfinished(started);
+  return [
+    ...Object.isNull(unfinished) ? [] : [`The run ended while a test was still running: ${unfinished}`],
+    ...LaunchedApps.endLeftovers(apps).map(t => `Ended TeamRun app ${t} and its process group, which a stopped test left running.`)
+  ];
+}
 
 export default function globalTeardown(): void {
-  for (const pid of LaunchedApps.endLeftovers())
-    console.error(`Ended TeamRun app ${pid} and its process group, which a stopped test left running.`);
+  for (const line of leftoversOf())
+    console.error(line);
 }

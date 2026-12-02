@@ -12,11 +12,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { expect, test } from "playwright/test";
+import { expect } from "playwright/test";
 
 import { BoundedCommand } from "./fixtures/bounded-command.ts";
+import { leftoversOf } from "./fixtures/global-teardown.ts";
 import { LaunchedApps } from "./fixtures/launched-apps.ts";
-import { TeamRunApp } from "./fixtures/teamrun-app.fixture.ts";
+import { StartedTests } from "./fixtures/started-tests.ts";
+import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const HOLD: string = "setInterval(() => undefined, 1000)";
 const holderOf = (stdio: string, isTermIgnored: boolean): string => `const child = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(HOLD)}], { stdio: "${stdio}" });
@@ -50,6 +52,23 @@ test.describe("the end-to-end fixture's bounds", () => {
       if (!Object.isNull(child) && TeamRunApp.isRunning(child))
         process.kill(child, "SIGKILL");
       rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  test("names the test the run ended in while it still ran, once, and no test once the last one finished", () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "trt-"));
+    const apps = path.join(folder, "launched");
+    const started = path.join(folder, "started-test.txt");
+    try {
+      StartedTests.begin("hangs.spec.ts › waits for ever, line 12", started);
+      const unfinished = [leftoversOf(apps, started), leftoversOf(apps, started)];
+      StartedTests.begin("ends.spec.ts › ends, line 3", started);
+      StartedTests.end(started);
+
+      expect([...unfinished, leftoversOf(apps, started)]).toEqual([["The run ended while a test was still running: hangs.spec.ts › waits for ever, line 12"], [], []]);
+    }
+    finally {
+      rmSync(folder, { recursive: true, force: true });
     }
   });
 

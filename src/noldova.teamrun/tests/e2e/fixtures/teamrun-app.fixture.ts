@@ -28,6 +28,7 @@ import { LaunchedApps } from "./launched-apps.ts";
 import { PollTiming } from "./poll-timing.ts";
 import { ProcessStatus } from "./process-status.ts";
 import { StartedProcess } from "./started-process.ts";
+import { StartedTests } from "./started-tests.ts";
 import { WindowSize } from "./window-size.ts";
 import { WindowsProcesses } from "./windows-processes.ts";
 
@@ -718,6 +719,11 @@ export class TeamRunApp {
 
 export const test = base.extend<ITeamRunFixtures>({
   isAppTraced: [false, { option: true }],
+  startedTest: [async ({}, use, testInfo) => {
+    StartedTests.begin(`${testInfo.titlePath.join(" › ")}, line ${testInfo.line}`);
+    await use();
+    StartedTests.end();
+  }, { auto: true }],
   app: async ({ isAppTraced }, use, testInfo) => {
     const app = new TeamRunApp(isAppTraced);
     try {
