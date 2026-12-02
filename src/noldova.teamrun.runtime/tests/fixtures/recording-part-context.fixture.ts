@@ -228,6 +228,10 @@ export class RecordingPartContext implements IRuntimePartContext {
     throw new Error("The fixture has no optional dependencies.");
   }
 
+  public onWindowKeys(_listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
+    throw new Error("The fixture keeps no state under window keys.");
+  }
+
   private record(text: string): void {
     const line = new DiagnosticRedactor(homedir()).redact(text);
     this.lines.push(line);

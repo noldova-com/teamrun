@@ -9,15 +9,15 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Modules:** TeamRun ships Noldova Desktop 0.0.26, terminal 0.0.11, Git 0.0.16, checkpoints 0.0.9, the browser 0.0.8, computer use 0.0.3, the code editor 0.0.3 and the UI kit 0.0.51 (#PR):
+- **Modules:** TeamRun ships Noldova Desktop 0.0.27, terminal 0.0.11, Git 0.0.17, checkpoints 0.0.10, the browser 0.0.8, computer use 0.0.3, the code editor 0.0.3 and the UI kit 0.0.51 (#435):
   - each dock's tab row has a Maximize button, which hides the documents area and folds the other docks to their strips, and the layout is kept across reloads;
   - a tab shown again gets back the element last focused in it, and presses made as a tab reappears reach its page;
   - a moved tab no longer leaves a second tab of the same module blank, and a page whose view lost its renderer or failed its first load is closed rather than left hanging;
-  - a click on a commit in Git's History opens a Commit document, and discards and restores of given paths run much faster on large checkpoints;
+  - a click on a commit in Git's History opens a Commit document, and discards and restores of given paths run much faster on large checkpoints, and comparing two checkpoints or capturing a few paths in a large folder takes a fraction of the time it did;
   - a page's tab in the browser shows the site's favicon;
   - computer use on Windows no longer reads its own pointer input or long typing as the person's, and on macOS a drag always releases its button and modifiers;
   - the code editor's caret blinks, stays solid after a selection change and respects reduced motion, and a 1,000,000-line file opens without a pause;
-  - terminal text lines up with its tab's label.
+  - terminal text lines up with its tab's label, and a tab dragged over a terminal drops where its guides show.
 - **Git:** TeamRun ships Git 0.0.15 and checkpoints 0.0.8 (#424):
   - a discard, or a stash apply or pop, waits at most 2 minutes for its checkpoint, and changes nothing past that, saying to try again;
   - undoing a discard, or a stash apply or pop, waits at most 2 minutes for its preview and 2 for its restore, rather than holding the Git view busy for good, and while a restore past that still puts files back, Git refuses every write to that repository, saying so;

@@ -158,6 +158,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("onDependencyChanged");
   }
 
+  public onWindowKeys(_listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
+    CheckpointsPartContext.unused("onWindowKeys");
+  }
+
   public postNotification(_post: NotificationPost): NotificationHandle {
     return new NotificationHandle(crypto.randomUUID(), () => false, () => undefined);
   }
