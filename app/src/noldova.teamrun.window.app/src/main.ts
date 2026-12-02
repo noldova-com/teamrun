@@ -13,5 +13,7 @@ import { gallery } from "../../../_build/generated/gallery";
 import { productName } from "../../../_build/generated/product";
 import { moduleMenus, windowPartSources } from "../../../_build/generated/window-parts";
 
+const git = await import("@noldova/git.window");
+git.GitViewOptions.parts.set([git.GitPart.View, git.GitPart.History]);
 await WindowApplication.startAsync({ productName, windowParts: windowPartSources, menus: moduleMenus, gallery,
   providers: [provideCodeHighlightingWorker(() => new Worker(new URL("./code-highlighting.worker", import.meta.url), { type: "module" }))] });

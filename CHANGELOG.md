@@ -24,7 +24,8 @@ The pull request that then names the version here on `main` also adds the releas
   - a view's or document's own toolbar band sits on its tab page's background, the panel colour in a covering tab and the window colour in a docked one, rather than a darker strip across the top of a covering tab;
   - F6 and Shift+F6 move through the window's regions, as do Ctrl+F6 and Ctrl+Shift+F6 (Cmd on macOS) anywhere, and Settings' keyboard shortcuts list shows every key a command holds;
   - a feed that follows its end, such as a reply history, rests with its last row's bottom less than a pixel from the view's bottom rather than cut by up to a pixel;
-  - Git's actions report what they refused or what failed as notifications that stay until dismissed, a push refused because the branch is behind offers Fetch and Force push, and the Dashboard and workspaces sort by any column.
+  - Git's actions report what they refused or what failed as notifications that stay until dismissed, and a push refused because the branch is behind offers Fetch and Force push.
+- **Layout:** TeamRun takes only Git's own view and History from the Git module, so Workspaces, Repository, the Commit view, the Dashboard, Across repositories, Clone and Initialize are gone from the layout, the menus, Search and the shortcuts; a fresh install and Reset the layout show Explorer alone on the left and Background tasks, Pages and Git on the right, and a layout saved with the removed tabs opens without them (#416).
 - **Git:** TeamRun ships Git 0.0.15 and checkpoints 0.0.8 (#424):
   - a discard, or a stash apply or pop, waits at most 2 minutes for its checkpoint, and changes nothing past that, saying to try again;
   - undoing a discard, or a stash apply or pop, waits at most 2 minutes for its preview and 2 for its restore, rather than holding the Git view busy for good, and while a restore past that still puts files back, Git refuses every write to that repository, saying so;

@@ -9,4 +9,5 @@
 export interface IDesktopBridge {
   readTrayAvailable(): Promise<unknown>;
   readLayout(): Promise<unknown>;
+  writeLayout(layout: unknown): Promise<unknown>;
 }
