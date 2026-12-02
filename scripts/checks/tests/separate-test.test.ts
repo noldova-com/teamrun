@@ -45,7 +45,7 @@ describe("npm test's Angular tests in a job of their own", () => {
     assert.equal(stoppedOf(whole.text), "Angular cdk copy rules, Packages, Same archives, Copy list, Package tests and coverage, Failure screenshots, Angular tests and coverage, Script types, Script tests");
   });
 
-  it("runs the Failure screenshots check before the Angular tests in npm test -- angular, so its fixture's browser starts before the Angular tests load the machine", async () => {
+  it("runs the Failure screenshots check before the Angular tests in npm test -- angular, so its fixture's browser starts before the Angular tests load the machine, and writes what the Angular tests print into the run's own output", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "separate-test-"));
     folders.push(root);
     mkdirSync(path.join(root, "src", "noldova.teamrun.window", "tests", "fixtures", "failure-screenshot"), { recursive: true });
@@ -58,6 +58,7 @@ describe("npm test's Angular tests in a job of their own", () => {
     const angular = text.indexOf("\nAngular tests and coverage\n");
     assert.equal(exitCode, 1);
     assert.equal(screenshots >= 0 && angular > screenshots, true, text);
+    assert.equal(text.includes(path.join(root, "node_modules", "@angular", "cli", "bin", "ng.js")), true, text);
   });
 
   it("takes the skip options the shared build-and-test workflow passes, and runs the same checks", async () => {

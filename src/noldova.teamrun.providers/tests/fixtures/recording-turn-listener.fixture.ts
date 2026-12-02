@@ -13,6 +13,7 @@ import type {
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
 export class RecordingTurnListener implements ITurnListener {
+  private readonly textWaits: { readonly text: string; readonly resolve: () => void }[] = [];
   public readonly starts: TurnStart[] = [];
   public readonly titles: string[] = [];
   public readonly details: TurnDetail[] = [];
@@ -55,6 +56,10 @@ export class RecordingTurnListener implements ITurnListener {
     return this.details.map(t => t.text);
   }
 
+  public textAsync(text: string): Promise<void> {
+    return this.texts.includes(text) ? Promise.resolve() : new Promise<void>(resolve => this.textWaits.push({ text, resolve }));
+  }
+
   public get lastObserved(): ObservedSettings | undefined {
     return this.observations.at(-1);
   }
@@ -68,6 +73,8 @@ export class RecordingTurnListener implements ITurnListener {
     if (!Object.isNull(this.refusedDetail) && detail.text.startsWith(this.refusedDetail))
       throw new Error("The listener refused the detail.");
     this.details.push(detail);
+    for (const wait of this.textWaits.filter(t => t.text === detail.text))
+      wait.resolve();
     const held = this.heldDetail;
     this.heldDetail = null;
     if (!Object.isNull(held))

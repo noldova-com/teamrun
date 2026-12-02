@@ -1245,9 +1245,10 @@ export class CopilotAdapterTests {
 
     const approved = await adapter.runTurn(host.request("approve"), asked, new AbortController().signal);
     const run = adapter.runTurn(host.request("cancel"), stopped, controller.signal);
-    await Wait.until(() => stopped.texts.includes("working"), "The stopped listener did not see 'working'.");
+    await Promise.race([stopped.textAsync("working"), run]);
     controller.abort();
 
+    Assert.isTrue(stopped.texts.includes("working"), "The stopped listener did not see 'working'.");
     Assert.areEqual(TurnOutcome.Completed, approved.outcome);
     Assert.isTrue(asked.details.some(t => t.text.includes(`"optionId":"${choice}"`)));
     Assert.areEqual(TurnOutcome.Interrupted, (await run).outcome);
