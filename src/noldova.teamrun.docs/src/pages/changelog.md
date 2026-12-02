@@ -21,9 +21,10 @@ Rewinds that say what happened to your files, Git that never waits for good, a t
   Git's actions report what they refused or what failed as notifications, and a push refused because your branch is behind offers Fetch and Force push.
 - **A tidier layout.**
   TeamRun keeps Git's own view and History, so a fresh layout shows Explorer alone on the left and Background tasks, Pages and Git on the right.
-  Each dock's tab row has a Maximize button, and F6 moves through the window's regions.
+  Each dock's tab row has a Maximize button, and Ctrl+F6 (Cmd+F6 on macOS) moves through the window's regions from anywhere.
 - **Steadier sign-outs.**
-  Signing out of Claude, Codex, Grok, Cursor or fx stops the provider's work under that account, so no turn runs on the old sign-in.
+  Signing out of Claude, Grok, Cursor or fx stops the provider's work under that account, so no turn runs on the old sign-in.
+  A Codex provider that Edit… points at another folder uses that folder's account for its checks, turns, Sign in and Sign out.
   A sign-in you cancel while its agent starts ends, and the agent stops.
 - **Your accounts, kept.**
   A teammate that moved to a fallback account stays there while it has usage left, and says why when it moves off one that is turned off or signed out.

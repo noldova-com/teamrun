@@ -22,11 +22,20 @@ The pull request that then names the version here on `main` also adds the releas
   - computer use on Windows no longer reads its own pointer input or long typing as the person's, and on macOS a drag always releases its button and modifiers;
   - the code editor's caret blinks, stays solid after a selection change and respects reduced motion, and a 1,000,000-line file opens without a pause;
   - terminal text lines up with its tab's label, and a tab dragged over a terminal drops where its guides show;
-  - the default theme's terminal colours are new, in both modes and in the dark terminal set, so every terminal looks different;
+  - the default theme's terminal colours are new, in both modes and in the dark terminal set, with nearly every colour's text at 4.5:1 on the terminal's background;
   - a view's or document's own toolbar band sits on its tab page's background, the panel colour in a covering tab and the window colour in a docked one, rather than a darker strip across the top of a covering tab;
-  - F6 and Shift+F6 move through the window's regions, as do Ctrl+F6 and Ctrl+Shift+F6 (Cmd on macOS) anywhere, and Settings' keyboard shortcuts list shows every key a command holds;
+  - Ctrl+F6 and Ctrl+Shift+F6 (Cmd on macOS) move through the window's regions from anywhere, as F6 and Shift+F6 do outside a view that takes F6 itself, and Settings' keyboard shortcuts list shows every key a command holds;
   - a feed that follows its end, such as a reply history, rests with its last row's bottom less than a pixel from the view's bottom rather than cut by up to a pixel;
   - Git's actions report what they refused or what failed as notifications that stay until dismissed, and a push refused because the branch is behind offers Fetch and Force push;
+  - a menu item whose command no module provides is left out of the menus, toolbars and tab rows rather than shown as a disabled row, and on a Mac installed from the `.pkg`, Restart to update asks for no password;
+  - on Linux and macOS, stopping a program whose processes have all exited but were never reaped ends it at once rather than at its time limit, and a terminal whose program is left that way reads as running none;
+  - in a dialog, Left and Right move between its actions, and in a diff, Up, Down, Home and End move between the files' headers, and a binary file's row no longer shows "+0 −0";
+  - a smooth scroll toward a reply history's start moves its full distance, where a 100-pixel wheel step could move it 20 pixels, and a code block's highlighting no longer falls back to plain text after another block's pattern failed;
+  - the browser rates an agent's click by what it lands on and does, such as a label's control or a form's submit, no longer shows a field's value in a confirmation card or a tool's result, and checks a typed address against Settings' local origins again;
+  - computer use lets each session use only the apps it was granted itself, and on Windows reaches an app under a path with a letter such as "İ";
+  - a focused code view draws no outline but under forced colours, and the code editor's search counts its matches in a 1,000,000-line file in under a second;
+  - a commit author on a GitHub Enterprise server gets their picture from that server, and falls back to Gravatar only while Settings › Git › Show Gravatar pictures is on;
+  - in a narrow Changes panel, a hunk's header ends in an ellipsis before its Stage or Unstage action rather than running under it, shows its whole text in a tooltip while it's cut, and stays in view while the code scrolls sideways;
   - Settings › About has a Licenses heading whose Show license files link opens the license files the app ships, and documents asked for while the saved layout loads open in the order they were asked for, so the last one ends in front (#377).
 - **Layout:** TeamRun takes only Git's own view and History from the Git module, so Workspaces, Repository, the Commit view, the Dashboard, Across repositories, Clone and Initialize are gone from the layout, the menus, Search and the shortcuts; a fresh install and Reset the layout show Explorer alone on the left and Background tasks, Pages and Git on the right, and a layout saved with the removed tabs opens without them (#416).
 - **Git:** TeamRun ships Git 0.0.15 and checkpoints 0.0.8 (#424):
