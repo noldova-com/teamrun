@@ -12,6 +12,8 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { NotificationPost, SettingEntry, SettingOption, SettingScope } from "@noldova/desktop.protocol";
 import {
+  type AccentEdgeReach,
+  type AccentEdgeSide,
   type CommandContribution,
   type DockSide,
   type DocumentContribution,
@@ -215,6 +217,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
 
   public viewDockOf(_name: string, _instance?: string): Signal<DockSide | null> {
     throw new Error("The fixture has no docks.");
+  }
+
+  public viewGroupOf(_name: string, _instance?: string): Signal<string | null> {
+    throw new Error("The fixture has no tab groups.");
+  }
+
+  public showViewAccentEdge(_name: string, _sides: readonly AccentEdgeSide[], _instance?: string, _reach?: AccentEdgeReach): () => void {
+    throw new Error("The fixture draws no accent edges.");
   }
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {

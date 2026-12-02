@@ -9,15 +9,22 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Modules:** TeamRun ships Noldova Desktop 0.0.26, terminal 0.0.11, Git 0.0.16, checkpoints 0.0.9, the browser 0.0.8, computer use 0.0.3, the code editor 0.0.3 and the UI kit 0.0.51 (#PR):
+- **Modules:** TeamRun ships Noldova Desktop 0.0.29, terminal 0.0.11, Git 0.0.18, checkpoints 0.0.10, the browser 0.0.8, computer use 0.0.3, the code editor 0.0.3 and the UI kit 0.0.54, on Angular 22.3.2 (#435):
   - each dock's tab row has a Maximize button, which hides the documents area and folds the other docks to their strips, and the layout is kept across reloads;
-  - a tab shown again gets back the element last focused in it, and presses made as a tab reappears reach its page;
+  - a tab shown again gets back the element last focused in it, and presses made as a tab reappears reach its page, and a click into a view as its tab shows again leaves the keyboard's focus in that view;
+  - the window's page loads from Noldova Desktop's own scheme rather than from `file://`, so no other local page shares its origin;
+  - a long scroll toward the start of a reply history keeps going where it was headed while the rows it brings in grow, and a reply growing at the end no longer reports a "ResizeObserver loop" error;
   - a moved tab no longer leaves a second tab of the same module blank, and a page whose view lost its renderer or failed its first load is closed rather than left hanging;
-  - a click on a commit in Git's History opens a Commit document, and discards and restores of given paths run much faster on large checkpoints;
+  - a click on a commit in Git's History opens a Commit document, and discards and restores of given paths run much faster on large checkpoints, and comparing two checkpoints or capturing a few paths in a large folder takes a fraction of the time it did;
   - a page's tab in the browser shows the site's favicon;
   - computer use on Windows no longer reads its own pointer input or long typing as the person's, and on macOS a drag always releases its button and modifiers;
   - the code editor's caret blinks, stays solid after a selection change and respects reduced motion, and a 1,000,000-line file opens without a pause;
-  - terminal text lines up with its tab's label.
+  - terminal text lines up with its tab's label, and a tab dragged over a terminal drops where its guides show;
+  - the default theme's terminal colours are new, in both modes and in the dark terminal set, so every terminal looks different;
+  - a view's or document's own toolbar band sits on its tab page's background, the panel colour in a covering tab and the window colour in a docked one, rather than a darker strip across the top of a covering tab;
+  - F6 and Shift+F6 move through the window's regions, as do Ctrl+F6 and Ctrl+Shift+F6 (Cmd on macOS) anywhere, and Settings' keyboard shortcuts list shows every key a command holds;
+  - a feed that follows its end, such as a reply history, rests with its last row's bottom less than a pixel from the view's bottom rather than cut by up to a pixel;
+  - Git's actions report what they refused or what failed as notifications that stay until dismissed, and a push refused because the branch is behind offers Fetch and Force push.
 - **Layout:** TeamRun takes only Git's own view and History from the Git module, so Workspaces, Repository, the Commit view, the Dashboard, Across repositories, Clone and Initialize are gone from the layout, the menus, Search and the shortcuts; a fresh install and Reset the layout show Explorer alone on the left and Background tasks, Pages and Git on the right, and a layout saved with the removed tabs opens without them (#416).
 - **Git:** TeamRun ships Git 0.0.15 and checkpoints 0.0.8 (#424):
   - a discard, or a stash apply or pop, waits at most 2 minutes for its checkpoint, and changes nothing past that, saying to try again;
@@ -31,6 +38,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **Sustain:** a teammate that moved to a fallback account stays there while that account has usage left, instead of moving on, with a note that it had reached its usage limit, when another entry resets sooner or comes back ahead of it; a move off an account that is turned off or signed out says so, instead of that it reached its usage limit (#51).
 - **Rewind:** when a rewind restored the files but then failed before removing its messages, for example while reading the chat's history, it says the files came back and the messages were kept, as it already did when removing them failed (#418).
+- **Checkpoints:** a checkpoint, a reply's comparison, a rewind's restore and its preview each wait at most 2 minutes for the checkpoints module, and a moved or deleted chat's checkpoints 10 seconds, instead of holding the reply, the rewind or the move for good: a reply then goes on without its checkpoint or with partial changes, a rewind restores nothing and says why, and while a restore it stopped waiting for still runs the folder takes no replies or moves, and a chat's folder is kept and tried again at the next start (#418).
 - **Rewind:** a reply a teammate started itself when a background task ended now takes a checkpoint and lists the files it changed, so a rewind past it can put the folder back, instead of having none (#418).
 - **Rewind:** when Restore files would put back the whole folder, because a removed reply took no checkpoint or may not have listed every file it changed, the Rewind dialog says so under the box, and why, before the rewind runs, instead of undoing your own edits since then without a word (#426).
 - **Changes:** a reply before which no checkpoint of the chat's folder could be taken says so, and that a rewind to it can't restore its files while one to an earlier reply restores the whole folder, instead of showing nothing (#418).

@@ -293,7 +293,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     this.planUsage = planUsage;
     this.tools = tools;
     this.sharedServers = sharedServers;
-    this.checkpoints = Object.isNull(checkpoints) ? null : new ReplyCheckpoints(checkpoints);
+    this.checkpoints = Object.isNull(checkpoints) ? null : new ReplyCheckpoints(checkpoints, timer);
     this.commandStarter = commandStarter;
     this.titles = new ChatTitles(conversations, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel, log);
     const services = new EngineServices(context, projects, conversations, messages, approvals, providers, teammates, registry, events, tools, log,

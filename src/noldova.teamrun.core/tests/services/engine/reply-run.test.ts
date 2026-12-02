@@ -381,6 +381,51 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async startsItsTurnWithoutACheckpointAndSaysSoWhenTheCaptureOutlivesItsDeadline(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const conversation = await host.createConversationAsync(project);
+    host.checkpoints.holds = "capture";
+    host.checkpoints.isAbortIgnored = true;
+    const late = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "late", 0, new ReplyCheckpoints(host.checkpoints, host.timer),
+      new WorkFolder(project.id, project.rootPath));
+    const running = late.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+    await host.until("the capture", () => host.checkpoints.captures.length === 1);
+
+    host.timer.advance(Resources.checkpointDeadline);
+    await running;
+
+    const stored = await host.messages.findAsync("late");
+    Assert.isNotNull(stored);
+    Assert.areEqual(`${MessageStatus.Completed} 1`, `${stored.status} ${host.adapter.requests.length}`);
+    Assert.isTrue(stored.details.some(t => t.text === Resources.checkpointNotTakenNote));
+    Assert.areEqual([`${EventName.ReplyCheckpointStarted}:late`, `${EventName.ReplyCheckpointEnded}:late`].join(","), ReplyRunTests.checkpointEvents(host).join(","));
+  }
+
+  @TestMethod
+  public async endsAndMarksPartialTheEvidenceOfAReplyWhoseCompareOutlivesItsDeadline(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const conversation = await host.createConversationAsync(project);
+    host.checkpoints.holds = "compare";
+    host.checkpoints.isAbortIgnored = true;
+    const late = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "late", 0, new ReplyCheckpoints(host.checkpoints, host.timer),
+      new WorkFolder(project.id, project.rootPath));
+    const running = late.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+    await host.until("the compare", () => host.checkpoints.compares.length === 1);
+
+    host.timer.advance(Resources.checkpointDeadline);
+    await running;
+
+    const stored = await host.messages.findAsync("late");
+    Assert.isNotNull(stored);
+    Assert.areEqual(`${MessageStatus.Completed} 1`, `${stored.status} ${host.checkpoints.compares.length}`);
+    Assert.isTrue(stored.details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
+  }
+
+  @TestMethod
   public async abortsTheCompareOfAReplyStoppedAfterItsTurnReturnedWhileItsLastToolCallsAreStored(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
