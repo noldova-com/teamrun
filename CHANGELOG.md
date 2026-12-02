@@ -19,7 +19,9 @@ The pull request that then names the version here on `main` also adds the releas
   - a page's tab in the browser shows the site's favicon;
   - computer use on Windows no longer reads its own pointer input or long typing as the person's, and on macOS a drag always releases its button and modifiers;
   - the code editor's caret blinks, stays solid after a selection change and respects reduced motion, and a 1,000,000-line file opens without a pause;
-  - terminal text lines up with its tab's label, and a tab dragged over a terminal drops where its guides show.
+  - terminal text lines up with its tab's label, and a tab dragged over a terminal drops where its guides show;
+  - the default theme's terminal colours are new, in both modes and in the dark terminal set, so every terminal looks different;
+  - a view's or document's own toolbar band sits on its tab page's background, the panel colour in a covering tab and the window colour in a docked one, rather than a darker strip across the top of a covering tab;
   - F6 and Shift+F6 move through the window's regions, as do Ctrl+F6 and Ctrl+Shift+F6 (Cmd on macOS) anywhere, and Settings' keyboard shortcuts list shows every key a command holds;
   - a feed that follows its end, such as a reply history, rests with its last row's bottom less than a pixel from the view's bottom rather than cut by up to a pixel;
   - Git's actions report what they refused or what failed as notifications that stay until dismissed, a push refused because the branch is behind offers Fetch and Force push, and the Dashboard and workspaces sort by any column.
