@@ -83,7 +83,8 @@ export class CheckpointsPartContext implements IRuntimePartContext {
 
   public readonly events: Map<string, JsonValue[]> = new Map();
   public readonly lines: string[] = [];
-  public readonly log: IModuleLog = { write: t => { this.lines.push(t); } };
+  public readonly log: IModuleLog = { write: t => { process.stderr.write(`PROBE cplog ${t}
+`); this.lines.push(t); } };
   public readonly methods: Map<string, IMethodHandler> = new Map();
   public readonly moduleFolder: string;
   public readonly moduleId: string = "checkpoints";
