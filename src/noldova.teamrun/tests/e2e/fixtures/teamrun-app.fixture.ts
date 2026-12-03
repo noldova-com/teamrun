@@ -59,7 +59,8 @@ export class TeamRunApp {
   private static readonly PID_SUFFIX: string = ".pid";
   private static readonly REMOVE_RETRIES: number = 5;
   private static readonly REMOVE_RETRY_DELAY: number = 200;
-  private static readonly LAUNCH_ARGUMENTS: readonly string[] = ["--disable-gpu", "--disable-software-rasterizer", "--host-resolver-rules=MAP *.test 127.0.0.1"];
+  private static readonly LAUNCH_ARGUMENTS: readonly string[] = ["--disable-gpu", "--disable-software-rasterizer", "--host-resolver-rules=MAP *.test 127.0.0.1",
+    "--disable-features=TcpPortRandomizationWin"];
   private static readonly LINUX_PASSWORD_STORE: string = "--password-store=gnome-libsecret";
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
   private static readonly SHOW_ALL_TABS: string = "Show all tabs";
