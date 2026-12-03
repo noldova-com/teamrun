@@ -33,7 +33,7 @@ import {
   ReplyPlan,
   ReplySummary
 } from "@noldova/teamrun.protocol";
-import { ThemeMode, VirtualListComponent } from "@noldova/ui.components.angular";
+import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { ActivityViewComponent } from "../../../../src/app/components/activity-view/activity-view.component";
@@ -218,34 +218,31 @@ describe("ReplyHistoryComponent", () => {
     expect([selected(), context.count(MethodName.MessagePlanPage)]).toEqual([["Plan 4"], pages]);
   });
 
-  it("drops the frame that keeps the opened reply at the top when the view closes as a row is measured, before that frame runs", async () => {
-    replies = Array.from({ length: 20 }, (_, i) => reply(`r${i}`, i * 2, [planText(0, `Plan ${i}`)]));
+  it("cancels the frame that keeps the opened reply at the top when the view closes as a row is measured, before that frame runs", async () => {
+    const opened = reply("r8", 16, [planText(0, "Plan 8")]);
+    replies = Array.from({ length: 20 }, (_, i) => i === 8 ? opened : reply(`r${i}`, i * 2, [planText(0, `Plan ${i}`)]));
     await create(PlanViewComponent, false, 2);
     element().style.display = "block";
     element().style.height = "300px";
-    store.focusPlan(replies[8] as Message);
+    store.focusPlan(opened);
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect(texts(`${current} .nol-markdown-view`)).toEqual(["Plan 8"]), MarkdownWait.coldImport);
     await settle();
-    const list = fixture.debugElement.query(By.directive(VirtualListComponent)).componentInstance as VirtualListComponent<ReplySummary>;
-    const reveal = list.reveal.bind(list);
-    let reveals = 0;
-    list.reveal = (index, align): void => {
-      reveals += 1;
-      reveal(index, align);
-    };
-    let closed = false;
+    const frames = vi.spyOn(window, "requestAnimationFrame");
+    const cancels = vi.spyOn(window, "cancelAnimationFrame");
+    const pinFrames: number[] = [];
     for (const row of fixture.debugElement.queryAll(By.directive(ReplyHistoryRowComponent)))
-      (row.componentInstance as ReplyHistoryRowComponent).resized.subscribe(() => {
-        closed = true;
+      row.injector.get(ReplyHistoryRowComponent).resized.subscribe(() => {
+        if (pinFrames.length > 0)
+          return;
+        pinFrames.push(...frames.mock.results.flatMap(t => t.type === "return" ? [t.value] : []).slice(-1));
         fixture.destroy();
       });
 
     element().style.width = "20rem";
-    await Wait.until(() => expect(closed).toBe(true));
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await Wait.until(() => expect(pinFrames.length).toBe(1));
 
-    expect(reveals).toBe(0);
+    expect(cancels).toHaveBeenCalledWith(pinFrames[0]);
   });
 
   it("shows the last reply whose card opened when another opens while the Plan view still looks for the first", async () => {
