@@ -35,6 +35,8 @@ export class PackageTestEntry {
   public static readonly SKIP_DETAILS_VARIABLE: string = "NOLDOVA_TEST_SKIP_DETAILS";
   public static readonly PROCESS_LISTING_CATEGORY: string = "ProcessListing";
   public static readonly PROCESS_LISTING_TIMEOUT_MILLISECONDS: number = 75_000;
+  public static readonly SYSTEM_TOOL_CATEGORY: string = "SystemTool";
+  public static readonly SYSTEM_TOOL_TIMEOUT_MILLISECONDS: number = 60_000;
 
   private static readonly TIMEOUT_MILLISECONDS: number = 30_000;
   private static readonly FILTERS_INVALID: string = `${PackageTestEntry.FILTERS_VARIABLE} must hold a JSON list of filter texts.`;
@@ -114,8 +116,9 @@ export class PackageTestEntry {
   }
 
   private static timeoutOf(method: DiscoveredTestMethod): number {
-    return method.categories.includes(PackageTestEntry.PROCESS_LISTING_CATEGORY) ? PackageTestEntry.PROCESS_LISTING_TIMEOUT_MILLISECONDS
-      : PackageTestEntry.TIMEOUT_MILLISECONDS;
+    if (method.categories.includes(PackageTestEntry.PROCESS_LISTING_CATEGORY))
+      return PackageTestEntry.PROCESS_LISTING_TIMEOUT_MILLISECONDS;
+    return method.categories.includes(PackageTestEntry.SYSTEM_TOOL_CATEGORY) ? PackageTestEntry.SYSTEM_TOOL_TIMEOUT_MILLISECONDS : PackageTestEntry.TIMEOUT_MILLISECONDS;
   }
 
   private static async discoverAloneAsync(testing: typeof import("@noldova/context.testing"), projects: readonly PackageTestProject[],
