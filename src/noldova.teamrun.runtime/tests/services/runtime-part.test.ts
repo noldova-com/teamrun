@@ -964,6 +964,9 @@ export class RuntimePartTests {
   @TestData(10, null)
   @TestData(100, 11)
   public async stopsATeammateChainAtTheHandOffLimitTheWindowSetAndGivesItTheToolsAndTheProductsCommandFolder(limit: number, handOffs: number | null): Promise<void> {
+    const t0 = performance.now();
+    const at = (label: string): void => void process.stderr.write(`PROBE ${limit} ${label} ${Math.round(performance.now() - t0)}
+`);
     using product = new ProductFile();
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -977,6 +980,7 @@ export class RuntimePartTests {
     adapter.handOffs = handOffs ?? Number.POSITIVE_INFINITY;
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    at("activated");
     await part.activateAsync(context);
     const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
     const chat = await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project.id, title: null }) as { id: string };
@@ -987,12 +991,21 @@ export class RuntimePartTests {
       team.push(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
         new TeammateCreateParams(name, name, provider.id, Harness.Provider, null, null).toJson()) as { id: string });
 
+    at("team");
     const chainEnded = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [team[0]!.id]).toJson());
+    const sent = performance.now();
+    const watchdog = setTimeout(() => process.stderr.write(`PROBE stalled limit=${limit} turns=${adapter.turns} open=${JSON.stringify([...context.openWork])} began=${context.beganWork} resources=${JSON.stringify(process.getActiveResourcesInfo())}
+`), 8000);
     await chainEnded;
+    clearTimeout(watchdog);
+    const chainTime = performance.now() - sent;
+    at("chain");
     const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, null).toJson()));
     await part.deactivateAsync();
 
+    at("deactivated");
+    Assert.isTrue(chainTime < 3000, `PROBE slow chain ${Math.round(chainTime)} ms`);
     Assert.areEqual((handOffs ?? limit) + 1, adapter.turns);
     Assert.areEqual(Object.isNull(handOffs), listed.includes(`${limit} hand-offs`));
     Assert.isTrue(adapter.instructions.every(t => t?.includes("`teamrun_send_message` sends a message") === true && !t.includes(`${product.slug} teamrun`)));
@@ -2769,6 +2782,8 @@ class MentioningAdapter implements IProviderAdapter {
   }
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, _signal: AbortSignal): Promise<TurnResult> {
+    process.stderr.write(`PROBE turn ${this.turns + 1} ${Math.round(performance.now())}
+`);
     this.turns++;
     this.instructions.push(request.instructions);
     this.environments.push(request.environment);
