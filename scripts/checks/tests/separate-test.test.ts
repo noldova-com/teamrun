@@ -49,7 +49,7 @@ describe("npm test's Angular tests in a job of their own", () => {
     const run = await folders.runAsync([], { NOLDOVA_SEPARATE_TEST: "docs" });
 
     assert.equal(run.exitCode, 2);
-    assert.equal(run.text,"NOLDOVA_SEPARATE_TEST names the tests that run in a job of their own, which npm test leaves out; it takes only angular, not \"docs\".\n"
+    assert.equal(run.text, "NOLDOVA_SEPARATE_TEST names the tests that run in a job of their own, which npm test leaves out; it takes only angular, not \"docs\".\n"
       + "Usage: npm test [-- documents | angular | [--filter <text>]... [--repeat <count>] [--rerun-failed] [--skip-test-details] [--skip-coverage-details]]\n");
   });
 
@@ -57,6 +57,6 @@ describe("npm test's Angular tests in a job of their own", () => {
     const run = await folders.runAsync(["angular", "--rerun-failed"], {});
 
     assert.equal(run.exitCode, 2);
-    assert.match(run.text,/^angular takes no other option\.\nUsage: npm test /);
+    assert.match(run.text, /^angular takes no other option\.\nUsage: npm test /);
   });
 });
