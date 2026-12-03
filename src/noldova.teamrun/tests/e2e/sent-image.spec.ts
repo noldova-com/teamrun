@@ -36,11 +36,20 @@ function pngOf(width: number, height: number): Buffer {
 }
 
 interface IFoundBox {
-  readonly count: number;
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+interface IFoundBoxes {
+  readonly figures: number;
+  readonly frames: number;
+  readonly images: number;
+  readonly message: IFoundBox;
+  readonly figure: IFoundBox;
+  readonly frame: IFoundBox;
+  readonly image: IFoundBox;
 }
 
 class Box {
@@ -49,11 +58,23 @@ class Box {
   public readonly width: number;
   public readonly height: number;
 
-  public constructor(x: number, y: number, width: number, height: number) {
-    this.x = x;
-    this.y = y;
-    this.width = width;
-    this.height = height;
+  public constructor(found: IFoundBox) {
+    this.x = found.x;
+    this.y = found.y;
+    this.width = found.width;
+    this.height = found.height;
+  }
+}
+
+class ImageSelectors {
+  public readonly figure: string;
+  public readonly frame: string;
+  public readonly image: string;
+
+  public constructor(figure: string, frame: string, image: string) {
+    this.figure = figure;
+    this.frame = frame;
+    this.image = image;
   }
 }
 
@@ -63,26 +84,31 @@ class ImageBoxes {
   public readonly frame: Box;
   public readonly image: Box;
 
-  public constructor(message: Box, figure: Box, frame: Box, image: Box) {
-    this.message = message;
-    this.figure = figure;
-    this.frame = frame;
-    this.image = image;
+  public constructor(found: IFoundBoxes) {
+    this.message = new Box(found.message);
+    this.figure = new Box(found.figure);
+    this.frame = new Box(found.frame);
+    this.image = new Box(found.image);
   }
 }
 
-async function boxOf(target: Locator): Promise<Box> {
-  const found = await target.evaluateAll((elements: Element[]): IFoundBox => {
-    const box = elements.length === 1 ? elements[0]?.getBoundingClientRect() : undefined;
-    return { count: elements.length, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 };
-  });
-  expect(found.count, `${target} matches one element`).toBe(1);
-  return new Box(found.x, found.y, found.width, found.height);
-}
-
-async function boxesOf(message: Locator, figure: string, frame: string, image: string): Promise<ImageBoxes> {
-  const shown = message.locator(figure);
-  return new ImageBoxes(await boxOf(message), await boxOf(shown), await boxOf(shown.locator(frame)), await boxOf(shown.locator(image)));
+async function boxesOf(message: Locator, selectors: ImageSelectors): Promise<ImageBoxes> {
+  const found = await message.evaluate((element: Element, wanted: ImageSelectors): IFoundBoxes => {
+    const boxOf = (target: Element | undefined): IFoundBox => {
+      const box = target?.getBoundingClientRect();
+      return { x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 };
+    };
+    const figures = Array.from(element.querySelectorAll(wanted.figure));
+    const [figure] = figures;
+    const frames = Array.from(figure?.querySelectorAll(wanted.frame) ?? []);
+    const images = Array.from(figure?.querySelectorAll(wanted.image) ?? []);
+    const [frame] = frames;
+    const [image] = images;
+    return { figures: figures.length, frames: frames.length, images: images.length,
+      message: boxOf(element), figure: boxOf(figure), frame: boxOf(frame), image: boxOf(image) };
+  }, selectors);
+  expect([found.figures, found.frames, found.images], "one figure, frame and image in the message").toEqual([1, 1, 1]);
+  return new ImageBoxes(found);
 }
 
 function expectInside(inner: Box, outer: Box): void {
@@ -109,7 +135,7 @@ test.describe("a sent message's image", () => {
     await expect(image).toHaveAttribute("src", /^desktop-file:\/\//, { timeout: 60_000 });
     await expect.poll(() => image.evaluate((t: HTMLImageElement) => t.complete ? [t.naturalWidth, t.naturalHeight] : []), TeamRunApp.pollOf(30_000))
       .toEqual([WIDTH, HEIGHT]);
-    const boxes = await boxesOf(message, ".nol-teamrun-image-preview", ".nol-teamrun-image-frame", "img.nol-teamrun-image[alt='picture.png']");
+    const boxes = await boxesOf(message, new ImageSelectors(".nol-teamrun-image-preview", ".nol-teamrun-image-frame", "img.nol-teamrun-image[alt='picture.png']"));
     expect(boxes.figure.width).toBeCloseTo(WIDTH, 0);
     expect(boxes.frame.width / boxes.frame.height).toBeCloseTo(WIDTH / HEIGHT, 1);
     expect(boxes.image.width / boxes.image.height).toBeCloseTo(WIDTH / HEIGHT, 1);
