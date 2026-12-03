@@ -26,15 +26,16 @@ export class AbilityChecks {
   private static readonly stdioServer = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", ["-y", "search-server"], [], null, [], null);
   private static readonly httpServer = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
 
-  public static async runAsync(descriptor: ProviderKind, probes: AbilityProbes): Promise<void> {
+  public static async runAsync(descriptor: ProviderKind, probes: AbilityProbes, only: readonly ProviderAbility[] | null = null): Promise<void> {
     const row = descriptor.abilities;
     const failures: string[] = [];
     if (Object.isNull(row))
       failures.push(`${descriptor.id} has no ability row`);
     else
       for (const ability of Object.values(ProviderAbility)) {
-        const probe = probes[AbilityChecks.probedOf(ability)];
-        if (typeof probe !== "string")
+        const probed = AbilityChecks.probedOf(ability);
+        const probe = probes[probed];
+        if (typeof probe !== "string" && (Object.isNull(only) || only.includes(probed)))
           failures.push(...AbilityChecks.compare(row, descriptor.displayName, ability, await AbilityChecks.outcomeOf(probe)));
       }
 
