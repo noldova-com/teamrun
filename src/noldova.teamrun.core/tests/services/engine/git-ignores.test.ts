@@ -133,6 +133,11 @@ export class GitIgnoresTests {
     Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
   }
 
+  @TestMethod
+  public probeKeepsTheLog(): void {
+    Assert.fail("PROBE keep the log");
+  }
+
   @Category("SystemTool")
   @TestMethod
   public runsUnderATimeLimitAboveTwoGitCallsWhenItRunsTheSystemsGit(): void {
