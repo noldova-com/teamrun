@@ -11,7 +11,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **Icons:** TeamRun's program, window, dock, About and tray icons come from the common Noldova brand, `@noldova/brand` 0.0.2 (#487).
   On Windows and Linux the tray shows the whole icon on its tile, with a white dot for unread replies and a white ring while a teammate runs, and on macOS the menu bar shows the icon's glyph as a template image, with a dot and a ring.
-- **Modules:** TeamRun ships Noldova Desktop 0.0.31, terminal 0.0.13, Git 0.0.21 and the UI kit 0.0.57 (#468, #470):
+- **Modules:** TeamRun ships Noldova Desktop 0.0.32, terminal 0.0.14, Git 0.0.23, checkpoints 0.0.12 and the UI kit 0.0.57 (#468, #470, #482, #484):
   - Ctrl+Shift+' (Cmd+Shift+' on macOS) maximizes or restores the dock, from the View menu too, and Esc restores a maximized dock;
   - a WSL terminal suggests commands, folders, files and git branches from the distribution's own file system, gets the shell integration under bash or zsh, and comes back in the folder it started in;
   - a running Git undo can be cancelled from the Git view's banner until it starts to change the repository, and the Repository panel says which write is still running when a switch or rename is asked for during it.

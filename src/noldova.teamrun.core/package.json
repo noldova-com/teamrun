@@ -36,7 +36,7 @@
     "@noldova/teamrun.services": "__VERSION__"
   },
   "peerDependencies": {
-    "@noldova/checkpoints.protocol": "0.0.11",
+    "@noldova/checkpoints.protocol": "0.0.12",
     "@noldova/context.core": ">=0.0.18 <0.1.0",
     "@noldova/context.data": ">=0.0.18 <0.1.0",
     "@noldova/context.data.sql": ">=0.0.18 <0.1.0",
