@@ -128,6 +128,7 @@ describe("ReplyHistoryComponent", () => {
   afterEach(() => {
     TimeFormatService.release(context);
     ChatStoreService.release(context);
+    vi.restoreAllMocks();
   });
 
   it("lists the open conversation's replies with activity oldest first, newest at the bottom, in a feed named Activity, each under its author and time", async () => {
