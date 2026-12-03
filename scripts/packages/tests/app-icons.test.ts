@@ -63,7 +63,7 @@ describe("AppIcons", () => {
   it("refuses, naming the folder, when the installed brand package has no tray icons for TeamRun, and writes nothing", async () => {
     const app = folders.create(IconAppFolders.without(SAMPLE, t => t.includes("/tray/teamrun/")));
 
-    await assert.rejects(AppIcons.writeAsync(app), (error: unknown) => error instanceof PackageException && error.message.includes("icons/tray/teamrun"));
+    await assert.rejects(AppIcons.writeAsync(app), (error: unknown) => error instanceof PackageException && error.message === "app/node_modules/@noldova/brand has no icons/tray/teamrun, so the app has no tray icons; pin a version of @noldova/brand that ships them and run npm run lock:app, then npm run install:app.");
     assert.equal(existsSync(path.join(app, AppIcons.FOLDER)), false);
   });
 

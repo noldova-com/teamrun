@@ -26,9 +26,11 @@ export class AppIcons {
   public static async writeAsync(appFolder: string): Promise<void> {
     const brand = path.join(appFolder, ...AppIcons.BRAND_ICONS);
     const tray = path.join(brand, ...AppIcons.BRAND_TRAY);
-    for (const file of [...AppIcons.FILES.values(), AppIcons.BRAND_TRAY.join("/")])
+    for (const file of AppIcons.FILES.values())
       if (!existsSync(path.join(brand, file)))
         throw new PackageException(`app/node_modules/@noldova/brand has no icons/${file}, so the app has no icon; pin @noldova/brand in app/package.json and run npm run lock:app, then npm run install:app.`);
+    if (!existsSync(tray))
+      throw new PackageException(`app/node_modules/@noldova/brand has no icons/${AppIcons.BRAND_TRAY.join("/")}, so the app has no tray icons; pin a version of @noldova/brand that ships them and run npm run lock:app, then npm run install:app.`);
     const target = path.join(appFolder, ...AppIcons.FOLDER.split("/"));
     await rm(target, { recursive: true, force: true });
     await mkdir(target, { recursive: true });
