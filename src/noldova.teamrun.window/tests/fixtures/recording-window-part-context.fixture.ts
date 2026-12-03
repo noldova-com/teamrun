@@ -279,6 +279,18 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture follows no agent control.");
   }
 
+  public get maximizedDock(): IWindowPartContext["maximizedDock"] {
+    throw new Error("The fixture maximizes no dock.");
+  }
+
+  public get isWindowTranslucent(): IWindowPartContext["isWindowTranslucent"] {
+    throw new Error("The fixture's window is never translucent.");
+  }
+
+  public requestTranslucentWindow(): () => void {
+    throw new Error("The fixture's window is never translucent.");
+  }
+
   public get webViews(): IWindowWebViews {
     throw new Error("The fixture opens no web views.");
   }
