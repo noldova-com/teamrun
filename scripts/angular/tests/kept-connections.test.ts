@@ -25,7 +25,7 @@ class TestDevServer implements IViteDevServer {
 }
 
 class KeepAliveHeader {
-  public static async ofAsync(server: Server): Promise<string | undefined> {
+  public static async readAsync(server: Server): Promise<string | undefined> {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const agent = new Agent({ keepAlive: true });
@@ -46,18 +46,18 @@ class KeepAliveHeader {
     }
   }
 
-  public static answering(): Server {
+  public static createAnsweringServer(): Server {
     return createServer((_request, response) => response.end("ok"));
   }
 }
 
 describe("KeptConnections", () => {
   it("keeps the test server's idle connections for 10 minutes, as it tells the browser, where Node's default is 5 seconds", async () => {
-    const plain = await KeepAliveHeader.ofAsync(KeepAliveHeader.answering());
-    const kept = KeepAliveHeader.answering();
+    const plain = await KeepAliveHeader.readAsync(KeepAliveHeader.createAnsweringServer());
+    const kept = KeepAliveHeader.createAnsweringServer();
     new KeptConnections().configureServer(new TestDevServer(kept));
 
-    assert.deepEqual([plain, kept.keepAliveTimeout, await KeepAliveHeader.ofAsync(kept)], ["timeout=5", 600_000, "timeout=600"]);
+    assert.deepEqual([plain, kept.keepAliveTimeout, await KeepAliveHeader.readAsync(kept)], ["timeout=5", 600_000, "timeout=600"]);
   });
 
   it("leaves a server alone that has no HTTP server, as Vite's middleware mode has none", () => {
