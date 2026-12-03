@@ -37,6 +37,7 @@ import {
 } from "@noldova/desktop.runtime";
 import type { JsonValue } from "@noldova/context.json";
 
+import { CheckpointsSettings } from "./checkpoints-settings.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class CheckpointsModule implements AsyncDisposable {
@@ -87,27 +88,11 @@ export class CheckpointsPartContext implements IRuntimePartContext {
   public readonly moduleFolder: string;
   public readonly moduleId: string = "checkpoints";
   public readonly services: Map<string, object> = new Map();
-  public readonly settings: IModuleSettings;
+  public readonly settings: IModuleSettings = new CheckpointsSettings();
   private readonly running: Set<OwnedProcess> = new Set();
 
   public constructor(moduleFolder: string) {
     this.moduleFolder = moduleFolder;
-    const values = new Map<string, JsonValue>([["checkpoints.followIgnoreFiles", false]]);
-    this.settings = {
-      isDeviceKnown: true,
-      read: (name: string) => {
-        const value = values.get(name);
-        if (Object.isUndefined(value))
-          throw new Error(`The checkpoints module declares no setting ${name}.`);
-        return value;
-      },
-      write: () => CheckpointsPartContext.unused("settings.write"),
-      reset: () => CheckpointsPartContext.unused("settings.reset"),
-      onChanged: () => CheckpointsPartContext.unused("settings.onChanged"),
-      onDeviceKnown: () => CheckpointsPartContext.unused("settings.onDeviceKnown"),
-      setScopeParent: () => CheckpointsPartContext.unused("settings.setScopeParent"),
-      removeScope: () => CheckpointsPartContext.unused("settings.removeScope")
-    };
   }
 
   public get database(): IModuleDatabase {
