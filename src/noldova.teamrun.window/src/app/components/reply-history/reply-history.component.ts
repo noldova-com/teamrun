@@ -128,8 +128,6 @@ export class ReplyHistoryComponent {
   }
 
   private revealPinned(source: ReplyHistorySource, list: VirtualListComponent<ReplySummary>): void {
-    if (Object.isNull(this.pinnedId))
-      return;
     const index = source.items.findIndex(t => t.preview.id === this.pinnedId);
     if (index < 0)
       this.pinnedId = null;
