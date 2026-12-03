@@ -51,6 +51,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -256,7 +257,7 @@ describe("ReplyHistoryComponent", () => {
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect(texts(`${current} .nol-markdown-view`)).toEqual(["Plan 8"]), MarkdownWait.coldImport);
     await settle();
-    const host = element().querySelector("nol-teamrun-reply-history") as HTMLElement;
+    const host = PartReads.one(element(), "nol-teamrun-reply-history");
     const reveals = vi.spyOn(fixture.debugElement.query(By.directive(VirtualListComponent)).injector.get(VirtualListComponent), "reveal");
     const frames = vi.spyOn(window, "requestAnimationFrame");
     let pinFrames = 0;
