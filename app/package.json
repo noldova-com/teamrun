@@ -134,10 +134,10 @@
     "@noldova/desktop.electron": "0.0.31",
     "@noldova/desktop.protocol": "0.0.31",
     "@noldova/desktop.runtime": "0.0.31",
-    "@noldova/git": "0.0.21",
-    "@noldova/git.github": "0.0.21",
+    "@noldova/git": "0.0.22",
+    "@noldova/git.github": "0.0.22",
     "@noldova/teamrun": "0.0.13",
-    "@noldova/terminal": "0.0.13"
+    "@noldova/terminal": "0.0.14"
   },
   "devDependencies": {
     "@noldova/desktop.build": "0.0.31",
@@ -146,6 +146,9 @@
   "overrides": {
     "@modelcontextprotocol/sdk": {
       "content-type": "2.1.0"
+    },
+    "electron": {
+      "@types/node": "26.6.6"
     }
   },
   "allowScripts": {
