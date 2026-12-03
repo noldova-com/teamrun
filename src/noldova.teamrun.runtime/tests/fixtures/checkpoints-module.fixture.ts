@@ -37,6 +37,7 @@ import {
 } from "@noldova/desktop.runtime";
 import type { JsonValue } from "@noldova/context.json";
 
+import { CheckpointsSettings } from "./checkpoints-settings.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class CheckpointsModule implements AsyncDisposable {
@@ -49,7 +50,10 @@ export class CheckpointsModule implements AsyncDisposable {
     this.part = part;
     this.context = context;
     this.folder = folder;
-    this.service = context.services.get("checkpoints.service") as CheckpointsService;
+    const service = context.services.get("checkpoints.service");
+    if (!(service instanceof CheckpointsService))
+      throw new Error("The checkpoints runtime part registered no checkpoints.service.");
+    this.service = service;
   }
 
   public get services(): ReadonlyMap<string, object> {
@@ -66,6 +70,7 @@ export class CheckpointsModule implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.part.deactivateAsync();
+    await this.context.endProcessesAsync();
     this.folder[Symbol.dispose]();
   }
 }
@@ -83,19 +88,11 @@ export class CheckpointsPartContext implements IRuntimePartContext {
   public readonly moduleFolder: string;
   public readonly moduleId: string = "checkpoints";
   public readonly services: Map<string, object> = new Map();
-  public readonly settings: IModuleSettings;
+  public readonly settings: IModuleSettings = new CheckpointsSettings();
+  private readonly running: Set<OwnedProcess> = new Set();
 
   public constructor(moduleFolder: string) {
     this.moduleFolder = moduleFolder;
-    const values = new Map<string, JsonValue>([["checkpoints.followIgnoreFiles", false]]);
-    this.settings = {
-      read: (name: string) => {
-        const value = values.get(name);
-        if (Object.isUndefined(value))
-          throw new Error(`The checkpoints module declares no setting ${name}.`);
-        return value;
-      }
-    } as IModuleSettings;
   }
 
   public get database(): IModuleDatabase {
@@ -191,18 +188,25 @@ export class CheckpointsPartContext implements IRuntimePartContext {
       child.kill();
     };
     request.signal?.addEventListener("abort", stop, { once: true });
-    const exited = once(child, "close").then(([code, signal]) => {
+    const exited = new Promise<ProcessExit>(resolve => child.once("close", (code, signal) => {
       request.signal?.removeEventListener("abort", stop);
-      return new ProcessExit(code as number | null, signal as NodeJS.Signals | null);
-    });
+      resolve(new ProcessExit(code, signal));
+    }));
     await once(child, "spawn");
-    return new OwnedProcess(child, request.program, new Date(), exited, async () => {
+    const owned = new OwnedProcess(child, request.program, new Date(), exited, async () => {
       child.kill();
     });
+    this.running.add(owned);
+    void exited.then(() => this.running.delete(owned));
+    return owned;
+  }
+
+  public async endProcessesAsync(): Promise<void> {
+    await Promise.all([...this.running].map(t => t.stopAsync()));
   }
 
   public readEnvironmentAsync(): Promise<Readonly<Record<string, string>>> {
-    return Promise.resolve(process.env as Readonly<Record<string, string>>);
+    return Promise.resolve(Object.fromEntries(Object.entries(process.env).filter((t): t is [string, string] => !Object.isUndefined(t[1]))));
   }
 
   public startPseudoTerminalAsync(_request: PseudoTerminalRequest): Promise<PseudoTerminal> {
