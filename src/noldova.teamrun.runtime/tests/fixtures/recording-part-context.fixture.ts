@@ -122,11 +122,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   public beginWork(description: string): WorkItem {
     this.beganWork++;
     this.openWork.add(description);
-    process.stderr.write(`PROBE work begin ${description} ${Math.round(performance.now())}
-`);
     return new WorkItem(description, t => {
-      process.stderr.write(`PROBE work end ${t.description} ${Math.round(performance.now())}
-`);
       this.openWork.delete(t.description);
       this.workEnded.resolve();
       this.workEnded = Promise.withResolvers<void>();

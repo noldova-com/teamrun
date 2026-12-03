@@ -49,7 +49,14 @@ export class ReplyCheckpoints {
 
   public async captureAsync(folder: WorkFolder, replyId: string, signal?: AbortSignal): Promise<CaptureResult> {
     const request = new CaptureRequest(ReplyCheckpoints.referenceOf(folder), Resources.formatCheckpointLabel(replyId));
-    return await this.withinAsync(within => this.service.captureAsync(request, within), Resources.checkpointDeadline, Resources.captureTimedOut, signal);
+    const t0 = performance.now();
+    try {
+      return await this.withinAsync(within => this.service.captureAsync(request, within), Resources.checkpointDeadline, Resources.captureTimedOut, signal);
+    }
+    finally {
+      process.stderr.write(`PROBE capture ${Math.round(performance.now() - t0)}
+`);
+    }
   }
 
   public async changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal?: AbortSignal): Promise<ReplyEvidence> {
@@ -91,11 +98,17 @@ export class ReplyCheckpoints {
 
   private async compareAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal: AbortSignal): Promise<ReplyEvidence> {
     const folder = ReplyCheckpoints.referenceOf(workFolder);
+    const t0 = performance.now();
     const compared = await this.service.compareAsync(new CompareRequest(folder, checkpoint, null), signal);
+    process.stderr.write(`PROBE compare ${Math.round(performance.now() - t0)} changes=${compared.changes.length}
+`);
     if (!compared.outcome.isCompared)
       return ReplyEvidence.refused(compared.outcome.value);
     const unreported = compared.changes.filter(t => !isReported(ReplyCheckpoints.pathOf(workFolder, t)));
+    const t1 = performance.now();
     const ignored = await this.ignores.ignoredAsync(workFolder.path, unreported.map(t => t.path), signal);
+    process.stderr.write(`PROBE ignores ${Math.round(performance.now() - t1)} paths=${unreported.length}
+`);
     const shown = unreported.filter(t => !ignored.paths.has(t.path));
     const kept = shown.slice(0, Resources.maximumEvidenceFiles);
     let isComplete = kept.length === shown.length;
