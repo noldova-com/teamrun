@@ -167,6 +167,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class RuntimePartTests {
+  private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 3 };
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
     "import { spawn } from \"node:child_process\";",
@@ -2054,14 +2055,34 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  @TestData("claude")
-  @TestData("codex")
-  @TestData("copilot")
-  @TestData("grok")
-  @TestData("cursor")
-  @TestData("opencode")
-  @TestData("antigravity")
-  public async runsABackgroundCommandTheProviderCallsAtTheEndpointInEachOfItsModesWakingTheChatWithItsExitCodeOrRefusesItInAReadOnlyOne(kind: string): Promise<void> {
+  @TestData("claude", 0)
+  @TestData("claude", 1)
+  @TestData("claude", 2)
+  @TestData("claude", 3)
+  @TestData("claude", 4)
+  @TestData("codex", 0)
+  @TestData("codex", 1)
+  @TestData("codex", 2)
+  @TestData("codex", 3)
+  @TestData("copilot", 0)
+  @TestData("copilot", 1)
+  @TestData("copilot", 2)
+  @TestData("copilot", 3)
+  @TestData("grok", 0)
+  @TestData("grok", 1)
+  @TestData("grok", 2)
+  @TestData("grok", 3)
+  @TestData("cursor", 0)
+  @TestData("cursor", 1)
+  @TestData("cursor", 2)
+  @TestData("cursor", 3)
+  @TestData("opencode", 0)
+  @TestData("opencode", 1)
+  @TestData("opencode", 2)
+  @TestData("antigravity", 0)
+  @TestData("antigravity", 1)
+  @TestData("antigravity", 2)
+  public async runsABackgroundCommandTheProviderCallsAtTheEndpointInEachModeWakingTheChatWithItsExitCodeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();
     using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
@@ -2085,38 +2106,33 @@ export class RuntimePartTests {
         asked.push(name);
     };
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+    const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const providerId = await RuntimePartTests.providerIdAsync(context, kind, directory.path);
 
-    const seen: string[] = [];
-    const expected: string[] = [];
-    for (const mode of adapter.modes) {
-      const chat = await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project.id, title: mode.id }) as { id: string };
-      const answers = adapter.answers.length;
-      const wakes = adapter.wakes().length;
-      await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-        new MessageSendParams(chat.id, "Build it", new RequestedSettings(kind, null, null, null, mode.id), providerId).toJson(), ShellClients.mainProcess);
-      await adapter.recordedAsync(() => adapter.answers.length > answers && (mode.readOnly || adapter.wakes().length > wakes));
-      const answer = RuntimePartTests.textOf(adapter.answers.at(-1));
-      if (mode.readOnly) {
-        seen.push(answer);
-        expected.push(`Denied (teamrun.readOnlyMode): teamrun_run_in_background can change things, and this chat runs in ${mode.name}, which changes nothing, `
-          + "so TeamRun refused it. Choose another mode to use it.");
-        continue;
-      }
-      const started = JSON.parse(answer) as { id: string };
+    const mode = adapter.modes[index];
+    Assert.isDefined(mode);
+    const chat = Conversation.fromJson(await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project.id, title: mode.id }));
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend",
+      new MessageSendParams(chat.id, "Build it", new RequestedSettings(kind, null, null, null, mode.id), providerId).toJson(), ShellClients.mainProcess);
+    await adapter.recordedAsync(() => adapter.answers.length > 0 && (mode.readOnly || adapter.wakes().length > 0));
+    const answer = RuntimePartTests.textOf(adapter.answers.at(-1));
+    let seen = answer;
+    let expected = `Denied (teamrun.readOnlyMode): teamrun_run_in_background can change things, and this chat runs in ${mode.name}, which changes nothing, `
+      + "so TeamRun refused it. Choose another mode to use it.";
+    if (!mode.readOnly) {
+      const started = BackgroundTask.fromJson(JSON.parse(answer));
       const [task] = BackgroundTaskPage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.backgroundTaskList",
         new BackgroundTaskListParams(chat.id, null, 10).toJson())).tasks;
       const text = `From TeamRun: Your background command "Build the app" (${started.id}) exited with code 3. Its last lines:\n"one two"`;
       const wake = adapter.wakes().at(-1) ?? "";
-      seen.push(JSON.stringify([mode.id, task?.id, task?.status, task?.exitCode, wake.includes(text) ? text : wake]));
-      expected.push(JSON.stringify([mode.id, started.id, BackgroundTaskStatus.Failed, 3, text]));
+      seen = JSON.stringify([mode.id, task?.id, task?.status, task?.exitCode, wake.includes(text) ? text : wake]);
+      expected = JSON.stringify([mode.id, started.id, BackgroundTaskStatus.Failed, 3, text]);
     }
     await part.deactivateAsync();
     await supervisor.stopAllAsync();
 
-    Assert.areEqual(JSON.stringify(expected, null, 1), JSON.stringify(seen, null, 1),
-      `${JSON.stringify(database.readAll("SELECT state, json FROM chatWakes"))}\n${context.lines.join("\n")}`);
+    Assert.areEqual(expected, seen, `${JSON.stringify(database.readAll("SELECT state, json FROM chatWakes"))}\n${context.lines.join("\n")}`);
+    Assert.areEqual(RuntimePartTests.modeCounts[kind], adapter.modes.length);
     Assert.isTrue(adapter.modes.some(t => !t.readOnly), adapter.modes.map(t => t.id).join());
     Assert.areEqual(0, asked.length);
   }

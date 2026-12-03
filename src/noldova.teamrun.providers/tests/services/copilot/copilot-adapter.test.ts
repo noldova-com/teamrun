@@ -1166,8 +1166,9 @@ export class CopilotAdapterTests {
 
     await adapter.listModels(host.provider);
     const run = adapter.runTurn(host.request("cancel", null, "kimi-k3", null, host.provider), listener, controller.signal);
-    await Wait.until(() => listener.texts.includes("working"), "The listener did not see 'working'.");
+    await Promise.race([listener.textAsync("working"), run]);
     controller.abort();
+    Assert.isTrue(listener.texts.includes("working"), "The listener did not see 'working'.");
     const stopped = await run;
 
     Assert.areEqual("null true", `${listener.observations[0]!.model} ${listener.observations[0]!.unavailableModel}`);
@@ -1245,9 +1246,10 @@ export class CopilotAdapterTests {
 
     const approved = await adapter.runTurn(host.request("approve"), asked, new AbortController().signal);
     const run = adapter.runTurn(host.request("cancel"), stopped, controller.signal);
-    await Wait.until(() => stopped.texts.includes("working"), "The stopped listener did not see 'working'.");
+    await Promise.race([stopped.textAsync("working"), run]);
     controller.abort();
 
+    Assert.isTrue(stopped.texts.includes("working"), "The stopped listener did not see 'working'.");
     Assert.areEqual(TurnOutcome.Completed, approved.outcome);
     Assert.isTrue(asked.details.some(t => t.text.includes(`"optionId":"${choice}"`)));
     Assert.areEqual(TurnOutcome.Interrupted, (await run).outcome);
@@ -1263,7 +1265,8 @@ export class CopilotAdapterTests {
     const controller = new AbortController();
     try {
       const run = adapter.runTurn(host.request("cancel"), listener, controller.signal);
-      await Wait.until(() => listener.texts.includes("working"), "The listener did not see 'working'.");
+      await Promise.race([listener.textAsync("working"), run]);
+      Assert.isTrue(listener.texts.includes("working"), "The listener did not see 'working'.");
       const during = starter.ofKind("copilot").length;
       controller.abort();
 
@@ -1462,8 +1465,9 @@ export class CopilotAdapterTests {
       await adapter.shutdown();
     }
     const run = adapter.runTurn(host.request("cancel", null, null, null, host.provider), stopped, controller.signal);
-    await Wait.until(() => stopped.texts.includes("working"), "The stopped listener did not see 'working'.");
+    await Promise.race([stopped.textAsync("working"), run]);
     controller.abort();
+    Assert.isTrue(stopped.texts.includes("working"), "The stopped listener did not see 'working'.");
     outcomes.push((await run).outcome);
     await adapter.shutdown();
     const asked = readFileSync(host.directory.resolve("work", "headless-methods.txt"), "utf8").split("\n").filter(t => t.startsWith("session.quota.")).map(t => t.split(" ")[0]);
