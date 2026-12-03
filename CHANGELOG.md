@@ -7,12 +7,20 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+## 0.0.14
+
 ### Changed
 
 - **Icons:** TeamRun's program, window, dock, About and tray icons come from the common Noldova brand, `@noldova/brand` 0.0.2 (#487).
   On Windows and Linux the tray shows the whole icon on its tile, with a white dot for unread replies and a white ring while a teammate runs, and on macOS the menu bar shows the icon's glyph as a template image, with a dot and a ring.
-- **Modules:** TeamRun ships Noldova Desktop 0.0.32, terminal 0.0.14, Git 0.0.23, checkpoints 0.0.12 and the UI kit 0.0.57 (#468, #470, #482, #484):
+- **Modules:** TeamRun ships Noldova Desktop 0.0.32, terminal 0.0.14, Git 0.0.23, checkpoints 0.0.12 and the UI kit 0.0.57 (#457, #468, #470, #476, #482, #484):
   - Ctrl+Shift+' (Cmd+Shift+' on macOS) maximizes or restores the dock, from the View menu too, and Esc restores a maximized dock;
+  - a dock that has never held a tab starts collapsed to its strip, and collapsing a dock that holds the focus gives the focus back to where it was before, never to the strip;
+  - Ctrl+F6 and Ctrl+Shift+F6 bring the focus back to the element of a region that last had it, such as a list row, rather than the region's first element;
+  - a list's selected row dims while the focus is outside the list, so two lists side by side show which one has it;
+  - on macOS, TeamRun no longer quits for good when it relaunches from its install folder, and a busy Mac no longer waits 9 to 33 seconds before the window's parts start;
+  - the terminal's new setting Restore terminals at start, on by default, keeps the last run's terminals out of the window when off, and a focused terminal leaves the window's own keys, such as search, commands, tabs and docks, to the window;
+  - comparing a checkpoint with the folder keeps Git's fsmonitor daemon when it answers that anything may have changed, rather than starting a new one at each capture;
   - a WSL terminal suggests commands, folders, files and git branches from the distribution's own file system, gets the shell integration under bash or zsh, and comes back in the folder it started in;
   - a running Git undo can be cancelled from the Git view's banner until it starts to change the repository, and the Repository panel says which write is still running when a switch or rename is asked for during it.
 
