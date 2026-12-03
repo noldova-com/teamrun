@@ -483,8 +483,10 @@ export class TeamRunApp {
     try {
       const rows = database.prepare("SELECT device, window, layout FROM window_states WHERE layout IS NOT NULL").all();
       const [row, ...others] = rows;
-      const [device, shown, stored] = [row?.["device"], row?.["window"], row?.["layout"]];
-      if (others.length > 0 || typeof device !== "string" || typeof shown !== "string" || typeof stored !== "string")
+      const device = row?.["device"];
+      const shown = row?.["window"];
+      const stored = row?.["layout"];
+      if (others.length > 0 || !Object.isString(device) || !Object.isString(shown) || !Object.isString(stored))
         throw new Error(`Expected one stored window layout, found ${rows.length}.`);
       const parsed: unknown = JSON.parse(stored);
       const edited = edit(parsed);
