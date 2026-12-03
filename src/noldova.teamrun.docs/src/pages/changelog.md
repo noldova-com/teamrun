@@ -5,6 +5,30 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.14
+
+*December 3, 2026*
+
+New icons, a dock you can maximize, terminals in WSL that know their distribution, and Git undos you can cancel.
+
+- **New icons.**
+  TeamRun's program, window, dock, About and tray icons are the common Noldova brand's.
+  On Windows and Linux the tray shows a white dot for unread replies and a white ring while a teammate runs; on macOS the menu bar shows them on the icon's glyph.
+- **A dock you can maximize.**
+  Ctrl+Shift+' (Cmd+Shift+' on macOS) maximizes or restores the dock, from the View menu too, and Esc restores it.
+  A dock that has never held a tab starts collapsed, and collapsing a dock gives the focus back to where you were.
+  Ctrl+F6 brings you back to the element of a region you last had, such as a list row.
+- **Terminals in WSL.**
+  A WSL terminal suggests commands, folders, files and git branches from the distribution itself, and comes back in the folder it started in.
+  The new setting Restore terminals at start keeps the last run's terminals out of the window when you turn it off.
+- **Git undos you can cancel.**
+  A running undo can be cancelled from the Git view's banner until it starts to change your repository.
+  A Git write asked for while another runs says which one is still running.
+- **Quicker comparisons.**
+  Comparing a checkpoint with your folder walks only what changed since the last whole capture, so it takes a fraction of the time in a large folder.
+- **Steadier on macOS.**
+  TeamRun no longer quits when it relaunches from its install folder, and a busy Mac no longer waits up to half a minute before the window starts.
+
 ## 0.0.13
 
 *December 2, 2026*
