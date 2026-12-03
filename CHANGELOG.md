@@ -9,6 +9,13 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Terminal and Git:** TeamRun ships terminal 0.0.12 and Git 0.0.20, which need Noldova Desktop 0.0.30 (#446):
+  - a terminal pane no longer freezes its window while a command floods it with output, and a Windows pane that grows keeps the prompt on the cursor's row;
+  - Tab lists a tool's own commands first after `npm`, `git`, `dotnet` and `docker`, script files first after `node`, and the nearest `node_modules/.bin` programs first after `npx`;
+  - the pane's scrollbar scrolls under Windows' classic scrollbar;
+  - Git refuses the undo of a stash apply or pop once a path it changed has changed since, and an undo whose checkpoint is gone, and each refusal names a next step;
+  - Edit > Undo reports Git's refusal or failure of an undo as the Git view's Undo does, and a Git write asked for while another runs says which one is still running.
+
 - **Git:** TeamRun ships Git 0.0.19 and checkpoints 0.0.11 (#449): comparing a checkpoint with the folder walks only the paths that changed since the newest whole capture, through Git's fsmonitor daemon, and comparing a checkpoint of given paths, such as a discard's, reads only those paths, so both take a fraction of the time in a large folder.
 
 ## 0.0.13
