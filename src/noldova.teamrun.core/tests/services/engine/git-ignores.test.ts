@@ -13,8 +13,8 @@ import { createServer, type Socket } from "node:net";
 import { delimiter, extname, join } from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { GitIgnores, type IgnoredPaths } from "@noldova/teamrun.core";
+import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
+import { GitIgnores, type IgnoredPaths, Resources } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
@@ -133,6 +133,15 @@ export class GitIgnoresTests {
     Assert.areEqual("_build/deep/map.js,debug.log", [...found.paths].join(","));
   }
 
+  @Category("SystemTool")
+  @TestMethod
+  public runsUnderATimeLimitAboveTwoGitCallsWhenItRunsTheSystemsGit(): void {
+    const budget = process.env["NOLDOVA_TEST_BUDGET"];
+
+    Assert.isTrue(Number(budget) >= 2 * Resources.gitTimeout, String(budget));
+  }
+
+  @Category("SystemTool")
   @TestMethod
   public async passesOverMacOSsStandInGitWhenTheActiveDeveloperFolderIsMissing(): Promise<void> {
     using directory = new TemporaryDataDirectory();
