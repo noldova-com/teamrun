@@ -11,10 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { expect, test } from "playwright/test";
+import { expect } from "playwright/test";
 
 import { PowershellCommands } from "./fixtures/powershell-commands.ts";
 import { SystemContrast } from "./fixtures/system-contrast.ts";
+import { test } from "./fixtures/teamrun-app.fixture.ts";
 import { WindowsScriptChecks } from "./fixtures/windows-script-checks.ts";
 
 const SAID = "e2e-ran";

@@ -13,12 +13,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { expect, test } from "playwright/test";
+import { expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { LocalServer } from "./fixtures/local-server.ts";
 import { ProcessStatus } from "./fixtures/process-status.ts";
-import { TeamRunApp } from "./fixtures/teamrun-app.fixture.ts";
+import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 test.describe("the end-to-end fixture's environment", () => {
   test("gives the app the test's home through HOME on Linux and macOS, starts Codex's double from a shell shim, and keeps the other variables", () => {

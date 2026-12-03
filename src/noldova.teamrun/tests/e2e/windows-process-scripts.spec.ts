@@ -12,8 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { expect, test } from "playwright/test";
+import { expect } from "playwright/test";
 
+import { test } from "./fixtures/teamrun-app.fixture.ts";
 import { WindowsProcesses } from "./fixtures/windows-processes.ts";
 import { WindowsScriptChecks } from "./fixtures/windows-script-checks.ts";
 

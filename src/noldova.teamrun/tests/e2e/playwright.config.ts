@@ -16,9 +16,10 @@ export default defineConfig({
   testDir: import.meta.dirname,
   testMatch: "*.spec.ts",
   timeout: 300_000,
+  globalTimeout: 2_100_000,
   workers: 1,
   retries: 0,
   forbidOnly: true,
   outputDir: path.join(output, "results"),
-  reporter: [["list"], ["json", { outputFile: path.join(output, "report.json") }]]
+  reporter: [["list"], ["json", { outputFile: path.join(output, "report.json") }], [path.join(import.meta.dirname, "fixtures", "leftovers-reporter.ts")]]
 });
