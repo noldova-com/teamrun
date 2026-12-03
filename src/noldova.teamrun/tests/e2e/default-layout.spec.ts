@@ -38,6 +38,12 @@ const EXPECTED: readonly DockGroup[] = [
   new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents"], "view/teamrun.plan"),
   new DockGroup("Bottom", ["view/teamrun.activity", "view/teamrun.changes"], "view/teamrun.activity")
 ];
+const EDITED: readonly DockGroup[] = [
+  new DockGroup("Left", ["view/teamrun.projects"], "view/teamrun.projects"),
+  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.pages"),
+  new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents", "view/teamrun.changes"], "view/teamrun.plan"),
+  new DockGroup("Bottom", ["view/teamrun.activity"], "view/teamrun.activity")
+];
 const SCHEMES: readonly ("light" | "dark")[] = ["light", "dark"];
 const REMOVED_TITLES: readonly string[] = ["Workspaces", "Repository", "Commit", "Dashboard", "Across repositories", "Clone", "Initialize"];
 const KEPT_GIT_ITEMS: readonly string[] = ["git.view", "git.history", "git.openHistory", "git.commitDocument", "git.commands", "git.openCommandLog", "git.conflicts", "git.openConflicts",
@@ -204,6 +210,26 @@ async function dragAsync(page: Page, key: string, after: string): Promise<void> 
   await expect(page.locator(`nol-tab[data-tab-key='${key}']`)).toBeFocused();
 }
 
+async function startEditedAsync(app: TeamRunApp): Promise<Page> {
+  const page = await app.startAsync();
+  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(EXPECTED);
+  await TeamRunApp.showTabAsync(page, "Pages");
+  await expect.poll(async () => SavedLayoutEdit.activeOf(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())), "teamrun.pages"),
+    { message: "the window saved its layout with Pages shown", ...TeamRunApp.pollOf(30_000) }).toBe("teamrun.pages");
+  const edited = new SavedLayoutEdit().apply(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())));
+  await page.evaluate(t => window.desktop.writeLayout(t), edited);
+  expect(JSON.stringify(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())))).toBe(JSON.stringify(edited));
+  await page.reload();
+  await expect.poll(async () => namesOf(await placesAsync(page)), { message: "the reloaded window shows the written layout, so its own saves keep it", ...TeamRunApp.pollOf(30_000) }).toEqual(EDITED);
+  return page;
+}
+
+async function restartAsync(app: TeamRunApp): Promise<Page> {
+  expect(app.quit()).toContain("\"outcome\":\"Quit\"");
+  expect(await app.waitForExitAsync()).toBe(0);
+  return app.startAsync();
+}
+
 test("a fresh install opens Explorer alone on the left, Background tasks, Pages and Git above Plans and Sub-agents on the right, and Activity and Changes along the bottom under both, each group showing its first tab, and Reset the layout returns to it after a view moves group, another tab shows and the dock is resized", async ({ app }, testInfo) => {
   const page = await app.startAsync();
   await expect(page.locator("nol-tab[data-tab-key='view/teamrun.projects']")).toBeVisible({ timeout: 60_000 });
@@ -277,25 +303,26 @@ test("Search and the View menu offer Git's view and History, and none of Workspa
 });
 
 test("a layout saved with Git's Workspaces, Repository and Commit view tabs opens without them, keeping the rest of what was saved", async ({ app }) => {
-  const page = await app.startAsync();
-  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(EXPECTED);
-  await TeamRunApp.showTabAsync(page, "Pages");
-  await expect.poll(async () => SavedLayoutEdit.activeOf(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())), "teamrun.pages"),
-    { message: "the window saved its layout with Pages shown", ...TeamRunApp.pollOf(30_000) }).toBe("teamrun.pages");
-  const edited = new SavedLayoutEdit().apply(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())));
-  await page.evaluate(t => window.desktop.writeLayout(t), edited);
-  expect(JSON.stringify(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())))).toBe(JSON.stringify(edited));
+  await startEditedAsync(app);
 
-  expect(app.quit()).toContain("\"outcome\":\"Quit\"");
-  expect(await app.waitForExitAsync()).toBe(0);
-  const restarted = await app.startAsync();
+  const restarted = await restartAsync(app);
+
+  await expect.poll(async () => namesOf(await placesAsync(restarted)), TeamRunApp.pollOf(30_000)).toEqual(EDITED);
+  await expect(restarted.locator("nol-tab[data-tab-key='view/git.workspaces'], nol-tab[data-tab-key='view/git.repository'], nol-tab[data-tab-key='view/git.commitView']")).toHaveCount(0);
+  expect(app.unexpectedFailures).toEqual([]);
+});
+
+test("a layout change after a saved layout is written keeps the written places through a restart", async ({ app }) => {
+  const page = await startEditedAsync(app);
+  await TeamRunApp.showTabAsync(page, "Background tasks");
+
+  const restarted = await restartAsync(app);
 
   await expect.poll(async () => namesOf(await placesAsync(restarted)), TeamRunApp.pollOf(30_000)).toEqual([
-    EXPECTED[0],
-    new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.pages"),
-    new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents", "view/teamrun.changes"], "view/teamrun.plan"),
-    new DockGroup("Bottom", ["view/teamrun.activity"], "view/teamrun.activity")
+    EDITED[0],
+    new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.backgroundTasks"),
+    EDITED[2],
+    EDITED[3]
   ]);
-  await expect(restarted.locator("nol-tab[data-tab-key='view/git.workspaces'], nol-tab[data-tab-key='view/git.repository'], nol-tab[data-tab-key='view/git.commitView']")).toHaveCount(0);
   expect(app.unexpectedFailures).toEqual([]);
 });
