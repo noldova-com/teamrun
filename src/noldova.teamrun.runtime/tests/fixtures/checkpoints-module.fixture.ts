@@ -189,7 +189,13 @@ export class CheckpointsPartContext implements IRuntimePartContext {
       child.kill();
     };
     request.signal?.addEventListener("abort", stop, { once: true });
+    const probeStarted = performance.now();
+    let probeErrors = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      probeErrors += chunk.toString("utf8");
+    });
     const exited = new Promise<ProcessExit>(resolve => child.once("close", (code, signal) => {
+      process.stderr.write(`PROBE proc ${request.program} ${request.arguments.join(" ")} ran ${Math.round(performance.now() - probeStarted)} ms code=${String(code)} signal=${String(signal)} err=${probeErrors.slice(0, 300).split(String.fromCharCode(10)).join(" / ")}` + String.fromCharCode(10));
       request.signal?.removeEventListener("abort", stop);
       resolve(new ProcessExit(code, signal));
     }));
