@@ -10,7 +10,8 @@ It installs Noldova Desktop's packages, the other modules and `@noldova/desktop.
 `src/noldova.teamrun.window.app/` is the window app, the npm workspace `package.json` names: its entry, `src/main.ts`, starts the window with what the build generates in `_build/generated/`.
 It also gives the window the kit's code highlighting worker, from `src/code-highlighting.worker.ts`, which the window app's `tsconfig.app.json` lists beside the entry so the build bundles it.
 `tsconfig-base.json` holds the strict TypeScript options the window app's `tsconfig.json` extends; `@noldova/desktop.build` also hashes it, with `package.json` and `package-lock.json`, which `npm run lock:app` writes, into its build inputs, and fails when one is missing.
-The app's icons, tray icons included, come from the pinned `@noldova/brand`: `npm run install:app` writes them under Noldova Desktop's names into the ignored `_build/brand-icons`, which `desktop.product.icons` names. `assets/dictionaries` holds the spelling dictionaries Electron's spell checker reads: the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` and `HUNSPELL-DICTIONARIES-COPYING.txt` beside it, as the root [README](../README.md#license) says.
+The app's icons, tray icons included, come from the pinned `@noldova/brand`: `npm run install:app` writes them under Noldova Desktop's names into the ignored `_build/brand-icons`, which `desktop.product.icons` names.
+`assets/dictionaries` holds the spelling dictionaries Electron's spell checker reads: the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` and `HUNSPELL-DICTIONARIES-COPYING.txt` beside it, as the root [README](../README.md#license) says.
 
 ## Starting it in development
 
