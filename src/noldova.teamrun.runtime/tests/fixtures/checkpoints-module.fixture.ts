@@ -8,6 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { realpathSync } from "node:fs";
 
 import { CheckpointsService, RuntimePart } from "@noldova/checkpoints/runtime";
 import "@noldova/context.core";
@@ -180,9 +181,16 @@ export class CheckpointsPartContext implements IRuntimePartContext {
 
   public async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
     request.signal?.throwIfAborted();
+    const probeEnvironment = CheckpointsPartContext.environmentOf(request);
+    if (request.arguments.includes("fsmonitor--daemon"))
+      for (const name of ["GIT_DIR", "GIT_WORK_TREE"]) {
+        const value = probeEnvironment[name];
+        if (typeof value === "string")
+          probeEnvironment[name] = realpathSync(value);
+      }
     const child = spawn(request.program, [...request.arguments], {
       cwd: request.workingFolder,
-      env: CheckpointsPartContext.environmentOf(request),
+      env: probeEnvironment,
       windowsHide: true
     });
     const stop = (): void => {
