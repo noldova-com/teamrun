@@ -50,7 +50,7 @@
         "linux": "noldova/teamrun"
       },
       "dataDirectoryVariable": "TEAMRUN_DATA_DIR",
-      "icons": "assets/icons",
+      "icons": "_build/brand-icons",
       "releaseRepository": "noldova-com/downloads",
       "updateFeed": "https://updates.teamrun.noldova.com/",
       "about": {
@@ -140,6 +140,7 @@
     "@noldova/terminal": "0.0.13"
   },
   "devDependencies": {
+    "@noldova/brand": "0.0.2",
     "@noldova/desktop.build": "0.0.32",
     "electron": "44.9.1"
   },
