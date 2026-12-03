@@ -211,6 +211,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture provides no menu groups.");
   }
 
+  public provideMenuCount(_place: string, _provider: (context: JsonObject) => string | null): () => void {
+    throw new Error("The fixture provides no menu counts.");
+  }
+
   public keyOf(_command: string): Signal<ICommandKey | null> {
     throw new Error("The fixture has no command keys.");
   }
@@ -224,6 +228,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   }
 
   public showViewAccentEdge(_name: string, _sides: readonly AccentEdgeSide[], _instance?: string, _reach?: AccentEdgeReach): () => void {
+    throw new Error("The fixture draws no accent edges.");
+  }
+
+  public documentGroupOf(_name: string, _instance: string): Signal<string | null> {
+    throw new Error("The fixture has no tab groups.");
+  }
+
+  public showDocumentAccentEdge(_name: string, _instance: string, _sides: readonly AccentEdgeSide[], _reach?: AccentEdgeReach): () => void {
     throw new Error("The fixture draws no accent edges.");
   }
 
