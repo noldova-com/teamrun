@@ -42,7 +42,7 @@
     "@noldova/browser.window": "0.0.8",
     "@vitest/browser-playwright": "5.0.3",
     "@vitest/coverage-v8": "5.0.3",
-    "playwright": "1.63.0",
+    "playwright": "1.65.1",
     "typescript": "6.0.3",
     "vite": "8.3.2",
     "vitest": "5.0.3"
