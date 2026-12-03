@@ -11,6 +11,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import type { Size } from "electron";
@@ -73,6 +74,7 @@ export class TeamRunApp {
   private static readonly PROCESSES: string = "/proc";
   private static readonly RUNTIME_ENTRY: string = "/desktop.runtime/services/runtime-entry.js";
   private static readonly DATA_ARGUMENT: string = "--data-dir";
+  private static readonly SHELL_DATABASE: string = "desktop.sqlite";
   private static readonly ZOMBIE: string = "Z";
   private static readonly MAC_PROCESS_STATUS: string = "/bin/ps";
   private static readonly MAC_STATUS_ARGUMENTS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,lstart=,ucomm="];
@@ -474,6 +476,26 @@ export class TeamRunApp {
 
   public quit(): string {
     return this.run(["quit", "--json", "--timeout", "30"]);
+  }
+
+  public editStoredLayout(edit: (layout: unknown) => unknown): unknown {
+    const database = new DatabaseSync(path.join(this.data, TeamRunApp.SHELL_DATABASE));
+    try {
+      const rows = database.prepare("SELECT device, window, layout FROM window_states WHERE layout IS NOT NULL").all();
+      const [row, ...others] = rows;
+      const device = row?.["device"];
+      const shown = row?.["window"];
+      const stored = row?.["layout"];
+      if (others.length > 0 || !Object.isString(device) || !Object.isString(shown) || !Object.isString(stored))
+        throw new Error(`Expected one stored window layout, found ${rows.length}.`);
+      const parsed: unknown = JSON.parse(stored);
+      const edited = edit(parsed);
+      database.prepare("UPDATE window_states SET layout = ? WHERE device = ? AND window = ?").run(JSON.stringify(edited), device, shown);
+      return edited;
+    }
+    finally {
+      database.close();
+    }
   }
 
   public run(args: readonly string[]): string {
