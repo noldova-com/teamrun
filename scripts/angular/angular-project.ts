@@ -84,7 +84,7 @@ export class AngularProject {
     });
   }
 
-  public async testAsync(include: readonly string[], isRetrying: boolean): Promise<AngularTestRun> {
+  public async testAsync(include: readonly string[], isRetrying: boolean, output: Writable): Promise<AngularTestRun> {
     const report = path.join(this.root, ...AngularProject.REPORT_SEGMENTS);
     const coverage = path.join(this.root, ...AngularProject.COVERAGE_SEGMENTS, AngularProject.COVERAGE_SUMMARY);
     await rm(report, { force: true });
@@ -96,8 +96,8 @@ export class AngularProject {
       [path.join(this.root, AngularProject.CLI), ...AngularProject.TEST_ARGUMENTS, AngularProject.OUTPUT_FILE_OPTION, report, ...AngularProject.selectionArguments(include)],
       this.directory,
       path.join(this.root, AngularProject.LOG_FILE),
-      process.stdout,
-      process.stderr,
+      output,
+      output,
       PreBundleRun.environment(isRetrying ? { ...process.env, [AngularProject.RETRY_VARIABLE]: AngularProject.RETRY_ON } : process.env));
     const results = existsSync(report) ? await this.readResultsAsync(report) : null;
     return new AngularTestRun(

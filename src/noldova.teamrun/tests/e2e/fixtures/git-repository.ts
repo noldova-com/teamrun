@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+
+import { BoundedCommand } from "./bounded-command.ts";
 
 export class GitRepository {
   public static readonly AUTHOR: string = "Site Author <author@example.com>";
@@ -40,7 +41,7 @@ export class GitRepository {
   public git(...args: string[]): string {
     const inherited = Object.entries(process.env).filter(([name]) => !/^GIT_(AUTHOR|COMMITTER)_/.test(name));
     const env = { ...Object.fromEntries(inherited), HOME: this.home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(this.home, ".gitconfig") };
-    const result = spawnSync("git", args, { cwd: this.folder, encoding: "utf8", env });
+    const result = BoundedCommand.run("git", args, { cwd: this.folder, encoding: "utf8", env });
     if (result.status !== 0)
       throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
     return result.stdout.trim();

@@ -12,6 +12,8 @@ import type {
 } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
+import { TextWait } from "./text-wait.fixture.js";
+
 export class RecordingTurnListener implements ITurnListener {
   public readonly starts: TurnStart[] = [];
   public readonly titles: string[] = [];
@@ -43,6 +45,7 @@ export class RecordingTurnListener implements ITurnListener {
   public heldDetail: Promise<void> | null = null;
   public refusedDetail: string | null = null;
   public readonly finishedDetails: TurnDetail[] = [];
+  private readonly textWaits: TextWait[] = [];
 
   public onSteerable?: (steer: ((steer: TurnSteer) => Promise<boolean>) | null) => void;
 
@@ -53,6 +56,10 @@ export class RecordingTurnListener implements ITurnListener {
 
   public get texts(): readonly string[] {
     return this.details.map(t => t.text);
+  }
+
+  public textAsync(text: string): Promise<void> {
+    return this.texts.includes(text) ? Promise.resolve() : new Promise<void>(resolve => this.textWaits.push(new TextWait(text, resolve)));
   }
 
   public get lastObserved(): ObservedSettings | undefined {
@@ -68,6 +75,8 @@ export class RecordingTurnListener implements ITurnListener {
     if (!Object.isNull(this.refusedDetail) && detail.text.startsWith(this.refusedDetail))
       throw new Error("The listener refused the detail.");
     this.details.push(detail);
+    for (const wait of this.textWaits.filter(t => t.text === detail.text))
+      wait.resolve();
     const held = this.heldDetail;
     this.heldDetail = null;
     if (!Object.isNull(held))
