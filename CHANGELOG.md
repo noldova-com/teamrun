@@ -9,6 +9,11 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Modules:** TeamRun ships Noldova Desktop 0.0.31, terminal 0.0.13, Git 0.0.21 and the UI kit 0.0.57 (#468, #470):
+  - Ctrl+Shift+' (Cmd+Shift+' on macOS) maximizes or restores the dock, from the View menu too, and Esc restores a maximized dock;
+  - a WSL terminal suggests commands, folders, files and git branches from the distribution's own file system, gets the shell integration under bash or zsh, and comes back in the folder it started in;
+  - a running Git undo can be cancelled from the Git view's banner until it starts to change the repository, and the Repository panel says which write is still running when a switch or rename is asked for during it.
+
 - **Terminal and Git:** TeamRun ships terminal 0.0.12 and Git 0.0.20, which need Noldova Desktop 0.0.30 (#446):
   - a terminal pane no longer freezes its window while a command floods it with output, and a Windows pane that grows keeps the prompt on the cursor's row;
   - Tab lists a tool's own commands first after `npm`, `git`, `dotnet` and `docker`, script files first after `node`, and the nearest `node_modules/.bin` programs first after `npx`;
