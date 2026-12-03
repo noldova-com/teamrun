@@ -34,6 +34,7 @@ import {
   MethodName,
   PlanStep,
   PlanStepStatus,
+  Provenance,
   QuestionOption,
   ReadingPositionSaveParams,
   ReplyPlan,
@@ -1663,6 +1664,42 @@ describe("HistoryComponent", () => {
     await until(() => expect(question.card()).not.toBeNull(), { timeout: revealLimit });
     await settle();
     expect([question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
+  });
+
+  it("offers Approve plan on the newest reply once scrolled back after the rows above arrived before the rows between them and it, and takes it away once a later message comes", { timeout: 3 * revealLimit }, async () => {
+    const between = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).beforeSequence === 4_950 ? between.promise : pageOf(t))
+      .answer(MethodName.ConversationSetPlanFirst, () => SampleData.conversation.withPlanFirst(true).toJson());
+    const planned = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.Completed,
+      [SampleData.detail(0, DetailKind.Text, "Message 5000"), new MessageDetail(1, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
+      new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
+      SampleData.timestamp);
+    const later = new Message("m5001", "c1", 5_001, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Message 5001")], null,
+      SampleData.timestamp, null, SampleData.timestamp);
+    await open("c1");
+    await until(() => expect(rowOf(4_999)).toBeDefined());
+    await until(() => expect(reads()).toContain(4_950));
+    await store().setPlanFirst("c1", true);
+    arrived.push(planned);
+    context.emit(EventName.MessageCreated, planned.toJson());
+    await until(() => expect(rowOf(5_000)?.querySelector("nol-teamrun-plan-card .approve") ?? null).not.toBeNull());
+
+    list().reveal(4_860, VirtualListAlign.Start);
+    await until(() => expect(store().history()?.find("m4850")?.sequence).toBe(4_850), { timeout: revealLimit });
+    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([false, undefined]);
+    between.resolve(pageOf(new MessagePageParams("c1", 4_950, null, 50).toJson()));
+    await until(() => expect(store().history()?.find("m4900")?.sequence).toBe(4_900));
+    list().reveal(5_000, VirtualListAlign.Start);
+    await until(() => expect(rowOf(5_000)).toBeDefined(), { timeout: revealLimit });
+    await settle();
+    expect(rowOf(5_000)?.querySelector("nol-teamrun-plan-card .approve")?.textContent?.trim()).toBe(Resources.approvePlanLabel);
+
+    arrived.push(later);
+    context.emit(EventName.MessageCreated, later.toJson());
+    await until(() => expect(rowOf(5_001)).toBeDefined(), { timeout: revealLimit });
+    await settle();
+    expect([rowOf(5_000) !== undefined, rowOf(5_000)?.querySelector("nol-teamrun-plan-card") === null, rowOf(5_000)?.querySelector("nol-teamrun-plan-card .approve") ?? null])
+      .toEqual([true, false, null]);
   });
 
   it("keeps a pending question's pick and typed text through a far jump and back, and forgets them once the question closes while it's far away", { timeout: 3 * revealLimit }, async () => {

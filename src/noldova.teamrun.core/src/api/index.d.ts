@@ -4329,6 +4329,39 @@ export declare class Resources {
    */
   public static readonly checkpointPathSeparator: string;
   /**
+   * How long, in milliseconds, TeamRun waits for the checkpoints module to capture, compare, preview or restore: 2 minutes.
+   */
+  public static readonly checkpointDeadline: number;
+  /**
+   * How long, in milliseconds, a chat's move or delete waits for the checkpoints module to delete the chat folder's checkpoints: 10 seconds.
+   */
+  public static readonly checkpointDeleteDeadline: number;
+  /**
+   * The message of the `TimeoutException` a capture past `checkpointDeadline` ends with.
+   */
+  public static readonly captureTimedOut: string;
+  /**
+   * The message of the `TimeoutException` a reply's evidence past `checkpointDeadline` ends with.
+   */
+  public static readonly compareTimedOut: string;
+  /**
+   * Why a rewind restored no files when the module planned no restore within `checkpointDeadline`.
+   */
+  public static readonly previewTimedOut: string;
+  /**
+   * Why a rewind didn't wait for its restore past `checkpointDeadline`: the module may still be putting files back, and the folder takes no
+   * replies or moves until it ends.
+   */
+  public static readonly restoreTimedOut: string;
+  /**
+   * Why a rewind restored no files while a restore of the same folder that outlived its deadline still runs.
+   */
+  public static readonly restoreStillRunningRefusal: string;
+  /**
+   * Why a chat's folder was kept when its checkpoints weren't deleted within `checkpointDeleteDeadline`.
+   */
+  public static readonly deleteTimedOut: string;
+  /**
    * Why a rewind restored no files when no checkpoint was taken before the reply.
    */
   public static readonly noCheckpointRefusal: string;
@@ -5901,6 +5934,14 @@ export declare class Resources {
   public static formatChatFolderKept(conversationId: string, reason: string): string;
 
   /**
+   * The log line for a rewind's restore that outlived its deadline, once it ends.
+   * @param conversationId The conversation id.
+   * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
+   * @returns The line.
+   */
+  public static formatLateRestoreEnded(conversationId: string, outcome: string): string;
+
+  /**
    * The log line when a provider could not close the sessions a deleted chat kept open between turns.
    * @param kind The provider kind.
    * @param reason Why, by the failure's name.
@@ -5936,6 +5977,13 @@ export declare class Resources {
    * @returns The conflict message.
    */
   public static formatProjectBusy(root: string): string;
+
+  /**
+   * Describes a project operation refused while only a restore that outlived its deadline holds the root.
+   * @param root The held project root.
+   * @returns The conflict message.
+   */
+  public static formatRestoreFinishing(root: string): string;
 
   /**
    * Composes the prompt of the first message after a rewind: the kept transcript, then the message, said by the user or sent from another chat.
@@ -7599,6 +7647,13 @@ export declare class ProjectActivity {
   public enterAll(rootPaths: readonly string[]): readonly string[];
 
   /**
+   * Marks a rewind's claim as held only for its restore that outlived its deadline, so a turn, rewind or move it refuses says
+   * `formatRestoreFinishing` rather than `formatProjectBusy`; a key that is no rewind's changes nothing.
+   * @param id The key returned by `enter`.
+   */
+  public holdForRestore(id: string): void;
+
+  /**
    * Releases one turn or rewind without affecting any other activity. Safe to repeat.
    * @param id The key returned by `enter` or `enterTurn`.
    */
@@ -9021,8 +9076,8 @@ export interface ICheckpointsService {
   captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult>;
   compareAsync(request: CompareRequest, signal?: AbortSignal): Promise<CompareResult>;
   readAsync(request: ReadRequest, signal?: AbortSignal): Promise<ReadResult>;
-  previewRestoreAsync(request: PreviewRequest): Promise<PreviewResult>;
-  restoreAsync(request: RestoreRequest): Promise<RestoreResult>;
+  previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
+  restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
 }
 
@@ -9358,12 +9413,17 @@ export declare class StoppedCommands {
  * the folder's changes since it, which are the reply's evidence, a rewind's restore of it through the module's preview, and the
  * delete of them all. The module never reads or writes the folder's own Git, so a folder without Git has them too; only the
  * evidence asks the person's Git, through `GitIgnores`, which changed paths it ignores, as `git status` leaves them out.
+ * Every call to the module has a deadline, after which TeamRun stops waiting and aborts the call's signal, so a stalled module, or a call
+ * queued behind another in the folder's queue, never holds a reply, a rewind or a chat's move or delete for good.
  */
 export declare class ReplyCheckpoints {
   /**
+   * A capture, a compare with its reads, a preview and a restore may each take `Resources.checkpointDeadline`, and a delete
+   * `Resources.checkpointDeleteDeadline`, as the timer counts them.
    * @param service The checkpoints module's service.
+   * @param timer Counts the deadlines; a `NodeTimer` by default.
    */
-  public constructor(service: ICheckpointsService);
+  public constructor(service: ICheckpointsService, timer?: ITimer);
 
   /**
    * Takes a checkpoint of the work folder before a reply.
@@ -9372,6 +9432,7 @@ export declare class ReplyCheckpoints {
    * @param signal Stops the capture, as the reply's Stop and quitting do; none by default.
    * @returns The module's result: the checkpoint, or the outcome for which it took none, as for a missing folder or low disk space.
    * @throws {Error} The signal's reason, when it stops the capture.
+   * @throws {TimeoutException} When the capture takes longer than the deadline, with `Resources.captureTimedOut`.
    */
   public captureAsync(folder: WorkFolder, replyId: string, signal?: AbortSignal): Promise<CaptureResult>;
 
@@ -9388,6 +9449,7 @@ export declare class ReplyCheckpoints {
    * @param signal Stops the compare and the reads, as the reply's Stop and quitting do; none by default.
    * @returns The changes, at their absolute paths, and whether any were left out; or the module's outcome when it couldn't compare.
    * @throws {Error} The signal's reason, when it stops them.
+   * @throws {TimeoutException} When the compare, the Git check and the reads together take longer than the deadline, with `Resources.compareTimedOut`.
    */
   public changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal?: AbortSignal): Promise<ReplyEvidence>;
 
@@ -9398,9 +9460,19 @@ export declare class ReplyCheckpoints {
    * @param checkpoint The checkpoint's id.
    * @param files The files the removed replies changed, absolute or relative to the work folder, as their changes details list them,
    * or null when their details may not list them all.
+   * The preview and the restore each have the deadline. Past it, nothing more is awaited and the restore is refused with
+   * `Resources.previewTimedOut` or `Resources.restoreTimedOut`; a restore left running holds the folder, so another restore of it is refused
+   * with `Resources.restoreStillRunningRefusal` until the left one settles.
    * @returns How many paths the plan changed, or why nothing was restored.
    */
   public restoreAsync(workFolder: WorkFolder, checkpoint: string, files: readonly string[] | null): Promise<CheckpointRestore>;
+
+  /**
+   * The restore of the work folder left running past its deadline, while it runs.
+   * @param workFolder The work folder.
+   * @returns A promise of how it ended once it settles, the module's outcome or the failure's kind, which never rejects; or null when none runs.
+   */
+  public lateRestoreOf(workFolder: WorkFolder): Promise<string> | null;
 
   /**
    * Deletes all of the work folder's checkpoints.
@@ -9408,6 +9480,7 @@ export declare class ReplyCheckpoints {
    * @param signal Ends the delete when it aborts, as the checkpoints module's `DeleteFolder` does.
    * @returns Whether they are deleted; `false` while an interrupted restore of the folder holds them up.
    * @throws {Error} When the system refuses to move the folder's store aside, or the signal aborts the delete.
+   * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
 }
@@ -10213,6 +10286,8 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * Removes a message and everything after it, marks the conversation so that its next reply starts a fresh provider
    * session fed with the kept transcript, and, when asked, restores the project's folder to the checkpoint the checkpoints
    * module took before the first removed reply, through the module's preview of the restore.
+   * The rewind holds the project against turns and moves while it runs; when its restore outlived its deadline, until that restore
+   * ends, which writes how it ended to the log.
    * @param params Which message to cut from and whether to restore files.
    * @returns The conversation as marked, the ids removed, how many files the restore changed (`null` without one), whether
    * the provider's session continues (forked through the last kept reply when the provider can and every removed reply ran

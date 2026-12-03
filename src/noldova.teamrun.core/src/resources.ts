@@ -903,6 +903,14 @@ export class Resources {
   public static readonly existsErrorCode: string = "EEXIST";
   public static readonly maximumDiffLines: number = ProtocolResources.maximumDiffLines;
   public static readonly checkpointPathSeparator: string = "/";
+  public static readonly checkpointDeadline: number = 120_000;
+  public static readonly checkpointDeleteDeadline: number = 10_000;
+  public static readonly captureTimedOut: string = `The checkpoints module took no checkpoint within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds.`;
+  public static readonly compareTimedOut: string = `The checkpoints module didn't compare the reply's files within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds.`;
+  public static readonly previewTimedOut: string = `The checkpoints module didn't plan the restore within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds, so no files were restored.`;
+  public static readonly restoreTimedOut: string = `The restore didn't finish within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds, so the chat rewound without it; the checkpoints module may still be putting files back, and until it ends the folder takes no replies or moves.`;
+  public static readonly restoreStillRunningRefusal: string = "An earlier restore of this folder is still running, so no files were restored.";
+  public static readonly deleteTimedOut: string = `its checkpoints weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds, so it is tried again at the next start`;
   public static readonly noCheckpointRefusal: string = "No checkpoint was taken before that reply, so no files were restored.";
   public static readonly checkpointFolderChangedRefusal: string = "The chat's folder has changed since that reply, so no files were restored.";
   public static readonly wholeFolderNoCheckpointReason: string = "A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.";
@@ -1534,12 +1542,20 @@ export class Resources {
     return `An answer to a question in the chat ${conversationId} wasn't sent: ${reason}.`;
   }
 
+  public static formatLateRestoreEnded(conversationId: string, outcome: string): string {
+    return `The restore of the chat ${conversationId} that outlived its deadline ended: ${outcome}.`;
+  }
+
   public static formatChatFolderKept(conversationId: string, reason: string): string {
     return `The folder of the chat ${conversationId} was kept: ${reason}.`;
   }
 
   public static formatKeptSessionsNotClosed(kind: string, reason: string): string {
     return `The ${kind} sessions a deleted chat kept open were not closed: ${reason}.`;
+  }
+
+  public static formatRestoreFinishing(root: string): string {
+    return `A restore of the files at "${root}" is still finishing. Try again when it ends.`;
   }
 
   public static formatProjectBusy(root: string): string {

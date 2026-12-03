@@ -11,6 +11,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { ChatRewindScope, type Conversation, ConversationMemberParams, type ConversationRewindParams, ConversationRewindResult, ConversationRewoundPayload,
   ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
+import { TimeoutException } from "../../exceptions/timeout.exception.js";
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -85,7 +86,16 @@ export class KeptSessions {
       return new ConversationRewindResult(rewound.conversation, rewound.removed.map(t => t.id), restored?.files ?? null, rewound.isForked, restored?.refusal ?? null);
     }
     finally {
-      this.context.projectActivity.leave(projectLease);
+      const late = this.checkpoints?.lateRestoreOf(folder) ?? null;
+      if (Object.isNull(late))
+        this.context.projectActivity.leave(projectLease);
+      else {
+        this.context.projectActivity.holdForRestore(projectLease);
+        void late.then(outcome => {
+          this.log?.write(Resources.formatLateRestoreEnded(conversation.id, outcome));
+          this.context.projectActivity.leave(projectLease);
+        });
+      }
     }
   }
 
@@ -114,7 +124,7 @@ export class KeptSessions {
       folders.remove(conversationId);
     }
     catch (error) {
-      this.log?.write(Resources.formatChatFolderKept(conversationId, Resources.formatFailureKind(error)));
+      this.log?.write(Resources.formatChatFolderKept(conversationId, error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error)));
     }
   }
 
