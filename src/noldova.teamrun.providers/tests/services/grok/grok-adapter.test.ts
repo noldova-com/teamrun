@@ -91,6 +91,7 @@ class BlockedServer {
 @TestClass
 export class GrokAdapterTests {
   private static readonly hooks: JsonObject = { "x.ai/hooks": { blockingEvents: ["PreToolUse", "Stop", "SubagentStop"], decisions: ["deny", "block"] } };
+  private static readonly turnCases: number = 17;
   private static readonly turnAbilities: readonly ProviderAbility[] = [ProviderAbility.RunTurn, ProviderAbility.Resume, ProviderAbility.Fork, ProviderAbility.Compact,
     ProviderAbility.Images, ProviderAbility.Files, ProviderAbility.SteerTurn, ProviderAbility.PermissionCards, ProviderAbility.Questions, ProviderAbility.PlanChecklist,
     ProviderAbility.ReplyUsage, ProviderAbility.SubAgentRows, ProviderAbility.BackgroundCommands, ProviderAbility.GeneratedImages, ProviderAbility.BackgroundSubAgents,
@@ -1474,6 +1475,7 @@ export class GrokAdapterTests {
 
   @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
+    Assert.areEqual(GrokAdapterTests.turnCases, GrokAdapterTests.turnAbilities.length, "Each turn ability needs a case of its own.");
     await GrokAdapterTests.checkAbilityRowAsync(Object.values(ProviderAbility).filter(t => !GrokAdapterTests.turnAbilities.includes(t)));
   }
 
@@ -1496,6 +1498,7 @@ export class GrokAdapterTests {
   @TestData(ProviderAbility.StopSubAgent)
   @TestData(ProviderAbility.ApprovedTools)
   public async doesOnItsDoubleWhatItsAbilityRowSaysOfATurn(ability: ProviderAbility): Promise<void> {
+    Assert.isTrue(GrokAdapterTests.turnAbilities.includes(ability), `${ability} is not among the turn abilities.`);
     await GrokAdapterTests.checkAbilityRowAsync([ability]);
   }
 

@@ -2106,12 +2106,12 @@ export class RuntimePartTests {
         asked.push(name);
     };
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+    const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const providerId = await RuntimePartTests.providerIdAsync(context, kind, directory.path);
 
     const mode = adapter.modes[index];
     Assert.isDefined(mode);
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project.id, title: mode.id }) as { id: string };
+    const chat = Conversation.fromJson(await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project.id, title: mode.id }));
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(chat.id, "Build it", new RequestedSettings(kind, null, null, null, mode.id), providerId).toJson(), ShellClients.mainProcess);
     await adapter.recordedAsync(() => adapter.answers.length > 0 && (mode.readOnly || adapter.wakes().length > 0));
@@ -2120,7 +2120,7 @@ export class RuntimePartTests {
     let expected = `Denied (teamrun.readOnlyMode): teamrun_run_in_background can change things, and this chat runs in ${mode.name}, which changes nothing, `
       + "so TeamRun refused it. Choose another mode to use it.";
     if (!mode.readOnly) {
-      const started = JSON.parse(answer) as { id: string };
+      const started = BackgroundTask.fromJson(JSON.parse(answer));
       const [task] = BackgroundTaskPage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.backgroundTaskList",
         new BackgroundTaskListParams(chat.id, null, 10).toJson())).tasks;
       const text = `From TeamRun: Your background command "Build the app" (${started.id}) exited with code 3. Its last lines:\n"one two"`;
@@ -2133,6 +2133,7 @@ export class RuntimePartTests {
 
     Assert.areEqual(expected, seen, `${JSON.stringify(database.readAll("SELECT state, json FROM chatWakes"))}\n${context.lines.join("\n")}`);
     Assert.areEqual(RuntimePartTests.modeCounts[kind], adapter.modes.length);
+    Assert.isTrue(adapter.modes.some(t => !t.readOnly), adapter.modes.map(t => t.id).join());
     Assert.areEqual(0, asked.length);
   }
 
