@@ -11,4 +11,5 @@ import type { TeamRunApp } from "../fixtures/teamrun-app.fixture.ts";
 export interface ITeamRunFixtures {
   app: TeamRunApp;
   isAppTraced: boolean;
+  startedTest: void;
 }

@@ -7,7 +7,7 @@
  */
 
 import { type ChildProcess, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,11 +21,15 @@ import type { ITabRow } from "../interfaces/i-tab-row.ts";
 import type { ITeamRunFixtures } from "../interfaces/i-team-run-fixtures.ts";
 import type { IWebViewElement } from "../interfaces/i-web-view-element.ts";
 import type { IWindowBounds } from "../interfaces/i-window-bounds.ts";
+import { BoundedCommand } from "./bounded-command.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
+import { LaunchedApps } from "./launched-apps.ts";
 import { PollTiming } from "./poll-timing.ts";
+import { ProcessControl } from "./process-control.ts";
 import { ProcessStatus } from "./process-status.ts";
 import { StartedProcess } from "./started-process.ts";
+import { StartedTests } from "./started-tests.ts";
 import { WindowSize } from "./window-size.ts";
 import { WindowsProcesses } from "./windows-processes.ts";
 
@@ -282,13 +286,7 @@ export class TeamRunApp {
   }
 
   public static isRunning(pid: number): boolean {
-    try {
-      process.kill(pid, 0);
-      return true;
-    }
-    catch (error) {
-      return !(error instanceof Error && "code" in error && error.code === "ESRCH");
-    }
+    return ProcessControl.isRunning(pid);
   }
 
   public static processOf(pid: number): StartedProcess | null {
@@ -351,7 +349,7 @@ export class TeamRunApp {
 
   public static stopAlive(started: readonly StartedProcess[]): void {
     for (const alive of TeamRunApp.aliveOf(started))
-      TeamRunApp.stop(alive.pid);
+      ProcessControl.stop(alive.pid);
   }
 
   private static argumentsOf(pid: number): readonly string[] {
@@ -379,11 +377,16 @@ export class TeamRunApp {
     });
     this.application = application;
     const child = application.process();
+    const pid = child.pid;
+    if (process.platform !== "win32" && !Object.isUndefined(pid))
+      LaunchedApps.add(pid);
     this.child = child;
     this.hasExited = false;
     child.stdout?.on("data", (data: Buffer) => this.output.push(data.toString()));
     child.stderr?.on("data", (data: Buffer) => this.output.push(data.toString()));
     child.once("exit", () => {
+      if (!Object.isUndefined(pid))
+        LaunchedApps.remove(pid);
       if (this.child === child)
         this.hasExited = true;
     });
@@ -473,8 +476,8 @@ export class TeamRunApp {
   }
 
   public run(args: readonly string[]): string {
-    const result = spawnSync(TeamRunApp.electron, [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`],
-      { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, timeout: TeamRunApp.QUIT_TIMEOUT });
+    const result = BoundedCommand.run(TeamRunApp.electron, [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`],
+      { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }, TeamRunApp.QUIT_TIMEOUT);
     return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
   }
 
@@ -659,22 +662,6 @@ export class TeamRunApp {
     }
   }
 
-  private static stop(pid: number): void {
-    try {
-      process.kill(pid, "SIGKILL");
-    }
-    catch (error) {
-      if (TeamRunApp.isRunning(pid))
-        throw error;
-    }
-  }
-
-  private static startedBefore(pid: number, file: string): boolean {
-    const result = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
-    const started = Date.parse((result.stdout ?? "").trim());
-    return Number.isFinite(started) && started <= statSync(file).mtimeMs;
-  }
-
   private async endAppAsync(): Promise<void> {
     const application = this.application;
     if (Object.isNull(application) || this.hasExited)
@@ -682,8 +669,7 @@ export class TeamRunApp {
     const closed = await TeamRunApp.withinAsync(application.close().then(() => true, () => false), TeamRunApp.CLOSE_TIMEOUT, false);
     const pid = this.child?.pid;
     if (!closed && !this.hasExited && !Object.isUndefined(pid)) {
-      TeamRunApp.stop(-pid);
-      TeamRunApp.stop(pid);
+      ProcessControl.stopGroup(pid);
     }
     await this.waitForExitAsync();
   }
@@ -703,14 +689,19 @@ export class TeamRunApp {
   private stopStartedPrograms(): void {
     for (const file of readdirSync(this.work).filter(t => t.endsWith(TeamRunApp.PID_SUFFIX)).map(t => path.join(this.work, t))) {
       const pid = TeamRunApp.readPid(file);
-      if (!Object.isNull(pid) && TeamRunApp.isRunning(pid) && TeamRunApp.startedBefore(pid, file))
-        TeamRunApp.stop(pid);
+      if (!Object.isNull(pid) && ProcessControl.isRunning(pid) && ProcessControl.startedBefore(pid, file))
+        ProcessControl.stop(pid);
     }
   }
 }
 
 export const test = base.extend<ITeamRunFixtures>({
   isAppTraced: [false, { option: true }],
+  startedTest: [async ({}, use, testInfo) => {
+    StartedTests.begin(`${testInfo.titlePath.join(" › ")}, line ${testInfo.line}`);
+    await use();
+    StartedTests.end();
+  }, { auto: true }],
   app: async ({ isAppTraced }, use, testInfo) => {
     const app = new TeamRunApp(isAppTraced);
     try {
