@@ -14,6 +14,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import { InstallArguments } from "./installs/install-arguments.ts";
+import { AppIcons } from "./packages/app-icons.ts";
 import { AppLockfile } from "./packages/app-lockfile.ts";
 import { BuildLayout } from "./packages/build-layout.ts";
 import { PackageBuild } from "./packages/package-build.ts";
@@ -123,6 +124,7 @@ export class App {
     if (!result.isSuccessful)
       throw new ProcessException(`"npm ${InstallArguments.APP.join(" ")}" in app/ failed with exit code ${result.exitCode}: ${result.errorOutput.trim()}`);
     await this.requireLockedAsync();
+    await AppIcons.writeAsync(this.folder);
     return this.runNpmAsync(App.WINDOW_INSTALL_ARGUMENTS);
   }
 
