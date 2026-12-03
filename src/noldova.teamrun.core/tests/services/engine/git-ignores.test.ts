@@ -151,6 +151,8 @@ export class GitIgnoresTests {
     const expected: Readonly<Record<string, readonly number[]>> = { darwin: [0, 2], linux: [2, 2, 2], win32: [0, 0, 2] };
     const sizes = [passedOver.paths.size, kept.paths.size, ...process.platform === "darwin" ? [] : [elsewhere.paths.size]];
     Assert.areEqual(JSON.stringify(expected[process.platform]), JSON.stringify(sizes));
+    process.stderr.write(`PROBE xcode total ${Math.round(performance.now() - started)} ms
+`);
     Assert.fail("PROBE keep the log");
   }
 
