@@ -16,31 +16,41 @@ const WIDTH: number = 48;
 const HEIGHT: number = 32;
 const TEXT: string = "Here is a picture.";
 
-function chunkOf(type: string, data: Buffer): Buffer {
-  const head = Buffer.alloc(8);
-  head.writeUInt32BE(data.length, 0);
-  head.write(type, 4, "latin1");
-  const tail = Buffer.alloc(4);
-  tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])) >>> 0, 0);
-  return Buffer.concat([head, data, tail]);
-}
+class TestPng {
+  private static readonly SIGNATURE: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-function pngOf(width: number, height: number): Buffer {
-  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from([0x33, 0x77, 0xaa]))]);
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunkOf("IHDR", header),
-    chunkOf("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunkOf("IEND", Buffer.alloc(0))]);
+  public static of(width: number, height: number): Buffer {
+    const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from([0x33, 0x77, 0xaa]))]);
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(width, 0);
+    header.writeUInt32BE(height, 4);
+    header.set([8, 2, 0, 0, 0], 8);
+    return Buffer.concat([TestPng.SIGNATURE, TestPng.chunkOf("IHDR", header),
+      TestPng.chunkOf("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), TestPng.chunkOf("IEND", Buffer.alloc(0))]);
+  }
+
+  private static chunkOf(type: string, data: Buffer): Buffer {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(type, 4, "latin1");
+    const tail = Buffer.alloc(4);
+    tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])) >>> 0, 0);
+    return Buffer.concat([head, data, tail]);
+  }
 }
 
 interface IFoundBox {
-  readonly count: number;
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+interface IFoundBoxes {
+  readonly message: IFoundBox;
+  readonly figure: IFoundBox;
+  readonly frame: IFoundBox;
+  readonly image: IFoundBox;
 }
 
 class Box {
@@ -49,11 +59,30 @@ class Box {
   public readonly width: number;
   public readonly height: number;
 
-  public constructor(x: number, y: number, width: number, height: number) {
-    this.x = x;
-    this.y = y;
-    this.width = width;
-    this.height = height;
+  public constructor(found: IFoundBox) {
+    this.x = found.x;
+    this.y = found.y;
+    this.width = found.width;
+    this.height = found.height;
+  }
+
+  public expectInside(outer: Box): void {
+    expect(this.x).toBeGreaterThanOrEqual(outer.x);
+    expect(this.y).toBeGreaterThanOrEqual(outer.y);
+    expect(this.x + this.width).toBeLessThanOrEqual(outer.x + outer.width);
+    expect(this.y + this.height).toBeLessThanOrEqual(outer.y + outer.height);
+  }
+}
+
+class ImageSelectors {
+  public readonly figure: string;
+  public readonly frame: string;
+  public readonly image: string;
+
+  public constructor(figure: string, frame: string, image: string) {
+    this.figure = figure;
+    this.frame = frame;
+    this.image = image;
   }
 }
 
@@ -63,39 +92,36 @@ class ImageBoxes {
   public readonly frame: Box;
   public readonly image: Box;
 
-  public constructor(message: Box, figure: Box, frame: Box, image: Box) {
-    this.message = message;
-    this.figure = figure;
-    this.frame = frame;
-    this.image = image;
+  private constructor(found: IFoundBoxes) {
+    this.message = new Box(found.message);
+    this.figure = new Box(found.figure);
+    this.frame = new Box(found.frame);
+    this.image = new Box(found.image);
   }
-}
 
-async function boxOf(target: Locator): Promise<Box> {
-  const found = await target.evaluateAll((elements: Element[]): IFoundBox => {
-    const box = elements.length === 1 ? elements[0]?.getBoundingClientRect() : undefined;
-    return { count: elements.length, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 };
-  });
-  expect(found.count, `${target} matches one element`).toBe(1);
-  return new Box(found.x, found.y, found.width, found.height);
-}
-
-async function boxesOf(message: Locator, figure: string, frame: string, image: string): Promise<ImageBoxes> {
-  const shown = message.locator(figure);
-  return new ImageBoxes(await boxOf(message), await boxOf(shown), await boxOf(shown.locator(frame)), await boxOf(shown.locator(image)));
-}
-
-function expectInside(inner: Box, outer: Box): void {
-  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
-  expect(inner.y).toBeGreaterThanOrEqual(outer.y);
-  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
-  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+  public static async ofAsync(message: Locator, selectors: ImageSelectors): Promise<ImageBoxes> {
+    return new ImageBoxes(await message.evaluate((element: Element, wanted: ImageSelectors): IFoundBoxes => {
+      const boxOf = (target: Element): IFoundBox => {
+        const box = target.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      };
+      const onlyOf = (scope: Element, selector: string): Element => {
+        const found = scope.querySelectorAll(selector);
+        const first = found.item(0);
+        if (found.length !== 1 || !(first instanceof Element))
+          throw new Error(`${selector} matches ${found.length} elements in the message, not one.`);
+        return first;
+      };
+      const figure = onlyOf(element, wanted.figure);
+      return { message: boxOf(element), figure: boxOf(figure), frame: boxOf(onlyOf(figure, wanted.frame)), image: boxOf(onlyOf(figure, wanted.image)) };
+    }, selectors));
+  }
 }
 
 test.describe("a sent message's image", () => {
   test("shows in the history inside its message, at its own size and shape, from its desktop-file share", async ({ app }) => {
     const page = await app.openChatAsync();
-    await page.locator("input[type=file]").setInputFiles({ name: "picture.png", mimeType: "image/png", buffer: pngOf(WIDTH, HEIGHT) });
+    await page.locator("input[type=file]").setInputFiles({ name: "picture.png", mimeType: "image/png", buffer: TestPng.of(WIDTH, HEIGHT) });
     await expect(page.locator(".nol-teamrun-composer-preview")).toHaveCount(1, { timeout: 30_000 });
     await page.getByRole("combobox", { name: "Message", exact: true }).fill(TEXT);
     await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled({ timeout: 60_000 });
@@ -109,12 +135,12 @@ test.describe("a sent message's image", () => {
     await expect(image).toHaveAttribute("src", /^desktop-file:\/\//, { timeout: 60_000 });
     await expect.poll(() => image.evaluate((t: HTMLImageElement) => t.complete ? [t.naturalWidth, t.naturalHeight] : []), TeamRunApp.pollOf(30_000))
       .toEqual([WIDTH, HEIGHT]);
-    const boxes = await boxesOf(message, ".nol-teamrun-image-preview", ".nol-teamrun-image-frame", "img.nol-teamrun-image[alt='picture.png']");
+    const boxes = await ImageBoxes.ofAsync(message, new ImageSelectors(".nol-teamrun-image-preview", ".nol-teamrun-image-frame", "img.nol-teamrun-image[alt='picture.png']"));
     expect(boxes.figure.width).toBeCloseTo(WIDTH, 0);
     expect(boxes.frame.width / boxes.frame.height).toBeCloseTo(WIDTH / HEIGHT, 1);
     expect(boxes.image.width / boxes.image.height).toBeCloseTo(WIDTH / HEIGHT, 1);
-    expectInside(boxes.figure, boxes.message);
-    expectInside(boxes.image, boxes.frame);
+    boxes.figure.expectInside(boxes.message);
+    boxes.image.expectInside(boxes.frame);
     expect(app.unexpectedFailures).toEqual([]);
   });
 });

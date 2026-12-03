@@ -14,6 +14,7 @@ import { defineConfig } from "vitest/config";
 
 import { BrowserSessionDiagnostics } from "../scripts/angular/browser-session-diagnostics.ts";
 import { ClassMetadataCoverage } from "../scripts/angular/class-metadata-coverage.ts";
+import { KeptConnections } from "../scripts/angular/kept-connections.ts";
 import { PreBundleCheck } from "../scripts/angular/pre-bundle-check.ts";
 import { PreBundleRun } from "../scripts/angular/pre-bundle-run.ts";
 import { ShortScreenshotNames } from "../scripts/angular/short-screenshot-names.ts";
@@ -25,6 +26,7 @@ export default defineConfig({
   plugins: [
     new PreBundleRun(fileURLToPath(new URL("..", import.meta.url)), process.env),
     new ClassMetadataCoverage(),
+    new KeptConnections(),
     new BrowserSessionDiagnostics(),
     new PreBundleCheck((file, code) => parseSync(file, code, { sourceType: "module" }).errors,
       fileURLToPath(new URL("../_build/angular-pre-bundle.json", import.meta.url))),

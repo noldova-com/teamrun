@@ -8,6 +8,7 @@
 
 import { type Type } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
@@ -38,6 +39,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import { ActivityViewComponent } from "../../../../src/app/components/activity-view/activity-view.component";
 import { ChangesViewComponent } from "../../../../src/app/components/changes-view/changes-view.component";
 import { PlanViewComponent } from "../../../../src/app/components/plan-view/plan-view.component";
+import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-history-row/reply-history-row.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
@@ -126,6 +128,7 @@ describe("ReplyHistoryComponent", () => {
   afterEach(() => {
     TimeFormatService.release(context);
     ChatStoreService.release(context);
+    vi.restoreAllMocks();
   });
 
   it("lists the open conversation's replies with activity oldest first, newest at the bottom, in a feed named Activity, each under its author and time", async () => {
@@ -214,6 +217,33 @@ describe("ReplyHistoryComponent", () => {
     store.focusPlan(reply("x1", 41, [command(0)]));
     await settle();
     expect([selected(), context.count(MethodName.MessagePlanPage)]).toEqual([["Plan 4"], pages]);
+  });
+
+  it("cancels the frame that keeps the opened reply at the top when the view closes as a row is measured, before that frame runs", async () => {
+    const opened = reply("r8", 16, [planText(0, "Plan 8")]);
+    replies = Array.from({ length: 20 }, (_, i) => i === 8 ? opened : reply(`r${i}`, i * 2, [planText(0, `Plan ${i}`)]));
+    await create(PlanViewComponent, false, 2);
+    element().style.display = "block";
+    element().style.height = "300px";
+    store.focusPlan(opened);
+    await store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(texts(`${current} .nol-markdown-view`)).toEqual(["Plan 8"]), MarkdownWait.coldImport);
+    await settle();
+    const frames = vi.spyOn(window, "requestAnimationFrame");
+    const cancels = vi.spyOn(window, "cancelAnimationFrame");
+    const pinFrames: number[] = [];
+    for (const row of fixture.debugElement.queryAll(By.directive(ReplyHistoryRowComponent)))
+      row.injector.get(ReplyHistoryRowComponent).resized.subscribe(() => {
+        if (pinFrames.length > 0)
+          return;
+        pinFrames.push(...frames.mock.results.flatMap(t => t.type === "return" ? [t.value] : []).slice(-1));
+        fixture.destroy();
+      });
+
+    element().style.width = "20rem";
+    await Wait.until(() => expect(pinFrames.length).toBe(1));
+
+    expect(cancels).toHaveBeenCalledWith(pinFrames[0]);
   });
 
   it("shows the last reply whose card opened when another opens while the Plan view still looks for the first", async () => {
