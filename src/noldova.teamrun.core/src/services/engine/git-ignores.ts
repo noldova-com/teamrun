@@ -165,7 +165,10 @@ export class GitIgnores {
   private static runAsync(git: string, folder: string, commandArguments: readonly string[], input: string, accepted: readonly number[],
     signal: AbortSignal | undefined): Promise<string> {
     return new Promise((resolve, reject) => {
+      const t0 = performance.now();
       const child = GitIgnores.start(git, folder, commandArguments);
+      child.once("close", (code: number | null) => process.stderr.write(`PROBE git ${git} ${commandArguments.join(" ")} code=${String(code)} ${Math.round(performance.now() - t0)} ms DEVELOPER_DIR=${String(process.env["DEVELOPER_DIR"])}
+`));
       let output = String.empty;
       const stop = (): boolean => child.kill();
       const timer = setTimeout(stop, GitIgnores.timeLimit());

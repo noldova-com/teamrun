@@ -135,6 +135,9 @@ export class GitIgnoresTests {
 
   @TestMethod
   public async passesOverMacOSsStandInGitWhenTheActiveDeveloperFolderIsMissing(): Promise<void> {
+    const started = performance.now();
+    process.stderr.write(`PROBE xcode ${String(process.env["DEVELOPER_DIR"])} ${Math.round(started)}
+`);
     using directory = new TemporaryDataDirectory();
     const folder = GitIgnoresTests.repository(directory.path);
     const missing = join(directory.path, "Developer");
@@ -148,6 +151,7 @@ export class GitIgnoresTests {
     const expected: Readonly<Record<string, readonly number[]>> = { darwin: [0, 2], linux: [2, 2, 2], win32: [0, 0, 2] };
     const sizes = [passedOver.paths.size, kept.paths.size, ...process.platform === "darwin" ? [] : [elsewhere.paths.size]];
     Assert.areEqual(JSON.stringify(expected[process.platform]), JSON.stringify(sizes));
+    Assert.fail("PROBE keep the log");
   }
 
   @TestMethod
