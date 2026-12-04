@@ -9,20 +9,10 @@
 import "@noldova/context.core";
 
 import { indexPage } from "@docs-generated/index-page";
-import { commands } from "vitest/browser";
 
 import { Resources } from "../src/resources";
-
-const servedAsync = async (files: readonly (readonly [string, string])[]): Promise<readonly string[]> => {
-  const served: string[] = [];
-  for (const [href, file] of files) {
-    const response = await fetch(new URL(href, document.baseURI));
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const packaged = await commands.readFile(`../../node_modules/@noldova/brand/${file}`, "base64");
-    served.push(`${href} ${response.status} ${bytes.length > 0 && btoa(Array.from(bytes, t => String.fromCharCode(t)).join(String.empty)) === packaged}`);
-  }
-  return served;
-};
+import { BrandFileFixture } from "./fixtures/brand-file.fixture";
+import { ServedMark } from "./fixtures/served-mark";
 
 describe("The page shell", () => {
   afterEach(() => {
@@ -66,13 +56,15 @@ describe("The page shell", () => {
       ["icon", "/brand/teamrun.svg", "image/svg+xml", null],
       ["apple-touch-icon", "/brand/teamrun-180.png", null, null]
     ]);
-    expect(await servedAsync([["/brand/teamrun-favicon.ico", "icons/teamrun-favicon.ico"], ["/brand/teamrun.svg", "icons/teamrun.svg"], ["/brand/teamrun-180.png", "icons/teamrun-180.png"]]))
+    expect(await BrandFileFixture.servedAsync([new ServedMark("/brand/teamrun-favicon.ico", "icons/teamrun-favicon.ico"),
+      new ServedMark("/brand/teamrun.svg", "icons/teamrun.svg"), new ServedMark("/brand/teamrun-180.png", "icons/teamrun-180.png")]))
       .toEqual(["/brand/teamrun-favicon.ico 200 true", "/brand/teamrun.svg 200 true", "/brand/teamrun-180.png 200 true"]);
   });
 
   it("serves the header's light and dark marks and the wordmark as @noldova/brand has them", async () => {
-    expect(await servedAsync([[Resources.productMarkFile, "icons/teamrun-glyph-on-light.svg"], [Resources.productMarkDarkFile, "icons/teamrun-glyph-on-dark.svg"],
-      [Resources.productWordmarkFile, "logos/teamrun-wordmark-on-light.svg"]]))
+    expect(await BrandFileFixture.servedAsync([new ServedMark(Resources.productMarkFile, "icons/teamrun-glyph-on-light.svg"),
+      new ServedMark(Resources.productMarkDarkFile, "icons/teamrun-glyph-on-dark.svg"),
+      new ServedMark(Resources.productWordmarkFile, "logos/teamrun-wordmark-on-light.svg")]))
       .toEqual(["/brand/teamrun-glyph-on-light.svg 200 true", "/brand/teamrun-glyph-on-dark.svg 200 true", "/brand/teamrun-wordmark-on-light.svg 200 true"]);
   });
 });
