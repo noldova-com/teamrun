@@ -24,6 +24,10 @@ The pull request that then names the version here on `main` also adds the releas
   - the first terminal on Windows starts sooner, and the Choose a shell button shows once the shells arrive;
   - the completion list lists again after Backspace shortens the word, and Enter goes to the shell while none of its choices fits.
 
+### Fixed
+
+- **Background tasks with Claude:** a task that ends just as its teammate's reply finishes, after the reply's last step, now wakes the teammate with its result; before, no reply started for it (#523).
+
 ## 0.0.14
 
 ### Changed
