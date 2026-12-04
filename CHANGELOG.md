@@ -24,6 +24,10 @@ The pull request that then names the version here on `main` also adds the releas
   - the first terminal on Windows starts sooner, and the Choose a shell button shows once the shells arrive;
   - the completion list lists again after Backspace shortens the word, and Enter goes to the shell while none of its choices fits.
 
+### Fixed
+
+- **Claude chats that compact:** a reply whose start compacts the chat's context no longer opens an empty reply alongside it that stays Running and holds the next message; a reply Claude Code runs no turn for ends at once with a note saying so (#531).
+
 ## 0.0.14
 
 ### Changed
