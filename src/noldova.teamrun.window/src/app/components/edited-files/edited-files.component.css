@@ -37,6 +37,10 @@ button.header {
   cursor: pointer;
 }
 
+button.header:is(:hover, [data-nol-state="Hover"]) {
+  background-color: var(--nol-hover);
+}
+
 .chevron {
   flex-shrink: 0;
   margin-inline-start: auto;

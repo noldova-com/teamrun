@@ -34,7 +34,11 @@ export class ReplyExpansion {
   }
 
   public get hasChanges(): boolean {
-    return this.activity().size + this.activityClosed().size + this.activityBodies().size + this.activityChildren().size + this.files().size + this.wrappedFiles().size
-      + this.handovers().size > 0 || this.fileList() || this.allFiles() || this.plan();
+    const opened = this.activity().size + this.activityClosed().size + this.activityBodies().size + this.activityChildren().size +
+      this.files().size + this.wrappedFiles().size + this.handovers().size;
+    return opened > 0 ||
+      this.fileList() ||
+      this.allFiles() ||
+      this.plan();
   }
 }
