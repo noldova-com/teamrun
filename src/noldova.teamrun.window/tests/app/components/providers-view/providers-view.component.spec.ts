@@ -795,7 +795,7 @@ describe("ProvidersViewComponent", () => {
     expect(document.activeElement).toBe(search);
   });
 
-  it("says when it last checked the providers, the oldest check, and checks every enabled provider again from its refresh, in the list's order", async () => {
+  it("says when it last checked the providers, the oldest check, and checks every enabled provider in the list's order and every tool's version again from its refresh", async () => {
     providers = [SampleData.provider, home, desk.withEnabled(false)];
     const clock = new FakeClock(Date.parse(SampleData.timestamp) + Resources.minuteMilliseconds * 90);
     TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
@@ -810,7 +810,7 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect(context.requests.filter(t => t.method === "teamrun.providerCheck").map(t => ProviderIdParams.fromJson(t.parameters).providerId)).toEqual(["a2", "a1"]);
-    expect(button(".nol-teamrun-check-all").disabled).toBe(false);
+    expect([context.count(MethodName.ProviderKindInstallationCheck), button(".nol-teamrun-check-all").disabled]).toEqual([1, false]);
   });
 
   it("checks the enabled providers three at a time from its refresh, each row showing its result as its check ends, while a hung check holds only its own row",
@@ -2124,7 +2124,7 @@ describe("ProvidersViewComponent", () => {
     expect([statusOf("Space"), accountOf("Space")]).toEqual([Resources.notInstalledLabel, "The download failed its check."]);
   });
 
-  it("heads a kind TeamRun installed with its update and Update to <n>, updates it from there, and says a kind it found on the computer updates on its own",
+  it("heads a kind with its update and Update to <n>, a copy found on the computer included, updates it from there, and otherwise says how the copy is updated",
     async () => {
       providers.push(signedIn("c3", "codex", "Overnight builds"), spaceProvider);
       const updating = new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 0, 0, "1.20.0", null);
@@ -2133,17 +2133,22 @@ describe("ProvidersViewComponent", () => {
           new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.20.0", "1.21.0").toJson(),
           new ProviderKindInstallation("codex", ProviderKindInstallState.Installed, null, 0, 0, "0.166.0", null, true, null, "/opt/homebrew/bin/codex").toJson(),
           new ProviderKindInstallation("grok", ProviderKindInstallState.Installed, null, 0, 0, "1.0.4", null).toJson()])
-        .answer(MethodName.ProviderToolList, () => [new ProviderTool("codex", true, "0.166.0").toJson(), new ProviderTool("grok", true, "1.0.4").toJson()])
+        .answer(MethodName.ProviderToolList, () => [new ProviderTool("codex", true, "0.166.0", null, null, "update with brew upgrade").toJson(),
+          new ProviderTool("grok", true, "1.0.4", null, null, "update with grok update").toJson()])
         .answer(MethodName.ProviderKindInstall, () => updating.toJson()));
       const update = button(".nol-teamrun-update", headOf("antigravity"));
 
       expect([headNote("antigravity"), headActions("antigravity"), update.getAttribute("aria-label")])
         .toEqual([["version 1.21.0 is available"], ["Update to 1.21.0"], "Update to 1.21.0 Antigravity"]);
-      expect([headNote("codex"), headActions("codex"), headNote("grok"), headActions("grok")]).toEqual([["updates on its own"], [], [], []]);
+      expect([headNote("codex"), headActions("codex"), headNote("grok"), headActions("grok")])
+        .toEqual([["update with brew upgrade"], [], ["update with grok update"], []]);
       context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("grok", ProviderKindInstallState.Installed, null, 0, 0, "1.0.4", null, true,
         null, "D:\\tools\\grok\\grok.exe").toJson());
+      context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("codex", ProviderKindInstallState.Installed, null, 0, 0, "0.163.0", "0.174.0",
+        true, null, "C:\\Users\\ana\\AppData\\Roaming\\npm\\codex.cmd").toJson());
       await settle();
-      expect([headNote("grok"), headActions("grok")]).toEqual([["updates on its own"], []]);
+      expect([headNote("grok"), headActions("grok"), headNote("codex"), headActions("codex")])
+        .toEqual([["update with grok update"], [], ["version 0.174.0 is available"], ["Update to 0.174.0"]]);
       update.click();
       await settle();
 

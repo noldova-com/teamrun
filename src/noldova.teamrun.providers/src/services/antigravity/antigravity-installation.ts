@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { type IProviderKindInstallation, ProviderKindVersions } from "@noldova/teamrun.core";
 
 import { ExecutableSource } from "../../enums/executable-source.js";
+import { AntigravityRelease } from "../../models/antigravity-release.js";
 import type { AntigravityServer } from "../../models/antigravity-server.js";
 import { FoundServer } from "../../models/found-server.js";
 import { Resources } from "../../resources.js";
@@ -59,7 +60,7 @@ export class AntigravityInstallation implements IProviderKindInstallation {
     const stamp = AntigravityInstallation.stampOf(path);
     const found = this.found?.path === path && this.found.stamp === stamp ? this.found : new FoundServer(path, stamp, await this.readVersion().catch(() => null));
     this.found = found;
-    return AntigravityInstallation.accepts(found.version) ? new ProviderKindVersions(found.version, own.latest) : own;
+    return AntigravityInstallation.accepts(found.version) ? new ProviderKindVersions(found.version, own.latest, own.notice) : own;
   }
 
   public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string> {
@@ -79,7 +80,7 @@ export class AntigravityInstallation implements IProviderKindInstallation {
   }
 
   private static accepts(version: string | null): boolean {
-    return !Object.isNull(version) && Resources.antigravityAcceptedVersionPattern.test(version);
+    return AntigravityRelease.accepts(version);
   }
 
   private static stampOf(path: string): number {

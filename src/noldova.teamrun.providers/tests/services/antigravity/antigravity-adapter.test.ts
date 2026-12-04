@@ -353,7 +353,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public async countsACompatibleServerOnPathAsInstalledAndSaysWhyAnotherDoesNotCount(): Promise<void> {
-    for (const { version, installed } of [new ServerOnPath("1.3.1", true), new ServerOnPath("1.4.0", false)]) {
+    for (const { version, installed } of [new ServerOnPath("1.3.1", true), new ServerOnPath("1.5.2", true), new ServerOnPath("1.2.9", false)]) {
       await using host = new GrokTestHost();
       const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, process.arch,
         new ProcessCommand("/usr/bin/codesign", []), new CommandRunner(host.starter), 1000, 1000);
@@ -382,7 +382,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public startsASignedOutProvidersChosenServerToCheckItsVersionAndNoOtherSignedOutOne(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.4.1", async (adapter, host) => {
+    return AntigravityAdapterTests.withAdapter("1.2.9", async (adapter, host) => {
       const fresh = (folder: string, binaryPath: string | null): Provider => new Provider("a2", "antigravity", "Fresh", host.directory.resolve(folder),
         AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z", true, false, binaryPath);
       const unchosen = await adapter.checkSignIn(fresh("unchosen", null));
@@ -390,7 +390,7 @@ export class AntigravityAdapterTests {
       const chosen = await adapter.checkSignIn(fresh("chosen", "/opt/agy/agy_acp_server"));
 
       Assert.areEqual(AuthStatus.Error, chosen.authStatus);
-      Assert.areEqual(Resources.formatAntigravityUnsupported("1.4.1"), chosen.error);
+      Assert.areEqual(Resources.formatAntigravityUnsupported("1.2.9"), chosen.error);
       Assert.areEqual(1, host.programs.started.length);
     });
   }
@@ -408,19 +408,19 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public refusesAServerOtherThanThePinnedVersion(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.4.1", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.2.9", async (adapter, host, provider) => {
       const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
       Assert.areEqual(TurnOutcome.Failed, result.outcome);
-      Assert.areEqual(Resources.formatAntigravityUnsupported("1.4.1"), result.error);
+      Assert.areEqual(Resources.formatAntigravityUnsupported("1.2.9"), result.error);
     });
   }
 
   @TestMethod
   public refusesToSignInWithAServerOtherThanThePinnedVersion(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.4.1", async (adapter, _host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.2.9", async (adapter, _host, provider) => {
       const refused = await Assert.throwsAsync(() => adapter.signIn(provider, new AbortController().signal), UnsupportedVersionException);
 
-      Assert.areEqual(Resources.formatAntigravityUnsupported("1.4.1"), refused.message);
+      Assert.areEqual(Resources.formatAntigravityUnsupported("1.2.9"), refused.message);
     });
   }
 
