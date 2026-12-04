@@ -29,6 +29,7 @@ import { Resources } from "../../../../src/resources";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -644,6 +645,46 @@ describe("ReplyHistoryRowComponent", () => {
       AppearanceFixture.expectPixels(middle(copy), middle(box));
       expect(copy.left).toBeGreaterThanOrEqual(progress.right + gap - 0.5);
       expect(copy.right).toBeLessThanOrEqual(card.getBoundingClientRect().right + 0.5);
+    });
+
+    it("keeps a plan card's Copy shown at rest, muted, with its step count ending at the same place on every card", async () => {
+      const planOf = (done: number, count: number): Message => SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [],
+        SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Plan, "Plan",
+        new ReplyPlan(Array.from({ length: count }, (_, index) => new PlanStep(`Step ${index + 1}`, index < done ? PlanStepStatus.Completed : PlanStepStatus.Pending, null)),
+          null).toJson(), SampleData.timestamp)]);
+      const park = await AppearanceFixture.parkPointerAsync();
+      try {
+        const ends: number[] = [];
+        for (const plan of [planOf(2, 2), planOf(1, 12)]) {
+          await create(new Map(), plan);
+          fixture.componentRef.setInput("panel", ReplyPanel.Plan);
+          await fixture.whenStable();
+          await Wait.until(() => expect(element().querySelector("nol-teamrun-plan-card .header .progress")).not.toBeNull());
+          const message = within(element(), ".nol-teamrun-reply-plan");
+          const copy = within(message, ".nol-message-copy");
+          const glyph = within(copy, ".nol-icon-button-glyph");
+          const card = within(message, "nol-teamrun-plan-card").getBoundingClientRect();
+          const box = copy.getBoundingClientRect();
+
+          expect(message.matches(":hover, :focus-within")).toBe(false);
+          const shown = (): string[] => {
+            const opacities: string[] = [];
+            for (let part: HTMLElement | null = copy; !Object.isNull(part) && part !== message; part = part.parentElement)
+              opacities.push(getComputedStyle(part).opacity);
+            return opacities.filter(t => t !== "1");
+          };
+          await Wait.until(() => expect(shown()).toEqual([]));
+          expect([box.width > 0, box.height > 0, box.right <= card.right + 0.5, box.top >= card.top - 0.5]).toEqual([true, true, true, true]);
+          if (forcedColors !== "active")
+            expect(getComputedStyle(glyph).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
+          ends.push(card.right - within(message, "nol-teamrun-plan-card .header .progress").getBoundingClientRect().right);
+        }
+
+        expect(ends).toHaveLength(2);
+        AppearanceFixture.expectPixels(Required.of(ends[1]), Required.of(ends[0]));
+      } finally {
+        park.remove();
+      }
     });
 
     it("sets a plan card's avatar and Copy's hover square at one gap from the card's top corners, the avatar's from the start and Copy's from the end the same as Copy's from the top", async () => {
