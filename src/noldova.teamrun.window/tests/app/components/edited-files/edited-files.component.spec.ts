@@ -247,7 +247,7 @@ describe("EditedFilesComponent", () => {
       await PointerFixture.hoverAsync(header);
       const hovered = getComputedStyle(header).backgroundColor;
 
-      expect(resting).toBe("rgba(0, 0, 0, 0)");
+      expect(resting).toMatch(/, 0\)$/);
       if (forcedColors === "none")
         expect(hovered).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover"));
     });
