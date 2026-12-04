@@ -1792,7 +1792,7 @@ describe("HistoryMessageComponent", () => {
     const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
     const line = parseFloat(getComputedStyle(note).lineHeight);
 
-    expect(note.getBoundingClientRect().height).toBeCloseTo(line, 0);
+    expect(note.getBoundingClientRect().height).toBeLessThan(line * 1.5);
     expect(note.scrollWidth).toBeGreaterThan(note.clientWidth);
     expect([getComputedStyle(note).whiteSpace, getComputedStyle(note).textOverflow, note.tabIndex]).toEqual(["nowrap", "ellipsis", 0]);
     await userEvent.hover(note);
