@@ -6190,6 +6190,7 @@ export declare class Resources {
    * The note on a reply whose message Claude Code answered inside a turn it started itself.
    */
   public static readonly claudeAnsweredInOwnTurn: string;
+  public static readonly claudeWakeRanNoTurn: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
   /**

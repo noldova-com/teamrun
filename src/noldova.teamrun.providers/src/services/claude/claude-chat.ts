@@ -392,8 +392,12 @@ export class ClaudeChat {
       await this.subAgents.of(parent)?.owner.handle(message, query);
       return;
     }
+    if (message.type === Resources.userMessageType && Object.isNull(this.replying) && !this.waking)
+      return;
     const wasWaking = this.waking;
     const bound = this.bind(message.type === Resources.userMessageType ? [] : ClaudeChat.stampsOf(message));
+    if (wasWaking && !this.waking)
+      await this.endTurnlessWakeAsync();
     if (this.waking && !wasWaking)
       await this.startWake(query);
     else if (!Object.isNull(bound) && this.applied !== bound.turn)
@@ -749,6 +753,13 @@ export class ClaudeChat {
     this.waking = true;
     this.beginWake(wake, null);
     this.input.push(ClaudePrompt.of(CoreResources.compactCommand, [], randomUUID()));
+  }
+
+  private async endTurnlessWakeAsync(): Promise<void> {
+    const waker = this.waker;
+    this.waker = null;
+    await waker?.turn.endUnsentAsync(Resources.claudeWakeRanNoTurn);
+    waker?.wake.end(waker.turn.toResult());
   }
 
   private async endUnsentWakeAsync(wake: WakeTurn): Promise<void> {

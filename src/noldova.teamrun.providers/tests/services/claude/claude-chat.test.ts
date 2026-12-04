@@ -292,6 +292,73 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async startsNoWakeForTheCompactionSummaryClaudeCodeSendsBeforeAReplysFirstFrame(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-531", "none", null, []),
+      new StampedStep(SdkMessages.success("s-531", "First")),
+      new WaitForInputStep(),
+      SdkMessages.compactBoundary("s-531", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+      SdkMessages.user("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "This session is being continued from a previous conversation."),
+      new StampedStep(SdkMessages.messageStart("s-531", "22222222-2222-2222-2222-222222222222")),
+      new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Second")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-531", "Second")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+
+    try {
+      await adapter.runTurn(host.createRequest("First"), first, new AbortController().signal);
+      const result = await adapter.runTurn(host.createRequest("Second", null, "s-531"), second, new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(0, first.wakes.length + second.wakes.length);
+      Assert.areEqual(JSON.stringify(["Claude Code compacted its context.", "Second"]), JSON.stringify(second.texts));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async endsAWakeClaudeCodeRanNoTurnForOnceTheWaitingReplysFrameComesAndGivesThatReplyItsFrames(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-532", "none", null, []),
+      new StampedStep(SdkMessages.success("s-532", "First")),
+      new WaitForInputStep(),
+      SdkMessages.messageStart("s-532", "33333333-3333-3333-3333-333333333333"),
+      new StampedStep(SdkMessages.messageStart("s-532", "22222222-2222-2222-2222-222222222222")),
+      new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Second")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-532", "Second")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const woken = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const wake = first.wakeTurn.follow(woken, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("First"), first, new AbortController().signal);
+      const result = await adapter.runTurn(host.createRequest("Second", null, "s-532"), second, new AbortController().signal);
+      const ended = await wake;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([result.outcome, ended.outcome]));
+      Assert.areEqual(1, first.wakes.length);
+      Assert.areEqual(JSON.stringify([Resources.claudeWakeRanNoTurn]), JSON.stringify(woken.texts));
+      Assert.areEqual("Second", second.texts.join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async deniesTheToolsOfATurnClaudeStartsItselfWhenNoWakeReplyTakesIt(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
