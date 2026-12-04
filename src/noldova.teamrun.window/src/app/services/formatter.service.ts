@@ -224,8 +224,8 @@ export class FormatterService {
   }
 
   public wakeCommandOf(message: Message): string | null {
-    const note = message.details.find(t => this.isWakeNote(t));
-    const command = Object.isUndefined(note) ? null : FormatterService.payloadOf(note)?.[ProtocolResources.commandField];
+    const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
+    const command = payload?.[ProtocolResources.commandField];
     return Object.isString(command) && !String.isNullOrWhitespace(command) ? command : null;
   }
 
