@@ -10,6 +10,8 @@ import type { SDKTaskNotificationMessage } from "@anthropic-ai/claude-agent-sdk"
 
 import type { TurnWake } from "@noldova/teamrun.core";
 
+import { Resources } from "../resources.js";
+
 export class EndedClaudeTask {
   public readonly wake: TurnWake;
   public readonly notification: SDKTaskNotificationMessage;
@@ -17,5 +19,10 @@ export class EndedClaudeTask {
   public constructor(wake: TurnWake, notification: SDKTaskNotificationMessage) {
     this.wake = wake;
     this.notification = notification;
+  }
+
+  public get shown(): string {
+    const command = this.wake.command;
+    return this.wake.description ?? (Object.isNull(command) ? this.notification.task_id : `${Resources.backtick}${command}${Resources.backtick}`);
   }
 }

@@ -511,10 +511,11 @@ export class ClaudeChat {
     await this.openWakeAsync(wake, query);
   }
 
-  private async wakeForEndedAsync(ended: EndedClaudeTask, query: IClaudeQuery): Promise<void> {
+  private async wakeForEndedAsync(ended: EndedClaudeTask): Promise<void> {
     this.log?.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.notification.task_id));
-    const wake = this.isTaken ? null : await this.listener?.onWakeAsync(ended.wake) ?? null;
-    if (Object.isNull(wake) || this.isTaken) {
+    const wake = await this.listener?.onWakeAsync(ended.wake) ?? null;
+    const query = this.query;
+    if (Object.isNull(wake) || Object.isNull(query) || this.isTaken) {
       await (Object.isNull(wake) ? Promise.resolve() : this.endUnsentWakeAsync(wake));
       this.closeWhenIdle();
       return;
@@ -522,9 +523,8 @@ export class ClaudeChat {
     this.keepOpen();
     this.waking = true;
     await this.openWakeAsync(wake, query);
-    const shown = ended.wake.description ?? (Object.isNull(ended.wake.command) ? ended.notification.task_id
-      : `${Resources.backtick}${ended.wake.command}${Resources.backtick}`);
-    this.input.push(ClaudePrompt.of(Resources.formatClaudeTaskEndedPrompt(shown, ended.notification.status, ended.notification.output_file), [], randomUUID()));
+    const prompt = Resources.formatClaudeTaskEndedPrompt(ended.shown, ended.notification.status, ended.notification.output_file);
+    this.input.push(ClaudePrompt.of(prompt, [], randomUUID()));
   }
 
   private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery): Promise<void> {
@@ -722,11 +722,10 @@ export class ClaudeChat {
       this.graceTimer = null;
       this.notified = false;
       const ended = this.ended.shift();
-      const query = this.query;
-      if (Object.isUndefined(ended) || Object.isNull(query))
+      if (Object.isUndefined(ended))
         this.closeWhenIdle();
       else
-        void this.wakeForEndedAsync(ended, query);
+        void this.wakeForEndedAsync(ended);
     }, this.wakeGrace);
   }
 
