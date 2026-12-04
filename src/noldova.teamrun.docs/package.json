@@ -22,6 +22,7 @@
     "@angular/platform-server": "22.3.2",
     "@angular/router": "22.3.2",
     "@angular/ssr": "22.3.0",
+    "@noldova/brand": "0.0.3",
     "@noldova/context.core": "0.0.18",
     "@noldova/context.exceptions": "0.0.18",
     "@noldova/ui.components.angular": "0.0.57",

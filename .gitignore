@@ -8,3 +8,4 @@ node_modules/
 Thumbs.db
 /app/_build/
 /app/src/generated/
+/src/noldova.teamrun.docs/_build/

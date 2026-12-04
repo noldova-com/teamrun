@@ -10,6 +10,10 @@ import "@noldova/context.core";
 
 import { indexPage } from "@docs-generated/index-page";
 
+import { Resources } from "../src/resources";
+import { BrandFileFixture } from "./fixtures/brand-file.fixture";
+import { ServedMark } from "./fixtures/served-mark";
+
 describe("The page shell", () => {
   afterEach(() => {
     document.documentElement.removeAttribute("data-nol-theme-mode");
@@ -43,23 +47,24 @@ describe("The page shell", () => {
     expect(head.querySelector("title")?.textContent).toBe("Noldova TeamRun — Docs");
   });
 
-  it("gives TeamRun's mark as the favicon and the touch icon, one PNG the site serves", async () => {
+  it("gives TeamRun's favicon, its SVG icon and its touch icon from @noldova/brand, each served as the package has it", async () => {
     const head = new DOMParser().parseFromString(indexPage, "text/html").head;
     const icons = [...head.querySelectorAll("link[rel=icon], link[rel=apple-touch-icon]")].map(t => [t.getAttribute("rel"), t.getAttribute("href"), t.getAttribute("type"), t.getAttribute("sizes")]);
 
     expect(icons).toEqual([
-      ["icon", "/assets/teamrun-mark.png", "image/png", null],
-      ["apple-touch-icon", "/assets/teamrun-mark.png", null, null]
+      ["icon", "/brand/teamrun-favicon.ico", null, "32x32"],
+      ["icon", "/brand/teamrun.svg", "image/svg+xml", null],
+      ["apple-touch-icon", "/brand/teamrun-180.png", null, null]
     ]);
-    const served: string[] = [];
-    for (const [, href] of icons) {
-      const response = await fetch(new URL(String(href), document.baseURI));
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const isPng = new TextDecoder().decode(bytes.subarray(1, 4)) === "PNG";
-      const isSvg = new TextDecoder().decode(bytes).includes("<svg");
-      served.push(`${href} ${response.status} ${isPng ? "png" : isSvg ? "svg" : "other"}`);
-    }
+    expect(await BrandFileFixture.servedAsync([new ServedMark("/brand/teamrun-favicon.ico", "icons/teamrun-favicon.ico"),
+      new ServedMark("/brand/teamrun.svg", "icons/teamrun.svg"), new ServedMark("/brand/teamrun-180.png", "icons/teamrun-180.png")]))
+      .toEqual(["/brand/teamrun-favicon.ico 200 true", "/brand/teamrun.svg 200 true", "/brand/teamrun-180.png 200 true"]);
+  });
 
-    expect(served).toEqual(Array(2).fill("/assets/teamrun-mark.png 200 png"));
+  it("serves the header's light and dark marks and the wordmark as @noldova/brand has them", async () => {
+    expect(await BrandFileFixture.servedAsync([new ServedMark(Resources.productMarkFile, "icons/teamrun-glyph-on-light.svg"),
+      new ServedMark(Resources.productMarkDarkFile, "icons/teamrun-glyph-on-dark.svg"),
+      new ServedMark(Resources.productWordmarkFile, "logos/teamrun-wordmark-on-light.svg")]))
+      .toEqual(["/brand/teamrun-glyph-on-light.svg 200 true", "/brand/teamrun-glyph-on-dark.svg 200 true", "/brand/teamrun-wordmark-on-light.svg 200 true"]);
   });
 });
