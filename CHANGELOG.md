@@ -7,6 +7,14 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Changed
+
+- **Terminal and Git:** TeamRun ships terminal 0.0.16 and Git 0.0.24 (#488):
+  - Ctrl+V pastes in every shell on Windows, Git Bash and Command Prompt included, as in Windows Terminal;
+  - Esc in a terminal restores its maximized dock while no full-screen program runs;
+  - the first terminal on Windows starts sooner, and the Choose a shell button shows once the shells arrive;
+  - the completion list lists again after Backspace shortens the word, and Enter goes to the shell while none of its choices fits.
+
 ## 0.0.14
 
 ### Changed
