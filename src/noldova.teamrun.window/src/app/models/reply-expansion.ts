@@ -15,6 +15,7 @@ export class ReplyExpansion {
   public readonly activityChildren: WritableSignal<ReadonlyMap<number, number>>;
   public readonly files: WritableSignal<ReadonlySet<string>>;
   public readonly wrappedFiles: WritableSignal<ReadonlySet<string>>;
+  public readonly fileList: WritableSignal<boolean>;
   public readonly allFiles: WritableSignal<boolean>;
   public readonly plan: WritableSignal<boolean>;
   public readonly handovers: WritableSignal<ReadonlySet<number>>;
@@ -26,6 +27,7 @@ export class ReplyExpansion {
     this.activityChildren = signal(new Map());
     this.files = signal(new Set());
     this.wrappedFiles = signal(new Set());
+    this.fileList = signal(false);
     this.allFiles = signal(false);
     this.plan = signal(false);
     this.handovers = signal(new Set());
@@ -33,6 +35,6 @@ export class ReplyExpansion {
 
   public get hasChanges(): boolean {
     return this.activity().size + this.activityClosed().size + this.activityBodies().size + this.activityChildren().size + this.files().size + this.wrappedFiles().size
-      + this.handovers().size > 0 || this.allFiles() || this.plan();
+      + this.handovers().size > 0 || this.fileList() || this.allFiles() || this.plan();
   }
 }

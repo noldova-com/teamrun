@@ -35,5 +35,8 @@ describe("ReplyExpansion", () => {
     const all = new ReplyExpansion();
     all.allFiles.set(true);
     expect(all.hasChanges).toBe(true);
+    const list = new ReplyExpansion();
+    list.fileList.set(true);
+    expect([new ReplyExpansion().fileList(), list.hasChanges]).toEqual([false, true]);
   });
 });

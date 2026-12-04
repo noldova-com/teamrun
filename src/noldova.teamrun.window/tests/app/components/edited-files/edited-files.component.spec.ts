@@ -19,13 +19,14 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("EditedFilesComponent", () => {
   const edit = (path: string, lines: DiffLine[]): FileEdit => new FileEdit(path, "update", lines);
-  const render = (edits: readonly FileEdit[], rootPath: string | null = null, expansion: ReplyExpansion = new ReplyExpansion()):
+  const render = (edits: readonly FileEdit[], rootPath: string | null = null, expansion: ReplyExpansion = new ReplyExpansion(), foldable: boolean = false):
     ComponentFixture<EditedFilesComponent> => {
     TestBed.configureTestingModule({ imports: [EditedFilesComponent] });
     const fixture = TestBed.createComponent(EditedFilesComponent);
     fixture.componentRef.setInput("edits", edits);
     fixture.componentRef.setInput("rootPath", rootPath);
     fixture.componentRef.setInput("expansion", expansion);
+    fixture.componentRef.setInput("foldable", foldable);
     fixture.detectChanges();
     return fixture;
   };
@@ -44,6 +45,38 @@ describe("EditedFilesComponent", () => {
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
     return shown;
   };
+
+  it("folds its file list behind the summary row by default, and the row's chevron opens and closes it by mouse, Enter and Space", async () => {
+    const expansion = new ReplyExpansion();
+    const fixture = render([edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")]), edit("b.ts", [])], null, expansion, true);
+    const element = fixture.nativeElement as HTMLElement;
+    const header = element.querySelector<HTMLButtonElement>("button.header")!;
+    const state = (): string => `${header.getAttribute("aria-expanded")} ${header.querySelector(".chevron")?.textContent} ${element.querySelectorAll(".files > li").length} `
+      + `${expansion.fileList()}`;
+
+    const folded = state();
+    expect(header.textContent).toContain("Edited 2 files");
+    expect(header.querySelector(".chevron")?.getAttribute("aria-hidden")).toBe("true");
+    await click(fixture, header);
+    const clicked = state();
+    header.focus();
+    await userEvent.keyboard("{Enter}");
+    fixture.detectChanges();
+    const entered = state();
+    await userEvent.keyboard(" ");
+    fixture.detectChanges();
+
+    expect([folded, clicked, entered, state()]).toEqual(["false chevron_right 0 false", "true keyboard_arrow_down 2 true", "false chevron_right 0 false",
+      "true keyboard_arrow_down 2 true"]);
+    expect(document.activeElement).toBe(header);
+  });
+
+  it("keeps its list open with a plain summary row where it doesn't fold, as in the Changes panel", () => {
+    const element = render([edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")])]).nativeElement as HTMLElement;
+
+    expect([element.querySelector("header.header") === null, element.querySelector("button.header, .chevron"), element.querySelectorAll(".files > li").length])
+      .toEqual([false, null, 1]);
+  });
 
   it("wraps each file on its own, keeps the choice while the diff is closed, and remembers it in the reply's expansion", async () => {
     const expansion = new ReplyExpansion();
@@ -314,6 +347,32 @@ describe("EditedFilesComponent", () => {
       text.selectNodeContents(line);
       AppearanceFixture.expectPixels(box(line).left, box(diff).left);
       AppearanceFixture.expectPixels(text.getBoundingClientRect().left - box(diff).left, space(4));
+    });
+
+    it("takes no room for its list while folded, keeps the counts, and ends its row with the chevron a rem inside the card, centred on the title", async () => {
+      const fixture = render(["a.ts", "b.ts", "c.ts", "d.ts"].map(t => edit(t, [new DiffLine(DiffLineKind.Added, "x")])), null, new ReplyExpansion(), true);
+      const element = fixture.nativeElement as HTMLElement;
+      const border = AppearanceFixture.measureLook("border-width");
+      const header = element.querySelector<HTMLElement>(".header")!;
+      const chevron = header.querySelector<HTMLElement>(".chevron")!;
+      const title = header.querySelector<HTMLElement>(".glyph")!.nextElementSibling!;
+      const folded = box(element).height;
+
+      expect([element.querySelector(".files"), element.querySelector(".more"), header.querySelector(".added")?.textContent]).toEqual([null, null, "+4"]);
+      AppearanceFixture.expectPixels(folded, box(header).height + border * 2);
+      AppearanceFixture.expectPixels(box(element).right - border - box(chevron).right, space(4));
+      AppearanceFixture.expectPixels(middle(box(chevron)), middle(box(title)));
+      await click(fixture, header as HTMLButtonElement);
+      const files = element.querySelector<HTMLElement>(".files")!;
+      const rows = [...files.querySelectorAll<HTMLElement>(":scope > li")];
+      expect(rows).toHaveLength(3);
+      AppearanceFixture.expectPixels(box(files).top, box(header).bottom);
+      for (const [index, row] of rows.entries()) {
+        expect(box(row).height).toBeGreaterThan(0);
+        AppearanceFixture.expectPixels(box(row).top, index === 0 ? box(files).top + border : box(rows[index - 1]!).bottom);
+      }
+      expect(box(element).height).toBeGreaterThan(folded + box(rows[0]!).height * 3);
+      AppearanceFixture.expectPixels(box(element).right - border - box(chevron).right, space(4));
     });
 
     it("puts Show more files a quarter rem inside the card's border, right under the last shown file, with no divider between them", async () => {

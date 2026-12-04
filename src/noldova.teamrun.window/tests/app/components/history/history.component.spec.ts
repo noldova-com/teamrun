@@ -1485,6 +1485,10 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await until(() => expect(rowOf(5_000)?.querySelector("nol-teamrun-edited-files")).not.toBeNull());
     await settle();
+    const folded = rowOf(5_000)!.getBoundingClientRect().height;
+    rowOf(5_000)!.querySelector<HTMLButtonElement>("nol-teamrun-edited-files button.header")!.click();
+    await settle();
+    expect(rowOf(5_000)!.getBoundingClientRect().height).toBeGreaterThan(folded + 8);
     const top = offsetOf(5_000)!;
     const height = rowOf(5_000)!.getBoundingClientRect().height;
     const expand = rowOf(5_000)!.querySelector<HTMLButtonElement>("nol-teamrun-edited-files button[aria-label=\"Expand diff\"]")!;

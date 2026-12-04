@@ -26,6 +26,23 @@
   padding: var(--nol-space-2) var(--nol-space-4);
 }
 
+button.header {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--nol-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.chevron {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  color: var(--nol-text-muted);
+}
+
 .files {
   margin: 0;
   padding: 0;
