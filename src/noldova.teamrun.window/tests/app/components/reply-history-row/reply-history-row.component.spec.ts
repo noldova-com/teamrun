@@ -637,6 +637,10 @@ describe("ReplyHistoryRowComponent", () => {
       expect(progress.left).toBeGreaterThan(time.right + gap);
 
       const copy = within(message, ".nol-message-copy").getBoundingClientRect();
+      const icon = Number.parseFloat(getComputedStyle(within(message, ".nol-message-copy .nol-icon-button-glyph")).fontSize);
+      AppearanceFixture.expectPixels(avatar.width, icon);
+      AppearanceFixture.expectPixels(avatar.height, icon);
+      AppearanceFixture.expectPixels(middle(avatar), middle(copy));
       AppearanceFixture.expectPixels(middle(copy), middle(box));
       expect(copy.left).toBeGreaterThanOrEqual(progress.right + gap - 0.5);
       expect(copy.right).toBeLessThanOrEqual(card.getBoundingClientRect().right + 0.5);
