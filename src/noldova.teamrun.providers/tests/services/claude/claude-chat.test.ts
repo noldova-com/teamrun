@@ -310,7 +310,6 @@ export class ClaudeChatTests {
     host.factory.next = query;
     const first = new RecordingTurnListener();
     const second = new RecordingTurnListener();
-    first.wakeTurn = new WakeTurn({});
 
     try {
       await adapter.runTurn(host.createRequest("First"), first, new AbortController().signal);
@@ -342,8 +341,8 @@ export class ClaudeChatTests {
     const first = new RecordingTurnListener();
     const woken = new RecordingTurnListener();
     const second = new RecordingTurnListener();
-    first.wakeTurn = new WakeTurn({});
-    const wake = first.wakeTurn.follow(woken, new AbortController().signal);
+    second.wakeTurn = new WakeTurn({});
+    const wake = second.wakeTurn.follow(woken, new AbortController().signal);
 
     try {
       await adapter.runTurn(host.createRequest("First"), first, new AbortController().signal);
@@ -351,7 +350,7 @@ export class ClaudeChatTests {
       const ended = await wake;
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([result.outcome, ended.outcome]));
-      Assert.areEqual(1, first.wakes.length);
+      Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([first.wakes.length, second.wakes.length]));
       Assert.areEqual(JSON.stringify([Resources.claudeWakeRanNoTurn]), JSON.stringify(woken.texts));
       Assert.areEqual("Second", second.texts.join("|"));
     }

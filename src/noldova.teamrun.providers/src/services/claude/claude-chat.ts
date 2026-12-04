@@ -392,7 +392,7 @@ export class ClaudeChat {
       await this.subAgents.of(parent)?.owner.handle(message, query);
       return;
     }
-    if (message.type === Resources.userMessageType && Object.isNull(this.replying) && !this.waking)
+    if (message.type === Resources.userMessageType && this.stamped && Object.isNull(this.replying) && !this.waking)
       return;
     const wasWaking = this.waking;
     const bound = this.bind(message.type === Resources.userMessageType ? [] : ClaudeChat.stampsOf(message));
