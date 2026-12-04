@@ -1,0 +1,28 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { ITurnListener } from "@noldova/teamrun.core";
+
+import type { TaskOutputFollower } from "../services/task-output-follower.js";
+
+export class RunningClaudeTask {
+  public readonly command: string;
+  public readonly description: string | null;
+  public readonly toolUseId: string | undefined;
+  public readonly stop: () => Promise<void>;
+  public readonly listener: ITurnListener;
+  public follower: TaskOutputFollower | null = null;
+
+  public constructor(command: string, description: string | null, toolUseId: string | undefined, stop: () => Promise<void>, listener: ITurnListener) {
+    this.command = command;
+    this.description = description;
+    this.toolUseId = toolUseId;
+    this.stop = stop;
+    this.listener = listener;
+  }
+}

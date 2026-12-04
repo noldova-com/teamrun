@@ -27,21 +27,24 @@ import { WaitForStopStep } from "../../fixtures/wait-for-stop-step.fixture.js";
 @TestClass
 export class ClaudeTasksTests {
   @TestMethod
-  public async wakesWithAShellTasksCommandAndItsOwnDescriptionButNoDescriptionThatOnlyRepeatsTheCommand(): Promise<void> {
+  public async wakesWithAShellTasksCommandAndItsOwnDescriptionButNoBlankDescriptionOrOneThatOnlyRepeatsTheCommand(): Promise<void> {
     using host = new ClaudeTestHost();
     const tasks = new ClaudeTasks();
     const listener = new RecordingTurnListener();
     const query = new FakeClaudeQuery([]);
     const output = host.directory.resolve("task.output");
     tasks.noteCommand("tool-1", "node probe.ts --all");
+    tasks.noteCommand("tool-4", "npm run check");
 
     await tasks.handleStartedAsync(SdkMessages.taskStarted("s-1", "task-1", "tool-1", true, "Run the probes"), query, listener);
     await tasks.handleStartedAsync(SdkMessages.taskStarted("s-1", "task-2", undefined, true, "npm start"), query, listener);
+    await tasks.handleStartedAsync(SdkMessages.taskStarted("s-1", "task-4", "tool-4", true, " "), query, listener);
     const wakes = [await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "task-1", "completed", output)),
       await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "task-2", "completed", output)),
-      await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "task-3", "completed", output))];
+      await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "task-3", "completed", output)),
+      await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "task-4", "completed", output))];
 
-    Assert.areEqual("task-1 node probe.ts --all Run the probes|task-2 npm start null|task-3 null null",
+    Assert.areEqual("task-1 node probe.ts --all Run the probes|task-2 npm start null|task-3 null null|task-4 npm run check null",
       wakes.map(t => `${t.taskId} ${t.command} ${t.description}`).join("|"));
   }
 
