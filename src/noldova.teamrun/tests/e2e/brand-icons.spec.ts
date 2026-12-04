@@ -17,7 +17,7 @@ import { test } from "./fixtures/teamrun-app.fixture.ts";
 class BuiltIcons {
   public static readonly APP: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "app");
   public static readonly BRAND: string = path.join(BuiltIcons.APP, "node_modules", "@noldova", "brand", "icons");
-  public static readonly ICONS: string = path.join(BuiltIcons.APP, "_build", "brand-icons");
+  public static readonly ICONS: string = path.join(BuiltIcons.APP, "_build", "icons");
   public static readonly ABOUT: string = path.join(BuiltIcons.APP, "_build", "window", "browser", "about");
   public static readonly BRAND_TRAY: string = path.join(BuiltIcons.BRAND, "tray", "teamrun");
 
@@ -27,10 +27,11 @@ class BuiltIcons {
 }
 
 test.describe("the built app's icons", () => {
-  test("are the brand package's TeamRun icons byte for byte: the window and program icons, the dock icon, the About logo and each tray icon", () => {
+  test("are the brand package's TeamRun icons byte for byte: the window and program icons at both sizes, the dock icon, the About logo and each tray icon", () => {
     const icons = new Map([
       ["icon-dark.ico", "teamrun.ico"],
       ["icon-dark-512.png", "teamrun-512.png"],
+      ["icon-dark-128.png", "teamrun-128.png"],
       ["icon-dock-512.png", "teamrun-dock-512.png"]
     ]);
     const tray = readdirSync(BuiltIcons.BRAND_TRAY).sort();

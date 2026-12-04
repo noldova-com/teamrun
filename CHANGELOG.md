@@ -9,6 +9,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.33, whose build takes TeamRun's icons straight from `@noldova/brand` 0.0.3 (#502):
+  - on macOS, a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows;
+  - Escape on a control of a view's toolbar band gives the focus back in one press, even while its tooltip shows;
+  - closing a tab puts the focus in the page of the tab that becomes active, where it last was.
 - **Terminal and Git:** TeamRun ships terminal 0.0.16 and Git 0.0.24 (#488):
   - Ctrl+V pastes in every shell on Windows, Git Bash and Command Prompt included, as in Windows Terminal;
   - Esc in a terminal restores its maximized dock while no full-screen program runs;
