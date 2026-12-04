@@ -110,14 +110,14 @@ export class ProjectsService implements IProjectsService {
     const deleted = Object.isUndefined(transaction)
       ? await this.context.database.connection.runInTransactionAsync(t => this.forgetRecordAsync(params, t))
       : await this.forgetRecordAsync(params, transaction);
-    if (Object.isUndefined(transaction))
-      await this.context.reclaimSpaceAsync();
     this.missingFolders.delete(params.projectId);
     this.keptChecks.set(params.projectId, ++this.checks);
     for (const [conversation, sent] of deleted) {
       this.drafts?.removeChatFiles(conversation.id);
       this.drafts?.removeSentFiles(conversation.id, sent);
     }
+    if (Object.isUndefined(transaction))
+      this.context.reclaimSpace();
     return deleted.map(([t]) => t.id);
   }
 

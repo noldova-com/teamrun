@@ -3838,6 +3838,15 @@ export declare class Resources {
    */
   public static readonly countColumn: string;
   /**
+   * One bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it merges
+   * every segment into one in steps, dropping the entries of deleted messages.
+   */
+  public static readonly mergeMessageTextStep: string;
+  /** Reads the connection's count of changed rows, which tells whether a merge step did any work. */
+  public static readonly selectTotalChanges: string;
+  /** The most merge steps one reclaim runs. */
+  public static readonly mergeStepLimit: number;
+  /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
   public static readonly jsonColumn: string;
@@ -5562,6 +5571,12 @@ export declare class Resources {
    * Composes the log line for a cleanup step after a chat's deletion that failed; the deletion stands and the next step runs.
    */
   public static formatDeleteCleanupFailed(reason: string): string;
+
+  /**
+   * Composes the log line for a reclaim of the space deletes freed that failed; the delete stands, and the next delete or the runtime's next
+   * start tries again.
+   */
+  public static formatSpaceNotReclaimed(reason: string): string;
 
   /**
    * Composes the log line for a draft the start-up sweep could not read, naming the conversation by its id's last
@@ -7432,27 +7447,29 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly chatFolders: ChatFolders;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string);
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
    * directory and file when absent, and applies pending migrations, each in its own transaction.
    * @param dataDirectory The data directory; must not be blank.
+   * @param log Where a reclaim that fails is logged; none by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
    * @param options The database's provider and data source.
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
+   * @param log Where a reclaim that fails is logged; none by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string): DatabaseContext;
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -7465,13 +7482,26 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void>;
 
   /**
-   * Gives the space deletes freed back to the disk: merges the `messageText` search index with its `optimize` command, so
-   * no index segment keeps a deleted message's text, then reclaims the connection's free pages through
-   * `SqlConnection.reclaimSpaceAsync`. Call it after a delete's transaction ends, never inside one.
-   * @returns A promise that resolves once the file and its log are written back.
-   * @throws DataException when another connection kept the database past the wait; a later call finishes it.
+   * Gives the space deletes freed back to the disk, in the background, off the caller's path: merges the `messageText` search index in
+   * steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no work or
+   * `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then reclaims the connection's free pages
+   * through `SqlConnection.reclaimSpaceAsync`. A call while a reclaim runs runs one more after it. Call it once a delete's transaction
+   * ended and its files are removed. A reclaim that fails, as when another connection keeps the database, is logged with
+   * `Resources.formatSpaceNotReclaimed` and leaves the delete as it is; the next call finishes it, and the runtime calls it at each start.
    */
-  public reclaimSpaceAsync(): Promise<void>;
+  public reclaimSpace(): void;
+
+  /**
+   * Waits for the reclaim that runs, and the one requested after it, to end.
+   * @returns A promise that resolves once no reclaim runs; it never rejects.
+   */
+  public whenReclaimedAsync(): Promise<void>;
+
+  /**
+   * Stops a running reclaim after its current step, waits for it, then closes the connection.
+   * @returns A promise that resolves once the connection is closed.
+   */
+  public override [Symbol.asyncDispose](): Promise<void>;
 }
 
 /**

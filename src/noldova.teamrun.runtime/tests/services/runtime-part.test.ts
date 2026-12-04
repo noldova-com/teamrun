@@ -195,7 +195,7 @@ export class RuntimePartTests {
   };
 
   @TestMethod
-  public async servesTheChatEnginesMethodsAndEventsOverTheModulesDatabase(): Promise<void> {
+  public async servesTheChatEnginesMethodsAndEventsOverTheModulesDatabaseAndMergesItsSearchIndexOnStart(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -220,6 +220,7 @@ export class RuntimePartTests {
     Assert.areEqual("1.2.3", registries.productVersion);
     Assert.areEqual(directory.path, registries.dataDirectory);
     Assert.isTrue(registries.log === context.log);
+    Assert.isTrue(database.statements.includes(Resources.mergeMessageTextStep));
     Assert.areEqual(directory.path, folder.path);
     Assert.areEqual(join(directory.path, "teamrun.sqlite"), folder.databaseFile);
     Assert.areEqual(part.migrations, HostedMigrations.all);

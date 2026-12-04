@@ -332,9 +332,9 @@ export class ConversationsService implements IConversationsService {
       for (const hold of holds)
         activity.leave(hold);
     }
-    await this.context.reclaimSpaceAsync();
     this.drafts?.removeChatFiles(params.conversationId);
     this.drafts?.removeSentFiles(params.conversationId, sent);
+    this.context.reclaimSpace();
   }
 
   private async deleteInAsync(params: ConversationIdParams, transaction: SqlTransaction, held: boolean): Promise<void> {
@@ -378,7 +378,7 @@ export class ConversationsService implements IConversationsService {
   public async removeFromAsync(conversationId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]> {
     if (Object.isUndefined(transaction)) {
       const removed = await this.context.database.connection.runInTransactionAsync(t => this.removeFromAsync(conversationId, fromSequence, t));
-      await this.context.reclaimSpaceAsync();
+      this.context.reclaimSpace();
       return removed;
     }
     const conversation = await this.requireAsync(conversationId, transaction);
