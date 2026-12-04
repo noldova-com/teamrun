@@ -511,9 +511,23 @@ export class ClaudeChat {
     await this.openWakeAsync(wake, query);
   }
 
-  private async wakeForEndedAsync(ended: EndedClaudeTask): Promise<void> {
-    this.log?.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.notification.task_id));
-    const wake = await this.listener?.onWakeAsync(ended.wake) ?? null;
+  private async wakeForEndedAsync(ended: readonly EndedClaudeTask[]): Promise<void> {
+    try {
+      await this.openEndedWakeAsync(ended);
+    }
+    catch (error) {
+      const reason = FailureDescriber.describe(error);
+      this.log?.write(Resources.formatClaudeUnreadTaskWakeFailed(this.currentSessionId, reason));
+      await this.closeStepAsync(this.endWakeAsync(reason));
+      this.waking = false;
+      this.closeWhenIdle();
+    }
+  }
+
+  private async openEndedWakeAsync(ended: readonly EndedClaudeTask[]): Promise<void> {
+    this.log?.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
+    const only = ended.length === 1 ? ended.at(0)?.wake : undefined;
+    const wake = await this.listener?.onWakeAsync(only ?? new TurnWake(null, null)) ?? null;
     const query = this.query;
     if (Object.isNull(wake) || Object.isNull(query) || this.isTaken) {
       await (Object.isNull(wake) ? Promise.resolve() : this.endUnsentWakeAsync(wake));
@@ -523,7 +537,8 @@ export class ClaudeChat {
     this.keepOpen();
     this.waking = true;
     await this.openWakeAsync(wake, query);
-    const prompt = Resources.formatClaudeTaskEndedPrompt(ended.shown, ended.notification.status, ended.notification.output_file);
+    const prompt = ended.map(t => Resources.formatClaudeTaskEndedPrompt(t.shown, t.notification.status, t.notification.output_file))
+      .join(Resources.lineSeparator);
     this.input.push(ClaudePrompt.of(prompt, [], randomUUID()));
   }
 
@@ -721,8 +736,9 @@ export class ClaudeChat {
     this.graceTimer ??= setTimeout(() => {
       this.graceTimer = null;
       this.notified = false;
-      const ended = this.ended.shift();
-      if (Object.isUndefined(ended))
+      const ended = this.ended;
+      this.ended = [];
+      if (ended.length === 0)
         this.closeWhenIdle();
       else
         void this.wakeForEndedAsync(ended);

@@ -3093,8 +3093,12 @@ export class Resources {
     return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
   }
 
-  public static formatClaudeUnreadTaskWake(sessionId: string | null, taskId: string): string {
-    return `Claude's chat on session ${sessionId} asks for a wake for background task ${taskId}, which ended after its turn's last request.`;
+  public static formatClaudeUnreadTaskWake(sessionId: string | null, taskIds: string): string {
+    return `Claude's chat on session ${sessionId} asks for a wake for background tasks ${taskIds}, which ended after its turn's last request.`;
+  }
+
+  public static formatClaudeUnreadTaskWakeFailed(sessionId: string | null, reason: string): string {
+    return `Claude's chat on session ${sessionId} didn't wake for background tasks that ended after its turn's last request: ${reason}`;
   }
 
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
