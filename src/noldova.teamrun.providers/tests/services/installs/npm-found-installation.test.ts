@@ -23,6 +23,7 @@ import {
 
 import { FakeNpm } from "../../fixtures/fake-npm.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
+import { StatedInstallation } from "../../fixtures/stated-installation.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 const PACKAGE = "@openai/codex";
@@ -81,6 +82,16 @@ class NpmLayout {
 
   public manifest(version: string): Readonly<Record<string, string>> {
     return { [this.manifestName]: JSON.stringify({ name: PACKAGE, version }) };
+  }
+}
+
+class NpmPinCase {
+  public readonly tags: Readonly<Record<string, string>>;
+  public readonly versions: Buffer | null;
+
+  public constructor(tags: Readonly<Record<string, string>>, versions: Buffer | null) {
+    this.tags = tags;
+    this.versions = versions;
   }
 }
 
@@ -229,9 +240,8 @@ export class NpmFoundInstallationTests {
 
   @TestMethod
   public passesTheKindsOwnStateThrough(): void {
-    const inner: IProviderKindInstallation = { unavailable: "No build.", missingTool: "unzip", isInstalled: false, notInstalledReason: "Too old.",
-      readVersions: () => Promise.resolve(new ProviderKindVersions(null, null)), install: () => Promise.resolve("") };
-    const bare: IProviderKindInstallation = { unavailable: null, missingTool: null, isInstalled: true, readVersions: inner.readVersions, install: inner.install };
+    const inner = new StatedInstallation("No build.", "unzip", false, undefined, "Too old.");
+    const bare = new StatedInstallation(null, null, true);
 
     const installation = NpmFoundInstallationTests.create(inner, "http://127.0.0.1:9/", () => null);
     const plain = NpmFoundInstallationTests.create(bare, "http://127.0.0.1:9/", () => null);
@@ -242,21 +252,33 @@ export class NpmFoundInstallationTests {
   }
 
   @TestMethod
-  public aPinnedMajorTakesNpmsLatestInsideItOrItsMajorsTagAndNothingWithoutOne(): Promise<void> {
+  public aPinnedMajorTakesNpmsLatestInsideItOrElseTheNewestReleaseInItFromTheVersionListAndNeverOneOutsideIt(): Promise<void> {
     return NpmFoundInstallationTests.withServer(async (server, directory) => {
       const layout = new NpmLayout(directory, "0.163.0");
       const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => null, PACKAGE, 60_000, "0");
       const tags = `/-/package/${PACKAGE}/dist-tags`;
+      const all = `/${PACKAGE}`;
+      const listed = (...versions: readonly string[]): Buffer =>
+        Buffer.from(JSON.stringify({ name: PACKAGE, versions: Object.fromEntries(versions.map(t => [t, {}])) }));
+      const cases: readonly NpmPinCase[] = [
+        new NpmPinCase({ latest: "0.174.0" }, null),
+        new NpmPinCase({ latest: "1.2.0", "latest-0": "0.150.0" }, listed("0.9.0", "0.170.0", "0.171.0-beta.1", "0.169.5", "1.0.0", "1.2.0")),
+        new NpmPinCase({ latest: "0.180.0-beta.1" }, listed("0.175.0", "0.180.0-beta.1")),
+        new NpmPinCase({ latest: "1.2.0", "latest-0": "1.0.142" }, listed("1.0.142", "1.2.0")),
+        new NpmPinCase({ latest: "1.2.0" }, Buffer.from("{"))
+      ];
       const updates: string[] = [];
 
-      for (const body of [{ latest: "0.174.0" }, { latest: "1.2.0", "latest-0": "0.170.0" }, { latest: "1.2.0" }, { latest: "1.2.0", "latest-0": "0.170" }]) {
-        server.serve(tags, Buffer.from(JSON.stringify(body)));
+      for (const pin of cases) {
+        server.serve(tags, Buffer.from(JSON.stringify(pin.tags)));
+        if (!Object.isNull(pin.versions))
+          server.serve(all, pin.versions);
         const versions = await installation.readVersions(true);
         updates.push(`${versions.latest} ${versions.update}`);
       }
 
-      Assert.areEqual("0.174.0 0.174.0|0.170.0 0.170.0|null null|null null", updates.join("|"));
-      Assert.areEqual(`${tags},${tags},${tags},${tags}`, server.requests.map(t => t.split(" ")[0]).join(","));
+      Assert.areEqual("0.174.0 0.174.0|0.170.0 0.170.0|0.175.0 0.175.0|null null|null null", updates.join("|"));
+      Assert.areEqual([tags, tags, all, tags, all, tags, all, tags, all].join(","), server.requests.map(t => t.split(" ")[0]).join(","));
     });
   }
 

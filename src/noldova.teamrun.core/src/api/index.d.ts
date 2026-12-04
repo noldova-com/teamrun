@@ -6405,6 +6405,48 @@ export declare class ProviderKindVersions {
 }
 
 /**
+ * A version's release and pre-release, read as semantic versioning reads them.
+ */
+export declare class SemanticVersion {
+  /**
+   * The dot-separated release numbers, such as `1.19.6`.
+   */
+  public readonly release: string;
+  /**
+   * The pre-release after the first `-`, such as `beta.1`, or `null` when there is none.
+   */
+  public readonly preRelease: string | null;
+
+  /**
+   * Initializes the version.
+   * @param release The release numbers.
+   * @param preRelease The pre-release, or `null`.
+   */
+  public constructor(release: string, preRelease: string | null);
+
+  /**
+   * The release's first number, as written.
+   */
+  public get major(): string;
+
+  /**
+   * Reads a version, leaving out its build metadata after `+`.
+   * @param version The version, such as `2.1.211-beta.1+build.7`.
+   * @returns The version's release and pre-release.
+   */
+  public static parse(version: string): SemanticVersion;
+
+  /**
+   * Compares this version with another by semantic versioning's precedence: their release numbers in order, each missing one as 0, then a version
+   * without a pre-release above the same release with one, pre-release parts compared in order, numbers by value and below words, words by their
+   * characters, and more parts above fewer.
+   * @param other The other version.
+   * @returns 1 when this version is newer, -1 when it is older, and 0 when they have the same precedence.
+   */
+  public compareTo(other: SemanticVersion): number;
+}
+
+/**
  * What a plan read found: the windows and, when the same read names it, the plan.
  */
 export declare class PlanReading {

@@ -9,9 +9,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type IProviderKindInstallation, ProviderKindVersions } from "@noldova/teamrun.core";
 import { Resources, UpdateHints } from "@noldova/teamrun.providers";
 
+import { StatedInstallation } from "../../fixtures/stated-installation.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 const OTHERWISE = "update with pi update";
@@ -66,20 +66,15 @@ export class UpdateHintsTests {
 
   @TestMethod
   public givesTeamRunsOwnCopyItsOwnHintAndAFoundCopyTheOneForItsPath(): void {
-    const own = { foundPath: null };
-    const found = { foundPath: "/opt/homebrew/bin/grok" };
-    const unset = {};
+    const own = new StatedInstallation(null, null, true, null);
+    const found = new StatedInstallation(null, null, true, "/opt/homebrew/bin/grok");
+    const unset = new StatedInstallation(null, null, true);
     const hint = (path: string): string => `found ${path}`;
 
-    Assert.areEqual("own|found /opt/homebrew/bin/grok|own|null", [UpdateHints.unlessOwn(UpdateHintsTests.installation(own), "own", hint)("/x"),
-      UpdateHints.unlessOwn(UpdateHintsTests.installation(found), "own", hint)("/opt/homebrew/bin/grok"),
-      UpdateHints.unlessOwn(UpdateHintsTests.installation(unset), "own", hint)("/x"),
-      UpdateHints.unlessOwn(UpdateHintsTests.installation(own), null, hint)("/x")].map(String).join("|"));
-  }
-
-  private static installation(fields: { readonly foundPath?: string | null }): IProviderKindInstallation {
-    return { unavailable: null, missingTool: null, isInstalled: true, ...fields, readVersions: () => Promise.resolve(new ProviderKindVersions(null, null)),
-      install: () => Promise.resolve("") };
+    Assert.areEqual("own|found /opt/homebrew/bin/grok|own|null", [UpdateHints.unlessOwn(own, "own", hint)("/x"),
+      UpdateHints.unlessOwn(found, "own", hint)("/opt/homebrew/bin/grok"),
+      UpdateHints.unlessOwn(unset, "own", hint)("/x"),
+      UpdateHints.unlessOwn(own, null, hint)("/x")].map(String).join("|"));
   }
 
   private static file(...segments: readonly string[]): string {

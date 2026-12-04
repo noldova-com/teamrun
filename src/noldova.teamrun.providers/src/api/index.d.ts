@@ -4067,11 +4067,11 @@ export declare class Resources {
   public static readonly npmRegistryAddress: string;
   public static readonly npmLatestSuffix: string;
   public static readonly npmVersionField: string;
-  public static readonly npmVersionSeparator: string;
   public static readonly npmDistTagsPrefix: string;
   public static readonly npmDistTagsSuffix: string;
   public static readonly npmLatestTag: string;
-  public static readonly npmMajorTagPrefix: string;
+  public static readonly npmVersionsField: string;
+  public static readonly npmAbbreviatedContentType: string;
   public static readonly opencodeNpmMajor: string;
   /** Where a global install keeps its packages under npm's prefix outside Windows. */
   public static readonly npmGlobalModulesSegments: readonly string[];

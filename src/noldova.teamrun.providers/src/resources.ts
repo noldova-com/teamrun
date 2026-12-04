@@ -1104,11 +1104,11 @@ export class Resources {
   public static readonly npmRegistryAddress: string = "https://registry.npmjs.org/";
   public static readonly npmLatestSuffix: string = "/latest";
   public static readonly npmVersionField: string = "version";
-  public static readonly npmVersionSeparator: string = ".";
   public static readonly npmDistTagsPrefix: string = "-/package/";
   public static readonly npmDistTagsSuffix: string = "/dist-tags";
   public static readonly npmLatestTag: string = "latest";
-  public static readonly npmMajorTagPrefix: string = "latest-";
+  public static readonly npmVersionsField: string = "versions";
+  public static readonly npmAbbreviatedContentType: string = "application/vnd.npm.install-v1+json";
   public static readonly opencodeNpmMajor: string = "1";
   public static readonly npmGlobalModulesSegments: readonly string[] = ["lib", "node_modules"];
   public static readonly npmGlobalInstallArguments: readonly string[] = ["install", "--global", "--no-audit", "--no-fund", "--loglevel=error"];

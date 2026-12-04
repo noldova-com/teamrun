@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { type IProviderKindInstallation, ProviderKindVersions } from "@noldova/teamrun.core";
+import { type IProviderKindInstallation, ProviderKindVersions, SemanticVersion } from "@noldova/teamrun.core";
 
 import { InstallCancelledException } from "../../exceptions/install-cancelled.exception.js";
 import { InstallFailedException } from "../../exceptions/install-failed.exception.js";
@@ -116,20 +116,47 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
   }
 
   private readLatest(signal: AbortSignal): Promise<string> {
-    const major = this.major;
-    const address = Object.isNull(major) ? `${this.registry}${this.packageName}${Resources.npmLatestSuffix}`
-      : `${this.registry}${Resources.npmDistTagsPrefix}${this.packageName}${Resources.npmDistTagsSuffix}`;
     return ReleaseDownload.reachable(this.displayName, signal, async () => {
-      const response = await fetch(address, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
-      if (!response.ok)
-        throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(this.displayName, response.status));
-      const text = await response.text();
-      if (Object.isNull(major))
-        return NpmFoundInstallation.versionOf(text, Resources.npmVersionField, this.displayName);
-      const latest = NpmFoundInstallation.versionOf(text, Resources.npmLatestTag, this.displayName);
-      return latest.split(Resources.npmVersionSeparator, 1).join() === major ? latest
-        : NpmFoundInstallation.versionOf(text, `${Resources.npmMajorTagPrefix}${major}`, this.displayName);
+      const major = this.major;
+      if (Object.isNull(major)) {
+        const manifest = await this.readAsync(`${this.registry}${this.packageName}${Resources.npmLatestSuffix}`, Resources.jsonContentType, signal);
+        return NpmFoundInstallation.versionOf(manifest, Resources.npmVersionField, this.displayName);
+      }
+      const tagsAddress = `${this.registry}${Resources.npmDistTagsPrefix}${this.packageName}${Resources.npmDistTagsSuffix}`;
+      const tags = await this.readAsync(tagsAddress, Resources.jsonContentType, signal);
+      const latest = NpmFoundInstallation.versionOf(tags, Resources.npmLatestTag, this.displayName);
+      if (NpmFoundInstallation.isReleaseIn(latest, major))
+        return latest;
+      return this.newestIn(await this.readAsync(`${this.registry}${this.packageName}`, Resources.npmAbbreviatedContentType, signal), major);
     });
+  }
+
+  private async readAsync(address: string, type: string, signal: AbortSignal): Promise<string> {
+    const response = await fetch(address, { headers: { [Resources.acceptHeader]: type }, signal });
+    if (!response.ok)
+      throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(this.displayName, response.status));
+    return await response.text();
+  }
+
+  private newestIn(text: string, major: string): string {
+    let versions: readonly string[];
+    try {
+      versions = Object.keys(JsonReader.parse(text).readObject(Resources.npmVersionsField).toJson());
+    }
+    catch (error) {
+      throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(this.displayName), error);
+    }
+    const newest = versions
+      .filter(t => NpmFoundInstallation.isReleaseIn(t, major))
+      .reduce<string | null>((best, t) => Object.isNull(best) || SemanticVersion.parse(t).compareTo(SemanticVersion.parse(best)) > 0 ? t : best, null);
+    if (Object.isNull(newest))
+      throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(this.displayName));
+    return newest;
+  }
+
+  private static isReleaseIn(version: string, major: string): boolean {
+    const parsed = SemanticVersion.parse(version);
+    return Resources.releaseVersionPattern.test(version) && Object.isNull(parsed.preRelease) && parsed.major === major;
   }
 
   private static versionOf(text: string, field: string, name: string): string {

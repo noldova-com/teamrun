@@ -130,7 +130,8 @@ export class AntigravityInstaller implements IProviderKindInstallation {
   }
 
   private async removeOlderAsync(version: string): Promise<void> {
-    await Promise.allSettled(readdirSync(this.installDirectory).filter(t => t !== version && AntigravityRelease.accepts(t))
+    await Promise.allSettled(readdirSync(this.installDirectory)
+      .filter(t => t !== version && AntigravityRelease.accepts(t))
       .map(t => rm(join(this.installDirectory, t), { recursive: true, force: true, maxRetries: Resources.removeRetries })));
   }
 
