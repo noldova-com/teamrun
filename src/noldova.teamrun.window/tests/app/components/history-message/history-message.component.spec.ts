@@ -486,6 +486,8 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     expect(element().textContent).toContain("Done.");
     expect(element().textContent).not.toContain("Generated image");
+    expect([textOf("nol-teamrun-edited-files .header .chevron"), element().querySelector("nol-teamrun-edited-files .path")]).toEqual(["chevron_right", null]);
+    await click(element().querySelector("nol-teamrun-edited-files button.header"));
     expect(textOf("nol-teamrun-edited-files .path")).toBe("D:\\other\\a.ts");
     expect(element().querySelector(".nol-message-status, .nol-chip")).toBeNull();
 
@@ -4263,6 +4265,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(approvals.left, content.left);
       AppearanceFixture.expectPixels(approvals.width, content.width);
       AppearanceFixture.expectPixels(Required.of(cards()[0]).getBoundingClientRect().width, approvals.width);
+      await click(element().querySelector("nol-teamrun-edited-files button.header"));
       for (const row of [box("nol-teamrun-edited-files .header"), box("nol-teamrun-edited-files .file")]) {
         AppearanceFixture.expectPixels(row.left, files.left + AppearanceFixture.measureLook("border-width"));
         AppearanceFixture.expectPixels(row.right, files.right - AppearanceFixture.measureLook("border-width"));
