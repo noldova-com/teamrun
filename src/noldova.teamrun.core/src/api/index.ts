@@ -127,6 +127,7 @@ export { ImageSize } from "../models/image-size.js";
 export { PlanReading } from "../models/plan-reading.js";
 export { SignInCheck } from "../models/sign-in-check.js";
 export { ProviderKindVersions } from "../models/provider-kind-versions.js";
+export { SemanticVersion } from "../models/semantic-version.js";
 export { ProfileSearch } from "../models/profile-search.js";
 export { TeammateCommand } from "../models/teammate-command.js";
 export { ConversationTitle } from "../models/conversation-title.js";

@@ -1,0 +1,69 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Antigravity latest
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  versions:
+    name: Versions
+    uses: noldova-com/.github/.github/workflows/versions.yml@0f046c1b14132da46ce7cca2414e5f4c8257f35d # v2.63.0
+    permissions: {}
+    with:
+      targets: linux-x64
+
+  check:
+    name: Latest server's initialize and session start
+    needs: versions
+    runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
+    timeout-minutes: 30
+    env:
+      npm_config_ignore_scripts: 'true'
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+
+      - name: Verify the toolchain
+        run: |
+          node --version
+          npm --version
+          test "$(node --version)" = v26.14.0
+          test "$(npm --version)" = 11.21.3
+
+      - name: Install the dependencies
+        timeout-minutes: 8
+        run: npm run install:root
+
+      - name: Build
+        timeout-minutes: 6
+        run: npm run build
+
+      - name: Install the latest server from the ACP registry and start a session with TeamRun's ACP client
+        timeout-minutes: 10
+        run: node scripts/live/antigravity-latest-check.ts

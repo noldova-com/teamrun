@@ -94,12 +94,15 @@ A teammate can carry on with another account when one runs out: see [When usage 
 
 ## Updates
 
-**Check for updates**, in the Providers tab, looks for newer versions of Claude Code, Codex, GitHub Copilot and the agents you added from the ACP registry.
-TeamRun installs set versions of Grok, Cursor and Antigravity, so a newer one comes with a TeamRun update.
+**Check for updates**, in the Providers tab, looks for newer versions of Claude Code, Codex, GitHub Copilot, Antigravity and the agents you added from the ACP registry, and of OpenCode and Pi installed with npm.
+TeamRun installs set versions of Grok and Cursor, so a newer one comes with a TeamRun update.
 TeamRun also looks by itself, as Noldova Desktop's **Check for updates** setting allows: always, only at start, or only when you ask.
 
 When a newer version is out, the provider's heading says which, with **Update to** that version.
-A tool you installed another way, such as with npm, Homebrew or winget, says it updates on its own, and TeamRun offers no update for it.
+Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm (`npm install -g`) shows a newer version from the npm registry the same way, and **Update to** runs npm's global install of it in the same place.
+OpenCode stays within version 1, as its install command `opencode-ai@1` does.
+Otherwise the heading says how the tool you have is updated, such as with `brew upgrade`, `winget upgrade`, npm, or the tool's own update command, or that it updates on its own, as Muse Code does.
+Refreshing **Your providers** checks for newer versions too.
 TeamRun never offers an older version than the one you have.
 
 Nothing of yours is sent when TeamRun looks; where it looks is on [Privacy and network](privacy.md).
@@ -150,8 +153,8 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
 
 ## Antigravity
 
-- **Install:** TeamRun installs a checked build of Antigravity's server.
-  TeamRun works with version 1.3; a server of another version is refused, with the reason on the provider's row.
+- **Install:** TeamRun installs Antigravity's latest server from Google, checked against the checksum the ACP registry lists for it.
+  TeamRun works with version 1.3.0 or newer; an older server is refused, with the reason on the provider's row.
 - **Your own server:** to run a server you have, set its path in the provider's **Edit…** dialog, in **Binary path**.
 - **Sign in:** Antigravity offers its Google sign-in in your default browser.
   A reply also signs in again in the browser when the sign-in has expired.

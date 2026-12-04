@@ -143,11 +143,11 @@ describe("DocsShellComponent", () => {
       expect([header.classList.contains("nol-site-header-wide"), footer.classList.contains("nol-site-footer-wide")]).toEqual([false, false]);
       expect([home.getAttribute("href"), home.getAttribute("aria-label"), lockup.querySelector(".nol-site-lockup-name"), lockup.classList.contains("nol-site-lockup-large")])
         .toEqual(["/", "TeamRun home", null, true]);
-      expect(DocsFixture.all(lockup, ".nol-site-lockup-icon").map(t => [t.getAttribute("src"), t.getAttribute("alt")])).toEqual([["/assets/teamrun-mark-light.png", ""], ["/assets/teamrun-mark.png", ""]]);
-      expect(DocsFixture.one(lockup, ".nol-site-wordmark-size").getAttribute("src")).toBe("/assets/teamrun-wordmark.svg");
+      expect(DocsFixture.all(lockup, ".nol-site-lockup-icon").map(t => [t.getAttribute("src"), t.getAttribute("alt")])).toEqual([["/brand/teamrun-glyph-on-light.svg", ""], ["/brand/teamrun-glyph-on-dark.svg", ""]]);
+      expect(DocsFixture.one(lockup, ".nol-site-wordmark-size").getAttribute("src")).toBe("/brand/teamrun-wordmark-on-light.svg");
       const footerHome = DocsFixture.one(footer, ".nol-site-lockup-link");
       expect([DocsFixture.one(footer, ".nol-site-wordmark-size").getAttribute("src"), footer.querySelector(".nol-site-lockup-name"), footerHome.getAttribute("href"), footerHome.getAttribute("aria-label"),
-        DocsFixture.one(footer, "nol-site-lockup").classList.contains("nol-site-lockup-large")]).toEqual(["/assets/teamrun-wordmark.svg", null, "/", "TeamRun home", true]);
+        DocsFixture.one(footer, "nol-site-lockup").classList.contains("nol-site-lockup-large")]).toEqual(["/brand/teamrun-wordmark-on-light.svg", null, "/", "TeamRun home", true]);
       expect([version.textContent.trim(), version.getAttribute("href")]).toEqual([`v${released}`, "/changelog"]);
       expect(linksOf(header, ".nol-site-nav-link")).toEqual([new FrameLink("TeamRun website", "https://teamrun.noldova.com/", null), new FrameLink("Changelog", "/changelog", null)]);
       expect(DocsFixture.all(header, ".nol-site-social").map(t => [t.getAttribute("aria-label"), t.getAttribute("href")]))
@@ -261,14 +261,14 @@ describe("DocsShellComponent", () => {
     });
   });
 
-  it.each([["Light", "dark", "teamrun-mark-light.png"], ["Dark", "light", "teamrun-mark.png"], ["System", "light", "teamrun-mark-light.png"], ["System", "dark", "teamrun-mark.png"]])(
+  it.each([["Light", "dark", "teamrun-glyph-on-light.svg"], ["Dark", "light", "teamrun-glyph-on-dark.svg"], ["System", "light", "teamrun-glyph-on-light.svg"], ["System", "dark", "teamrun-glyph-on-dark.svg"]])(
     "draws TeamRun's mark in the header black on a light page and as it is on a dark one, through the kit's own light and dark icons: in the %s mode under a %s system, %s", async (mode, system, file) => {
       try {
         await EmulatedMediaFixture.emulateAsync("prefers-color-scheme", system);
         DocsFixture.setMode(mode === "System" ? null : mode);
         const marks = DocsFixture.all(DocsFixture.host(await renderAsync("/")), "nol-site-header img.nol-site-lockup-icon");
 
-        expect(marks.filter(t => t.getBoundingClientRect().width > 0).map(t => [t.getAttribute("src"), getComputedStyle(t).filter])).toEqual([[`/assets/${file}`, "none"]]);
+        expect(marks.filter(t => t.getBoundingClientRect().width > 0).map(t => [t.getAttribute("src"), getComputedStyle(t).filter])).toEqual([[`/brand/${file}`, "none"]]);
       }
       finally {
         await EmulatedMediaFixture.resetAsync();

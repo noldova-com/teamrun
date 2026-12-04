@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { Resources } from "../resources.js";
+import { SemanticVersion } from "./semantic-version.js";
 
 export class ProviderKindVersions {
   public static readonly unknown: ProviderKindVersions = new ProviderKindVersions(null, null);
@@ -26,17 +26,6 @@ export class ProviderKindVersions {
   public get update(): string | null {
     if (Object.isNull(this.installed) || Object.isNull(this.latest))
       return this.latest;
-    const installed = ProviderKindVersions.parts(this.installed);
-    const latest = ProviderKindVersions.parts(this.latest);
-    for (let index = 0; index < Math.max(installed.length, latest.length); index++) {
-      const difference = (latest[index] ?? 0) - (installed[index] ?? 0);
-      if (difference !== 0)
-        return difference > 0 ? this.latest : null;
-    }
-    return null;
-  }
-
-  private static parts(version: string): readonly number[] {
-    return version.split(Resources.versionSeparator).map(t => Number.parseInt(t, 10) || 0);
+    return SemanticVersion.parse(this.latest).compareTo(SemanticVersion.parse(this.installed)) > 0 ? this.latest : null;
   }
 }

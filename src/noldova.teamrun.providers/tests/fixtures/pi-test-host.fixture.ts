@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
-import { CommandRunner, NodeProcessStarter, PiAdapter, PiRpcClient, ProcessCommand, ProcessTerminator, ProviderTimings }
+import { CommandRunner, NodeProcessStarter, type NpmFoundInstallation, PiAdapter, PiRpcClient, ProcessCommand, ProcessTerminator, ProviderTimings }
   from "@noldova/teamrun.providers";
 
 import { ProgramRecorder } from "./program-recorder.fixture.js";
@@ -46,10 +46,10 @@ export class PiTestHost implements Disposable, AsyncDisposable {
   }
 
   public createAdapter(command: ProcessCommand | null = this.command, timings: ProviderTimings = this.timings,
-    locate?: () => ProcessCommand | null, promptTimeout?: number, starter: NodeProcessStarter = this.starter): PiAdapter {
+    locate?: () => ProcessCommand | null, promptTimeout?: number, starter: NodeProcessStarter = this.starter, npm: NpmFoundInstallation | null = null): PiAdapter {
     const runner = new CommandRunner(this.programs.wrap(starter));
     const adapter = new PiAdapter(command, this.environment, this.directory.resolve("extension"), this.programs.wrap(starter), runner, timings,
-      this.versionReader, locate, promptTimeout, this.idleTimer);
+      this.versionReader, locate, promptTimeout, this.idleTimer, npm);
     this.adapters.push(adapter);
     return adapter;
   }

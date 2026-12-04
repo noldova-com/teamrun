@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import {
-  AppServerClientInfo, type IProcessStarter, NodeProcessStarter, OpencodeAdapter, ProcessCommand, ProcessTerminator, ProviderTimings
+  AppServerClientInfo, type IProcessStarter, NodeProcessStarter, type NpmFoundInstallation, OpencodeAdapter, ProcessCommand, ProcessTerminator, ProviderTimings
 } from "@noldova/teamrun.providers";
 
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
@@ -39,9 +39,9 @@ export class OpencodeTestHost implements AsyncDisposable {
   }
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command,
-    starter: IProcessStarter = new NodeProcessStarter(this.terminator)): OpencodeAdapter {
+    starter: IProcessStarter = new NodeProcessStarter(this.terminator), npm: NpmFoundInstallation | null = null): OpencodeAdapter {
     const adapter = new OpencodeAdapter(command, { ...this.environment, ...environment }, this.directory.resolve("default-profile"), this.info,
-      this.programs.wrap(starter), this.timings, this.timer);
+      this.programs.wrap(starter), this.timings, this.timer, undefined, undefined, null, npm);
     this.adapters.push(adapter);
     return adapter;
   }

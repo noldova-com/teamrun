@@ -38,11 +38,11 @@ export class AcpRegistryAgent {
     this.about = about;
   }
 
-  public static fromJson(reader: JsonReader): AcpRegistryAgent {
+  public static fromJson(reader: JsonReader, isProvider: boolean = false): AcpRegistryAgent {
     const id = reader.readNonBlankString(Resources.idField);
     if (!AcpRegistryAgent.isUsableId(id) || id.startsWith(Resources.localAcpKindPrefix) || Resources.acpRegistryDeviceNames.test(id))
       throw new AcpRegistryException(Resources.formatAcpRegistryIdInvalid(id));
-    if (Resources.acpRegistryOwnProviderIds.includes(id))
+    if (!isProvider && Resources.acpRegistryOwnProviderIds.includes(id))
       throw new AcpRegistryException(Resources.formatAcpRegistryOwnProvider(id));
     const version = reader.readNonBlankString(Resources.acpRegistryVersionField);
     if (!Resources.releaseVersionPattern.test(version))
