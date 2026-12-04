@@ -27,6 +27,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "**/*",
+                "input": "_build/brand",
+                "output": "brand"
               }
             ],
             "styles": [
