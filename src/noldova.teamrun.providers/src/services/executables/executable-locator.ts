@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import { ProviderKindVersions } from "@noldova/teamrun.core";
 
 import { ExecutableSource } from "../../enums/executable-source.js";
+import { AntigravityRelease } from "../../models/antigravity-release.js";
 import { AntigravityServer } from "../../models/antigravity-server.js";
 import { LocatedExecutable } from "../../models/located-executable.js";
 import { Resources } from "../../resources.js";
@@ -183,8 +184,10 @@ export class ExecutableLocator {
   }
 
   public locateAntigravity(installDirectory: string): LocatedExecutable | null {
-    const name = this.isWindows ? Resources.antigravityWindowsExecutableName : Resources.antigravityExecutableName;
-    const candidate = join(installDirectory, Resources.antigravityVersion, name);
+    const version = AntigravityRelease.installedVersion(installDirectory, this.platform);
+    if (Object.isNull(version))
+      return null;
+    const candidate = join(installDirectory, version, AntigravityRelease.executableNameOf(this.platform));
     return existsSync(candidate) && existsSync(this.antigravityHarness(candidate)) ? new LocatedExecutable(candidate, ExecutableSource.Managed) : null;
   }
 

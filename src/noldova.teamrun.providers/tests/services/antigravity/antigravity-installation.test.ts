@@ -66,7 +66,7 @@ export class AntigravityInstallationTests {
     const installer = new FakeInstaller();
     let reads = 0;
     const installation = new AntigravityInstallation(installer, chosen => AntigravityInstallationTests.server(path, chosen, ExecutableSource.Path),
-      () => Promise.resolve(++reads === 1 ? "1.3.4" : "2.0.0"));
+      () => Promise.resolve(++reads === 1 ? "1.3.4" : "1.2.0"));
 
     Assert.isFalse(installation.isInstalled);
     Assert.isNull(installation.foundPath ?? null);
@@ -84,7 +84,7 @@ export class AntigravityInstallationTests {
     Assert.areEqual(2, reads);
     Assert.isNull(changed.installed);
     Assert.isFalse(installation.isInstalled);
-    Assert.areEqual(Resources.formatAntigravityPathUnsupported(path, "2.0.0"), installation.notInstalledReason ?? null);
+    Assert.areEqual(Resources.formatAntigravityPathUnsupported(path, "1.2.0"), installation.notInstalledReason ?? null);
 
     installer.isInstalled = true;
     Assert.isTrue(installation.isInstalled);

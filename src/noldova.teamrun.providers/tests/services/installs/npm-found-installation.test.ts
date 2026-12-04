@@ -1,0 +1,244 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { type IProviderKindInstallation, ProviderKindVersions } from "@noldova/teamrun.core";
+import {
+  CommandRunner,
+  InstallCancelledException,
+  type LocatedExecutable,
+  NodeProcessStarter,
+  NpmFoundInstallation,
+  NpmGlobalPackage,
+  ProcessTerminator,
+  Resources
+} from "@noldova/teamrun.providers";
+
+import { FakeNpm } from "../../fixtures/fake-npm.fixture.js";
+import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
+import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+
+const PACKAGE = "@openai/codex";
+const LATEST = `/${PACKAGE}/latest`;
+const IS_WINDOWS = process.platform === Resources.windowsPlatform;
+
+class FoundInstaller implements IProviderKindInstallation {
+  public readonly unavailable: string | null = null;
+  public readonly missingTool: string | null = null;
+  public readonly isInstalled: boolean = true;
+  public readonly foundPath: string | null;
+  public readonly checks: boolean[] = [];
+  public installs: number = 0;
+  private readonly installed: string | null;
+
+  public constructor(foundPath: string | null, installed: string | null) {
+    this.foundPath = foundPath;
+    this.installed = installed;
+  }
+
+  public readVersions(checksLatest: boolean): Promise<ProviderKindVersions> {
+    this.checks.push(checksLatest);
+    return Promise.resolve(new ProviderKindVersions(this.installed, checksLatest ? "9.9.9" : null, "A notice."));
+  }
+
+  public install(): Promise<string> {
+    this.installs++;
+    return Promise.resolve("own copy");
+  }
+}
+
+class NpmLayout {
+  public readonly prefix: string;
+  public readonly program: string;
+  public readonly manifestName: string;
+
+  public constructor(directory: TemporaryDirectory, version: string | null) {
+    this.prefix = realpathSync(directory.path);
+    this.manifestName = [...(IS_WINDOWS ? [] : Resources.npmGlobalModulesSegments), ...(IS_WINDOWS ? [Resources.acpNpmModulesFolder] : []), PACKAGE,
+      Resources.acpNpmManifestName].join("/");
+    const packageFolder = dirname(join(this.prefix, this.manifestName));
+    mkdirSync(packageFolder, { recursive: true });
+    if (!Object.isNull(version))
+      writeFileSync(join(this.prefix, this.manifestName), JSON.stringify({ name: PACKAGE, version }));
+    if (IS_WINDOWS) {
+      this.program = join(this.prefix, "codex.cmd");
+      writeFileSync(this.program, "@echo off\r\n");
+      return;
+    }
+    mkdirSync(join(packageFolder, "bin"));
+    writeFileSync(join(packageFolder, "bin", "codex.js"), "program");
+    mkdirSync(join(this.prefix, "bin"));
+    this.program = join(this.prefix, "bin", "codex");
+    symlinkSync(join(packageFolder, "bin", "codex.js"), this.program);
+  }
+
+  public manifest(version: string): Readonly<Record<string, string>> {
+    return { [this.manifestName]: JSON.stringify({ name: PACKAGE, version }) };
+  }
+}
+
+@TestClass
+export class NpmFoundInstallationTests {
+  @TestMethod
+  public anNpmInstallReadsNpmsLatestWhenAskedAndOffersANewerOneAsItsUpdateButNotTheOneItHas(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      const inner = new FoundInstaller(layout.program, "0.163.0");
+      const installation = NpmFoundInstallationTests.create(inner, server, () => null);
+
+      server.serve(LATEST, Buffer.from(JSON.stringify({ name: PACKAGE, version: "0.174.0" })));
+      const newer = await installation.readVersions(true);
+      const unchecked = await installation.readVersions(false);
+      server.serve(LATEST, Buffer.from(JSON.stringify({ name: PACKAGE, version: "0.163.0" })));
+      const current = await installation.readVersions(true);
+
+      Assert.areEqual("0.163.0 0.174.0 0.174.0 A notice.", `${newer.installed} ${newer.latest} ${newer.update} ${newer.notice}`);
+      Assert.areEqual("0.163.0 null null", `${unchecked.installed} ${unchecked.latest} ${unchecked.update}`);
+      Assert.areEqual("0.163.0 0.163.0 null", `${current.installed} ${current.latest} ${current.update}`);
+      Assert.areEqual("false,false,false", inner.checks.join(","));
+      Assert.areEqual(`${LATEST},${LATEST}`, server.requests.map(t => t.split(" ")[0]).join(","));
+      Assert.areEqual(layout.program, installation.foundPath);
+    });
+  }
+
+  @TestMethod
+  public anNpmInstallReadsItsVersionFromItsManifestWhenTheProgramDoesntSayIt(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, null), server, () => null);
+      server.serve(LATEST, Buffer.from(JSON.stringify({ version: "0.174.0" })));
+
+      const versions = await installation.readVersions(true);
+
+      Assert.areEqual("0.163.0 0.174.0", `${versions.installed} ${versions.update}`);
+    });
+  }
+
+  @TestMethod
+  public aRegistryThatCantBeReachedOrAnswersNoVersionLeavesNoUpdateAndUpdatesNothing(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      const npm = new FakeNpm(NpmFoundInstallationTests.folder(directory, "npm"), layout.manifest("0.174.0"));
+      const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => npm.executable);
+      const answers: readonly [Buffer | null, number, string][] = [
+        [null, 404, Resources.formatReleaseChannelFailed("Codex", 404)],
+        [Buffer.from("not json"), 200, Resources.formatReleaseChannelUnreadable("Codex")],
+        [Buffer.from(JSON.stringify({ version: "latest" })), 200, Resources.formatReleaseChannelUnreadable("Codex")],
+        [Buffer.from(JSON.stringify({ name: PACKAGE })), 200, Resources.formatReleaseChannelUnreadable("Codex")]
+      ];
+      for (const [body, status, reason] of answers) {
+        if (!Object.isNull(body))
+          server.serve(LATEST, body, status);
+
+        const versions = await installation.readVersions(true);
+        const failure = await Assert.throwsAsync(() => installation.install(() => undefined, new AbortController().signal), Error);
+
+        Assert.areEqual("0.163.0 null null", `${versions.installed} ${versions.latest} ${versions.update}`, reason);
+        Assert.areEqual(reason, failure.message);
+      }
+      const closed = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), "http://127.0.0.1:9/", () => npm.executable);
+      const unreachable = await Assert.throwsAsync(() => closed.install(() => undefined, new AbortController().signal), Error);
+      Assert.areEqual("null", String((await closed.readVersions(true)).latest));
+      Assert.areEqual(Resources.formatReleasesUnreachable("Codex"), unreachable.message);
+      Assert.areEqual("0.163.0", NpmGlobalPackage.find(layout.program, PACKAGE, process.platform)?.readVersion());
+    });
+  }
+
+  @TestMethod
+  public aFoundCopyThatIsntAGlobalNpmInstallOfThePackageIsTheKindsOwnToReadAndToInstall(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      mkdirSync(directory.resolve("other"));
+      const elsewhere = directory.resolve("other", "codex");
+      writeFileSync(elsewhere, "program");
+      const cases: readonly (string | null)[] = [elsewhere, null, directory.resolve("other", "missing"), layout.program];
+      for (const [index, path] of cases.entries()) {
+        const inner = new FoundInstaller(path, "0.163.0");
+        const installation = NpmFoundInstallationTests.create(inner, server, () => null, index === cases.length - 1 ? "@openai/other" : PACKAGE);
+
+        const versions = await installation.readVersions(true);
+        const installed = await installation.install(() => undefined, new AbortController().signal);
+
+        Assert.areEqual("0.163.0 9.9.9 true 1 own copy", `${versions.installed} ${versions.latest} ${inner.checks.join()} ${inner.installs} ${installed}`, String(index));
+      }
+      Assert.areEqual(0, server.requests.length);
+      Assert.isNull(NpmGlobalPackage.find(elsewhere, PACKAGE, process.platform));
+    });
+  }
+
+  @TestMethod
+  public updateRunsNpmsGlobalInstallOfTheLatestUnderThePackagesOwnPrefixAndChecksItTookPastCancelling(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      const npm = new FakeNpm(NpmFoundInstallationTests.folder(directory, "npm"), layout.manifest("0.174.0"));
+      const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => npm.executable);
+      server.serve(LATEST, Buffer.from(JSON.stringify({ version: "0.174.0" })));
+      let commits = 0;
+
+      const installed = await installation.install(() => undefined, new AbortController().signal, () => commits++);
+
+      Assert.areEqual(layout.program, installed);
+      Assert.areEqual(1, commits);
+      Assert.areEqual([...Resources.npmGlobalInstallArguments, "--prefix", layout.prefix, "@openai/codex@0.174.0"].join(" "), npm.arguments.join(" "));
+      Assert.areEqual("0.174.0", NpmGlobalPackage.find(layout.program, PACKAGE, process.platform)?.readVersion());
+      Assert.areEqual(layout.prefix, NpmGlobalPackage.find(layout.program, PACKAGE, process.platform)?.prefix);
+    });
+  }
+
+  @TestMethod
+  public anUpdateFailsWithTheReasonWhenNpmIsMissingRefusesOrLeavesAnotherVersionAndStopsIfCancelledBeforeNpmStarts(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      server.serve(LATEST, Buffer.from(JSON.stringify({ version: "0.174.0" })));
+      const refusing = new FakeNpm(NpmFoundInstallationTests.folder(directory, "refusing"), {}, 1, "EACCES: permission denied\n");
+      const idle = new FakeNpm(NpmFoundInstallationTests.folder(directory, "idle"), {});
+      const cases: readonly [() => LocatedExecutable | null, string][] = [
+        [() => null, Resources.formatNpmUpdateNoNpm("Codex")],
+        [() => refusing.executable, Resources.formatNpmUpdateFailed("Codex", "0.174.0", 1, "EACCES: permission denied")],
+        [() => idle.executable, Resources.formatNpmUpdateNotTaken("Codex", "0.174.0", layout.prefix, "0.163.0")]
+      ];
+      for (const [locate, reason] of cases) {
+        const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, locate);
+
+        const failure = await Assert.throwsAsync(() => installation.install(() => undefined, new AbortController().signal), Error);
+
+        Assert.areEqual(reason, failure.message);
+      }
+      const cancel = new AbortController();
+      cancel.abort();
+      let commits = 0;
+      const cancelled = await Assert.throwsAsync(() => NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server,
+        () => refusing.executable).install(() => undefined, cancel.signal, () => commits++), InstallCancelledException);
+      Assert.areEqual(Resources.formatInstallCancelled("Codex"), cancelled.message);
+      Assert.areEqual(0, commits);
+      Assert.areEqual("npm took too long to update Codex to 0.174.0.", Resources.formatNpmUpdateFailed("Codex", "0.174.0", null, String.empty));
+      Assert.areEqual("npm finished, but Codex in /usr is unreadable, not 0.174.0.", Resources.formatNpmUpdateNotTaken("Codex", "0.174.0", "/usr", null));
+    });
+  }
+
+  private static create(inner: IProviderKindInstallation, registry: LocalHttpServer | string, locateNpm: () => LocatedExecutable | null,
+    packageName: string = PACKAGE): NpmFoundInstallation {
+    const address = typeof registry === "string" ? registry : registry.url("/");
+    return new NpmFoundInstallation(inner, "Codex", packageName, process.platform, locateNpm,
+      new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), process.env, address, 60_000, 10_000);
+  }
+
+  private static folder(directory: TemporaryDirectory, name: string): string {
+    const path = directory.resolve(name);
+    mkdirSync(path);
+    return path;
+  }
+
+  private static async withServer(test: (server: LocalHttpServer, directory: TemporaryDirectory) => Promise<void>): Promise<void> {
+    await using server = await LocalHttpServer.start();
+    using directory = new TemporaryDirectory();
+    await test(server, directory);
+  }
+}

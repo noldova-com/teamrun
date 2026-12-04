@@ -22,9 +22,10 @@ export class CommandLineTool implements IProviderTool {
   private readonly environment: NodeJS.ProcessEnv;
   private readonly installCommand: string | null;
   private readonly subscribeUrl: string | null;
+  private readonly hint: (path: string) => string | null;
 
   public constructor(kind: string, locate: () => LocatedExecutable | null, versionReader: ExecutableVersionReader, environment: NodeJS.ProcessEnv,
-    installCommand: string | null, subscribeUrl: string | null) {
+    installCommand: string | null, subscribeUrl: string | null, hint: (path: string) => string | null = () => null) {
     ArgumentException.throwIfNullOrWhitespace(kind, Resources.kindParameterName);
 
     this.kind = kind;
@@ -33,12 +34,14 @@ export class CommandLineTool implements IProviderTool {
     this.environment = environment;
     this.installCommand = installCommand;
     this.subscribeUrl = subscribeUrl;
+    this.hint = hint;
   }
 
   public async check(): Promise<ProviderTool> {
     const located = this.locate();
     const version = Object.isNull(located) ? null : await this.versionReader.read(located.toCommand(), this.environment);
-    return new ProviderTool(this.kind, !Object.isNull(located), version, this.installCommand, this.subscribeUrl);
+    return new ProviderTool(this.kind, !Object.isNull(located), version, this.installCommand, this.subscribeUrl,
+      Object.isNull(located) ? null : this.hint(located.path));
   }
 
   public static installCommandFor(platform: string, posixCommand: string, windowsCommand: string | null): string | null {
