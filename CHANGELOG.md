@@ -18,7 +18,7 @@ The pull request that then names the version here on `main` also adds the releas
   - on macOS, a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows;
   - Escape on a control of a view's toolbar band gives the focus back in one press, even while its tooltip shows;
   - closing a tab puts the focus in the page of the tab that becomes active, where it last was.
-- **Checkpoints and Git:** TeamRun ships checkpoints 0.0.14 and Git 0.0.25, which takes any checkpoints and terminal release in its range (#PR):
+- **Checkpoints and Git:** TeamRun ships checkpoints 0.0.14 and Git 0.0.25, which takes any checkpoints and terminal release in its range (#539):
   - a reply's capture of an unchanged folder walks only what changed since the last one, so in a large folder it takes a fraction of the time;
   - a file over 10 MiB that no reply touched no longer shows as "Changed while this reply ran, but not by its tools" under every reply;
   - checkpoints now follow the folder's `.gitignore` files by default, so ignored build output such as `node_modules` stays out of checkpoints and out of the 1 GiB limit; anyone who had Follow .gitignore files off and wants it off should turn it off again.
