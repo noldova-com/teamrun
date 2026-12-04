@@ -13,6 +13,7 @@ import { userEvent } from "vitest/browser";
 
 import { EditedFilesComponent } from "../../src/app/components/edited-files/edited-files.component";
 import { ReplyExpansion } from "../../src/app/models/reply-expansion";
+import { ExpandedStates } from "./expanded-states.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { ShownPath } from "./shown-path.fixture";
 import { Wait } from "./wait.fixture";
@@ -96,12 +97,13 @@ export class EditedFilesFixture {
     return PartReads.buttonOf(button);
   }
 
-  public static expandedStates(row: ParentNode): (string | null)[] {
-    return [PartReads.one(row, "button.name").getAttribute("aria-expanded"), EditedFilesFixture.expandButton(row).getAttribute("aria-expanded")];
+  public static expandedStates(row: ParentNode): ExpandedStates {
+    const name = PartReads.one(row, "button.name").getAttribute("aria-expanded");
+    return new ExpandedStates(name, EditedFilesFixture.expandButton(row).getAttribute("aria-expanded"));
   }
 
   public static shownPaths(root: ParentNode): ShownPath[] {
-    return [...root.querySelectorAll<HTMLElement>(".path")].map(t => new ShownPath(t.querySelector(".directory")?.textContent ?? "", t.textContent ?? ""));
+    return [...root.querySelectorAll<HTMLElement>(".path")].map(t => new ShownPath(PartReads.one(t, ".directory").textContent, t.textContent ?? ""));
   }
 
   public static countsOf(row: Element, first: string): string {

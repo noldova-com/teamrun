@@ -7,10 +7,10 @@
  */
 
 export class ShownPath {
-  public readonly directory: string;
+  public readonly directory: string | null;
   public readonly text: string;
 
-  public constructor(directory: string, text: string) {
+  public constructor(directory: string | null, text: string) {
     this.directory = directory;
     this.text = text;
   }

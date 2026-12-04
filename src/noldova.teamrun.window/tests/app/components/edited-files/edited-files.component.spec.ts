@@ -14,6 +14,7 @@ import { userEvent } from "vitest/browser";
 
 import { ReplyExpansion } from "../../../../src/app/models/reply-expansion";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
+import { ExpandedStates } from "../../../fixtures/expanded-states.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RelativePathCase } from "../../../fixtures/relative-path-case.fixture";
@@ -97,15 +98,15 @@ describe("EditedFilesComponent", () => {
     const row = files.one("li");
     const name = PartReads.one(row, "button.name");
 
-    expect(EditedFilesFixture.expandedStates(row)).toEqual(["false", "false"]);
+    expect(EditedFilesFixture.expandedStates(row)).toEqual(new ExpandedStates("false", "false"));
     await files.clickAsync(EditedFilesFixture.expandButton(row));
-    expect(EditedFilesFixture.expandedStates(row)).toEqual(["true", "true"]);
+    expect(EditedFilesFixture.expandedStates(row)).toEqual(new ExpandedStates("true", "true"));
     await files.clickAsync(name);
-    expect(EditedFilesFixture.expandedStates(row)).toEqual(["false", "false"]);
+    expect(EditedFilesFixture.expandedStates(row)).toEqual(new ExpandedStates("false", "false"));
     await files.clickAsync(name);
-    expect(EditedFilesFixture.expandedStates(row)).toEqual(["true", "true"]);
+    expect(EditedFilesFixture.expandedStates(row)).toEqual(new ExpandedStates("true", "true"));
     await files.clickAsync(EditedFilesFixture.expandButton(row));
-    expect(EditedFilesFixture.expandedStates(row)).toEqual(["false", "false"]);
+    expect(EditedFilesFixture.expandedStates(row)).toEqual(new ExpandedStates("false", "false"));
   });
 
   it("sums the files, shows the first three until asked for the rest, and opens a diff with its lines' marks", async () => {
@@ -237,19 +238,31 @@ describe("EditedFilesComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("fills its folding summary row with the hover color while the pointer is over it, and leaves it clear at rest", async () => {
+    it("fills its folding summary row with the hover color, inside the card's rounded corners, while the pointer is over it, and clear at rest", async () => {
       const edits = [EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")])];
       const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
       const header = files.button("button.header");
+      const card = EditedFilesFixture.box(files.element);
+      const border = AppearanceFixture.measureLook("border-width");
       const park = await AppearanceFixture.parkPointerAsync();
-      const resting = getComputedStyle(header).backgroundColor;
-      park.remove();
-      await PointerFixture.hoverAsync(header);
-      const hovered = getComputedStyle(header).backgroundColor;
+      try {
+        expect(getComputedStyle(header).backgroundColor).toMatch(/, 0\)$/);
+      } finally {
+        park.remove();
+      }
+      try {
+        await PointerFixture.hoverAsync(header);
+        const hovered = getComputedStyle(header).backgroundColor;
+        const corners = [document.elementFromPoint(card.left + border + 1, card.top + border + 1),
+          document.elementFromPoint(card.right - border - 1, card.bottom - border - 1)];
 
-      expect(resting).toMatch(/, 0\)$/);
-      if (forcedColors === "none")
-        expect(hovered).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover"));
+        expect(Number.parseFloat(getComputedStyle(files.element).borderTopLeftRadius)).toBeGreaterThan(border + 1);
+        expect(corners.map(t => header.contains(t))).toEqual([false, false]);
+        if (forcedColors === "none")
+          expect(hovered).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover"));
+      } finally {
+        (await AppearanceFixture.parkPointerAsync()).remove();
+      }
     });
 
     it("paints each line across the whole scroll width of an unwrapped diff, and across its width when wrapped", async () => {
