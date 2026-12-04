@@ -9,7 +9,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 5, 2026*
 
-Updates for the providers you installed with npm, Antigravity's newest server, and the brand's marks on the documentation site.
+Updates for the providers you installed with npm, Antigravity's newest server, faster checkpoints, and the brand's marks on the documentation site.
 
 - **Provider updates.**
   Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm shows a newer version from the npm registry, with Update to install it in the same place.
@@ -17,6 +17,9 @@ Updates for the providers you installed with npm, Antigravity's newest server, a
 - **Antigravity's newest server.**
   TeamRun installs and updates Antigravity's latest server, 1.3.0 or newer, from Google's own release folder.
   When the check can't reach its source, the installed server keeps working and its heading says so.
+- **Faster, steadier checkpoints.**
+  A large file you didn't touch no longer shows as changed after a reply.
+  Checkpoints follow your project's ignore files by default, and taking one is faster.
 - **The brand everywhere.**
   The documentation site's header and footer marks, favicon and share image are the common Noldova brand's, as the app's icons are.
 - **Smoother windows.**
