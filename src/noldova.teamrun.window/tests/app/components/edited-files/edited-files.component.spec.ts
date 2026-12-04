@@ -242,7 +242,7 @@ describe("EditedFilesComponent", () => {
       const edits = [EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")])];
       const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
       const header = files.button("button.header");
-      const card = EditedFilesFixture.box(files.element);
+      const row = EditedFilesFixture.box(header);
       const border = AppearanceFixture.measureLook("border-width");
       const park = await AppearanceFixture.parkPointerAsync();
       try {
@@ -253,10 +253,9 @@ describe("EditedFilesComponent", () => {
       try {
         await PointerFixture.hoverAsync(header);
         const hovered = getComputedStyle(header).backgroundColor;
-        const corners = [document.elementFromPoint(card.left + border + 1, card.top + border + 1),
-          document.elementFromPoint(card.right - border - 1, card.bottom - border - 1)];
+        const corners = [document.elementFromPoint(row.left + 0.5, row.top + 0.5), document.elementFromPoint(row.right - 0.5, row.bottom - 0.5)];
 
-        expect(Number.parseFloat(getComputedStyle(files.element).borderTopLeftRadius)).toBeGreaterThan(border + 1);
+        expect(Number.parseFloat(getComputedStyle(files.element).borderTopLeftRadius)).toBeGreaterThan(border + 2);
         expect(corners.map(t => header.contains(t))).toEqual([false, false]);
         if (forcedColors === "none")
           expect(hovered).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover"));
