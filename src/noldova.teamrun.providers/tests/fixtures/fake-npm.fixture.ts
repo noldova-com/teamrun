@@ -23,16 +23,18 @@ for (const [name, text] of Object.entries(plan.files)) {
 }
 process.stderr.write(plan.stderr);
 process.exitCode = plan.exitCode;
+if (plan.hangs)
+  setInterval(() => undefined, 1000);
 `;
 
   public readonly executable: LocatedExecutable;
 
   private readonly directory: string;
 
-  public constructor(directory: string, files: Readonly<Record<string, string>>, exitCode: number = 0, stderr: string = "") {
+  public constructor(directory: string, files: Readonly<Record<string, string>>, exitCode: number = 0, stderr: string = "", hangs: boolean = false) {
     this.directory = directory;
     writeFileSync(join(directory, "fake-npm.cjs"), FakeNpm.SCRIPT);
-    writeFileSync(join(directory, "plan.json"), JSON.stringify({ files, exitCode, stderr }));
+    writeFileSync(join(directory, "plan.json"), JSON.stringify({ files, exitCode, stderr, hangs }));
     const shim = join(directory, process.platform === "win32" ? "npm.cmd" : "npm");
     writeFileSync(shim, process.platform === "win32" ? `@echo off\r\n"${process.execPath}" "%~dp0fake-npm.cjs" %*\r\n`
       : `#!/bin/sh\nexec "${process.execPath}" "${join(directory, "fake-npm.cjs")}" "$@"\n`);

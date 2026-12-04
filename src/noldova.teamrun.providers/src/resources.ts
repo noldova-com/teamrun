@@ -14,7 +14,6 @@ import { BackgroundTaskStatus, PlanStepStatus, Resources as ProtocolResources, S
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
 import { WriteKind } from "./enums/write-kind.js";
-import { AntigravityReleaseTarget } from "./models/antigravity-release-target.js";
 import { CmdletParameters } from "./models/cmdlet-parameters.js";
 import { CodexChildAnswer } from "./models/codex-child-answer.js";
 import { CommandFlags } from "./models/command-flags.js";
@@ -804,8 +803,9 @@ export class Resources {
   public static readonly antigravityKindId: string = "antigravity";
   public static readonly antigravityDisplayName: string = "Antigravity";
   public static readonly antigravityToolTitle: string = "Antigravity tool";
-  public static readonly antigravityVersion: string = "1.3.0";
-  public static readonly antigravityAcceptedVersionPattern: RegExp = /^1\.3\.\d+$/u;
+  public static readonly antigravityVersionPattern: RegExp = /^\d+\.\d+\.\d+$/u;
+  public static readonly antigravityMinimumVersion: string = "1.3.0";
+  public static readonly antigravityRegistryId: string = "antigravity-acp";
   public static readonly antigravityAuthMethod: string = "oauth-personal";
   public static readonly antigravityExecutableName: string = "agy_acp_server.par";
   public static readonly antigravityWindowsExecutableName: string = "agy_acp_server.exe";
@@ -844,15 +844,8 @@ export class Resources {
   public static readonly savedSecretsFromEnvironmentOnlyShort: string = "reads values only from its environment";
   public static readonly sharedMcpUnconfirmedShort: string = "not confirmed yet";
   public static readonly antigravityExcludedEnvironment: RegExp = /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)|^(?:GEMINI|GOOGLE|GCLOUD|CLOUDSDK|AGY|ANTIGRAVITY)_|^(?:BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TEMP|TMP|TMPDIR)$/i;
-  public static readonly antigravityReleases: readonly AntigravityReleaseTarget[] = [
-    new AntigravityReleaseTarget("darwin-arm64", "macos/agy-acp-server-1.3.0-darwin-arm64.zip", "7cd97045f7b4fe81175a107cdf16f9c51484e3c78a5162cae415338bb6aa5b88", 111_456_962, 278_535_456, 118_611_392),
-    new AntigravityReleaseTarget("darwin-x64", "macos/agy-acp-server-1.3.0-darwin-x86_64.zip", "bb23956b89984bf5d354af2c3725e6c57f0cc1b7228e77a0e91c9c2bc1d47646", 117_245_544, 282_840_688, 124_175_392),
-    new AntigravityReleaseTarget("linux-x64", "linux/agy-acp-server-1.3.0-linux-x86_64.zip", "9fb60956af0a9d76220a4db91ca9ac88e2a2372ad68f985ab5fceace6b825b96", 333_727_150, 926_533_965, 130_388_040),
-    new AntigravityReleaseTarget("linux-arm64", "linux/agy-acp-server-1.3.0-linux-arm64.zip", "500b0bc0fb858e88f4df404d4cedf80bf9298c178291e39e383d6c50b111cbdf", 321_690_363, 930_848_992, 123_224_968),
-    new AntigravityReleaseTarget("win32-x64", "windows/agy-acp-server-1.3.0-windows-x86_64.zip", "65215e0688681fa3116e048a9eab27ef53af1bbd6f3da3f1c52bd4911d8b17f9", 124_509_787, 81_437_336, 145_548_952),
-    new AntigravityReleaseTarget("win32-arm64", "windows/agy-acp-server-1.3.0-windows-arm64.zip", "4a0f469720e9beb9438a979f543fdbfad5022ebe0992c052c590bd78b3144ca3", 124_654_803, 85_893_472, 135_640_216)
-  ];
-  public static readonly antigravityDownloadBase: string = "https://dl.google.com/agy-extensions/releases/";
+  public static readonly antigravityDownloadOrigin: string = "https://dl.google.com/";
+  public static readonly antigravityDownloadPath: string = "/agy-extensions/releases/";
   public static readonly antigravityNoRelease: string = "Antigravity's ACP server has no build for this computer.";
   public static readonly antigravityNoUnzip: string = "Installing Antigravity needs unzip, which this computer does not have.";
   public static readonly stagingPrefix: string = ".teamrun-staging-";
@@ -870,6 +863,8 @@ export class Resources {
   public static readonly executableMode: number = 0o755;
   public static readonly removeRetries: number = 5;
   public static readonly releaseDownloadLimit: number = 1024 * 1024 * 1024;
+  public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]> = "follow";
+  public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]> = "manual";
   public static readonly unwritableErrorCodes: readonly string[] = ["EACCES", "EPERM", "EROFS"];
   public static readonly renameRetryCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly renameRetryFirstDelay: number = 50;
@@ -1106,6 +1101,37 @@ export class Resources {
   public static readonly acpNpmBinPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
   public static readonly npmExecutableName: string = "npm";
   public static readonly npmWindowsExecutableName: string = "npm.cmd";
+  public static readonly npmRegistryAddress: string = "https://registry.npmjs.org/";
+  public static readonly npmLatestSuffix: string = "/latest";
+  public static readonly npmVersionField: string = "version";
+  public static readonly npmDistTagsPrefix: string = "-/package/";
+  public static readonly npmDistTagsSuffix: string = "/dist-tags";
+  public static readonly npmLatestTag: string = "latest";
+  public static readonly npmVersionsField: string = "versions";
+  public static readonly npmAbbreviatedContentType: string = "application/vnd.npm.install-v1+json";
+  public static readonly opencodeNpmMajor: string = "1";
+  public static readonly npmGlobalModulesSegments: readonly string[] = ["lib", "node_modules"];
+  public static readonly npmGlobalInstallArguments: readonly string[] = ["install", "--global", "--no-audit", "--no-fund", "--loglevel=error"];
+  public static readonly npmUpdateTimeout: number = 600_000;
+  public static readonly codexNpmPackage: string = "@openai/codex";
+  public static readonly claudeNpmPackage: string = "@anthropic-ai/claude-code";
+  public static readonly copilotNpmPackage: string = "@github/copilot";
+  public static readonly opencodeNpmPackage: string = "opencode-ai";
+  public static readonly piNpmPackage: string = "@earendil-works/pi-coding-agent";
+  public static readonly homebrewFolderPattern: RegExp = /[\\/](?:Cellar|Caskroom)[\\/]/u;
+  public static readonly wingetFolderPattern: RegExp = /[\\/]Microsoft[\\/]WinGet[\\/](?:Packages|Links)[\\/]/iu;
+  public static readonly homebrewUpgradeCommand: string = "brew upgrade";
+  public static readonly wingetUpgradeCommand: string = "winget upgrade";
+  public static readonly claudeSelfUpdateCommand: string = "claude update";
+  public static readonly copilotSelfUpdateCommand: string = "copilot update";
+  public static readonly cursorSelfUpdateCommand: string = "cursor-agent update";
+  public static readonly grokSelfUpdateCommand: string = "grok update";
+  public static readonly opencodeSelfUpdateCommand: string = "opencode upgrade";
+  public static readonly piSelfUpdateCommand: string = "pi update";
+  public static readonly fxSetupAgainCommand: string = "curl -fsSL https://fx.sh/setup.sh | bash";
+  public static readonly updatesItselfHint: string = "updates on its own";
+  public static readonly updateAsInstalledHint: string = "update it the way you installed it";
+  public static readonly comesWithTeamRunHint: string = "newer versions come with TeamRun's updates";
   public static readonly acpAgentUnpackedName: string = "unpacked";
   public static readonly acpAgentDownloadName: string = "download";
   public static readonly acpAgentUnpackTimeout: number = 300_000;
@@ -3680,7 +3706,8 @@ export class Resources {
   }
 
   public static formatAntigravityPathUnsupported(path: string, version: string | null): string {
-    return `Antigravity's ACP server on PATH, ${path}, is ${version ?? "of an unknown version"}; TeamRun works with 1.3. Install 1.3.0 from TeamRun's providers.`;
+    return `Antigravity's ACP server on PATH, ${path}, is ${version ?? "of an unknown version"}; TeamRun works with ${Resources.antigravityMinimumVersion} or newer. `
+      + "Install the latest from TeamRun's providers.";
   }
 
   public static formatAntigravityChosenNotFound(path: string): string {
@@ -3688,7 +3715,29 @@ export class Resources {
   }
 
   public static formatAntigravityUnsupported(version: string | null): string {
-    return `TeamRun works with Antigravity's ACP server 1.3; this one is ${version ?? "of an unknown version"}. Install 1.3.0 from TeamRun's providers.`;
+    return `TeamRun works with Antigravity's ACP server ${Resources.antigravityMinimumVersion} or newer; this one is ${version ?? "of an unknown version"}. `
+      + "Install the latest from TeamRun's providers.";
+  }
+
+  public static formatAntigravityRegistryFailed(reason: string): string {
+    return `TeamRun couldn't read Antigravity's latest server from the ACP registry: ${reason}. Nothing was installed.`;
+  }
+
+  public static formatAntigravityRegistryUnusable(version: string | null): string {
+    return `The ACP registry lists ${Object.isNull(version) ? "no Antigravity server" : `Antigravity's server as ${version}, which TeamRun can't use`}. Nothing was installed.`;
+  }
+
+  public static formatAntigravityRegistryNoBuild(version: string): string {
+    return `The ACP registry lists no build of Antigravity's server ${version} with a SHA-256 for this computer. Nothing was installed.`;
+  }
+
+  public static formatAntigravityAddressRefused(version: string, address: string): string {
+    return `The ACP registry points Antigravity's server ${version} at ${address}, which isn't Google's ${Resources.antigravityDownloadOrigin.slice(0, -1)}`
+      + `${Resources.antigravityDownloadPath}. Nothing was installed.`;
+  }
+
+  public static formatAntigravityCheckFailed(reason: string): string {
+    return `The check for a newer server failed: ${reason}`;
   }
 
   public static formatAntigravityIncomplete(directory: string): string {
@@ -3868,6 +3917,27 @@ export class Resources {
 
   public static formatReleaseChannelFailed(name: string, status: number): string {
     return `Reading the latest ${name} version failed with HTTP status ${status}. Nothing was installed.`;
+  }
+
+  public static formatInstallLeftToPerson(name: string): string {
+    return `TeamRun doesn't install ${name}; install it with its own install command.`;
+  }
+
+  public static formatUpdateWith(command: string): string {
+    return `update with ${command}`;
+  }
+
+  public static formatNpmUpdateNoNpm(name: string): string {
+    return `This ${name} was installed with npm, and npm isn't on this computer's PATH. Install Node.js, then try again.`;
+  }
+
+  public static formatNpmUpdateFailed(name: string, version: string, exitCode: number | null, output: string): string {
+    const failure = Object.isNull(exitCode) ? `npm took too long to update ${name} to ${version}.` : `npm couldn't update ${name} to ${version}: exit code ${exitCode}.`;
+    return `${failure}${output.length === 0 ? String.empty : ` ${output}`}`;
+  }
+
+  public static formatNpmUpdateNotTaken(name: string, version: string, prefix: string, now: string | null): string {
+    return `npm finished, but ${name} in ${prefix} is ${Object.isNull(now) ? "unreadable" : now}, not ${version}.`;
   }
 
   public static formatReleaseChannelUnreadable(name: string): string {

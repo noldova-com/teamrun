@@ -17,6 +17,7 @@ import { type IProcessStarter, NodeProcessStarter, ProviderAbilityTable, Resourc
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
+import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
 import { OpencodeTestHost } from "../../fixtures/opencode-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -29,6 +30,16 @@ export class OpencodeAdapterTests {
   public async passesAListedSlashCommandUnwrappedAndAnswersAnyOtherBeforeSendingIt(): Promise<void> {
     await using host = new OpencodeTestHost();
     await AcpCommandCheck.passesOnlyListedCommandsAsync(host.createAdapter(AcpCommandCheck.environment(host.directory.path)), host.request("unused"), host.directory.path);
+  }
+
+  @TestMethod
+  public async checksAndUpdatesItsCopyThroughNpmOnlyWhenNpmInstalledIt(): Promise<void> {
+    await using host = new OpencodeTestHost();
+    const npm = NpmCopy.of(host.directory.resolve("npm"), Resources.opencodeNpmPackage, true);
+    const other = NpmCopy.of(host.directory.resolve("other"), Resources.opencodeNpmPackage, false);
+
+    Assert.areEqual("true undefined undefined", [host.createAdapter(undefined, undefined, undefined, npm).installation === npm,
+      host.createAdapter(undefined, undefined, undefined, other).installation, host.createAdapter().installation].map(String).join(" "));
   }
 
   @TestMethod

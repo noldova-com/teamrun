@@ -13,6 +13,7 @@
     "../src/*/scripts/**/*.ts"
   ],
   "exclude": [
-    "profile"
+    "profile",
+    "live"
   ]
 }

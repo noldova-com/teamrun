@@ -15,12 +15,16 @@ import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
 import type {
+  AcpAgentOffer,
+  AcpStoredAgent,
   ApprovalAsk,
   ForkRequest,
+  IAcpAgentCatalog,
   ILog,
   IProviderAdapter,
   IProviderKindInstallation,
   IProviderTool,
+  ISharedMcpSecrets,
   ISignInListener,
   ITimer,
   ITurnListener,
@@ -1992,8 +1996,13 @@ export declare class AcpRegistry {
    * The id, or the position when it has none, of each entry left out because it couldn't be read.
    */
   public readonly skipped: readonly string[];
+  /**
+   * The valid entries of providers TeamRun runs itself, `Resources.acpRegistryOwnProviderIds`, which stay out of `agents` and in `skipped`; TeamRun
+   * reads Antigravity's latest server from its entry.
+   */
+  public readonly providers: readonly AcpRegistryAgent[];
 
-  public constructor(agents: readonly AcpRegistryAgent[], skipped?: readonly string[]);
+  public constructor(agents: readonly AcpRegistryAgent[], skipped?: readonly string[], providers?: readonly AcpRegistryAgent[]);
 
   /**
    * Reads the registry's `registry.json`, leaving out each entry that isn't a valid agent and keeping the first entry of an id listed twice.
@@ -2005,6 +2014,11 @@ export declare class AcpRegistry {
    * The agent with the id, or `null` when the registry lists none.
    */
   public find(id: string): AcpRegistryAgent | null;
+
+  /**
+   * The entry of a provider TeamRun runs itself with the id, or `null` when the registry lists no valid one.
+   */
+  public findProvider(id: string): AcpRegistryAgent | null;
 }
 
 /**
@@ -2044,9 +2058,9 @@ export declare class AcpRegistryAgent {
   /**
    * Reads one entry of the registry's `agents`, ignoring platform keys the registry doesn't define.
    * @throws Error when the id isn't usable, starts with `local-`, which local commands' kinds use, or is a Windows device name such as `con`; when it
-   * is in `Resources.acpRegistryOwnProviderIds`, a provider TeamRun runs itself; or when the version or a distribution isn't valid.
+   * is in `Resources.acpRegistryOwnProviderIds`, a provider TeamRun runs itself, unless `isProvider`; or when the version or a distribution isn't valid.
    */
-  public static fromJson(reader: JsonReader): AcpRegistryAgent;
+  public static fromJson(reader: JsonReader, isProvider?: boolean): AcpRegistryAgent;
 
   /**
    * Whether an id can name a kind: a lowercase letter, then lowercase letters, digits and hyphens, at most `Resources.acpRegistryIdMaxLength` in all.
@@ -3679,11 +3693,12 @@ export declare class Resources {
   public static readonly antigravityKindId: string;
   public static readonly antigravityDisplayName: string;
   public static readonly antigravityToolTitle: string;
-  public static readonly antigravityVersion: string;
-  /**
-   * The Antigravity server versions TeamRun accepts: any patch of the pinned major and minor, `1.3.x`.
-   */
-  public static readonly antigravityAcceptedVersionPattern: RegExp;
+  /** What an Antigravity server's version must look like, `<major>.<minor>.<patch>`, before it is compared. */
+  public static readonly antigravityVersionPattern: RegExp;
+  /** The oldest Antigravity server TeamRun accepts; any newer one is accepted too. */
+  public static readonly antigravityMinimumVersion: string;
+  /** Antigravity's entry in the ACP registry, which names its latest server and each build's address and SHA-256. */
+  public static readonly antigravityRegistryId: string;
   public static readonly antigravityAuthMethod: string;
   public static readonly antigravityExecutableName: string;
   public static readonly antigravityWindowsExecutableName: string;
@@ -3726,8 +3741,9 @@ export declare class Resources {
   /** `formatSharedMcpUnconfirmed` in a few words, `not confirmed yet`. */
   public static readonly sharedMcpUnconfirmedShort: string;
   public static readonly antigravityExcludedEnvironment: RegExp;
-  public static readonly antigravityReleases: readonly AntigravityReleaseTarget[];
-  public static readonly antigravityDownloadBase: string;
+  /** The only origin, with `antigravityDownloadPath`, TeamRun downloads Antigravity's server from, whatever the registry lists. */
+  public static readonly antigravityDownloadOrigin: string;
+  public static readonly antigravityDownloadPath: string;
   public static readonly antigravityNoRelease: string;
   public static readonly antigravityNoUnzip: string;
   /**
@@ -3747,6 +3763,8 @@ export declare class Resources {
   public static readonly removeRetries: number;
   /** The most bytes a release download of no published size may have: 1 GiB. */
   public static readonly releaseDownloadLimit: number;
+  public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]>;
+  public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]>;
   /** The file-system error codes that mean a folder can't be written: EACCES, EPERM and EROFS. */
   public static readonly unwritableErrorCodes: readonly string[];
   /** The file-system error codes a rename on Windows is tried again on, while something such as a virus scanner still holds a file just run: EPERM, EACCES and EBUSY. */
@@ -4045,6 +4063,44 @@ export declare class Resources {
   public static readonly acpNpmBinPattern: RegExp;
   public static readonly npmExecutableName: string;
   public static readonly npmWindowsExecutableName: string;
+  /** npm's public registry, whose `<package>/latest` answers a package's latest version. */
+  public static readonly npmRegistryAddress: string;
+  public static readonly npmLatestSuffix: string;
+  public static readonly npmVersionField: string;
+  public static readonly npmDistTagsPrefix: string;
+  public static readonly npmDistTagsSuffix: string;
+  public static readonly npmLatestTag: string;
+  public static readonly npmVersionsField: string;
+  public static readonly npmAbbreviatedContentType: string;
+  public static readonly opencodeNpmMajor: string;
+  /** Where a global install keeps its packages under npm's prefix outside Windows. */
+  public static readonly npmGlobalModulesSegments: readonly string[];
+  public static readonly npmGlobalInstallArguments: readonly string[];
+  public static readonly npmUpdateTimeout: number;
+  public static readonly codexNpmPackage: string;
+  public static readonly claudeNpmPackage: string;
+  public static readonly copilotNpmPackage: string;
+  public static readonly opencodeNpmPackage: string;
+  public static readonly piNpmPackage: string;
+  /** A program whose real path is in a Homebrew formula's or cask's folder. */
+  public static readonly homebrewFolderPattern: RegExp;
+  /** A program winget installed, in its packages' folder or its links' folder. */
+  public static readonly wingetFolderPattern: RegExp;
+  public static readonly homebrewUpgradeCommand: string;
+  public static readonly wingetUpgradeCommand: string;
+  public static readonly claudeSelfUpdateCommand: string;
+  public static readonly copilotSelfUpdateCommand: string;
+  public static readonly cursorSelfUpdateCommand: string;
+  public static readonly grokSelfUpdateCommand: string;
+  public static readonly opencodeSelfUpdateCommand: string;
+  public static readonly piSelfUpdateCommand: string;
+  public static readonly fxSetupAgainCommand: string;
+  /** The hint for a program that updates itself, as Muse Code's launcher does. */
+  public static readonly updatesItselfHint: string;
+  /** The hint for a program whose updater TeamRun can't tell. */
+  public static readonly updateAsInstalledHint: string;
+  /** The hint for TeamRun's own copy of a pinned version, which TeamRun's own updates move. */
+  public static readonly comesWithTeamRunHint: string;
   public static readonly acpAgentUnpackedName: string;
   public static readonly acpAgentDownloadName: string;
   public static readonly acpAgentUnpackTimeout: number;
@@ -6538,14 +6594,29 @@ export declare class Resources {
   public static formatAntigravityChosenNotFound(path: string): string;
 
   /**
-   * Explains that an Antigravity server isn't of the pinned major and minor version, 1.3.
+   * Explains that an Antigravity server is older than `antigravityMinimumVersion`, or named no version.
    */
   public static formatAntigravityUnsupported(version: string | null): string;
 
   /**
-   * Explains why the Antigravity server found on `PATH` doesn't count as installed: its version isn't 1.3.x, or it named none.
+   * Explains why the Antigravity server found on `PATH` doesn't count as installed: it is older than `antigravityMinimumVersion`, or named none.
    */
   public static formatAntigravityPathUnsupported(path: string, version: string | null): string;
+
+  /** Explains that the ACP registry couldn't be read for Antigravity's latest server, with the reason. */
+  public static formatAntigravityRegistryFailed(reason: string): string;
+
+  /** Explains that the ACP registry lists no Antigravity server, or one older than the minimum or of no version. */
+  public static formatAntigravityRegistryUnusable(version: string | null): string;
+
+  /** Explains that the ACP registry lists no build with a SHA-256 for this computer. */
+  public static formatAntigravityRegistryNoBuild(version: string): string;
+
+  /** Explains that the ACP registry points the server at an address outside Google's release folder, which TeamRun refuses. */
+  public static formatAntigravityAddressRefused(version: string, address: string): string;
+
+  /** The notice a failed check for a newer server leaves on Antigravity's row, with the reason. */
+  public static formatAntigravityCheckFailed(reason: string): string;
 
   /**
    * Explains that a version folder exists without a complete installation in it.
@@ -6642,6 +6713,25 @@ export declare class Resources {
    * Explains that a tool's release channel answered its latest version with an HTTP status other than success.
    */
   public static formatReleaseChannelFailed(name: string, status: number): string;
+
+  /** The hint that names the command a program updates with, `update with <command>`. */
+  public static formatInstallLeftToPerson(name: string): string;
+  public static formatUpdateWith(command: string): string;
+
+  /**
+   * Explains that a tool found as an npm global install can't update, since npm isn't on `PATH`.
+   */
+  public static formatNpmUpdateNoNpm(name: string): string;
+
+  /**
+   * Explains that npm's global install of a tool's newer version failed or ran out of time, with what npm printed.
+   */
+  public static formatNpmUpdateFailed(name: string, version: string, exitCode: number | null, output: string): string;
+
+  /**
+   * Explains that npm finished, but the package in its prefix isn't the version it was asked for.
+   */
+  public static formatNpmUpdateNotTaken(name: string, version: string, prefix: string, now: string | null): string;
 
   /**
    * Explains that a tool's release channel answered its latest version with something that isn't one.
@@ -10444,8 +10534,11 @@ export declare class CommandLineTool implements IProviderTool {
    * @param subscribeUrl The provider's own page for a subscription, or `null`.
    * @throws ArgumentException when `kind` is blank.
    */
+  /**
+   * @param hint Says, for the program found, how it updates, as `UpdateHints.of` does; its answer is the tool's `updateHint`.
+   */
   public constructor(kind: string, locate: () => LocatedExecutable | null, versionReader: ExecutableVersionReader, environment: NodeJS.ProcessEnv,
-    installCommand: string | null, subscribeUrl: string | null);
+    installCommand: string | null, subscribeUrl: string | null, hint?: (path: string) => string | null);
   /**
    * Chooses a provider's install command for a platform.
    * @param platform The platform, as `process.platform` names it.
@@ -11945,9 +12038,16 @@ export declare class OpencodeAdapter extends AcpAdapter {
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`, and its session lines go to the log, by default none.
    * @param formerProfileDirectory The folder TeamRun once made for OpenCode's first provider, which now means the person's own.
+   * @param npm The update of an OpenCode installed with npm, or `null`, the default, for none.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null);
+    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, npm?: NpmFoundInstallation | null);
+
+  /**
+   * `npm` while the OpenCode found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`, as for a
+   * provider TeamRun doesn't install.
+   */
+  public get installation(): IProviderKindInstallation | undefined;
 }
 
 /**
@@ -11982,7 +12082,13 @@ export declare class PiAdapter implements IProviderAdapter {
    * @param idleTimer Tells the time a kept session has had no turn, for `timings.idleLimit`; a `NodeTimer` by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter, runner: CommandRunner,
-    timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer);
+    timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer,
+    npm?: NpmFoundInstallation | null);
+
+  /**
+   * `npm` while the Pi found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`.
+   */
+  public get installation(): IProviderKindInstallation | undefined;
 
   /**
    * Pi's sign-in command through the copy its turns run, with nothing started (`TerminalSignIn.of`).
@@ -14811,40 +14917,60 @@ export declare class ZipDirectory {
 }
 
 /**
- * One pinned build of Google's Antigravity ACP server: where it downloads from, the archive's SHA-256 and size, and the server's and harness's
- * names and sizes inside it.
+ * A build of Google's Antigravity ACP server: its version, where it downloads from, the archive's SHA-256, and the server's and harness's names.
  */
 export declare class AntigravityRelease {
   public readonly version: string;
   public readonly url: string;
   public readonly sha256: string;
-  public readonly archiveBytes: number;
   public readonly executableName: string;
-  public readonly executableBytes: number;
   public readonly harnessName: string;
-  public readonly harnessBytes: number;
 
-  public constructor(version: string, url: string, sha256: string, archiveBytes: number, executableName: string, executableBytes: number, harnessName: string,
-    harnessBytes: number);
+  public constructor(version: string, url: string, sha256: string, executableName: string, harnessName: string);
+
+  /** The server's file name on a platform, as Node names it. */
+  public static executableNameOf(platform: string): string;
+
+  /** The harness's file name on a platform, as Node names it. */
+  public static harnessNameOf(platform: string): string;
 
   /**
-   * Returns the pinned build for a platform and architecture, as Node names them, or `null` when Google ships none.
+   * Returns whether TeamRun accepts a server's version: a `<major>.<minor>.<patch>` of `Resources.antigravityMinimumVersion` or newer.
    */
-  public static find(platform: string, architecture: string): AntigravityRelease | null;
+  public static accepts(version: string | null): boolean;
+
+  /**
+   * Returns whether an address is an HTTPS one in Google's release folder, `https://dl.google.com/agy-extensions/releases/`, of a `.zip`, with no
+   * credentials, query or fragment.
+   */
+  public static isGoogleAddress(url: string): boolean;
+
+  /**
+   * Returns the newest accepted version whose folder in an install folder holds both the server and the harness, or `null` when none does.
+   */
+  public static installedVersion(directory: string, platform: string): string | null;
 }
 
 /**
- * One target's row in `Resources.antigravityReleases`: Node's platform and architecture, the archive's path under the release, its SHA-256 and
- * size, and the server's and harness's sizes once unpacked.
+ * Reads Antigravity's latest server for this computer from the ACP registry's `antigravity-acp` entry: its version, which must be accepted, and the
+ * build's address, which must be Google's (`AntigravityRelease.isGoogleAddress`), and SHA-256.
  */
-export declare class AntigravityReleaseTarget {
-  public readonly target: string;
-  public readonly file: string;
-  public readonly sha256: string;
-  public readonly archiveBytes: number;
-  public readonly executableBytes: number;
-  public readonly harnessBytes: number;
-  public constructor(target: string, file: string, sha256: string, archiveBytes: number, executableBytes: number, harnessBytes: number);
+export declare class AntigravityReleaseChannel {
+  /**
+   * @param read Reads the registry, as `AcpRegistrySource.readAsync` does; a listing with a `failure` counts as unread.
+   * @param target The registry's name for this computer, as `AcpRegistryAgent.targetOf` gives it.
+   */
+  public constructor(read: () => Promise<AcpRegistryListing>, target: string, platform: string);
+
+  /**
+   * The reader of this computer's latest server, or `null` when the registry names no target for its system and processor.
+   */
+  public static readerFor(read: () => Promise<AcpRegistryListing>, platform: NodeJS.Platform, architecture: string): (() => Promise<AntigravityRelease>) | null;
+
+  /**
+   * @throws ReleaseSourceException with the reason when the registry can't be read, lists no usable server or build, or points it elsewhere.
+   */
+  public readAsync(): Promise<AntigravityRelease>;
 }
 
 /**
@@ -14988,7 +15114,7 @@ export declare class CursorInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -15055,8 +15181,9 @@ export declare class AntigravityInstallation implements IProviderKindInstallatio
 }
 
 /**
- * Installs the pinned Antigravity server into its version's folder: it downloads the archive, checks its size and SHA-256 while it streams,
- * checks that no entry leaves its folder, unpacks it with the system's unzip, checks the server's and harness's sizes, makes them executable, and moves them into place in one rename.
+ * Installs the latest Antigravity server the release channel names into its version's folder: it downloads the archive, checks its size against
+ * what the server sends and its SHA-256 while it streams, stops past 1 GiB, checks that no entry leaves its folder, unpacks it with the system's
+ * unzip, checks that the server and harness are there, makes them executable, moves them into place in one rename, and removes older versions' folders.
  * On an Intel Mac it first re-signs its own copy of the server ad hoc, keeping the hardened runtime and adding only
  * `com.apple.security.cs.allow-unsigned-executable-memory`, which the server's libffi needs to start there.
  * Nothing is left behind when a step fails or the install is cancelled; the signal stops the download, the unpack and the re-sign, and is checked
@@ -15064,7 +15191,8 @@ export declare class AntigravityInstallation implements IProviderKindInstallatio
  */
 export declare class AntigravityInstaller implements IProviderKindInstallation {
   /**
-   * @param release The pinned build, or `null` when there is none for this computer.
+   * @param readRelease Reads the latest build for this computer, as `AntigravityReleaseChannel.readAsync` does, or `null` when the registry names no
+   * target for this computer.
    * @param installDirectory The folder version folders go in.
    * @param extractor The program `ExecutableLocator.locateUnzip` found, or `null`.
    * @param platform The platform, which decides whether the files are made executable and, with the architecture, whether the server is re-signed.
@@ -15073,8 +15201,8 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
    * @param unpackTimeout How long unpacking may take, in milliseconds.
    * @param signTimeout How long re-signing may take, in milliseconds.
    */
-  public constructor(release: AntigravityRelease | null, installDirectory: string, extractor: LocatedExecutable | null, platform: string, architecture: string,
-    codesign: ProcessCommand, runner: CommandRunner, unpackTimeout: number, signTimeout: number);
+  public constructor(readRelease: (() => Promise<AntigravityRelease>) | null, installDirectory: string, extractor: LocatedExecutable | null,
+    platform: string, architecture: string, codesign: ProcessCommand, runner: CommandRunner, unpackTimeout: number, signTimeout: number);
 
   /**
    * The one-line reason this computer can't install Antigravity, or `null` when it can.
@@ -15082,23 +15210,24 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
   public readonly unavailable: string | null;
 
   /**
-   * `Resources.unzipExecutableName` when this computer has a pinned build but no unzip, otherwise `null`.
+   * `Resources.unzipExecutableName` when this computer has a build but no unzip, otherwise `null`.
    */
   public readonly missingTool: string | null;
 
   /**
-   * Whether the pinned version's server and harness are both in its folder.
+   * Whether an accepted version's folder holds both the server and the harness.
    */
   public readonly isInstalled: boolean;
 
   /**
-   * The pinned version as the installed one while it is installed, and as the one an install brings; both `null` when there's no build.
+   * The newest installed version, and, when `checksLatest`, the latest the release channel names; when that read fails, no latest and a notice
+   * with the reason, `Resources.formatAntigravityCheckFailed`.
    */
-  public readVersions(): Promise<ProviderKindVersions>;
+  public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
 
   /**
    * Installs the server, or finds it already installed.
-   * @param progress Called with the bytes received so far and the archive's pinned size.
+   * @param progress Called with the bytes received so far and the size the server sends.
    * @returns The server's path.
    * Leftover staging folders from an earlier install that stopped are removed first.
    * @throws Error with the reason when the computer can't install it, the version folder is incomplete, the download fails its checks, an entry
@@ -15128,6 +15257,103 @@ export declare class ReleaseFile {
 /**
  * Downloads a release's file, the first step every tool's install shares.
  */
+/**
+ * A package npm installed globally that a found program belongs to: outside Windows, one whose real path is in
+ * `<prefix>/lib/node_modules/<package>`; on Windows, one whose shim's folder, npm's prefix, holds `node_modules/<package>`.
+ */
+export declare class NpmGlobalPackage {
+  public readonly name: string;
+  /** npm's prefix the package was installed under, which an update passes as `--prefix`. */
+  public readonly prefix: string;
+  /** The found program's path. */
+  public readonly path: string;
+
+  /**
+   * Finds the global npm package a program belongs to.
+   * @returns The package, or `null` when the program isn't in a global npm install of that package.
+   */
+  public static find(path: string, name: string, platform: string): NpmGlobalPackage | null;
+
+  /**
+   * Reads the installed package's version from its `package.json`.
+   * @returns The version, or `null` when the manifest is missing or names no version.
+   */
+  public readVersion(): string | null;
+}
+
+/**
+ * The installation of a program TeamRun doesn't install, such as OpenCode or Pi, for `NpmFoundInstallation` to update when it is a global npm install:
+ * installed, with its path as `foundPath`, while `locate` finds it; its versions unknown; and an install that fails with
+ * `Resources.formatInstallLeftToPerson`.
+ */
+export declare class FoundProgramInstallation implements IProviderKindInstallation {
+  public readonly unavailable: string | null;
+  public readonly missingTool: string | null;
+  public constructor(locate: () => LocatedExecutable | null, displayName: string);
+  public get isInstalled(): boolean;
+  public get foundPath(): string | null;
+  public readVersions(): Promise<ProviderKindVersions>;
+  public install(): Promise<string>;
+}
+
+/**
+ * A kind's installation that, when the program it found outside TeamRun's own install is a global npm install of the kind's package,
+ * reads the latest version from npm's registry and updates it with npm's global install under the same prefix; otherwise it is the kind's own
+ * installation.
+ */
+export declare class NpmFoundInstallation implements IProviderKindInstallation {
+  /**
+   * @param major The major version the kind's own npm command pins, such as OpenCode's `1`, or `null`, the default, for none: with one, the latest is
+   * the package's `latest` dist-tag when it is in that major, else its `latest-<major>` dist-tag, read from `-/package/<package>/dist-tags`; with none,
+   * `<package>/latest`.
+   */
+  public constructor(inner: IProviderKindInstallation, displayName: string, packageName: string, platform: string, locateNpm: () => LocatedExecutable | null,
+    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major?: string | null);
+
+  /**
+   * Whether the program the inner installation found is a global npm install of the package, read afresh.
+   */
+  public get isNpmInstall(): boolean;
+
+  public get unavailable(): string | null;
+  public get missingTool(): string | null;
+  public get isInstalled(): boolean;
+  public get foundPath(): string | null;
+  public get notInstalledReason(): string | null;
+
+  /**
+   * Reads the versions: for an npm install, the installed one from the kind's own reading, else the package's manifest, and, when
+   * `checksLatest`, npm's latest, `null` when the registry can't be read.
+   */
+  public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
+
+  /**
+   * For an npm install, reads npm's latest and runs `npm install --global --prefix <prefix> <package>@<latest>`, past cancelling once npm starts,
+   * then checks the manifest names that version; otherwise the kind's own install.
+   * @returns The program's path.
+   */
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+}
+
+/**
+ * Says how a program found outside TeamRun's own install updates, from where it is.
+ */
+export declare class UpdateHints {
+  /**
+   * @param npmPackage The kind's npm package, or `null` when it has none.
+   * @param npmCommand The command that updates a global npm install of it, or `null` when TeamRun checks and updates one itself.
+   * @param otherwise The hint for a program from neither npm, Homebrew nor winget.
+   * @returns `npmCommand` for a global npm install of `npmPackage`, `brew upgrade` for one in Homebrew's `Cellar` or `Caskroom`, `winget upgrade` on
+   * Windows for one in winget's folders, else `otherwise`; each but `otherwise` as `Resources.formatUpdateWith` writes it.
+   */
+  public static of(path: string, platform: string, npmPackage: string | null, npmCommand: string | null, otherwise: string | null): string | null;
+
+  /**
+   * A tool's hint: `own` while the kind's program is TeamRun's own copy, its installation naming no `foundPath`, else `found` for the program's path.
+   */
+  public static unlessOwn(installation: IProviderKindInstallation, own: string | null, found: (path: string) => string | null): (path: string) => string | null;
+}
+
 export declare class ReleaseDownload {
   /**
    * Downloads the file to a path no file is at yet, uncompressed, checking its size while it streams and its SHA-256 once it ends.
@@ -15135,6 +15361,8 @@ export declare class ReleaseDownload {
    * @param name The tool's name, for the failures' reasons.
    * @param progress Called with the bytes received so far and the file's size: its published one, else the server's, else what was received.
    * @param limit The most bytes a file of no published size may have.
+   * @param redirect How `fetch` treats a redirect, `Resources.releaseDownloadRedirect` by default; `manual` fails a redirect with `Resources.formatDownloadFailed`
+   * and its status before anything is read, so the file comes only from the address asked for.
    * @throws Error with `Resources.formatDownloadFailed` when the server answers anything but a body, `Resources.formatDownloadMismatch` when
    * the file is larger or smaller than its published size or its SHA-256 differs, `Resources.formatDownloadTooLarge` when a file of no published size
    * goes past `limit`, and `Resources.formatReleasesUnreachable` when the server can't be reached or the connection drops; the signal's error when it is aborted;
@@ -15143,7 +15371,7 @@ export declare class ReleaseDownload {
    * and the close's or removal's failure as `error`.
    */
   public static save(file: ReleaseFile, path: string, name: string, progress: (received: number, total: number) => void, signal: AbortSignal,
-    limit?: number): Promise<void>;
+    limit?: number, redirect?: NonNullable<RequestInit["redirect"]>): Promise<void>;
 
   /**
    * Runs a request to a tool's releases, and turns a network failure, such as a host that can't be reached or a connection that drops, into one reason.
@@ -15286,7 +15514,7 @@ export declare class GrokInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -15352,7 +15580,7 @@ export declare class ClaudeInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found outside `~/.local/bin`, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found outside `~/.local/bin`, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -15529,7 +15757,7 @@ export declare class CodexInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found while TeamRun's own standalone copy isn't installed, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found while TeamRun's own standalone copy isn't installed, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -15616,7 +15844,7 @@ export declare class CopilotInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;

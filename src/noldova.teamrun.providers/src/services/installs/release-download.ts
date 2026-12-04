@@ -21,10 +21,10 @@ import { DownloadAddress } from "./download-address.js";
 
 export class ReleaseDownload {
   public static async save(file: ReleaseFile, path: string, name: string, progress: (received: number, total: number) => void, signal: AbortSignal,
-    limit: number = Resources.releaseDownloadLimit): Promise<void> {
+    limit: number = Resources.releaseDownloadLimit, redirect: NonNullable<RequestInit["redirect"]> = Resources.releaseDownloadRedirect): Promise<void> {
     const output = (await open(path, "wx")).createWriteStream();
     try {
-      const response = await ReleaseDownload.reachable(name, signal, () => fetch(file.url, { headers: { [Resources.acceptEncodingHeader]: Resources.identityEncoding }, signal }));
+      const response = await ReleaseDownload.reachable(name, signal, () => fetch(file.url, { headers: { [Resources.acceptEncodingHeader]: Resources.identityEncoding }, redirect, signal }));
       if (!response.ok || Object.isNull(response.body))
         throw new ReleaseSourceException(Resources.formatDownloadFailed(name, response.status));
       if (Object.isNull(file.sha256) && !DownloadAddress.isSafe(response.url)) {

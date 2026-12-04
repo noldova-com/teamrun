@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ProviderKindVersions } from "@noldova/teamrun.core";
@@ -22,6 +22,7 @@ import {
   NodeProcessStarter,
   ProcessCommand,
   ProcessTerminator,
+  ReleaseSourceException,
   Resources
 } from "@noldova/teamrun.providers";
 
@@ -53,12 +54,13 @@ export class AntigravityInstallerTests {
     Assert.isNull(installer.unavailable);
     Assert.isNull(installer.missingTool);
     Assert.isFalse(installer.isInstalled);
-    Assert.areEqual("null 1.3.0", AntigravityInstallerTests.versions(await installer.readVersions()));
+    Assert.areEqual("null null", AntigravityInstallerTests.versions(await installer.readVersions(false)));
+    Assert.areEqual("null 1.3.0", AntigravityInstallerTests.versions(await installer.readVersions(true)));
     mkdirSync(join(directory.path, ".teamrun-staging-left-by-a-stopped-install", "1.3.0"), { recursive: true });
 
     const path = await installer.install((received, total) => progress.push([received, total]), new AbortController().signal);
     Assert.isTrue(installer.isInstalled);
-    Assert.areEqual("1.3.0 1.3.0", AntigravityInstallerTests.versions(await installer.readVersions()));
+    Assert.areEqual("1.3.0 1.3.0", AntigravityInstallerTests.versions(await installer.readVersions(true)));
 
     Assert.areEqual(join(directory.path, "1.3.0", "agy_acp_server.par"), path);
     Assert.areEqual("server", readFileSync(path, "utf8"));
@@ -81,14 +83,10 @@ export class AntigravityInstallerTests {
       .serve("/escaping.zip", escaping);
     const cases: readonly [AntigravityRelease, string][] = [
       [AntigravityInstallerTests.release(server.url("/agy.zip"), "0".repeat(64)), Resources.formatDownloadMismatch("Antigravity")],
-      [AntigravityInstallerTests.release(server.url("/agy.zip"), sha256, archive.length - 1), Resources.formatDownloadMismatch("Antigravity")],
-      [AntigravityInstallerTests.release(server.url("/agy.zip"), sha256, archive.length + 1), Resources.formatDownloadMismatch("Antigravity")],
       [AntigravityInstallerTests.release(server.url("/missing")), Resources.formatDownloadFailed("Antigravity", 404)],
       [AntigravityInstallerTests.release(server.url("/empty")), Resources.formatDownloadFailed("Antigravity", 204)],
-      [AntigravityInstallerTests.release(server.url("/agy.zip"), sha256, archive.length, 9), Resources.antigravityMemberMismatch],
-      [AntigravityInstallerTests.release(server.url("/agy.zip"), sha256, archive.length, 6, "agy_acp_server.exe"), Resources.antigravityMemberMismatch],
-      [AntigravityInstallerTests.release(server.url("/escaping.zip"), createHash("sha256").update(escaping).digest("hex"), escaping.length),
-        Resources.antigravityArchiveUnsafe]
+      [AntigravityInstallerTests.release(server.url("/agy.zip"), sha256, "agy_acp_server.exe"), Resources.antigravityMemberMismatch],
+      [AntigravityInstallerTests.release(server.url("/escaping.zip"), createHash("sha256").update(escaping).digest("hex")), Resources.antigravityArchiveUnsafe]
     ];
     for (const [release, message] of cases) {
       const failure = await Assert.throwsAsync(() => AntigravityInstallerTests.installer(release, directory.path, extractor).install(() => undefined,
@@ -107,12 +105,12 @@ export class AntigravityInstallerTests {
     broken.writeUInt32LE(0, 0);
     const notZip = Buffer.from("not a zip archive");
     await using server = (await LocalHttpServer.start()).serve("/broken.zip", broken).serve("/not-zip", notZip);
-    const release = AntigravityInstallerTests.release(server.url("/broken.zip"), createHash("sha256").update(broken).digest("hex"), broken.length);
+    const release = AntigravityInstallerTests.release(server.url("/broken.zip"), createHash("sha256").update(broken).digest("hex"));
     const failure = await Assert.throwsAsync(() => AntigravityInstallerTests.installer(release, directory.path, extractor).install(() => undefined,
       new AbortController().signal), Error);
     Assert.isTrue(failure.message.startsWith("Unpacking the Antigravity download failed with exit code "), failure.message);
     Assert.areEqual(0, readdirSync(directory.path).length);
-    const notZipRelease = AntigravityInstallerTests.release(server.url("/not-zip"), createHash("sha256").update(notZip).digest("hex"), notZip.length);
+    const notZipRelease = AntigravityInstallerTests.release(server.url("/not-zip"), createHash("sha256").update(notZip).digest("hex"));
     Assert.areEqual(Resources.antigravityArchiveUnsafe, (await Assert.throwsAsync(() => AntigravityInstallerTests.installer(notZipRelease, directory.path,
       extractor).install(() => undefined, new AbortController().signal), Error)).message);
     Assert.areEqual(0, readdirSync(directory.path).length);
@@ -135,29 +133,112 @@ export class AntigravityInstallerTests {
     Assert.areEqual(Resources.antigravityNoRelease, noBuild.unavailable);
     Assert.isNull(noBuild.missingTool);
     Assert.isFalse(noBuild.isInstalled);
-    Assert.areEqual("null null", AntigravityInstallerTests.versions(await noBuild.readVersions()));
+    Assert.areEqual("null null", AntigravityInstallerTests.versions(await noBuild.readVersions(true)));
     Assert.areEqual(Resources.antigravityNoRelease, (await Assert.throwsAsync(() => noBuild.install(() => undefined, new AbortController().signal), Error)).message);
-    const noUnzip = new AntigravityInstaller(AntigravityRelease.find("linux", "x64"), "/data/antigravity", null, "linux", "x64", AntigravityInstallerTests.CODESIGN,
+    const noUnzip = new AntigravityInstaller(() => Promise.resolve(AntigravityInstallerTests.release("https://dl.google.com/agy-extensions/releases/a.zip")),
+      "/data/antigravity", null, "linux", "x64", AntigravityInstallerTests.CODESIGN,
       runner, 1000, 1000);
     Assert.areEqual(Resources.antigravityNoUnzip, noUnzip.unavailable);
     Assert.areEqual("unzip", noUnzip.missingTool);
+    Assert.areEqual(Resources.antigravityNoUnzip, (await Assert.throwsAsync(() => noUnzip.install(() => undefined, new AbortController().signal), Error)).message);
   }
 
   @TestMethod
-  public pinsOneReleaseForEachSupportedComputer(): void {
-    const targets = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64", "win32-arm64"];
-    for (const target of targets) {
-      const [platform, architecture] = target.split("-") as [string, string];
-      const release = AntigravityRelease.find(platform, architecture)!;
-      Assert.areEqual("1.3.0", release.version, target);
-      Assert.isTrue(release.url.startsWith("https://dl.google.com/agy-extensions/releases/") && release.url.endsWith(".zip"), release.url);
-      Assert.isTrue(/^[0-9a-f]{64}$/.test(release.sha256), target);
-      Assert.areEqual(platform === "win32" ? "agy_acp_server.exe" : "agy_acp_server.par", release.executableName, target);
-      Assert.areEqual(platform === "win32" ? "localharness_external.exe" : "localharness_external", release.harnessName, target);
-      Assert.isTrue(release.archiveBytes > 0 && release.executableBytes > 0 && release.harnessBytes > 0, target);
-    }
-    Assert.isNull(AntigravityRelease.find("linux", "ia32"));
-    Assert.isNull(AntigravityRelease.find("freebsd", "x64"));
+  public acceptsTheMinimumServerAndAnyNewerOneAndRefusesAnOlderOrUnknownOne(): void {
+    const cases: readonly [string | null, boolean][] = [["1.3.0", true], ["1.3.7", true], ["1.4.0", true], ["1.5.2", true], ["2.0.0", true], ["1.2.9", false],
+      ["0.9.9", false], [null, false], ["1.5", false], ["latest", false], ["1.5.2-beta", false]];
+
+    for (const [version, accepted] of cases)
+      Assert.areEqual(accepted, AntigravityRelease.accepts(version), String(version));
+    Assert.areEqual("agy_acp_server.exe localharness_external.exe agy_acp_server.par localharness_external", [AntigravityRelease.executableNameOf("win32"),
+      AntigravityRelease.harnessNameOf("win32"), AntigravityRelease.executableNameOf("darwin"), AntigravityRelease.harnessNameOf("linux")].join(" "));
+  }
+
+  @TestMethod
+  public takesOnlyAZipFromGooglesOwnReleaseFolder(): void {
+    const cases: readonly [string, boolean][] = [
+      ["https://dl.google.com/agy-extensions/releases/linux/agy-acp-server-1.5.2-linux-x86_64.zip", true],
+      ["http://dl.google.com/agy-extensions/releases/linux/a.zip", false],
+      ["https://dl.google.com.example.com/agy-extensions/releases/a.zip", false],
+      ["https://example.com/agy-extensions/releases/a.zip", false],
+      ["https://dl.google.com/other/a.zip", false],
+      ["https://dl.google.com/agy-extensions/releases/../../other/a.zip", false],
+      ["https://dl.google.com/agy-extensions/releases/a.zip?x=1", false],
+      ["https://dl.google.com/agy-extensions/releases/a.zip#x", false],
+      ["https://user:secret@dl.google.com/agy-extensions/releases/a.zip", false],
+      ["https://dl.google.com:8443/agy-extensions/releases/a.zip", false],
+      ["https://dl.google.com/agy-extensions/releases/a.tar.gz", false],
+      ["not an address", false]
+    ];
+
+    for (const [url, taken] of cases)
+      Assert.areEqual(taken, AntigravityRelease.isGoogleAddress(url), url);
+  }
+
+  @TestMethod
+  public async refusesADownloadThatRedirectsElsewhereBeforeReadingIt(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using tools = new TemporaryDirectory();
+    await using server = (await LocalHttpServer.start()).serve("/elsewhere.zip", archive);
+    server.redirect("/agy.zip", server.url("/elsewhere.zip"));
+    const installer = AntigravityInstallerTests.installer(AntigravityInstallerTests.release(server.url("/agy.zip")), directory.path,
+      AntigravityInstallerTests.extractor(tools.path));
+
+    const failure = await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), Error);
+
+    Assert.areEqual(Resources.formatDownloadFailed(Resources.antigravityDisplayName, 302), failure.message);
+    Assert.areEqual("/agy.zip", server.requests.map(t => t.split(" ", 1).join()).join(","));
+    Assert.isFalse(installer.isInstalled);
+  }
+
+  @TestMethod
+  public async anUpdateInstallsTheLatestBesideTheOlderOneThenRemovesItAndTheNewestCompleteFolderIsTheInstalledOne(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using tools = new TemporaryDirectory();
+    const extractor = AntigravityInstallerTests.extractor(tools.path);
+    await using server = (await LocalHttpServer.start()).serve("/agy.zip", archive);
+    let latest = AntigravityInstallerTests.release(server.url("/agy.zip"));
+    const installer = AntigravityInstallerTests.installer(() => Promise.resolve(latest), directory.path, extractor);
+    await installer.install(() => undefined, new AbortController().signal);
+    mkdirSync(directory.resolve("1.9.0"));
+    mkdirSync(directory.resolve("1.2.0"));
+    latest = AntigravityInstallerTests.release(server.url("/agy.zip"), sha256, "agy_acp_server.par", "1.5.2");
+
+    const before = await installer.readVersions(true);
+    const path = await installer.install(() => undefined, new AbortController().signal);
+    const after = await installer.readVersions(true);
+
+    Assert.areEqual("1.3.0 1.5.2 1.5.2", `${before.installed} ${before.latest} ${before.update}`);
+    Assert.areEqual(join(directory.path, "1.5.2", "agy_acp_server.par"), path);
+    Assert.areEqual("1.5.2 1.5.2 null", `${after.installed} ${after.latest} ${after.update}`);
+    Assert.areEqual("1.2.0,1.5.2", readdirSync(directory.path).sort().join(","));
+    Assert.areEqual("1.5.2", AntigravityRelease.installedVersion(directory.path, "linux"));
+    Assert.isNull(AntigravityRelease.installedVersion(directory.resolve("missing"), "linux"));
+  }
+
+  @TestMethod
+  public async aFailedCheckKeepsTheInstalledServerSaysWhyOnTheRowAndAFreshInstallHasNothingToInstall(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using tools = new TemporaryDirectory();
+    const extractor = AntigravityInstallerTests.extractor(tools.path);
+    await using server = (await LocalHttpServer.start()).serve("/agy.zip", archive);
+    const failure = new ReleaseSourceException(Resources.formatAntigravityRegistryFailed("The ACP registry couldn't be reached"));
+    let reads = 0;
+    const read = (): Promise<AntigravityRelease> => ++reads === 1 ? Promise.resolve(AntigravityInstallerTests.release(server.url("/agy.zip")))
+      : Promise.reject(failure);
+    const installed = AntigravityInstallerTests.installer(read, directory.resolve("installed"), extractor);
+    await installed.install(() => undefined, new AbortController().signal);
+    const fresh = AntigravityInstallerTests.installer(() => Promise.reject(failure), directory.resolve("fresh"), extractor);
+
+    const versions = await installed.readVersions(true);
+    const refused = await Assert.throwsAsync(() => fresh.install(() => undefined, new AbortController().signal), ReleaseSourceException);
+
+    Assert.areEqual("1.3.0 null", AntigravityInstallerTests.versions(versions));
+    Assert.areEqual(Resources.formatAntigravityCheckFailed(failure.message), versions.notice);
+    Assert.isTrue(installed.isInstalled);
+    Assert.areEqual(failure.message, refused.message);
+    Assert.isFalse(fresh.isInstalled);
+    Assert.isFalse(existsSync(directory.resolve("fresh")));
   }
 
   @TestMethod
@@ -300,19 +381,20 @@ export class AntigravityInstallerTests {
     return `${versions.installed} ${versions.latest}`;
   }
 
-  private static release(url: string, hash: string = sha256, archiveBytes: number = archive.length, executableBytes: number = 6,
-    executableName: string = "agy_acp_server.par"): AntigravityRelease {
-    return new AntigravityRelease("1.3.0", url, hash, archiveBytes, executableName, executableBytes, "localharness_external", 8);
+  private static release(url: string, hash: string = sha256, executableName: string = "agy_acp_server.par", version: string = "1.3.0"): AntigravityRelease {
+    return new AntigravityRelease(version, url, hash, executableName, "localharness_external");
   }
 
   private static extractor(directory: string): LocatedExecutable {
     return ExecutableLocator.fromProcess().locateUnzip() ?? FakeUnzip.create(directory);
   }
 
-  private static installer(release: AntigravityRelease, directory: string, extractor: LocatedExecutable, platform: string = process.platform,
+  private static installer(release: AntigravityRelease | (() => Promise<AntigravityRelease>), directory: string, extractor: LocatedExecutable,
+    platform: string = "linux",
     architecture: string = "arm64", codesign: ProcessCommand = AntigravityInstallerTests.CODESIGN,
     starter: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform)), unpackTimeout: number = 60000,
     signTimeout: number = 60000): AntigravityInstaller {
-    return new AntigravityInstaller(release, directory, extractor, platform, architecture, codesign, new CommandRunner(starter), unpackTimeout, signTimeout);
+    return new AntigravityInstaller(release instanceof AntigravityRelease ? () => Promise.resolve(release) : release, directory, extractor, platform, architecture,
+      codesign, new CommandRunner(starter), unpackTimeout, signTimeout);
   }
 }

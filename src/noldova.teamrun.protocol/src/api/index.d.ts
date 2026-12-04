@@ -2386,6 +2386,10 @@ export declare class Resources {
    */
   public static readonly foundPathField: string;
   /**
+   * Name of a tool's line on how its found copy updates: `updateHint`.
+   */
+  public static readonly updateHintField: string;
+  /**
    * Name of a kind installation's notice about how TeamRun runs it: `notice`.
    */
   public static readonly noticeField: string;
@@ -10755,7 +10759,7 @@ export declare class ProviderKindInstallation {
   public readonly missingTool: string | null;
   /**
    * The path of the program a provider of the kind runs while `Installed` by a compatible copy found outside TeamRun's own install, such as one on
-   * `PATH` or a path the person chose; `null` otherwise. Such a copy updates on its own, not through TeamRun.
+   * `PATH` or a path the person chose; `null` otherwise. TeamRun updates such a copy only when it is a global npm install, and `update` then names npm's latest version.
    */
   public readonly foundPath: string | null;
   /**
@@ -10847,15 +10851,22 @@ export declare class ProviderTool {
    * The provider's own page for a subscription, opened in the external browser; `null` when there is none.
    */
   public readonly subscribeUrl: string | null;
+  /**
+   * How the copy found updates, for its row while it shows no update, such as `update with brew upgrade` or `updates on its own`; `null` when
+   * TeamRun checks it itself or it isn't found.
+   */
+  public readonly updateHint: string | null;
 
   /**
    * Initializes the tool.
-   * @throws ArgumentException when `kind` is blank, or `version`, `installCommand` or `subscribeUrl` is given blank.
+   * @throws ArgumentException when `kind` is blank, or `version`, `installCommand`, `subscribeUrl` or `updateHint` is given blank.
    */
-  public constructor(kind: string, found: boolean, version?: string | null, installCommand?: string | null, subscribeUrl?: string | null);
+  public constructor(kind: string, found: boolean, version?: string | null, installCommand?: string | null, subscribeUrl?: string | null,
+    updateHint?: string | null);
 
   /**
-   * Reads the tool from untrusted JSON carrying `kind`, `found`, and the nullable `version`, `installCommand` and `subscribeUrl`.
+   * Reads the tool from untrusted JSON carrying `kind`, `found`, and the nullable `version`, `installCommand`, `subscribeUrl` and `updateHint`;
+   * a missing `updateHint`, as from a sender before it, reads as `null`.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
    */
   public static fromJson(value: unknown, path?: string): ProviderTool;
