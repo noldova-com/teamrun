@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 import type { Organization, Teammate } from "@noldova/teamrun.protocol";
 
 import type { IDepartmentRow } from "../../interfaces/i-department-row.js";
@@ -22,10 +22,10 @@ export class OrganizationsMigration extends SqlMigration {
     builder.executeSql(Resources.deferForeignKeys);
     builder.createTable<Organization>(Resources.organizationsTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(Resources.jsonColumn, ColumnType.Text);
-        table.addColumn(t => t.createdAt, ColumnType.Text);
-        table.addColumn(t => t.updatedAt, ColumnType.Text);
+        table.addColumn(t => t.id, "TEXT");
+        table.addColumn(Resources.jsonColumn, "TEXT");
+        table.addColumn(t => t.createdAt, "TEXT");
+        table.addColumn(t => t.updatedAt, "TEXT");
       },
       constraints => constraints.addPrimaryKey(t => t.id));
     builder.executeSql(Resources.insertDefaultOrganization);
@@ -33,12 +33,12 @@ export class OrganizationsMigration extends SqlMigration {
     builder.executeSql(Resources.dropDepartments);
     builder.createTable<IDepartmentRow>(Resources.departmentsTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.organizationId, ColumnType.Text);
-        table.addColumn(t => t.parentId, ColumnType.Text).makeNullable();
-        table.addColumn(Resources.jsonColumn, ColumnType.Text);
-        table.addColumn(t => t.createdAt, ColumnType.Text);
-        table.addColumn(t => t.updatedAt, ColumnType.Text);
+        table.addColumn(t => t.id, "TEXT");
+        table.addColumn(t => t.organizationId, "TEXT");
+        table.addColumn(t => t.parentId, "TEXT").makeNullable();
+        table.addColumn(Resources.jsonColumn, "TEXT");
+        table.addColumn(t => t.createdAt, "TEXT");
+        table.addColumn(t => t.updatedAt, "TEXT");
       },
       constraints => constraints.addPrimaryKey(t => t.id)
         .addForeignKey<Organization>(t => t.organizationId, Resources.organizationsTable, t => t.id)
@@ -51,9 +51,9 @@ export class OrganizationsMigration extends SqlMigration {
     builder.executeSql(Resources.dropTeammatePlacements);
     builder.createTable<ITeammatePlacementRow>(Resources.teammatePlacementsTable,
       table => {
-        table.addColumn(t => t.organizationId, ColumnType.Text);
-        table.addColumn(t => t.teammateId, ColumnType.Text);
-        table.addColumn(Resources.jsonColumn, ColumnType.Text);
+        table.addColumn(t => t.organizationId, "TEXT");
+        table.addColumn(t => t.teammateId, "TEXT");
+        table.addColumn(Resources.jsonColumn, "TEXT");
       },
       constraints => constraints.addPrimaryKey(t => t.organizationId, t => t.teammateId)
         .addForeignKey<Organization>(t => t.organizationId, Resources.organizationsTable, t => t.id)

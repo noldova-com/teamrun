@@ -350,9 +350,9 @@ export class ProjectsServiceTests {
 
     Assert.areEqual(0, (await service.listProjectsAsync()).length);
     const changes = await context.database.changeFeed.readAfterAsync(0);
-    Assert.areEqual(2, changes.length);
-    Assert.areEqual(ChangeOperation.Delete, changes[1]?.operation);
-    Assert.areEqual(JSON.stringify(project.toJson()), changes[1]?.payload);
+    Assert.areEqual(1, changes.length);
+    Assert.areEqual(ChangeOperation.Delete, changes[0]?.operation);
+    Assert.areEqual(JSON.stringify({ id: project.id }), changes[0]?.payload);
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => service.forgetAsync(new ProjectIdParams(project.id)), ServiceException)).info.name);
   }
 

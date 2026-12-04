@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 
 import { Resources } from "../../resources.js";
 
@@ -19,10 +19,10 @@ export class HandoverSummariesMigration extends SqlMigration {
     builder.createTable<{ readonly chatId: string; readonly teammateId: string; readonly through: number; readonly text: string }>(
       Resources.handoverSummariesTable,
       table => {
-        table.addColumn(t => t.chatId, ColumnType.Text);
-        table.addColumn(t => t.teammateId, ColumnType.Text);
-        table.addColumn(t => t.through, ColumnType.Integer);
-        table.addColumn(t => t.text, ColumnType.Text);
+        table.addColumn(t => t.chatId, "TEXT");
+        table.addColumn(t => t.teammateId, "TEXT");
+        table.addColumn(t => t.through, "INTEGER");
+        table.addColumn(t => t.text, "TEXT");
       },
       constraints => constraints.addPrimaryKey(t => t.chatId, t => t.teammateId)
         .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));

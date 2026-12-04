@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 
 import { Resources } from "../../resources.js";
 
@@ -18,10 +18,10 @@ export class WaitingMessagesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<{ readonly id: string; readonly chatId: string; readonly updatedAt: string }>(Resources.waitingMessagesTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.chatId, ColumnType.Text);
-        table.addColumn(Resources.jsonColumn, ColumnType.Text);
-        table.addColumn(t => t.updatedAt, ColumnType.Text);
+        table.addColumn(t => t.id, "TEXT");
+        table.addColumn(t => t.chatId, "TEXT");
+        table.addColumn(Resources.jsonColumn, "TEXT");
+        table.addColumn(t => t.updatedAt, "TEXT");
       },
       constraints => constraints.addPrimaryKey(t => t.id)
         .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));

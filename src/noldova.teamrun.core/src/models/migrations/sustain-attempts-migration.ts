@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 
 import { Resources } from "../../resources.js";
 
@@ -19,10 +19,10 @@ export class SustainAttemptsMigration extends SqlMigration {
     builder.createTable<{ readonly chainId: string; readonly teammateId: string; readonly providerId: string; readonly chatId: string }>(
       Resources.sustainAttemptsTable,
       table => {
-        table.addColumn(t => t.chainId, ColumnType.Text);
-        table.addColumn(t => t.teammateId, ColumnType.Text);
-        table.addColumn(t => t.providerId, ColumnType.Text);
-        table.addColumn(t => t.chatId, ColumnType.Text);
+        table.addColumn(t => t.chainId, "TEXT");
+        table.addColumn(t => t.teammateId, "TEXT");
+        table.addColumn(t => t.providerId, "TEXT");
+        table.addColumn(t => t.chatId, "TEXT");
       },
       constraints => constraints.addPrimaryKey(t => t.chainId, t => t.teammateId, t => t.providerId)
         .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));

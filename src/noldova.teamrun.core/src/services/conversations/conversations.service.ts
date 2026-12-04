@@ -334,6 +334,7 @@ export class ConversationsService implements IConversationsService {
     }
     this.drafts?.removeChatFiles(params.conversationId);
     this.drafts?.removeSentFiles(params.conversationId, sent);
+    this.context.reclaimSpace();
   }
 
   private async deleteInAsync(params: ConversationIdParams, transaction: SqlTransaction, held: boolean): Promise<void> {
@@ -345,9 +346,9 @@ export class ConversationsService implements IConversationsService {
     for (const member of await this.listMembersAsync(params, transaction))
       await this.removeMemberAsync(new ConversationMemberParams(conversation.id, member.teammateId), transaction);
     for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectApprovalsByConversation, [conversation.id])))
-      await this.appendDeletionAsync(ChangeEntity.Approval, Approval.fromJson(ConversationsService.parse(record)).id, record, transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Approval, Approval.fromJson(ConversationsService.parse(record)).id, transaction);
     for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessagesByConversation, [conversation.id, -1])))
-      await this.appendDeletionAsync(ChangeEntity.Message, Message.fromJson(ConversationsService.parse(record)).id, record, transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Message, Message.fromJson(ConversationsService.parse(record)).id, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteApprovalsByConversation, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesByConversation, [conversation.id]));
     await this.drafts?.forgetAsync(conversation.id, transaction);
@@ -359,7 +360,7 @@ export class ConversationsService implements IConversationsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutputs, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteConversation, [conversation.id]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, conversation.id, ChangeOperation.Delete, JSON.stringify(conversation.toJson()), transaction);
+    await this.context.recordDeletionAsync(ChangeEntity.Chat, conversation.id, transaction);
   }
 
   private async requireFilesAsync(conversationId: string, expectedFiles: number | null): Promise<void> {
@@ -375,15 +376,18 @@ export class ConversationsService implements IConversationsService {
   }
 
   public async removeFromAsync(conversationId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]> {
-    if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.removeFromAsync(conversationId, fromSequence, t));
+    if (Object.isUndefined(transaction)) {
+      const removed = await this.context.database.connection.runInTransactionAsync(t => this.removeFromAsync(conversationId, fromSequence, t));
+      this.context.reclaimSpace();
+      return removed;
+    }
     const conversation = await this.requireAsync(conversationId, transaction);
     const removed: Message[] = [];
     for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectApprovalsFromSequence, [conversation.id, fromSequence])))
-      await this.appendDeletionAsync(ChangeEntity.Approval, Approval.fromJson(ConversationsService.parse(record)).id, record, transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Approval, Approval.fromJson(ConversationsService.parse(record)).id, transaction);
     for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessagesByConversation, [conversation.id, fromSequence - 1]))) {
       const message = Message.fromJson(ConversationsService.parse(record));
-      await this.appendDeletionAsync(ChangeEntity.Message, message.id, record, transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Message, message.id, transaction);
       removed.push(message);
     }
     for (const message of removed)
@@ -441,8 +445,7 @@ export class ConversationsService implements IConversationsService {
       return;
     await this.requireNoOpenReplyAsync(params.conversationId, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteMember, [params.conversationId, params.teammateId]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.ChatMember,
-      Resources.memberEntityId(member.conversationId, member.teammateId), ChangeOperation.Delete, JSON.stringify(member.toJson()), transaction);
+    await this.context.recordDeletionAsync(ChangeEntity.ChatMember, Resources.memberEntityId(member.conversationId, member.teammateId), transaction);
     await this.markEditedAsync(params.conversationId, transaction);
   }
 
@@ -694,10 +697,6 @@ export class ConversationsService implements IConversationsService {
     const [open] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectOpenReplyByConversation, [conversationId]));
     if (!Object.isUndefined(open))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(conversationId), [conversationId]);
-  }
-
-  private async appendDeletionAsync(entity: ChangeEntity, entityId: string, record: DataRecord, transaction: SqlTransaction): Promise<void> {
-    await this.context.database.changeFeed.appendAsync(entity, entityId, ChangeOperation.Delete, record.readString(Resources.jsonColumn), transaction);
   }
 
   private static parse(record: DataRecord): unknown {

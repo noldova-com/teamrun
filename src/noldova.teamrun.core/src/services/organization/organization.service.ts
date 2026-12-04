@@ -75,11 +75,10 @@ export class OrganizationService implements IOrganizationService {
       const feed = this.context.database.changeFeed;
       await transaction.executeAsync(new SqlQuery(Resources.deleteOrganizationPlacements, [organization.id]));
       for (const placement of organization.placements)
-        await feed.appendAsync(ChangeEntity.TeammatePlacement, Resources.formatTeammatePlacementKey(organization.id, placement.teammateId),
-          ChangeOperation.Delete, JSON.stringify(placement.toJson()), transaction);
+        await this.context.recordDeletionAsync(ChangeEntity.TeammatePlacement, Resources.formatTeammatePlacementKey(organization.id, placement.teammateId), transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteOrganizationDepartments, [organization.id]));
       for (const department of organization.departments)
-        await feed.appendAsync(ChangeEntity.Department, department.id, ChangeOperation.Delete, JSON.stringify(department.toJson()), transaction);
+        await this.context.recordDeletionAsync(ChangeEntity.Department, department.id, transaction);
       for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectOrganizationChats, [organization.id]))) {
         const chat = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()).withoutOrganizationChat();
         const json = JSON.stringify(chat.toJson());
@@ -91,11 +90,12 @@ export class OrganizationService implements IOrganizationService {
       const previous = await this.readLayoutAsync(params, transaction);
       if (!Object.isNull(previous)) {
         await transaction.executeAsync(new SqlQuery(Resources.deletePreference, [layout]));
-        await feed.appendAsync(ChangeEntity.Preference, layout, ChangeOperation.Delete, JSON.stringify(previous), transaction);
+        await this.context.recordDeletionAsync(ChangeEntity.Preference, layout, transaction);
       }
       await transaction.executeAsync(new SqlQuery(Resources.deleteOrganization, [organization.id]));
-      await feed.appendAsync(ChangeEntity.Organization, organization.id, ChangeOperation.Delete, JSON.stringify(organization.withTree([], []).toJson()), transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Organization, organization.id, transaction);
     });
+    this.context.reclaimSpace();
   }
 
   public async createAsync(params: DepartmentCreateParams): Promise<Department> {
@@ -165,8 +165,7 @@ export class OrganizationService implements IOrganizationService {
       await this.replaceChatPlacesAsync(organization.id, t => t.equals(node),
         department.parent.kind === OrganizationNodeKind.Person ? null : department.parent, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteDepartment, [department.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Department, department.id, ChangeOperation.Delete,
-        JSON.stringify(department.toJson()), transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Department, department.id, transaction);
     });
   }
 
@@ -285,8 +284,7 @@ export class OrganizationService implements IOrganizationService {
     await this.liftChildrenAsync(organization, node, placement.parent, transaction);
     await this.replaceChatPlacesAsync(organization.id, t => t.equals(node), null, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteTeammatePlacement, [organization.id, teammateId]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.TeammatePlacement, Resources.formatTeammatePlacementKey(organization.id, teammateId),
-      ChangeOperation.Delete, JSON.stringify(placement.toJson()), transaction);
+    await this.context.recordDeletionAsync(ChangeEntity.TeammatePlacement, Resources.formatTeammatePlacementKey(organization.id, teammateId), transaction);
   }
 
   private async replaceChatPlacesAsync(organizationId: string, matches: (parent: OrganizationParent) => boolean, parent: OrganizationParent | null,

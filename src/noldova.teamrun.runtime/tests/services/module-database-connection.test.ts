@@ -6,13 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataException, DataSource } from "@noldova/context.data";
+import { DataException, DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
-import { ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
+import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
+import { ConversationsService, DatabaseContext } from "@noldova/teamrun.core";
+import { ConversationIdParams } from "@noldova/teamrun.protocol";
+import { HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
+import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
+import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
+import { SeededChat } from "../fixtures/seeded-chat.fixture.js";
+import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class ModuleDatabaseConnectionTests {
@@ -66,5 +76,32 @@ export class ModuleDatabaseConnectionTests {
     await Assert.throwsAsync(async () => connection.executeAsync(new SqlQuery("SELECT 1")), DataException);
     await Assert.throwsAsync(async () => connection.insertAsync(new SqlQuery("SELECT 1")), DataException);
     await Assert.throwsAsync(async () => connection.queryAsync(new SqlQuery("SELECT 1")), DataException);
+  }
+
+  @TestMethod
+  public async aChatDeletedThroughTheModulesDatabaseLeavesNoneOfItsTextInTheFileAndGivesItsSpaceBack(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+    await new StressChatSeeder(directory, new RecordingOutput()).seedAsync(200);
+    const [chat] = (await SeededChat.readAsync(directory)).conversations;
+    Assert.isDefined(chat);
+    const moduleFolder = directory.locateModuleFolder("teamrun");
+    const file = join(moduleFolder, Resources.formatDatabaseFileName("teamrun"));
+    const log = new RecordingOutput();
+    using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log);
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    const before = statSync(file).size;
+    Assert.isTrue(readFileSync(file).includes("TURN-00001"));
+
+    await new ConversationsService(context).deleteAsync(new ConversationIdParams(chat.id));
+    await context.whenReclaimedAsync();
+
+    const wal = `${file}-wal`;
+    Assert.isFalse(readFileSync(file).includes("TURN-0"));
+    Assert.isTrue(!existsSync(wal) || statSync(wal).size === 0);
+    Assert.isTrue(statSync(file).size * 2 < before, `${statSync(file).size} of ${before} bytes`);
+    Assert.areEqual("", log.text);
   }
 }

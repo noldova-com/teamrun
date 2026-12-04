@@ -9,6 +9,11 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Deleting:** deleting a chat, messages, a project or an organization, or rewinding a chat, removes their content from TeamRun's database, its change log and its search index, and gives the space back to the disk in the background, so the delete doesn't wait on it; an earlier database is converted once on the first start (#494).
+- **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.34 (#494):
+  - on Windows and Linux, Alt with a menu's underlined letter opens that menu, from anywhere in the window;
+  - on macOS, a setting, Hide from the Dock while no window is open, takes TeamRun out of the Dock and the app switcher once its last window closes, while the menu bar icon is on;
+  - on Windows, uninstalling right after an install waits longer for the antivirus to let the program go.
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.33, whose build takes TeamRun's icons straight from `@noldova/brand` 0.0.3 (#502):
   - on macOS, a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows;
   - Escape on a control of a view's toolbar band gives the focus back in one press, even while its tooltip shows;
