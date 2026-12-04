@@ -11,6 +11,7 @@ import path from "node:path";
 import type { Writable } from "node:stream";
 
 import { ProcessException } from "../../../../scripts/processes/process.exception.ts";
+import { DocsBrand } from "./docs-brand.ts";
 import { DocsPageGenerator } from "./docs-page-generator.ts";
 
 export class DocsPreparation {
@@ -32,11 +33,13 @@ export class DocsPreparation {
         throw error;
       throw new ProcessException("The docs site builds with the root's packages, which are not installed; run npm ci first.", { cause: error });
     }
+    await new DocsBrand(this.root).copyAsync();
     await rm(path.join(this.root, DocsPageGenerator.GENERATED_FOLDER), { recursive: true, force: true });
     const pages = new DocsPageGenerator(this.root);
     const count = await pages.writePagesAsync();
     await pages.writeIndexAsync();
     await pages.writeReleaseAsync();
+    output.write(`Copied ${DocsBrand.FILES.length} marks from @noldova/brand to ${DocsBrand.FOLDER}.\n`);
     output.write(`Wrote the text of ${count} pages, the page shell and the released version to ${DocsPageGenerator.GENERATED_FOLDER}.\n`);
   }
 }

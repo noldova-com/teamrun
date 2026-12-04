@@ -9,6 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Documentation site:** its header and footer marks, its favicon and touch icon come from `@noldova/brand`, as the app's icons do, in both themes, and its share image is drawn with them (#506).
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.33, whose build takes TeamRun's icons straight from `@noldova/brand` 0.0.3 (#502):
   - on macOS, a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows;
   - Escape on a control of a view's toolbar band gives the focus back in one press, even while its tooltip shows;
