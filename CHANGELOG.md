@@ -26,7 +26,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
-- **Claude chats that compact:** a reply whose start compacts the chat's context no longer opens an empty reply alongside it that stays Running and holds the next message; a reply Claude Code runs no turn for ends at once with a note saying so (#531).
+- **Claude chats that compact:** a reply whose start compacts the chat's context no longer opens an empty second reply that stays Running and holds the next message; a reply that Claude Code leaves unanswered ends with a note saying so, and Stop ends it at once while Claude Code is idle (#531).
 
 ## 0.0.14
 

@@ -2621,7 +2621,9 @@ export class Resources {
   public static readonly acpClientNotStarted: string = "The ACP turn has no agent client yet, so it can't answer its agent.";
   public static readonly claudeMessageWithoutId: string = "A message sent to Claude Code needs an id, which its turn's replies are matched by.";
   public static readonly claudeAnsweredInOwnTurn: string = "Claude Code answered this message inside a turn of its own, the one it started when a background task ended.";
-  public static readonly claudeWakeRanNoTurn: string = "Claude Code ran no turn for this wake: the next frames answered a message that was waiting.";
+  public static readonly claudeWakeRanNoTurn: string = "Claude Code didn't answer this: its reply went to the message that was waiting.";
+  public static readonly claudeWakeWentIdle: string = "Nothing more answered this: Claude Code stopped without finishing it.";
+  public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
   public static readonly turnNotSettled: string = "The turn has not ended yet, so it has no result.";
   public static readonly claudeDenied: string = "Denied by the TeamRun user.";
   public static readonly claudeSubAgentUnasked: string =

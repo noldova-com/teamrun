@@ -6191,6 +6191,8 @@ export declare class Resources {
    */
   public static readonly claudeAnsweredInOwnTurn: string;
   public static readonly claudeWakeRanNoTurn: string;
+  public static readonly claudeWakeWentIdle: string;
+  public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
   /**
