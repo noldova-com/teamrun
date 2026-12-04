@@ -12,7 +12,7 @@ import type { ICheck } from "./interfaces/i-check.ts";
 
 export class TypeCheck implements ICheck {
   private static readonly PROJECT_OPTION: string = "--project";
-  private static readonly PROJECTS: readonly string[] = ["scripts/tsconfig.json", "scripts/profile/tsconfig.json"];
+  private static readonly PROJECTS: readonly string[] = ["scripts/tsconfig.json", "scripts/profile/tsconfig.json", "scripts/live/tsconfig.json"];
 
   private readonly root: string;
   private readonly runner: ProcessRunner;

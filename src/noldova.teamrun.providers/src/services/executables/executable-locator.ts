@@ -187,8 +187,7 @@ export class ExecutableLocator {
     const version = AntigravityRelease.installedVersion(installDirectory, this.platform);
     if (Object.isNull(version))
       return null;
-    const candidate = join(installDirectory, version, AntigravityRelease.executableNameOf(this.platform));
-    return existsSync(candidate) && existsSync(this.antigravityHarness(candidate)) ? new LocatedExecutable(candidate, ExecutableSource.Managed) : null;
+    return new LocatedExecutable(join(installDirectory, version, AntigravityRelease.executableNameOf(this.platform)), ExecutableSource.Managed);
   }
 
   public locatePi(override: string | null): LocatedExecutable | null {

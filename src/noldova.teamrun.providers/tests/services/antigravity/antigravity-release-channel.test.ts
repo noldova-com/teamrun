@@ -61,6 +61,27 @@ export class AntigravityReleaseChannelTests {
     Assert.areEqual("The ACP registry lists no Antigravity server. Nothing was installed.", Resources.formatAntigravityRegistryUnusable(null));
   }
 
+  @TestMethod
+  public async readsForAComputerTheRegistryHasATargetForAndForNoOther(): Promise<void> {
+    const listing = new AcpRegistryListing(AcpRegistry.read(AntigravityReleaseChannelTests.registry("1.5.2", { "linux-x86_64": { archive: ARCHIVE,
+      cmd: "./agy_acp_server.par", sha256: SHA256 } })), new Date());
+
+    const read = AntigravityReleaseChannel.readerFor(() => Promise.resolve(listing), "linux", "x64");
+
+    Assert.areEqual("1.5.2", Object.isNull(read) ? null : (await read()).version);
+    Assert.isNull(AntigravityReleaseChannel.readerFor(() => Promise.resolve(listing), "linux", "mips"));
+    Assert.isNull(AntigravityReleaseChannel.readerFor(() => Promise.resolve(listing), "aix", "x64"));
+  }
+
+  @TestMethod
+  public leavesOutAnOwnProvidersEntryItCantReadAndKeepsItOutOfTheAddableAgents(): void {
+    const registry = AcpRegistry.read(JSON.stringify({ version: "1.0.0", agents: [{ id: "antigravity-acp", name: "Google Antigravity" }] }));
+
+    Assert.areEqual(0, registry.providers.length);
+    Assert.areEqual(0, registry.agents.length);
+    Assert.isNull(registry.findProvider("antigravity-acp"));
+  }
+
   private static registry(version: string, binary: object): string {
     return JSON.stringify({ version: "1.0.0", agents: [
       { id: "antigravity-acp", name: "Google Antigravity", version, description: "Google's agent", distribution: { binary } },

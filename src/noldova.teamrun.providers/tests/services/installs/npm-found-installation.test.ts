@@ -211,6 +211,10 @@ export class NpmFoundInstallationTests {
 
         Assert.areEqual(reason, failure.message);
       }
+      const hanging = new FakeNpm(NpmFoundInstallationTests.folder(directory, "hanging"), {}, 0, "", true);
+      const slow = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => hanging.executable, PACKAGE, 200);
+      Assert.areEqual(Resources.formatNpmUpdateFailed("Codex", "0.174.0", null, String.empty),
+        (await Assert.throwsAsync(() => slow.install(() => undefined, new AbortController().signal), Error)).message);
       const cancel = new AbortController();
       cancel.abort();
       let commits = 0;
@@ -223,11 +227,55 @@ export class NpmFoundInstallationTests {
     });
   }
 
+  @TestMethod
+  public passesTheKindsOwnStateThrough(): void {
+    const inner: IProviderKindInstallation = { unavailable: "No build.", missingTool: "unzip", isInstalled: false, notInstalledReason: "Too old.",
+      readVersions: () => Promise.resolve(new ProviderKindVersions(null, null)), install: () => Promise.resolve("") };
+    const bare: IProviderKindInstallation = { unavailable: null, missingTool: null, isInstalled: true, readVersions: inner.readVersions, install: inner.install };
+
+    const installation = NpmFoundInstallationTests.create(inner, "http://127.0.0.1:9/", () => null);
+    const plain = NpmFoundInstallationTests.create(bare, "http://127.0.0.1:9/", () => null);
+
+    Assert.areEqual("No build. unzip false null Too old.", `${installation.unavailable} ${installation.missingTool} ${installation.isInstalled} ${installation.foundPath} `
+      + `${installation.notInstalledReason}`);
+    Assert.areEqual("null null true null null", `${plain.unavailable} ${plain.missingTool} ${plain.isInstalled} ${plain.foundPath} ${plain.notInstalledReason}`);
+  }
+
+  @TestMethod
+  public aPinnedMajorTakesNpmsLatestInsideItOrItsMajorsTagAndNothingWithoutOne(): Promise<void> {
+    return NpmFoundInstallationTests.withServer(async (server, directory) => {
+      const layout = new NpmLayout(directory, "0.163.0");
+      const installation = NpmFoundInstallationTests.create(new FoundInstaller(layout.program, "0.163.0"), server, () => null, PACKAGE, 60_000, "0");
+      const tags = `/-/package/${PACKAGE}/dist-tags`;
+      const updates: string[] = [];
+
+      for (const body of [{ latest: "0.174.0" }, { latest: "1.2.0", "latest-0": "0.170.0" }, { latest: "1.2.0" }, { latest: "1.2.0", "latest-0": "0.170" }]) {
+        server.serve(tags, Buffer.from(JSON.stringify(body)));
+        const versions = await installation.readVersions(true);
+        updates.push(`${versions.latest} ${versions.update}`);
+      }
+
+      Assert.areEqual("0.174.0 0.174.0|0.170.0 0.170.0|null null|null null", updates.join("|"));
+      Assert.areEqual(`${tags},${tags},${tags},${tags}`, server.requests.map(t => t.split(" ")[0]).join(","));
+    });
+  }
+
+  @TestMethod
+  public isAnNpmInstallOnlyWhileItsFoundCopyIsAGlobalInstallOfThePackage(): void {
+    using directory = new TemporaryDirectory();
+    const layout = new NpmLayout(directory, "0.163.0");
+
+    Assert.areEqual("true false false", [NpmFoundInstallationTests.create(new FoundInstaller(layout.program, null), "http://127.0.0.1:9/", () => null),
+      NpmFoundInstallationTests.create(new FoundInstaller(null, null), "http://127.0.0.1:9/", () => null),
+      NpmFoundInstallationTests.create(new FoundInstaller(layout.program, null), "http://127.0.0.1:9/", () => null, "@openai/other")]
+      .map(t => String(t.isNpmInstall)).join(" "));
+  }
+
   private static create(inner: IProviderKindInstallation, registry: LocalHttpServer | string, locateNpm: () => LocatedExecutable | null,
-    packageName: string = PACKAGE): NpmFoundInstallation {
+    packageName: string = PACKAGE, installTimeout: number = 60_000, major: string | null = null): NpmFoundInstallation {
     const address = typeof registry === "string" ? registry : registry.url("/");
     return new NpmFoundInstallation(inner, "Codex", packageName, process.platform, locateNpm,
-      new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), process.env, address, 60_000, 10_000);
+      new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), process.env, address, installTimeout, 10_000, major);
   }
 
   private static folder(directory: TemporaryDirectory, name: string): string {

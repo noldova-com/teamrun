@@ -10,6 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { Writable } from "node:stream";
+import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import {
   AcpClient,
@@ -43,7 +44,7 @@ export class AntigravityLatestCheck {
 
   public async runAsync(): Promise<number> {
     const target = AcpRegistryAgent.targetOf(process.platform, process.arch);
-    if (target === null) {
+    if (Object.isNull(target)) {
       this.output.write(`The ACP registry names no Antigravity target for ${process.platform} ${process.arch}.\n`);
       return 1;
     }
@@ -58,7 +59,7 @@ export class AntigravityLatestCheck {
     const installDirectory = join(folder, "install");
     const installer = new AntigravityInstaller(() => channel.readAsync(), installDirectory, locator.locateUnzip(), process.platform, process.arch,
       new ProcessCommand(AntigravityLatestCheck.CODESIGN, []), new CommandRunner(starter), AntigravityLatestCheck.UNPACK_TIMEOUT, AntigravityLatestCheck.SIGN_TIMEOUT);
-    await installer.install(() => undefined, new AbortController().signal, () => undefined);
+    await installer.install(() => undefined, new AbortController().signal);
     const agent = new AntigravityAgent(chosen => locator.locateAntigravityServer(installDirectory, chosen), process.platform, process.env, join(folder, "profile"),
       join(folder, "temp"));
     const launch = agent.launch(null);

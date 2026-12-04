@@ -140,6 +140,7 @@ export class AntigravityInstallerTests {
       runner, 1000, 1000);
     Assert.areEqual(Resources.antigravityNoUnzip, noUnzip.unavailable);
     Assert.areEqual("unzip", noUnzip.missingTool);
+    Assert.areEqual(Resources.antigravityNoUnzip, (await Assert.throwsAsync(() => noUnzip.install(() => undefined, new AbortController().signal), Error)).message);
   }
 
   @TestMethod
@@ -172,6 +173,22 @@ export class AntigravityInstallerTests {
 
     for (const [url, taken] of cases)
       Assert.areEqual(taken, AntigravityRelease.isGoogleAddress(url), url);
+  }
+
+  @TestMethod
+  public async refusesADownloadThatRedirectsElsewhereBeforeReadingIt(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using tools = new TemporaryDirectory();
+    await using server = (await LocalHttpServer.start()).serve("/elsewhere.zip", archive);
+    server.redirect("/agy.zip", server.url("/elsewhere.zip"));
+    const installer = AntigravityInstallerTests.installer(AntigravityInstallerTests.release(server.url("/agy.zip")), directory.path,
+      AntigravityInstallerTests.extractor(tools.path));
+
+    const failure = await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), Error);
+
+    Assert.areEqual(Resources.formatDownloadFailed(Resources.antigravityDisplayName, 302), failure.message);
+    Assert.areEqual("/agy.zip", server.requests.map(t => t.split(" ", 1).join()).join(","));
+    Assert.isFalse(installer.isInstalled);
   }
 
   @TestMethod

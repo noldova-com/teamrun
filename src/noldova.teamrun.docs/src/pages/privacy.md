@@ -48,7 +48,7 @@ Nothing is sent.
 
 ## Checks TeamRun makes on its own
 
-The same **Check for updates** setting also lets TeamRun check for newer versions of Claude Code, Codex and GitHub Copilot, whether TeamRun or npm installed them, of Antigravity, and of the ACP agents you added from the registry.
+The same **Check for updates** setting also lets TeamRun check for newer versions of Claude Code, Codex and GitHub Copilot, whether TeamRun or npm installed them, of OpenCode and Pi installed with npm, of Antigravity, and of the ACP agents you added from the registry.
 Until Noldova Desktop has read your choice as the app starts, TeamRun counts it as **Automatically**, so these checks can run at start-up; set it to **Only when I ask** and they run only when you choose **Check for updates** or refresh **Your providers** in Settings' Providers tab.
 
 | What TeamRun checks | TeamRun connects to |
@@ -57,7 +57,7 @@ Until Noldova Desktop has read your choice as the app starts, TeamRun counts it 
 | Codex's version | `releases.openai.com`, and `api.github.com` if that fails |
 | The Codex app server, which TeamRun downloads itself | `api.github.com`, then `github.com` and GitHub's release file hosts, `release-assets.githubusercontent.com` and `objects.githubusercontent.com` |
 | GitHub Copilot's version | `api.github.com` |
-| The version of Claude Code, Codex or GitHub Copilot installed with npm | `registry.npmjs.org` |
+| The version of Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm | `registry.npmjs.org` |
 | The versions of Antigravity and of the ACP agents you added from the registry | `cdn.agentclientprotocol.com` |
 
 While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues and pull requests a chat links to and the pull request of a chat folder's branch, to show them.
@@ -72,7 +72,7 @@ While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, th
 | install or update Claude Code | `downloads.claude.ai` |
 | install or update Codex | `releases.openai.com`, or `api.github.com` if that fails, and the address its release gives for the download |
 | install or update GitHub Copilot | `api.github.com`, then `github.com` and GitHub's release file hosts for the download |
-| update Claude Code, Codex or GitHub Copilot installed with npm | `registry.npmjs.org`, and the npm registry your own `npm` uses |
+| update Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm | `registry.npmjs.org`, and the npm registry your own `npm` uses |
 | install Grok | `x.ai` |
 | install Cursor | `downloads.cursor.com` |
 | install or update Antigravity | `cdn.agentclientprotocol.com`, for its version and checksum, and `dl.google.com` |

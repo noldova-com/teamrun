@@ -863,6 +863,8 @@ export class Resources {
   public static readonly executableMode: number = 0o755;
   public static readonly removeRetries: number = 5;
   public static readonly releaseDownloadLimit: number = 1024 * 1024 * 1024;
+  public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]> = "follow";
+  public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]> = "manual";
   public static readonly unwritableErrorCodes: readonly string[] = ["EACCES", "EPERM", "EROFS"];
   public static readonly renameRetryCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly renameRetryFirstDelay: number = 50;
@@ -1102,6 +1104,12 @@ export class Resources {
   public static readonly npmRegistryAddress: string = "https://registry.npmjs.org/";
   public static readonly npmLatestSuffix: string = "/latest";
   public static readonly npmVersionField: string = "version";
+  public static readonly npmVersionSeparator: string = ".";
+  public static readonly npmDistTagsPrefix: string = "-/package/";
+  public static readonly npmDistTagsSuffix: string = "/dist-tags";
+  public static readonly npmLatestTag: string = "latest";
+  public static readonly npmMajorTagPrefix: string = "latest-";
+  public static readonly opencodeNpmMajor: string = "1";
   public static readonly npmGlobalModulesSegments: readonly string[] = ["lib", "node_modules"];
   public static readonly npmGlobalInstallArguments: readonly string[] = ["install", "--global", "--no-audit", "--no-fund", "--loglevel=error"];
   public static readonly npmUpdateTimeout: number = 600_000;
@@ -1114,8 +1122,6 @@ export class Resources {
   public static readonly wingetFolderPattern: RegExp = /[\\/]Microsoft[\\/]WinGet[\\/](?:Packages|Links)[\\/]/iu;
   public static readonly homebrewUpgradeCommand: string = "brew upgrade";
   public static readonly wingetUpgradeCommand: string = "winget upgrade";
-  public static readonly opencodeNpmUpdateCommand: string = "npm install -g opencode-ai@1";
-  public static readonly piNpmUpdateCommand: string = "npm install -g @earendil-works/pi-coding-agent";
   public static readonly claudeSelfUpdateCommand: string = "claude update";
   public static readonly copilotSelfUpdateCommand: string = "copilot update";
   public static readonly cursorSelfUpdateCommand: string = "cursor-agent update";
@@ -3911,6 +3917,10 @@ export class Resources {
 
   public static formatReleaseChannelFailed(name: string, status: number): string {
     return `Reading the latest ${name} version failed with HTTP status ${status}. Nothing was installed.`;
+  }
+
+  public static formatInstallLeftToPerson(name: string): string {
+    return `TeamRun doesn't install ${name}; install it with its own install command.`;
   }
 
   public static formatUpdateWith(command: string): string {

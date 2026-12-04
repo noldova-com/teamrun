@@ -9,11 +9,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { type IProviderKindInstallation, ProviderKindVersions } from "@noldova/teamrun.core";
 import { Resources, UpdateHints } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 const OTHERWISE = "update with pi update";
+const PI_NPM = "npm install -g @earendil-works/pi-coding-agent";
 
 @TestClass
 export class UpdateHintsTests {
@@ -23,10 +25,10 @@ export class UpdateHintsTests {
     const program = UpdateHintsTests.file(directory.path, "pi.cmd");
     UpdateHintsTests.file(directory.path, Resources.acpNpmModulesFolder, "@earendil-works", "pi-coding-agent", Resources.acpNpmManifestName);
 
-    Assert.areEqual(Resources.formatUpdateWith(Resources.piNpmUpdateCommand),
-      UpdateHints.of(program, Resources.windowsPlatform, Resources.piNpmPackage, Resources.piNpmUpdateCommand, OTHERWISE));
+    Assert.areEqual(Resources.formatUpdateWith(PI_NPM),
+      UpdateHints.of(program, Resources.windowsPlatform, Resources.piNpmPackage, PI_NPM, OTHERWISE));
     Assert.isNull(UpdateHints.of(program, Resources.windowsPlatform, Resources.piNpmPackage, null, OTHERWISE));
-    Assert.areEqual(OTHERWISE, UpdateHints.of(program, Resources.windowsPlatform, Resources.opencodeNpmPackage, Resources.opencodeNpmUpdateCommand, OTHERWISE));
+    Assert.areEqual(OTHERWISE, UpdateHints.of(program, Resources.windowsPlatform, Resources.opencodeNpmPackage, PI_NPM, OTHERWISE));
     Assert.areEqual(OTHERWISE, UpdateHints.of(program, Resources.windowsPlatform, null, null, OTHERWISE));
   }
 
@@ -59,7 +61,25 @@ export class UpdateHintsTests {
   public keepsTheOtherwiseHintForAPathThatIsGone(): void {
     using directory = new TemporaryDirectory();
 
-    Assert.areEqual(OTHERWISE, UpdateHints.of(join(directory.path, "gone", "pi"), "linux", Resources.piNpmPackage, Resources.piNpmUpdateCommand, OTHERWISE));
+    Assert.areEqual(OTHERWISE, UpdateHints.of(join(directory.path, "gone", "pi"), "linux", Resources.piNpmPackage, PI_NPM, OTHERWISE));
+  }
+
+  @TestMethod
+  public givesTeamRunsOwnCopyItsOwnHintAndAFoundCopyTheOneForItsPath(): void {
+    const own = { foundPath: null };
+    const found = { foundPath: "/opt/homebrew/bin/grok" };
+    const unset = {};
+    const hint = (path: string): string => `found ${path}`;
+
+    Assert.areEqual("own|found /opt/homebrew/bin/grok|own|null", [UpdateHints.unlessOwn(UpdateHintsTests.installation(own), "own", hint)("/x"),
+      UpdateHints.unlessOwn(UpdateHintsTests.installation(found), "own", hint)("/opt/homebrew/bin/grok"),
+      UpdateHints.unlessOwn(UpdateHintsTests.installation(unset), "own", hint)("/x"),
+      UpdateHints.unlessOwn(UpdateHintsTests.installation(own), null, hint)("/x")].map(String).join("|"));
+  }
+
+  private static installation(fields: { readonly foundPath?: string | null }): IProviderKindInstallation {
+    return { unavailable: null, missingTool: null, isInstalled: true, ...fields, readVersions: () => Promise.resolve(new ProviderKindVersions(null, null)),
+      install: () => Promise.resolve("") };
   }
 
   private static file(...segments: readonly string[]): string {

@@ -33,7 +33,7 @@ export class ProvidersApiTests {
       "AcpConnectionException", "AcpRegistryException", "AgentLaunchException", "ConfigurationUnreadableException", "ForkUnavailableException", "InstallCancelledException",
       "InstallFailedException", "ModelListException", "ProfileFolderException", "ProviderRefusedException", "ProviderStoppedException", "ProvidersException", "ReleaseSourceException", "SignInException", "SignOutException",
       "SettingUnavailableException", "TaskException", "ToolsUnavailableException", "UnsupportedVersionException",
-      "ArchiveUnpacker", "ClaudeInstaller", "CodexInstaller", "CopilotInstaller", "GrokInstaller", "GrokRelease", "GrokReleaseTarget", "InstallRename", "InstallStaging", "NpmFoundInstallation", "NpmGlobalPackage", "ReleaseDownload", "UpdateHints",
+      "ArchiveUnpacker", "ClaudeInstaller", "CodexInstaller", "CopilotInstaller", "GrokInstaller", "GrokRelease", "GrokReleaseTarget", "FoundProgramInstallation", "InstallRename", "InstallStaging", "NpmFoundInstallation", "NpmGlobalPackage", "ReleaseDownload", "UpdateHints",
       "ReleaseFile"
     ];
 

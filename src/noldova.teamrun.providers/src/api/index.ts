@@ -209,6 +209,7 @@ export { InstallStaging } from "../services/installs/install-staging.js";
 export { ReleaseDownload } from "../services/installs/release-download.js";
 export { NpmGlobalPackage } from "../services/installs/npm-global-package.js";
 export { NpmFoundInstallation } from "../services/installs/npm-found-installation.js";
+export { FoundProgramInstallation } from "../services/installs/found-program-installation.js";
 export { UpdateHints } from "../services/executables/update-hints.js";
 export { ClaudeInstaller } from "../services/claude/claude-installer.js";
 export { CodexInstaller } from "../services/codex/codex-installer.js";

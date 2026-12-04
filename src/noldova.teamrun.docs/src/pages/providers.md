@@ -94,12 +94,13 @@ A teammate can carry on with another account when one runs out: see [When usage 
 
 ## Updates
 
-**Check for updates**, in the Providers tab, looks for newer versions of Claude Code, Codex, GitHub Copilot, Antigravity and the agents you added from the ACP registry.
+**Check for updates**, in the Providers tab, looks for newer versions of Claude Code, Codex, GitHub Copilot, Antigravity and the agents you added from the ACP registry, and of OpenCode and Pi installed with npm.
 TeamRun installs set versions of Grok and Cursor, so a newer one comes with a TeamRun update.
 TeamRun also looks by itself, as Noldova Desktop's **Check for updates** setting allows: always, only at start, or only when you ask.
 
 When a newer version is out, the provider's heading says which, with **Update to** that version.
-Claude Code, Codex or GitHub Copilot installed with npm (`npm install -g`) shows a newer version from the npm registry the same way, and **Update to** runs npm's global install of it in the same place.
+Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm (`npm install -g`) shows a newer version from the npm registry the same way, and **Update to** runs npm's global install of it in the same place.
+OpenCode stays within version 1, as its install command `opencode-ai@1` does.
 Otherwise the heading says how the tool you have is updated, such as with `brew upgrade`, `winget upgrade`, npm, or the tool's own update command, or that it updates on its own, as Muse Code does.
 Refreshing **Your providers** checks for newer versions too.
 TeamRun never offers an older version than the one you have.

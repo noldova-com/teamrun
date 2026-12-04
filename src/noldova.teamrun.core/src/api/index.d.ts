@@ -480,9 +480,10 @@ export interface IProviderAdapter {
   readonly descriptor: ProviderKind;
 
   /**
-   * How TeamRun installs the provider's program, for a provider TeamRun installs; absent for one the person installs.
+   * How TeamRun installs the provider's program, for a provider TeamRun installs; absent for one the person installs, or `undefined` while a provider
+   * TeamRun updates only from npm, such as OpenCode, isn't a global npm install, read afresh at each listing.
    */
-  readonly installation?: IProviderKindInstallation;
+  readonly installation?: IProviderKindInstallation | undefined;
 
   /**
    * Where TeamRun looks for this kind's profile folders on this computer, and the entry names that make a folder one; absent for a
@@ -5769,6 +5770,9 @@ export declare class Resources {
    * What splits a version into the numbers `ProviderKindVersions` compares: `.`.
    */
   public static readonly versionSeparator: string;
+  public static readonly versionPreReleaseSeparator: string;
+  public static readonly versionBuildSeparator: string;
+  public static readonly versionNumericPart: RegExp;
 
   /**
    * Composes the argument message for registering a provider twice.
@@ -6392,8 +6396,9 @@ export declare class ProviderKindVersions {
   public constructor(installed: string | null, latest: string | null, notice?: string | null);
 
   /**
-   * `latest` when both are known and it is newer than `installed`, comparing their dot-separated numbers in order, each missing one as 0 and each
-   * number's own suffix ignored, or when `installed` can't be read, so an install a quit cut short can be repaired; otherwise `null`, so an
+   * `latest` when both are known and it is newer than `installed` by semantic versioning's precedence: their dot-separated release numbers in order, each
+   * missing one as 0, then a version without a pre-release (after `-`) above the same release with one, pre-release parts compared in order, numbers by
+   * value and below words, words by their characters, and more parts above fewer; build metadata after `+` is ignored; or when `installed` can't be read, so an install a quit cut short can be repaired; otherwise `null`, so an
    * installed version newer than `latest` offers no downgrade.
    */
   public get update(): string | null;

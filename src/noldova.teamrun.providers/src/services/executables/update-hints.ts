@@ -8,6 +8,7 @@
 
 import { realpathSync } from "node:fs";
 import "@noldova/context.core";
+import type { IProviderKindInstallation } from "@noldova/teamrun.core";
 
 import { Resources } from "../../resources.js";
 import { NpmGlobalPackage } from "../installs/npm-global-package.js";
@@ -22,6 +23,10 @@ export class UpdateHints {
     if (platform === Resources.windowsPlatform && (Resources.wingetFolderPattern.test(path) || Resources.wingetFolderPattern.test(real)))
       return Resources.formatUpdateWith(Resources.wingetUpgradeCommand);
     return otherwise;
+  }
+
+  public static unlessOwn(installation: IProviderKindInstallation, own: string | null, found: (path: string) => string | null): (path: string) => string | null {
+    return path => Object.isNullOrUndefined(installation.foundPath) ? own : found(path);
   }
 
   private static realPathOf(path: string): string {

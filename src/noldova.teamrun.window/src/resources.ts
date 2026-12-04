@@ -1389,7 +1389,8 @@ export class Resources {
   public static readonly checkAllLabel: string = "Check every provider again";
   public static readonly checkUpdatesLabel: string = "Check for updates";
   public static readonly toolUpdateChecksNote: string = "TeamRun looks for newer versions of Claude Code at downloads.claude.ai, of Codex at releases.openai.com "
-    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex and GitHub Copilot installed with npm at registry.npmjs.org, and of agents added from the ACP registry at cdn.agentclientprotocol.com, when "
+    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, and of "
+    + "Antigravity's server and of agents added from the ACP registry at cdn.agentclientprotocol.com, when "
     + "Noldova Desktop's Check for updates setting allows it, once after TeamRun starts with Only at start, and whenever you choose Check for "
     + "updates or Check every provider again. At those times, and when you install or update Codex here, it also downloads the app server Codex publishes for your Codex version "
     + "from api.github.com and github.com, so TeamRun's Codex chats stay out of the Codex app's recent chats. Until Noldova Desktop tells it this "

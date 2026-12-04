@@ -22,7 +22,7 @@ import type { ITurnListener } from "./i-turn-listener.js";
 
 export interface IProviderAdapter {
   readonly descriptor: ProviderKind;
-  readonly installation?: IProviderKindInstallation;
+  readonly installation?: IProviderKindInstallation | undefined;
   readonly profileSearch?: ProfileSearch;
   readonly modes: readonly ProviderMode[];
   readonly defaultMode: string | null;

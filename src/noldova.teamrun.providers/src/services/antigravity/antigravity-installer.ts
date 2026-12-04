@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { type IProviderKindInstallation, ProviderKindVersions } from "@noldova/teamrun.core";
@@ -22,6 +23,7 @@ import { ZipDirectory } from "../archives/zip-directory.js";
 import { ArchiveUnpacker } from "../installs/archive-unpacker.js";
 import { InstallStaging } from "../installs/install-staging.js";
 import { ReleaseDownload } from "../installs/release-download.js";
+import { FailureDescriber } from "../failure-describer.js";
 import type { CommandRunner } from "../process/command-runner.js";
 
 export class AntigravityInstaller implements IProviderKindInstallation {
@@ -70,7 +72,7 @@ export class AntigravityInstaller implements IProviderKindInstallation {
       return new ProviderKindVersions(installed, (await this.readRelease()).version);
     }
     catch (error) {
-      return new ProviderKindVersions(installed, null, Resources.formatAntigravityCheckFailed(error instanceof Error ? error.message : String(error)));
+      return new ProviderKindVersions(installed, null, Resources.formatAntigravityCheckFailed(FailureDescriber.describe(error)));
     }
   }
 
@@ -91,7 +93,8 @@ export class AntigravityInstaller implements IProviderKindInstallation {
     const staging = InstallStaging.open(this.installDirectory);
     try {
       const archive = join(staging, Resources.antigravityArchiveName);
-      await ReleaseDownload.save(new ReleaseFile(release.url, release.sha256, null), archive, Resources.antigravityDisplayName, progress, signal);
+      await ReleaseDownload.save(new ReleaseFile(release.url, release.sha256, null), archive, Resources.antigravityDisplayName, progress, signal,
+        Resources.releaseDownloadLimit, Resources.antigravityDownloadRedirect);
       signal.throwIfAborted();
       if (!ZipDirectory.isSafe(archive))
         throw new InstallFailedException(Resources.antigravityArchiveUnsafe);
@@ -113,7 +116,7 @@ export class AntigravityInstaller implements IProviderKindInstallation {
       }
       signal.throwIfAborted();
       renameSync(unpacked, target);
-      this.removeOlder(release.version);
+      await this.removeOlderAsync(release.version);
       return server;
     }
     catch (error) {
@@ -126,14 +129,9 @@ export class AntigravityInstaller implements IProviderKindInstallation {
     }
   }
 
-  private removeOlder(version: string): void {
-    for (const name of readdirSync(this.installDirectory).filter(t => t !== version && AntigravityRelease.accepts(t)))
-      try {
-        rmSync(join(this.installDirectory, name), { recursive: true, force: true });
-      }
-      catch {
-        continue;
-      }
+  private async removeOlderAsync(version: string): Promise<void> {
+    await Promise.allSettled(readdirSync(this.installDirectory).filter(t => t !== version && AntigravityRelease.accepts(t))
+      .map(t => rm(join(this.installDirectory, t), { recursive: true, force: true, maxRetries: Resources.removeRetries })));
   }
 
   private async reSign(staging: string, server: string, signal: AbortSignal): Promise<void> {

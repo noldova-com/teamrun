@@ -38,6 +38,7 @@ import {
   CursorRelease,
   ExecutableLocator,
   ExecutableVersionReader,
+  FoundProgramInstallation,
   FxAdapter,
   GeneralAcpAdapter,
   GrokAdapter,
@@ -87,11 +88,9 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
         hint);
     const hints = (npmPackage: string | null, npmCommand: string | null, otherwise: string | null) => (path: string): string | null =>
       UpdateHints.of(path, process.platform, npmPackage, npmCommand, otherwise);
-    const unlessOwn = (installation: IProviderKindInstallation, own: string | null, found: (path: string) => string | null) => (path: string): string | null =>
-      Object.isNullOrUndefined(installation.foundPath) ? own : found(path);
-    const fromNpm = (installation: IProviderKindInstallation, displayName: string, packageName: string): NpmFoundInstallation =>
-      new NpmFoundInstallation(installation, displayName, packageName, process.platform, () => this.locator.locateNpm(), runner, this.baseEnvironment,
-        ProviderResources.npmRegistryAddress, ProviderResources.npmUpdateTimeout, Resources.releaseChannelTimeout);
+    const fromNpm = (installation: IProviderKindInstallation, displayName: string, packageName: string, major: string | null = null): NpmFoundInstallation =>
+      new NpmFoundInstallation(installation, displayName, packageName, process.platform, this.locator.locateNpm.bind(this.locator), runner, this.baseEnvironment,
+        ProviderResources.npmRegistryAddress, ProviderResources.npmUpdateTimeout, Resources.releaseChannelTimeout, major);
     const codexCommand = ProviderKindRegistryFactory.toCommand(this.locator.locateCodex(null));
     const codexServerProgram = new CodexAppServerProgram(runner, versionReader, new CodexAppServerDownload(join(dataDirectory, ...Resources.codexAppServerSegments),
       ProviderResources.codexAppServerReleaseAddress, CodexInstaller.targetOf(process.platform, process.arch), process.platform, this.locator.locateTar(), runner,
@@ -104,7 +103,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateCodex(null)),
       fromNpm(codexInstaller, ProviderResources.codexDisplayName, ProviderResources.codexNpmPackage), log, undefined, undefined, undefined, codexServerProgram),
       tool(ProviderResources.codexKindId, () => this.locator.locateCodex(null), ProviderResources.codexPosixInstallCommand, ProviderResources.codexWindowsInstallCommand,
-        ProviderResources.codexSubscribeUrl, unlessOwn(codexInstaller, null, hints(ProviderResources.codexNpmPackage, null, ProviderResources.updateAsInstalledHint))));
+        ProviderResources.codexSubscribeUrl, UpdateHints.unlessOwn(codexInstaller, null, hints(ProviderResources.codexNpmPackage, null, ProviderResources.updateAsInstalledHint))));
     const claudeInstaller = new ClaudeInstaller(() => this.locator.locateClaude(null), versionReader, this.baseEnvironment, ProviderResources.claudeReleaseChannel,
       join(dataDirectory, ...Resources.claudeInstallSegments),
       ClaudeInstaller.targetOf(process.platform, process.arch, ProviderResources.muslLoaderPaths.some(t => existsSync(t))), runner, ClaudeInstaller.programOf,
@@ -121,7 +120,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateClaude(null)),
       fromNpm(claudeInstaller, ProviderResources.claudeDisplayName, ProviderResources.claudeNpmPackage), undefined, log),
       tool(ProviderResources.claudeKindId, () => this.locator.locateClaude(null), ProviderResources.claudePosixInstallCommand, ProviderResources.claudeWindowsInstallCommand,
-        ProviderResources.claudeSubscribeUrl, unlessOwn(claudeInstaller, null, hints(ProviderResources.claudeNpmPackage, null,
+        ProviderResources.claudeSubscribeUrl, UpdateHints.unlessOwn(claudeInstaller, null, hints(ProviderResources.claudeNpmPackage, null,
           ProviderResources.formatUpdateWith(ProviderResources.claudeSelfUpdateCommand)))));
     const grokInstaller = new GrokInstaller(() => this.locator.locateGrok(null), versionReader, this.baseEnvironment, GrokRelease.find(process.platform, process.arch),
       this.locator.grokInstallDirectory(), process.platform, GrokInstaller.programOf, symlinkSync, renameSync, settle);
@@ -129,7 +128,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       join(dataDirectory, ...Resources.grokProfileSegments), clientInfo, starter, timings, undefined, undefined,
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateGrok(null)), log, grokInstaller),
       tool(ProviderResources.grokKindId, () => this.locator.locateGrok(null), ProviderResources.grokPosixInstallCommand, ProviderResources.grokWindowsInstallCommand,
-        ProviderResources.grokSubscribeUrl, unlessOwn(grokInstaller, ProviderResources.comesWithTeamRunHint, hints(null, null,
+        ProviderResources.grokSubscribeUrl, UpdateHints.unlessOwn(grokInstaller, ProviderResources.comesWithTeamRunHint, hints(null, null,
           ProviderResources.formatUpdateWith(ProviderResources.grokSelfUpdateCommand)))));
     const copilotDirectory = this.locator.copilotInstallDirectory(join(dataDirectory, ...Resources.copilotInstallSegments));
     const locateCopilot = (): LocatedExecutable | null => this.locator.locateCopilot(null, copilotDirectory);
@@ -142,15 +141,16 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       () => ProviderKindRegistryFactory.toCommand(locateCopilot()),
       fromNpm(copilotInstaller, ProviderResources.copilotDisplayName, ProviderResources.copilotNpmPackage)),
       tool(ProviderResources.copilotKindId, locateCopilot, ProviderResources.copilotPosixInstallCommand,
-        ProviderResources.copilotWindowsInstallCommand, ProviderResources.copilotSubscribeUrl, unlessOwn(copilotInstaller, null, hints(ProviderResources.copilotNpmPackage,
+        ProviderResources.copilotWindowsInstallCommand, ProviderResources.copilotSubscribeUrl, UpdateHints.unlessOwn(copilotInstaller, null, hints(ProviderResources.copilotNpmPackage,
           null, ProviderResources.formatUpdateWith(ProviderResources.copilotSelfUpdateCommand)))));
     const locateOpencode = (): LocatedExecutable | null => this.locator.locateOpencode(null);
     registry.register(new OpencodeAdapter(ProviderKindRegistryFactory.toCommand(locateOpencode()), this.baseEnvironment,
       join(dataDirectory, ...Resources.opencodeProfileSegments), clientInfo, starter, timings, undefined, undefined,
-      () => ProviderKindRegistryFactory.toCommand(locateOpencode()), log),
+      () => ProviderKindRegistryFactory.toCommand(locateOpencode()), log,
+      fromNpm(new FoundProgramInstallation(locateOpencode, ProviderResources.opencodeDisplayName), ProviderResources.opencodeDisplayName,
+        ProviderResources.opencodeNpmPackage, ProviderResources.opencodeNpmMajor)),
       tool(ProviderResources.opencodeKindId, locateOpencode, ProviderResources.opencodePosixInstallCommand, ProviderResources.opencodeWindowsInstallCommand,
-        ProviderResources.opencodeSubscribeUrl, hints(ProviderResources.opencodeNpmPackage, ProviderResources.opencodeNpmUpdateCommand,
-          ProviderResources.formatUpdateWith(ProviderResources.opencodeSelfUpdateCommand))));
+        ProviderResources.opencodeSubscribeUrl, hints(ProviderResources.opencodeNpmPackage, null, ProviderResources.formatUpdateWith(ProviderResources.opencodeSelfUpdateCommand))));
     const cursorDirectory = join(dataDirectory, ...Resources.cursorInstallSegments);
     const locateCursor = (): LocatedExecutable | null => this.locator.locateCursor(null, cursorDirectory);
     const cursorInstaller = new CursorInstaller(locateCursor, versionReader, this.baseEnvironment, CursorRelease.find(process.platform, process.arch), cursorDirectory,
@@ -159,7 +159,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       join(dataDirectory, ...Resources.cursorProfileSegments), clientInfo, starter, timings, undefined, undefined,
       () => ProviderKindRegistryFactory.toCommand(locateCursor()), log, undefined, cursorInstaller),
       tool(ProviderResources.cursorKindId, locateCursor, ProviderResources.cursorPosixInstallCommand, ProviderResources.cursorWindowsInstallCommand,
-        ProviderResources.cursorSubscribeUrl, unlessOwn(cursorInstaller, ProviderResources.comesWithTeamRunHint, hints(null, null,
+        ProviderResources.cursorSubscribeUrl, UpdateHints.unlessOwn(cursorInstaller, ProviderResources.comesWithTeamRunHint, hints(null, null,
           ProviderResources.formatUpdateWith(ProviderResources.cursorSelfUpdateCommand)))));
     const locateFx = (): LocatedExecutable | null => this.locator.locateFx(null, this.baseEnvironment[ProviderResources.fxInstallDirectoryVariable] ?? null);
     registry.register(new FxAdapter(ProviderKindRegistryFactory.toCommand(locateFx()), this.baseEnvironment, clientInfo, starter, timings,
@@ -167,22 +167,22 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       tool(ProviderResources.fxKindId, locateFx, ProviderResources.fxInstallCommand, null, ProviderResources.fxSubscribeUrl,
         hints(null, null, ProviderResources.formatUpdateWith(ProviderResources.fxSetupAgainCommand))));
     const antigravityDirectory = join(dataDirectory, ...Resources.antigravityInstallSegments);
-    const antigravityTarget = AcpRegistryAgent.targetOf(process.platform, process.arch);
     const antigravityRegistry = new AcpRegistrySource(ProviderResources.acpRegistryUrl, join(antigravityDirectory, Resources.acpRegistryFileName), 0,
       Resources.acpRegistryTimeout);
-    const antigravityChannel = Object.isNull(antigravityTarget) ? null
-      : new AntigravityReleaseChannel(() => antigravityRegistry.readAsync(), antigravityTarget, process.platform);
-    const antigravityInstaller = new AntigravityInstaller(Object.isNull(antigravityChannel) ? null : () => antigravityChannel.readAsync(), antigravityDirectory,
+    const antigravityInstaller = new AntigravityInstaller(AntigravityReleaseChannel.readerFor(antigravityRegistry.readAsync.bind(antigravityRegistry), process.platform,
+      process.arch), antigravityDirectory,
       this.locator.locateUnzip(),
       process.platform, process.arch, new ProcessCommand(Resources.codesignPath, []), runner, Resources.antigravityUnpackTimeout, Resources.antigravitySignTimeout);
     registry.register(new AntigravityAdapter(this.locator.locateAntigravityServer.bind(this.locator, antigravityDirectory), antigravityInstaller, process.platform,
       this.baseEnvironment, join(dataDirectory, ...Resources.antigravityProfileSegments), join(dataDirectory, ...Resources.antigravityTempSegments), clientInfo,
       starter, timings, undefined, log));
-    registry.register(new PiAdapter(ProviderKindRegistryFactory.toCommand(this.locator.locatePi(null)), this.baseEnvironment,
+    const locatePi = (): LocatedExecutable | null => this.locator.locatePi(null);
+    registry.register(new PiAdapter(ProviderKindRegistryFactory.toCommand(locatePi()), this.baseEnvironment,
       join(dataDirectory, ...Resources.piExtensionSegments), starter, runner, timings, versionReader,
-      () => ProviderKindRegistryFactory.toCommand(this.locator.locatePi(null))),
-      tool(ProviderResources.piKindId, () => this.locator.locatePi(null), ProviderResources.piPosixInstallCommand, ProviderResources.piWindowsInstallCommand, null,
-        hints(ProviderResources.piNpmPackage, ProviderResources.piNpmUpdateCommand, ProviderResources.formatUpdateWith(ProviderResources.piSelfUpdateCommand))));
+      () => ProviderKindRegistryFactory.toCommand(locatePi()), undefined, undefined,
+      fromNpm(new FoundProgramInstallation(locatePi, ProviderResources.piDisplayName), ProviderResources.piDisplayName, ProviderResources.piNpmPackage)),
+      tool(ProviderResources.piKindId, locatePi, ProviderResources.piPosixInstallCommand, ProviderResources.piWindowsInstallCommand, null,
+        hints(ProviderResources.piNpmPackage, null, ProviderResources.formatUpdateWith(ProviderResources.piSelfUpdateCommand))));
     const locateMuse = (): LocatedExecutable | null => this.locator.locateMuse(null, this.baseEnvironment[ProviderResources.museInstallDirectoryVariable] ?? null);
     registry.register(new MuseAdapter(null, this.baseEnvironment, UsualFolder.home(this.baseEnvironment), clientInfo, starter,
       timings, () => ProviderKindRegistryFactory.toCommand(locateMuse()), undefined, log),

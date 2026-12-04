@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import { ReleaseSourceException } from "../../exceptions/release-source.exception.js";
+import { AcpRegistryAgent } from "../../models/acp-registry-agent.js";
 import { AntigravityRelease } from "../../models/antigravity-release.js";
 import type { AcpRegistryListing } from "../../models/acp-registry-listing.js";
 import { Resources } from "../../resources.js";
@@ -23,6 +24,14 @@ export class AntigravityReleaseChannel {
     this.read = read;
     this.target = target;
     this.platform = platform;
+  }
+
+  public static readerFor(read: () => Promise<AcpRegistryListing>, platform: NodeJS.Platform, architecture: string): (() => Promise<AntigravityRelease>) | null {
+    const target = AcpRegistryAgent.targetOf(platform, architecture);
+    if (Object.isNull(target))
+      return null;
+    const channel = new AntigravityReleaseChannel(read, target, platform);
+    return channel.readAsync.bind(channel);
   }
 
   public async readAsync(): Promise<AntigravityRelease> {

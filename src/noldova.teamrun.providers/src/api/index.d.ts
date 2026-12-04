@@ -15,12 +15,16 @@ import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
 import type {
+  AcpAgentOffer,
+  AcpStoredAgent,
   ApprovalAsk,
   ForkRequest,
+  IAcpAgentCatalog,
   ILog,
   IProviderAdapter,
   IProviderKindInstallation,
   IProviderTool,
+  ISharedMcpSecrets,
   ISignInListener,
   ITimer,
   ITurnListener,
@@ -3759,6 +3763,8 @@ export declare class Resources {
   public static readonly removeRetries: number;
   /** The most bytes a release download of no published size may have: 1 GiB. */
   public static readonly releaseDownloadLimit: number;
+  public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]>;
+  public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]>;
   /** The file-system error codes that mean a folder can't be written: EACCES, EPERM and EROFS. */
   public static readonly unwritableErrorCodes: readonly string[];
   /** The file-system error codes a rename on Windows is tried again on, while something such as a virus scanner still holds a file just run: EPERM, EACCES and EBUSY. */
@@ -4061,6 +4067,12 @@ export declare class Resources {
   public static readonly npmRegistryAddress: string;
   public static readonly npmLatestSuffix: string;
   public static readonly npmVersionField: string;
+  public static readonly npmVersionSeparator: string;
+  public static readonly npmDistTagsPrefix: string;
+  public static readonly npmDistTagsSuffix: string;
+  public static readonly npmLatestTag: string;
+  public static readonly npmMajorTagPrefix: string;
+  public static readonly opencodeNpmMajor: string;
   /** Where a global install keeps its packages under npm's prefix outside Windows. */
   public static readonly npmGlobalModulesSegments: readonly string[];
   public static readonly npmGlobalInstallArguments: readonly string[];
@@ -4076,8 +4088,6 @@ export declare class Resources {
   public static readonly wingetFolderPattern: RegExp;
   public static readonly homebrewUpgradeCommand: string;
   public static readonly wingetUpgradeCommand: string;
-  public static readonly opencodeNpmUpdateCommand: string;
-  public static readonly piNpmUpdateCommand: string;
   public static readonly claudeSelfUpdateCommand: string;
   public static readonly copilotSelfUpdateCommand: string;
   public static readonly cursorSelfUpdateCommand: string;
@@ -6705,6 +6715,7 @@ export declare class Resources {
   public static formatReleaseChannelFailed(name: string, status: number): string;
 
   /** The hint that names the command a program updates with, `update with <command>`. */
+  public static formatInstallLeftToPerson(name: string): string;
   public static formatUpdateWith(command: string): string;
 
   /**
@@ -12026,9 +12037,16 @@ export declare class OpencodeAdapter extends AcpAdapter {
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`, and its session lines go to the log, by default none.
    * @param formerProfileDirectory The folder TeamRun once made for OpenCode's first provider, which now means the person's own.
+   * @param npm The update of an OpenCode installed with npm, or `null`, the default, for none.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null);
+    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, npm?: NpmFoundInstallation | null);
+
+  /**
+   * `npm` while the OpenCode found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`, as for a
+   * provider TeamRun doesn't install.
+   */
+  public get installation(): IProviderKindInstallation | undefined;
 }
 
 /**
@@ -12063,7 +12081,13 @@ export declare class PiAdapter implements IProviderAdapter {
    * @param idleTimer Tells the time a kept session has had no turn, for `timings.idleLimit`; a `NodeTimer` by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter, runner: CommandRunner,
-    timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer);
+    timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer,
+    npm?: NpmFoundInstallation | null);
+
+  /**
+   * `npm` while the Pi found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`.
+   */
+  public get installation(): IProviderKindInstallation | undefined;
 
   /**
    * Pi's sign-in command through the copy its turns run, with nothing started (`TerminalSignIn.of`).
@@ -14938,6 +14962,11 @@ export declare class AntigravityReleaseChannel {
   public constructor(read: () => Promise<AcpRegistryListing>, target: string, platform: string);
 
   /**
+   * The reader of this computer's latest server, or `null` when the registry names no target for its system and processor.
+   */
+  public static readerFor(read: () => Promise<AcpRegistryListing>, platform: NodeJS.Platform, architecture: string): (() => Promise<AntigravityRelease>) | null;
+
+  /**
    * @throws ReleaseSourceException with the reason when the registry can't be read, lists no usable server or build, or points it elsewhere.
    */
   public readAsync(): Promise<AntigravityRelease>;
@@ -15252,13 +15281,38 @@ export declare class NpmGlobalPackage {
 }
 
 /**
+ * The installation of a program TeamRun doesn't install, such as OpenCode or Pi, for `NpmFoundInstallation` to update when it is a global npm install:
+ * installed, with its path as `foundPath`, while `locate` finds it; its versions unknown; and an install that fails with
+ * `Resources.formatInstallLeftToPerson`.
+ */
+export declare class FoundProgramInstallation implements IProviderKindInstallation {
+  public readonly unavailable: string | null;
+  public readonly missingTool: string | null;
+  public constructor(locate: () => LocatedExecutable | null, displayName: string);
+  public get isInstalled(): boolean;
+  public get foundPath(): string | null;
+  public readVersions(): Promise<ProviderKindVersions>;
+  public install(): Promise<string>;
+}
+
+/**
  * A kind's installation that, when the program it found outside TeamRun's own install is a global npm install of the kind's package,
  * reads the latest version from npm's registry and updates it with npm's global install under the same prefix; otherwise it is the kind's own
  * installation.
  */
 export declare class NpmFoundInstallation implements IProviderKindInstallation {
+  /**
+   * @param major The major version the kind's own npm command pins, such as OpenCode's `1`, or `null`, the default, for none: with one, the latest is
+   * the package's `latest` dist-tag when it is in that major, else its `latest-<major>` dist-tag, read from `-/package/<package>/dist-tags`; with none,
+   * `<package>/latest`.
+   */
   public constructor(inner: IProviderKindInstallation, displayName: string, packageName: string, platform: string, locateNpm: () => LocatedExecutable | null,
-    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number);
+    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major?: string | null);
+
+  /**
+   * Whether the program the inner installation found is a global npm install of the package, read afresh.
+   */
+  public get isNpmInstall(): boolean;
 
   public get unavailable(): string | null;
   public get missingTool(): string | null;
@@ -15292,6 +15346,11 @@ export declare class UpdateHints {
    * Windows for one in winget's folders, else `otherwise`; each but `otherwise` as `Resources.formatUpdateWith` writes it.
    */
   public static of(path: string, platform: string, npmPackage: string | null, npmCommand: string | null, otherwise: string | null): string | null;
+
+  /**
+   * A tool's hint: `own` while the kind's program is TeamRun's own copy, its installation naming no `foundPath`, else `found` for the program's path.
+   */
+  public static unlessOwn(installation: IProviderKindInstallation, own: string | null, found: (path: string) => string | null): (path: string) => string | null;
 }
 
 export declare class ReleaseDownload {
@@ -15301,6 +15360,8 @@ export declare class ReleaseDownload {
    * @param name The tool's name, for the failures' reasons.
    * @param progress Called with the bytes received so far and the file's size: its published one, else the server's, else what was received.
    * @param limit The most bytes a file of no published size may have.
+   * @param redirect How `fetch` treats a redirect, `Resources.releaseDownloadRedirect` by default; `manual` fails a redirect with `Resources.formatDownloadFailed`
+   * and its status before anything is read, so the file comes only from the address asked for.
    * @throws Error with `Resources.formatDownloadFailed` when the server answers anything but a body, `Resources.formatDownloadMismatch` when
    * the file is larger or smaller than its published size or its SHA-256 differs, `Resources.formatDownloadTooLarge` when a file of no published size
    * goes past `limit`, and `Resources.formatReleasesUnreachable` when the server can't be reached or the connection drops; the signal's error when it is aborted;
@@ -15309,7 +15370,7 @@ export declare class ReleaseDownload {
    * and the close's or removal's failure as `error`.
    */
   public static save(file: ReleaseFile, path: string, name: string, progress: (received: number, total: number) => void, signal: AbortSignal,
-    limit?: number): Promise<void>;
+    limit?: number, redirect?: NonNullable<RequestInit["redirect"]>): Promise<void>;
 
   /**
    * Runs a request to a tool's releases, and turns a network failure, such as a host that can't be reached or a connection that drops, into one reason.

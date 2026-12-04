@@ -31,9 +31,10 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
   private readonly registry: string;
   private readonly installTimeout: number;
   private readonly registryTimeout: number;
+  private readonly major: string | null;
 
   public constructor(inner: IProviderKindInstallation, displayName: string, packageName: string, platform: string, locateNpm: () => LocatedExecutable | null,
-    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number) {
+    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major: string | null = null) {
     this.inner = inner;
     this.displayName = displayName;
     this.packageName = packageName;
@@ -44,6 +45,11 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
     this.registry = registry;
     this.installTimeout = installTimeout;
     this.registryTimeout = registryTimeout;
+    this.major = major;
+  }
+
+  public get isNpmInstall(): boolean {
+    return !Object.isNull(this.found());
   }
 
   public get unavailable(): string | null {
@@ -110,19 +116,26 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
   }
 
   private readLatest(signal: AbortSignal): Promise<string> {
+    const major = this.major;
+    const address = Object.isNull(major) ? `${this.registry}${this.packageName}${Resources.npmLatestSuffix}`
+      : `${this.registry}${Resources.npmDistTagsPrefix}${this.packageName}${Resources.npmDistTagsSuffix}`;
     return ReleaseDownload.reachable(this.displayName, signal, async () => {
-      const response = await fetch(`${this.registry}${this.packageName}${Resources.npmLatestSuffix}`,
-        { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
+      const response = await fetch(address, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(this.displayName, response.status));
-      return NpmFoundInstallation.versionOf(await response.text(), this.displayName);
+      const text = await response.text();
+      if (Object.isNull(major))
+        return NpmFoundInstallation.versionOf(text, Resources.npmVersionField, this.displayName);
+      const latest = NpmFoundInstallation.versionOf(text, Resources.npmLatestTag, this.displayName);
+      return latest.split(Resources.npmVersionSeparator, 1).join() === major ? latest
+        : NpmFoundInstallation.versionOf(text, `${Resources.npmMajorTagPrefix}${major}`, this.displayName);
     });
   }
 
-  private static versionOf(text: string, name: string): string {
+  private static versionOf(text: string, field: string, name: string): string {
     let version: string | undefined;
     try {
-      version = JsonReader.parse(text).readOptionalString(Resources.npmVersionField);
+      version = JsonReader.parse(text).readOptionalString(field);
     }
     catch (error) {
       throw new ReleaseSourceException(Resources.formatReleaseChannelUnreadable(name), error);
