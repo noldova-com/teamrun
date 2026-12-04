@@ -9,10 +9,12 @@
 import type { SDKTaskNotificationMessage, SDKTaskStartedMessage, SDKTaskUpdatedMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, NodeTimer, TaskEnd, TaskStart } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, NodeTimer, TaskEnd, TaskStart, TurnWake } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
+import { ForegroundClaudeTask } from "../../models/foreground-claude-task.js";
+import { RunningClaudeTask } from "../../models/running-claude-task.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { TaskOutputFollower } from "../task-output-follower.js";
@@ -22,9 +24,8 @@ export class ClaudeTasks {
   private readonly timer: ITimer;
   private readonly interval: number;
   private readonly commands: Map<string, string> = new Map();
-  private readonly foreground: Map<string, { message: SDKTaskStartedMessage; listener: ITurnListener }> = new Map();
-  private readonly running: Map<string, { command: string; toolUseId: string | undefined; stop: () => Promise<void>; listener: ITurnListener;
-    follower: TaskOutputFollower | null }> = new Map();
+  private readonly foreground: Map<string, ForegroundClaudeTask> = new Map();
+  private readonly running: Map<string, RunningClaudeTask> = new Map();
   private activity: (() => void) | null = null;
 
   public constructor(timer: ITimer = new NodeTimer(), interval: number = Resources.taskOutputFollowInterval) {
@@ -65,7 +66,7 @@ export class ClaudeTasks {
     if (message.is_backgrounded === true)
       await this.startAsync(message, query, listener);
     else
-      this.foreground.set(message.task_id, { message, listener });
+      this.foreground.set(message.task_id, new ForegroundClaudeTask(message, listener));
   }
 
   public async handleUpdatedAsync(message: SDKTaskUpdatedMessage, query: IClaudeQuery): Promise<void> {
@@ -76,11 +77,11 @@ export class ClaudeTasks {
     await this.startAsync(started.message, query, started.listener);
   }
 
-  public async handleNotificationAsync(message: SDKTaskNotificationMessage): Promise<string | null> {
+  public async handleNotificationAsync(message: SDKTaskNotificationMessage): Promise<TurnWake> {
     this.foreground.delete(message.task_id);
     const task = this.running.get(message.task_id);
     if (Object.isUndefined(task))
-      return null;
+      return new TurnWake(message.task_id, null);
     this.running.delete(message.task_id);
     if (!Object.isNull(task.follower) && task.follower.reads(message.output_file))
       task.follower.finish();
@@ -91,7 +92,7 @@ export class ClaudeTasks {
         task.listener.onTaskOutput(message.task_id, output);
     }
     await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Resources.claudeTaskStatuses[message.status]));
-    return task.command;
+    return new TurnWake(message.task_id, task.command, false, task.description);
   }
 
   public async endAllAsync(wait: number, log: ILog | null = null): Promise<void> {
@@ -119,7 +120,8 @@ export class ClaudeTasks {
     if (String.isNullOrWhitespace(shown) || this.running.has(message.task_id))
       return;
     const stop = (): Promise<void> => query.stopTask(message.task_id);
-    this.running.set(message.task_id, { command: shown, toolUseId: message.tool_use_id, stop, listener, follower: null });
+    const description = String.isNullOrWhitespace(message.description) || message.description === shown ? null : message.description;
+    this.running.set(message.task_id, new RunningClaudeTask(shown, description, message.tool_use_id, stop, listener));
     await listener.onTaskStartedAsync(new TaskStart(message.task_id, shown, stop));
   }
 }
