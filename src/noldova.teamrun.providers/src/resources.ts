@@ -3089,6 +3089,14 @@ export class Resources {
     return `Claude's chat on session ${sessionId} closed, but TeamRun couldn't finish ending its turn, wake, sub-agents or tasks: ${reason}`;
   }
 
+  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string {
+    return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
+  }
+
+  public static formatClaudeUnreadTaskWake(sessionId: string | null, taskId: string): string {
+    return `Claude's chat on session ${sessionId} asks for a wake for background task ${taskId}, which ended after its turn's last request.`;
+  }
+
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
   }

@@ -263,7 +263,120 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  public async marksALaterWakeReplyWithNoTaskWhenATaskEndedInsideAReply(): Promise<void> {
+  public async wakesForATaskThatEndsAfterItsReplysLastRequestOnceClaudeStartsNoTurnOfItsOwn(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const output = host.directory.resolve("check.output");
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-523", "none", null, []),
+      new StampedStep(SdkMessages.messageStart("s-523", "11111111-1111-1111-1111-111111111111")),
+      SdkMessages.taskStarted("s-523", "check", undefined, true, "npm run check"),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Check is running")], "claude-opus-5")),
+      SdkMessages.taskNotification("s-523", "check", "completed", output),
+      new StampedStep(SdkMessages.success("s-523", "Check is running")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.messageStart("s-523", "33333333-3333-3333-3333-333333333333")),
+      new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The check passed")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-523", "The check passed")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(reply, new AbortController().signal);
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      const wake = await woken;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([result.outcome, wake.outcome]));
+      Assert.areEqual(JSON.stringify([["check", "npm run check"]]), JSON.stringify(first.wakes.map(t => [t.taskId, t.command])));
+      Assert.areEqual(2, query.inputs.length);
+      const prompt = JSON.stringify(Resources.formatClaudeTaskEndedPrompt("`npm run check`", "completed", output)).slice(1, -1);
+      Assert.isTrue(JSON.stringify(query.inputs.at(-1)?.message.content).includes(prompt), JSON.stringify(query.inputs.at(-1)));
+      Assert.areEqual("The check passed", reply.texts.join("|"));
+      Assert.isFalse(first.texts.includes("The check passed"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async closesAtTheIdleLimitWhenNoReplyTakesTheWakeForATaskThatEndedAfterItsReplysLastRequest(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-525", "none", null, []),
+      SdkMessages.taskStarted("s-525", "check", undefined, true, "npm run check"),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Check is running")], "claude-opus-5")),
+      SdkMessages.taskNotification("s-525", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-525", "Check is running")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+
+    try {
+      await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      await Wait.until(() => first.wakes.length === 1, "No wake was asked for.");
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "No wait was due within the idle limit.");
+      await Wait.until(() => query.closeCount === 1, "The query was not closed after the idle limit.");
+
+      Assert.areEqual(JSON.stringify([["check", "npm run check"]]), JSON.stringify(first.wakes.map(t => [t.taskId, t.command])));
+      Assert.areEqual(1, query.inputs.length);
+      Assert.areEqual(0, adapter.activeRunCount);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async wakesForATaskThatEndsAfterAWakeReplysLastRequestOnceThatWakeEnds(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const output = host.directory.resolve("probe.output");
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-524", "none", null, []),
+      SdkMessages.taskStarted("s-524", "check", undefined, true, "npm run check"),
+      SdkMessages.taskStarted("s-524", "probe", undefined, true, "npm run probe"),
+      new StampedStep(SdkMessages.success("s-524", "Started")),
+      SdkMessages.taskNotification("s-524", "check", "completed", host.directory.resolve("check.output")),
+      SdkMessages.messageStart("s-524", "33333333-3333-3333-3333-333333333333"),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The check passed")], "claude-opus-5"),
+      SdkMessages.taskNotification("s-524", "probe", "failed", output),
+      SdkMessages.success("s-524", "The check passed"),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.messageStart("s-524", "44444444-4444-4444-4444-444444444444")),
+      new StampedStep(SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.text("The probe failed")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-524", "The probe failed")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const checked = new RecordingTurnListener();
+    const probed = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    checked.wakeTurn = new WakeTurn({});
+    const woken = [first.wakeTurn.follow(checked, new AbortController().signal), checked.wakeTurn.follow(probed, new AbortController().signal)];
+
+    try {
+      await adapter.runTurn(host.createRequest("Start"), first, new AbortController().signal);
+      const results = await Promise.all(woken);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify(results.map(t => t.outcome)));
+      Assert.areEqual(JSON.stringify([[["check", "npm run check"]], [["probe", "npm run probe"]]]),
+        JSON.stringify([first.wakes, checked.wakes].map(t => t.map(u => [u.taskId, u.command]))));
+      const prompt = JSON.stringify(Resources.formatClaudeTaskEndedPrompt("`npm run probe`", "failed", output)).slice(1, -1);
+      Assert.isTrue(JSON.stringify(query.inputs.at(-1)?.message.content).includes(prompt), JSON.stringify(query.inputs.at(-1)));
+      Assert.areEqual(JSON.stringify(["The check passed", "The probe failed"]), JSON.stringify([checked.texts.join("|"), probed.texts.join("|")]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async marksALaterWakeReplyWithNoTaskWhenATaskEndedBeforeAReplysLaterRequest(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const query = new FakeClaudeQuery([
@@ -272,6 +385,7 @@ export class ClaudeChatTests {
       SdkMessages.taskStarted("s-17", "tests", undefined, true, "npm test"),
       new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Waiting")], "claude-opus-5")),
       SdkMessages.taskNotification("s-17", "tests", "completed", host.directory.resolve("missing.output")),
+      new StampedStep(SdkMessages.messageStart("s-17", "22222222-2222-2222-2222-222222222222")),
       SdkMessages.success("s-17", "The tests pass"),
       SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("Checking again")], "claude-opus-5"),
       SdkMessages.success("s-17", "Checked"),

@@ -7335,6 +7335,8 @@ export declare class Resources {
    * @param reason Why the wake failed.
    * @returns The text.
    */
+  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string;
+  public static formatClaudeUnreadTaskWake(sessionId: string | null, taskId: string): string;
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string;
 
   /**
