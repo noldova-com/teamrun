@@ -130,10 +130,10 @@
     "@noldova/context.json": "0.0.18",
     "@noldova/context.processes": "0.0.18",
     "@noldova/context.text": "0.0.18",
-    "@noldova/desktop.cli": "0.0.32",
-    "@noldova/desktop.electron": "0.0.32",
-    "@noldova/desktop.protocol": "0.0.32",
-    "@noldova/desktop.runtime": "0.0.32",
+    "@noldova/desktop.cli": "0.0.33",
+    "@noldova/desktop.electron": "0.0.33",
+    "@noldova/desktop.protocol": "0.0.33",
+    "@noldova/desktop.runtime": "0.0.33",
     "@noldova/git": "0.0.23",
     "@noldova/git.github": "0.0.23",
     "@noldova/teamrun": "0.0.14",
@@ -141,7 +141,7 @@
   },
   "devDependencies": {
     "@noldova/brand": "0.0.2",
-    "@noldova/desktop.build": "0.0.32",
+    "@noldova/desktop.build": "0.0.33",
     "electron": "44.9.1"
   },
   "overrides": {
