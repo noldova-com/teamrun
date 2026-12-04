@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ColumnsBuilder, ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type ColumnsBuilder, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 import type { Approval, Message, Project } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
@@ -19,26 +19,26 @@ export class InitialMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<Project>(Resources.projectsTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.rootPath, ColumnType.Text);
+        table.addColumn(t => t.id, "TEXT");
+        table.addColumn(t => t.rootPath, "TEXT");
         InitialMigration.addRecordColumns(table);
       },
       constraints => constraints.addPrimaryKey(t => t.id));
     builder.createUniqueIndex<Project>(Resources.projectsTable, t => t.rootPath);
     builder.createTable<{ readonly id: string; readonly projectId: string; readonly createdAt: string }>(Resources.legacyConversationsTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.projectId, ColumnType.Text);
+        table.addColumn(t => t.id, "TEXT");
+        table.addColumn(t => t.projectId, "TEXT");
         InitialMigration.addRecordColumns(table);
       },
       constraints => constraints.addPrimaryKey(t => t.id).addForeignKey<Project>(t => t.projectId, Resources.projectsTable, t => t.id));
     builder.createIndex<{ readonly projectId: string }>(Resources.legacyConversationsTable, t => t.projectId);
     builder.createTable<{ readonly id: string; readonly conversationId: string; readonly sequence: number; readonly status: string; readonly createdAt: string }>(Resources.messagesTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.conversationId, ColumnType.Text);
-        table.addColumn(t => t.sequence, ColumnType.Integer);
-        table.addColumn(t => t.status, ColumnType.Text);
+        table.addColumn(t => t.id, "TEXT");
+        table.addColumn(t => t.conversationId, "TEXT");
+        table.addColumn(t => t.sequence, "INTEGER");
+        table.addColumn(t => t.status, "TEXT");
         InitialMigration.addRecordColumns(table);
       },
       constraints => constraints.addPrimaryKey(t => t.id).addForeignKey<{ readonly id: string }>(t => t.conversationId,
@@ -47,17 +47,17 @@ export class InitialMigration extends SqlMigration {
     builder.createIndex<{ readonly conversationId: string; readonly status: string }>(Resources.messagesTable, t => t.conversationId, t => t.status);
     builder.createTable<Approval>(Resources.approvalsTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.messageId, ColumnType.Text);
-        table.addColumn(t => t.status, ColumnType.Text);
+        table.addColumn(t => t.id, "TEXT");
+        table.addColumn(t => t.messageId, "TEXT");
+        table.addColumn(t => t.status, "TEXT");
         InitialMigration.addRecordColumns(table);
       },
       constraints => constraints.addPrimaryKey(t => t.id).addForeignKey<Message>(t => t.messageId, Resources.messagesTable, t => t.id));
     builder.createIndex<Approval>(Resources.approvalsTable, t => t.messageId, t => t.status);
     builder.createTable<{ readonly id: string; readonly provider: string; readonly createdAt: string }>(Resources.legacyProvidersTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.provider, ColumnType.Text);
+        table.addColumn(t => t.id, "TEXT");
+        table.addColumn(t => t.provider, "TEXT");
         InitialMigration.addRecordColumns(table);
       },
       constraints => constraints.addPrimaryKey(t => t.id));
@@ -65,8 +65,8 @@ export class InitialMigration extends SqlMigration {
   }
 
   private static addRecordColumns<TModel extends { readonly createdAt: string }>(table: ColumnsBuilder<TModel>): void {
-    table.addColumn(Resources.jsonColumn, ColumnType.Text);
-    table.addColumn(t => t.createdAt, ColumnType.Text);
-    table.addColumn(Resources.updatedAtColumn, ColumnType.Text);
+    table.addColumn(Resources.jsonColumn, "TEXT");
+    table.addColumn(t => t.createdAt, "TEXT");
+    table.addColumn(Resources.updatedAtColumn, "TEXT");
   }
 }

@@ -7453,6 +7453,25 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @throws ArgumentException when the directory is blank.
    */
   public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string): DatabaseContext;
+
+  /**
+   * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
+   * appends one `Delete` change whose payload carries the id only, `{"id": entityId}`.
+   * @param entity The entity's change-feed name, a `ChangeEntity` value.
+   * @param entityId The entity's id.
+   * @param transaction The transaction the entity's rows are deleted in.
+   * @returns A promise that resolves once the change is appended.
+   */
+  public recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Gives the space deletes freed back to the disk: merges the `messageText` search index with its `optimize` command, so
+   * no index segment keeps a deleted message's text, then reclaims the connection's free pages through
+   * `SqlConnection.reclaimSpaceAsync`. Call it after a delete's transaction ends, never inside one.
+   * @returns A promise that resolves once the file and its log are written back.
+   * @throws DataException when another connection kept the database past the wait; a later call finishes it.
+   */
+  public reclaimSpaceAsync(): Promise<void>;
 }
 
 /**

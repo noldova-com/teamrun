@@ -9,8 +9,8 @@
 import { join } from "node:path";
 
 import "@noldova/context.data.sql.sqlite";
-import { DbContext, type DbContextOptions, DbContextOptionsBuilder } from "@noldova/context.data";
-import type { SqlConnection, SqlMigration } from "@noldova/context.data.sql";
+import { ChangeOperation, DbContext, type DbContextOptions, DbContextOptionsBuilder } from "@noldova/context.data";
+import { type SqlConnection, type SqlMigration, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -51,6 +51,16 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
     return new DatabaseContext(options, dataDirectory);
+  }
+
+  public async recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void> {
+    await this.database.changeFeed.removeAsync(entity, entityId, transaction);
+    await this.database.changeFeed.appendAsync(entity, entityId, ChangeOperation.Delete, JSON.stringify({ [Resources.idColumn]: entityId }), transaction);
+  }
+
+  public async reclaimSpaceAsync(): Promise<void> {
+    await this.database.connection.executeAsync(new SqlQuery(Resources.optimizeMessageText));
+    await this.database.connection.reclaimSpaceAsync();
   }
 
   private static assertCompatible(applied: readonly string[]): void {

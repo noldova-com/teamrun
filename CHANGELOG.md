@@ -9,6 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Deleting:** deleting a chat, messages, a project or an organization removes their content from TeamRun's database, its change log and its search index, and gives the space back to the disk once TeamRun ships Noldova Desktop 0.0.34 (#494).
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.33, whose build takes TeamRun's icons straight from `@noldova/brand` 0.0.3 (#502):
   - on macOS, a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows;
   - Escape on a control of a view's toolbar band gives the focus back in one press, even while its tooltip shows;

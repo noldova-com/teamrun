@@ -110,6 +110,8 @@ export class ProjectsService implements IProjectsService {
     const deleted = Object.isUndefined(transaction)
       ? await this.context.database.connection.runInTransactionAsync(t => this.forgetRecordAsync(params, t))
       : await this.forgetRecordAsync(params, transaction);
+    if (Object.isUndefined(transaction))
+      await this.context.reclaimSpaceAsync();
     this.missingFolders.delete(params.projectId);
     this.keptChecks.set(params.projectId, ++this.checks);
     for (const [conversation, sent] of deleted) {
@@ -132,7 +134,7 @@ export class ProjectsService implements IProjectsService {
       await this.conversations.deleteAsync(new ConversationIdParams(conversation.id), transaction);
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteProject, [params.projectId]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Project, project.id, ChangeOperation.Delete, JSON.stringify(project.toJson()), transaction);
+    await this.context.recordDeletionAsync(ChangeEntity.Project, project.id, transaction);
     return deleted;
   }
 

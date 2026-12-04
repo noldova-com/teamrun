@@ -309,7 +309,7 @@ export class ProvidersService implements IProvidersService {
       const provider = await this.requireAsync(params.providerId, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteProvider, [provider.id]));
       await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [provider.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Delete, JSON.stringify(provider.toJson()), transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Provider, provider.id, transaction);
       await this.forgetDefaultTeammateOfAsync(provider.id, transaction);
       await this.forgetFallbacksOnAsync(provider.id, transaction);
     });
@@ -440,7 +440,7 @@ export class ProvidersService implements IProvidersService {
     if (Object.isNull(json) || DefaultTeammate.fromJson(JsonReader.parse(json).toJson()).providerId !== providerId)
       return;
     await transaction.executeAsync(new SqlQuery(Resources.deletePreference, [Resources.defaultTeammatePreference]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Preference, Resources.defaultTeammatePreference, ChangeOperation.Delete, json, transaction);
+    await this.context.recordDeletionAsync(ChangeEntity.Preference, Resources.defaultTeammatePreference, transaction);
   }
 
   private async forgetFallbacksOnAsync(providerId: string, transaction: SqlTransaction): Promise<void> {

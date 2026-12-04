@@ -112,7 +112,7 @@ export class AcpAgentsService implements IAcpAgentsService {
     const references = this.catalog.referencesOf(stored);
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(Resources.deleteAcpAgent, [stored.kind]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.AcpAgent, stored.kind, ChangeOperation.Delete, JSON.stringify({ [Resources.kindColumn]: stored.kind }), transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.AcpAgent, stored.kind, transaction);
     });
     this.unopened.delete(stored.kind);
     for (const reference of references)

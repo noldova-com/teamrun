@@ -225,8 +225,7 @@ export class TeammatesServiceTests {
     Assert.areEqual(teammate.id, (await host.messages.findAsync(reply.id))?.teammateId);
     Assert.areEqual("Alice", (await host.messages.findAsync(user.id))?.mentions[0]?.name);
     const changes = await host.context.database.changeFeed.readAfterAsync(0);
-    Assert.isTrue(changes.some(t => t.entity === ChangeEntity.ChatMember && t.operation === ChangeOperation.Update));
-    Assert.isTrue(changes.some(t => t.entity === ChangeEntity.ChatMember && t.operation === ChangeOperation.Delete));
+    Assert.areEqual(ChangeOperation.Delete, changes.filter(t => t.entity === ChangeEntity.ChatMember).map(t => t.operation).join());
     Assert.areEqual(ChangeEntity.Teammate, changes.at(-1)?.entity);
     Assert.areEqual(ChangeOperation.Delete, changes.at(-1)?.operation);
     await Assert.throwsAsync(() => host.teammates.deleteAsync(new TeammateIdParams(teammate.id)), ServiceException);
@@ -294,7 +293,7 @@ export class TeammatesServiceTests {
     Assert.areEqual(JSON.stringify(unchosen.toJson()), JSON.stringify((await host.teammates.readDefaultAsync())?.toJson()));
     Assert.isNull(await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(null)));
     Assert.isNull(await host.teammates.readDefaultAsync());
-    Assert.areEqual("defaultTeammate Insert,defaultTeammate Update,defaultTeammate Delete", await entries());
+    Assert.areEqual("defaultTeammate Delete", await entries());
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.teammates.setDefaultAsync(
       new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("fake", null, null), "missing"))), ServiceException)).info.name);
     Assert.areEqual(ErrorCode.InvalidParams, (await Assert.throwsAsync(() => host.teammates.setDefaultAsync(
@@ -398,10 +397,10 @@ export class TeammatesServiceTests {
     const builder = await host.teammates.createAsync(new TeammateCreateParams("Builder", null, provider.id, Harness.Provider, null, null, null, null, null,
       [reviewer.id, tester.id]));
     const planner = await host.teammates.createAsync(new TeammateCreateParams("Planner", null, provider.id, Harness.Provider, null, null, null, null, null, [tester.id]));
-    const before = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const before = (await host.context.database.changeFeed.readAfterAsync(0)).at(-1)?.sequence ?? 0;
 
     await host.teammates.deleteAsync(new TeammateIdParams(reviewer.id));
-    const changes = (await host.context.database.changeFeed.readAfterAsync(0)).slice(before);
+    const changes = await host.context.database.changeFeed.readAfterAsync(before);
 
     Assert.areEqual(tester.id, (await host.teammates.findAsync(builder.id))?.usageHandOffs.join("|"));
     Assert.areEqual(tester.id, (await host.teammates.findAsync(planner.id))?.usageHandOffs.join("|"));

@@ -643,6 +643,7 @@ export class Resources {
   public static readonly folderColumn: string = "folder";
   public static readonly endedAtColumn: string = "endedAt";
   public static readonly idColumn: string = "id";
+  public static readonly optimizeMessageText: string = "INSERT INTO messageText (messageText) VALUES ('optimize')";
   public static readonly jsonColumn: string = "json";
   public static readonly pathColumn: string = "path";
   public static readonly outputColumn: string = "output";
