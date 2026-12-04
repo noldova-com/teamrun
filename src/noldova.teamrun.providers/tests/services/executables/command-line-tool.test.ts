@@ -31,10 +31,28 @@ export class CommandLineToolTests {
   @TestMethod
   public async findsTheToolAndItsVersionWithTheInstallCommandAndPage(): Promise<void> {
     const located = new LocatedExecutable(process.execPath, ExecutableSource.Path, [CodexTestHost.FAKE_SERVER_PATH]);
-    const tool = new CommandLineTool("codex", () => located, CommandLineToolTests.reader, process.env, CommandLineToolTests.install, CommandLineToolTests.page);
+    const paths: string[] = [];
+    const tool = new CommandLineTool("codex", () => located, CommandLineToolTests.reader, process.env, CommandLineToolTests.install, CommandLineToolTests.page, t => {
+      paths.push(t);
+      return "update with codex update";
+    });
 
-    Assert.areEqual(JSON.stringify({ kind: "codex", found: true, version: "9.9.9", installCommand: CommandLineToolTests.install, subscribeUrl: CommandLineToolTests.page }),
-      JSON.stringify((await tool.check()).toJson()));
+    Assert.areEqual(JSON.stringify({ kind: "codex", found: true, version: "9.9.9", installCommand: CommandLineToolTests.install, subscribeUrl: CommandLineToolTests.page,
+      updateHint: "update with codex update" }), JSON.stringify((await tool.check()).toJson()));
+    Assert.areEqual(process.execPath, paths.join(","));
+  }
+
+  @TestMethod
+  public async asksNoUpdateHintForAToolItDidntFind(): Promise<void> {
+    let asked = 0;
+    const tool = new CommandLineTool("codex", () => null, CommandLineToolTests.reader, process.env, null, null, () => {
+      asked++;
+      return "update with codex update";
+    });
+
+    const checked = await tool.check();
+
+    Assert.areEqual("false null 0", `${checked.found} ${checked.updateHint} ${asked}`);
   }
 
   @TestMethod

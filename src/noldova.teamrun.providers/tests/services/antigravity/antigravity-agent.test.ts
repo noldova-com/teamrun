@@ -48,11 +48,11 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
-  public worksWithAnyPatchOfThePinnedServersMajorAndMinorOnly(): void {
+  public worksWithTheMinimumServerOrAnyNewerOneOnly(): void {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
-    for (const version of ["1.3.0", "1.3.1", "1.3.12"])
+    for (const version of ["1.3.0", "1.3.1", "1.3.12", "1.4.0", "1.5.2", "2.3.0", "11.3.0"])
       Assert.isNull(agent.formatUnsupported(version), version);
-    for (const version of ["1.4.0", "1.4.1", "1.2.9", "2.3.0", "1.3", "1.3.0-beta", "11.3.0", null])
+    for (const version of ["1.2.9", "0.3.0", "1.3", "1.3.0-beta", null])
       Assert.areEqual(Resources.formatAntigravityUnsupported(version), agent.formatUnsupported(version), String(version));
     Assert.isTrue(agent.formatUnsupported(null)!.includes("of an unknown version"));
   }

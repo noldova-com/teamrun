@@ -343,12 +343,16 @@ export class ExecutableLocatorTests {
     Assert.areEqual(server, linux.locateAntigravity(install)?.path);
     Assert.areEqual(ExecutableSource.Managed, linux.locateAntigravity(install)?.source);
     Assert.areEqual(join(install, "1.3.0", "localharness_external"), linux.antigravityHarness(server));
-    ExecutableLocatorTests.touch(install, "1.4.1", "agy_acp_server.exe");
-    ExecutableLocatorTests.touch(install, "1.4.1", "localharness_external.exe");
+    ExecutableLocatorTests.touch(install, "1.2.1", "agy_acp_server.exe");
+    ExecutableLocatorTests.touch(install, "1.2.1", "localharness_external.exe");
     Assert.isNull(windows.locateAntigravity(install));
     const exe = ExecutableLocatorTests.touch(install, "1.3.0", "agy_acp_server.exe");
     ExecutableLocatorTests.touch(install, "1.3.0", "localharness_external.exe");
     Assert.areEqual(exe, windows.locateAntigravity(install)?.path);
+    ExecutableLocatorTests.touch(install, "1.10.0", "agy_acp_server.exe");
+    Assert.areEqual(exe, windows.locateAntigravity(install)?.path);
+    ExecutableLocatorTests.touch(install, "1.10.0", "localharness_external.exe");
+    Assert.areEqual(join(install, "1.10.0", "agy_acp_server.exe"), windows.locateAntigravity(install)?.path);
     Assert.areEqual(join(install, "1.3.0", "localharness_external.exe"), windows.antigravityHarness(exe));
   }
 

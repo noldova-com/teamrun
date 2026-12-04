@@ -20,7 +20,7 @@ export class ProvidersApiTests {
       "CodexUsage", "CodexActivity", "CodexSharedServerStatuses", "CommandLineTool", "CommandResult", "CommandRunner", "CommandSource", "Deadline", "DeltaStream",
       "ExecutableLocator", "ExecutableNotFoundException", "ExecutableSource", "ExecutableVersionReader", "FailureDescriber", "HandlerSubscription",
       "ClaudeInstructions", "InstructionFile", "PersonInstructions", "HomeInstructions", "AntigravityInstructions", "AcpAdapter", "AcpUsageReader", "AcpBackgroundReplies", "AcpActivity", "AcpChannel", "AcpClient", "AcpCommands", "AcpConfigOption", "AcpModelChoices", "AcpModelMember", "AcpSpeedOption", "AcpPermissionSwitch", "AcpPlan", "CurrentAcpClient", "AcpGatedTool", "AcpMcpTool", "AcpEnvironment", "AcpKeptSession", "AcpField", "AcpLaunch", "AcpAgentCatalog", "AcpAgentInstaller", "AcpCommandLine", "AcpInstallTools", "AcpRegistryIcons", "DownloadAddress", "GeneralAcpAdapter", "AcpRegistry", "AcpRegistryAgent", "AcpRegistryBinary", "AcpRegistryListing", "AcpRegistryPackage", "AcpRegistrySource", "AcpSession", "AcpSessionOpener", "AcpSubAgents", "AcpTasks", "AcpTerminals", "AcpTurn", "ManagedProfile", "GeneralAcpAgent", "GeminiFolderTrust", "LocalAcpCommand", "GrokAdapter", "GrokAgent", "GrokEnvironment", "GrokHome", "GrokShortHome", "GrokSignOutReader", "GrokSteering", "GrokToolGate",
-      "AntigravityAdapter", "AntigravityAgent", "AntigravityQuestionReader", "AntigravityEnvironment", "AntigravityInstaller", "AntigravityInstallation", "AntigravityModelStore", "AntigravityProfile", "AntigravityRelease", "AntigravityReleaseTarget", "AntigravityServer",
+      "AntigravityAdapter", "AntigravityAgent", "AntigravityQuestionReader", "AntigravityEnvironment", "AntigravityInstaller", "AntigravityInstallation", "AntigravityModelStore", "AntigravityProfile", "AntigravityRelease", "AntigravityReleaseChannel", "AntigravityServer",
       "OpencodeAdapter", "OpencodeAgent", "OpencodeEnvironment", "OpencodeMcpServers", "OpencodeDataFolder", "OpencodeLevelReader",
       "FxAdapter", "FxAgent", "FxEnvironment", "FxSteering", "FxUsageReader",
       "MuseAdapter", "MuseAgent", "PiAdapter", "PiRpcClient", "PiRpcException", "PiTurn",
@@ -33,7 +33,8 @@ export class ProvidersApiTests {
       "AcpConnectionException", "AcpRegistryException", "AgentLaunchException", "ConfigurationUnreadableException", "ForkUnavailableException", "InstallCancelledException",
       "InstallFailedException", "ModelListException", "ProfileFolderException", "ProviderRefusedException", "ProviderStoppedException", "ProvidersException", "ReleaseSourceException", "SignInException", "SignOutException",
       "SettingUnavailableException", "TaskException", "ToolsUnavailableException", "UnsupportedVersionException",
-      "ArchiveUnpacker", "ClaudeInstaller", "CodexInstaller", "CopilotInstaller", "GrokInstaller", "GrokRelease", "GrokReleaseTarget", "InstallRename", "InstallStaging", "ReleaseDownload", "ReleaseFile"
+      "ArchiveUnpacker", "ClaudeInstaller", "CodexInstaller", "CopilotInstaller", "GrokInstaller", "GrokRelease", "GrokReleaseTarget", "FoundProgramInstallation", "InstallRename", "InstallStaging", "NpmFoundInstallation", "NpmGlobalPackage", "ReleaseDownload", "UpdateHints",
+      "ReleaseFile"
     ];
 
     Assert.areEqual([...expected].sort().join(","), Object.keys(api).sort().join(","));

@@ -191,6 +191,7 @@ export class SampleData {
       .answer(MethodName.MessageListOpen, () => [])
       .answer(MethodName.ApprovalListPending, () => [])
       .answer(MethodName.ProviderKindInstallationList, () => [])
+      .answer(MethodName.ProviderKindInstallationCheck, () => [])
       .answer(MethodName.PlanUsageList, () => [])
       .answer(MethodName.PlanUsageRead, () => null)
       .answer(MethodName.TeammateUsageList, () => [])

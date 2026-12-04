@@ -21,6 +21,7 @@ import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, S
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
+import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -33,6 +34,16 @@ export class PiAdapterTests {
     new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [new SharedMcpHeader("X-Team", "DOCS_TEAM")], "DOCS_TOKEN");
   private static readonly wiki: SharedMcpServerDefinition =
     new SharedMcpServerDefinition("wiki", SharedMcpTransport.Http, null, [], [], "https://wiki.example/mcp", [], null);
+
+  @TestMethod
+  public async checksAndUpdatesItsCopyThroughNpmOnlyWhenNpmInstalledIt(): Promise<void> {
+    await using host = new PiTestHost();
+    const npm = NpmCopy.of(host.directory.resolve("npm"), Resources.piNpmPackage, true);
+    const other = NpmCopy.of(host.directory.resolve("other"), Resources.piNpmPackage, false);
+
+    Assert.areEqual("true undefined undefined", [host.createAdapter(undefined, undefined, undefined, undefined, undefined, npm).installation === npm,
+      host.createAdapter(undefined, undefined, undefined, undefined, undefined, other).installation, host.createAdapter().installation].map(String).join(" "));
+  }
 
   @TestMethod
   public async describesPiAndKeepsPlanUsageSubAgentsAndTeamMcpServersOffWithAReason(): Promise<void> {
