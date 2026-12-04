@@ -9,6 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Replies a background task started:** the note at their top names the task by its short description, such as "Started when the background task Run the probes ended.", stays on one line, and shows the whole command in a tooltip (#513).
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.33, whose build takes TeamRun's icons straight from `@noldova/brand` 0.0.3 (#502):
   - on macOS, a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows;
   - Escape on a control of a view's toolbar band gives the focus back in one press, even while its tooltip shows;

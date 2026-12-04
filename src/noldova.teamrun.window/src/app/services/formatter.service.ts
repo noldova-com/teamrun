@@ -218,10 +218,15 @@ export class FormatterService {
     const note = message.details.find(t => this.isWakeNote(t));
     if (Object.isUndefined(note))
       return null;
-    const command = FormatterService.payloadOf(note)?.[ProtocolResources.commandField];
-    const start = Object.isString(command) ? note.text.indexOf(`\`${command}\``) : -1;
-    return start < 0 || !Object.isString(command) ? [note.text]
-      : [note.text.slice(0, start), command, note.text.slice(start + command.length + 2)];
+    const start = note.text.indexOf(Resources.codeMark);
+    const end = note.text.lastIndexOf(Resources.codeMark);
+    return end <= start ? [note.text] : [note.text.slice(0, start), note.text.slice(start + 1, end), note.text.slice(end + 1)];
+  }
+
+  public wakeCommandOf(message: Message): string | null {
+    const note = message.details.find(t => this.isWakeNote(t));
+    const command = Object.isUndefined(note) ? null : FormatterService.payloadOf(note)?.[ProtocolResources.commandField];
+    return Object.isString(command) && !String.isNullOrWhitespace(command) ? command : null;
   }
 
   public isWorkingTreeEvidence(detail: MessageDetail): boolean {

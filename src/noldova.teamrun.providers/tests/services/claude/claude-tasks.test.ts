@@ -11,7 +11,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
-import { TaskOutputReader } from "@noldova/teamrun.providers";
+import { ClaudeTasks, TaskOutputReader } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
@@ -26,6 +26,25 @@ import { WaitForStopStep } from "../../fixtures/wait-for-stop-step.fixture.js";
 
 @TestClass
 export class ClaudeTasksTests {
+  @TestMethod
+  public async wakesWithAShellTasksCommandAndItsOwnDescriptionButNoDescriptionThatOnlyRepeatsTheCommand(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const tasks = new ClaudeTasks();
+    const listener = new RecordingTurnListener();
+    const query = new FakeClaudeQuery([]);
+    const output = host.directory.resolve("task.output");
+    tasks.noteCommand("tool-1", "node probe.ts --all");
+
+    await tasks.handleStartedAsync(SdkMessages.taskStarted("s-1", "task-1", "tool-1", true, "Run the probes"), query, listener);
+    await tasks.handleStartedAsync(SdkMessages.taskStarted("s-1", "task-2", undefined, true, "npm start"), query, listener);
+    const wakes = [await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "task-1", "completed", output)),
+      await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "task-2", "completed", output)),
+      await tasks.handleNotificationAsync(SdkMessages.taskNotification("s-1", "task-3", "completed", output))];
+
+    Assert.areEqual("task-1 node probe.ts --all Run the probes|task-2 npm start null|task-3 null null",
+      wakes.map(t => `${t.taskId} ${t.command} ${t.description}`).join("|"));
+  }
+
   @TestMethod
   @TestData("completed", BackgroundTaskStatus.Completed)
   @TestData("failed", BackgroundTaskStatus.Failed)

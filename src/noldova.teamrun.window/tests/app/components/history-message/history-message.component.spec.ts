@@ -1783,6 +1783,32 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".wake-note")).toBeNull();
   });
 
+  it("keeps a woken reply's note on one line for a long command, cut at its end, and shows the whole command in a tooltip, taking focus for it", async () => {
+    const command = `node scripts/probe.ts ${"--target noldova-test-linux ".repeat(20)}\nnode scripts/report.ts`;
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Note, `Started when the background task \`${command}\` ended.`, { source: "wake", taskId: "t1", command }),
+      detail(1, DetailKind.Text, "The probes ran.")
+    ]));
+    const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
+    const line = parseFloat(getComputedStyle(note).lineHeight);
+
+    expect(note.getBoundingClientRect().height).toBeCloseTo(line, 0);
+    expect(note.scrollWidth).toBeGreaterThan(note.clientWidth);
+    expect([getComputedStyle(note).whiteSpace, getComputedStyle(note).textOverflow, note.tabIndex]).toEqual(["nowrap", "ellipsis", 0]);
+    await userEvent.hover(note);
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(command));
+    await userEvent.unhover(note);
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Note, "Started when the background task Run the probes ended.",
+        { source: "wake", taskId: "t1", command, description: "Run the probes" })
+    ]));
+    expect([textOf(".wake-note"), element().querySelector(".wake-note code")]).toEqual(["Started when the background task Run the probes ended.", null]);
+    const plain = detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" });
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [plain]));
+    expect(element().querySelector<HTMLElement>(".wake-note")?.tabIndex).toBe(-1);
+  });
+
   it("opens a reply that a chat's wake started with a closed row that names the chat and opens it, shows its replies opened, and shows no ID", async () => {
     const replies = [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, { name: "Carol", status: MessageStatus.Failed, text: null }];
     const woken = (chatId: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [

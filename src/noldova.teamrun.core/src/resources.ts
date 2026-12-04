@@ -1718,8 +1718,17 @@ export class Resources {
     return `\n\n[${left} more characters cut]`;
   }
 
-  public static formatWakeNote(command: string | null): string {
-    return Object.isNull(command) ? "Started when a background task ended." : `Started when the background task \`${command}\` ended.`;
+  public static formatWakeNote(description: string | null, command: string | null): string {
+    if (!Object.isNull(description) && !String.isNullOrWhitespace(description))
+      return `Started when the background task ${Resources.firstLineOf(description)} ended.`;
+    if (Object.isNull(command) || String.isNullOrWhitespace(command))
+      return "Started when a background task ended.";
+    const shown = Resources.firstLineOf(command);
+    return `Started when the background task \`${shown === command.trim() ? shown : `${shown}${Resources.ellipsis}`}\` ended.`;
+  }
+
+  private static firstLineOf(text: string): string {
+    return text.trim().split(Resources.lineSeparator, 1).join().trim();
   }
 
   public static formatWakeReceived(title: string | null): string {

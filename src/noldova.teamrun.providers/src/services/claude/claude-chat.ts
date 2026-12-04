@@ -448,7 +448,8 @@ export class ClaudeChat {
     if (message.subtype === Resources.taskNotificationSubtype) {
       if (this.subAgents.endOwnedTask(message.task_id))
         return;
-      this.ended.push(new TurnWake(message.task_id, await this.subAgents.handleNotificationAsync(message) ?? await this.tasks.handleNotificationAsync(message)));
+      const subAgent = await this.subAgents.handleNotificationAsync(message);
+      this.ended.push(Object.isNull(subAgent) ? await this.tasks.handleNotificationAsync(message) : new TurnWake(message.task_id, subAgent));
       this.notified = true;
       return;
     }

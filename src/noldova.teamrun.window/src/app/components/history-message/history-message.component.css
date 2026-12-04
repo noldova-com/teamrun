@@ -51,6 +51,12 @@
   margin: 0;
 }
 
+.wake-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .wake-note code {
   font-family: var(--nol-font-mono);
 }

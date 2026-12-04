@@ -578,6 +578,7 @@ export class Resources {
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly attachedImagesSlot: string = "attachedImages";
   public static readonly wakeNoteSlot: string = "wakeNote";
+  public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly sustainNoteSlot: string = "sustainNote";

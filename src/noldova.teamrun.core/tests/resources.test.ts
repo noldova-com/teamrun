@@ -30,6 +30,16 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesAWakesTaskByItsDescriptionElseByItsCommandsFirstLine(): void {
+    Assert.areEqual("Started when the background task Run the probes ended.", Resources.formatWakeNote("Run the probes", "node probe.ts --all"));
+    Assert.areEqual("Started when the background task Run the probes ended.", Resources.formatWakeNote("  Run the probes\nand log them", null));
+    Assert.areEqual("Started when the background task `npm test` ended.", Resources.formatWakeNote(" ", "npm test"));
+    Assert.areEqual("Started when the background task `cd app &&…` ended.", Resources.formatWakeNote(null, "cd app &&\n  npm test\n"));
+    Assert.areEqual("Started when a background task ended.", Resources.formatWakeNote(null, null));
+    Assert.areEqual("Started when a background task ended.", Resources.formatWakeNote(null, " "));
+  }
+
+  @TestMethod
   public namesTheFilesAChatsFolderHoldsNowInTheSingularForOneFile(): void {
     Assert.areEqual("The chat's folder holds 1 file now, not the 0 counted before, so nothing changed.", Resources.formatChatFilesChanged(0, 1));
     Assert.areEqual("The chat's folder holds 2 files now, not the 1 counted before, so nothing changed.", Resources.formatChatFilesChanged(1, 2));
