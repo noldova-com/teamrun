@@ -18,6 +18,9 @@ LICENSE file in the root directory of this source tree.
     <span class="headcount">{{ headcount() }}</span>
     <button type="button" nol-button class="cards-show" [variant]="outlined" [nolMenuTriggerFor]="cardsShowMenu"><span nolButtonIcon class="material-symbols-rounded"
       aria-hidden="true">{{ resources.organizationCardsShowIcon }}</span>{{ resources.organizationCardsShowLabel }}</button>
+    <button type="button" nol-button class="chat-shown" [variant]="layout.layout().isChatShown ? primary : secondary"
+      [attr.aria-pressed]="layout.layout().isChatShown" (click)="layout.showChat(!layout.layout().isChatShown)"><span nolButtonIcon
+      class="material-symbols-rounded" aria-hidden="true">{{ resources.organizationChatIcon }}</span>{{ resources.organizationChatButton }}</button>
     @if (editing()) {
       <button type="button" nol-button class="types" [variant]="outlined" (click)="openTypes()"><span nolButtonIcon class="material-symbols-rounded"
         aria-hidden="true">{{ resources.organizationTypesIcon }}</span>{{ resources.organizationTypesButton }}</button>
@@ -52,7 +55,7 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-button class="dismiss" [variant]="text" (click)="organization.clearActionError()">{{ resources.dismissLabel }}</button>
   </div>
 }
-<div class="body">
+<div class="body" [class.chat-hidden]="!layout.layout().isChatShown">
   <main class="chart">
     <nol-canvas class="canvas" [label]="resources.organizationStructureLabel" [fitAlignment]="top" [dotSize]="resources.organizationCanvasDotSize"
       [dotGap]="resources.organizationCanvasDotGap" [controlsPlacement]="floating" [isFlush]="true">
@@ -106,7 +109,7 @@ LICENSE file in the root directory of this source tree.
       }
     </aside>
   } @else {
-    <aside class="messages" [attr.aria-label]="resources.organizationMessagesLabel">
+    <aside class="messages" [hidden]="!layout.layout().isChatShown" [attr.aria-label]="resources.organizationMessagesLabel">
       @if (target(); as current) {
         <nol-teamrun-organization-chat class="thread" [target]="current" (targetChange)="chosen.set($event)">
           <div class="to" nolTeamrunOrganizationTo>
