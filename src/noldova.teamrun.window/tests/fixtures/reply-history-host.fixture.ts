@@ -43,10 +43,10 @@ export class ReplyHistoryHost {
       SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Command, text, { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp)]);
   }
 
-  public static planned(id: string, sequence: number, status: MessageStatus, approved: boolean = false): Message {
+  public static planned(id: string, sequence: number, status: MessageStatus, approved: boolean = false, teammateId: string | null = null): Message {
     const plan = new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Plan", approved }, SampleData.timestamp);
     const running = new Message(id, "c1", sequence, SampleData.reply.author, null, MessageStatus.Running, [plan], SampleData.provenance, SampleData.timestamp,
-      SampleData.timestamp, null);
+      SampleData.timestamp, null, [], teammateId, teammateId);
     return status === MessageStatus.Running ? running : SampleData.withStatus(running, status);
   }
 

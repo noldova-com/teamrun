@@ -31,6 +31,7 @@ import {
   MessagePageParams,
   MessageStatus,
   ObservedSettings,
+  PlanStepStatus,
   Provenance,
   RequestedSettings,
   type ReplyPage,
@@ -162,7 +163,7 @@ export class MessagesServiceTests {
       [plan(0, { steps: [], explanation: null, text: 5 })],
       [plan(0, checklist), new MessageDetail(1, DetailKind.Command, "> ls", null, "t")]];
     for (const [i, details] of replies.entries())
-      await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, i + 1, MessageStatus.Running).withDetails(details));
+      await host.messages.insertAsync(MessagesServiceTests.said(conversation.id, i + 1, `teammate-${i + 1}`, MessageStatus.Running, null, details));
     await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 6, "text"));
     const ids = async (panel: ReplyPanel): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 50), panel)).replies.map(t => t.preview.id).join(",");
 
@@ -203,6 +204,34 @@ export class MessagesServiceTests {
     Assert.isFalse(await plans.clearedAsync("reply-1") ?? true);
     Assert.areEqual("reply-1", (await host.messages.clearFinishedPlansAsync(chat)).messageIds.join(","));
     Assert.areEqual("reply-5,reply-2", await plans.idsAsync(chat.id));
+  }
+
+  @TestMethod
+  public async showsOnlyATeammatesNewerPlanInThePlanPanelOnceItReplacesAnUnfinishedOneAndKeepsFinishedPlansAndOtherTeammates(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const plans = new PlanReplies(host);
+    const { Completed, InProgress, Pending } = PlanStepStatus;
+    const said = [
+      PlanReplies.reply(chat.id, 1, MessageStatus.Completed, [PlanReplies.checklist(0, [Completed, Completed])], "ada"),
+      PlanReplies.reply(chat.id, 2, MessageStatus.Completed, [PlanReplies.plan(0, "# Approved", true)], "ada"),
+      PlanReplies.reply(chat.id, 3, MessageStatus.Completed, [PlanReplies.plan(0, "# Never answered")], "ada"),
+      PlanReplies.reply(chat.id, 4, MessageStatus.Cancelled, [PlanReplies.checklist(0, [Completed, Pending, Pending]),
+        PlanReplies.checklist(1, [InProgress, Pending, Pending])], "ada"),
+      PlanReplies.reply(chat.id, 5, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress, Pending])], "bo"),
+      PlanReplies.reply(chat.id, 6, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress])], null),
+      PlanReplies.reply(chat.id, 7, MessageStatus.Completed, [], "ada")];
+    for (const reply of said)
+      await host.messages.insertAsync(reply);
+    const before = await plans.idsAsync(chat.id);
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 8, MessageStatus.Running, [PlanReplies.checklist(0, [Completed, InProgress, Pending])], "ada"));
+
+    Assert.areEqual("reply-6,reply-5,reply-4,reply-2,reply-1", before);
+    Assert.areEqual("reply-8,reply-6,reply-5,reply-2,reply-1", await plans.idsAsync(chat.id));
+    Assert.areEqual("false,false,true,true,false,false,false,null", (await Promise.all(["reply-1", "reply-2", "reply-3", "reply-4", "reply-5", "reply-6", "reply-8", "missing"]
+      .map(async t => plans.supersededAsync(t)))).map(t => String(t)).join(","));
+    Assert.areEqual("reply-1,reply-2,reply-5,reply-6", (await host.messages.clearFinishedPlansAsync(chat)).messageIds.join(","));
+    Assert.areEqual("reply-8", await plans.idsAsync(chat.id));
   }
 
   @TestMethod

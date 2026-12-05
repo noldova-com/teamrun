@@ -23,6 +23,20 @@ export class ReplyPlanTests {
   }
 
   @TestMethod
+  public isUnfinishedWhileAStepOfItsChecklistIsOpenOrWithoutOneWhileItsTextIsNeitherApprovedNorRejected(): void {
+    const step = (status: PlanStepStatus): PlanStep => new PlanStep("Read", status, null);
+    const plans = [
+      new ReplyPlan([step(PlanStepStatus.Completed), step(PlanStepStatus.Completed)], null),
+      new ReplyPlan([step(PlanStepStatus.Completed), step(PlanStepStatus.InProgress)], null),
+      new ReplyPlan([step(PlanStepStatus.Pending)], null, "# Approved", false, true),
+      new ReplyPlan([], null, "# Waiting"),
+      new ReplyPlan([], null, "# Approved", false, true),
+      new ReplyPlan([], null, "# Rejected", true)];
+
+    Assert.areEqual("false,true,true,true,false,false", plans.map(t => String(t.isUnfinished)).join(","));
+  }
+
+  @TestMethod
   public keepsAnEmptyPlan(): void {
     const plan = ReplyPlan.fromJson({ steps: [], explanation: null });
 

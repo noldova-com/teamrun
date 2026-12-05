@@ -16,6 +16,7 @@ import {
   MessagePageParams,
   MessageStatus,
   ObservedSettings,
+  PlanStepStatus,
   Provenance,
   ReplyPanel,
   RequestedSettings
@@ -34,10 +35,15 @@ export class PlanReplies {
     return new MessageDetail(sequence, DetailKind.Plan, "plan", { steps: [], explanation: null, text, ...approved ? { approved: true } : {} }, "t");
   }
 
-  public static reply(chatId: string, sequence: number, status: MessageStatus, details: readonly MessageDetail[]): Message {
+  public static checklist(sequence: number, statuses: readonly PlanStepStatus[]): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.Plan, "plan", { steps: statuses.map((t, i) => ({ text: `Step ${i + 1}`, status: t, activeText: null })), explanation: null },
+      "t");
+  }
+
+  public static reply(chatId: string, sequence: number, status: MessageStatus, details: readonly MessageDetail[], teammateId: string | null = `teammate-${sequence}`): Message {
     return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, status, details,
       new Provenance(null, new RequestedSettings("fake", null, null, null, null, true), new ObservedSettings(null, null, null, null), null, false),
-      "t", "t", status === MessageStatus.Running ? null : "t2");
+      "t", "t", status === MessageStatus.Running ? null : "t2", [], teammateId, teammateId);
   }
 
   public async idsAsync(chatId: string): Promise<string> {
@@ -46,6 +52,10 @@ export class PlanReplies {
 
   public async clearedAsync(messageId: string): Promise<boolean | null> {
     return (await this.host.messages.findSummaryAsync(messageId))?.planCleared ?? null;
+  }
+
+  public async supersededAsync(messageId: string): Promise<boolean | null> {
+    return (await this.host.messages.findSummaryAsync(messageId))?.planSuperseded ?? null;
   }
 
   public async clearedChatsAsync(keptChatId: string): Promise<string> {
