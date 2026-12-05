@@ -190,6 +190,7 @@ describe("TeamRun's window part", () => {
     const hide = context.commands.find(t => t.name === "teamrun.hideOrganizationChat");
     const offered = (): (boolean | undefined)[] => [show?.isApplicable(null), hide?.isApplicable(null)];
     const none = offered();
+    const ranWithout = [await hide?.runAsync(null), await show?.runAsync(null), context.count(MethodName.OrganizationLayoutRead)];
     ChatStoreService.of(context).showOrganization("team", true);
     const shown = offered();
     await Wait.until(() => expect(context.count(MethodName.OrganizationLayoutRead)).toBe(1));
@@ -202,7 +203,8 @@ describe("TeamRun's window part", () => {
     const again = offered();
     ChatStoreService.of(context).showOrganization("team", false);
 
-    expect([none, shown, hidden, again, saves, offered()]).toEqual([[false, false], [false, true], [true, false], [false, true], [false, true], [false, false]]);
+    expect([none, ranWithout, shown, hidden, again, saves, offered()])
+      .toEqual([[false, false], [null, null, 0], [false, true], [true, false], [false, true], [false, true], [false, false]]);
   });
 
   it("leaves Show organization unavailable and opens nothing while there is no organization, and makes it available once one is created", async () => {
