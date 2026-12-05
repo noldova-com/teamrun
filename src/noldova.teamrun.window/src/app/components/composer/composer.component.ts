@@ -165,6 +165,8 @@ export class ComposerComponent {
   private readonly pickerSummary: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerSummary");
   private readonly pickerGlyph: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerGlyph");
   private readonly barEnd: Signal<ElementRef<HTMLElement>> = viewChild.required("end", { read: ElementRef });
+  private readonly shownEnd: Signal<ElementRef<HTMLElement> | undefined> = viewChild("end", { read: ElementRef });
+  private readonly stopButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("stopButton", { read: ElementRef });
   private readonly form: Signal<ElementRef<HTMLFormElement>> = viewChild.required<ElementRef<HTMLFormElement>>("form");
   private readonly card: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("card");
   private readonly bar: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("bar");
@@ -652,6 +654,8 @@ export class ComposerComponent {
       this.buttonLabel();
       this.accessName();
       this.providerLine();
+      this.shownEnd();
+      this.stopButton();
       untracked(() => afterNextRender(() => this.refold(), { injector: this.injector }));
     });
     inject(DestroyRef).onDestroy(() => {
@@ -1147,11 +1151,14 @@ export class ComposerComponent {
         length(access, t => t.paddingInlineStart) + length(access, t => t.paddingInlineEnd) + length(access, t => t.borderInlineStartWidth)
         + length(access, t => t.borderInlineEndWidth) + width(this.accessMark().nativeElement));
     const line = this.line()?.nativeElement;
+    const gap = length(bar, t => t.columnGap);
+    const stop = this.stopButton()?.nativeElement;
+    const ends = width(this.addButton().nativeElement) + width(this.barEnd().nativeElement) + (Object.isUndefined(stop) ? 0 : width(stop) + gap);
     const fold = new ComposerBar(width(this.host), new FoldWidths(this.wideInset, this.tightInset), length(card, t => t.maxWidth, Infinity), width(card) - width(bar),
-      length(bar, t => t.columnGap), width(this.addButton().nativeElement) + width(this.barEnd().nativeElement), this.accessNeeds,
+      gap, ends, this.accessNeeds,
       Object.isUndefined(gauge) ? null : new FoldWidths(gauge.fullWidth(), gauge.trackWidth()),
       new FoldWidths(chrome + natural(this.pickerLabel().nativeElement), chrome + natural(this.pickerShort().nativeElement)),
-      Object.isUndefined(line) ? null : width(line)).fold();
+      Object.isUndefined(line) ? null : natural(line)).fold();
     if (fold >= ComposerBar.accessInMenu && this.accessMenu().isOpen())
       this.accessMenu().close();
     if (fold >= ComposerBar.accessInMenu && document.activeElement === access)
