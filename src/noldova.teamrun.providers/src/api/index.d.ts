@@ -5901,6 +5901,7 @@ export declare class Resources {
   public static readonly claudeCommandTools: readonly string[];
   public static readonly claudePowerShellTool: string;
   public static readonly claudeEditToolPattern: RegExp;
+  public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string>;
   public static readonly claudeMcpToolPattern: string;
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;

@@ -2289,6 +2289,7 @@ export class Resources {
   public static readonly claudeCommandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly claudePowerShellTool: string = "PowerShell";
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
+  public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string> = new Map([["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"]]);
   public static readonly claudeMcpToolPattern: string = "mcp__*";
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";

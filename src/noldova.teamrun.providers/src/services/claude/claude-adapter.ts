@@ -788,8 +788,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private static writesScratch(scratch: string | null, toolName: string, input: Record<string, unknown>): boolean {
-    return Resources.claudeEditToolPattern.test(toolName)
-      && ScratchFolder.holdsAll(scratch, Resources.claudeInputPathKeys.filter(t => Object.hasOwn(input, t)).map(t => input[t]));
+    const key = Resources.claudeFileToolPathKeys.get(toolName);
+    return !Object.isNullOrUndefined(key) && ScratchFolder.holds(scratch, input[key]);
   }
 
   private createOptions(
@@ -816,13 +816,13 @@ export class ClaudeAdapter implements IProviderAdapter {
       maxTurns: Resources.claudeMaximumTurns,
       stderr: (data: string) => chat.stderr.push(data),
       canUseTool: async (toolName, input, permission) => {
-        if (ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input))
-          return { behavior: Resources.allowBehavior, updatedInput: input };
         const server = ClaudeAdapter.mcpServerOf(toolName);
         if (server === ProtocolResources.mcpServerName && !Object.isNull(request.tools) && await ClaudeAdapter.runsWithoutAskingAsync(request.tools, toolName, permission.signal))
           return { behavior: Resources.allowBehavior, updatedInput: input };
-        return server !== ProtocolResources.mcpServerName && !ownServers && !Object.isNull(server) && !request.sharedServers.some(t => t.name === server)
-          ? { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied }
+        if (server !== ProtocolResources.mcpServerName && !ownServers && !Object.isNull(server) && !request.sharedServers.some(t => t.name === server))
+          return { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied };
+        return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
+          ? { behavior: Resources.allowBehavior, updatedInput: input }
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID);
       },
       permissionMode: ClaudeAdapter.startModeOf(request),

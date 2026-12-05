@@ -6,10 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdirSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ScratchFolder } from "@noldova/teamrun.providers";
+
+import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class ScratchFolderTests {
@@ -30,5 +33,20 @@ export class ScratchFolderTests {
     Assert.isFalse(ScratchFolder.holdsAll(scratch, [join(scratch, "a"), resolve("/repo/a.ts")]));
     Assert.isFalse(ScratchFolder.holdsAll(scratch, []));
     Assert.isFalse(ScratchFolder.holdsAll(null, [join(scratch, "a")]));
+  }
+
+  @TestMethod
+  public holdsNoPathThatALinkInTheScratchFolderCarriesOutsideAndComparesTheRealFolders(): void {
+    using folder = new TemporaryDirectory();
+    const scratch = folder.resolve("scratch");
+    mkdirSync(scratch);
+    mkdirSync(folder.resolve("work"));
+    symlinkSync(folder.resolve("work"), join(scratch, "w"), "junction");
+    symlinkSync(folder.resolve("gone"), join(scratch, "g"), "junction");
+    symlinkSync(scratch, folder.resolve("alias"), "junction");
+
+    Assert.areEqual("false,false,false,true,true", [join(scratch, "w", "src", "app.ts"), join(scratch, "w"), join(scratch, "g", "x.ts"),
+      join(scratch, "new", "x.ts"), folder.resolve("alias", "x.ts")].map(t => ScratchFolder.holds(scratch, t)).join(","));
+    Assert.isTrue(ScratchFolder.holds(folder.resolve("alias"), join(scratch, "x.ts")));
   }
 }

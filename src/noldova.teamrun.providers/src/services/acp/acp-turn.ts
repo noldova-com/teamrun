@@ -442,7 +442,7 @@ export class AcpTurn implements IAcpClientListener {
     if (this.refusesWrites)
       return this.refuseAsync(tool, options, Resources.formatReadOnlyChatRefused(this.providerName, AcpTurn.cleaned(title)), scope);
     const writesScratch = kind === Resources.acpEditKind && ScratchFolder.holdsAll(this.scratch, AcpTurn.locationsOf(tool));
-    const allowed = (this.allowsAll || writesScratch) && !this.planning ? options.find(t => t.outcome === ApprovalOutcome.Approved) : undefined;
+    const allowed = (this.allowsAll && !this.planning) || writesScratch ? options.find(t => t.outcome === ApprovalOutcome.Approved) : undefined;
     if (!Object.isUndefined(allowed))
       return { outcome: { outcome: Resources.acpSelected, optionId: allowed.id } };
     const command = kind === Resources.acpExecuteKind ? AcpTurn.commandOf(tool) : null;
