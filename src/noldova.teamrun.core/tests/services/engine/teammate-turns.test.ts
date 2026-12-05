@@ -34,7 +34,7 @@ export class TeammateTurnsTests {
     await host.engine.waitForIdle();
 
     Assert.isFalse(host.adapter.requests[0]!.instructions!.includes("Wait for your sub-agents."));
-    Assert.isTrue(host.adapter.requests[1]!.instructions!.includes(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(conversation.id))}\nWait for your sub-agents.`));
+    Assert.isTrue(host.adapter.requests.at(1)?.instructions?.includes(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(conversation.id))}\nWait for your sub-agents.`) === true);
   }
 
   @TestMethod
@@ -213,10 +213,10 @@ export class TeammateTurnsTests {
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.isTrue(host.adapter.requests[0]!.prompt.includes("You are @Bob, a teammate in this TeamRun chat."));
     Assert.isTrue(host.adapter.requests[1]!.prompt.includes("@Bob: First answer"));
-    Assert.areEqual(Resources.formatTeammateInstructions("Implement carefully", Resources.defaultCommand, false, null, host.adapter.requests[0]!.scratchDirectory),
-      host.adapter.requests[0]!.instructions);
-    Assert.areEqual(Resources.formatTeammateInstructions("Review carefully", Resources.defaultCommand, false, null, host.adapter.requests[1]!.scratchDirectory),
-      host.adapter.requests[1]!.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions("Implement carefully", Resources.defaultCommand, false, null, host.adapter.requests.at(0)?.scratchDirectory ?? null),
+      host.adapter.requests.at(0)?.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions("Review carefully", Resources.defaultCommand, false, null, host.adapter.requests.at(1)?.scratchDirectory ?? null),
+      host.adapter.requests.at(1)?.instructions);
     Assert.areEqual(RoleApplication.Instructions, (await host.messages.findAsync(sent.replies[1]!.id))?.provenance?.roleApplied);
     Assert.areEqual(2, (await host.conversations.listMembersAsync(new ConversationIdParams(conversation.id))).length);
     Assert.areEqual(1, host.listener.count(EventName.StateInvalidated));
@@ -447,8 +447,8 @@ export class TeammateTurnsTests {
     };
     const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob @Alice go", null, null, [], [bob.id, alice.id]));
     await host.engine.waitForIdle();
-    Assert.areEqual(Resources.formatTeammateInstructions("old role", Resources.defaultCommand, false, null, host.adapter.requests[1]!.scratchDirectory),
-      host.adapter.requests[1]!.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions("old role", Resources.defaultCommand, false, null, host.adapter.requests.at(1)?.scratchDirectory ?? null),
+      host.adapter.requests.at(1)?.instructions);
     Assert.areEqual("old", host.adapter.requests[1]!.requested.model);
     Assert.areEqual("Alice", (await host.messages.findAsync(sent.replies[1]!.id))?.teammateName);
     host.adapter.afterDetails = null;

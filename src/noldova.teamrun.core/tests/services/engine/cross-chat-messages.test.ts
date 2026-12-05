@@ -77,7 +77,7 @@ export class CrossChatMessagesTests {
     Assert.areEqual("/command", host.adapter.requests[0]!.environment["PATH"]);
     Assert.isTrue(tokens.every(t => /^[A-Za-z0-9_-]{43}$/.test(t)));
     Assert.areNotEqual(tokens[0], tokens[1]);
-    Assert.areEqual(Resources.formatTeammateInstructions("Bob's role", "acme teamrun", false, null, host.adapter.requests[1]!.scratchDirectory), host.adapter.requests[1]!.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions("Bob's role", "acme teamrun", false, null, host.adapter.requests.at(1)?.scratchDirectory ?? null), host.adapter.requests.at(1)?.instructions);
     Assert.isTrue(host.listener.events.some(t => t.name === EventName.MessageCreated && Message.fromJson(t.payload).sender?.teammateId === alice!.id));
     Assert.isNotNull(await host.conversations.findMemberAsync(new ConversationMemberParams(second.id, bob!.id)));
   }
@@ -216,7 +216,7 @@ export class CrossChatMessagesTests {
     await host.engine.waitForIdle();
     const ended = await Assert.throwsAsync(() => host.engine.sendAsync(CrossChatMessagesTests.from(host, target.id, "Hi", [])), ServiceException);
 
-    Assert.areEqual(Resources.formatTeammateInstructions(null, "acme teamrun", false, null, host.adapter.requests[0]!.scratchDirectory), host.adapter.requests[0]!.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions(null, "acme teamrun", false, null, host.adapter.requests.at(0)?.scratchDirectory ?? null), host.adapter.requests.at(0)?.instructions);
     Assert.areEqual("PATH,TEAMRUN_SENDER_TOKEN", Object.keys(host.adapter.requests[0]!.environment).join(","));
     Assert.isTrue(/^[A-Za-z0-9_-]{43}$/.test(SenderEnvironment.read(host.adapter.requests[0]!.environment) ?? String.empty));
     Assert.areEqual(ErrorCode.Unauthorized, ended.info.name);
@@ -333,7 +333,7 @@ export class CrossChatMessagesTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(`Alice's role\n\n${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(conversation.id))}`,
-      host.adapter.requests[0]!.instructions);
+      host.adapter.requests.at(0)?.instructions);
     Assert.areEqual("TEAMRUN_SENDER_TOKEN", Object.keys(host.adapter.requests[0]!.environment).join(","));
   }
 
