@@ -147,7 +147,7 @@
   }
 
   .messages {
-    flex: 0 1000 30rem;
+    flex: 0 1000000 30rem;
     min-height: min-content;
     border-top: 1px solid var(--nol-border);
     border-left: none;
