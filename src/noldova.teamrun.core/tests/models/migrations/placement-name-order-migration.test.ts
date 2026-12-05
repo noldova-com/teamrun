@@ -39,9 +39,10 @@ export class PlacementNameOrderMigrationTests {
     using directory = new TemporaryDataDirectory();
     const placed = (teammateId: string, parent: OrganizationParent, order: number): string => JSON.stringify(new TeammatePlacement(teammateId, parent, order).toJson());
     const devops = OrganizationParent.department("devops");
-    const rows: readonly (readonly [string, string, string])[] = [["t1", "zed", placed("t1", OrganizationParent.person, 0)], ["t2", "Agy", placed("t2", OrganizationParent.person, 1)],
-      ["t3", "mia", placed("t3", OrganizationParent.person, 2)], ["t4", "Sol", placed("t4", devops, 0)], ["t5", "builder", placed("t5", devops, 1)],
-      ["t6", "Nova", placed("t6", OrganizationParent.teammate("t4"), 0)], ["t7", "Free", ""]];
+    const seeded: readonly SeededTeammate[] = [new SeededTeammate("t1", "zed", placed("t1", OrganizationParent.person, 0)),
+      new SeededTeammate("t2", "Agy", placed("t2", OrganizationParent.person, 1)), new SeededTeammate("t3", "mia", placed("t3", OrganizationParent.person, 2)),
+      new SeededTeammate("t4", "Sol", placed("t4", devops, 0)), new SeededTeammate("t5", "builder", placed("t5", devops, 1)),
+      new SeededTeammate("t6", "Nova", placed("t6", OrganizationParent.teammate("t4"), 0)), new SeededTeammate("t7", "Free", null)];
     const earlier = placed("t5", OrganizationParent.person, 3);
     {
       const before = MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof PlacementNameOrderMigration));
@@ -51,11 +52,12 @@ export class PlacementNameOrderMigrationTests {
       await execute("INSERT INTO organizations (id, json, createdAt, updatedAt) VALUES ('my-organization', ?, 'c', 'c')", [PlacementNameOrderMigrationTests.organization]);
       await execute("INSERT INTO departments (id, organizationId, parentId, json, createdAt, updatedAt) VALUES ('devops', 'my-organization', NULL, ?, 'c', 'u')",
         [JSON.stringify(new Department("devops", "DevOps", "department", OrganizationParent.person, null, 0, "c", "u").toJson())]);
-      for (const [id, name, placement] of rows) {
-        await execute("INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, '{}', 'c', 'u')", [id, name]);
-        if (placement.length > 0) {
-          await execute("INSERT INTO teammatePlacements (organizationId, teammateId, json) VALUES ('my-organization', ?, ?)", [id, placement]);
-          await legacy.database.changeFeed.appendAsync(ChangeEntity.TeammatePlacement, `my-organization/${id}`, ChangeOperation.Insert, placement);
+      for (const teammate of seeded) {
+        await execute("INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, '{}', 'c', 'u')", [teammate.id, teammate.name]);
+        if (!Object.isNull(teammate.placement)) {
+          await execute("INSERT INTO teammatePlacements (organizationId, teammateId, json) VALUES ('my-organization', ?, ?)", [teammate.id, teammate.placement]);
+          await legacy.database.changeFeed.appendAsync(ChangeEntity.TeammatePlacement, `my-organization/${teammate.id}`, ChangeOperation.Insert,
+            teammate.placement);
         }
       }
       await legacy.database.changeFeed.appendAsync(ChangeEntity.TeammatePlacement, "my-organization/t5", ChangeOperation.Update, earlier);
@@ -69,5 +71,17 @@ export class PlacementNameOrderMigrationTests {
     Assert.areEqual("t2:0,t3:1,t1:2,t5:0,t4:1,t6:0", ["t2", "t3", "t1", "t5", "t4", "t6"]
       .map(t => `${t}:${String(organization.placements.find(u => u.teammateId === t)?.order)}`).join(","));
     Assert.areEqual("2,0,1,1,0,0,3", feed.map(t => /"order":(\d+)/u.exec(t.payload)?.[1] ?? "none").join(","));
+  }
+}
+
+class SeededTeammate {
+  public readonly id: string;
+  public readonly name: string;
+  public readonly placement: string | null;
+
+  public constructor(id: string, name: string, placement: string | null) {
+    this.id = id;
+    this.name = name;
+    this.placement = placement;
   }
 }
