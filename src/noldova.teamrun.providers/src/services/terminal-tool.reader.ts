@@ -54,7 +54,9 @@ export class TerminalToolReader {
     const id = TerminalToolReader.stringOf(shell);
     if (Object.isNull(id))
       return null;
-    return Resources.terminalShellDialects.get(id.startsWith(Resources.terminalWslShellPrefix) ? Resources.terminalWslShell : id) ?? null;
+    const base = id.startsWith(Resources.terminalWslShellPrefix) ? Resources.terminalWslShell
+      : id.startsWith(Resources.terminalVsShellPrefix) ? id.slice(id.lastIndexOf(Resources.terminalVsShellSeparator) + 1) : id;
+    return Resources.terminalShellDialects.get(base) ?? null;
   }
 
   private static objectOf(value: JsonValue | undefined): JsonObject | null {
