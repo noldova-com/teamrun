@@ -3620,6 +3620,39 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async notesAModelsWindowSmallerThanTheChosenOneAndTheListedModelWithTheChosenOne(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    host.factory.next = new FakeClaudeQuery([]);
+    host.factory.next.models = [
+      { value: "default", displayName: "Default (recommended)", description: "Opus 5.5", resolvedModel: "claude-opus-5-5" },
+      { value: "opus", displayName: "Opus 5.5", description: "Opus 5.5", resolvedModel: "claude-opus-5-5" },
+      { value: "opus[1m]", displayName: "Opus 5.5 (1M context)", description: "Opus 5.5 with 1M context", resolvedModel: "claude-opus-5-5[1m]" },
+      { value: "sonnet", displayName: "Sonnet 5.5", description: "Sonnet 5.5", resolvedModel: "claude-sonnet-5-5" }
+    ];
+    await adapter.listModels(provider);
+    const run = async (model: string | null, window: number | null): Promise<string> => {
+      const query = ClaudeAdapterTests.usageQuery("s-noted");
+      query.contextUsageResult = { totalTokens: 45_000, maxTokens: 400_000, isAutoCompactEnabled: true, autoCompactThreshold: 380_000 };
+      host.factory.next = query;
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("Hi", provider, null, model, null, null, null, window), listener, new AbortController().signal);
+      const notes = listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
+      return notes.length === 0 ? "none" : notes.join(",");
+    };
+
+    Assert.areEqual([
+      "Opus 5.5 has a 400K context window. Choose Opus 5.5 (1M context) for 1M.",
+      "Opus 5.5 has a 400K context window. Choose Opus 5.5 (1M context) for 1M.",
+      "Sonnet 5.5 has a 400K context window.",
+      "none",
+      "none"
+    ].join("|"), [await run("opus", 1_000_000), await run(null, 1_000_000), await run("sonnet", 1_000_000), await run("opus", 400_000),
+      await run("opus", null)].join("|"));
+  }
+
+  @TestMethod
   public async reportsTheReplysTokensCacheCountsCostAndContextAndTheProvidersPlanUse(): Promise<void> {
     using host = new ClaudeTestHost();
     const query = ClaudeAdapterTests.usageQuery("s-usage");

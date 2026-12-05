@@ -80,12 +80,14 @@ export class ClaudeTurn {
   private planned: { readonly windows: readonly PlanWindow[]; readonly readAt: string } | null = null;
   private readonly notes: string[] = [];
   private readonly chosenWindow: number | null;
+  private readonly windowNote: ((reported: number, chosen: number) => string) | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
-    subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null) {
+    subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null,
+    windowNote: ((reported: number, chosen: number) => string) | null = null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -96,6 +98,7 @@ export class ClaudeTurn {
     this.subAgents = subAgents;
     this.leavePlan = leavePlan;
     this.chosenWindow = chosenWindow;
+    this.windowNote = windowNote;
   }
 
   public get turnListener(): ITurnListener {
@@ -452,6 +455,8 @@ export class ClaudeTurn {
     const reply = ClaudeUsageReader.readReply(message, this.billed);
     const context = await this.readContext(query);
     this.compactable = !Object.isNull(context) && context.usedTokens >= Resources.idleCompactionTokens && ClaudeUsageReader.readsHourCache(message);
+    if (!Object.isNull(context) && !Object.isNull(this.chosenWindow) && !Object.isNull(this.windowNote) && this.chosenWindow > context.windowTokens)
+      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.windowNote(context.windowTokens, this.chosenWindow), null, null));
     const reported = Object.isNull(context) ? reply : (reply ?? ClaudeTurn.noReplyUsage).merge(new ReplyUsage(null, null, null, context));
     if (!Object.isNull(reported))
       await this.listener.onUsageAsync(reported);

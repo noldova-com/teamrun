@@ -57,6 +57,12 @@ export class ProviderContextWindows {
     return ProviderContextWindows.isSize(tokens) ? tokens : null;
   }
 
+  public capAt(tokens: number): ProviderContextWindows | null {
+    if (tokens >= this.maximum)
+      return this;
+    return tokens < this.minimum ? null : new ProviderContextWindows(this.presets.filter(t => t <= tokens), this.minimum, tokens, true);
+  }
+
   public allows(tokens: number): boolean {
     return ProviderContextWindows.isSize(tokens) && tokens >= this.minimum && tokens <= this.maximum;
   }

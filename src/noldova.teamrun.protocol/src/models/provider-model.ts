@@ -96,6 +96,11 @@ export class ProviderModel {
     return Object.fromEntries(Object.keys(names?.toJson() ?? {}).map(t => [t, names!.readNonBlankString(t)]));
   }
 
+  public withContextWindows(contextWindows: ProviderContextWindows | null): ProviderModel {
+    return new ProviderModel(this.id, this.displayName, this.description, this.effortLevels, this.isDefault, this.resolvedModel, this.supportsImages,
+      this.defaultEffort, this.effortNames, this.speeds, this.defaultSpeed, contextWindows, this.unavailableReason, this.configuredEffort);
+  }
+
   public matches(id: string | null): boolean {
     return Object.isNull(id) ? this.isDefault : id === this.id || id === this.resolvedModel;
   }

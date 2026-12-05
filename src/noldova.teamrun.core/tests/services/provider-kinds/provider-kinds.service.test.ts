@@ -10,10 +10,10 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
-import { DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
-  ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallState, ProviderKindParams, ProviderListModelsParams, ProviderTool, RequestedSettings,
-  TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+import { MessagesService, PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
+import { ContextUsage, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
+  MessageSendParams, ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallState, ProviderKindParams, ProviderListModelsParams, type ProviderModelList, ProviderTool, ReplyUsage,
+  RequestedSettings, TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -56,7 +56,41 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
-  public async clearsTheContextWindowOfEachOfTheProvidersTeammatesUnlessTheCatalogsModelOffersIt(): Promise<void> {
+  public async capsAModelsWindowsAtTheOneItsRepliesReportedBelowTheChosenOneAndKeepsTheCapForANewServiceWhenTheAdapterReportsTheModelsWindow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const other = await host.createProviderAsync("fake", "Other");
+    const offered = new ProviderContextWindows([200_000, 400_000, 1_000_000], 100_000, 1_000_000, false);
+    host.adapter.contextWindows = { "fake-small": offered, "fake-large": offered };
+    const conversation = await host.createConversationAsync();
+    const ask = async (name: string, providerId: string, model: string, window: number, reported: number): Promise<string> => {
+      const teammate = await host.teammates.createAsync(new TeammateCreateParams(name, null, providerId, Harness.Provider, model, null, null, null, window));
+      host.adapter.usage = new ReplyUsage(100, 10, null, new ContextUsage(5000, reported, null));
+      await host.engine.sendAsync(new MessageSendParams(conversation.id, `@${name} check`, null, null, [], [teammate.id]));
+      await host.engine.waitForIdle();
+      return teammate.id;
+    };
+    const ada = await ask("Ada", provider.id, "fake-small", 1_000_000, 400_000);
+    await ask("Bo", provider.id, "fake-large", 400_000, 400_000);
+    await ask("Cy", other.id, "fake-large", 1_000_000, 200_000);
+    const windows = (list: ProviderModelList): string =>
+      list.models.map(t => `${t.id} ${t.contextWindows?.presets.join("+") ?? "none"} ${String(t.contextWindows?.maximum)}`).join("|");
+
+    const uncapped = windows(await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id)));
+    host.adapter.reportsModelWindow = true;
+    const capped = windows(await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id)));
+    const restarted = new ProviderKindsService(host.registry, host.providers, host.events, new FakeToolUpdateChecks(true), host.planUsage, host.teammates, host.log,
+      new MessagesService(host.context));
+
+    Assert.areEqual("fake-small 200000+400000+1000000 1000000|fake-large 200000+400000+1000000 1000000", uncapped);
+    Assert.areEqual("fake-small 200000+400000 400000|fake-large 200000+400000+1000000 1000000", capped);
+    Assert.areEqual(capped, windows(await restarted.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id))));
+    Assert.areEqual("fake-small 200000+400000+1000000 1000000|fake-large 200000 200000", windows(await restarted.modelCatalogAsync(new ProviderListModelsParams("fake", other.id))));
+    Assert.areEqual(400_000, (await host.teammates.findAsync(ada))?.contextWindow);
+  }
+
+  @TestMethod
+  public async clearsTheContextWindowOfEachOfTheProvidersTeammatesUnlessTheCatalogsModelOffersItAndLowersOneAboveItsMaximumToIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const other = await host.createProviderAsync("fake", "Other");
@@ -72,7 +106,7 @@ export class ProviderKindsServiceTests {
 
     const changed = await host.teammates.clearUnlistedAsync(provider.id, await host.adapter.listModels(provider));
 
-    Assert.areEqual("200000|null|null|100000|null|null|200000", (await Promise.all(ids.map(async t => String((await host.teammates.findAsync(t))?.contextWindow)))).join("|"));
+    Assert.areEqual("200000|200000|null|100000|null|null|200000", (await Promise.all(ids.map(async t => String((await host.teammates.findAsync(t))?.contextWindow)))).join("|"));
     Assert.areEqual("Bo,Cy,Ed", changed.map(t => t.name).join(","));
     Assert.areEqual(gus, (await host.teammates.findAsync(bo))?.usageHandOffs.join("|"));
   }

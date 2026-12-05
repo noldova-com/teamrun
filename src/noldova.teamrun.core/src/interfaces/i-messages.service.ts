@@ -21,6 +21,7 @@ export interface IMessagesService {
   findOpenReplyAsync(conversationId: string, transaction?: SqlTransaction): Promise<Message | null>;
   findResumableSessionAsync(conversationId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
   findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
+  findWindowCapsAsync(providerId: string, transaction?: SqlTransaction): Promise<ReadonlyMap<string | null, number>>;
   findAttachmentAsync(conversationId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
   findCheckpointAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
   findCheckpointFolderAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;

@@ -595,6 +595,28 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async findsEachModelsWindowFromItsProvidersLatestReplyThatReportedOneSmallerThanTheChosenOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const replies: readonly [string, string | null, number | null, number | null, string][] = [
+      ["p1", "opus", 1_000_000, 400_000, "t1"], ["p1", "opus", 1_000_000, 1_000_000, "t3"], ["p1", "sonnet", 1_000_000, 400_000, "t2"],
+      ["p1", "sonnet", 400_000, 400_000, "t1"], ["p1", null, 400_000, 200_000, "t2"], ["p1", "haiku", null, 200_000, "t2"],
+      ["p1", "fable", 1_000_000, null, "t2"], ["p2", "opus", 1_000_000, 200_000, "t4"]];
+    for (const [index, [providerId, model, chosen, reported, endedAt]] of replies.entries()) {
+      const usage = Object.isNull(reported) ? null : new ReplyUsage(100, 10, null, new ContextUsage(5000, reported, null));
+      const provenance = new Provenance(providerId, new RequestedSettings("fake", model, null, null, null, false, chosen), new ObservedSettings(null, null, null, null),
+        null, false, null, null, usage);
+      await host.messages.insertAsync(new Message(`reply-${index}`, conversation.id, index + 1, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance,
+        "t", "t", endedAt));
+    }
+
+    const caps = await host.messages.findWindowCapsAsync("p1");
+
+    Assert.areEqual("sonnet 400000|null 200000", [...caps].map(([model, window]) => `${String(model)} ${window}`).sort().reverse().join("|"));
+    Assert.areEqual(0, (await host.messages.findWindowCapsAsync("p3")).size);
+  }
+
+  @TestMethod
   public async readsATeammatesWorkThroughTheFinishedReplyIndexWithoutScanningMessagesOrSorting(): Promise<void> {
     await using host = await CoreHost.createAsync();
 

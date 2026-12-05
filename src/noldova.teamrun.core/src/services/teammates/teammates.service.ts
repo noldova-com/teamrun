@@ -89,8 +89,12 @@ export class TeammatesService implements ITeammatesService {
       list.models.find(t => t.matches(model))?.speeds.some(t => t.id === speed) === true ? speed : null;
     const modeOf = (mode: string | null): string | null => list.modes.length === 0 || list.modes.some(t => t.id === mode) ? mode : null;
     const unlisted = (model: string | null, speed: string | null, mode: string | null): boolean => speedOf(model, speed) !== speed || modeOf(mode) !== mode;
-    const windowOf = (model: string | null, window: number | null): number | null =>
-      Object.isNull(window) || list.models.find(t => t.matches(model))?.contextWindows?.allows(window) === true ? window : null;
+    const windowOf = (model: string | null, window: number | null): number | null => {
+      const windows = list.models.find(t => t.matches(model))?.contextWindows ?? null;
+      if (Object.isNull(window) || windows?.allows(window) === true)
+        return window;
+      return !Object.isNull(windows) && window > windows.maximum ? windows.maximum : null;
+    };
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const chosen = await this.readDefaultAsync(transaction);
       if (!Object.isNull(chosen) && chosen.providerId === providerId && unlisted(chosen.requested.model, chosen.requested.speed, chosen.requested.mode)) {

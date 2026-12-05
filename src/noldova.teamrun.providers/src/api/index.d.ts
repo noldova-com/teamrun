@@ -3818,6 +3818,8 @@ export declare class Resources {
   public static readonly modelCatalogTooLarge: string;
   public static readonly modelDiscoveryTimedOut: string;
   public static readonly claudeDefaultModel: string;
+  /** Ends the id of a Claude model Claude Code lists with a 1M context window, such as `opus[1m]` beside `opus`. */
+  public static readonly claudeLongContextSuffix: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -7771,6 +7773,15 @@ export declare class Resources {
   public static formatPlanDetail(done: number, total: number): string;
   public static formatContextCompacted(kind: string): string;
   /**
+   * Says a Claude model's context window is smaller than the one the person chose, and which listed model has the chosen one.
+   * @param model The model's name.
+   * @param window The model's window, such as `400K`.
+   * @param wider The name of the listed model with the wider window, or `null` when none is listed, which leaves the choice out.
+   * @param chosen The chosen window, such as `1M`.
+   * @returns The note.
+   */
+  public static formatClaudeWindowNote(model: string, window: string, wider: string | null, chosen: string): string;
+  /**
    * Says that a Codex `/` command that acts on the chat's session can't run before the chat has one.
    * @param command The command as shown, such as `/fork`.
    * @returns The note.
@@ -8246,6 +8257,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * rest of the turn.
    */
   public readonly planMode: string;
+  /** `true`: a reply's context use reports the model's own window, such as Opus's 400K when 1M was chosen. */
+  public readonly reportsModelWindow: boolean;
 
   /**
    * Initializes the adapter.
@@ -9129,10 +9142,12 @@ export declare class ClaudeTurn {
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that doesn't plan first.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
+   * @param windowNote Words the note the reply ends with when the model's window, from the context use, is smaller than `chosenWindow`, given both;
+   * `null`, the default, for no note.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null);
+    chosenWindow?: number | null, windowNote?: ((reported: number, chosen: number) => string) | null);
 
   /**
    * Where the turn reports.

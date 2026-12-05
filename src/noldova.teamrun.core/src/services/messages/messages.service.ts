@@ -127,6 +127,14 @@ export class MessagesService implements IMessagesService {
     return Object.isUndefined(record) ? null : record.readInteger(Resources.windowTokensColumn);
   }
 
+  public async findWindowCapsAsync(providerId: string, transaction?: SqlTransaction): Promise<ReadonlyMap<string | null, number>> {
+    const records = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectWindowCaps, [providerId]));
+    return new Map(records.flatMap(t => {
+      const window = t.readInteger(Resources.windowTokensColumn);
+      return t.readInteger(Resources.requestedWindowColumn) > window ? [[t.readNullableString(Resources.modelColumn), window] as const] : [];
+    }));
+  }
+
   public async findAttachmentAsync(conversationId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageAttachment, [conversationId, path]));
     return Object.isUndefined(record) ? null : MessageAttachment.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());

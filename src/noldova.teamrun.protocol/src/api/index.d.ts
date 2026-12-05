@@ -11775,6 +11775,12 @@ export declare class ProviderModel {
     contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null);
   /** Reads validated wire metadata. */
   public static fromJson(value: unknown, path?: string): ProviderModel;
+  /**
+   * Returns the model with other context windows.
+   * @param contextWindows The context windows a teammate can choose, or null for none.
+   * @returns The model.
+   */
+  public withContextWindows(contextWindows: ProviderContextWindows | null): ProviderModel;
   /** Matches a selected id, resolved alias, or null for the provider default. */
   public matches(id: string | null): boolean;
   /** Returns the wire representation. */
@@ -11925,6 +11931,13 @@ export declare class ProviderContextWindows {
    * @returns The size in tokens, or `null` when the text isn't a size or comes to no whole token.
    */
   public static parse(text: string): number | null;
+
+  /**
+   * Caps the sizes at a window the model was seen to have, as reported: the presets up to it and it as the maximum.
+   * @param tokens The window in tokens.
+   * @returns These windows when the cap is at or above the maximum, the capped windows, or null when it is below the minimum.
+   */
+  public capAt(tokens: number): ProviderContextWindows | null;
 
   /**
    * Whether a teammate can choose a size: a size within the bounds.
@@ -12086,6 +12099,13 @@ export declare class ProviderModelList {
    * `defaultTakesListedEfforts`, and `planMode` only when named.
    */
   public toJson(): JsonObject;
+
+  /**
+   * Returns the list with other models.
+   * @param models The models.
+   * @returns The list.
+   */
+  public withModels(models: readonly ProviderModel[]): ProviderModelList;
 
   /**
    * Returns the list naming another plan mode.

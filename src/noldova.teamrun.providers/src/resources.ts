@@ -911,6 +911,7 @@ export class Resources {
   public static readonly modelCatalogTooLarge: string = "The provider model catalog exceeded its pagination limit.";
   public static readonly modelDiscoveryTimedOut: string = "The provider did not return its model catalog in time.";
   public static readonly claudeDefaultModel: string = "default";
+  public static readonly claudeLongContextSuffix: string = "[1m]";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
@@ -3358,6 +3359,10 @@ export class Resources {
 
   public static formatCodexReviewStarted(hint: string): string {
     return `Codex reviews ${hint}.`;
+  }
+
+  public static formatClaudeWindowNote(model: string, window: string, wider: string | null, chosen: string): string {
+    return `${model} has a ${window} context window.${Object.isNull(wider) ? String.empty : ` Choose ${wider} for ${chosen}.`}`;
   }
 
   public static formatContextCompacted(kind: string): string {
