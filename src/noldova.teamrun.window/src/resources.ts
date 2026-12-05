@@ -360,6 +360,7 @@ export class Resources {
   public static readonly collapsedDepartmentsField: string = "collapsedDepartments";
   public static readonly organizationCardsShowField: string = "cardsShow";
   public static readonly organizationCardsField: string = "cards";
+  public static readonly organizationChatShownField: string = "chatShown";
   public static readonly teammateGitIcon: IconName = "call_split";
   public static readonly teammatePullRequestsIcon: IconName = "merge";
   public static readonly teammateDocumentsIcon: IconName = "description";
@@ -1029,6 +1030,10 @@ export class Resources {
   public static readonly showTeammatesTitle: string = "Manage teammates";
   public static readonly showOrganizationCommand: string = "teamrun.showOrganization";
   public static readonly showOrganizationTitle: string = "Show organization";
+  public static readonly showOrganizationChatCommand: string = "teamrun.showOrganizationChat";
+  public static readonly showOrganizationChatTitle: string = "Show organization chat";
+  public static readonly hideOrganizationChatCommand: string = "teamrun.hideOrganizationChat";
+  public static readonly hideOrganizationChatTitle: string = "Hide organization chat";
   public static readonly chooseDefaultTeammateCommand: string = "teamrun.chooseDefaultTeammate";
   public static readonly chooseDefaultTeammateTitle: string = "Choose default teammate";
   public static readonly showProvidersCommand: string = "teamrun.showProviders";
@@ -1266,6 +1271,8 @@ export class Resources {
   public static readonly organizationEditStructure: string = "Edit structure";
   public static readonly organizationDoneEditing: string = "Done editing";
   public static readonly organizationEditIcon: IconName = "account_tree";
+  public static readonly organizationChatButton: string = "Chat";
+  public static readonly organizationChatIcon: IconName = "forum";
   public static readonly organizationStatusKeyLabel: string = "Status key";
   public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.Idle,
     TeammateStatus.Stopped];

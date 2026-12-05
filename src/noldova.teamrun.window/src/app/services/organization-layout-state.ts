@@ -92,6 +92,10 @@ export class OrganizationLayoutState {
     this.update(t => t.withoutAnyCardFields());
   }
 
+  public showChat(shown: boolean): void {
+    this.update(t => t.withChatShown(shown));
+  }
+
   private update(change: (layout: OrganizationLayout) => OrganizationLayout): void {
     const next = change(this.current());
     this.edits++;

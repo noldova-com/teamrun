@@ -86,6 +86,7 @@
 }
 
 .body {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   align-items: stretch;
@@ -111,10 +112,29 @@
   border-left: 1px solid var(--nol-border);
 }
 
+.messages[hidden] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(calc(22rem + (100% - 57rem) / 1000), calc(100% * 22 / 57));
+  visibility: hidden;
+}
+
 @container (width < 48rem) {
   .body {
     flex-wrap: wrap;
     overflow-y: auto;
+  }
+
+  .chat-hidden > .chart {
+    height: auto;
+  }
+
+  .messages[hidden] {
+    bottom: auto;
+    width: 100%;
+    height: 30rem;
   }
 
   .chart {

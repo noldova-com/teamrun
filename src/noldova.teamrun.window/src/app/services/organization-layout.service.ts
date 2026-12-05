@@ -54,4 +54,8 @@ export class OrganizationLayoutService {
   public clearEveryCard(): void {
     this.state().clearEveryCard();
   }
+
+  public showChat(shown: boolean): void {
+    this.state().showChat(shown);
+  }
 }

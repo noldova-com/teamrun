@@ -18,6 +18,14 @@ You can also choose from the tree itself: click a unit's name, or a teammate's n
 
 ![A message to the App team typed and ready to send, with Goes to 2 teammates, and Builder and Tester listed under To](/screenshots/organization-message.png)
 
+## Hide the panel
+
+To give the tree the whole width, choose **Chat** in the organization's header.
+Choose it again to bring the panel back with the same recipient, the message you were writing and the place you'd scrolled to.
+The command search's **Hide organization chat** and **Show organization chat** do the same.
+
+Each organization remembers its choice, also after you restart TeamRun; a new one shows the panel.
+
 ## Send a message to a group
 
 1. Under **To**, choose a unit, **All leaders and your direct reports** or **Everyone**.
