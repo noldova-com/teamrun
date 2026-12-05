@@ -7,12 +7,18 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Added
+
+- **Plans view:** Clear finished plans, in a header over the plans, clears the chat's approved plans and those whose reply ended, as Clear finished tasks does in the Background tasks view; a plan that waits for approval or still runs stays, the chat keeps every plan, the clear lasts across a restart, and a reply that writes a newer plan shows again (#535).
+
 ### Changed
 
+- **Quit and update:** Noldova Desktop now asks before quitting or updating while work runs apart from a reply, naming each by its teammate: a background task, a sub-agent, or a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder; Stop ends the tasks and sub-agents, and Wait waits for them (#546).
 - **Git:** TeamRun ships Git 0.0.26, built on context 0.0.19 or newer and the UI kit 0.0.60 (#540).
 
 ### Fixed
 
+- **Quit and start:** TeamRun now needs Noldova Desktop 0.0.36, which ends TeamRun's runtime and its child processes at quit even when a reply or a command hangs, and ends a hung runtime at the next start instead of failing with "A runtime held the data directory but was not reachable within 60 s"; on Windows, a runtime started from Git Bash finds `SystemRoot` again, so it finds Windows PowerShell and no longer logs "SystemRoot is not set" on every program start (#533).
 - **Background tasks with Claude:** a task that ends just as its teammate's reply finishes, after the reply's last step, now wakes the teammate with its result, and tasks that end together wake it once with all their results; before, no reply started for it (#523).
 
 ## 0.0.15

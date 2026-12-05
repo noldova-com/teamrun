@@ -26,6 +26,7 @@ export interface IBackgroundTasksService {
   pageAsync(params: BackgroundTaskListParams): Promise<BackgroundTaskPage>;
   readAsync(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
   stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
+  listRunning(): readonly BackgroundTask[];
   clearFinishedAsync(params: ConversationIdParams): Promise<BackgroundTasksClearedPayload>;
   forget(conversationIds: readonly string[]): void;
   stopTeammate(teammateId: string, conversationId: string | null): void;

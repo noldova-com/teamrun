@@ -39,6 +39,7 @@ import type {
   ConversationIdParams,
   ConversationListParams,
   ConversationMember,
+  Chat,
   ChatMemberModeParams,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
@@ -86,6 +87,7 @@ import type {
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
+  PlansClearedPayload,
   Project,
   ProjectIdParams,
   ProjectOpenParams,
@@ -129,6 +131,7 @@ import type {
   ReplyPage,
   ReplyUsage,
   ReplyPanel,
+  ReplySummary,
   Request,
   RequestedSettings,
   Response,
@@ -1589,6 +1592,23 @@ export interface IMessagesService {
    * @returns The message, or `null` when it does not exist.
    */
   findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null>;
+  /**
+   * Reads one message as a reply summary, marked `planCleared` when `clearFinishedPlansAsync` cleared its plan and the reply has no newer
+   * top-level plan detail since.
+   * @param messageId The message id.
+   * @param transaction The transaction to read in, or none.
+   * @returns The summary, or `null` when the message does not exist.
+   */
+  findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+  /**
+   * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
+   * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
+   * latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
+   * @param chat The chat, which decides whether its last reply waits for approval.
+   * @param transaction The transaction to write in, or a new one.
+   * @returns The chat, the time of the clear and the cleared replies' ids, possibly none.
+   */
+  clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
 
   /**
    * Finds the conversation's reply that is pending, running, or awaiting approval.
@@ -1780,6 +1800,12 @@ export interface IBackgroundTasksService {
    * `ErrorCode.ProviderError` and the provider's reason when it refuses the stop.
    */
   stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
+
+  /**
+   * The tasks still running, in every chat the service has loaded.
+   * @returns The running tasks.
+   */
+  listRunning(): readonly BackgroundTask[];
 
   /**
    * Forgets a conversation's finished tasks, keeping its running ones, and publishes
@@ -3220,6 +3246,20 @@ export declare class Resources {
   public static readonly defaultOrganizationName: string;
   /** The node types migration's fixed id: `20261126090000_NodeTypes`. */
   public static readonly nodeTypesMigrationId: string;
+  /** The cleared plans migration's fixed id: `20261205090000_ClearedPlans`. */
+  public static readonly clearedPlansMigrationId: string;
+  /** The table of replies whose plans a chat's Plan panel no longer shows: `clearedPlans`. */
+  public static readonly clearedPlansTable: string;
+  /** The column holding the sequence of a cleared reply's latest top-level plan detail: `planSequence`. */
+  public static readonly planSequenceColumn: string;
+  /** Stores a reply's plan as cleared, or moves its stored sequence and time to the newer clear. */
+  public static readonly upsertClearedPlan: string;
+  /** Reads the plan sequence a reply was cleared at. */
+  public static readonly selectClearedPlanSequence: string;
+  /** Forgets a chat's cleared plans, when the chat is deleted. */
+  public static readonly deleteClearedPlans: string;
+  /** Lists a chat's provider replies that the Plan panel shows, oldest first, with their details. */
+  public static readonly selectPlanReplies: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
   /** Inserts "My organization", with no folder, first in the list, only when the database already has departments or placements, so a database with neither gets no organization. */
@@ -3690,6 +3730,34 @@ export declare class Resources {
    * Parameter name of a background task's provider id.
    */
   public static readonly taskIdParameterName: string;
+  /**
+   * Parameter name of a lasting work's key.
+   */
+  public static readonly keyParameterName: string;
+  /**
+   * Parameter name of a lasting work's description.
+   */
+  public static readonly descriptionParameterName: string;
+  /**
+   * The start of a running background task's `LastingWork.key`, before the task's id.
+   */
+  public static readonly lastingTaskKey: string;
+  /**
+   * The start of a running sub-agent's `LastingWork.key`, before the sub-agent's id.
+   */
+  public static readonly lastingSubAgentKey: string;
+  /**
+   * The start of a waiting chat wake's `LastingWork.key`, before the wake's id.
+   */
+  public static readonly lastingWakeKey: string;
+  /**
+   * The start of the `LastingWork.key` of a wake held until its folder is free.
+   */
+  public static readonly lastingHeldWakeKey: string;
+  /**
+   * The teammate a lasting work names when its reply can't be found.
+   */
+  public static readonly someTeammate: string;
   /**
    * Parameter name of a background task's command line.
    */
@@ -4982,6 +5050,59 @@ export declare class Resources {
    * @param limit How many one reply runs at once.
    */
   public static formatSubAgentLimitReached(limit: number): string;
+
+  /**
+   * The description of a background task still running, such as "Claude's background task npm test is running.".
+   * @param teammate The teammate whose reply started it.
+   * @param command Its command line.
+   * @returns The text.
+   */
+  public static formatLastingTask(teammate: string, command: string): string;
+
+  /**
+   * The description of a sub-agent still running after its reply ended.
+   * @param teammate The teammate whose reply started it.
+   * @param name Its description.
+   * @returns The text.
+   */
+  public static formatLastingSubAgent(teammate: string, name: string): string;
+
+  /**
+   * The description of a chat wake waiting for what it watches.
+   * @param teammate The teammate it will wake.
+   * @param watched What it waits for, as `formatWatchedCommand`, `formatWatchedSubAgent` or `formatWatchedReplies` gives it.
+   * @returns The text.
+   */
+  public static formatLastingWake(teammate: string, watched: string): string;
+
+  /**
+   * The description of a wake held while another reply or a rewind holds its chat's folder.
+   * @param teammate The teammate it will wake.
+   * @param folder The folder's name.
+   * @returns The text.
+   */
+  public static formatLastingHeldWake(teammate: string, folder: string): string;
+
+  /**
+   * What a command's wake waits for.
+   * @param name The command's description.
+   * @returns The text.
+   */
+  public static formatWatchedCommand(name: string): string;
+
+  /**
+   * What a sub-agent's wake waits for.
+   * @param name The sub-agent's description.
+   * @returns The text.
+   */
+  public static formatWatchedSubAgent(name: string): string;
+
+  /**
+   * What a wake for another chat's replies waits for.
+   * @param chat The chat's title.
+   * @returns The text.
+   */
+  public static formatWatchedReplies(chat: string): string;
 
   /**
    * The refusal of a wait or stop that names a sub-agent the turn's reply didn't start.
@@ -7415,6 +7536,82 @@ export declare class TaskStart {
 }
 
 /**
+ * A wake waiting for its chat's folder to be free, while another reply or a rewind holds it.
+ */
+export declare class HeldWake {
+  /**
+   * The id of the reply whose teammate it wakes.
+   */
+  public readonly messageId: string;
+  /**
+   * The id of its chat.
+   */
+  public readonly chatId: string;
+  /**
+   * The folder it waits for.
+   */
+  public readonly folder: string;
+
+  /**
+   * Initializes the held wake.
+   * @param messageId The id of the reply whose teammate it wakes.
+   * @param chatId The id of its chat.
+   * @param folder The folder it waits for.
+   */
+  public constructor(messageId: string, chatId: string, folder: string);
+
+  /**
+   * The folder's name, or its whole path for a root, such as `/` or `D:\`, which has none.
+   */
+  public get folderName(): string;
+}
+
+/**
+ * Reads the work that runs apart from a running reply and says when it changes.
+ */
+export interface ILastingWorkSource {
+  /**
+   * Reads the work that runs now.
+   * @returns A promise of the work.
+   */
+  readLastingWorkAsync(): Promise<readonly LastingWork[]>;
+
+  /**
+   * Calls a listener when the work may have changed.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  onLastingWorkChanged(listener: () => void): () => void;
+}
+
+/**
+ * Work that runs apart from a running reply, reported to Noldova Desktop so a restart or a quit asks first.
+ */
+export declare class LastingWork {
+  /**
+   * Its key, unique among the work read together and the same while it runs.
+   */
+  public readonly key: string;
+  /**
+   * What the person is told, naming the teammate.
+   */
+  public readonly description: string;
+  /**
+   * Stops the work, or `null` for work with nothing of its own to stop.
+   */
+  public readonly stop: (() => Promise<void>) | null;
+
+  /**
+   * Initializes the work.
+   * @param key Its key.
+   * @param description Its description.
+   * @param stop How to stop it, or `null`; `null` by default.
+   * @throws ArgumentException when `key` or `description` is blank.
+   */
+  public constructor(key: string, description: string, stop?: (() => Promise<void>) | null);
+}
+
+/**
  * How a background command ended: its exit code, or the signal that ended it, or why it couldn't run.
  */
 export declare class CommandExit {
@@ -8138,6 +8335,16 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
+  public findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
+
+  /**
+   * @inheritdoc
+   */
   public findOpenReplyAsync(conversationId: string, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
@@ -8335,6 +8542,11 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
    * @inheritdoc
    */
   public stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
+
+  /**
+   * @inheritdoc
+   */
+  public listRunning(): readonly BackgroundTask[];
 
   /**
    * @inheritdoc
@@ -10102,7 +10314,7 @@ export declare class ReplyRun implements ITurnListener {
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
  */
-export declare class ConversationEngine implements IConversationEngine, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
+export declare class ConversationEngine implements IConversationEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
   /**
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.
@@ -10168,6 +10380,24 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * The number of active sends, including their queued replies and finalization.
    */
   public get activeRunCount(): number;
+
+  /**
+   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its folder,
+   * or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  public onLastingWorkChanged(listener: () => void): () => void;
+
+  /**
+   * Reads the work that runs apart from a running reply: each running background task, TeamRun's own commands
+   * included; each sub-agent still running after its reply ended; each chat wake waiting for a command, a sub-agent or
+   * another chat's replies; and each wake held while another reply or a rewind holds its chat's folder, dropped once its chat is
+   * deleted. A task's and a sub-agent's work
+   * stop it; a wake's has no stop, and a restart delivers it as lost.
+   * @returns The work, each with a description that names its teammate.
+   */
+  public readLastingWorkAsync(): Promise<readonly LastingWork[]>;
 
   /**
    * @inheritdoc
@@ -12159,6 +12389,15 @@ export declare class UniqueIndexNamesMigration extends SqlMigration {
   public constructor();
 
   /** Creates each unique index under its `UX_` name and drops its `IX_` one. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Adds the `clearedPlans` table: each reply whose plan a chat's Plan panel no longer shows, keyed by the reply, with its chat, the sequence of the plan detail it was cleared at, and when. */
+export declare class ClearedPlansMigration extends SqlMigration {
+  /** Uses the fixed cleared plans migration id. */
+  public constructor();
+
+  /** Creates the table, keyed by `messageId`, with `chatId` referencing `chats` and indexed. */
   public override apply(builder: MigrationBuilder): void;
 }
 

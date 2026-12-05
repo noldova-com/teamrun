@@ -7,8 +7,8 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Message, MessageAttachment, MessageListParams, MessagePage, MessagePageParams, ReplyPage, ReplyPanel,
-  TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+import type { Chat, Message, MessageAttachment, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload, ReplyPage, ReplyPanel,
+  ReplySummary, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
@@ -16,6 +16,8 @@ export interface IMessagesService {
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
   replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage>;
   findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null>;
+  findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+  clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
   findOpenReplyAsync(conversationId: string, transaction?: SqlTransaction): Promise<Message | null>;
   findResumableSessionAsync(conversationId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
   findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;

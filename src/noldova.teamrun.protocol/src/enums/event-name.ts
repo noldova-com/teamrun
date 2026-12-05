@@ -32,6 +32,7 @@ export enum EventName {
   ProjectFolderChanged = "ProjectFolderChanged",
   ComposerDefaultUpdated = "ComposerDefaultUpdated",
   BackgroundTasksCleared = "BackgroundTasksCleared",
+  PlansCleared = "PlansCleared",
   PanelRequested = "PanelRequested",
   WindowReloadRequested = "WindowReloadRequested",
   WaitingMessagesChanged = "WaitingMessagesChanged",

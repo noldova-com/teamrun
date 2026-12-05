@@ -26,15 +26,17 @@ export class ReplySummary {
 
   public readonly preview: Message;
   public readonly files: readonly FileChangeSummary[];
+  public readonly planCleared: boolean;
 
-  public constructor(preview: Message, files: readonly FileChangeSummary[]) {
+  public constructor(preview: Message, files: readonly FileChangeSummary[], planCleared: boolean = false) {
     this.preview = preview;
     this.files = [...files];
+    this.planCleared = planCleared;
   }
 
   public matches(panel: ReplyPanel): boolean {
     if (panel === ReplyPanel.Plan)
-      return !Object.isNull(ReplyPlan.ofDetails(this.preview.details));
+      return !this.planCleared && !Object.isNull(ReplyPlan.ofDetails(this.preview.details));
     if (panel === ReplyPanel.SubAgents)
       return this.preview.details.some(t => t.kind === DetailKind.SubAgent);
     if (panel === ReplyPanel.Changes)
@@ -49,7 +51,7 @@ export class ReplySummary {
     });
   }
 
-  public static fromMessage(message: Message): ReplySummary {
+  public static fromMessage(message: Message, planCleared: boolean = false): ReplySummary {
     const details = message.details.filter(t => t.kind !== DetailKind.Text && !t.isNested).map(detail => {
       if (detail.kind === DetailKind.Plan || detail.kind === DetailKind.SubAgent)
         return detail;
@@ -64,18 +66,20 @@ export class ReplySummary {
       const title = TextCut.toUnits(end < 0 ? detail.text : detail.text.slice(0, end), Resources.maximumPreviewTitleLength);
       return new MessageDetail(detail.sequence, detail.kind, title, payload, detail.createdAt);
     });
-    return new ReplySummary(message.withDetails(details), new FileChangeReader().editsOf(message).map(t => FileChangeSummary.fromEdit(t)));
+    return new ReplySummary(message.withDetails(details), new FileChangeReader().editsOf(message).map(t => FileChangeSummary.fromEdit(t)), planCleared);
   }
 
   public static fromJson(value: unknown, path?: string): ReplySummary {
     const reader = JsonReader.fromValue(value, path);
     const preview = reader.readObject(Resources.previewField);
     return new ReplySummary(Message.fromJson(preview.toJson(), preview.path),
-      reader.readObjectArray(Resources.filesField).map(t => FileChangeSummary.fromJson(t.toJson(), t.path)));
+      reader.readObjectArray(Resources.filesField).map(t => FileChangeSummary.fromJson(t.toJson(), t.path)),
+      reader.hasField(Resources.planClearedField) && reader.readBoolean(Resources.planClearedField));
   }
 
   public toJson(): JsonObject {
-    return { [Resources.previewField]: this.preview.toJson(), [Resources.filesField]: this.files.map(t => t.toJson()) };
+    const json: JsonObject = { [Resources.previewField]: this.preview.toJson(), [Resources.filesField]: this.files.map(t => t.toJson()) };
+    return this.planCleared ? { ...json, [Resources.planClearedField]: true } : json;
   }
 
   private static isPayload(value: JsonValue): value is JsonObject {

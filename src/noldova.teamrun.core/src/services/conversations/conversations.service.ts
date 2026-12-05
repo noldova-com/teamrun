@@ -358,6 +358,7 @@ export class ConversationsService implements IConversationsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummaries, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutputs, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [conversation.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteClearedPlans, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteConversation, [conversation.id]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, conversation.id, ChangeOperation.Delete, JSON.stringify(conversation.toJson()), transaction);
   }
