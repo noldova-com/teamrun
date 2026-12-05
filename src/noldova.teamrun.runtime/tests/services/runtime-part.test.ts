@@ -107,7 +107,6 @@ import {
   MessageDetail,
   MessageIdParams,
   MessageListParams,
-  MessagePage,
   MessagePageParams,
   MessageSendParams,
   MessageSendResult,
@@ -129,6 +128,7 @@ import {
   ProviderModel,
   ProviderModelList,
   ProviderProfile,
+  ReplyPage,
   ReplyPlan,
   RequestedSettings,
   SharedMcpProviderSetParams,
@@ -1737,8 +1737,8 @@ export class RuntimePartTests {
         [new MessageDetail(0, DetailKind.Plan, "The report", running.toJson(), now)], provenance, now, now, null));
     }
     const plansOf = async (context: RecordingPartContext): Promise<string> => {
-      const page = MessagePage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.messagePlanPage", new MessagePageParams(chat.id, null, null, 50).toJson()));
-      return JSON.stringify(page.messages.map(t => [t.id, ReplyPlan.ofDetails(t.details)?.toJson() ?? null]));
+      const page = ReplyPage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.messagePlanPage", new MessagePageParams(chat.id, null, null, 50).toJson()));
+      return JSON.stringify(page.replies.map(t => [t.preview.id, ReplyPlan.ofDetails(t.preview.details)?.toJson() ?? null]));
     };
 
     const listedBefore = await plansOf(before);
