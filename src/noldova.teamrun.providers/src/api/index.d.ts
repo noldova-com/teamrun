@@ -265,6 +265,74 @@ export declare class CmdletParameters {
 }
 
 /**
+ * A PowerShell cmdlet's arguments as its parameters read them.
+ */
+export declare class CmdletCall {
+  /**
+   * The parameters given a value, in lower case, with their values.
+   */
+  public readonly named: ReadonlyMap<string, ShellToken>;
+  /**
+   * The parameters given with no value, in lower case.
+   */
+  public readonly switches: readonly string[];
+  /**
+   * The arguments that name no parameter, in order.
+   */
+  public readonly positional: readonly ShellToken[];
+
+  /**
+   * Creates the call.
+   * @param named The parameters given a value, with their values.
+   * @param switches The parameters given with no value.
+   * @param positional The arguments that name no parameter.
+   */
+  public constructor(named: ReadonlyMap<string, ShellToken>, switches: readonly string[], positional: readonly ShellToken[]);
+}
+
+/**
+ * A command's arguments as its flags read them.
+ */
+export declare class CommandOptions {
+  /**
+   * The arguments that aren't flags or flags' values, in order.
+   */
+  public readonly operands: readonly ShellToken[];
+  /**
+   * The flags given, with their values; null for a flag that takes none or was given none.
+   */
+  public readonly options: ReadonlyMap<string, ShellToken | null>;
+
+  /**
+   * Creates the options.
+   * @param operands The arguments that aren't flags or flags' values.
+   * @param options The flags given, with their values or null.
+   */
+  public constructor(operands: readonly ShellToken[], options: ReadonlyMap<string, ShellToken | null>);
+}
+
+/**
+ * A redirect of a shell command's output, kept until its command's words are read.
+ */
+export declare class ShellRedirect {
+  /**
+   * The redirect's operator, such as `>` or `>>`.
+   */
+  public readonly operator: string;
+  /**
+   * What the redirect writes to.
+   */
+  public readonly target: ShellToken;
+
+  /**
+   * Creates the redirect.
+   * @param operator The redirect's operator.
+   * @param target What the redirect writes to.
+   */
+  public constructor(operator: string, target: ShellToken);
+}
+
+/**
  * A piece of a shell script.
  */
 export declare class ShellToken {

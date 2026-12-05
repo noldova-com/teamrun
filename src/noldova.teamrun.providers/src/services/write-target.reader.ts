@@ -11,8 +11,11 @@ import "@noldova/context.core";
 import { ShellDialect } from "../enums/shell-dialect.js";
 import { ShellTokenKind } from "../enums/shell-token-kind.js";
 import { WriteKind } from "../enums/write-kind.js";
+import { CmdletCall } from "../models/cmdlet-call.js";
 import type { CmdletParameters } from "../models/cmdlet-parameters.js";
 import type { CommandFlags } from "../models/command-flags.js";
+import { CommandOptions } from "../models/command-options.js";
+import { ShellRedirect } from "../models/shell-redirect.js";
 import { ShellToken } from "../models/shell-token.js";
 import { WriteTargets } from "../models/write-targets.js";
 import { Resources } from "../resources.js";
@@ -24,7 +27,7 @@ export class WriteTargetReader {
   private readonly files: Set<string> = new Set();
   private readonly unnamedIn: Set<string> = new Set();
   private readonly outputs: Set<string> = new Set();
-  private readonly redirects: { readonly operator: string; readonly target: ShellToken }[] = [];
+  private readonly redirects: ShellRedirect[] = [];
   private readonly groups: string[] = [];
   private readonly pushed: string[] = [];
   private folder: string = String.empty;
@@ -91,7 +94,7 @@ export class WriteTargetReader {
       this.isTextInput = true;
     if (!Resources.writingRedirects.includes(operator) || (operator === Resources.duplicateRedirect && Resources.duplicateTargetPattern.test(target.text)))
       return;
-    this.redirects.push({ operator, target });
+    this.redirects.push(new ShellRedirect(operator, target));
   }
 
   private endCommand(words: readonly ShellToken[], isPiped: boolean): boolean {
@@ -427,8 +430,7 @@ export class WriteTargetReader {
     return ShellToken.word(path, folder.isLiteral && leaf.isLiteral);
   }
 
-  private static optionsOf(args: readonly ShellToken[], flags: CommandFlags)
-    : { operands: readonly ShellToken[]; options: ReadonlyMap<string, ShellToken | null> } {
+  private static optionsOf(args: readonly ShellToken[], flags: CommandFlags): CommandOptions {
     const operands: ShellToken[] = [];
     const options = new Map<string, ShellToken | null>();
     let isEnded = false;
@@ -465,11 +467,10 @@ export class WriteTargetReader {
       }
     }
 
-    return { operands, options };
+    return new CommandOptions(operands, options);
   }
 
-  private static parametersOf(args: readonly ShellToken[], parameters: CmdletParameters)
-    : { named: ReadonlyMap<string, ShellToken>; switches: readonly string[]; positional: readonly ShellToken[] } | null {
+  private static parametersOf(args: readonly ShellToken[], parameters: CmdletParameters): CmdletCall | null {
     const named = new Map<string, ShellToken>();
     const switches: string[] = [];
     const positional: ShellToken[] = [];
@@ -495,6 +496,6 @@ export class WriteTargetReader {
         return null;
     }
 
-    return { named, switches, positional };
+    return new CmdletCall(named, switches, positional);
   }
 }
