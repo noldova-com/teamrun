@@ -459,7 +459,8 @@ describe("FormatterService", () => {
       detail(1, DetailKind.Note, "a.txt\nb.txt", { toolUseId: "t0" }),
       detail(2, DetailKind.Command, "$ npm test\nok\n(exit 0)", { command: "npm test", exitCode: 0, shellCommand: "npm test", shellOutput: "ok" }),
       detail(3, DetailKind.Command, "$ make\n", { command: "make", shellCommand: "make", shellLanguage: "bash", shellOutput: "" }),
-      detail(4, DetailKind.Command, "$ ls\n\nbin\r\nboot\n\n", { command: "ls", shellCommand: "ls", shellOutput: "\r\n\nbin\r\nboot\n\n" })
+      detail(4, DetailKind.Command, "$ ls\n\nbin\r\nboot\n\n", { command: "ls", shellCommand: "ls", shellOutput: "\r\n\nbin\r\nboot\n\n" }),
+      detail(5, DetailKind.Command, "Bash: pwd", { tool: "Bash", toolUseId: "t5", shellCommand: "pwd" })
     ]);
     const calls = formatter().callsOf(message, formatter().activity(message), null);
 
@@ -467,7 +468,8 @@ describe("FormatterService", () => {
       ["ls -la", "bash", "a.txt\nb.txt", ToolCallOutputState.Idle],
       ["npm test", null, "ok", ToolCallOutputState.Idle],
       ["make", "bash", null, ToolCallOutputState.None],
-      ["ls", null, "bin\r\nboot", ToolCallOutputState.Idle]
+      ["ls", null, "bin\r\nboot", ToolCallOutputState.Idle],
+      ["pwd", null, null, ToolCallOutputState.None]
     ]);
   });
 

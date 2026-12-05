@@ -28,6 +28,22 @@ export class TerminalToolReaderTests {
   }
 
   @TestMethod
+  @TestData("bash", "bash")
+  @TestData("zsh", "bash")
+  @TestData("wsl-Ubuntu", "bash")
+  @TestData("pwsh", "powershell")
+  @TestData("powershell", "powershell")
+  @TestData("cmd", "bat")
+  @TestData("fish", null)
+  @TestData(null, null)
+  public givesARunTheLanguageOfTheShellTerminalReports(shell: string | null, expected: string | null): void {
+    const report = { ...TerminalToolReaderTests.report, ...(Object.isNull(shell) ? {} : { shell }) };
+    const detail = TerminalToolReader.read("terminal_run", { terminal_id: "t1", command: "npm test" }, new TerminalToolResult(report, "fail", false), {}, "item-1");
+
+    Assert.areEqual(expected, /"shellLanguage":"([^"]*)"/.exec(JSON.stringify(detail.payload))?.[1] ?? null);
+  }
+
+  @TestMethod
   public readsARunningCallWithNoTerminalTitleYet(): void {
     const detail = TerminalToolReader.read("terminal_run", { terminal_id: "t1", command: "npm test" }, null, { toolUseId: "u1" }, "item-1", "agent-1");
 

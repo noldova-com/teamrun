@@ -2298,6 +2298,19 @@ export class Resources {
   public static readonly terminalStatusKey: string = "status";
   public static readonly terminalExitCodeKey: string = "exit_code";
   public static readonly terminalOutputKey: string = "output";
+  public static readonly terminalShellKey: string = "shell";
+  public static readonly terminalWslShell: string = "wsl";
+  /** The dialect of each shell Terminal names by its id; a WSL distribution's id starts with wsl. */
+  public static readonly terminalShellDialects: ReadonlyMap<string, ShellDialect> = new Map([
+    ["bash", ShellDialect.Posix],
+    ["sh", ShellDialect.Posix],
+    ["zsh", ShellDialect.Posix],
+    [Resources.terminalWslShell, ShellDialect.Posix],
+    ["pwsh", ShellDialect.PowerShell],
+    ["powershell", ShellDialect.PowerShell],
+    ["cmd", ShellDialect.Cmd]
+  ]);
+  public static readonly terminalWslShellPrefix: string = "wsl-";
   public static readonly killedTerminalStatus: string = "Killed";
   public static readonly runningTerminalStatuses: readonly string[] = ["Running", "AwaitingInput"];
   public static readonly terminalStillRunning: string = "(still running in the terminal)";
