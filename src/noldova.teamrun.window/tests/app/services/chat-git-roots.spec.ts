@@ -9,8 +9,8 @@ import { signal, type Signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { GitFolder } from "@noldova/git.window";
-import { ChatIdParams, ChatWrittenFolders, Conversation, ConversationListParams, ConversationRewoundPayload, DetailEventPayload, DetailKind, EventName, Message,
-  MessageAuthor, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, ChatWrittenFolders, Conversation, ConversationListParams, ConversationRewoundPayload, DetailEventPayload, DetailKind, EventName,
+  MessageDetail, MethodName } from "@noldova/teamrun.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatGitRoots } from "../../../src/app/services/chat-git-roots";
@@ -24,8 +24,6 @@ import { Wait } from "../../fixtures/wait.fixture";
 describe("ChatGitRoots", () => {
   const second: Conversation = new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
   const loose: Conversation = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
-  const running: Message = new Message("r9", "c1", 9, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
-    SampleData.timestamp, null, []);
   const written: MessageDetail = new MessageDetail(0, DetailKind.Command, "Write",
     { tool: "Write", input: { file_path: "D:\\api\\index.ts", content: "x" } }, SampleData.timestamp);
   const said: MessageDetail = SampleData.detail(1, DetailKind.Text, "Done.");
@@ -100,14 +98,13 @@ describe("ChatGitRoots", () => {
     await create();
     provide();
     await Wait.until(() => expect(asks()).toBe(1));
-    context.emit(EventName.MessageCreated, running.toJson());
-    await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe("r9"));
+    await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
     folders.set("c1", ["D:\\api"]);
 
-    context.emit(EventName.DetailAppended, new DetailEventPayload("r9", said).toJson());
+    context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, said).toJson());
     context.emit(EventName.DetailAppended, new DetailEventPayload("r8", written).toJson());
     const quiet = asks();
-    context.emit(EventName.DetailUpdated, new DetailEventPayload("r9", written).toJson());
+    context.emit(EventName.DetailUpdated, new DetailEventPayload(SampleData.reply.id, written).toJson());
 
     await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\api"]));
     expect([quiet, asks()]).toEqual([1, 2]);
@@ -117,10 +114,9 @@ describe("ChatGitRoots", () => {
     await create();
     held = new DeferredResponse();
     provide();
-    context.emit(EventName.MessageCreated, running.toJson());
-    await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe("r9"));
-    context.emit(EventName.DetailAppended, new DetailEventPayload("r9", written).toJson());
-    context.emit(EventName.DetailUpdated, new DetailEventPayload("r9", written).toJson());
+    await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
+    context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, written).toJson());
+    context.emit(EventName.DetailUpdated, new DetailEventPayload(SampleData.reply.id, written).toJson());
     const waiting = asks();
     const failed = held;
     held = null;
