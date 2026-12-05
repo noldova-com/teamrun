@@ -151,6 +151,17 @@ describe("WakeLineComponent", () => {
     await Wait.until(() => expect([part.context.openedFiles, part.context.links]).toEqual([["D:\\repo\\src/notes.md"], []]));
   });
 
+  it("marks the teammates a reply names as mentions, an unavailable one as unavailable", async () => {
+    part = await WakeLinePart.createWithTeammatesAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Ask @Bob, then @Offline.")], null, null));
+    await Wait.until(() => expect(part.store.teammates()).toHaveLength(3));
+    await part.toggleAsync();
+
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies .nol-markdown-mention")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect([...part.root.querySelectorAll(".wake-replies .nol-markdown-mention")].map(t => [t.textContent?.trim(), t.classList.contains("nol-markdown-mention-unavailable")]))
+      .toEqual([["@Bob", false], ["@Offline", true]]);
+  });
+
   it("opens and closes on the state its row hands it, and leaves the store's remembered state alone", async () => {
     const state = new MessageControlState();
     state.wakeChoice.set(true);

@@ -20,6 +20,7 @@ import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
+import { TeammateFixture } from "./teammate.fixture";
 import { Wait } from "./wait.fixture";
 
 export class WakeLinePart {
@@ -58,7 +59,17 @@ export class WakeLinePart {
 
   public static async createAsync(received: WakeReceived, message: Message = SampleData.userMessage, alone: boolean = false,
     state: MessageControlState | null = null, labelId: string | null = null): Promise<WakeLinePart> {
+    return WakeLinePart.openAsync(SampleData.createContext(), received, message, alone, state, labelId);
+  }
+
+  public static createWithTeammatesAsync(received: WakeReceived): Promise<WakeLinePart> {
     const context = SampleData.createContext();
+    new TeammateFixture(context);
+    return WakeLinePart.openAsync(context, received, SampleData.userMessage, false, null, null);
+  }
+
+  private static async openAsync(context: FakeWindowPartContext, received: WakeReceived, message: Message, alone: boolean, state: MessageControlState | null,
+    labelId: string | null): Promise<WakeLinePart> {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider, provideMarkdown()] });
     const part = new WakeLinePart(context, received, message, alone, state, labelId);
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
