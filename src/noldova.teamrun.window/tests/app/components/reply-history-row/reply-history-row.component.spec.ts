@@ -647,7 +647,7 @@ describe("ReplyHistoryRowComponent", () => {
       expect(copy.right).toBeLessThanOrEqual(card.getBoundingClientRect().right + 0.5);
     });
 
-    it("keeps a plan card's Copy shown at rest, muted, with its step count ending at the same place on every card", async () => {
+    it("keeps a plan card's Copy shown at rest, muted, in the text color while hovered or keyboard-focused, with its step count ending at the same place on every card", async () => {
       const planOf = (done: number, count: number): Message => SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [],
         SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Plan, "Plan",
         new ReplyPlan(Array.from({ length: count }, (_, index) => new PlanStep(`Step ${index + 1}`, index < done ? PlanStepStatus.Completed : PlanStepStatus.Pending, null)),
@@ -682,6 +682,16 @@ describe("ReplyHistoryRowComponent", () => {
 
         expect(ends).toHaveLength(2);
         AppearanceFixture.expectPixels(Required.of(ends[1]), Required.of(ends[0]));
+        const copy = within(within(element(), ".nol-teamrun-reply-plan"), ".nol-message-copy");
+        const color = (): string => getComputedStyle(within(copy, ".nol-icon-button-glyph")).color;
+        const text = forcedColors === "active" ? color() : AppearanceFixture.readColor(FixtureTheme.theme, mode, "text");
+        await userEvent.hover(copy);
+        await Wait.until(() => expect(color()).toBe(text));
+        await userEvent.unhover(copy);
+        for (let tabs = 0; tabs < 20 && document.activeElement !== copy; tabs++)
+          await userEvent.tab();
+        expect([document.activeElement === copy, copy.matches(":focus-visible")]).toEqual([true, true]);
+        await Wait.until(() => expect(color()).toBe(text));
       } finally {
         park.remove();
       }
