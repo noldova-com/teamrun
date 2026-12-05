@@ -165,6 +165,7 @@ export class ComposerComponent {
   private readonly pickerSummary: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerSummary");
   private readonly pickerGlyph: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerGlyph");
   private readonly barEnd: Signal<ElementRef<HTMLElement>> = viewChild.required("end", { read: ElementRef });
+  private readonly shownEnd: Signal<ElementRef<HTMLElement> | undefined> = viewChild("end", { read: ElementRef });
   private readonly stopButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("stopButton", { read: ElementRef });
   private readonly form: Signal<ElementRef<HTMLFormElement>> = viewChild.required<ElementRef<HTMLFormElement>>("form");
   private readonly card: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("card");
@@ -653,7 +654,7 @@ export class ComposerComponent {
       this.buttonLabel();
       this.accessName();
       this.providerLine();
-      this.barEnd();
+      this.shownEnd();
       this.stopButton();
       untracked(() => afterNextRender(() => this.refold(), { injector: this.injector }));
     });
