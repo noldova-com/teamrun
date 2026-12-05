@@ -691,11 +691,11 @@ describe("HistoryMessageComponent", () => {
         ]);
       });
 
-    it("turns the footer's token counts into the stats icon with their switch off, at once, at the same footer height and end, and the panel keeps the tokens", async () => {
+    it("turns the footer's token counts into the stats icon with their switch off, at once, at the same footer height and start, and the panel keeps the tokens", async () => {
       render(reply(MessageStatus.Completed));
       await fixture.whenStable();
       const footer = box(".nol-message-footer");
-      const end = Required.of(statsButton()).getBoundingClientRect().right;
+      const start = Required.of(statsButton()).getBoundingClientRect().left;
       const time = box(".nol-message-time");
 
       context.changeSetting(Resources.showTokenCountsSetting, false);
@@ -704,7 +704,7 @@ describe("HistoryMessageComponent", () => {
 
       expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")]).toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
       expectSameBox(box(".nol-message-footer"), footer);
-      AppearanceFixture.expectPixels(button.getBoundingClientRect().right, end);
+      AppearanceFixture.expectPixels(button.getBoundingClientRect().left, start);
       expectSameBox(box(".nol-message-time"), time);
       await click(button);
       await Wait.until(() => expect(panel()?.textContent).toContain(Resources.tokensInLabel));
