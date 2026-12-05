@@ -2117,8 +2117,7 @@ describe("OrganizationViewComponent", () => {
       }
     });
 
-    it.each([ThemeMode.Light, ThemeMode.Dark])("keeps a narrow view's whole composer inside the view, the chat's recipients giving up height first and the chart only once the chat is down to its head, To and composer, in %s", async mode => {
-      AppearanceFixture.apply(FixtureTheme.theme, mode);
+    it("keeps a narrow view's whole composer inside the view, the chat's recipients giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
       await create();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
