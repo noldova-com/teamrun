@@ -533,7 +533,8 @@ export class MethodToolTests {
       new ToolCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t1" }),
       new ToolCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t9" }),
       new ToolCase("teamrun_create_unit", { organization_id: "o2", name: "Ops" }),
-      new ToolCase("teamrun_create_unit", { organization_id: "o2", name: "QA", type_id: "y1" })
+      new ToolCase("teamrun_create_unit", { organization_id: "o2", name: "QA", type_id: "y1" }),
+      new ToolCase("teamrun_update_unit", { organization_id: "o1", unit_id: "d1", lead_id: "t2" })
     ];
 
     const handler = new RecordingMethod(() => Promise.resolve(null));
@@ -545,12 +546,14 @@ export class MethodToolTests {
       { organizationId: "o1", teammateId: "t1", parent: { kind: "Person", id: null }, order: 0 },
       { organizationId: "o1", teammateId: "t9", parent: { kind: "Person", id: null }, order: 1 },
       { leaderId: null, organizationId: "o2", name: "Ops", parent: { kind: "Person", id: null } },
-      { leaderId: null, organizationId: "o2", name: "QA", typeId: "y1", parent: { kind: "Person", id: null } }
+      { leaderId: null, organizationId: "o2", name: "QA", typeId: "y1", parent: { kind: "Person", id: null } },
+      { organizationId: "o1", departmentId: "d1", leaderId: "t2" }
     ]), JSON.stringify(handler.payloads));
     Assert.areEqual(JSON.stringify([
       ["Under", "Design"], ["Under", "Top of the organization"], ["Under", "Top of the organization"], ["Lead", "None"],
-      ["Type", "y1"], ["Under", "Top of the organization"], ["Lead", "None"]
+      ["Type", "y1"], ["Under", "Top of the organization"], ["Lead", "None"], ["Lead", "Bo"]
     ]), JSON.stringify(permissions.requests.flatMap(t => t.details.filter(u => ["Under", "Type", "Lead"].includes(u.label)).map(u => [u.label, u.value]))));
+    Assert.areEqual("Organization,Unit,Lead", permissions.requests.at(-1)?.details.map(t => t.label).join(","));
   }
 
   @TestMethod
