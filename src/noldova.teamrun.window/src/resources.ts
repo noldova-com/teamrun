@@ -164,6 +164,12 @@ export class Resources {
   public static readonly noChatPlaceholderName: string = "teamrun.noChat";
   public static readonly imageOpenModeSetting: string = "teamrun.imageOpenMode";
   public static readonly organizationMessageFlowSetting: string = "teamrun.organizationMessageFlow";
+  public static readonly showLiveStepSetting: string = "teamrun.showLiveStep";
+  public static readonly showWakeReasonSetting: string = "teamrun.showWakeReason";
+  public static readonly showTokenCountsSetting: string = "teamrun.showTokenCounts";
+  public static readonly defaultShowLiveStep: boolean = true;
+  public static readonly defaultShowWakeReason: boolean = false;
+  public static readonly defaultShowTokenCounts: boolean = false;
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
   public static readonly defaultTimeFormat: string = "h:mm a";

@@ -32,6 +32,7 @@ import { OrganizationFlowService } from "./services/organization-flow.service";
 import { OrganizationLayoutService } from "./services/organization-layout.service";
 import { OrganizationStoreService } from "./services/organization-store.service";
 import { BrowserAvailability } from "./services/browser-availability";
+import { ChatDetails } from "./services/chat-details";
 import { ChatPageAction } from "./services/chat-page-action";
 import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
@@ -76,6 +77,7 @@ export class TeamRunWindowPart implements IWindowPart {
     ComputerUseBorder.register(context);
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
+    ChatDetails.register(context);
     GitHubReferenceSource.register(context);
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
     this.releaseGitFolder = GitFolder.provide(context, computed(() => TeamRunWindowPart.startFolderOf(store)));
@@ -182,6 +184,7 @@ export class TeamRunWindowPart implements IWindowPart {
       ComputerUseBorder.release(this.activeContext);
       BrowserAvailability.release(this.activeContext);
       TimeFormatService.release(this.activeContext);
+      ChatDetails.release(this.activeContext);
       GitHubReferenceSource.release(this.activeContext);
       ImageViewerService.release(this.activeContext);
       PlanUsageStatus.release(this.activeContext);
