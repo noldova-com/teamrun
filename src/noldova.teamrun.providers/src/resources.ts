@@ -1818,6 +1818,7 @@ export class Resources {
   public static readonly parameterValueSeparator: string = ":";
   public static readonly cmdSwitchPattern: RegExp = /^\/[A-Za-z?-]+$/u;
   public static readonly acpRawInputField: string = "rawInput";
+  public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly useToolNameField: string = "tool_name";
   public static readonly useToolInputField: string = "tool_input";
   public static readonly useToolFileField: string = "tool_input_file";

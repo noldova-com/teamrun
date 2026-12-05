@@ -5745,6 +5745,11 @@ export declare class Resources {
   public static readonly cmdSwitchPattern: RegExp;
   public static readonly acpRawInputField: string;
   /**
+   * The fields of an ACP execute call's raw input that may hold its command, in the order they are read: `command`, and Antigravity's
+   * `CommandLine` and `command_line`.
+   */
+  public static readonly acpCommandFields: readonly string[];
+  /**
    * The fields of the raw input of Grok's `use_tool`, which calls an MCP tool by its `<server>__<tool>` name: `tool_name`, `tool_input`
    * with the tool's arguments, `variant`, which Grok's permission requests add, and the fields it may hold, which also take `tool_input_file`.
    */

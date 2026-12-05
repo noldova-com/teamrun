@@ -15,10 +15,13 @@ import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTurn, GrokToolGate, type IAcpPlanReader, Resources, SavedImage, StartedProcess }
   from "@noldova/teamrun.providers";
+import { AntigravitySubAgentRecording } from "../../fixtures/antigravity-sub-agent.recording.js";
 import { ClosedRunError } from "../../fixtures/closed-run-error.fixture.js";
 import { CopilotApprovedToolRecording } from "../../fixtures/copilot-approved-tool.recording.js";
+import { CopilotSubAgentEndsRecording } from "../../fixtures/copilot-sub-agent-ends.recording.js";
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { GrokApprovedToolRecording } from "../../fixtures/grok-approved-tool.recording.js";
+import { GrokBackgroundTaskRecording } from "../../fixtures/grok-background-task.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -640,17 +643,27 @@ export class AcpTurnTests {
 
     await update({ sessionUpdate: "tool_call", toolCallId: "plain", title: "Run", kind: "execute", status: "pending", rawInput: { command: "echo hi > /tmp/a.txt" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "logged", title: "Run", kind: "execute", status: "pending",
-      rawInput: { command: "touch b.ts && npm test 2>&1 | tee -a \"logs/test run.log\"" } });
+      rawInput: { command: "npm test > \"logs/test run.log\" 2>&1" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "wrapped", title: "Run", kind: "execute", status: "pending",
       rawInput: { command: "bash -lc 'cd /tmp && make'" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "none", title: "Run", kind: "execute", status: "pending" });
     await update({ sessionUpdate: "tool_call", toolCallId: "read", title: "Read", kind: "read", status: "pending", rawInput: { command: "echo hi > b.txt" } });
 
     Assert.areEqual("[\"/tmp/a.txt\"]:[]:[\"/tmp/a.txt\"]", writes("plain"));
-    Assert.areEqual("[\"b.ts\",\"logs/test run.log\"]:[\".\"]:[\"logs/test run.log\"]", writes("logged"));
+    Assert.areEqual("[\"logs/test run.log\"]:[\".\"]:[\"logs/test run.log\"]", writes("logged"));
     Assert.areEqual("[]:[\"/tmp\"]:[]", writes("wrapped"));
     Assert.areEqual("null:null:null", writes("none"));
     Assert.areEqual("null:null:null", writes("read"));
+  }
+
+  @TestMethod
+  public async namesTheFileARecordedAgentsCommandSendsItsOutputToWhereverTheAgentPutsTheCommand(): Promise<void> {
+    const antigravity = await AcpTurnTests.outputWritesOfAsync("Antigravity", AntigravitySubAgentRecording.ended, "2>/dev/null", "> found.txt 2>/dev/null", "call-3");
+    const copilot = await AcpTurnTests.outputWritesOfAsync("Copilot", CopilotSubAgentEndsRecording.cancelled, "sleep 120", "sleep 120 > sleep.log 2>&1", "call-sleep");
+    const grok = await AcpTurnTests.outputWritesOfAsync("Grok", GrokBackgroundTaskRecording.turn, "Write-Output 'background wait done'",
+      "Write-Output 'background wait done' > wait.log", "CALL");
+
+    Assert.areEqual("[\"found.txt\"]|[\"sleep.log\"]|[\"wait.log\"]", [antigravity, copilot, grok].join("|"));
   }
 
   @TestMethod
@@ -1180,6 +1193,23 @@ export class AcpTurnTests {
     if (Object.isUndefined(detail))
       throw new Error("The turn showed no such detail.");
     return JsonReader.fromValue(detail.payload);
+  }
+
+  private static async outputWritesOfAsync(provider: string, messages: readonly JsonObject[], recorded: string, redirected: string, toolCallId: string): Promise<string> {
+    const listener = new RecordingTurnListener();
+    const kind = provider.toLowerCase();
+    const turn = new AcpTurn(kind, provider, `${provider} tool`, listener, new AbortController().signal, 1);
+    await turn.beginAsync(`${kind}-session`, false, new ObservedSettings(kind, null, null, null));
+    for (const message of messages.map(t => JsonReader.parse(JSON.stringify(t).replaceAll(recorded, redirected)))) {
+      const method = message.readNonBlankString("method");
+      const params = JsonReader.fromValue({ [Resources.sessionIdField]: `${kind}-session`, ...message.readObject("params").toJson() });
+      if (message.hasField("id"))
+        await turn.onRequest(message.readNonBlankString("id"), method, params);
+      else
+        await turn.onNotificationAsync(method, params);
+    }
+    const shown = listener.details.filter(t => t.kind === DetailKind.Command && t.providerItemId?.endsWith(toolCallId) === true).at(-1);
+    return JSON.stringify(AcpTurnTests.payloadOf(shown).toJson()[ProtocolResources.outputWritesField] ?? null);
   }
 
   private static async playCopilotApprovals(listener: RecordingTurnListener): Promise<JsonValue[]> {
