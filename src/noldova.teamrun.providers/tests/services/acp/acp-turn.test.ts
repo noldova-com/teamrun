@@ -276,15 +276,17 @@ export class AcpTurnTests {
     const options = [{ optionId: "yes", name: "Allow", kind: "allow_once" }, { optionId: "no", name: "Reject", kind: "reject_once" }];
     const ask = (id: string, kind: string, paths: readonly string[]): Promise<unknown> => turn.onRequest(id, "session/request_permission",
       JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: id, title: "Write", kind, locations: paths.map(t => ({ path: t })) }, options }));
-    listener.decisions.push("yes", "yes", "yes", "yes", "yes", "yes");
+    const askRaw = (id: string, toolCall: JsonObject): Promise<unknown> => turn.onRequest(id, "session/request_permission",
+      JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: id, title: "Write", kind: "edit", ...toolCall }, options }));
+    listener.decisions.push("yes", "yes", "yes", "yes", "yes", "yes", "yes", "yes");
     await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
 
     const answers = [await ask("in", "edit", [join(scratch, "probe.js"), join(scratch, "deep", "notes.md")]), await ask("mixed", "edit", [join(scratch, "a"), resolve("/repo/a.ts")]),
       await ask("unplaced", "edit", []), await ask("escaped", "edit", [join(scratch, "..", "c2", "x.js")]), await ask("relative", "edit", ["probe.js"]),
-      await ask("run", "execute", [join(scratch, "x")])];
+      await ask("run", "execute", [join(scratch, "x")]), await askRaw("unlocated", {}), await askRaw("pathless", { locations: [{ line: 3 }] })];
 
     Assert.isTrue(answers.every(t => JSON.stringify(t) === JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } })));
-    Assert.areEqual([...planning ? ["in"] : [], "mixed", "unplaced", "escaped", "relative", "run"].map(t => `s:${t}`).join(","), listener.asks.map(t => t.providerRequestId).join(","));
+    Assert.areEqual([...planning ? ["in"] : [], "mixed", "unplaced", "escaped", "relative", "run", "unlocated", "pathless"].map(t => `s:${t}`).join(","), listener.asks.map(t => t.providerRequestId).join(","));
   }
 
   @TestMethod

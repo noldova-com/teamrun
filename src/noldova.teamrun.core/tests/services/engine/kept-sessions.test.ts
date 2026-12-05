@@ -426,6 +426,18 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async stopsTheScratchSweepOnceItsSignalAbortsAndKeepsTheFoldersLeft(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.context.chatScratch.prepare("orphan");
+    const stop = new AbortController();
+    stop.abort();
+
+    await host.engine.sweepFoldersAsync(stop.signal);
+
+    Assert.areEqual("orphan", host.context.chatScratch.list().join(","));
+  }
+
+  @TestMethod
   public async logsASweepWhoseScratchFolderCantBeListedAndKeepsSweepingTheChatsFolders(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const deleted = await host.conversations.createAsync(new ConversationCreateParams(null, null));

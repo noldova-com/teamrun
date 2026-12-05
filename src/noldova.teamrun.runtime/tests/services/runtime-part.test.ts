@@ -50,6 +50,7 @@ import {
   AcpAgentOffer,
   AcpStoredAgent,
   ApprovalAsk,
+  ChatScratchFolders,
   ConversationEngine,
   DatabaseContext,
   DraftsService,
@@ -1069,7 +1070,7 @@ export class RuntimePartTests {
     await ended;
     await part.deactivateAsync();
 
-    Assert.areEqual(Resources.formatTeammateInstructions("Alice", null, true), adapter.instructions[0]);
+    Assert.areEqual(Resources.formatTeammateInstructions("Alice", null, true, null, new ChatScratchFolders(directory.path).pathOf(chat.id)), adapter.instructions[0]);
     Assert.isFalse(existsSync(join(directory.path, "command", product.slug)));
     Assert.areEqual("TEAMRUN_SENDER_TOKEN", Object.keys(adapter.environments[0] ?? {}).join(","));
     Assert.isTrue(context.lines.some(t => /^Teammates can't reach other chats: TeamRun's command for them could not be written \(Error E[A-Z]+\)\.$/.test(t)),
