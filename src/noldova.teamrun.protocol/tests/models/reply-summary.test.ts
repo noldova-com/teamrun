@@ -123,6 +123,22 @@ export class ReplySummaryTests {
   }
 
   @TestMethod
+  public leavesAReplyWhosePlanWasClearedOutOfThePlanPanelOnlyAndCarriesTheMarkThroughJson(): void {
+    const plan = new MessageDetail(1, DetailKind.Plan, "Move the cache", { steps: [], explanation: null, text: "# Move the cache" }, "t");
+    const agent = new MessageDetail(2, DetailKind.SubAgent, "Find the parser", { toolUseId: "t1", status: "Running", isBackground: true, description: "Find the parser" }, "t");
+    const cleared = ReplySummary.fromMessage(ReplySummaryTests.message([plan, agent]), true);
+    const kept = ReplySummary.fromMessage(ReplySummaryTests.message([plan, agent]));
+
+    Assert.isFalse(cleared.matches(ReplyPanel.Plan));
+    Assert.isTrue(cleared.matches(ReplyPanel.SubAgents));
+    Assert.isTrue(kept.matches(ReplyPanel.Plan));
+    Assert.isTrue(ReplySummary.fromJson(cleared.toJson()).planCleared);
+    Assert.isTrue(new ReplySummary(cleared.preview, [], true).planCleared);
+    Assert.isFalse(ReplySummary.fromJson(kept.toJson()).planCleared);
+    Assert.isFalse("planCleared" in kept.toJson());
+  }
+
+  @TestMethod
   public listsAReplyInTheSubAgentsPanelOnlyWhenItStartedASubAgentItselfAndKeepsTheSubAgentWhole(): void {
     const payload = new SubAgent("t1", "Explore", "Find the parser", "haiku", SubAgentStatus.Completed, false, 14, 38200, 72000, `${"Found it. ".repeat(200)}`).toJson();
     const agent = new MessageDetail(1, DetailKind.SubAgent, "Find the parser", payload, "t");

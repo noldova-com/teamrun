@@ -79,9 +79,7 @@ export class ReplySummary {
 
   public toJson(): JsonObject {
     const json: JsonObject = { [Resources.previewField]: this.preview.toJson(), [Resources.filesField]: this.files.map(t => t.toJson()) };
-    if (this.planCleared)
-      json[Resources.planClearedField] = true;
-    return json;
+    return this.planCleared ? { ...json, [Resources.planClearedField]: true } : json;
   }
 
   private static isPayload(value: JsonValue): value is JsonObject {

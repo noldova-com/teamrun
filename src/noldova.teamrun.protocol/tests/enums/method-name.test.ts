@@ -73,6 +73,7 @@ export class MethodNameTests {
     Assert.areEqual("BackgroundTaskRead", MethodName.BackgroundTaskRead);
     Assert.areEqual("BackgroundTaskStop", MethodName.BackgroundTaskStop);
     Assert.areEqual("BackgroundTaskClearFinished", MethodName.BackgroundTaskClearFinished);
+    Assert.areEqual("PlanClearFinished", MethodName.PlanClearFinished);
     Assert.areEqual("SubAgentStart", MethodName.SubAgentStart);
     Assert.areEqual("SubAgentWait", MethodName.SubAgentWait);
     Assert.areEqual("SubAgentStop", MethodName.SubAgentStop);
