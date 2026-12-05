@@ -643,7 +643,9 @@ export class Resources {
   public static readonly folderColumn: string = "folder";
   public static readonly endedAtColumn: string = "endedAt";
   public static readonly idColumn: string = "id";
+  public static readonly integerColumnType: string = "INTEGER";
   public static readonly jsonColumn: string = "json";
+  public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";
   public static readonly outputColumn: string = "output";
   public static readonly revisionColumn: string = "revision";

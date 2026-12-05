@@ -3839,9 +3839,17 @@ export declare class Resources {
    */
   public static readonly countColumn: string;
   /**
+   * SQLite's type name for an integer column.
+   */
+  public static readonly integerColumnType: string;
+  /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
   public static readonly jsonColumn: string;
+  /**
+   * SQLite's type name for a text column, which also holds JSON documents and ISO 8601 timestamps.
+   */
+  public static readonly textColumnType: string;
   /**
    * Name of the messages' sequence column, as a statement returns it.
    */

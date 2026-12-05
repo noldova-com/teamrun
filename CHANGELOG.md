@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Changed
+
+- **Git:** TeamRun ships Git 0.0.26, built on context 0.0.19 or newer and the UI kit 0.0.60 (#540).
+
 ### Fixed
 
 - **Background tasks with Claude:** a task that ends just as its teammate's reply finishes, after the reply's last step, now wakes the teammate with its result, and tasks that end together wake it once with all their results; before, no reply started for it (#523).
