@@ -64,6 +64,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly flashStart: WritableSignal<Date | null> = signal(null);
   protected readonly flashesPlan: WritableSignal<boolean> = signal(false);
   protected readonly flashStep: WritableSignal<number | null> = signal(null);
+  protected readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
   protected readonly flashRowId: Signal<string | null> = computed(() => {
     const id = this.flashId();
     return Object.isNull(id) ? null : this.store.steeredIntoOf(id) ?? id;
@@ -133,6 +134,7 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected remember(position: VirtualListPosition): void {
+    this.isReaderAtEnd.set(position.isFollowing);
     if (!Object.isNull(position.key))
       this.store.rememberPosition(this.chatId(), new ReadingPosition(position.key, position.index, position.distance, position.isFollowing));
     else if (position.isFollowing)
@@ -185,6 +187,7 @@ export class HistoryComponent implements IRowReveal {
   private start(source: ConversationHistorySource): void {
     const pending = this.store.pendingPositionOf(this.chatId());
     this.store.consumePosition(this.chatId());
+    this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
     this.source.set(source);
   }
