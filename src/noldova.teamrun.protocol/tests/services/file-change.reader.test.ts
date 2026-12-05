@@ -140,6 +140,7 @@ export class FileChangeReaderTests {
       new FileChangeReader().editsOf(message).map(t => `${t.path}:${t.kind}`).join("|"));
     Assert.areEqual("/repo/log.txt:update:1:1|/repo/src.ts:update:1:1",
       new FileChangeReader().editedFilesOf(message).map(t => `${t.path}:${t.kind}:${t.additions}:${t.deletions}`).join("|"));
+    Assert.areEqual("/repo/build.log:add|/tmp/test.log:add", new FileChangeReader().commandOutputsOf(message).map(t => `${t.path}:${t.kind}`).join("|"));
   }
 
   @TestMethod

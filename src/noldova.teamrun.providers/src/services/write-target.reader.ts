@@ -24,9 +24,12 @@ export class WriteTargetReader {
   private readonly files: Set<string> = new Set();
   private readonly unnamedIn: Set<string> = new Set();
   private readonly outputs: Set<string> = new Set();
+  private readonly redirects: { readonly operator: string; readonly target: ShellToken }[] = [];
   private readonly groups: string[] = [];
   private readonly pushed: string[] = [];
   private folder: string = String.empty;
+  private isTextInput: boolean = false;
+  private isFedText: boolean = false;
 
   private constructor(dialect: ShellDialect) {
     this.dialect = dialect;
@@ -64,7 +67,7 @@ export class WriteTargetReader {
         index += 1;
         continue;
       }
-      if (!this.command(words))
+      if (!this.endCommand(words, token.kind === ShellTokenKind.Separator && Resources.pipeSeparators.includes(token.text)))
         return null;
       words = [];
       if (token.kind === ShellTokenKind.Open)
@@ -78,15 +81,45 @@ export class WriteTargetReader {
       }
     }
 
-    return this.command(words) && this.groups.length === 0 ? new WriteTargets([...this.files], [...this.unnamedIn], [...this.outputs]) : null;
+    return this.endCommand(words, false) && this.groups.length === 0 ? new WriteTargets([...this.files], [...this.unnamedIn], [...this.outputs]) : null;
   }
 
   private redirect(operator: string, target: ShellToken): void {
     if (target.runsCommands)
       this.unnamed();
+    if (Resources.textInputRedirects.includes(operator))
+      this.isTextInput = true;
     if (!Resources.writingRedirects.includes(operator) || (operator === Resources.duplicateRedirect && Resources.duplicateTargetPattern.test(target.text)))
       return;
-    this.write(target, operator !== Resources.readWriteRedirect);
+    this.redirects.push({ operator, target });
+  }
+
+  private endCommand(words: readonly ShellToken[], isPiped: boolean): boolean {
+    const writesText = this.writesText(words);
+    for (const { operator, target } of this.redirects.splice(0))
+      this.write(target, operator !== Resources.readWriteRedirect && !writesText);
+    const isRead = this.command(words);
+    this.isTextInput = false;
+    this.isFedText = isPiped && writesText;
+    return isRead;
+  }
+
+  private writesText(words: readonly ShellToken[]): boolean {
+    const start = words.findIndex(t => this.dialect !== ShellDialect.Posix || !Resources.assignmentPattern.test(t.text));
+    const first = words[start];
+    if (Object.isUndefined(first))
+      return false;
+    if (this.dialect === ShellDialect.PowerShell && first.isQuoted)
+      return !first.text.includes(Resources.subexpressionStart);
+    if (!first.isLiteral)
+      return false;
+    const name = this.nameOf(first);
+    return Resources.textCommands[this.dialect].includes(name) || (name === Resources.textInputCommand && this.isTextInput && words.length === start + 1);
+  }
+
+  private nameOf(word: ShellToken): string {
+    const base = word.text.split(Resources.pathSeparatorPattern).at(-1) ?? String.empty;
+    return this.dialect === ShellDialect.Posix ? base : base.toLowerCase().replace(Resources.executableSuffixPattern, String.empty);
   }
 
   private command(words: readonly ShellToken[]): boolean {
@@ -103,8 +136,7 @@ export class WriteTargetReader {
       return true;
     }
 
-    const base = first.text.split(Resources.pathSeparatorPattern).at(-1) as string;
-    const name = this.dialect === ShellDialect.Posix ? base : base.toLowerCase().replace(Resources.executableSuffixPattern, String.empty);
+    const name = this.nameOf(first);
     const args = words.slice(start + 1);
     if (this.dialect === ShellDialect.Posix && Resources.shellLeadingKeywords.includes(name))
       return this.command(args);
@@ -139,7 +171,7 @@ export class WriteTargetReader {
       case WriteKind.PopFolder:
         return this.popFolder();
       case WriteKind.Files:
-        operands.forEach(t => this.write(t, Resources.outputCommands.includes(name)));
+        operands.forEach(t => this.write(t, Resources.outputCommands.includes(name) && !this.isFedText));
         return true;
       case WriteKind.Copy:
       case WriteKind.Move: {
@@ -212,7 +244,7 @@ export class WriteTargetReader {
         return this.popFolder();
       case WriteKind.Files:
         if (!Object.isUndefined(path) && !call.named.has(Resources.variableParameter))
-          this.write(path, Resources.outputCommands.includes(name));
+          this.write(path, Resources.outputCommands.includes(name) && !this.isFedText && call.named.get(Resources.inputObjectParameter)?.isQuoted !== true);
         return true;
       case WriteKind.NewItem: {
         const type = named(Resources.itemTypeParameters);

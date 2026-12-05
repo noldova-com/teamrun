@@ -10,7 +10,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
+import { type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -80,6 +80,7 @@ export class ReplyHistoryRowComponent {
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly message: Signal<Message> = computed(() => this.details() ?? this.summary().preview);
   protected readonly entries: Signal<readonly ActivityEntry[]> = computed(() => this.formatter.activity(this.message()));
+  protected readonly activityFiles: Signal<readonly FileChangeSummary[]> = computed(() => this.summary().files.filter(t => !t.commandOutput));
   protected readonly edits: Signal<readonly FileEdit[] | null> = computed(() => {
     const details = this.details();
     return Object.isNull(details) ? null : new FileChangeReader().editsOf(details);

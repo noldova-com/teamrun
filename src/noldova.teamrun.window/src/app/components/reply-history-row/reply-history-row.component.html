@@ -27,7 +27,7 @@ LICENSE file in the root directory of this source tree.
     }
   </div>
   @if (panel() === activityPanel) {
-    <nol-teamrun-activity-block [message]="message()" [entries]="entries()" [rootPath]="rootPath()" [expansion]="expansion()" [changedFiles]="summary().files" [compact]="true"
+    <nol-teamrun-activity-block [message]="message()" [entries]="entries()" [rootPath]="rootPath()" [expansion]="expansion()" [changedFiles]="activityFiles()" [compact]="true"
       [beforeExpand]="ensureDetails" />
   } @else {
     @for (note of changesNotes(); track $index) {

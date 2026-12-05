@@ -342,6 +342,25 @@ describe("ReplyHistoryRowComponent", () => {
     expect(element().querySelector("[role='alert']")).toBeNull();
   });
 
+  it("leaves a file a reply's commands only sent their output to out of its Activity row's summary line, and lists it in the Changes panel", async () => {
+    const reply = (changes: boolean): Message => SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [],
+      SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, "> npm test > probes/timing.log 2>&1", { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp),
+      ...changes ? [new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["/repo/probes/timing.log"], status: "completed", source: "workingTree",
+        changes: [{ path: "/repo/probes/timing.log", kind: "add", diff: "@@ -0,0 +1 @@\n+ok\n", commandOutput: true }] }, SampleData.timestamp)] : []]);
+    const summaryLine = (): string | undefined => element().querySelector("nol-teamrun-activity-block .summary")?.textContent?.trim();
+    await create(new Map([["r1", () => Promise.resolve(reply(true).toJson())]]), reply(true));
+    const listed = element().querySelector("nol-teamrun-edited-files")?.textContent ?? String.empty;
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(summaryLine()).toBeTruthy());
+    const withLog = summaryLine();
+    fixture.componentRef.setInput("summary", ReplySummary.fromMessage(reply(false)));
+    await fixture.whenStable();
+
+    expect(listed).toContain("timing.log");
+    expect(withLog).toBe(summaryLine());
+  });
+
   it("lists a reply's files from its summary and opens a file's diff once its details are read", async () => {
     const reply = edited("r1", "D:\\repo\\a.ts", "late");
     const read = pending();

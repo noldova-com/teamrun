@@ -29,6 +29,11 @@ export class FileChangeReader {
     return FileChangeReader.read(message.details, false);
   }
 
+  public commandOutputsOf(message: Message): readonly FileEdit[] {
+    const edited = new Set(this.editedFilesOf(message).map(t => FileChangeReader.keyOf(t.path)));
+    return this.editsOf(message).filter(t => !edited.has(FileChangeReader.keyOf(t.path)));
+  }
+
   private static read(details: readonly MessageDetail[], withOutputs: boolean): readonly FileEdit[] {
     const edits: FileEdit[] = [];
     const compared = new Map<FileEdit, boolean>();

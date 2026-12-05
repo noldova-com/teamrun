@@ -649,7 +649,7 @@ export class AcpTurnTests {
     await update({ sessionUpdate: "tool_call", toolCallId: "none", title: "Run", kind: "execute", status: "pending" });
     await update({ sessionUpdate: "tool_call", toolCallId: "read", title: "Read", kind: "read", status: "pending", rawInput: { command: "echo hi > b.txt" } });
 
-    Assert.areEqual("[\"/tmp/a.txt\"]:[]:[\"/tmp/a.txt\"]", writes("plain"));
+    Assert.areEqual("[\"/tmp/a.txt\"]:[]:[]", writes("plain"));
     Assert.areEqual("[\"logs/test run.log\"]:[\".\"]:[\"logs/test run.log\"]", writes("logged"));
     Assert.areEqual("[]:[\"/tmp\"]:[]", writes("wrapped"));
     Assert.areEqual("null:null:null", writes("none"));
@@ -661,7 +661,7 @@ export class AcpTurnTests {
     const antigravity = await AcpTurnTests.outputWritesOfAsync("Antigravity", AntigravitySubAgentRecording.ended, "2>/dev/null", "> found.txt 2>/dev/null", "call-3");
     const copilot = await AcpTurnTests.outputWritesOfAsync("Copilot", CopilotSubAgentEndsRecording.cancelled, "sleep 120", "sleep 120 > sleep.log 2>&1", "call-sleep");
     const grok = await AcpTurnTests.outputWritesOfAsync("Grok", GrokBackgroundTaskRecording.turn, "Write-Output 'background wait done'",
-      "Write-Output 'background wait done' > wait.log", "CALL");
+      "Write-Output 'background wait done'; Get-Date > wait.log", "CALL");
 
     Assert.areEqual("[\"found.txt\"]|[\"sleep.log\"]|[\"wait.log\"]", [antigravity, copilot, grok].join("|"));
   }

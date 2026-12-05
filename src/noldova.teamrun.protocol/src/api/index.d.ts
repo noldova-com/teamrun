@@ -11156,22 +11156,29 @@ export declare class FileChangeSummary {
    */
   public readonly hasDiff: boolean;
   /**
+   * Whether the reply's commands only sent their own output to the file, such as a log a redirect or `tee` wrote; the Activity panel
+   * leaves such a file out and the Changes panel keeps it. A value without the field reads as false.
+   */
+  public readonly commandOutput: boolean;
+  /**
    * Creates a file summary.
    * @param path Nonblank path.
    * @param kind Change kind.
    * @param additions Nonnegative integer count.
    * @param deletions Nonnegative integer count.
    * @param hasDiff Whether diff content exists.
+   * @param commandOutput Whether the file is only a command's own output; false by default.
    * @throws ArgumentException When path is blank.
    * @throws ArgumentOutOfRangeException When a count is invalid.
    */
-  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean);
+  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean, commandOutput?: boolean);
   /**
    * Summarizes a parsed change without retaining its lines.
    * @param edit The parsed change.
+   * @param commandOutput Whether the file is only a command's own output; false by default.
    * @returns The summary.
    */
-  public static fromEdit(edit: FileEdit): FileChangeSummary;
+  public static fromEdit(edit: FileEdit, commandOutput?: boolean): FileChangeSummary;
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.
@@ -11447,6 +11454,12 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
   public editedFilesOf(message: Message): readonly FileEdit[];
+  /**
+   * Parses and merges the changes of the files a reply's commands only sent their own output to, the ones `editedFilesOf` leaves out.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
+   */
+  public commandOutputsOf(message: Message): readonly FileEdit[];
 }
 
 /**

@@ -1675,6 +1675,15 @@ export class Resources {
   public static readonly writingRedirects: readonly string[] = ["&>>", "&>", "<>", ">>", ">|", ">&", ">"];
   public static readonly readWriteRedirect: string = "<>";
   public static readonly outputCommands: readonly string[] = ["tee", "tee-object", "out-file"];
+  public static readonly textCommands: Readonly<Record<ShellDialect, readonly string[]>> = {
+    [ShellDialect.Posix]: ["echo", "printf"],
+    [ShellDialect.PowerShell]: ["echo", "write-output", "write"],
+    [ShellDialect.Cmd]: ["echo"]
+  };
+  public static readonly textInputCommand: string = "cat";
+  public static readonly textInputRedirects: readonly string[] = ["<<", "<<-", "<<<"];
+  public static readonly pipeSeparators: readonly string[] = ["|", "|&"];
+  public static readonly inputObjectParameter: string = "-inputobject";
   public static readonly hereDocumentRedirects: readonly string[] = ["<<", "<<-"];
   public static readonly tabStrippingRedirect: string = "<<-";
   public static readonly duplicateRedirect: string = ">&";

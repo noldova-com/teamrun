@@ -332,7 +332,8 @@ export declare class WriteTargets {
    */
   public readonly unnamedIn: readonly string[];
   /**
-   * The files among {@link files} that the command sends its own output to, through a redirect or `tee`.
+   * The files among {@link files} that the command sends its own output to, through a redirect or `tee`; a redirect or `tee` of text the command line
+   * itself holds, such as `echo`, `printf`, `cat` fed a here-document or a PowerShell string, writes a real change instead.
    */
   public readonly outputs: readonly string[];
 
@@ -5682,6 +5683,11 @@ export declare class Resources {
   public static readonly writingRedirects: readonly string[];
   public static readonly readWriteRedirect: string;
   public static readonly outputCommands: readonly string[];
+  public static readonly textCommands: Readonly<Record<ShellDialect, readonly string[]>>;
+  public static readonly textInputCommand: string;
+  public static readonly textInputRedirects: readonly string[];
+  public static readonly pipeSeparators: readonly string[];
+  public static readonly inputObjectParameter: string;
   public static readonly hereDocumentRedirects: readonly string[];
   public static readonly tabStrippingRedirect: string;
   public static readonly duplicateRedirect: string;

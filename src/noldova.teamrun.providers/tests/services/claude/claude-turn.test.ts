@@ -243,7 +243,7 @@ export class ClaudeTurnTests {
       const value = UsageValues.fieldOf(t.payload, name);
       return Array.isArray(value) ? value.join(",") : "-";
     }).join(":"));
-    Assert.areEqual("/tmp/a.txt:/tmp:/tmp/a.txt|C:\\t\\b.txt::|-:-:-|logs\\test.log:.:logs\\test.log|fmt.log:.:fmt.log", writes.join("|"));
+    Assert.areEqual("/tmp/a.txt:/tmp:|C:\\t\\b.txt::|-:-:-|logs\\test.log:.:logs\\test.log|fmt.log:.:fmt.log", writes.join("|"));
   }
 
   @TestMethod
