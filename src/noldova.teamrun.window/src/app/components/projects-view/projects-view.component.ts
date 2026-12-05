@@ -13,7 +13,7 @@ import { Component, DestroyRef, ElementRef, Injector, type Signal, type Writable
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { Conversation, MethodName, OrganizationChat, type Project, type Teammate } from "@noldova/teamrun.protocol";
+import { Conversation, MethodName, OrganizationChat, type OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import {
   AnnouncementPoliteness,
   Announcer,
@@ -36,6 +36,7 @@ import { ChatAction } from "../../enums/chat-action";
 import { ProjectsGroup } from "../../enums/projects-group";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { OrganizationExplorer } from "../../models/organization-explorer";
+import type { OrganizationExplorerDepartment } from "../../models/organization-explorer-department";
 import { TreeFocus } from "../../models/tree-focus";
 import { BrowserAvailability } from "../../services/browser-availability";
 import { ChatPlacement } from "../../services/chat-placement";
@@ -99,6 +100,16 @@ export class ProjectsViewComponent {
   private readonly catalog: OrganizationCatalog = OrganizationCatalog.of(this.context);
   protected readonly organizations: Signal<readonly OrganizationExplorer[]> = computed(() =>
     this.catalog.organizations().map(t => OrganizationExplorer.of(t, this.store.teammates())));
+
+  private readonly placeParents: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.catalog.organizations().flatMap(organization => {
+    const parentOf = (parent: OrganizationParent): string => [organization.id, parent.kind, parent.id].join(Resources.imageKeySeparator);
+    return [...organization.placements.map((t): [string, string] => [this.memberKeyOf(organization.id, t.teammateId), parentOf(t.parent)]),
+      ...organization.departments.map((t): [string, string] => [t.id, parentOf(t.parent)])];
+  })));
+  protected readonly isSibling = (index: number, drag: CdkDrag<string>, drop: CdkDropList): boolean => {
+    const target = drop.getSortedItems()[index];
+    return !Object.isUndefined(target) && this.placeParents().get(target.data) === this.placeParents().get(drag.data);
+  };
 
   private readonly organizationChats: Signal<ReadonlyMap<string, Conversation>> = computed(() => {
     const chats = new Map<string, Conversation>();
@@ -308,6 +319,25 @@ export class ProjectsViewComponent {
     this.chatsTree.focusLater(this.chats()[shown]?.id);
   }
 
+  protected moveOrganization(organization: OrganizationExplorer, step: number): void {
+    this.moveRow(this.organizationsTree, organization.key, organization.name, this.organizations().map(t => t.key), step,
+      keys => void this.catalog.moveAsync(organization.id, keys.indexOf(organization.key)));
+  }
+
+  protected moveDepartment(organization: OrganizationExplorer, department: OrganizationExplorerDepartment, step: number): void {
+    const siblings = organization.departments.map(t => t.id).filter(t => this.placeParents().get(t) === this.placeParents().get(department.id));
+    this.moveRow(this.organizationsTree, department.id, department.path, siblings, step,
+      ids => void this.catalog.moveDepartmentAsync(organization.id, department.id, ids.indexOf(department.id)));
+  }
+
+  protected moveTeammate(organizationId: string, parentKey: string, group: readonly Teammate[], teammate: Teammate, step: number): void {
+    const parent = this.placeParents().get(this.memberKeyOf(organizationId, teammate.id));
+    const keyOf = (id: string): string => parentKey + Resources.imageKeySeparator + id;
+    this.moveRow(this.organizationsTree, keyOf(teammate.id), teammate.name,
+      group.filter(t => this.placeParents().get(this.memberKeyOf(organizationId, t.id)) === parent).map(t => keyOf(t.id)), step,
+      keys => void this.catalog.placeTeammateAsync(organizationId, teammate.id, keys.indexOf(keyOf(teammate.id))));
+  }
+
   protected moveProject(project: Project, step: number): void {
     this.moveRow(this.projectsTree, project.id, project.name, this.orderedProjects().map(t => t.id), step, ids => this.layout.orderProjects(ids));
   }
@@ -339,6 +369,28 @@ export class ProjectsViewComponent {
     const ids = this.pinnedConversations().map(t => t.id);
     if (ids.indexOf(event.item.data) !== event.currentIndex)
       this.layout.orderPins(ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
+  }
+
+  protected dropOrganization(event: CdkDragDrop<unknown, unknown, string>): void {
+    if (this.organizations().findIndex(t => t.id === event.item.data) !== event.currentIndex)
+      void this.catalog.moveAsync(event.item.data, event.currentIndex);
+  }
+
+  protected dropDepartment(organizationId: string, departments: readonly OrganizationExplorerDepartment[], event: CdkDragDrop<unknown, unknown, string>): void {
+    const ids = departments.map(t => t.id);
+    if (ids.indexOf(event.item.data) !== event.currentIndex)
+      void this.catalog.moveDepartmentAsync(organizationId, event.item.data, this.siblingOrderOf(ids, event.item.data, event.currentIndex));
+  }
+
+  protected dropTeammate(organizationId: string, teammates: readonly Teammate[], event: CdkDragDrop<unknown, unknown, string>): void {
+    const keys = teammates.map(t => this.memberKeyOf(organizationId, t.id));
+    const teammate = teammates[keys.indexOf(event.item.data)];
+    if (!Object.isUndefined(teammate) && keys.indexOf(event.item.data) !== event.currentIndex)
+      void this.catalog.placeTeammateAsync(organizationId, teammate.id, this.siblingOrderOf(keys, event.item.data, event.currentIndex));
+  }
+
+  protected memberKeyOf(organizationId: string, teammateId: string): string {
+    return organizationId + Resources.imageKeySeparator + teammateId;
   }
 
   protected dropProject(event: CdkDragDrop<unknown, unknown, string>): void {
@@ -441,6 +493,11 @@ export class ProjectsViewComponent {
     const placed = ids.filter(t => t !== id);
     placed.splice(index, 0, id);
     return placed;
+  }
+
+  private siblingOrderOf(keys: readonly string[], key: string, index: number): number {
+    const parent = this.placeParents().get(key);
+    return ProjectsViewComponent.placed(keys, key, index).filter(t => this.placeParents().get(t) === parent).indexOf(key);
   }
 
   private moveRow(tree: TreeFocus, id: string, label: string, ids: string[], step: number, order: (ids: string[]) => void): void {

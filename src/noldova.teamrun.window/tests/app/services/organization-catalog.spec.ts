@@ -55,6 +55,65 @@ describe("OrganizationCatalog", () => {
     expect([changed, namesOf(catalog)]).toEqual(["my-organization:Design+Web,second:,third:", "my-organization:Design+Web,third:"]);
   });
 
+  it("holds a moved organization's place while the runtime renumbers the others, lists the runtime's order once it answers, and the old order when the move fails", async () => {
+    let listed = [named("a", 0, "1"), named("b", 1, "2"), named("c", 2, "3")];
+    const answers = [new DeferredResponse(), new DeferredResponse()];
+    let asked = 0;
+    context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => listed.map(t => t.toJson()))
+      .answer(MethodName.OrganizationMove, () => answers[asked++]?.promise ?? null);
+    const catalog = OrganizationCatalog.of(context);
+    await Wait.until(() => expect(namesOf(catalog)).toBe("a:,b:,c:"));
+
+    const moving = catalog.moveAsync("c", 0);
+    const held = namesOf(catalog);
+    context.emit(EventName.OrganizationChanged, named("c", 0, "3").toJson());
+    const partly = namesOf(catalog);
+    listed = [named("c", 0, "3"), named("a", 1, "1"), named("b", 2, "2")];
+    answers[0]?.resolve(null);
+    await moving;
+    const moved = namesOf(catalog);
+    context.emit(EventName.OrganizationChanged, named("a", 5, "1").toJson());
+    const followed = namesOf(catalog);
+    const failing = catalog.moveAsync("b", 0);
+    const tried = namesOf(catalog);
+    answers[1]?.reject(new RuntimeRequestException(FailureCode.Internal, "Gone."));
+    await failing;
+
+    expect([held, partly, moved, followed, tried]).toEqual(["c:,a:,b:", "c:,a:,b:", "c:,a:,b:", "c:,b:,a:", "b:,c:,a:"]);
+    expect([namesOf(catalog), context.count(MethodName.OrganizationMove)]).toEqual(["c:,a:,b:", 2]);
+    expect(context.parametersOf(MethodName.OrganizationMove)).toEqual({ organizationId: "c", order: 0 });
+  });
+
+  it("shows a teammate or department at its new place among its siblings at once, sends the move with its parent, lists the organizations again, and keeps the runtime's tree when the move fails", async () => {
+    const tree = SampleData.organizationOf([new Department("a", "A", "department", OrganizationParent.person, null, 0, "c", "u"),
+      new Department("b", "B", "department", OrganizationParent.person, null, 1, "c", "u"), new Department("c", "C", "department", OrganizationParent.department("a"), null, 0, "c", "u")],
+    [new TeammatePlacement("x", OrganizationParent.person, 0), new TeammatePlacement("y", OrganizationParent.person, 1), new TeammatePlacement("z", OrganizationParent.department("a"), 0)]);
+    const move = new DeferredResponse();
+    context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => [tree.toJson()])
+      .answer(MethodName.TeammatePlace, () => move.promise).fail(MethodName.DepartmentMove, "Gone.");
+    const catalog = OrganizationCatalog.of(context);
+    await Wait.until(() => expect(catalog.organizations()).toHaveLength(1));
+    const shown = (): string => {
+      const organization = catalog.organizations()[0];
+      return [...organization?.departments.map(t => `${t.id}${t.order}`) ?? [], ...organization?.placements.map(t => `${t.teammateId}${t.order}`) ?? []].join(",");
+    };
+
+    const placing = catalog.placeTeammateAsync(tree.id, "y", 0);
+    const placed = shown();
+    move.resolve(null);
+    await placing;
+    const moving = catalog.moveDepartmentAsync(tree.id, "b", 0);
+    const moved = shown();
+    await moving;
+    await catalog.placeTeammateAsync(tree.id, "nobody", 0);
+    await catalog.moveDepartmentAsync("elsewhere", "a", 0);
+
+    expect([placed, moved]).toEqual(["a0,c0,b1,y0,z0,x1", "c0,b0,a1,x0,z0,y1"]);
+    expect([shown(), context.count(MethodName.TeammatePlace), context.count(MethodName.DepartmentMove), context.count(MethodName.OrganizationList)]).toEqual(["a0,c0,b1,x0,z0,y1", 1, 1, 3]);
+    expect(context.parametersOf(MethodName.TeammatePlace)).toEqual({ organizationId: tree.id, teammateId: "y", parent: { kind: "Person", id: null }, order: 0 });
+    expect(context.lines).toEqual([Resources.formatOrganizationActionFailed("RuntimeRequestException: Gone.")]);
+  });
+
   it("closes a removed organization's view, and for the default organization its view under the old instance too", async () => {
     context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => [organizationOf("Design").toJson(), named("second", 1, "c").toJson()]);
     const catalog = OrganizationCatalog.of(context);

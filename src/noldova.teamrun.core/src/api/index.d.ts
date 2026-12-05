@@ -3256,6 +3256,13 @@ export declare class Resources {
   public static readonly nodeTypesMigrationId: string;
   /** The cleared plans migration's fixed id: `20261205090000_ClearedPlans`. */
   public static readonly clearedPlansMigrationId: string;
+  /** The placement name order migration's fixed id: `20261205130000_PlacementNameOrder`. */
+  public static readonly placementNameOrderMigrationId: string;
+  /**
+   * Numbers each organization's teammate placements under each parent from 0 by the teammate's name, case ignored for ASCII letters, and gives each change-feed entry
+   * of a placement still under that parent its new order, so a list drawn in placement order first shows the name order lists had before.
+   */
+  public static readonly numberPlacementsByName: readonly string[];
   /** The table of replies whose plans a chat's Plan panel no longer shows: `clearedPlans`. */
   public static readonly clearedPlansTable: string;
   /** The column holding the sequence of a cleared reply's latest top-level plan detail: `planSequence`. */
@@ -12415,6 +12422,15 @@ export declare class ClearedPlansMigration extends SqlMigration {
   public constructor();
 
   /** Creates the table, keyed by `messageId`, with `chatId` referencing `chats` and indexed. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Numbers the teammates under each parent by name once, in the table and the change feed, as the lists that sorted them by name showed them. */
+export declare class PlacementNameOrderMigration extends SqlMigration {
+  /** Uses the fixed placement name order migration id. */
+  public constructor();
+
+  /** Runs `Resources.numberPlacementsByName`. */
   public override apply(builder: MigrationBuilder): void;
 }
 
