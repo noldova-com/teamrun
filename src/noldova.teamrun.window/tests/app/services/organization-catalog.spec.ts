@@ -84,6 +84,30 @@ describe("OrganizationCatalog", () => {
     expect(context.parametersOf(MethodName.OrganizationMove)).toEqual({ organizationId: "c", order: 0 });
   });
 
+  it("keeps a later move's place when an earlier move's answer comes in first, and lists the runtime's order once the later one answers", async () => {
+    let listed = [named("a", 0, "1"), named("b", 1, "2"), named("c", 2, "3")];
+    const answers = [new DeferredResponse(), new DeferredResponse()];
+    let asked = 0;
+    context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => listed.map(t => t.toJson()))
+      .answer(MethodName.OrganizationMove, () => answers[asked++]?.promise ?? null);
+    const catalog = OrganizationCatalog.of(context);
+    await Wait.until(() => expect(namesOf(catalog)).toBe("a:,b:,c:"));
+
+    const first = catalog.moveAsync("c", 0);
+    const second = catalog.moveAsync("a", 2);
+    const held = namesOf(catalog);
+    listed = [named("c", 0, "3"), named("a", 1, "1"), named("b", 2, "2")];
+    answers[0]?.resolve(null);
+    await first;
+    const between = namesOf(catalog);
+    listed = [named("c", 0, "3"), named("b", 1, "2"), named("a", 2, "1")];
+    answers[1]?.resolve(null);
+    await second;
+
+    expect([held, between, namesOf(catalog)]).toEqual(["c:,b:,a:", "c:,b:,a:", "c:,b:,a:"]);
+    expect(context.count(MethodName.OrganizationMove)).toBe(2);
+  });
+
   it("shows a teammate or department at its new place among its siblings at once, sends the move with its parent, lists the organizations again, and keeps the runtime's tree when the move fails", async () => {
     const tree = SampleData.organizationOf([new Department("a", "A", "department", OrganizationParent.person, null, 0, "c", "u"),
       new Department("b", "B", "department", OrganizationParent.person, null, 1, "c", "u"), new Department("c", "C", "department", OrganizationParent.department("a"), null, 0, "c", "u")],

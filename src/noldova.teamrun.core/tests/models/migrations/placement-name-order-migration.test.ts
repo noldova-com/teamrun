@@ -21,7 +21,8 @@ import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 @TestClass
 export class PlacementNameOrderMigrationTests {
   private static readonly organization: string =
-    '{"id":"my-organization","name":"My organization","folder":null,"order":0,"createdAt":"c","updatedAt":"c","nodeTypes":[],"departments":[],"placements":[]}';
+    '{"id":"my-organization","name":"My organization","folder":null,"order":0,"createdAt":"c","updatedAt":"c",'
+    + '"nodeTypes":[{"id":"department","name":"Department","icon":null,"color":null,"createdAt":"c","updatedAt":"c"}],"departments":[],"placements":[]}';
 
   @TestMethod
   public runsTheNumberingStatements(): void {
