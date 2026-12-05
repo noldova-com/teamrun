@@ -13,7 +13,6 @@ export class ChatPagesResources {
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly viewTitle: string = "Pages";
-  public static readonly viewName: string = "teamrun.pages";
   public static readonly pageIcon: IconName = "web_asset";
   public static readonly closeIcon: IconName = "close";
   public static readonly moreIcon: IconName = "more_horiz";

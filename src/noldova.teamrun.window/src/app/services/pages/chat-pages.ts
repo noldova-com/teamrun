@@ -11,7 +11,7 @@ import { computed, type FactoryProvider, inject, type Signal, signal, type Writa
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
-import { FileSaveOutcome, type IWindowPartContext, LinkPlace, RuntimeRequestException, ViewBadge, WindowException, WindowPartTokens } from "@noldova/desktop.window";
+import { FileSaveOutcome, type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { Page, PageKind, PageListRequest, PageRequest, PageView } from "@noldova/teamrun.protocol";
 
 import { PagePathCopyException } from "../../exceptions/pages/page-path-copy.exception";
@@ -181,7 +181,6 @@ export class ChatPages {
       const value = await this.context.requestAsync(ChatPagesResources.listName, new PageListRequest(chatId).toJson());
       const listed = Array.isArray(value) ? value.map(t => Page.fromJson(t)).filter(t => t.kind === PageKind.Page) : [];
       this.pagesSignal.update(t => new Map(t).set(chatId, ChatPages.sorted(ChatPages.merged(listed, t.get(chatId) ?? []))));
-      this.showBadge();
     }
     catch (error) {
       if (!(error instanceof RuntimeRequestException) && !ChatPages.isReadFailure(error))
@@ -204,7 +203,6 @@ export class ChatPages {
     if (page.kind !== PageKind.Page)
       return null;
     this.pagesSignal.update(t => new Map(t).set(page.chatId, ChatPages.sorted(ChatPages.merged([page], t.get(page.chatId) ?? []))));
-    this.showBadge();
     return page;
   }
 
@@ -232,13 +230,6 @@ export class ChatPages {
     this.errorSignal.set(null);
     if (!Object.isNull(chatId))
       this.watch(chatId);
-    this.showBadge();
-  }
-
-  private showBadge(): void {
-    const chatId = this.chatId();
-    const count = Object.isNull(chatId) ? 0 : this.pagesOf(chatId).length;
-    this.context.setViewBadge(ChatPagesResources.viewName, count === 0 ? null : new ViewBadge(count, ChatPagesResources.formatPageCount(count)));
   }
 
   private dispose(): void {
