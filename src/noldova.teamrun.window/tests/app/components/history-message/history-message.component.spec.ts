@@ -84,6 +84,7 @@ import { AvatarLook } from "../../../fixtures/avatar-look.fixture";
 import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
 import { ChatDetailCase } from "../../../fixtures/chat-detail-case.fixture";
+import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
 import { ChipLookCase } from "../../../fixtures/chip-look-case.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
@@ -608,7 +609,7 @@ describe("HistoryMessageComponent", () => {
 
       await show(reply(MessageStatus.Completed));
 
-      expect([running, lines(), statsButton()?.getAttribute("aria-label")]).toEqual([[null, "> npm test", null], [null, null, ""], Resources.showStatsLabel]);
+      expect([running, lines(), statsButton()?.getAttribute("aria-label")]).toEqual([[null, "> npm test", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
       ChatDetails.release(fresh);
     });
 
@@ -641,6 +642,55 @@ describe("HistoryMessageComponent", () => {
       expectSameBox(box(selector), line);
     });
 
+    it.each([
+      new ChatDetailProviderCase("claude", "claude-opus-5", "> npm test", { tool: "Bash", input: { command: "npm test" }, toolUseId: "t1" }, true, true),
+      new ChatDetailProviderCase("codex", "gpt-5", "> npm test", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" }, true, true),
+      new ChatDetailProviderCase("pi", "model-1", "> npm test", { tool: "bash", input: { command: "npm test" }, toolUseId: "call-1" }, true, false),
+      new ChatDetailProviderCase("copilot", "gpt-5", "Run the tests", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "Run the tests",
+        rawInput: { command: "npm test", description: "Run the tests", initial_wait: 30, mode: "sync" }, files: [], tool: "execute" }, true, false),
+      new ChatDetailProviderCase("cursor", "auto", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { command: "npm test" }, files: [], tool: "execute" }, false, false),
+      new ChatDetailProviderCase("grok", "grok-4", "Execute `npm test`", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "Execute `npm test`",
+        rawInput: { variant: "run", command: "npm test", description: "Run the tests", is_background: false, block_until_ms: 30_000 }, files: [], tool: "execute",
+        _meta: { "x.ai/tool": { kind: "run_terminal_command" } } }, true, true),
+      new ChatDetailProviderCase("opencode", "big-pickle", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { command: "npm test", description: "Run the tests" }, files: [], tool: "execute" }, false, false),
+      new ChatDetailProviderCase("antigravity", "gemini-3-pro", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { CommandLine: "npm test", Cwd: "D:\\repo", NotificationTimeoutSeconds: 0, WaitMsBeforeAsync: 0 }, files: [], tool: "execute" }, false, false),
+      ...["muse", "my-agent"].map(provider => new ChatDetailProviderCase(provider, "model-1", "Run npm test", { toolCallId: "call-1", kind: "execute",
+        status: "in_progress", title: "Run npm test", rawInput: { command: "npm test" }, files: [], tool: "execute" }, true, false))
+    ])("shows $provider's live step from its own step, its token counts where it reports them and why it started where it can wake, each only while its switch is on",
+      async ({ provider, model, text, step, reportsTokens, wakes }) => {
+        const usage = reportsTokens ? everyFigure : new ReplyUsage(null, null, 0.0213, new ContextUsage(84_000, 200_000, null));
+        const made = (status: MessageStatus, details: MessageDetail[]): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
+          new Provenance("a1", new RequestedSettings(provider, model, null), new ObservedSettings(provider, model, null, "1.0"), "s1", false, null, null, usage),
+          SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
+        const notes = wakes ? [wake] : [];
+        render(made(MessageStatus.Running, [...notes, detail(1, DetailKind.Command, text, step)]));
+        await fixture.whenStable();
+        const shown = textOf(".activity-step-title");
+        context.changeSetting(Resources.showLiveStepSetting, false);
+        fixture.detectChanges();
+        const hidden = element().querySelector(".activity-step");
+        context.changeSetting(Resources.showLiveStepSetting, true);
+        fixture.detectChanges();
+        await click(element().querySelector(".activity-toggle"));
+        await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")).not.toBeNull());
+        const listed = textOf("nol-teamrun-activity-block .nol-tool-call-title");
+
+        await show(made(MessageStatus.Completed, [...notes, detail(1, DetailKind.Command, text, step), detail(2, DetailKind.Text, "The tests passed.")]));
+        const finished = [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
+        context.changeSetting(Resources.showWakeReasonSetting, false);
+        context.changeSetting(Resources.showTokenCountsSetting, false);
+        fixture.detectChanges();
+
+        expect([shown !== null && shown.length > 0, shown, hidden]).toEqual([true, listed, null]);
+        expect([finished, [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null]]).toEqual([
+          [wakes ? "Started when the background task npm test ended." : null, reportsTokens ? "260K in · 1.5K out" : "42% context"],
+          [null, reportsTokens ? Resources.statsGlyph : "42% context"]
+        ]);
+      });
+
     it("turns the footer's token counts into the stats icon with their switch off, at once, at the same footer height and end, and the panel keeps the tokens", async () => {
       render(reply(MessageStatus.Completed));
       await fixture.whenStable();
@@ -652,7 +702,7 @@ describe("HistoryMessageComponent", () => {
       fixture.detectChanges();
       const button = Required.of(statsButton());
 
-      expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")]).toEqual(["", Resources.showStatsLabel, "Started when the background task npm test ended."]);
+      expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")]).toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
       expectSameBox(box(".nol-message-footer"), footer);
       AppearanceFixture.expectPixels(button.getBoundingClientRect().right, end);
       expectSameBox(box(".nol-message-time"), time);
