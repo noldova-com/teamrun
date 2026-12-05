@@ -26,6 +26,14 @@ export class TeamRunChanges {
     [Resources.modelArgument, Resources.modelField], [Resources.effortArgument, Resources.effortField],
     [Resources.contextWindowArgument, Resources.contextWindowField]
   ]);
+  private static readonly ORGANIZATION: ReadonlyMap<string, string> = new Map([[Resources.organizationIdArgument, Resources.organizationIdField]]);
+  private static readonly UNIT: ReadonlyMap<string, string> = new Map([...TeamRunChanges.ORGANIZATION, [Resources.unitIdArgument, Resources.departmentIdField]]);
+  private static readonly MEMBER_PLACE: ReadonlyMap<string, string> = new Map([...TeamRunChanges.ORGANIZATION,
+    [Resources.teammateIdArgument, Resources.teammateIdField]]);
+  private static readonly UNDER: ReadonlyMap<string, string> = new Map([
+    [Resources.underUnitIdArgument, Resources.underUnitIdField], [Resources.underTeammateIdArgument, Resources.underTeammateIdField],
+    [Resources.orderArgument, Resources.orderField]
+  ]);
 
   public static readonly all: readonly TeamRunChange[] = [
     new TeamRunChange(TeamRunChanges.changing(Resources.listProjectsTool, Resources.openProjectTool,
@@ -86,7 +94,52 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.deleteTeammateTool,
       Resources.deleteTeammateTitle, Resources.deleteTeammateDescription,
       { [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.teammateIdDescription) }, [Resources.teammateIdArgument], ToolRisk.High),
-    MethodName.TeammateDelete, new Map([[Resources.teammateIdArgument, Resources.teammateIdField]]), true, ChangeGuard.Caller)
+    MethodName.TeammateDelete, new Map([[Resources.teammateIdArgument, Resources.teammateIdField]]), true, ChangeGuard.Caller),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.createOrganizationTool, Resources.createOrganizationTitle, Resources.createOrganizationDescription,
+      { [Resources.nameArgument]: TeamRunChanges.text(Resources.organizationNameDescription) }, [Resources.nameArgument]),
+    MethodName.OrganizationCreate, new Map([[Resources.nameArgument, Resources.nameField]]), true, ChangeGuard.None, { [Resources.folderField]: null }),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.renameOrganizationTool, Resources.renameOrganizationTitle, Resources.renameOrganizationDescription, {
+      ...TeamRunChanges.organization(), [Resources.nameArgument]: TeamRunChanges.text(Resources.organizationNameDescription)
+    }, [Resources.organizationIdArgument, Resources.nameArgument]),
+    MethodName.OrganizationUpdate, new Map([...TeamRunChanges.ORGANIZATION, [Resources.nameArgument, Resources.nameField]]), true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.moveOrganizationTool, Resources.moveOrganizationTitle, Resources.moveOrganizationDescription, {
+      ...TeamRunChanges.organization(), [Resources.orderArgument]: TeamRunChanges.order()
+    }, [Resources.organizationIdArgument, Resources.orderArgument]),
+    MethodName.OrganizationMove, new Map([...TeamRunChanges.ORGANIZATION, [Resources.orderArgument, Resources.orderField]]), true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.deleteOrganizationTool, Resources.deleteOrganizationTitle, Resources.deleteOrganizationDescription,
+      TeamRunChanges.organization(), [Resources.organizationIdArgument], ToolRisk.High),
+    MethodName.OrganizationDelete, TeamRunChanges.ORGANIZATION, true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.createUnitTool, Resources.createUnitTitle, Resources.createUnitDescription, {
+      ...TeamRunChanges.organization(), [Resources.nameArgument]: TeamRunChanges.text(Resources.unitNameDescription),
+      [Resources.typeIdArgument]: TeamRunChanges.text(Resources.unitTypeDescription), [Resources.leadIdArgument]: TeamRunChanges.nullable(Resources.leadIdDescription),
+      ...TeamRunChanges.under(false)
+    }, [Resources.organizationIdArgument, Resources.nameArgument]), MethodName.DepartmentCreate, new Map([
+      ...TeamRunChanges.ORGANIZATION, [Resources.nameArgument, Resources.nameField], [Resources.typeIdArgument, Resources.typeIdField],
+      [Resources.leadIdArgument, Resources.leaderIdField], ...TeamRunChanges.UNDER
+    ]), true, ChangeGuard.Organization, { [Resources.leaderIdField]: null }),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.updateUnitTool, Resources.updateUnitTitle, Resources.updateUnitDescription, {
+      ...TeamRunChanges.unit(), [Resources.nameArgument]: TeamRunChanges.text(Resources.unitNameDescription),
+      [Resources.typeIdArgument]: TeamRunChanges.text(Resources.unitTypeDescription), [Resources.leadIdArgument]: TeamRunChanges.nullable(Resources.leadIdDescription)
+    }, [Resources.organizationIdArgument, Resources.unitIdArgument]), MethodName.DepartmentUpdate, new Map([
+      ...TeamRunChanges.UNIT, [Resources.nameArgument, Resources.nameField], [Resources.typeIdArgument, Resources.typeIdField],
+      [Resources.leadIdArgument, Resources.leaderIdField]
+    ]), true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.moveUnitTool, Resources.moveUnitTitle, Resources.moveUnitDescription, {
+      ...TeamRunChanges.unit(), ...TeamRunChanges.under(true)
+    }, [Resources.organizationIdArgument, Resources.unitIdArgument]), MethodName.DepartmentMove, new Map([...TeamRunChanges.UNIT, ...TeamRunChanges.UNDER]),
+    true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.deleteUnitTool, Resources.deleteUnitTitle, Resources.deleteUnitDescription,
+      TeamRunChanges.unit(), [Resources.organizationIdArgument, Resources.unitIdArgument], ToolRisk.High),
+    MethodName.DepartmentDelete, TeamRunChanges.UNIT, true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.placeTeammateTool, Resources.placeTeammateTitle, Resources.placeTeammateDescription, {
+      ...TeamRunChanges.organization(), [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.placedTeammateIdDescription), ...TeamRunChanges.under(true)
+    }, [Resources.organizationIdArgument, Resources.teammateIdArgument]), MethodName.TeammatePlace,
+    new Map([...TeamRunChanges.MEMBER_PLACE, ...TeamRunChanges.UNDER]), true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.removeTeammateFromOrganizationTool, Resources.removeTeammateFromOrganizationTitle,
+      Resources.removeTeammateFromOrganizationDescription, {
+        ...TeamRunChanges.organization(), [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.teammateIdDescription)
+      }, [Resources.organizationIdArgument, Resources.teammateIdArgument]), MethodName.TeammatePlace, TeamRunChanges.MEMBER_PLACE, true,
+    ChangeGuard.Organization, { [Resources.parentField]: null, [Resources.orderField]: 0 })
   ];
 
   public static readonly send: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.sendMessageTool,
@@ -117,6 +170,35 @@ export class TeamRunChanges {
       deadline: { default: TeamRunChanges.DEADLINE, maximum: TeamRunChanges.MAXIMUM_DEADLINE },
       nextTool
     };
+  }
+
+  private static organizing(name: string, title: string, description: string, properties: JsonObject, required: readonly string[],
+    risk: ToolRisk = ToolRisk.Medium): IToolDescriptor {
+    return TeamRunChanges.changing(Resources.organizationPlaceTool, name, title, description, properties, required, risk);
+  }
+
+  private static organization(): JsonObject {
+    return { [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.organizationIdDescription) };
+  }
+
+  private static unit(): JsonObject {
+    return { ...TeamRunChanges.organization(), [Resources.unitIdArgument]: TeamRunChanges.text(Resources.unitIdDescription) };
+  }
+
+  private static under(ordered: boolean): JsonObject {
+    return {
+      [Resources.underUnitIdArgument]: TeamRunChanges.nullable(Resources.underUnitIdDescription),
+      [Resources.underTeammateIdArgument]: TeamRunChanges.text(Resources.underTeammateIdDescription),
+      ...ordered ? { [Resources.orderArgument]: TeamRunChanges.order() } : {}
+    };
+  }
+
+  private static order(): JsonObject {
+    return { type: "integer", minimum: 0, description: Resources.orderDescription };
+  }
+
+  private static nullable(description: string): JsonObject {
+    return { type: ["string", "null"], minLength: 1, description };
   }
 
   private static member(): JsonObject {

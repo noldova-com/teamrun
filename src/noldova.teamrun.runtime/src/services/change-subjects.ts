@@ -10,14 +10,16 @@ import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureC
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
 import type { IConversationsService, IOrganizationService, IProjectsService, IProvidersService, ITeammatesService } from "@noldova/teamrun.core";
-import { ChatPlace, ConversationIdParams, ConversationMemberParams, MethodName, OrganizationParent, ProjectIdParams, type Teammate }
-  from "@noldova/teamrun.protocol";
+import { ChatPlace, ConversationIdParams, ConversationMemberParams, MethodName, type Organization, OrganizationNodeKind, OrganizationParent, ProjectIdParams,
+  type Teammate } from "@noldova/teamrun.protocol";
 
 import { ChangeView } from "../models/change-view.js";
 import type { TeamRunChange } from "../models/teamrun-change.js";
 import { Resources } from "../resources.js";
 
 export class ChangeSubjects {
+  private static readonly placing: readonly MethodName[] = [MethodName.DepartmentCreate, MethodName.DepartmentMove, MethodName.TeammatePlace];
+
   private readonly projects: IProjectsService;
   private readonly conversations: IConversationsService;
   private readonly teammates: ITeammatesService;
@@ -39,7 +41,21 @@ export class ChangeSubjects {
       [MethodName.ConversationRemoveMember, t => this.memberOfAsync(t)],
       [MethodName.TeammateCreate, t => this.newTeammateOfAsync(t)],
       [MethodName.TeammateUpdate, t => this.changedTeammateOfAsync(t)],
-      [MethodName.TeammateDelete, t => this.teammateOfAsync(t)]
+      [MethodName.TeammateDelete, t => this.teammateOfAsync(t)],
+      [MethodName.OrganizationCreate, t => Promise.resolve(ChangeSubjects.newOrganizationOf(t))],
+      [MethodName.OrganizationUpdate, t => this.inOrganizationAsync(t, async u => ChangeSubjects.organizationView(u, Resources.formatRenameOrganizationRequest,
+        [ChangeSubjects.detail(Resources.nameLabel, String(t[Resources.nameField]), PermissionDetailKind.AgentText)]))],
+      [MethodName.OrganizationMove, t => this.inOrganizationAsync(t, async u => ChangeSubjects.organizationView(u, Resources.formatMoveOrganizationRequest,
+        [ChangeSubjects.positionOf(t)]))],
+      [MethodName.OrganizationDelete, t => this.inOrganizationAsync(t, async u => ChangeSubjects.organizationView(u, Resources.formatDeleteOrganizationRequest, [
+        ChangeSubjects.detail(Resources.unitsLabel, String(u.departments.length)),
+        ChangeSubjects.detail(Resources.teammatesLabel, String(new Set(u.placements.map(v => v.teammateId)).size))
+      ]))],
+      [MethodName.DepartmentCreate, t => this.inOrganizationAsync(t, u => this.newUnitOfAsync(u, t))],
+      [MethodName.DepartmentUpdate, t => this.inOrganizationAsync(t, u => this.changedUnitOfAsync(u, t))],
+      [MethodName.DepartmentMove, t => this.inOrganizationAsync(t, u => this.movedUnitOfAsync(u, t))],
+      [MethodName.DepartmentDelete, t => this.inOrganizationAsync(t, async u => ChangeSubjects.unitView(u, t, Resources.formatDeleteUnitRequest, []))],
+      [MethodName.TeammatePlace, t => this.inOrganizationAsync(t, u => this.placedTeammateOfAsync(u, t))]
     ]);
   }
 
@@ -72,6 +88,32 @@ export class ChangeSubjects {
     const parent = Object.isUndefined(departmentId) ? OrganizationParent.teammate(String(placeTeammateId))
       : OrganizationParent.department(String(departmentId));
     return { ...rest, [Resources.placeField]: new ChatPlace(organizationId, parent).toJson() };
+  }
+
+  public async organizedAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>, teammateId: string | null): Promise<Record<string, JsonValue>> {
+    const { [Resources.underUnitIdField]: underUnit, [Resources.underTeammateIdField]: underTeammate, ...rest } = payload;
+    const organization = Object.isNull(teammateId) ? null : await this.organization.findAsync(String(rest[Resources.organizationIdField]));
+    if (Object.isNull(organization) || !organization.placements.some(t => t.teammateId === teammateId))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.organizationOutsideRefused));
+    if (!ChangeSubjects.placing.includes(change.method) || Object.hasOwn(rest, Resources.parentField))
+      return rest;
+    if (!Object.isUndefined(underUnit) && !Object.isUndefined(underTeammate))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.underIncomplete));
+
+    const moving = change.method === MethodName.DepartmentMove ? OrganizationParent.department(String(rest[Resources.departmentIdField]))
+      : change.method === MethodName.TeammatePlace ? OrganizationParent.teammate(String(rest[Resources.teammateIdField])) : null;
+    const parent = !Object.isUndefined(underTeammate) ? OrganizationParent.teammate(String(underTeammate))
+      : Object.isNull(underUnit) ? OrganizationParent.person
+      : !Object.isUndefined(underUnit) ? OrganizationParent.department(String(underUnit))
+      : (Object.isNull(moving) ? null : organization.parentOf(moving)) ?? OrganizationParent.person;
+    if (Object.isNull(moving)) {
+      const typeId = rest[Resources.typeIdField] ?? organization.nodeTypes.at(0)?.id;
+      return { ...rest, [Resources.parentField]: parent.toJson(), ...Object.isUndefined(typeId) ? {} : { [Resources.typeIdField]: typeId } };
+    }
+    const siblings = organization.childrenOf(parent).filter(t => t.kind === moving.kind);
+    const at = siblings.findIndex(t => t.equals(moving));
+    const order = rest[Resources.orderField] ?? (at < 0 ? siblings.length : at);
+    return { ...rest, [Resources.parentField]: parent.toJson(), [Resources.orderField]: order };
   }
 
   public async viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
@@ -180,6 +222,114 @@ export class ChangeSubjects {
       ChangeSubjects.detail(Resources.teammateLabel, teammate.name),
       ...ChangeSubjects.optional(Resources.roleLabel, teammate.role, PermissionDetailKind.Text)
     ], ChangeSubjects.stateOf(teammate));
+  }
+
+  private async inOrganizationAsync(payload: Readonly<Record<string, JsonValue>>, view: (organization: Organization) => Promise<ChangeView | null>):
+    Promise<ChangeView | null> {
+    const organization = await this.organization.findAsync(String(payload[Resources.organizationIdField]));
+    return Object.isNull(organization) ? null : await view(organization);
+  }
+
+  private async newUnitOfAsync(organization: Organization, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
+    const name = String(payload[Resources.nameField]);
+    const under = await this.underOfAsync(organization, payload);
+    const lead = await this.leadOfAsync(payload);
+    if (Object.isNull(under) || Object.isNull(lead))
+      return null;
+    return new ChangeView(`${organization.id}${Resources.nameSeparator}${name}`, Resources.formatCreateUnitRequest(name, organization.name), [
+      ChangeSubjects.detail(Resources.organizationLabel, organization.name),
+      ChangeSubjects.detail(Resources.nameLabel, name, PermissionDetailKind.AgentText),
+      ...ChangeSubjects.typeOf(organization, payload),
+      under,
+      ...lead
+    ], ChangeSubjects.organizationStateOf(organization));
+  }
+
+  private async changedUnitOfAsync(organization: Organization, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
+    const lead = await this.leadOfAsync(payload);
+    return Object.isNull(lead) ? null : ChangeSubjects.unitView(organization, payload, Resources.formatUpdateUnitRequest, [
+      ...Object.hasOwn(payload, Resources.nameField) ? [ChangeSubjects.detail(Resources.nameLabel, String(payload[Resources.nameField]), PermissionDetailKind.AgentText)] : [],
+      ...ChangeSubjects.typeOf(organization, payload),
+      ...lead
+    ]);
+  }
+
+  private async movedUnitOfAsync(organization: Organization, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
+    const under = await this.underOfAsync(organization, payload);
+    return Object.isNull(under) ? null : ChangeSubjects.unitView(organization, payload, Resources.formatMoveUnitRequest, [under, ChangeSubjects.positionOf(payload)]);
+  }
+
+  private async placedTeammateOfAsync(organization: Organization, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
+    const teammate = await this.teammates.findAsync(String(payload[Resources.teammateIdField]));
+    if (Object.isNull(teammate))
+      return null;
+    const subject = `${organization.id}${Resources.nameSeparator}${teammate.id}`;
+    const details = [ChangeSubjects.detail(Resources.organizationLabel, organization.name), ChangeSubjects.detail(Resources.teammateLabel, teammate.name)];
+    if (Object.isNull(payload[Resources.parentField]))
+      return new ChangeView(subject, Resources.formatRemoveTeammateFromOrganizationRequest(teammate.name, organization.name), details,
+        ChangeSubjects.organizationStateOf(organization));
+    const under = await this.underOfAsync(organization, payload);
+    return Object.isNull(under) ? null : new ChangeView(subject, Resources.formatPlaceTeammateRequest(teammate.name, organization.name),
+      [...details, under, ChangeSubjects.positionOf(payload)], ChangeSubjects.organizationStateOf(organization));
+  }
+
+  private async underOfAsync(organization: Organization, payload: Readonly<Record<string, JsonValue>>): Promise<IPermissionDetail | null> {
+    const parent = OrganizationParent.fromJson(payload[Resources.parentField]);
+    if (parent.kind === OrganizationNodeKind.Person)
+      return ChangeSubjects.detail(Resources.underLabel, Resources.topValue, PermissionDetailKind.AgentText);
+    if (parent.kind === OrganizationNodeKind.Teammate) {
+      const manager = await this.teammates.findAsync(String(parent.id));
+      return Object.isNull(manager) ? null : ChangeSubjects.detail(Resources.reportsToLabel, manager.name, PermissionDetailKind.AgentText);
+    }
+    const unit = organization.departments.find(t => t.id === parent.id);
+    return Object.isUndefined(unit) ? null : ChangeSubjects.detail(Resources.underLabel, unit.name, PermissionDetailKind.AgentText);
+  }
+
+  private async leadOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<readonly IPermissionDetail[] | null> {
+    const leaderId = payload[Resources.leaderIdField];
+    if (Object.isUndefined(leaderId))
+      return [];
+    if (Object.isNull(leaderId))
+      return [ChangeSubjects.detail(Resources.leadLabel, Resources.noLeadValue, PermissionDetailKind.AgentText)];
+    const lead = await this.teammates.findAsync(String(leaderId));
+    return Object.isNull(lead) ? null : [ChangeSubjects.detail(Resources.leadLabel, lead.name, PermissionDetailKind.AgentText)];
+  }
+
+  private static newOrganizationOf(payload: Readonly<Record<string, JsonValue>>): ChangeView {
+    const name = String(payload[Resources.nameField]);
+    return new ChangeView(name, Resources.formatCreateOrganizationRequest(name), [ChangeSubjects.detail(Resources.nameLabel, name, PermissionDetailKind.AgentText)],
+      JSON.stringify([name]));
+  }
+
+  private static organizationView(organization: Organization, format: (name: string) => string, details: readonly IPermissionDetail[]): ChangeView {
+    return new ChangeView(organization.id, format(organization.name), [ChangeSubjects.detail(Resources.organizationLabel, organization.name), ...details],
+      ChangeSubjects.organizationStateOf(organization));
+  }
+
+  private static unitView(organization: Organization, payload: Readonly<Record<string, JsonValue>>, format: (name: string) => string,
+    details: readonly IPermissionDetail[]): ChangeView | null {
+    const unit = organization.departments.find(t => t.id === payload[Resources.departmentIdField]);
+    return Object.isUndefined(unit) ? null : new ChangeView(`${organization.id}${Resources.nameSeparator}${unit.id}`, format(unit.name), [
+      ChangeSubjects.detail(Resources.organizationLabel, organization.name),
+      ChangeSubjects.detail(Resources.unitLabel, unit.name),
+      ...details
+    ], ChangeSubjects.organizationStateOf(organization));
+  }
+
+  private static typeOf(organization: Organization, payload: Readonly<Record<string, JsonValue>>): readonly IPermissionDetail[] {
+    const typeId = payload[Resources.typeIdField];
+    if (Object.isUndefined(typeId))
+      return [];
+    const type = organization.nodeTypes.find(t => t.id === typeId);
+    return [ChangeSubjects.detail(Resources.typeLabel, type?.name ?? String(typeId), PermissionDetailKind.AgentText)];
+  }
+
+  private static positionOf(payload: Readonly<Record<string, JsonValue>>): IPermissionDetail {
+    return ChangeSubjects.detail(Resources.positionLabel, String(Number(payload[Resources.orderField]) + 1), PermissionDetailKind.AgentText);
+  }
+
+  private static organizationStateOf(organization: Organization): string {
+    return JSON.stringify(organization.toJson());
   }
 
   private static stateOf(teammate: Teammate): string {
