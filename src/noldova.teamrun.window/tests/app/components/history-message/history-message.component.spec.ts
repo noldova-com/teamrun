@@ -2122,10 +2122,9 @@ describe("HistoryMessageComponent", () => {
     const kinds = [new ProviderKind("codex", "Codex", true), new ProviderKind("claude", "Claude Code", true), new ProviderKind("copilot", "GitHub Copilot", true),
       new ProviderKind("cursor", "Cursor", true), new ProviderKind("grok", "Grok", true), new ProviderKind("opencode", "OpenCode", true),
       new ProviderKind("antigravity", "Antigravity", true), new ProviderKind("pi", "Pi", true), new ProviderKind("muse", "Muse Code", true), new ProviderKind("acp-kiro", "Kiro", true)];
-    context.answer(MethodName.ProviderKindList, () => kinds.map(t => t.toJson()));
-    await Wait.until(() => expect(store().kinds()).toHaveLength(kinds.length));
     const teammates = new TeammateFixture(context);
-    await Wait.until(() => expect(store().teammates()).toHaveLength(3));
+    context.answer(MethodName.ProviderKindList, () => kinds.map(t => t.toJson()));
+    await Wait.until(() => expect([store().kinds().length, store().teammates().length]).toEqual([kinds.length, 3]));
     const reply = (kind: string, teammateId: string | null, teammateName: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1",
       MessageStatus.Cancelled, [], new Provenance(null, new RequestedSettings(kind, "gpt-5", "high"), new ObservedSettings(kind, null, null, null), null, false),
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
