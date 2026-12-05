@@ -11,6 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind } from "@noldova/teamrun.protocol";
 
+import { ShellStep } from "../models/shell-step.js";
 import type { TerminalToolResult } from "../models/terminal-tool-result.js";
 import { Resources } from "../resources.js";
 
@@ -36,7 +37,8 @@ export class TerminalToolReader {
     const isRunning = !Object.isNull(reported) && Resources.runningTerminalStatuses.includes(reported);
     return new TurnDetail(DetailKind.Command, Resources.formatTerminalStep(command, shown, code, isRunning), {
       ...payload, tool, command, terminalId: TerminalToolReader.stringOf(args?.[Resources.terminalIdKey]), terminalTitle, exitCode: code, status,
-      [Resources.titleField]: Resources.formatTerminalStepTitle(tool, terminalTitle)
+      [Resources.titleField]: Resources.formatTerminalStepTitle(tool, terminalTitle),
+      ...(tool === Resources.terminalRunTool ? new ShellStep(command, null, isRunning ? `${shown}${Resources.lineSeparator}${Resources.terminalStillRunning}` : shown).toJson() : {})
     }, id, parentItemId);
   }
 

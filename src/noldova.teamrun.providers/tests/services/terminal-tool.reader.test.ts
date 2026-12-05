@@ -34,7 +34,7 @@ export class TerminalToolReaderTests {
     Assert.areEqual(DetailKind.Command, detail.kind);
     Assert.areEqual("$ npm test\n", detail.text);
     Assert.areEqual(JSON.stringify({ toolUseId: "u1", tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null, exitCode: null,
-      status: "inProgress", title: "Run in a terminal" }), JSON.stringify(detail.payload));
+      status: "inProgress", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "" }), JSON.stringify(detail.payload));
     Assert.areEqual("item-1", detail.providerItemId);
     Assert.areEqual("agent-1", detail.parentItemId);
   }
@@ -46,7 +46,7 @@ export class TerminalToolReaderTests {
 
     Assert.areEqual("$ npm test\nfail\n\n(exit 2)", detail.text);
     Assert.areEqual(JSON.stringify({ tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: "bash - project", exitCode: 2,
-      status: "completed", title: "Run in bash - project" }), JSON.stringify(detail.payload));
+      status: "completed", title: "Run in bash - project", shellCommand: "npm test", shellOutput: "fail\n" }),JSON.stringify(detail.payload));
     Assert.isNull(detail.parentItemId);
   }
 
@@ -87,7 +87,7 @@ export class TerminalToolReaderTests {
 
     Assert.areEqual("$ ls\nterminal.notFound: There's no terminal t9.", detail.text);
     Assert.areEqual(JSON.stringify({ denied: true, tool: "terminal_run", command: "ls", terminalId: "t9", terminalTitle: null, exitCode: null,
-      status: "failed", title: "Run in a terminal" }), JSON.stringify(detail.payload));
+      status: "failed", title: "Run in a terminal", shellCommand: "ls", shellOutput: "terminal.notFound: There's no terminal t9." }), JSON.stringify(detail.payload));
   }
 
   @TestMethod

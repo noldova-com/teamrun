@@ -26,10 +26,10 @@ export class CodexItemReaderTests {
 
     Assert.areEqual(DetailKind.Command, command?.kind);
     Assert.areEqual("$ npm test\n", command?.text);
-    Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "/w", exitCode: null, status: "inProgress" }), JSON.stringify(command?.payload));
+    Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "/w", exitCode: null, status: "inProgress", shellCommand: "npm test", shellOutput: "" }), JSON.stringify(command?.payload));
     Assert.areEqual("i1", command?.providerItemId);
     Assert.areEqual(command?.providerItemId, completed?.providerItemId);
-    Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "/w", exitCode: -1, status: "failed" }), JSON.stringify(completed?.payload));
+    Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "/w", exitCode: -1, status: "failed", shellCommand: "npm test", shellOutput: "no" }), JSON.stringify(completed?.payload));
     Assert.isNull(other);
   }
 
@@ -39,10 +39,12 @@ export class CodexItemReaderTests {
       command, cwd: "/tmp/w", status: "inProgress" }))?.payload;
 
     Assert.areEqual(JSON.stringify({ command: "/bin/bash -lc 'printf hi > greet.sh && make'", cwd: "/tmp/w", exitCode: null, status: "inProgress",
-      writes: ["greet.sh"], unnamedWrites: ["."] }), JSON.stringify(read("/bin/bash -lc 'printf hi > greet.sh && make'")));
+      writes: ["greet.sh"], unnamedWrites: ["."], shellCommand: "printf hi > greet.sh && make", shellLanguage: "bash", shellOutput: "" }),
+      JSON.stringify(read("/bin/bash -lc 'printf hi > greet.sh && make'")));
     Assert.areEqual(JSON.stringify({ command: "pwsh -Command 'Remove-Item a.txt'", cwd: "/tmp/w", exitCode: null, status: "inProgress", writes: ["a.txt"],
-      unnamedWrites: [] }), JSON.stringify(read("pwsh -Command 'Remove-Item a.txt'")));
-    Assert.areEqual(JSON.stringify({ command: "/bin/bash -lc 'echo \"x'", cwd: "/tmp/w", exitCode: null, status: "inProgress" }),
+      unnamedWrites: [], shellCommand: "Remove-Item a.txt", shellLanguage: "powershell", shellOutput: "" }), JSON.stringify(read("pwsh -Command 'Remove-Item a.txt'")));
+    Assert.areEqual(JSON.stringify({ command: "/bin/bash -lc 'echo \"x'", cwd: "/tmp/w", exitCode: null, status: "inProgress", shellCommand: "echo \"x",
+      shellLanguage: "bash", shellOutput: "" }),
       JSON.stringify(read("/bin/bash -lc 'echo \"x'")));
   }
 
@@ -53,9 +55,11 @@ export class CodexItemReaderTests {
     const change = (denied: boolean): JsonValue | undefined => CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ id: "f", type: "fileChange",
       status: "declined", changes: [] }), denied)?.payload;
 
-    Assert.areEqual(JSON.stringify({ command: "rm -rf build", cwd: "/w", exitCode: null, status: "declined", denied: true }), JSON.stringify(command(true)));
+    Assert.areEqual(JSON.stringify({ command: "rm -rf build", cwd: "/w", exitCode: null, status: "declined", denied: true, shellCommand: "rm -rf build", shellOutput: "" }),
+      JSON.stringify(command(true)));
     Assert.areEqual(JSON.stringify({ files: [], status: "declined", denied: true, changes: [] }), JSON.stringify(change(true)));
-    Assert.areEqual(JSON.stringify({ command: "rm -rf build", cwd: "/w", exitCode: null, status: "declined" }), JSON.stringify(command(false)));
+    Assert.areEqual(JSON.stringify({ command: "rm -rf build", cwd: "/w", exitCode: null, status: "declined", shellCommand: "rm -rf build", shellOutput: "" }),
+      JSON.stringify(command(false)));
     Assert.areEqual(JSON.stringify({ files: [], status: "declined", changes: [] }), JSON.stringify(change(false)));
   }
 
@@ -102,9 +106,11 @@ export class CodexItemReaderTests {
     Assert.areEqual(DetailKind.Command, full?.kind);
     Assert.isTrue(full?.text.startsWith("$ npm test\n…yyyy") ?? false);
     Assert.isTrue(full?.text.endsWith("\n(exit 1)") ?? false);
-    Assert.areEqual("{\"command\":\"npm test\",\"cwd\":\"D:/w\",\"exitCode\":1,\"status\":\"failed\"}", JSON.stringify(full?.payload));
+    Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "D:/w", exitCode: 1, status: "failed", shellCommand: "npm test", shellOutput: `…${"y".repeat(4000)}` }),
+      JSON.stringify(full?.payload));
     Assert.areEqual("$ ls\n", minimal?.text);
-    Assert.areEqual("{\"command\":\"ls\",\"cwd\":null,\"exitCode\":null,\"status\":\"completed\"}", JSON.stringify(minimal?.payload));
+    Assert.areEqual(JSON.stringify({ command: "ls", cwd: null, exitCode: null, status: "completed", shellCommand: "ls", shellOutput: "" }),
+      JSON.stringify(minimal?.payload));
     Assert.areEqual("$ ls\n", nullOutput?.text);
     const utf16 = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({
       id: "c4", type: "commandExecution", command: "wsl.exe -l", status: "failed", exitCode: 1, aggregatedOutput: "\uFFFD\uFFFDA\0c\0c\0e\0s\0s\0 \0i\0s\0 \0d\0e\0n\0i\0e\0d\0"
@@ -193,6 +199,18 @@ export class CodexItemReaderTests {
     Assert.areEqual(`$ cd src …\n${script}\nout\n(exit 0)`, read(script)?.text);
     Assert.areEqual("$ npm test\nout\n(exit 0)", read("npm test")?.text);
     Assert.areEqual("$ Get-ChildItem", CodexItemReaderTests.reader.readStarted(JsonReader.fromValue({ id: "c", type: "commandExecution", command: pwsh, status: "inProgress" }))?.text.split("\n")[0]);
+  }
+
+  @TestMethod
+  public givesACommandItsShellCommandLanguageAndOutputApartFromItsText(): void {
+    const read = (command: string): JsonObject => CodexItemReaderTests.payloadOf(CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({
+      id: "c", type: "commandExecution", command, status: "completed", exitCode: 0, aggregatedOutput: "out"
+    })));
+    const pwsh = "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'Get-ChildItem'";
+
+    const shells = [pwsh, "/bin/bash -lc 'cd src\nnpm test'", "npm test"].map(read).map(t => [t["shellCommand"], t["shellLanguage"] ?? null, t["shellOutput"]]);
+
+    Assert.areEqual(JSON.stringify([["Get-ChildItem", "powershell", "out"], ["cd src\nnpm test", "bash", "out"], ["npm test", null, "out"]]), JSON.stringify(shells));
   }
 
   @TestMethod
@@ -316,7 +334,7 @@ export class CodexItemReaderTests {
       error: { message: "user rejected MCP tool call" } }), true);
 
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null, exitCode: null,
-      status: "inProgress", title: "Run in a terminal" }), JSON.stringify(started?.payload));
+      status: "inProgress", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "" }), JSON.stringify(started?.payload));
     Assert.areEqual(DetailKind.Command, completed?.kind);
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", completed?.text);
     Assert.areEqual("Run in bash - project", CodexItemReaderTests.payloadOf(completed)["title"]);
@@ -324,7 +342,7 @@ export class CodexItemReaderTests {
     Assert.areEqual("m1", completed?.providerItemId);
     Assert.areEqual("$ npm test\nuser rejected MCP tool call", failed?.text);
     Assert.areEqual(JSON.stringify({ server: "teamrun", denied: true, tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null,
-      exitCode: null, status: "failed", title: "Run in a terminal" }), JSON.stringify(failed?.payload));
+      exitCode: null, status: "failed", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "user rejected MCP tool call" }), JSON.stringify(failed?.payload));
   }
 
   @TestMethod

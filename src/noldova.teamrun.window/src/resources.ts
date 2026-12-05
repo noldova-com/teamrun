@@ -197,7 +197,8 @@ export class Resources {
   public static readonly gitHubPullSegment: string = "pull";
   public static readonly gitHubFilesSegment: string = "files";
   public static readonly gitHubAppsSegment: string = "apps";
-  public static readonly gitHubOwnerPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+  public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
+  public static readonly gitHubOwnerPattern: RegExp =/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
   public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
   public static readonly gitHubTextReferencePattern: RegExp =

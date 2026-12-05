@@ -181,6 +181,21 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async givesAnExecuteCallItsShellCommandAndTheLanguageOfTheShellItNames(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const update = (value: JsonObject): Promise<void> => turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: value }));
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    await update({ sessionUpdate: "tool_call", toolCallId: "w", title: "List", kind: "execute", rawInput: { command: "bash -lc 'ls -la'" } });
+    await update({ sessionUpdate: "tool_call", toolCallId: "b", title: "Status", kind: "execute", rawInput: { command: "git status" } });
+    await update({ sessionUpdate: "tool_call", toolCallId: "n", title: "Nothing", kind: "execute", rawInput: {} });
+    await turn.finishAsync();
+
+    Assert.areEqual(JSON.stringify([["ls -la", "bash"], ["git status", null], [null, null]]), JSON.stringify(listener.details.filter(t => t.kind === DetailKind.Command)
+      .map(t => AcpTurnTests.payloadOf(t).toJson()).map(t => [t["shellCommand"] ?? null, t["shellLanguage"] ?? null])));
+  }
+
+  @TestMethod
   public async servesACallItsTitleNamesAsATeamRunToolAsANoteWithTheToolsInputAndNoWritesAndLeavesOtherNamesByTheirKind(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);

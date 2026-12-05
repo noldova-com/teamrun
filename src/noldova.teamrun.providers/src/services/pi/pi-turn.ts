@@ -12,7 +12,9 @@ import { ApprovalAsk, type ITurnListener, QuestionAsk, TurnDetail, TurnOutcome }
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, type QuestionAnswer, QuestionOption,
   ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
+import { ShellStep } from "../../models/shell-step.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
@@ -322,7 +324,7 @@ export class PiTurn {
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const ended = Object.isNull(result) ? {} : { output: PiTurn.outputOf(result), isError: event.hasField(Resources.piIsErrorField)
       && event.readValue(Resources.piIsErrorField) === true };
-    return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended }, toolCallId);
+    return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended, ...PiTurn.shellOf(tool, input) }, toolCallId);
   }
 
   private noteAsync(text: string): Promise<void> {
@@ -371,6 +373,13 @@ export class PiTurn {
     if (Resources.piCommandTools.includes(tool))
       return ApprovalKind.Command;
     return Resources.piFileTools.includes(tool) ? ApprovalKind.FileChange : ApprovalKind.Tool;
+  }
+
+  private static shellOf(tool: string, input: JsonValue): JsonObject {
+    const command = UsageValues.fieldOf(input, Resources.piCommandField);
+    if (!Resources.piCommandTools.includes(tool) || !Object.isString(command) || String.isNullOrWhitespace(command))
+      return {};
+    return new ShellStep(command, tool === Resources.piPowerShellTool ? ShellDialect.PowerShell : ShellDialect.Posix).toJson();
   }
 
   private static summarize(tool: string, input: JsonValue): string {
