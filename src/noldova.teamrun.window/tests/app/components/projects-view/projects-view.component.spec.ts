@@ -1926,7 +1926,7 @@ describe("ProjectsViewComponent", () => {
       await focusOn(conversationRow(second.title));
 
       await press("ContextMenu");
-      expect([menuItems().length, document.activeElement]).toEqual([4, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
+      expect([menuItems().length, document.activeElement]).toEqual([5, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(document.activeElement).toBe(conversationRow(second.title)));
       await focusOn(projectRow(SampleData.project.name));

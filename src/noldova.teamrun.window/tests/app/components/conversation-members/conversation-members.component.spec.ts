@@ -104,7 +104,7 @@ describe("ConversationMembersComponent", () => {
     ComposerDefaultService.release(context);
   });
 
-  it("shows the default teammate's avatar, then each member's, named with its provider, model and effort, then Add", async () => {
+  it("shows the default teammate's avatar, then each member's, named with its provider, model and effort, then Add and the folders button", async () => {
     await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false)));
 
     expect(element().getAttribute("role")).toBe("group");
@@ -114,7 +114,8 @@ describe("ConversationMembersComponent", () => {
     expect(member("Alice").contains(avatars()[1]!)).toBe(true);
     expect(member("Offline").contains(avatars()[2]!)).toBe(true);
     expect(addButton().getAttribute("aria-label")).toBe(Resources.addMemberLabel);
-    expect(element().lastElementChild).toBe(addButton());
+    expect(addButton().nextElementSibling).toBe(foldersButton());
+    expect(element().lastElementChild).toBe(foldersButton());
   });
 
   it("sorts the members and Add's menu by name, ignoring case with an accented name beside its letter", async () => {

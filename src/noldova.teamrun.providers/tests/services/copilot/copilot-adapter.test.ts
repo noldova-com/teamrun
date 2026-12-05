@@ -1043,7 +1043,7 @@ export class CopilotAdapterTests {
     Assert.areEqual(`${api},${docs}`, added(first.args).join(","));
     Assert.areEqual(`${api},${docs}`, added(kept.args).join(","));
     Assert.areEqual(docs, added(changed.args).join(","));
-    Assert.areEqual(2, readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").length);
+    Assert.isTrue(readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").every(t => t.endsWith(" null")));
   }
 
   @TestMethod
