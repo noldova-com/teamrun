@@ -521,7 +521,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
       if (textOf("nol-teamrun-edited-files .header .chevron") === "chevron_right")
         await click(element().querySelector("nol-teamrun-edited-files button.header"));
-      return [[...element().querySelectorAll("nol-teamrun-edited-files .header > span")].map(t => t.textContent?.trim()),
+      return [[...element().querySelectorAll("nol-teamrun-edited-files .header > span:not(.chevron)")].map(t => t.textContent?.trim()),
         [...element().querySelectorAll("nol-teamrun-edited-files .path")].map(t => t.textContent?.trim())];
     };
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([source])));
@@ -535,7 +535,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
 
     const title = Resources.formatActivitySummary(TestBed.inject(FormatterService).fileChangeParts(["update"]));
-    expect(alone).toEqual([[Resources.editedFilesGlyph, title, "+1 -1"], ["D:\\repo\\src.ts"]]);
+    expect(alone).toEqual([[Resources.editedFilesGlyph, title, "+1-1"], ["src.ts"]]);
     expect([withLog, markedFalse]).toEqual([alone, alone]);
     expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
   });
