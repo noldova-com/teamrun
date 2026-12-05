@@ -2043,7 +2043,7 @@ describe("OrganizationViewComponent", () => {
       const hiddenLooks = looks();
       const hiddenChart = box(".chart");
       const hiddenBody = box(".body");
-      const hiddenMessages = all("aside.messages").map(t => [t.hidden, t.getBoundingClientRect().width]);
+      const hiddenMessages = all("aside.messages").map(t => [t.hidden, getComputedStyle(t).visibility]);
       const hiddenPlace = place();
       toggle().click();
       await Wait.until(() => expect(saves).toHaveLength(2));
@@ -2059,7 +2059,7 @@ describe("OrganizationViewComponent", () => {
       AppearanceFixture.expectPixels(box("aside.messages").width, shownMessages.width);
       AppearanceFixture.expectPixels(viewport().scrollTop, scrolled);
       expect([shownLooks, hiddenLooks, hiddenMessages, looks(), texts("aside.messages .nol-teamrun-organization-chat-title"), draft(), scrolled > 0])
-        .toEqual([["forumChat", true, "true"], ["forumChat", false, "false"], [[true, 0]], ["forumChat", true, "true"], ["Chat with Alice"], "Status?", true]);
+        .toEqual([["forumChat", true, "true"], ["forumChat", false, "false"], [[true, "hidden"]], ["forumChat", true, "true"], ["Chat with Alice"], "Status?", true]);
       expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);
     });
 
@@ -2070,7 +2070,7 @@ describe("OrganizationViewComponent", () => {
       await settle();
 
       AppearanceFixture.expectPixels(one(".chart").getBoundingClientRect().width, one(".body").getBoundingClientRect().width);
-      expect([one("aside.messages").hidden, one("aside.messages").getBoundingClientRect().width, saves]).toEqual([true, 0, []]);
+      expect([one("aside.messages").hidden, getComputedStyle(one("aside.messages")).visibility, saves]).toEqual([true, "hidden", []]);
     });
 
     it("fills the space under the header with the canvas and the messages beside it, 22rem wide as the chart takes the rest, fits the chart at 100% a step below its top, and floats the canvas's tools a step inside its bottom right", async () => {
