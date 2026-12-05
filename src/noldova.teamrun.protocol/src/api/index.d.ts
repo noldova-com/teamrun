@@ -2113,6 +2113,10 @@ export declare class Resources {
    */
   public static readonly shellOutputField: string;
   /**
+   * The shellOutputLanguageField protocol value: the payload field of a command step that only prints one file or a range of it, naming the file's extension, such as `ts`, for coloring its output.
+   */
+  public static readonly shellOutputLanguageField: string;
+  /**
    * The diffField protocol value.
    */
   public static readonly diffField: string;

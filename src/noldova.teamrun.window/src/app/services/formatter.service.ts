@@ -418,6 +418,7 @@ export class FormatterService {
     const payload = FormatterService.payloadOf(detail);
     const shell = FormatterService.shellOf(payload);
     const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
+    const outputLanguage = Object.isNull(shell) ? null : FormatterService.shellOutputLanguageOf(payload);
     const exitCode = this.exitCodeOf(detail);
     const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail);
     const isDeclined = this.stepStatusOf(detail) === Resources.declinedStepStatus;
@@ -429,7 +430,8 @@ export class FormatterService {
     const title = isLive ? this.latestThought(detail) : Object.isNull(browser) ? this.stepTitle(entry, rootPath, status) : browser.title(Resources.browserStepPhases[status]);
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
     return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(title) ? fallback : title, FormatterService.kindOf(this.categoryOf(detail)),
-      status, { ...(Object.isNull(shell) ? {} : { input: shell }), ...(Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }), ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
+      status, { ...(Object.isNull(shell) ? {} : { input: shell }), ...(Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }),
+        ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
         ...(Object.isNull(browser) || Object.isNull(browser.storedPath ?? browser.pageUrl) ? {} : { hasOutputControl: true }),
         ...(isAsked ? { note: Resources.stepWaitingNote } : {}) });
   }
@@ -840,6 +842,11 @@ export class FormatterService {
       return null;
     const language = payload?.[ProtocolResources.shellLanguageField];
     return ToolCallInput.fromCode(command, Object.isString(language) && !String.isNullOrWhitespace(language) ? language : null);
+  }
+
+  private static shellOutputLanguageOf(payload: JsonObject | null): string | null {
+    const language = payload?.[ProtocolResources.shellOutputLanguageField];
+    return Object.isString(language) && !String.isNullOrWhitespace(language) ? language : null;
   }
 
   private static shellOutputOf(payload: JsonObject | null, entry: ActivityEntry): string | null {

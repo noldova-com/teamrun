@@ -27,8 +27,7 @@ export class CommandTitleReader {
     if (Object.isNull(words) || words.length === 0 || CommandTitleReader.isRelativePath(words[0] as string))
       return null;
 
-    const base = (words[0] as string).split(Resources.pathSeparatorPattern).at(-1) as string;
-    const name = (dialect === ShellDialect.Posix ? base : base.toLowerCase()).replace(Resources.executableSuffixPattern, String.empty);
+    const name = CommandTitleReader.nameOf(words[0] as string, dialect);
     const args = words.slice(1);
     switch (Resources.commandKinds[dialect].get(name)) {
       case CommandKind.Search:
@@ -48,6 +47,47 @@ export class CommandTitleReader {
       default:
         return null;
     }
+  }
+
+  public static readFileOf(command: string, dialect: ShellDialect): string | null {
+    const words = CommandTitleReader.wordsOf(command, dialect);
+    if (Object.isNull(words) || words.length === 0 || CommandTitleReader.isRelativePath(words[0] as string))
+      return null;
+
+    const name = CommandTitleReader.nameOf(words[0] as string, dialect);
+    const args = words.slice(1);
+    if (dialect === ShellDialect.Posix && name === Resources.sedName)
+      return CommandTitleReader.sedFileOf(args);
+    switch (Resources.commandKinds[dialect].get(name)) {
+      case CommandKind.Read: {
+        if (dialect === ShellDialect.PowerShell)
+          return CommandTitleReader.contentReadOf(args)?.path ?? null;
+        const files = CommandTitleReader.readFilesOf(args);
+        return files?.length === 1 ? files[0] ?? null : null;
+      }
+      case CommandKind.ReadStart:
+      case CommandKind.ReadEnd:
+        return CommandTitleReader.partFileOf(args);
+      default:
+        return null;
+    }
+  }
+
+  public static languageOf(path: string): string | null {
+    const base = path.split(Resources.pathSeparatorPattern).at(-1) ?? path;
+    const mark = base.lastIndexOf(Resources.extensionMark);
+    return mark > 0 && mark < base.length - 1 ? base.slice(mark + 1).toLowerCase() : null;
+  }
+
+  private static nameOf(word: string, dialect: ShellDialect): string {
+    const base = word.split(Resources.pathSeparatorPattern).at(-1) as string;
+    return (dialect === ShellDialect.Posix ? base : base.toLowerCase()).replace(Resources.executableSuffixPattern, String.empty);
+  }
+
+  private static sedFileOf(args: readonly string[]): string | null {
+    const [flag, script, file] = args;
+    const isPrint = args.length === 3 && flag === Resources.sedQuietFlag && !Object.isUndefined(script) && Resources.sedPrintRangePattern.test(script);
+    return isPrint && !Object.isUndefined(file) && !file.startsWith(Resources.flagPrefix) ? file : null;
   }
 
   private static wordsOf(command: string, dialect: ShellDialect): string[] | null {
@@ -212,12 +252,24 @@ export class CommandTitleReader {
   }
 
   private static filesOf(args: readonly string[]): string | null {
-    if (args.length === 0 || args.some(t => t.startsWith(Resources.flagPrefix) || t.startsWith(Resources.switchPrefix)))
-      return null;
-    return Resources.formatReadTitle(args);
+    const files = CommandTitleReader.readFilesOf(args);
+    return Object.isNull(files) ? null : Resources.formatReadTitle(files);
+  }
+
+  private static readFilesOf(args: readonly string[]): readonly string[] | null {
+    return args.length === 0 || args.some(t => t.startsWith(Resources.flagPrefix) || t.startsWith(Resources.switchPrefix)) ? null : args;
   }
 
   private static contentOf(args: readonly string[]): string | null {
+    const read = CommandTitleReader.contentReadOf(args);
+    if (Object.isNull(read))
+      return null;
+    if (read.isStart)
+      return Resources.formatReadStartTitle(read.path);
+    return read.isEnd ? Resources.formatReadEndTitle(read.path) : Resources.formatReadTitle([read.path]);
+  }
+
+  private static contentReadOf(args: readonly string[]): { path: string; isStart: boolean; isEnd: boolean } | null {
     const call = CommandTitleReader.cmdletOf(args, Resources.getContentParameters);
     if (Object.isNull(call))
       return null;
@@ -225,14 +277,15 @@ export class CommandTitleReader {
     const path = CommandTitleReader.pathOf(call.named) ?? positional.shift();
     const isStart = Resources.startParameters.some(t => call.named.has(t));
     const isEnd = Resources.endParameters.some(t => call.named.has(t));
-    if (Object.isUndefined(path) || positional.length > 0 || (isStart && isEnd))
-      return null;
-    if (isStart)
-      return Resources.formatReadStartTitle(path);
-    return isEnd ? Resources.formatReadEndTitle(path) : Resources.formatReadTitle([path]);
+    return Object.isUndefined(path) || positional.length > 0 || (isStart && isEnd) ? null : { path, isStart, isEnd };
   }
 
   private static partOf(args: readonly string[], format: (file: string) => string): string | null {
+    const file = CommandTitleReader.partFileOf(args);
+    return Object.isNull(file) ? null : format(file);
+  }
+
+  private static partFileOf(args: readonly string[]): string | null {
     const files: string[] = [];
     for (let index = 0; index < args.length; index++) {
       const arg = args[index] as string;
@@ -244,7 +297,7 @@ export class CommandTitleReader {
         files.push(arg);
     }
 
-    return files.length === 1 ? format(files[0] as string) : null;
+    return files.length === 1 ? files[0] ?? null : null;
   }
 
   private static listOf(args: readonly string[], dialect: ShellDialect): string | null {

@@ -12,7 +12,8 @@ import { AttachmentContent, DetailKind, FileChangeSummary, type Message, Message
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { Announcer, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
-import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
+import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -257,6 +258,40 @@ describe("ActivityBlockComponent", () => {
     await click(fixture, element.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
     expect([...expansion.activity()]).toEqual([]);
     expect(element.querySelector(".nol-tool-call-output")).toBeNull();
+  });
+
+  it("highlights a command as shell and a printed .ts file as TypeScript, shows a command's ANSI colors without their escapes, and leaves other output plain", async () => {
+    TestBed.configureTestingModule({ providers: [provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki] });
+    const source = "const a: number = 1;\nexport { a };";
+    const colored = "\u001b[32mok\u001b[0m 3 tests";
+    const commands: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, "$ sed -n '1,2p' a.ts\n", { command: "sed -n '1,2p' a.ts", exitCode: 0, shellCommand: "sed -n '1,2p' a.ts",
+        shellLanguage: "bash", shellOutputLanguage: "ts", shellOutput: source }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Command, "$ npm test\n", { command: "npm test", exitCode: 0, shellCommand: "npm test", shellLanguage: "bash",
+        shellOutput: colored }, SampleData.timestamp),
+      new MessageDetail(2, DetailKind.Command, "$ ls\n", { command: "ls", exitCode: 0, shellCommand: "ls", shellLanguage: "bash", shellOutput: "a.ts\nb.ts" },
+        SampleData.timestamp)
+    ]);
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([0, 1, 2]));
+    const fixture = render(expansion, commands);
+    const element = fixture.nativeElement as HTMLElement;
+    const calls = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>("nol-tool-call")];
+    const tokensOf = (part: Element | null | undefined): number => part?.querySelectorAll(".nol-code-line > [class^='nol-code-']").length ?? 0;
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(tokensOf(calls()[0]?.querySelector(".nol-tool-call-output"))).toBeGreaterThan(0);
+    });
+    const outputOf = (index: number): HTMLElement | null | undefined => calls()[index]?.querySelector<HTMLElement>(".nol-tool-call-output");
+    const read = outputOf(0);
+    const test = outputOf(1);
+    const list = outputOf(2);
+
+    expect(calls().map(t => tokensOf(t.querySelector(".nol-tool-call-input")) > 0)).toEqual([true, true, true]);
+    expect(read?.textContent).toBe(source);
+    expect(test?.textContent).toBe("ok 3 tests");
+    expect(test?.querySelector("span[style*='color']")?.textContent).toBe("ok");
+    expect([list?.textContent, list?.querySelectorAll("span").length, tokensOf(list)]).toEqual(["a.ts\nb.ts", 0, 0]);
   });
 
   it("folds a sub-agent into one row that opens onto its plan, its usage and its own steps, and remembers which of them are open and how many show", async () => {

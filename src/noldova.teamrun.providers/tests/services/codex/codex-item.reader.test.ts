@@ -10,7 +10,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind, ReplyPlan } from "@noldova/teamrun.protocol";
-import { CodexItemReader } from "@noldova/teamrun.providers";
+import { CodexItemReader, UsageValues } from "@noldova/teamrun.providers";
 
 @TestClass
 export class CodexItemReaderTests {
@@ -31,6 +31,19 @@ export class CodexItemReaderTests {
     Assert.areEqual(command?.providerItemId, completed?.providerItemId);
     Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "/w", exitCode: -1, status: "failed", shellCommand: "npm test", shellOutput: "no" }), JSON.stringify(completed?.payload));
     Assert.isNull(other);
+  }
+
+  @TestMethod
+  public namesTheLanguageOfTheOneFileAShellWrappersCommandPrints(): void {
+    const read = (command: string): JsonValue | undefined => CodexItemReaderTests.reader.readStarted(JsonReader.fromValue({ id: "i1", type: "commandExecution",
+      command, cwd: "/tmp/w", status: "inProgress" }))?.payload;
+    const languageOf = (command: string): JsonValue | null => UsageValues.fieldOf(read(command), "shellOutputLanguage") ?? null;
+
+    Assert.areEqual("ts", languageOf("/bin/bash -lc \"sed -n '315,345p' src/resources.ts\""));
+    Assert.areEqual("json", languageOf("pwsh -Command 'Get-Content package.json'"));
+    Assert.isNull(languageOf("/bin/bash -lc 'cat a.ts b.ts'"));
+    Assert.isNull(languageOf("/bin/bash -lc 'cat Makefile'"));
+    Assert.isNull(languageOf("npm test"));
   }
 
   @TestMethod
