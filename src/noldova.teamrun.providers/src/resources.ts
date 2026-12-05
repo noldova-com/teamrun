@@ -911,7 +911,6 @@ export class Resources {
   public static readonly modelCatalogTooLarge: string = "The provider model catalog exceeded its pagination limit.";
   public static readonly modelDiscoveryTimedOut: string = "The provider did not return its model catalog in time.";
   public static readonly claudeDefaultModel: string = "default";
-  public static readonly claudeLongContextSuffix: string = "[1m]";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
@@ -2389,6 +2388,7 @@ export class Resources {
   public static readonly claudeResetsAtField: string = "resets_at";
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
   public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
+  public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
   public static readonly claudeContextWindowPresets: readonly number[] = [200_000, 400_000, 1_000_000];
   public static readonly claudeContextDetail: "summary" = "summary";
   public static readonly claudeUsageTimeout: number = 10000;
@@ -3361,8 +3361,12 @@ export class Resources {
     return `Codex reviews ${hint}.`;
   }
 
-  public static formatClaudeWindowNote(model: string, window: string, wider: string | null, chosen: string): string {
-    return `${model} has a ${window} context window.${Object.isNull(wider) ? String.empty : ` Choose ${wider} for ${chosen}.`}`;
+  public static formatClaudeModelWindowNote(model: string, window: string, chosen: string): string {
+    return `${model} has a ${window} context window, below the ${chosen} chosen.`;
+  }
+
+  public static formatClaudeWindowCappedNote(window: string, chosen: string): string {
+    return `Claude Code's managed settings cap the context window at ${window}, below the ${chosen} chosen.`;
   }
 
   public static formatContextCompacted(kind: string): string {

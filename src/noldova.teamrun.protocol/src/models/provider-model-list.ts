@@ -77,11 +77,6 @@ export class ProviderModelList {
     };
   }
 
-  public withModels(models: readonly ProviderModel[]): ProviderModelList {
-    return new ProviderModelList(models, this.signedIn, this.empty, this.planName, this.awaitsTurn, this.modes, this.defaultMode,
-      this.defaultTakesListedEfforts, this.planMode, this.partial);
-  }
-
   public withPlanMode(planMode: string | null): ProviderModelList {
     return new ProviderModelList(this.models, this.signedIn, this.empty, this.planName, this.awaitsTurn, this.modes, this.defaultMode,
       this.defaultTakesListedEfforts, planMode, this.partial);

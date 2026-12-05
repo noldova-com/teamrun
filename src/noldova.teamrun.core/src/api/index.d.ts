@@ -534,11 +534,6 @@ export interface IProviderAdapter {
    * Absent or `null` when the provider has none, and then a chat's Plan first doesn't apply to its replies.
    */
   readonly planMode?: string | null;
-  /**
-   * Whether a reply's context use reports the model's own window when that is smaller than the chosen one, so the window a reply got caps the
-   * model's offered windows; absent or `false` when the reported window can be a share of the chosen one, such as Codex's usable part.
-   */
-  readonly reportsModelWindow?: boolean;
 
   /**
    * Checks whether the provider's profile is signed in and reports what the harness says about it.
@@ -1644,16 +1639,6 @@ export interface IMessagesService {
    * @remarks Queries the database directly without loading transcript details.
    */
   findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
-
-  /**
-   * Finds the windows a provider's models were seen to stop at: for each requested model, the window the newest reply that asked for at least the
-   * window it reported got, when it asked for more; a model whose newest such reply got the window it asked for has none.
-   * @param providerId The provider identifier.
-   * @param transaction The transaction to read in, or none.
-   * @returns Each capped model's window in tokens, by the requested model, null for the provider's default.
-   * @remarks Queries the database directly without loading transcript details.
-   */
-  findWindowCapsAsync(providerId: string, transaction?: SqlTransaction): Promise<ReadonlyMap<string | null, number>>;
 
   /**
    * Finds an attachment that one of a conversation's messages holds.
@@ -8379,11 +8364,6 @@ export declare class MessagesService implements IMessagesService {
   public findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
 
   /**
-   * @inheritdoc
-   */
-  public findWindowCapsAsync(providerId: string, transaction?: SqlTransaction): Promise<ReadonlyMap<string | null, number>>;
-
-  /**
    * Finds an attachment that one of a conversation's messages holds.
    * @param conversationId The conversation to search.
    * @param path The attachment's saved path.
@@ -8690,10 +8670,9 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * @param planUsage Where `readPlanUsageAsync` keeps what it reads; a `PlanUsageService` on `events` by default.
    * @param teammates Whose speeds `modelCatalogAsync` clears when the catalog no longer lists them; none by default.
    * @param log Where `listAsync` writes a kind whose `refreshDescriptorAsync` failed, with the kind of failure; none by default.
-   * @param messages Where `modelCatalogAsync` finds the windows a provider's models were seen to stop at; none by default.
    */
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
-    planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null, messages?: IMessagesService | null);
+    planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null);
 
   /**
    * Lists the registered kinds, each saying whether it can name a chat: whether its adapter has `askIsolated`.
@@ -8714,8 +8693,6 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * Returns provider-discovered models and their reported capabilities, with whether the provider's
    * answer says it is signed in; a teammate of that provider whose model the catalog lists without the teammate's speed loses its speed.
-   * For an adapter that `reportsModelWindow`, each model's context windows stop at the window `IMessagesService.findWindowCapsAsync` finds for it,
-   * so a model whose replies got less than they asked for offers no more, after a restart too, and a teammate's window above that comes down to it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
 
@@ -11280,7 +11257,7 @@ export interface ITeammatesService {
   /**
    * Clears the speed of each teammate of a provider, and of the default teammate on it, unless the provider's catalog lists the model with that
    * speed, and their permission mode unless the catalog lists that mode; a catalog that names no modes clears none. A teammate's context window
-   * above the most the catalog's model offers comes down to that most, and one it doesn't offer otherwise is cleared.
+   * is cleared too unless the catalog's model offers it.
    * @param providerId The provider whose catalog this is.
    * @param list The provider's catalog.
    * @returns The teammates changed; a cleared default teammate is saved through the preference's own change.

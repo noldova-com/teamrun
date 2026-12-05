@@ -26,7 +26,6 @@ import {
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
-import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { IProviderKindInstallation } from "../../interfaces/i-provider-kind-installation.js";
@@ -48,7 +47,6 @@ export class ProviderKindsService implements IProviderKindsService {
   private readonly planUsage: IPlanUsageService;
   private readonly teammates: ITeammatesService | null;
   private readonly log: ILog | null;
-  private readonly messages: IMessagesService | null;
   private readonly updateChecks: IToolUpdateChecks;
   private readonly installs: Map<string, ProviderKindInstallRun> = new Map();
   private readonly failures: Map<string, string> = new Map();
@@ -57,8 +55,7 @@ export class ProviderKindsService implements IProviderKindsService {
   private listed: boolean = false;
 
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
-    planUsage: IPlanUsageService = new PlanUsageService(events), teammates: ITeammatesService | null = null, log: ILog | null = null,
-    messages: IMessagesService | null = null) {
+    planUsage: IPlanUsageService = new PlanUsageService(events), teammates: ITeammatesService | null = null, log: ILog | null = null) {
     this.registry = registry;
     this.providers = providers;
     this.events = events;
@@ -66,7 +63,6 @@ export class ProviderKindsService implements IProviderKindsService {
     this.planUsage = planUsage;
     this.teammates = teammates;
     this.log = log;
-    this.messages = messages;
     updateChecks.onAllowed(() => this.checkListed());
   }
 
@@ -89,9 +85,7 @@ export class ProviderKindsService implements IProviderKindsService {
     const provider = await this.resolveProviderAsync(params.kind, params.providerId);
     if (provider?.enabled === false)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id]);
-    const listed = await adapter.listModels(provider, params.refresh, params.workingDirectory);
-    const list = Object.isNull(provider) || Object.isNull(this.messages) || adapter.reportsModelWindow !== true ? listed
-      : ProviderKindsService.capWindows(listed, await this.messages.findWindowCapsAsync(provider.id));
+    const list = await adapter.listModels(provider, params.refresh, params.workingDirectory);
     if (!Object.isNull(provider) && !list.partial && Object.isNull(params.workingDirectory))
       await this.teammates?.clearUnlistedAsync(provider.id, list);
     const planMode = adapter.planMode ?? null;
@@ -258,15 +252,6 @@ export class ProviderKindsService implements IProviderKindsService {
     if (provider.kind !== kind)
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderMismatch(providerId, kind), [providerId, kind]);
     return provider;
-  }
-
-  private static capWindows(list: ProviderModelList, caps: ReadonlyMap<string | null, number>): ProviderModelList {
-    if (caps.size === 0)
-      return list;
-    return list.withModels(list.models.map(t => {
-      const cap = [...caps].find(([model]) => t.matches(model))?.[1];
-      return Object.isUndefined(cap) || Object.isNull(t.contextWindows) ? t : t.withContextWindows(t.contextWindows.capAt(cap));
-    }));
   }
 
   private static percent(received: number, total: number): number {

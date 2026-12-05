@@ -3303,6 +3303,11 @@ export declare class Resources {
   public static readonly claudeAutoCompactWindowMinimum: number;
   public static readonly claudeAutoCompactWindowMaximum: number;
   /**
+   * The environment variable that sets Claude Code's auto-compact window and outranks its `autoCompactWindow` setting; a chosen window goes in the
+   * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
+   */
+  public static readonly claudeAutoCompactWindowVariable: string;
+  /**
    * The context windows offered by name, in tokens: 200K, 400K and 1M, each up to the model's window.
    */
   public static readonly claudeContextWindowPresets: readonly number[];
@@ -3818,8 +3823,6 @@ export declare class Resources {
   public static readonly modelCatalogTooLarge: string;
   public static readonly modelDiscoveryTimedOut: string;
   public static readonly claudeDefaultModel: string;
-  /** Ends the id of a Claude model Claude Code lists with a 1M context window, such as `opus[1m]` beside `opus`. */
-  public static readonly claudeLongContextSuffix: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -7773,14 +7776,21 @@ export declare class Resources {
   public static formatPlanDetail(done: number, total: number): string;
   public static formatContextCompacted(kind: string): string;
   /**
-   * Says a Claude model's context window is smaller than the one the person chose, and which listed model has the chosen one.
+   * Says a Claude reply got a smaller context window than the person chose because its model's own window is smaller.
    * @param model The model's name.
-   * @param window The model's window, such as `400K`.
-   * @param wider The name of the listed model with the wider window, or `null` when none is listed, which leaves the choice out.
+   * @param window The window the reply got, such as `200K`.
    * @param chosen The chosen window, such as `1M`.
    * @returns The note.
    */
-  public static formatClaudeWindowNote(model: string, window: string, wider: string | null, chosen: string): string;
+  public static formatClaudeModelWindowNote(model: string, window: string, chosen: string): string;
+  /**
+   * Says a Claude reply got a smaller context window than the person chose though its model has the chosen one, which only Claude Code's managed
+   * settings do, since the window TeamRun passes outranks the person's own settings.
+   * @param window The window the reply got, such as `400K`.
+   * @param chosen The chosen window, such as `1M`.
+   * @returns The note.
+   */
+  public static formatClaudeWindowCappedNote(window: string, chosen: string): string;
   /**
    * Says that a Codex `/` command that acts on the chat's session can't run before the chat has one.
    * @param command The command as shown, such as `/fork`.
@@ -8257,8 +8267,6 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * rest of the turn.
    */
   public readonly planMode: string;
-  /** `true`: a reply's context use reports the model's own window, such as Opus's 400K when 1M was chosen. */
-  public readonly reportsModelWindow: boolean;
 
   /**
    * Initializes the adapter.
@@ -8425,7 +8433,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * one Claude Code accepts. An abort interrupts the session and, after the abort grace, aborts
    * its process. When a resume fails before Claude starts the session, and the turn wasn't
    * interrupted or stopped, it adds a note naming the cause and runs once more in a fresh
-   * session, on the request's fresh prompt. A chosen context window goes to Claude Code as its `autoCompactWindow` setting, and a change
+   * session, on the request's fresh prompt. A chosen context window goes to Claude Code as its `autoCompactWindow` setting and as
+   * `Resources.claudeAutoCompactWindowVariable` in the settings' `env`, which outranks the person's own settings, and a change
    * of it starts the chat's query again on its session, so it applies from the next message.
    * @param request What to run and where.
    * @param listener Where progress is reported.
@@ -9142,12 +9151,13 @@ export declare class ClaudeTurn {
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that doesn't plan first.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
-   * @param windowNote Words the note the reply ends with when the model's window, from the context use, is smaller than `chosenWindow`, given both;
-   * `null`, the default, for no note.
+   * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; `null`,
+   * the default, for the model the result reports. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
+   * names what caps it: the model's own window, or else Claude Code's managed settings.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, windowNote?: ((reported: number, chosen: number) => string) | null);
+    chosenWindow?: number | null, modelName?: string | null);
 
   /**
    * Where the turn reports.

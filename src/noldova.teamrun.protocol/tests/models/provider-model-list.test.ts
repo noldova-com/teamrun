@@ -106,15 +106,6 @@ export class ProviderModelListTests {
   }
 
   @TestMethod
-  public keepsEverythingButItsModelsWhenGivenOthers(): void {
-    const modes = [new ProviderMode("acceptEdits", "Accept edits"), new ProviderMode("plan", "Plan", null, false, true)];
-    const list = new ProviderModelList([new ProviderModel("a", "A", "", null, true, null, null)], true, false, "Max", true, modes, "acceptEdits", true, "plan", true);
-    const models = [new ProviderModel("b", "B", "", null, false, null, null)];
-
-    Assert.areEqual(JSON.stringify({ ...list.toJson(), models: models.map(t => t.toJson()) }), JSON.stringify(list.withModels(models).toJson()));
-  }
-
-  @TestMethod
   public namesAListedPlanModeAndWritesItOnlyWhenNamed(): void {
     const modes = [new ProviderMode("acceptEdits", "Accept edits"), new ProviderMode("plan", "Plan", null, false, true)];
     const list = new ProviderModelList([], true, false, null, false, modes, "acceptEdits");

@@ -147,16 +147,4 @@ export class ProviderModelTests {
     Assert.areEqual("effortNames", Assert.throws(() => new ProviderModel("id", "Label", "", ["low"], false, null, null, null, { max: "Max" }, [], null, null, null, "xhigh"),
       ArgumentException).parameterName);
   }
-
-  @TestMethod
-  public keepsEverythingButItsContextWindowsWhenGivenOthers(): void {
-    const model = new ProviderModel("opus", "Opus", "Description", ["high"], true, "claude-opus", true, "high", { high: "High" },
-      [new ProviderSpeed("fast", "Fast")], null, new ProviderContextWindows([200_000, 1_000_000], 100_000, 1_000_000, false), null, null);
-    const windows = new ProviderContextWindows([200_000], 100_000, 400_000, true);
-
-    const changed = model.withContextWindows(windows);
-
-    Assert.areEqual(JSON.stringify({ ...model.toJson(), contextWindows: windows.toJson() }), JSON.stringify(changed.toJson()));
-    Assert.isFalse("contextWindows" in model.withContextWindows(null).toJson());
-  }
 }

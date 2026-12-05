@@ -81,7 +81,6 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public explorerUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
   public planMode: string | null = null;
-  public reportsModelWindow: boolean = false;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];

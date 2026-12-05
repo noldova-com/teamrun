@@ -19,7 +19,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
-- **Context window with Claude:** a model whose replies report a smaller window than the one chosen, such as Opus at 400K when 1M was chosen, now offers windows only up to the reported one, after a restart too, and a teammate saved with a wider window shows the model's own; the reply notes it, such as "Opus has a 400K context window. Choose Opus (1M context) for 1M." (#565).
+- **Context window with Claude:** a teammate's chosen window now applies even when your Claude Code settings set `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which before held every TeamRun chat with Claude to that size, and a reply that still gets less than was chosen ends with a note naming what caps it (#565).
 - **Quit and start:** TeamRun now needs Noldova Desktop 0.0.36, which ends TeamRun's runtime and its child processes at quit even when a reply or a command hangs, and ends a hung runtime at the next start instead of failing with "A runtime held the data directory but was not reachable within 60 s"; on Windows, a runtime started from Git Bash finds `SystemRoot` again, so it finds Windows PowerShell and no longer logs "SystemRoot is not set" on every program start (#533).
 - **Background tasks with Claude:** a task that ends just as its teammate's reply finishes, after the reply's last step, now wakes the teammate with its result, and tasks that end together wake it once with all their results; before, no reply started for it (#523).
 

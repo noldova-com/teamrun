@@ -27,7 +27,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDetail, TurnOutcome, TurnResult, TurnStart, UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, ObservedSettings, type PlanWindow, ReplyUsage }
   from "@noldova/teamrun.protocol";
-import { ApprovalQuestion, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
@@ -80,14 +80,14 @@ export class ClaudeTurn {
   private planned: { readonly windows: readonly PlanWindow[]; readonly readAt: string } | null = null;
   private readonly notes: string[] = [];
   private readonly chosenWindow: number | null;
-  private readonly windowNote: ((reported: number, chosen: number) => string) | null;
+  private readonly modelName: string | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null,
-    windowNote: ((reported: number, chosen: number) => string) | null = null) {
+    modelName: string | null = null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -98,7 +98,7 @@ export class ClaudeTurn {
     this.subAgents = subAgents;
     this.leavePlan = leavePlan;
     this.chosenWindow = chosenWindow;
-    this.windowNote = windowNote;
+    this.modelName = modelName;
   }
 
   public get turnListener(): ITurnListener {
@@ -455,11 +455,17 @@ export class ClaudeTurn {
     const reply = ClaudeUsageReader.readReply(message, this.billed);
     const context = await this.readContext(query);
     this.compactable = !Object.isNull(context) && context.usedTokens >= Resources.idleCompactionTokens && ClaudeUsageReader.readsHourCache(message);
-    if (!Object.isNull(context) && !Object.isNull(this.chosenWindow) && !Object.isNull(this.windowNote) && this.chosenWindow > context.windowTokens)
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.windowNote(context.windowTokens, this.chosenWindow), null, null));
+    if (!Object.isNull(context) && !Object.isNull(this.chosenWindow) && this.chosenWindow > context.windowTokens)
+      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.windowNoteOf(context.windowTokens, this.chosenWindow), null, null));
     const reported = Object.isNull(context) ? reply : (reply ?? ClaudeTurn.noReplyUsage).merge(new ReplyUsage(null, null, null, context));
     if (!Object.isNull(reported))
       await this.listener.onUsageAsync(reported);
+  }
+
+  private windowNoteOf(window: number, chosen: number): string {
+    const [shown, wanted] = [ProviderContextWindows.nameOf(window), ProviderContextWindows.nameOf(chosen)];
+    return Object.isNull(this.reportedWindow) || this.reportedWindow >= chosen ? Resources.formatClaudeWindowCappedNote(shown, wanted)
+      : Resources.formatClaudeModelWindowNote(this.modelName ?? this.currentObserved.model ?? Resources.claudeDisplayName, shown, wanted);
   }
 
   private async readContext(query: IClaudeQuery): Promise<ContextUsage | null> {

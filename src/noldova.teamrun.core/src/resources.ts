@@ -300,14 +300,6 @@ export class Resources {
     "SELECT json_extract(json, '$.provenance.usage.context.windowTokens') AS windowTokens FROM messages "
     + "WHERE json_extract(json, '$.provenance.requested.kind') = (SELECT kind FROM providers WHERE id = ?) AND json_extract(json, '$.provenance.requested.model') IS ? "
     + "AND json_type(json, '$.provenance.usage.context.windowTokens') = 'integer' ORDER BY json_extract(json, '$.endedAt') DESC LIMIT 1";
-  public static readonly modelColumn: string = "model";
-  public static readonly requestedWindowColumn: string = "contextWindow";
-  public static readonly selectWindowCaps: string =
-    "SELECT json_extract(json, '$.provenance.requested.model') AS model, json_extract(json, '$.provenance.usage.context.windowTokens') AS windowTokens, "
-    + "json_extract(json, '$.provenance.requested.contextWindow') AS contextWindow, MAX(json_extract(json, '$.endedAt')) FROM messages "
-    + "WHERE json_extract(json, '$.provenance.providerId') = ? AND json_type(json, '$.provenance.usage.context.windowTokens') = 'integer' "
-    + "AND json_extract(json, '$.provenance.requested.contextWindow') >= json_extract(json, '$.provenance.usage.context.windowTokens') "
-    + "GROUP BY json_extract(json, '$.provenance.requested.model')";
   public static readonly selectResumableSession: string =
     "SELECT json_extract(json, '$.provenance.nativeSessionId') AS nativeSessionId FROM messages WHERE chatId = ? "
     + "AND json_extract(json, '$.provenance.requested.kind') = ? AND json_extract(json, '$.provenance.providerId') IS ? "
