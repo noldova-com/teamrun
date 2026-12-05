@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { NameOrder, type Organization, OrganizationNodeKind, OrganizationParent, type Teammate } from "@noldova/teamrun.protocol";
+import { type Organization, OrganizationNodeKind, OrganizationParent, type Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { OrganizationExplorerDepartment } from "./organization-explorer-department";
@@ -30,9 +30,9 @@ export class OrganizationExplorer {
   }
 
   public static of(organization: Organization, teammates: readonly Teammate[]): OrganizationExplorer {
-    const unplaced = organization.unplaced(teammates.map(t => t.id));
-    const teammatesIn = (departmentId: string | null): readonly Teammate[] =>
-      NameOrder.sort(teammates.filter(t => !unplaced.includes(t.id) && organization.departmentOf(t.id) === departmentId), t => t.name);
+    const teammatesUnder = (parent: OrganizationParent): readonly Teammate[] => organization.childrenOf(parent).flatMap(key =>
+      key.kind === OrganizationNodeKind.Department ? [] : [...teammates.filter(t => key.equals(OrganizationParent.teammate(t.id))), ...teammatesUnder(key)]);
+    const teammatesIn = (departmentId: string | null): readonly Teammate[] => teammatesUnder(OrganizationParent.departmentOrPerson(departmentId));
     const departments: OrganizationExplorerDepartment[] = [];
     const visit = (parent: OrganizationParent, path: readonly string[]): void => {
       for (const child of organization.childrenOf(parent)) {

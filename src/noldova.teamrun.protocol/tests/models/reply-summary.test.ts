@@ -137,6 +137,23 @@ export class ReplySummaryTests {
   }
 
   @TestMethod
+  public leavesAReplyWhosePlanWasSupersededOutOfThePlanPanelOnlyAndCarriesTheMarkThroughJson(): void {
+    const plan = new MessageDetail(1, DetailKind.Plan, "Move the cache", { steps: [], explanation: null, text: "# Move the cache" }, "t");
+    const agent = new MessageDetail(2, DetailKind.SubAgent, "Find the parser", { toolUseId: "t1", status: "Running", isBackground: true, description: "Find the parser" }, "t");
+    const superseded = ReplySummary.fromMessage(ReplySummaryTests.message([plan, agent]), false, true);
+    const both = ReplySummary.fromJson(ReplySummary.fromMessage(ReplySummaryTests.message([plan]), true, true).toJson());
+
+    Assert.isFalse(superseded.matches(ReplyPanel.Plan));
+    Assert.isTrue(superseded.matches(ReplyPanel.SubAgents));
+    Assert.areEqual("false,true", [ReplySummary.fromJson(superseded.toJson())].map(t => `${t.planCleared},${t.planSuperseded}`).join());
+    Assert.areEqual("true,true", `${both.planCleared},${both.planSuperseded}`);
+    Assert.isTrue(new ReplySummary(superseded.preview, [], false, true).planSuperseded);
+    Assert.isFalse(new ReplySummary(superseded.preview, []).planSuperseded);
+    Assert.isTrue(superseded.toJson()["planSuperseded"] === true);
+    Assert.isFalse("planCleared" in superseded.toJson());
+  }
+
+  @TestMethod
   public listsAReplyInTheSubAgentsPanelOnlyWhenItStartedASubAgentItselfAndKeepsTheSubAgentWhole(): void {
     const payload = new SubAgent("t1", "Explore", "Find the parser", "haiku", SubAgentStatus.Completed, false, 14, 38200, 72000, `${"Found it. ".repeat(200)}`).toJson();
     const agent = new MessageDetail(1, DetailKind.SubAgent, "Find the parser", payload, "t");

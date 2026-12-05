@@ -42,63 +42,81 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-icon-button nolSectionHeaderAction class="nol-teamrun-new-organization" [icon]="resources.addIcon" [label]="resources.newOrganizationTitle"
       (click)="createOrganization()"></button>
   </nol-section-header>
-  <div class="nol-teamrun-organization-list" [id]="resources.organizationsGroupId" [attr.role]="organizations().length === 0 ? null : 'tree'"
-    [attr.aria-label]="organizations().length === 0 ? null : resources.organizationsTitle">
+  <div cdkDropList class="nol-teamrun-drop-list nol-teamrun-organization-list" [id]="resources.organizationsGroupId" [attr.role]="organizations().length === 0 ? null : 'tree'"
+    [attr.aria-label]="organizations().length === 0 ? null : resources.organizationsTitle" (cdkDropListDropped)="dropOrganization($event)">
     @if (isGroupOpen(groups.Organizations)) {
       @for (organization of organizations(); track organization.id) {
-        <div class="nol-teamrun-row nol-teamrun-organization-row" [class.nol-teamrun-selected]="isOrganizationMarked(organization.id)"
-          [attr.aria-selected]="isOrganizationMarked(organization.id)" [nolTeamrunTreeItem]="organizationsTree" [treeKey]="organization.key"
-          [treeLabel]="organization.name" [treeExpanded]="!isCollapsed(organization.key)" [nolTooltip]="organization.folder ?? organization.name" [nolTooltipSide]="beside"
-          [attr.aria-owns]="isCollapsed(organization.key) ? null : listIdOf(organization.key)" [nolContextMenuTriggerFor]="organizationMenu"
-          (toggled)="layout.toggleProject(organization.key)" (activated)="openOrganization(organization)">
-          <span class="nol-teamrun-twistie" aria-hidden="true" (click)="layout.toggleProject(organization.key)">
-            <span class="nol-teamrun-glyph material-symbols-rounded">{{ isCollapsed(organization.key) ? resources.collapsedIcon : resources.expandedIcon }}</span>
-          </span>
-          <span class="nol-teamrun-label nol-teamrun-organization-name" (click)="chooseOrganization(organization)">{{ organization.name }}</span>
-          <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon"
-            [label]="resources.rowMenuLabel" [nolMenuTriggerFor]="organizationMenu"></button>
-          <ng-template #organizationMenu>
-            <nol-menu>
-              <button nol-menu-item [icon]="resources.organizationViewIcon" [label]="resources.openOrganizationLabel" (triggered)="openOrganization(organization)"></button>
-              <button nol-menu-item [icon]="resources.editIcon" [label]="resources.renameConversationLabel" (triggered)="renameOrganization(organization)"></button>
-              <button nol-menu-item [icon]="resources.attachFolderIcon"
-                [label]="organization.folder === null ? resources.setOrganizationFolderLabel : resources.changeOrganizationFolderLabel"
-                (triggered)="chooseOrganizationFolder(organization)"></button>
-              @if (organization.folder !== null) {
-                <button nol-menu-item [icon]="resources.detachFolderIcon" [label]="resources.clearOrganizationFolderLabel" (triggered)="clearOrganizationFolder(organization)"></button>
-              }
-              <button nol-menu-item [icon]="resources.organizationDeleteIcon" [label]="resources.organizationDeleteLabel" (triggered)="removeOrganization(organization)"></button>
-            </nol-menu>
-          </ng-template>
-        </div>
-        @if (!isCollapsed(organization.key)) {
-          <div role="group" [id]="listIdOf(organization.key)">
-            @for (teammate of organization.teammates; track teammate.id) {
-              <ng-container [ngTemplateOutlet]="teammateRow"
-                [ngTemplateOutletContext]="{ $implicit: teammate, organizationId: organization.id, parentKey: organization.key, deep: false }" />
-            }
-            @for (department of organization.departments; track department.id) {
-              <div class="nol-teamrun-row nol-teamrun-organization-row nol-teamrun-department-row nol-teamrun-nested" [nolTeamrunTreeItem]="organizationsTree"
-                [treeKey]="department.id" [treeLabel]="department.path" [treeParent]="organization.key" [treeExpanded]="!isCollapsed(department.id)"
-                [attr.aria-owns]="isCollapsed(department.id) ? null : listIdOf(department.id)" (toggled)="layout.toggleProject(department.id)"
-                (activated)="layout.toggleProject(department.id)">
-                <span class="nol-teamrun-twistie" aria-hidden="true" (click)="layout.toggleProject(department.id)">
-                  <span class="nol-teamrun-glyph material-symbols-rounded">{{ isCollapsed(department.id) ? resources.collapsedIcon : resources.expandedIcon }}</span>
-                </span>
-                <nol-teamrun-organization-type-icon [type]="department.type" />
-                <span class="nol-teamrun-label nol-teamrun-organization-name" (click)="layout.toggleProject(department.id)">{{ department.path }}</span>
-              </div>
-              @if (!isCollapsed(department.id)) {
-                <div role="group" [id]="listIdOf(department.id)">
-                  @for (teammate of department.teammates; track teammate.id) {
-                    <ng-container [ngTemplateOutlet]="teammateRow"
-                      [ngTemplateOutletContext]="{ $implicit: teammate, organizationId: organization.id, parentKey: department.id, deep: true }" />
-                  }
-                </div>
-              }
-            }
+        <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="organization.id">
+          <div cdkDragHandle class="nol-teamrun-row nol-teamrun-organization-row" [class.nol-teamrun-selected]="isOrganizationMarked(organization.id)"
+            [attr.aria-selected]="isOrganizationMarked(organization.id)" [nolTeamrunTreeItem]="organizationsTree" [treeKey]="organization.key"
+            [treeLabel]="organization.name" [treeExpanded]="!isCollapsed(organization.key)" [treeMovable]="true" [attr.aria-keyshortcuts]="moveShortcuts"
+            [nolTooltip]="organization.folder ?? organization.name" [nolTooltipSide]="beside"
+            [attr.aria-owns]="isCollapsed(organization.key) ? null : listIdOf(organization.key)" [nolContextMenuTriggerFor]="organizationMenu"
+            (toggled)="layout.toggleProject(organization.key)" (activated)="openOrganization(organization)" (moved)="moveOrganization(organization, $event)">
+            <span class="nol-teamrun-twistie" aria-hidden="true" (click)="layout.toggleProject(organization.key)">
+              <span class="nol-teamrun-glyph material-symbols-rounded">{{ isCollapsed(organization.key) ? resources.collapsedIcon : resources.expandedIcon }}</span>
+            </span>
+            <span class="nol-teamrun-label nol-teamrun-organization-name" (click)="chooseOrganization(organization)">{{ organization.name }}</span>
+            <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon"
+              [label]="resources.rowMenuLabel" [nolMenuTriggerFor]="organizationMenu"></button>
+            <ng-template #organizationMenu>
+              <nol-menu>
+                <button nol-menu-item [icon]="resources.organizationViewIcon" [label]="resources.openOrganizationLabel" (triggered)="openOrganization(organization)"></button>
+                <button nol-menu-item [icon]="resources.editIcon" [label]="resources.renameConversationLabel" (triggered)="renameOrganization(organization)"></button>
+                <button nol-menu-item [icon]="resources.attachFolderIcon"
+                  [label]="organization.folder === null ? resources.setOrganizationFolderLabel : resources.changeOrganizationFolderLabel"
+                  (triggered)="chooseOrganizationFolder(organization)"></button>
+                @if (organization.folder !== null) {
+                  <button nol-menu-item [icon]="resources.detachFolderIcon" [label]="resources.clearOrganizationFolderLabel" (triggered)="clearOrganizationFolder(organization)"></button>
+                }
+                <button nol-menu-item [icon]="resources.organizationDeleteIcon" [label]="resources.organizationDeleteLabel" (triggered)="removeOrganization(organization)"></button>
+              </nol-menu>
+            </ng-template>
           </div>
-        }
+          @if (!isCollapsed(organization.key)) {
+            <div role="group" [id]="listIdOf(organization.key)">
+              <div cdkDropList class="nol-teamrun-drop-list" role="none" [cdkDropListSortPredicate]="isSibling"
+                (cdkDropListDropped)="dropTeammate(organization.id, organization.teammates, $event)">
+                @for (teammate of organization.teammates; track teammate.id) {
+                  <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="memberKeyOf(organization.id, teammate.id)">
+                    <ng-container [ngTemplateOutlet]="teammateRow"
+                      [ngTemplateOutletContext]="{ $implicit: teammate, organizationId: organization.id, parentKey: organization.key, group: organization.teammates, deep: false }" />
+                  </div>
+                }
+              </div>
+              <div cdkDropList class="nol-teamrun-drop-list" role="none" [cdkDropListSortPredicate]="isSibling"
+                (cdkDropListDropped)="dropDepartment(organization.id, organization.departments, $event)">
+                @for (department of organization.departments; track department.id) {
+                  <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="department.id">
+                    <div cdkDragHandle class="nol-teamrun-row nol-teamrun-organization-row nol-teamrun-department-row nol-teamrun-nested" [nolTeamrunTreeItem]="organizationsTree"
+                      [treeKey]="department.id" [treeLabel]="department.path" [treeParent]="organization.key" [treeExpanded]="!isCollapsed(department.id)" [treeMovable]="true"
+                      [attr.aria-keyshortcuts]="moveShortcuts" [attr.aria-owns]="isCollapsed(department.id) ? null : listIdOf(department.id)"
+                      (toggled)="layout.toggleProject(department.id)" (activated)="layout.toggleProject(department.id)" (moved)="moveDepartment(organization, department, $event)">
+                      <span class="nol-teamrun-twistie" aria-hidden="true" (click)="layout.toggleProject(department.id)">
+                        <span class="nol-teamrun-glyph material-symbols-rounded">{{ isCollapsed(department.id) ? resources.collapsedIcon : resources.expandedIcon }}</span>
+                      </span>
+                      <nol-teamrun-organization-type-icon [type]="department.type" />
+                      <span class="nol-teamrun-label nol-teamrun-organization-name" (click)="layout.toggleProject(department.id)">{{ department.path }}</span>
+                    </div>
+                    @if (!isCollapsed(department.id)) {
+                      <div role="group" [id]="listIdOf(department.id)">
+                        <div cdkDropList class="nol-teamrun-drop-list" role="none" [cdkDropListSortPredicate]="isSibling"
+                          (cdkDropListDropped)="dropTeammate(organization.id, department.teammates, $event)">
+                          @for (teammate of department.teammates; track teammate.id) {
+                            <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="memberKeyOf(organization.id, teammate.id)">
+                              <ng-container [ngTemplateOutlet]="teammateRow"
+                                [ngTemplateOutletContext]="{ $implicit: teammate, organizationId: organization.id, parentKey: department.id, group: department.teammates, deep: true }" />
+                            </div>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
       }
     }
   </div>
@@ -181,11 +199,12 @@ LICENSE file in the root directory of this source tree.
       }
     </div>
   }
-<ng-template #teammateRow let-teammate let-organizationId="organizationId" let-parentKey="parentKey" let-deep="deep">
+<ng-template #teammateRow let-teammate let-organizationId="organizationId" let-parentKey="parentKey" let-group="group" let-deep="deep">
   <div class="nol-teamrun-row nol-teamrun-teammate-row" [class.nol-teamrun-nested]="!deep" [class.nol-teamrun-nested-twice]="deep"
     [class.nol-teamrun-selected]="isChatMarked(organizationId, teammate)" [attr.aria-selected]="isChatMarked(organizationId, teammate)" [nolTeamrunTreeItem]="organizationsTree"
-    [treeKey]="parentKey + resources.imageKeySeparator + teammate.id" [treeLabel]="teammate.name" [treeParent]="parentKey" [treeLevel]="deep ? 3 : 2"
-    [nolTooltip]="placeOf(organizationId, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu" (activated)="openTeammate(organizationId, teammate)">
+    [treeKey]="parentKey + resources.imageKeySeparator + teammate.id" [treeLabel]="teammate.name" [treeParent]="parentKey" [treeLevel]="deep ? 3 : 2" [treeMovable]="true"
+    [attr.aria-keyshortcuts]="moveShortcuts" [nolTooltip]="placeOf(organizationId, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu"
+    (activated)="openTeammate(organizationId, teammate)" (moved)="moveTeammate(organizationId, parentKey, group, teammate, $event)">
     <span class="nol-teamrun-twistie"><nol-teamrun-teammate-status [teammateId]="teammate.id" [labelled]="false" /></span>
     <span class="nol-teamrun-label nol-teamrun-teammate-name" (click)="openTeammate(organizationId, teammate)">{{ teammate.name }}</span>
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon"

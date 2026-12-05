@@ -12,7 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, OrganizationService } from "@noldova/teamrun.core";
 import {
   ConversationCreateParams, type Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, ErrorCode, Harness,
-  NodeTypeCreateParams, NodeTypeIdParams, NodeTypeUpdateParams, type Organization, OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationLayoutSaveParams, OrganizationNodeKind, OrganizationParent,
+  NodeTypeCreateParams, NodeTypeIdParams, NodeTypeUpdateParams, type Organization, OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationLayoutSaveParams, OrganizationMoveParams, OrganizationNodeKind, OrganizationParent,
   OrganizationUpdateParams, Resources, type Teammate, TeammateCreateParams, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -398,6 +398,29 @@ export class OrganizationServiceTests {
     Assert.areEqual("Insert,Insert,Update,Delete,Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Organization));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.deleteOrganizationAsync(new OrganizationIdParams(lab.id)));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.updateOrganizationAsync(new OrganizationUpdateParams(lab.id, "Lab", null)));
+  }
+
+  @TestMethod
+  public async movesAnOrganizationToAnotherPlaceRenumberingTheOthersAndPutsAPlacePastTheLastLast(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", "/work/studio"));
+    const lab = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Lab", null));
+    const list = async (): Promise<string> => (await host.organization.listAsync()).map(t => `${t.name}:${t.order}`).join(",");
+
+    const first = await host.organization.moveOrganizationAsync(new OrganizationMoveParams(lab.id, 0));
+    const firstList = await list();
+    const unmoved = await host.organization.moveOrganizationAsync(new OrganizationMoveParams(studio.id, 99));
+    const last = await host.organization.moveOrganizationAsync(new OrganizationMoveParams(OrganizationServiceTests.mine, 5));
+
+    Assert.areEqual([lab.id, OrganizationServiceTests.mine, studio.id].join(","), first.join(","));
+    Assert.areEqual("Lab:0,My organization:1,Studio:2", firstList);
+    Assert.areEqual(0, unmoved.length);
+    Assert.areEqual([studio.id, OrganizationServiceTests.mine].join(","), last.join(","));
+    Assert.areEqual("Lab:0,Studio:1,My organization:2", await list());
+    Assert.areEqual("/work/studio", (await host.organization.findAsync(studio.id))?.folder);
+    Assert.areEqual("Insert,Insert,Update,Update,Update,Update,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Organization));
+    await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.moveOrganizationAsync(new OrganizationMoveParams("gone", 0)));
+    Assert.areEqual("Lab:0,Studio:1,My organization:2", await list());
   }
 
   @TestMethod

@@ -193,6 +193,14 @@ export class ReplyHistoryService {
     return expansion;
   }
 
+  private static removeSuperseded(source: ReplyHistorySource, newer: ReplySummary): void {
+    const superseded = source.items.filter(t => t.preview.sequence < newer.preview.sequence && t.preview.teammateId === newer.preview.teammateId
+      && (!Object.isNull(t.preview.teammateId) || t.preview.provenance?.providerId === newer.preview.provenance?.providerId)
+      && ReplyPlan.ofDetails(t.preview.details)?.isUnfinished === true);
+    for (const reply of superseded)
+      source.remove(reply.preview.id);
+  }
+
   private async loadNewest(conversationId: string): Promise<void> {
     const generation = this.generation;
     const page = await this.readPage(conversationId, null);
@@ -303,8 +311,11 @@ export class ReplyHistoryService {
         this.ranCommandsSignal.set(true);
       if (Object.isNull(summary) || !summary.matches(this.panel))
         source.remove(messageId);
-      else if (!this.hasMoreSignal() || summary.preview.sequence > oldest)
+      else if (!this.hasMoreSignal() || summary.preview.sequence > oldest) {
         source.put(summary);
+        if (this.panel === ReplyPanel.Plan)
+          ReplyHistoryService.removeSuperseded(source, summary);
+      }
     }
     catch (error) {
       if (generation === this.generation)

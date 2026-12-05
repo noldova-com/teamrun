@@ -929,6 +929,15 @@ describe("FormatterService", () => {
     expect(formatter().callsOf(ended, formatter().activity(ended), null).at(-1)?.status).toBe(ToolCallStatus.Succeeded);
   });
 
+  it("adds the working time of the replies a reply's group continues with to its own, counting one that hasn't started as none", () => {
+    const start = Date.parse(SampleData.timestamp);
+    const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
+    const ended = new Message("f1", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [], SampleData.provenance, at(0), at(10), at(40));
+    const waiting = new Message("f2", "c1", 3, MessageAuthor.Provider, "r1", MessageStatus.Pending, [], SampleData.provenance, at(50), null, null);
+
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [ended, waiting])).toBe(Resources.formatWorkedFor("30s"));
+  });
+
   it("labels activity with the duration and the step count", () => {
     const running = reply([detail(0, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "t1" })], MessageStatus.Running);
     const start = Date.parse(SampleData.timestamp);

@@ -30,7 +30,7 @@ import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, Cha
   ComposerDefaultSaveParams } from "@noldova/teamrun.protocol";
 import { Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, NodeType, NodeTypeCreateParams,
   NodeTypeIdParams, NodeTypeUpdateParams, Organization, OrganizationParent, TeammatePlaceParams } from "@noldova/teamrun.protocol";
-import { OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationUpdateParams } from "@noldova/teamrun.protocol";
+import { OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationMoveParams, OrganizationUpdateParams } from "@noldova/teamrun.protocol";
 import { OrganizationLayoutSaveParams } from "@noldova/teamrun.protocol";
 import { SenderEnvironment, SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentStopParams, SubAgentWaitParams, SubAgentWaitResult } from "@noldova/teamrun.protocol";
 import {
@@ -400,6 +400,41 @@ export class RequestDispatcherTests {
     Assert.areEqual(ErrorCode.NotFound, unknown.info?.name);
     Assert.isNull(last);
     Assert.areEqual(0, none.length);
+  }
+
+  @TestMethod
+  public async movesAnOrganizationPublishingEachOneWhosePlaceChangedAndNothingForAMoveToWhereItIs(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const studio = Organization.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationCreate, new OrganizationCreateParams("Studio", null).toJson()));
+    const lab = Organization.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationCreate, new OrganizationCreateParams("Lab", null).toJson()));
+    const created = host.listener.count(EventName.OrganizationChanged);
+
+    const moved = Organization.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationMove, new OrganizationMoveParams(lab.id, 0).toJson()));
+    const published = host.listener.events.filter(t => t.name === EventName.OrganizationChanged).slice(created).map(t => Organization.fromJson(t.payload));
+    const unmoved = Organization.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationMove, new OrganizationMoveParams(studio.id, 9).toJson()));
+    const unknown = await host.dispatcher.dispatch(new Request("r", MethodName.OrganizationMove, new OrganizationMoveParams("gone", 0).toJson()));
+
+    Assert.areEqual("Lab:0", `${moved.name}:${moved.order}`);
+    Assert.areEqual("Lab:0,My organization:1,Studio:2", published.map(t => `${t.name}:${t.order}`).join(","));
+    Assert.areEqual("Studio:2", `${unmoved.name}:${unmoved.order}`);
+    Assert.areEqual(created + 3, host.listener.count(EventName.OrganizationChanged));
+    Assert.areEqual(ErrorCode.NotFound, unknown.info?.name);
+  }
+
+  @TestMethod
+  public async answersNothingForAnOrganizationMovedAndDeletedAtOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const studio = Organization.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationCreate, new OrganizationCreateParams("Studio", null).toJson()));
+
+    const [moved, deleted] = await Promise.all([
+      RequestDispatcherTests.succeed(host, MethodName.OrganizationMove, new OrganizationMoveParams(studio.id, 0).toJson()),
+      RequestDispatcherTests.succeed(host, MethodName.OrganizationDelete, new OrganizationIdParams(studio.id).toJson())
+    ]);
+
+    Assert.isNull(moved);
+    Assert.isNull(deleted);
+    Assert.areEqual("My organization", RequestDispatcherTests.organizations(await RequestDispatcherTests.succeed(host, MethodName.OrganizationList, null))
+      .map(t => t.name).join(","));
   }
 
   @TestMethod
