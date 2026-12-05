@@ -55,7 +55,7 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-button class="dismiss" [variant]="text" (click)="organization.clearActionError()">{{ resources.dismissLabel }}</button>
   </div>
 }
-<div class="body">
+<div class="body" [class.chat-hidden]="!layout.layout().isChatShown">
   <main class="chart">
     <nol-canvas class="canvas" [label]="resources.organizationStructureLabel" [fitAlignment]="top" [dotSize]="resources.organizationCanvasDotSize"
       [dotGap]="resources.organizationCanvasDotGap" [controlsPlacement]="floating" [isFlush]="true">

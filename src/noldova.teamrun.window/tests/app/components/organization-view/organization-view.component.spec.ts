@@ -2044,6 +2044,7 @@ describe("OrganizationViewComponent", () => {
       const hiddenChart = box(".chart");
       const hiddenBody = box(".body");
       const hiddenMessages = all("aside.messages").map(t => [t.hidden, getComputedStyle(t).visibility]);
+      const hiddenPanel = box("aside.messages");
       const hiddenPlace = place();
       toggle().click();
       await Wait.until(() => expect(saves).toHaveLength(2));
@@ -2053,6 +2054,8 @@ describe("OrganizationViewComponent", () => {
       AppearanceFixture.expectPixels(hiddenChart.left, hiddenBody.left);
       AppearanceFixture.expectPixels(hiddenChart.width, hiddenBody.width);
       AppearanceFixture.expectPixels(hiddenChart.width, shownChart.width + shownMessages.width);
+      AppearanceFixture.expectPixels(hiddenPanel.width, shownMessages.width);
+      AppearanceFixture.expectPixels(hiddenPanel.height, shownMessages.height);
       for (const [index, value] of hiddenPlace.entries())
         AppearanceFixture.expectPixels(value, shownPlace[index] ?? Number.NaN);
       AppearanceFixture.expectPixels(box(".chart").width, shownChart.width);
@@ -2061,6 +2064,45 @@ describe("OrganizationViewComponent", () => {
       expect([shownLooks, hiddenLooks, hiddenMessages, looks(), texts("aside.messages .nol-teamrun-organization-chat-title"), draft(), scrolled > 0])
         .toEqual([["forumChat", false, "true"], ["forumChat", true, "false"], [[true, "hidden"]], ["forumChat", false, "true"], ["Chat with Alice"], "Status?", true]);
       expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);
+    });
+
+    it("gives a narrow view's chart the body's whole height while the chat under it is hidden, keeping the hidden chat at its shown size, and puts the chat back under the chart when shown", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      await create();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
+      for (const height of ["76rem", "40rem"]) {
+        element().style.width = "40rem";
+        element().style.height = height;
+        await settle();
+        const shownChart = box(".chart");
+        const shownMessages = box("aside.messages");
+        const body = one(".body");
+
+        one(".top .chat-shown").click();
+        await Wait.until(() => expect(one("aside.messages").hidden).toBe(true));
+        await settle();
+        const hiddenChart = box(".chart");
+        const hiddenMessages = box("aside.messages");
+        const bodyBox = body.getBoundingClientRect();
+        const bodyHeight = body.clientHeight;
+        one(".top .chat-shown").click();
+        await Wait.until(() => expect(one("aside.messages").hidden).toBe(false));
+        await settle();
+
+        AppearanceFixture.expectPixels(shownChart.height, 32 * rem);
+        AppearanceFixture.expectPixels(shownMessages.top, shownChart.bottom);
+        AppearanceFixture.expectPixels(hiddenChart.top, bodyBox.top);
+        AppearanceFixture.expectPixels(hiddenChart.height, bodyHeight);
+        AppearanceFixture.expectPixels(hiddenChart.left, shownChart.left);
+        AppearanceFixture.expectPixels(hiddenChart.width, shownChart.width);
+        AppearanceFixture.expectPixels(hiddenMessages.width, shownMessages.width);
+        AppearanceFixture.expectPixels(hiddenMessages.height, shownMessages.height);
+        const sizes = (rect: DOMRect): number[] => [rect.left, rect.top, rect.width, rect.height];
+        const again = [...sizes(box(".chart")), ...sizes(box("aside.messages"))];
+        for (const [index, value] of [...sizes(shownChart), ...sizes(shownMessages)].entries())
+          AppearanceFixture.expectPixels(again[index] ?? Number.NaN, value);
+      }
     });
 
     it("opens with the chart across the whole width and the toggle off when its organization's layout keeps the chat hidden", async () => {
