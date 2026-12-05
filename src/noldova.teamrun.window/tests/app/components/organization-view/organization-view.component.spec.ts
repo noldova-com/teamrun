@@ -2048,6 +2048,7 @@ describe("OrganizationViewComponent", () => {
       toggle().click();
       await Wait.until(() => expect(saves).toHaveLength(2));
       await settle();
+      await Wait.until(() => AppearanceFixture.expectPixels(viewport().scrollTop, scrolled));
 
       AppearanceFixture.expectPixels(hiddenChart.left, hiddenBody.left);
       AppearanceFixture.expectPixels(hiddenChart.width, hiddenBody.width);
@@ -2057,7 +2058,6 @@ describe("OrganizationViewComponent", () => {
       AppearanceFixture.expectPixels(box(".chart").width, shownChart.width);
       AppearanceFixture.expectPixels(box("aside.messages").left, shownMessages.left);
       AppearanceFixture.expectPixels(box("aside.messages").width, shownMessages.width);
-      AppearanceFixture.expectPixels(viewport().scrollTop, scrolled);
       expect([shownLooks, hiddenLooks, hiddenMessages, looks(), texts("aside.messages .nol-teamrun-organization-chat-title"), draft(), scrolled > 0])
         .toEqual([["forumChat", false, "true"], ["forumChat", true, "false"], [[true, "hidden"]], ["forumChat", false, "true"], ["Chat with Alice"], "Status?", true]);
       expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);

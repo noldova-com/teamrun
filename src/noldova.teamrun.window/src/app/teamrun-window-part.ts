@@ -226,7 +226,7 @@ export class TeamRunWindowPart implements IWindowPart {
     return new CommandContribution(name, title, Resources.organizationChatIcon, null, () => {
       state()?.showChat(shown);
       return Promise.resolve(null);
-    }, () => true, null, () => {
+    }, () => !Object.isNull(state()), null, () => {
       const found = state();
       return !Object.isNull(found) && found.layout().isChatShown !== shown;
     });
