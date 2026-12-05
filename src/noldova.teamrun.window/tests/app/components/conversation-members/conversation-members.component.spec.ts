@@ -453,6 +453,18 @@ describe("ConversationMembersComponent", () => {
       .toEqual(["/work/api", Resources.formatExtraFoldersLabel(1, 0), false]);
   });
 
+  it("marks no folder missing when the folders can't be checked, and still counts them", async () => {
+    await create(t => t.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/work/api"], SampleData.timestamp).toJson())
+      .fail(MethodName.ChatFolderCheck, "The engine stopped."));
+
+    await store.addFolder(SampleData.conversation.id, "/work/api");
+    await Wait.until(() => expect(context.count(MethodName.ChatFolderCheck)).toBe(1));
+    await settle();
+
+    expect([foldersButton().getAttribute("aria-label"), foldersButton().classList.contains("nol-teamrun-extra-folders-missing")])
+      .toEqual([Resources.formatExtraFoldersLabel(1, 0), false]);
+  });
+
   it("says in the folder menu when the chat's provider doesn't get extra folders, with its reason", async () => {
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot("no flag for a chat")
       : AbilityCell.works(AbilitySource.Outside)).toJson()]));

@@ -8029,8 +8029,8 @@ export declare class Resources {
   public static readonly codexExtraFoldersAbility: string;
   public static readonly acpExtraFoldersAbility: string;
   public static readonly piExtraFoldersAbility: string;
-  public static readonly copilotExtraFoldersAbility: string;
-  public static readonly cursorExtraFoldersAbility: string;
+  public static readonly addDirExtraFoldersAbility: string;
+  public static readonly addDirOption: string;
   public static readonly grokExtraFoldersAbility: string;
   public static readonly museExtraFoldersAbility: string;
   public static readonly offeredExtraFoldersAbility: string;
@@ -13004,6 +13004,8 @@ export declare class CopilotAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   /** Copilot's flags that leave a title session no tools or instructions. */
   public readonly titleSessionArguments: readonly string[];
+  /** Copilot's option for a folder it may use beside the working folder: `--add-dir`. */
+  public readonly extraFolderOption: string;
   /** Copilot's `Info:` lines, which its `--available-tools` adds to the session's text. */
   public readonly titleSessionNotice: RegExp;
   public readonly followsTasks: boolean;
@@ -13276,6 +13278,12 @@ export interface IAcpAgent {
 
   /** What a title session adds to the agent's command line, for an agent whose tools it can turn off there. */
   readonly titleSessionArguments?: readonly string[];
+  /**
+   * The option the agent takes, once for each folder, for a folder it may use beside the working folder, which a chat's turn adds to its
+   * command line for the chat's extra folders, so a change of them starts the chat's agent again; an agent without one gets them only
+   * through ACP's `additionalDirectories` when it offers them.
+   */
+  readonly extraFolderOption?: string;
   /** The text chunks a title session leaves out of its answer, for an agent that sends notices as text. */
   readonly titleSessionNotice?: RegExp;
   /**
@@ -14706,6 +14714,8 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;
   public readonly profileSearch: ProfileSearch;
+  /** Cursor's option for a folder it may use beside the working folder: `--add-dir`. */
+  public readonly extraFolderOption: string;
   public readonly toolTitle: string;
   public readonly authMethod: string;
   public readonly usage: IAcpUsageReader | null;
@@ -14984,6 +14994,8 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;
   public readonly profileSearch: ProfileSearch;
+  /** Antigravity's option for a folder it may use beside the working folder: `--add-dir`. */
+  public readonly extraFolderOption: string;
   public readonly toolTitle: string;
   public readonly authMethod: string;
   public readonly usage: IAcpUsageReader | null;

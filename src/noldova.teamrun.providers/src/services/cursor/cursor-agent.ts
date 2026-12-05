@@ -106,6 +106,8 @@ export class CursorAgent implements IAcpAgent {
     this.isolatedMode = platform === Resources.cursorMacPlatform ? undefined : Resources.cursorAskMode;
   }
 
+  public readonly extraFolderOption: string = Resources.addDirOption;
+
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null = null, approvedTools: readonly string[] | null = null,
     environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
     if (!Object.isNull(approvedTools))

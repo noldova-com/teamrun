@@ -395,7 +395,7 @@ export class AcpAdapter implements IProviderAdapter {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatCommandWithFiles(this.descriptor.displayName, AcpCommands.shownOf(command)), null, null));
         return new TurnResult(TurnOutcome.Completed, request.resumeNativeSessionId, observed, null);
       }
-      const titleArguments = request.isolated ? this.agent.titleSessionArguments ?? [] : [];
+      const titleArguments = request.isolated ? this.agent.titleSessionArguments ?? [] : AcpAdapter.folderArgumentsOf(this.agent.extraFolderOption, request.extraDirectories);
       const key = request.isolated ? null : AcpAdapter.keyOf(request, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
       const taken = await this.take(key, request, sender);
       const launched = taken ?? await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
@@ -1343,6 +1343,10 @@ export class AcpAdapter implements IProviderAdapter {
     }
     const closeQuietly = (): Promise<void> => this.closeQuietly(client);
     void channel.whenIdle().then(closeQuietly, closeQuietly).finally(revoke);
+  }
+
+  private static folderArgumentsOf(option: string | undefined, folders: readonly string[]): readonly string[] {
+    return Object.isUndefined(option) ? [] : folders.flatMap(t => [option, t]);
   }
 
   private static keyOf(request: TurnRequest, approvedTools: readonly string[], tools: readonly string[] | null): string {

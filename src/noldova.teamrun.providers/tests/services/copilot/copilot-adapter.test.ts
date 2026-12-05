@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ForkRequest, McpEndpoint, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
@@ -1015,6 +1016,34 @@ export class CopilotAdapterTests {
 
     Assert.areEqual(`session/new ${offered ? JSON.stringify([api]) : "null"}|session/new null`,
       readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").join("|"));
+  }
+
+  @TestMethod
+  public async startsTheChatsAgentWithEachExtraFolderAsAddDirAndStartsItAgainWhenTheFoldersChange(): Promise<void> {
+    await using host = new CopilotTestHost();
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_OPTIONS: CopilotAdapterTests.modelOptions });
+    const api = host.directory.resolve("api");
+    const docs = host.directory.resolve("docs");
+    const plain = host.request("launch", null, null, null, host.provider);
+    const argsOf = async (extras: readonly string[], resume: string | null): Promise<{ readonly args: readonly string[]; readonly session: string | null }> => {
+      const listener = new RecordingTurnListener();
+      const result = await adapter.runTurn(new TurnRequest(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, resume, [], null, null, {}, false, null,
+        [], null, undefined, SharedMcpValues.none, null, false, null, false, null, extras), listener, new AbortController().signal);
+      const text = listener.texts.find(t => t.startsWith("{"));
+      if (Object.isUndefined(text))
+        throw new Error("The agent echoed no launch.");
+      return { args: JsonReader.parse(text).readStringArray("args"), session: result.nativeSessionId };
+    };
+    const added = (args: readonly string[]): string[] => args.flatMap((t, index) => t === Resources.addDirOption ? [args[index + 1] ?? String.empty] : []);
+
+    const first = await argsOf([api, docs], null);
+    const kept = await argsOf([api, docs], first.session);
+    const changed = await argsOf([docs], first.session);
+
+    Assert.areEqual(`${api},${docs}`, added(first.args).join(","));
+    Assert.areEqual(`${api},${docs}`, added(kept.args).join(","));
+    Assert.areEqual(docs, added(changed.args).join(","));
+    Assert.areEqual(2, readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").length);
   }
 
   @TestMethod
