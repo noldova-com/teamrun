@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
+  ConversationIdParams,
   ConversationRewoundPayload,
   DetailEventPayload,
   DetailKind,
@@ -21,6 +22,7 @@ import {
   MessageIdParams,
   MessageStatus,
   MethodName,
+  PlansClearedPayload,
   ReplyPage,
   ReplyPanel,
   ReplySummary
@@ -47,6 +49,13 @@ describe("ReplyHistoryService", () => {
   const reply = (id: string, sequence: number, text: string = "> ls\nout"): Message =>
     SampleData.withStatus(new Message(id, "c1", sequence, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
       SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Command, text, { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp)]);
+  const planned = (id: string, sequence: number, status: MessageStatus, approved: boolean = false): Message => {
+    const plan = new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Plan", ...approved ? { approved: true } : {} }, SampleData.timestamp);
+    const running = new Message(id, "c1", sequence, SampleData.reply.author, null, MessageStatus.Running, [plan], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, null);
+    return status === MessageStatus.Running ? running : SampleData.withStatus(running, status);
+  };
+  const plansIn = (): string[] => history.source()?.items.map(t => `${t.preview.id}:${String(history.isFinishedPlan(t))}`) ?? [];
   const summary = (message: Message): JsonValue => ReplySummary.fromMessage(message).toJson();
   const page = (hasEarlier: boolean = false): JsonValue =>
     new ReplyPage(replies.map(t => ReplySummary.fromMessage(t)).toSorted((a, b) => b.preview.sequence - a.preview.sequence), hasEarlier, false).toJson();
@@ -282,5 +291,126 @@ describe("ReplyHistoryService", () => {
     await wait(Resources.replyRefreshDelay * 2);
 
     expect(context.count(MethodName.MessageSummary)).toBe(0);
+  });
+
+  describe("clearing finished plans", () => {
+    let cleared: string[];
+
+    beforeEach(() => {
+      replies = [planned("p1", 1, MessageStatus.Completed), planned("p2", 3, MessageStatus.Running, true), planned("p3", 5, MessageStatus.Running),
+        planned("p4", 7, MessageStatus.AwaitingApproval)];
+      cleared = ["p1", "p2"];
+      context.answer(MethodName.MessagePlanPage, () => page())
+        .answer(MethodName.PlanClearFinished, t => new PlansClearedPayload(ConversationIdParams.fromJson(t).conversationId, SampleData.timestamp, cleared).toJson());
+    });
+
+    it("counts an ended or approved plan as finished, and one that runs or waits for approval as not", async () => {
+      history.select("c1", ReplyPanel.Plan);
+
+      await Wait.until(() => expect(plansIn()).toEqual(["p1:true", "p2:true", "p3:false", "p4:false"]));
+    });
+
+    it("asks the runtime to clear the open chat's finished plans and drops the ones it cleared, keeping the rest", async () => {
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+
+      const clearing = history.clearFinishedPlans();
+      expect(history.clearing()).toBe(true);
+      await clearing;
+
+      expect(ConversationIdParams.fromJson(context.parametersOf(MethodName.PlanClearFinished) ?? null).conversationId).toBe("c1");
+      expect(ids()).toEqual(["p3", "p4"]);
+      expect(history.clearing()).toBe(false);
+      expect(history.clearError()).toBeNull();
+    });
+
+    it("clears only once while a clear is under way, and not at all with no chat open", async () => {
+      await history.clearFinishedPlans();
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+
+      await Promise.all([history.clearFinishedPlans(), history.clearFinishedPlans()]);
+
+      expect(context.count(MethodName.PlanClearFinished)).toBe(1);
+    });
+
+    it("says why a clear failed, keeps the plans, and forgets the failure when the chat opens again", async () => {
+      context.answer(MethodName.PlanClearFinished, () => Promise.reject(new Error("The runtime stopped.")));
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+
+      await history.clearFinishedPlans();
+
+      expect(history.clearError()).toBe("The runtime stopped.");
+      expect(history.clearing()).toBe(false);
+      expect(ids()).toEqual(["p1", "p2", "p3", "p4"]);
+      history.retry();
+      expect(history.clearError()).toBeNull();
+    });
+
+    it("says a failure the runtime gives as plain text, and drops a failure that comes after another chat opened", async () => {
+      const answer = pending();
+      context.answer(MethodName.PlanClearFinished, () => answer.promise);
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+
+      const late = history.clearFinishedPlans();
+      history.select(null, ReplyPanel.Plan);
+      answer.reject("Too late.");
+      await late;
+
+      expect(history.clearError()).toBeNull();
+      expect(history.clearing()).toBe(false);
+      context.answer(MethodName.PlanClearFinished, () => Promise.reject("The runtime stopped."));
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+      await history.clearFinishedPlans();
+      expect(history.clearError()).toBe("The runtime stopped.");
+    });
+
+    it("drops a clear that answers after another chat opened", async () => {
+      const answer = pending();
+      context.answer(MethodName.PlanClearFinished, () => answer.promise);
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+
+      const late = history.clearFinishedPlans();
+      history.select("c1", ReplyPanel.Plan);
+      answer.resolve(new PlansClearedPayload("c1", SampleData.timestamp, ["p1"]).toJson());
+      await late;
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+
+      expect(history.clearing()).toBe(false);
+    });
+
+    it("drops plans another window cleared in the open chat, and ignores a clear of another chat or panel", async () => {
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+
+      context.emit(EventName.PlansCleared, new PlansClearedPayload("c2", SampleData.timestamp, ["p1"]).toJson());
+      expect(ids()).toEqual(["p1", "p2", "p3", "p4"]);
+      context.emit(EventName.PlansCleared, new PlansClearedPayload("c1", SampleData.timestamp, ["p2"]).toJson());
+      expect(ids()).toEqual(["p1", "p3", "p4"]);
+      history.select("c1", ReplyPanel.Activity);
+      await Wait.until(() => expect(ids()).toEqual(["p1", "p2", "p3", "p4"]));
+      context.emit(EventName.PlansCleared, new PlansClearedPayload("c1", SampleData.timestamp, ["p1"]).toJson());
+      expect(ids()).toEqual(["p1", "p2", "p3", "p4"]);
+    });
+
+    it("reads the newest plans again when a clear empties the loaded ones and older ones remain", async () => {
+      const pages = [new ReplyPage([ReplySummary.fromMessage(planned("p1", 1, MessageStatus.Completed))], true, false).toJson(),
+        new ReplyPage([ReplySummary.fromMessage(planned("p0", 0, MessageStatus.Running))], false, false).toJson()];
+      context.answer(MethodName.MessagePlanPage, () => pages.shift() ?? null);
+      cleared = ["p1"];
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ids()).toEqual(["p1"]));
+      expect(history.hasMore()).toBe(true);
+
+      await history.clearFinishedPlans();
+
+      await Wait.until(() => expect(ids()).toEqual(["p0"]));
+      expect(history.hasMore()).toBe(false);
+      expect(context.count(MethodName.MessagePlanPage)).toBe(2);
+    });
   });
 });

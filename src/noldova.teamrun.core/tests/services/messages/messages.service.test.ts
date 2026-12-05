@@ -199,7 +199,7 @@ export class MessagesServiceTests {
     Assert.areEqual(0, again.messageIds.length);
     Assert.areEqual("reply-5,reply-2", await ids(chat.id));
     Assert.areEqual("reply-9", await ids(other.id));
-    Assert.areEqual("true,false,true,true,false,null", String(await Promise.all(["reply-1", "reply-2", "reply-3", "reply-4", "reply-5", "missing"].map(cleared))));
+    Assert.areEqual("true,false,true,true,false,null", (await Promise.all(["reply-1", "reply-2", "reply-3", "reply-4", "reply-5", "missing"].map(cleared))).map(t => String(t)).join(","));
     Assert.areEqual("# Done|# Approved|# Stopped", (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => [1, 3, 4].includes(t.sequence))
       .map(t => ReplyPlan.ofDetails(t.details)?.text).join("|"));
 
@@ -217,8 +217,8 @@ export class MessagesServiceTests {
     const chat = await host.createConversationAsync();
     const kept = await host.createConversationAsync();
     for (const [i, id] of [chat.id, kept.id].entries()) {
-      await host.messages.insertAsync(MessagesServiceTests.reply(id, i + 1, MessageStatus.Completed)
-        .withDetails([new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Done" }, "t")]));
+      await host.messages.insertAsync(MessagesServiceTests.said(id, i + 1, null, MessageStatus.Completed, "t2",
+        [new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Done" }, "t")]));
       await host.messages.clearFinishedPlansAsync(kept.id === id ? kept : chat);
     }
     const count = async (): Promise<string> => (await host.context.database.connection.queryAsync(new SqlQuery(

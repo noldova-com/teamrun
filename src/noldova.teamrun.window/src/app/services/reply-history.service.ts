@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
+  ConversationIdParams,
   ConversationRewoundPayload,
   DetailEventPayload,
   DetailKind,
@@ -21,9 +22,12 @@ import {
   MessageDetailsAfterParams,
   MessageIdParams,
   MessagePageParams,
+  MessageStatus,
   MethodName,
+  PlansClearedPayload,
   ReplyPage,
   ReplyPanel,
+  ReplyPlan,
   ReplySummary
 } from "@noldova/teamrun.protocol";
 
@@ -35,6 +39,8 @@ import { ClockService } from "./clock.service";
 
 @Injectable()
 export class ReplyHistoryService {
+  private static readonly OPEN_STATUSES: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
+
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly clock: ClockService = inject(ClockService);
@@ -42,6 +48,9 @@ export class ReplyHistoryService {
   private readonly loadingSignal: WritableSignal<boolean> = signal(false);
   private readonly errorSignal: WritableSignal<string | null> = signal(null);
   private readonly ranCommandsSignal: WritableSignal<boolean> = signal(false);
+  private readonly hasMoreSignal: WritableSignal<boolean> = signal(false);
+  private readonly clearingSignal: WritableSignal<boolean> = signal(false);
+  private readonly clearErrorSignal: WritableSignal<string | null> = signal(null);
   private readonly replies: Set<string> = new Set();
   private readonly dirty: Set<string> = new Set();
   private readonly revisions: Map<string, number> = new Map();
@@ -50,7 +59,6 @@ export class ReplyHistoryService {
   private readonly subscriptions: readonly (() => void)[];
   private panel: ReplyPanel = ReplyPanel.Activity;
   private conversationId: string | null = null;
-  private hasEarlier: boolean = false;
   private generation: number = 0;
   private cancelRefresh: (() => void) | null = null;
 
@@ -58,9 +66,13 @@ export class ReplyHistoryService {
   public readonly loading: Signal<boolean> = this.loadingSignal.asReadonly();
   public readonly error: Signal<string | null> = this.errorSignal.asReadonly();
   public readonly ranCommands: Signal<boolean> = this.ranCommandsSignal.asReadonly();
+  public readonly hasMore: Signal<boolean> = this.hasMoreSignal.asReadonly();
+  public readonly clearing: Signal<boolean> = this.clearingSignal.asReadonly();
+  public readonly clearError: Signal<string | null> = this.clearErrorSignal.asReadonly();
 
   public constructor() {
-    const names = [EventName.MessageCreated, EventName.MessageUpdated, EventName.DetailAppended, EventName.DetailUpdated, EventName.ConversationRewound];
+    const names = [EventName.MessageCreated, EventName.MessageUpdated, EventName.DetailAppended, EventName.DetailUpdated, EventName.ConversationRewound,
+      EventName.PlansCleared];
     this.subscriptions = names.map(t => this.context.onEvent(Resources.formatQualifiedName(t), u => this.apply(t, u)));
     inject(DestroyRef).onDestroy(() => {
       this.reset();
@@ -84,22 +96,49 @@ export class ReplyHistoryService {
     this.select(this.conversationId, this.panel);
   }
 
+  public isFinishedPlan(summary: ReplySummary): boolean {
+    return ReplyPlan.ofDetails(summary.preview.details)?.approved === true
+      || (!ReplyHistoryService.OPEN_STATUSES.includes(summary.preview.status) && !this.store.awaitsPlanApproval(summary.preview));
+  }
+
+  public async clearFinishedPlans(): Promise<void> {
+    const conversationId = this.conversationId;
+    if (Object.isNull(conversationId) || this.clearingSignal())
+      return;
+    const generation = this.generation;
+    this.clearingSignal.set(true);
+    this.clearErrorSignal.set(null);
+    try {
+      const cleared = PlansClearedPayload.fromJson(await this.request(MethodName.PlanClearFinished, new ConversationIdParams(conversationId).toJson()));
+      if (generation === this.generation)
+        this.removeCleared(cleared);
+    }
+    catch (error) {
+      if (generation === this.generation)
+        this.clearErrorSignal.set(error instanceof Error ? error.message : String(error));
+    }
+    finally {
+      if (generation === this.generation)
+        this.clearingSignal.set(false);
+    }
+  }
+
   public async loadOlder(): Promise<void> {
     const source = this.sourceSignal();
     const oldest = source?.oldest;
-    if (Object.isNull(source) || Object.isNullOrUndefined(oldest) || !this.hasEarlier || this.loadingSignal())
+    if (Object.isNull(source) || Object.isNullOrUndefined(oldest) || !this.hasMoreSignal() || this.loadingSignal())
       return;
     const page = await this.readPage(this.conversationId!, oldest.preview.sequence);
     if (Object.isNull(page))
       return;
-    this.hasEarlier = page.hasEarlier;
+    this.hasMoreSignal.set(page.hasEarlier);
     source.addOlder(page.replies);
     this.refreshDirty();
   }
 
   public async loadAll(): Promise<void> {
     const source = this.sourceSignal();
-    while (!Object.isNull(source) && source === this.sourceSignal() && this.hasEarlier && !this.loadingSignal()) {
+    while (!Object.isNull(source) && source === this.sourceSignal() && this.hasMoreSignal() && !this.loadingSignal()) {
       const length = source.length();
       await this.loadOlder();
       if (source.length() === length)
@@ -111,7 +150,7 @@ export class ReplyHistoryService {
     const source = this.sourceSignal()!;
     for (;;) {
       const index = source.items.findIndex(t => t.preview.id === messageId);
-      if (index >= 0 && (index >= Resources.replyEdgeRows || !this.hasEarlier))
+      if (index >= 0 && (index >= Resources.replyEdgeRows || !this.hasMoreSignal()))
         return index;
       const length = source.length();
       await this.loadOlder();
@@ -157,7 +196,7 @@ export class ReplyHistoryService {
     const page = await this.readPage(conversationId, null);
     if (Object.isNull(page) || generation !== this.generation)
       return;
-    this.hasEarlier = page.hasEarlier;
+    this.hasMoreSignal.set(page.hasEarlier);
     this.ranCommandsSignal.set(page.ranCommands);
     this.sourceSignal.set(new ReplyHistorySource(page.replies));
     this.refreshDirty();
@@ -213,7 +252,20 @@ export class ReplyHistoryService {
           this.retry();
         break;
       }
+      case EventName.PlansCleared:
+        this.removeCleared(PlansClearedPayload.fromJson(payload));
+        break;
     }
+  }
+
+  private removeCleared(cleared: PlansClearedPayload): void {
+    const source = this.sourceSignal();
+    if (cleared.chatId !== this.conversationId || this.panel !== ReplyPanel.Plan || Object.isNull(source))
+      return;
+    for (const id of cleared.messageIds)
+      source.remove(id);
+    if (source.items.length === 0 && this.hasMoreSignal() && !this.loadingSignal())
+      void this.loadNewest(cleared.chatId);
   }
 
   private touch(messageId: string): void {
@@ -249,7 +301,7 @@ export class ReplyHistoryService {
         this.ranCommandsSignal.set(true);
       if (Object.isNull(summary) || !summary.matches(this.panel))
         source.remove(messageId);
-      else if (!this.hasEarlier || summary.preview.sequence > oldest)
+      else if (!this.hasMoreSignal() || summary.preview.sequence > oldest)
         source.put(summary);
     }
     catch (error) {
@@ -266,7 +318,9 @@ export class ReplyHistoryService {
     this.dirty.clear();
     this.revisions.clear();
     this.changed.clear();
-    this.hasEarlier = false;
+    this.hasMoreSignal.set(false);
+    this.clearingSignal.set(false);
+    this.clearErrorSignal.set(null);
     this.ranCommandsSignal.set(false);
     this.loadingSignal.set(false);
     this.errorSignal.set(null);
