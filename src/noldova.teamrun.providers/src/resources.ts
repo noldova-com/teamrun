@@ -2405,6 +2405,7 @@ export class Resources {
   public static readonly claudeResetsAtField: string = "resets_at";
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
   public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
+  public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
   public static readonly claudeContextWindowPresets: readonly number[] = [200_000, 400_000, 1_000_000];
   public static readonly claudeContextDetail: "summary" = "summary";
   public static readonly claudeUsageTimeout: number = 10000;
@@ -3377,6 +3378,14 @@ export class Resources {
 
   public static formatCodexReviewStarted(hint: string): string {
     return `Codex reviews ${hint}.`;
+  }
+
+  public static formatClaudeModelWindowNote(model: string, window: string, chosen: string): string {
+    return `${model} has a ${window} context window, below the ${chosen} chosen.`;
+  }
+
+  public static formatClaudeWindowCappedNote(window: string, chosen: string): string {
+    return `Claude Code's managed settings cap the context window at ${window}, below the ${chosen} chosen.`;
   }
 
   public static formatContextCompacted(kind: string): string {
