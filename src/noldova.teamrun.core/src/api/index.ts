@@ -23,6 +23,7 @@ export type { IBackgroundTasksService } from "../interfaces/i-background-tasks.s
 export type { IWindowsService } from "../interfaces/i-windows.service.js";
 export type { IPlanUsageService } from "../interfaces/i-plan-usage.service.js";
 export type { IConversationEngine } from "../interfaces/i-conversation-engine.js";
+export type { ILastingWorkSource } from "../interfaces/i-lasting-work-source.js";
 export type { IConversationsService } from "../interfaces/i-conversations.service.js";
 export type { IDraftsService } from "../interfaces/i-drafts.service.js";
 export type { IEventListener } from "../interfaces/i-event-listener.js";
@@ -148,6 +149,8 @@ export { WakeTurn } from "../models/wake-turn.js";
 export { TaskEnd } from "../models/task-end.js";
 export { CommandExit } from "../models/command-exit.js";
 export { TaskStart } from "../models/task-start.js";
+export { HeldWake } from "../models/held-wake.js";
+export { LastingWork } from "../models/lasting-work.js";
 export { WorkingTreeChange } from "../models/working-tree-change.js";
 export { WorkFolder } from "../models/work-folder.js";
 export { WaitingFolder } from "../models/waiting-folder.js";

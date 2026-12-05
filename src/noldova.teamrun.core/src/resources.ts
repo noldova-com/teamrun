@@ -333,6 +333,13 @@ export class Resources {
   public static readonly iconParameterName: string = "icon";
   public static readonly scopeParameterName: string = "scope";
   public static readonly taskIdParameterName: string = "taskId";
+  public static readonly keyParameterName: string = "key";
+  public static readonly descriptionParameterName: string = "description";
+  public static readonly lastingTaskKey: string = "task:";
+  public static readonly lastingSubAgentKey: string = "subAgent:";
+  public static readonly lastingWakeKey: string = "wake:";
+  public static readonly lastingHeldWakeKey: string = "heldWake:";
+  public static readonly someTeammate: string = "A teammate";
   public static readonly commandParameterName: string = "command";
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
@@ -1717,6 +1724,34 @@ export class Resources {
 
   public static formatSubAgentLimitReached(limit: number): string {
     return `This reply already runs ${limit} sub-agents; wait for one to end first.`;
+  }
+
+  public static formatLastingTask(teammate: string, command: string): string {
+    return `${teammate}'s background task ${command} is running.`;
+  }
+
+  public static formatLastingSubAgent(teammate: string, name: string): string {
+    return `${teammate}'s sub-agent ${name} is running.`;
+  }
+
+  public static formatLastingWake(teammate: string, watched: string): string {
+    return `${teammate} is waiting for ${watched} to wake it.`;
+  }
+
+  public static formatLastingHeldWake(teammate: string, folder: string): string {
+    return `${teammate}'s wake is waiting for ${folder} to be free.`;
+  }
+
+  public static formatWatchedCommand(name: string): string {
+    return `the command ${name}`;
+  }
+
+  public static formatWatchedSubAgent(name: string): string {
+    return `the sub-agent ${name}`;
+  }
+
+  public static formatWatchedReplies(chat: string): string {
+    return `the replies in the chat ${chat}`;
   }
 
   public static formatSubAgentNotFound(subAgentId: string): string {

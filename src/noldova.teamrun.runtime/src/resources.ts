@@ -7,6 +7,7 @@
  */
 
 import { Resources as CoreResources } from "@noldova/teamrun.core";
+import { EventName } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 export class Resources {
@@ -117,6 +118,7 @@ export class Resources {
   public static readonly argumentsField: string = "arguments";
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
+  public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ConversationDeleted]);
   public static readonly replyFailedNotice: string = "replyFailed";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
@@ -654,5 +656,13 @@ export class Resources {
 
   public static formatSharedMcpRefreshFailed(reason: string): string {
     return `TeamRun couldn't renew its sign-in. ${reason}`;
+  }
+
+  public static formatLastingWorkUnread(reason: string): string {
+    return `TeamRun couldn't read the work that runs apart from a reply, so a restart may not ask about it: ${reason}`;
+  }
+
+  public static formatLastingWorkNotStopped(description: string, reason: string): string {
+    return `TeamRun couldn't stop the work "${description}" when asked to: ${reason}`;
   }
 }
