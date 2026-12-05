@@ -23,7 +23,7 @@ import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import { Resources } from "../../resources.js";
 
 export class CommandWrites {
-  private readonly root: string;
+  public readonly root: string;
   private readonly rootKey: string;
   private readonly since: number;
   private readonly platform: string;
@@ -77,6 +77,7 @@ export class CommandWrites {
     const folder = Object.isString(cwd) ? resolve(root, cwd) : root;
     const writes = payload[ProtocolResources.writesField];
     const unnamed = payload[ProtocolResources.unnamedWritesField];
+    const outputs = payload[ProtocolResources.outputWritesField];
     if (!Array.isArray(writes) || !Array.isArray(unnamed))
       return new CommandTargets([], [folder]);
 
@@ -93,7 +94,12 @@ export class CommandWrites {
     for (const entry of unnamed)
       unnamedIn.push(!Object.isString(entry) ? folder : CommandWrites.isRootedWithoutDrive(entry, platform) ? entry : CommandWrites.resolveIn(folder, entry));
 
-    return new CommandTargets(files, unnamedIn);
+    const outputFiles: string[] = [];
+    for (const output of Array.isArray(outputs) ? outputs : [])
+      if (Object.isString(output) && !CommandWrites.isRootedWithoutDrive(output, platform))
+        outputFiles.push(CommandWrites.resolveIn(folder, output));
+
+    return new CommandTargets(files, unnamedIn, outputFiles);
   }
 
   public static folderKey(path: string): string {

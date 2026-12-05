@@ -771,10 +771,8 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private static writesOf(tool: JsonObject): WriteTargets | null {
-    const command = AcpTurn.objectOf(tool[Resources.acpRawInputField])?.[Resources.commandField];
-    if (!Object.isString(command))
-      return null;
-    return WriteTargetReader.targetsOfCommand(command);
+    const command = AcpTurn.commandIn(tool);
+    return Object.isNull(command) ? null : WriteTargetReader.targetsOfCommand(command);
   }
 
   private static capped(value: JsonValue): JsonValue {
@@ -896,8 +894,13 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private static commandOf(tool: JsonReader): string | null {
-    const command = AcpTurn.objectOf(tool.toJson()[Resources.acpRawInputField])?.[Resources.commandField];
-    return Object.isString(command) && !String.isNullOrWhitespace(command) ? command.trim() : null;
+    return AcpTurn.commandIn(tool.toJson());
+  }
+
+  private static commandIn(tool: JsonObject): string | null {
+    const input = AcpTurn.objectOf(tool[Resources.acpRawInputField]);
+    const command = Resources.acpCommandFields.map(t => input?.[t]).find(t => Object.isString(t) && !String.isNullOrWhitespace(t));
+    return Object.isString(command) ? command.trim() : null;
   }
 
   private static cleaned(text: string): string {
