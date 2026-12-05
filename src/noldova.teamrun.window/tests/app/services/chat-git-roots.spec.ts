@@ -5,9 +5,9 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { signal, type Signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
 import { ChatIdParams, ChatWrittenFolders, Conversation, ConversationListParams, ConversationRewoundPayload, DetailEventPayload, DetailKind, EventName, Message,
   MessageAuthor, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
@@ -35,9 +35,11 @@ describe("ChatGitRoots", () => {
   let folders: Map<string, readonly string[]>;
   let held: DeferredResponse | null;
   let release: (() => void) | null;
+  let roots: Signal<readonly string[]>;
+  let chosen: WritableSignal<string | null>;
+  let released: number;
 
   const asks = (): number => context.requests.filter(t => t.method === Resources.formatQualifiedName(MethodName.ChatWrittenFolders)).length;
-  const scanned = (): string[] => context.requests.filter(t => t.method === GitNames.scanRepositoriesMethod).map(t => GitFolderParams.fromJson(t.parameters).folder);
   const kept = (): string | null => localStorage.getItem(Resources.chatGitRepositoriesStorageKey);
   const create = async (shown: string | null = "c1"): Promise<void> => {
     context = SampleData.createContext()
@@ -48,8 +50,7 @@ describe("ChatGitRoots", () => {
         if (!Object.isUndefined(answer))
           return answer;
         return new ChatWrittenFolders(folders.get(ChatIdParams.fromJson(t).chatId) ?? []).toJson();
-      })
-      .answerModule(GitNames.scanRepositoriesMethod, t => new GitRepositoryScan(ScanEnd.Repository, [GitFolderParams.fromJson(t).folder]).toJson());
+      });
     store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     if (!Object.isNull(shown))
@@ -58,17 +59,31 @@ describe("ChatGitRoots", () => {
   const provide = (): void => {
     release = ChatGitRoots.provide(context, store);
   };
+  const restart = (): void => {
+    release?.();
+    provide();
+  };
 
   beforeEach(() => {
     localStorage.removeItem(Resources.chatGitRepositoriesStorageKey);
     folders = new Map([["c1", ["D:\\repo\\src", "D:\\repo", "D:\\elsewhere"]], ["c2", []], ["c3", ["D:\\api"]]]);
     held = null;
     release = null;
+    roots = signal([]);
+    chosen = signal(null);
+    released = 0;
+    vi.spyOn(GitFolder, "provideRoots").mockImplementation((_, given, choice) => {
+      roots = given;
+      chosen = choice;
+      return () => {
+        released += 1;
+      };
+    });
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
     release?.();
+    vi.restoreAllMocks();
     ChatStoreService.release(context);
     localStorage.removeItem(Resources.chatGitRepositoriesStorageKey);
   });
@@ -77,8 +92,8 @@ describe("ChatGitRoots", () => {
     await create();
     provide();
 
-    await Wait.until(() => expect(GitFolder.roots()?.repositories()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
-    expect([scanned(), GitFolder.folder()]).toEqual([["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"], "D:\\repo"]);
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
+    expect(GitFolder.provideRoots).toHaveBeenCalledWith(context, roots, chosen);
   });
 
   it("asks again when the shown chat's running reply changes a file, and not for a detail that changes none or another reply's", async () => {
@@ -93,7 +108,7 @@ describe("ChatGitRoots", () => {
     const quiet = asks();
     context.emit(EventName.DetailUpdated, new DetailEventPayload("r9", written).toJson());
 
-    await Wait.until(() => expect(GitFolder.roots()?.repositories()).toEqual(["D:\\repo", "D:\\api"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\api"]));
     expect([quiet, asks()]).toEqual([1, 2]);
   });
 
@@ -110,9 +125,8 @@ describe("ChatGitRoots", () => {
 
     failed.reject(new Error("The runtime stopped."));
 
-    await Wait.until(() => expect(asks()).toBe(2));
-    await Wait.until(() => expect(GitFolder.roots()?.repositories()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
-    expect(waiting).toBe(1);
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
+    expect([waiting, asks()]).toEqual([1, 2]);
   });
 
   it("asks again after a resync and after the shown chat is rewound, not after another chat is", async () => {
@@ -130,50 +144,44 @@ describe("ChatGitRoots", () => {
     expect(other).toBe(1);
   });
 
-  it("keeps each chat's chosen repository when another chat is shown, and shows it again after a restart", async () => {
+  it("keeps each chat's chosen repository when another chat is shown, and gives it again after a restart", async () => {
     await create();
     provide();
-    await Wait.until(() => expect(GitFolder.folder()).toBe("D:\\repo"));
-    GitFolder.roots()?.choose("D:\\elsewhere");
-    const chosen = GitFolder.folder();
+    chosen.set("D:\\elsewhere");
 
     await store.conversationInView("c2");
-    await Wait.until(() => expect(GitFolder.folder()).toBe("D:\\repo"));
+    const other = chosen();
     const switched = kept();
     await store.conversationInView("c1");
-    const back = GitFolder.folder();
-    release?.();
-    release = null;
-    provide();
+    const back = chosen();
+    restart();
 
-    expect([chosen, switched, back, GitFolder.folder()]).toEqual(["D:\\elsewhere", JSON.stringify({ c1: "D:\\elsewhere" }), "D:\\elsewhere", "D:\\elsewhere"]);
+    expect([other, switched, back, chosen(), released]).toEqual([null, JSON.stringify({ c1: "D:\\elsewhere" }), "D:\\elsewhere", "D:\\elsewhere", 1]);
   });
 
-  it("shows a kept choice while the roots are scanned, keeps the shown chat's choice when the window hides, and drops a kept entry it can't read", async () => {
+  it("gives a kept choice, keeps the shown chat's choice when the window hides, and drops a kept entry it can't read", async () => {
     localStorage.setItem(Resources.chatGitRepositoriesStorageKey, JSON.stringify({ c1: "D:\\gone", c4: 5 }));
     await create();
     provide();
-    const scanning = GitFolder.folder();
-    await Wait.until(() => expect(GitFolder.folder()).toBe("D:\\repo"));
-    GitFolder.roots()?.choose("D:\\repo\\src");
+    const given = chosen();
+    chosen.set("D:\\repo\\src");
 
     globalThis.dispatchEvent(new Event(Resources.pageHideEvent));
 
-    expect([scanning, kept()]).toEqual(["D:\\gone", JSON.stringify({ c1: "D:\\repo\\src" })]);
+    expect([given, kept()]).toEqual(["D:\\gone", JSON.stringify({ c1: "D:\\repo\\src" })]);
   });
 
-  it("goes on showing the choice when the window's storage refuses it", async () => {
+  it("goes on giving the choice when the window's storage refuses it", async () => {
     await create();
     provide();
-    await Wait.until(() => expect(GitFolder.folder()).toBe("D:\\repo"));
-    GitFolder.roots()?.choose("D:\\elsewhere");
+    chosen.set("D:\\elsewhere");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("The quota is full.", "QuotaExceededError");
     });
 
     globalThis.dispatchEvent(new Event(Resources.pageHideEvent));
 
-    expect([kept(), GitFolder.folder()]).toEqual([null, "D:\\elsewhere"]);
+    expect([kept(), chosen()]).toEqual([null, "D:\\elsewhere"]);
   });
 
   it("reads a kept choice it can't parse as none", async () => {
@@ -181,21 +189,22 @@ describe("ChatGitRoots", () => {
     await create();
     provide();
 
-    await Wait.until(() => expect(GitFolder.folder()).toBe("D:\\repo"));
+    expect(chosen()).toBeNull();
   });
 
   it("gives no root while no chat is shown, only the written folders for a chat with no folder, and stops following once released", async () => {
     await create(null);
     provide();
-    const none = [GitFolder.roots()?.repositories(), GitFolder.folder()];
+    const none = [roots(), chosen()];
     const unasked = asks();
     await store.conversationInView("c3");
-    await Wait.until(() => expect(GitFolder.roots()?.repositories()).toEqual(["D:\\api"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\api"]));
     release?.();
     release = null;
 
     context.emit(EventName.StateResyncRequested, null);
+    globalThis.dispatchEvent(new Event(Resources.pageHideEvent));
 
-    expect([none, unasked, asks(), GitFolder.roots()]).toEqual([[[], null], 0, 1, null]);
+    expect([none, unasked, asks(), released, kept()]).toEqual([[[], null], 0, 1, 1, JSON.stringify({})]);
   });
 });

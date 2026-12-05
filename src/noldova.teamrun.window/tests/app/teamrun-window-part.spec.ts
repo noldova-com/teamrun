@@ -373,14 +373,16 @@ describe("TeamRun's window part", () => {
     const context = new FakeWindowPartContext().answer(MethodName.MessageListOpen, () => []);
     const part = createPart();
 
+    const provideRoots = vi.spyOn(GitFolder, "provideRoots");
+
     await part.activateAsync(context);
-    const provided = !Object.isNull(GitFolder.roots());
     expect(() => GitFolder.provide(context, signal(null))).toThrowError(GitFolderProvidedException);
     await part.deactivateAsync();
     const release = GitFolder.provide(context, signal("/other"));
 
-    expect([provided, GitFolder.roots(), GitFolder.folder()]).toEqual([true, null, "/other"]);
+    expect([provideRoots.mock.calls.length, GitFolder.folder()]).toEqual([1, "/other"]);
     release();
+    provideRoots.mockRestore();
   });
 
   it("provides the window's terminal owners while active and frees them when deactivated", async () => {

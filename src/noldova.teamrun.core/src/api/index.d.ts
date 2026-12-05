@@ -4115,6 +4115,11 @@ export declare class Resources {
    */
   public static readonly selectTeammateDocumentReplies: string;
   /**
+   * A chat's messages whose JSON names a changed file, with each one's chat and working folder, in sequence order: it walks the chat's
+   * sequence index, so it reads no other chat's message and sorts nothing. Its one parameter is the chat's id.
+   */
+  public static readonly selectChatWrittenReplies: string;
+  /**
    * Selects every message with a sub-agent still running, oldest first; the text search only narrows the rows the details are read from.
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
