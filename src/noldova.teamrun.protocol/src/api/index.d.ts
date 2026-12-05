@@ -3001,6 +3001,10 @@ export declare class Resources {
    */
   public static readonly planClearedField: string;
   /**
+   * Name of the field marking a reply summary whose unfinished plan a later plan of the same teammate superseded in the Plan panel: `planSuperseded`.
+   */
+  public static readonly planSupersededField: string;
+  /**
    * Name of the field carrying a background task's command line: `command`.
    */
   public static readonly commandField: string;
@@ -5680,6 +5684,12 @@ export declare class ReplyPlan {
    * Whether the plan has neither text nor steps.
    */
   public get isEmpty(): boolean;
+
+  /**
+   * Whether the plan is still open: a step of its checklist isn't completed, or, without a checklist, its text is neither approved nor rejected.
+   * A newer plan from the same teammate in the same chat takes an unfinished plan's place in the Plans pane.
+   */
+  public get isUnfinished(): boolean;
 
   /**
    * Merges a reply's plan details into the plan the reply shows: the last plan text, with whether it was refused, and the last checklist with steps.
@@ -11281,15 +11291,21 @@ export declare class ReplySummary {
    */
   public readonly planCleared: boolean;
   /**
+   * Whether the reply's plan is unfinished, as `ReplyPlan.isUnfinished` says, and a later reply of the same teammate in the same chat has a plan,
+   * which takes its place in the Plan panel; the reply and its plan still show in the chat.
+   */
+  public readonly planSuperseded: boolean;
+  /**
    * Creates a summary from already projected fields.
    * @param preview The title-only message projection.
    * @param files File summaries, copied on construction.
    * @param planCleared Whether the reply's plan was cleared from the Plan panel; false by default.
+   * @param planSuperseded Whether a later plan of the same teammate took the reply's unfinished plan's place in the Plan panel; false by default.
    */
-  public constructor(preview: Message, files: readonly FileChangeSummary[], planCleared?: boolean);
+  public constructor(preview: Message, files: readonly FileChangeSummary[], planCleared?: boolean, planSuperseded?: boolean);
   /**
    * Tests whether this reply has content for a panel. A plan isn't activity, and neither is a cancelled reply's note with one of `Resources.cancelledReplyNotes`;
-   * a reply belongs in the Plan panel when `ReplyPlan.ofDetails` finds a plan in it and its plan isn't cleared, and in the SubAgents panel when one of its own details is a sub-agent.
+   * a reply belongs in the Plan panel when `ReplyPlan.ofDetails` finds a plan in it and its plan is neither cleared nor superseded, and in the SubAgents panel when one of its own details is a sub-agent.
    * @param panel The requested panel.
    * @returns Whether the reply belongs in that panel.
    */
@@ -11299,9 +11315,10 @@ export declare class ReplySummary {
    * A sub-agent's own details are left out of the preview, so they count in no panel but Changes, which counts every file change of the reply.
    * @param message The complete source message.
    * @param planCleared Whether the reply's plan was cleared from the Plan panel; false by default.
+   * @param planSuperseded Whether a later plan of the same teammate took the reply's unfinished plan's place in the Plan panel; false by default.
    * @returns A lightweight summary.
    */
-  public static fromMessage(message: Message, planCleared?: boolean): ReplySummary;
+  public static fromMessage(message: Message, planCleared?: boolean, planSuperseded?: boolean): ReplySummary;
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.
