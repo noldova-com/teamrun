@@ -38,6 +38,7 @@ import { DialogBackdrop } from "../../../fixtures/dialog-backdrop.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { NarrowChatHeights } from "../../../fixtures/narrow-chat-heights.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -2117,28 +2118,48 @@ describe("OrganizationViewComponent", () => {
       }
     });
 
-    it("keeps a narrow view's whole composer inside the chat panel and the view, the chat's recipients giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
-      await create();
+    const expectComposerKeptAsync = async (yielding: string): Promise<void> => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
-      const measure = async (height: string): Promise<number[]> => {
+      const measureAsync = async (height: string): Promise<NarrowChatHeights> => {
         element().style.width = "40rem";
         element().style.height = height;
         await settle();
         const body = one(".body");
-        return [box("aside.messages nol-teamrun-composer").bottom, Math.min(element().getBoundingClientRect().bottom, box("aside.messages").bottom), box(".chart").height,
-          box("aside.messages").height, box("aside.messages .nol-teamrun-organization-recipients").height, body.scrollHeight - body.clientHeight];
+        return new NarrowChatHeights(box("aside.messages nol-teamrun-composer").bottom, Math.min(element().getBoundingClientRect().bottom, box("aside.messages").bottom),
+          box(".chart").height, box("aside.messages").height, box(`aside.messages ${yielding}`).height, body.scrollHeight - body.clientHeight);
       };
 
-      const [, , tallChart = Number.NaN, tallMessages = Number.NaN, tallList = Number.NaN] = await measure("76rem");
-      const [usualComposer = Number.NaN, usualView = Number.NaN, usualChart = Number.NaN, usualMessages = Number.NaN, usualList = Number.NaN, usualScroll] = await measure("64rem");
-      const [shortComposer = Number.NaN, shortView = Number.NaN, shortChart = Number.NaN, , shortList = Number.NaN, shortScroll] = await measure("44rem");
+      const tall = await measureAsync("76rem");
+      const usual = await measureAsync("64rem");
+      const short = await measureAsync("44rem");
 
-      AppearanceFixture.expectPixels(tallChart, 32 * rem);
-      AppearanceFixture.expectPixels(tallMessages, 30 * rem);
-      AppearanceFixture.expectPixels(usualChart, 32 * rem);
-      expect([usualComposer <= usualView + 0.5, usualMessages < tallMessages, usualList < tallList, usualScroll, shortComposer <= shortView + 0.5, shortList < usualList,
-        shortChart < usualChart, shortChart >= 12 * rem - 0.5, shortScroll]).toEqual([true, true, true, 0, true, true, true, true, 0]);
+      AppearanceFixture.expectPixels(tall.chart, 32 * rem);
+      AppearanceFixture.expectPixels(tall.panel, 30 * rem);
+      AppearanceFixture.expectPixels(usual.chart, 32 * rem);
+      expect([usual.isComposerInside, usual.panel < tall.panel, usual.yielding < tall.yielding, usual.scroll, short.isComposerInside, short.yielding < usual.yielding,
+        short.chart < usual.chart, short.chart >= 12 * rem - 0.5, short.scroll]).toEqual([true, true, true, 0, true, true, true, true, 0]);
+    };
+
+    it("keeps a narrow view's whole composer inside the chat panel and the view, the department chat's recipients giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
+      await create();
+
+      await expectComposerKeptAsync(".nol-teamrun-organization-recipients");
+    });
+
+    it("keeps a narrow view's whole composer inside the chat panel and the view with a teammate's chat open, its long history giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
+      const aliceChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+        false, null, new OrganizationChat("my-organization", "alice"));
+      const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
+        MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
+      await create(context => context
+        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
+      const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
+      one(".name", card("Alice")).click();
+      await Wait.until(() => expect(viewport().scrollHeight).toBeGreaterThan(viewport().clientHeight * 2));
+
+      await expectComposerKeptAsync(".history");
     });
 
     it("opens with the chart across the whole width and the toggle off when its organization's layout keeps the chat hidden", async () => {
