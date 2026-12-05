@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { DetailKind, EventName, Message, MessageDetail, MessageIdParams, MessageStatus, MethodName, ReplyPage, ReplySummary } from "@noldova/teamrun.protocol";
+import { DetailKind, EventName, Message, MessageDetail, MessageIdParams, MessageStatus, MethodName, Provenance, ReplyPage, ReplySummary } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import type { ReplyHistoryService } from "../../src/app/services/reply-history.service";
@@ -43,9 +43,11 @@ export class ReplyHistoryHost {
       SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Command, text, { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp)]);
   }
 
-  public static planned(id: string, sequence: number, status: MessageStatus, approved: boolean = false, teammateId: string | null = null): Message {
+  public static planned(id: string, sequence: number, status: MessageStatus, approved: boolean = false, teammateId: string | null = null,
+    providerId: string | null = SampleData.provenance.providerId): Message {
     const plan = new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Plan", approved }, SampleData.timestamp);
-    const running = new Message(id, "c1", sequence, SampleData.reply.author, null, MessageStatus.Running, [plan], SampleData.provenance, SampleData.timestamp,
+    const provenance = new Provenance(providerId, SampleData.provenance.requested, SampleData.provenance.observed, SampleData.provenance.nativeSessionId, false);
+    const running = new Message(id, "c1", sequence, SampleData.reply.author, null, MessageStatus.Running, [plan], provenance, SampleData.timestamp,
       SampleData.timestamp, null);
     const ended = status === MessageStatus.Running ? running : SampleData.withStatus(running, status);
     return new Message(id, "c1", sequence, ended.author, null, status, ended.details, ended.provenance, ended.createdAt, ended.startedAt, ended.endedAt, [], teammateId,

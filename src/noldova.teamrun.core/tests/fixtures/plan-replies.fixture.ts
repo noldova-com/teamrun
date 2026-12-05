@@ -40,9 +40,10 @@ export class PlanReplies {
       "t");
   }
 
-  public static reply(chatId: string, sequence: number, status: MessageStatus, details: readonly MessageDetail[], teammateId: string | null = `teammate-${sequence}`): Message {
+  public static reply(chatId: string, sequence: number, status: MessageStatus, details: readonly MessageDetail[], teammateId: string | null = `teammate-${sequence}`,
+    providerId: string | null = null): Message {
     return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, status, details,
-      new Provenance(null, new RequestedSettings("fake", null, null, null, null, true), new ObservedSettings(null, null, null, null), null, false),
+      new Provenance(providerId, new RequestedSettings("fake", null, null, null, null, true), new ObservedSettings(null, null, null, null), null, false),
       "t", "t", status === MessageStatus.Running ? null : "t2", [], teammateId, teammateId);
   }
 

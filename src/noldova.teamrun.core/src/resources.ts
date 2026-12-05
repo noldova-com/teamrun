@@ -1046,11 +1046,12 @@ export class Resources {
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
   private static readonly planReplyPredicate: string = Resources.formatHasPlan("m")
-    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')")}))`
+    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
+      "json_extract(m.json, '$.provenance.providerId')")}))`
     + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
     + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`;
 
-  public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?");
+  public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
   public static readonly selectPlanReplies: string = `SELECT m.json AS json FROM messages m WHERE chatId = ? AND json_extract(m.json, '$.author') = '${MessageAuthor.Provider}' AND `
     + Resources.planReplyPredicate + " ORDER BY sequence";
@@ -2415,9 +2416,11 @@ export class Resources {
       + `${text} ORDER BY json_extract(d.value, '$.sequence') DESC LIMIT 1), 0) = 0 END)`;
   }
 
-  private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string): string {
+  private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string, providerId: string): string {
     return `SELECT 1 FROM messages n WHERE n.chatId = ${chatId} AND n.sequence > ${sequence} AND json_extract(n.json, '$.author') = '${MessageAuthor.Provider}' `
-      + `AND json_extract(n.json, '$.teammateId') IS ${teammateId} AND ${Resources.formatHasPlan("n")} LIMIT 1`;
+      + `AND json_extract(n.json, '$.teammateId') IS ${teammateId} `
+      + `AND (json_extract(n.json, '$.teammateId') IS NOT NULL OR json_extract(n.json, '$.provenance.providerId') IS ${providerId}) `
+      + `AND ${Resources.formatHasPlan("n")} LIMIT 1`;
   }
 
   private static otherChatsMessagesNote(): string {

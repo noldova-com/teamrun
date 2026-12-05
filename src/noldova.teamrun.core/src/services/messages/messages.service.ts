@@ -75,7 +75,8 @@ export class MessagesService implements IMessagesService {
     const connection = transaction ?? this.context.database.connection;
     const cleared = (await connection.queryAsync(new SqlQuery(Resources.selectClearedPlanSequence, [messageId])))[0];
     const superseded = ReplyPlan.ofDetails(message.details)?.isUnfinished === true
-      && (await connection.queryAsync(new SqlQuery(Resources.selectLaterPlanReply, [message.chatId, message.sequence, message.teammateId]))).length > 0;
+      && (await connection.queryAsync(new SqlQuery(Resources.selectLaterPlanReply, [message.chatId, message.sequence, message.teammateId,
+        message.provenance?.providerId ?? null]))).length > 0;
     return ReplySummary.fromMessage(message, !Object.isUndefined(cleared) && cleared.readInteger(Resources.planSequenceColumn) >= MessagesService.planSequenceOf(message),
       superseded);
   }

@@ -195,6 +195,7 @@ export class ReplyHistoryService {
 
   private static removeSuperseded(source: ReplyHistorySource, newer: ReplySummary): void {
     const superseded = source.items.filter(t => t.preview.sequence < newer.preview.sequence && t.preview.teammateId === newer.preview.teammateId
+      && (!Object.isNull(t.preview.teammateId) || t.preview.provenance?.providerId === newer.preview.provenance?.providerId)
       && ReplyPlan.ofDetails(t.preview.details)?.isUnfinished === true);
     for (const reply of superseded)
       source.remove(reply.preview.id);

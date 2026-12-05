@@ -235,6 +235,22 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async showsOnlyAProvidersNewerPlanWithNoTeammateInThePlanPanelOnceItReplacesAnUnfinishedOneAndKeepsAnotherProviders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const plans = new PlanReplies(host);
+    const { InProgress, Pending } = PlanStepStatus;
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 1, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress, Pending])], null, "codex"));
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 2, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress, Pending])], null, "claude"));
+    const before = await plans.idsAsync(chat.id);
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 3, MessageStatus.Running, [PlanReplies.checklist(0, [InProgress, Pending])], null, "codex"));
+
+    Assert.areEqual("reply-2,reply-1", before);
+    Assert.areEqual("reply-3,reply-2", await plans.idsAsync(chat.id));
+    Assert.areEqual("true,false,false", (await Promise.all(["reply-1", "reply-2", "reply-3"].map(async t => plans.supersededAsync(t)))).map(t => String(t)).join(","));
+  }
+
+  @TestMethod
   public async forgetsAChatsClearedPlansWhenTheChatIsDeleted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createConversationAsync();

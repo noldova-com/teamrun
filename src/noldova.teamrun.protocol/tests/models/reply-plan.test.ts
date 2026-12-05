@@ -24,11 +24,10 @@ export class ReplyPlanTests {
 
   @TestMethod
   public isUnfinishedWhileAStepOfItsChecklistIsOpenOrWithoutOneWhileItsTextIsNeitherApprovedNorRejected(): void {
-    const step = (status: PlanStepStatus): PlanStep => new PlanStep("Read", status, null);
     const plans = [
-      new ReplyPlan([step(PlanStepStatus.Completed), step(PlanStepStatus.Completed)], null),
-      new ReplyPlan([step(PlanStepStatus.Completed), step(PlanStepStatus.InProgress)], null),
-      new ReplyPlan([step(PlanStepStatus.Pending)], null, "# Approved", false, true),
+      new ReplyPlan([ReplyPlanTests.step(PlanStepStatus.Completed), ReplyPlanTests.step(PlanStepStatus.Completed)], null),
+      new ReplyPlan([ReplyPlanTests.step(PlanStepStatus.Completed), ReplyPlanTests.step(PlanStepStatus.InProgress)], null),
+      new ReplyPlan([ReplyPlanTests.step(PlanStepStatus.Pending)], null, "# Approved", false, true),
       new ReplyPlan([], null, "# Waiting"),
       new ReplyPlan([], null, "# Approved", false, true),
       new ReplyPlan([], null, "# Rejected", true)];
@@ -138,5 +137,9 @@ export class ReplyPlanTests {
     Assert.isTrue(ReplyPlan.ofDetails([detail(0, new ReplyPlan([], null, "# Move the cache")), detail(1, approved), detail(2, new ReplyPlan([step], null))])!.approved);
     Assert.isFalse(ReplyPlan.ofDetails([detail(0, approved), detail(1, new ReplyPlan([], null, "# Move it later"))])!.approved);
     Assert.throws(() => ReplyPlan.fromJson({ steps: [], explanation: null, text: "# Move the cache", approved: "yes" }), JsonException);
+  }
+
+  private static step(status: PlanStepStatus): PlanStep {
+    return new PlanStep("Read", status, null);
   }
 }
