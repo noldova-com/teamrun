@@ -22,6 +22,7 @@ import { ConversationPosition, ObservedSettings, PanelAnsweredParams, PanelName,
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
+import { PlansClearedPayload } from "@noldova/teamrun.protocol";
 import { MessageDelivery, WaitingMessage, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams, WaitingMessagesPayload }
   from "@noldova/teamrun.protocol";
 import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ConversationMember, ConversationMemberParams, EventName, Harness,
@@ -1002,6 +1003,28 @@ export class RequestDispatcherTests {
     Assert.areEqual(1, followed.replies.length);
     Assert.isNotNull(stored);
     Assert.isTrue(ReplyPlan.ofDetails(stored.details)?.approved === true);
+  }
+
+  @TestMethod
+  public async clearsAChatsFinishedPlansPublishingTheClearOnceAndMarksTheirSummaries(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const plan = new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Done" }, "t");
+    await host.messages.insertAsync(new Message("reply-1", conversation.id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [plan],
+      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t2"));
+
+    const cleared = PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished, new ConversationIdParams(conversation.id).toJson()));
+    const again = PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished, new ConversationIdParams(conversation.id).toJson()));
+    const summary = ReplySummary.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSummary, new MessageIdParams("reply-1").toJson()));
+    const missing = await host.dispatcher.dispatch(new Request("r", MethodName.PlanClearFinished, new ConversationIdParams("missing").toJson()));
+
+    Assert.areEqual(`${conversation.id}:reply-1`, `${cleared.chatId}:${cleared.messageIds.join(",")}`);
+    Assert.areEqual(0, again.messageIds.length);
+    Assert.areEqual(JSON.stringify([cleared.toJson()]), JSON.stringify(host.listener.events.filter(t => t.name === EventName.PlansCleared).map(t => t.payload)));
+    Assert.isTrue(summary.planCleared);
+    Assert.areEqual(0, ReplyPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessagePlanPage,
+      new MessagePageParams(conversation.id, null, null, 10).toJson())).replies.length);
+    Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
   }
 
   @TestMethod

@@ -85,6 +85,7 @@ import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js
 import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
+import { LastingWorkReport } from "./lasting-work-report.js";
 import { ReplyWork } from "./reply-work.js";
 import { RequestedModeMethod } from "./requested-mode-method.js";
 import { RuntimeAppDescriptions } from "./runtime-app-descriptions.js";
@@ -141,6 +142,7 @@ export class RuntimePart implements IRuntimePart {
   private pages: Pages | null = null;
   private registry: ProviderKindRegistry | null = null;
   private work: ReplyWork | null = null;
+  private lasting: LastingWorkReport | null = null;
   private failures: ReplyFailureNotices | null = null;
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
@@ -186,6 +188,8 @@ export class RuntimePart implements IRuntimePart {
     this.subscriptions = [];
     this.work?.[Symbol.dispose]();
     this.work = null;
+    this.lasting?.[Symbol.dispose]();
+    this.lasting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
     this.planUsage?.[Symbol.dispose]();
@@ -323,7 +327,11 @@ export class RuntimePart implements IRuntimePart {
     const failures = new ReplyFailureNotices(context, windows);
     this.failures = failures;
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
-    this.subscriptions.push(events.subscribe(work), events.subscribe(failures), events.subscribe(closer), events.subscribe(new ChatPagesRemover(pages, context.log)));
+    const lasting = new LastingWorkReport(context, engine);
+    this.lasting = lasting;
+    this.subscriptions.push(events.subscribe(work), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
+      events.subscribe(new ChatPagesRemover(pages, context.log)));
+    void lasting.refresh();
   }
 
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {

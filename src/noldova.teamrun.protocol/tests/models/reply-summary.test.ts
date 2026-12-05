@@ -87,10 +87,9 @@ export class ReplySummaryTests {
   @TestMethod
   public leavesAReplyWhoseOnlyActivityIsItsPlanOutOfTheActivity(): void {
     const plan = new MessageDetail(1, DetailKind.Plan, "plan", { steps: [{ text: "Read", status: "pending" }] }, "t");
-    const listed = (details: readonly MessageDetail[]): boolean => ReplySummary.fromMessage(ReplySummaryTests.message(details)).matches(ReplyPanel.Activity);
 
-    Assert.isFalse(listed([new MessageDetail(0, DetailKind.Text, "answer", null, "t"), plan]));
-    Assert.isTrue(listed([plan, new MessageDetail(2, DetailKind.Command, "> ls", null, "t")]));
+    Assert.isFalse(ReplySummaryTests.isListed(MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "answer", null, "t"), plan]));
+    Assert.isTrue(ReplySummaryTests.isListed(MessageStatus.Completed, [plan, new MessageDetail(2, DetailKind.Command, "> ls", null, "t")]));
   }
 
   @TestMethod
@@ -114,37 +113,48 @@ export class ReplySummaryTests {
   public listsAReplyInThePlanPanelOnlyWhenItHasAPlanAndKeepsThePlanWhole(): void {
     const text = `# Move the cache\n${"Step. ".repeat(200)}`;
     const plan = new MessageDetail(1, DetailKind.Plan, "Move the cache", { steps: [], explanation: null, text }, "t");
-    const summary = (details: readonly MessageDetail[]): ReplySummary => ReplySummary.fromMessage(ReplySummaryTests.message(details));
 
-    Assert.isTrue(summary([new MessageDetail(0, DetailKind.Text, "answer", null, "t"), plan]).matches(ReplyPanel.Plan));
-    Assert.areEqual(text.trim(), ReplyPlan.ofDetails(summary([plan]).preview.details)?.text);
-    Assert.isFalse(summary([new MessageDetail(0, DetailKind.Command, "> ls", null, "t")]).matches(ReplyPanel.Plan));
-    Assert.isFalse(summary([new MessageDetail(1, DetailKind.Plan, "plan", { steps: [], explanation: null }, "t")]).matches(ReplyPanel.Plan));
+    Assert.isTrue(ReplySummaryTests.summaryOf([new MessageDetail(0, DetailKind.Text, "answer", null, "t"), plan]).matches(ReplyPanel.Plan));
+    Assert.areEqual(text.trim(), ReplyPlan.ofDetails(ReplySummaryTests.summaryOf([plan]).preview.details)?.text);
+    Assert.isFalse(ReplySummaryTests.summaryOf([new MessageDetail(0, DetailKind.Command, "> ls", null, "t")]).matches(ReplyPanel.Plan));
+    Assert.isFalse(ReplySummaryTests.summaryOf([new MessageDetail(1, DetailKind.Plan, "plan", { steps: [], explanation: null }, "t")]).matches(ReplyPanel.Plan));
+  }
+
+  @TestMethod
+  public leavesAReplyWhosePlanWasClearedOutOfThePlanPanelOnlyAndCarriesTheMarkThroughJson(): void {
+    const plan = new MessageDetail(1, DetailKind.Plan, "Move the cache", { steps: [], explanation: null, text: "# Move the cache" }, "t");
+    const agent = new MessageDetail(2, DetailKind.SubAgent, "Find the parser", { toolUseId: "t1", status: "Running", isBackground: true, description: "Find the parser" }, "t");
+    const cleared = ReplySummary.fromMessage(ReplySummaryTests.message([plan, agent]), true);
+    const kept = ReplySummary.fromMessage(ReplySummaryTests.message([plan, agent]));
+
+    Assert.isFalse(cleared.matches(ReplyPanel.Plan));
+    Assert.isTrue(cleared.matches(ReplyPanel.SubAgents));
+    Assert.isTrue(kept.matches(ReplyPanel.Plan));
+    Assert.isTrue(ReplySummary.fromJson(cleared.toJson()).planCleared);
+    Assert.isTrue(new ReplySummary(cleared.preview, [], true).planCleared);
+    Assert.isFalse(ReplySummary.fromJson(kept.toJson()).planCleared);
+    Assert.isFalse("planCleared" in kept.toJson());
   }
 
   @TestMethod
   public listsAReplyInTheSubAgentsPanelOnlyWhenItStartedASubAgentItselfAndKeepsTheSubAgentWhole(): void {
     const payload = new SubAgent("t1", "Explore", "Find the parser", "haiku", SubAgentStatus.Completed, false, 14, 38200, 72000, `${"Found it. ".repeat(200)}`).toJson();
     const agent = new MessageDetail(1, DetailKind.SubAgent, "Find the parser", payload, "t");
-    const summary = (details: readonly MessageDetail[]): ReplySummary => ReplySummary.fromMessage(ReplySummaryTests.message(details));
 
-    Assert.isTrue(summary([new MessageDetail(0, DetailKind.Text, "answer", null, "t"), agent]).matches(ReplyPanel.SubAgents));
-    Assert.areEqual(JSON.stringify(payload), JSON.stringify(summary([agent]).preview.details[0]?.payload));
-    Assert.isFalse(summary([new MessageDetail(0, DetailKind.Command, "> ls", null, "t")]).matches(ReplyPanel.SubAgents));
-    Assert.isFalse(summary([new MessageDetail(0, DetailKind.Command, "> ls", null, "t"),
+    Assert.isTrue(ReplySummaryTests.summaryOf([new MessageDetail(0, DetailKind.Text, "answer", null, "t"), agent]).matches(ReplyPanel.SubAgents));
+    Assert.areEqual(JSON.stringify(payload), JSON.stringify(ReplySummaryTests.summaryOf([agent]).preview.details[0]?.payload));
+    Assert.isFalse(ReplySummaryTests.summaryOf([new MessageDetail(0, DetailKind.Command, "> ls", null, "t")]).matches(ReplyPanel.SubAgents));
+    Assert.isFalse(ReplySummaryTests.summaryOf([new MessageDetail(0, DetailKind.Command, "> ls", null, "t"),
       new MessageDetail(1, DetailKind.Command, "> ls", null, "t"), new MessageDetail(2, DetailKind.SubAgent, "Nested", payload, "t", 1)]).matches(ReplyPanel.SubAgents));
   }
 
   @TestMethod
   public leavesACancelledReplysStoredCancelNoteOutOfTheActivity(): void {
-    const note = (text: string): MessageDetail => new MessageDetail(1, DetailKind.Note, text, null, "t");
-    const listed = (status: MessageStatus, details: readonly MessageDetail[]): boolean =>
-      ReplySummary.fromMessage(ReplySummaryTests.message(details).withStatus(status, "t2")).matches(ReplyPanel.Activity);
 
-    Assert.isFalse(listed(MessageStatus.Cancelled, [note("The reply was cancelled.")]));
-    Assert.isFalse(listed(MessageStatus.Cancelled, [new MessageDetail(0, DetailKind.Text, "partial", null, "t"), note("Cancelled before this participant started.")]));
-    Assert.isTrue(listed(MessageStatus.Cancelled, [new MessageDetail(0, DetailKind.Command, "> ls", null, "t"), note("The reply was cancelled.")]));
-    Assert.isTrue(listed(MessageStatus.Completed, [note("The reply was cancelled.")]));
+    Assert.isFalse(ReplySummaryTests.isListed(MessageStatus.Cancelled, [ReplySummaryTests.cancelNote("The reply was cancelled.")]));
+    Assert.isFalse(ReplySummaryTests.isListed(MessageStatus.Cancelled, [new MessageDetail(0, DetailKind.Text, "partial", null, "t"), ReplySummaryTests.cancelNote("Cancelled before this participant started.")]));
+    Assert.isTrue(ReplySummaryTests.isListed(MessageStatus.Cancelled, [new MessageDetail(0, DetailKind.Command, "> ls", null, "t"), ReplySummaryTests.cancelNote("The reply was cancelled.")]));
+    Assert.isTrue(ReplySummaryTests.isListed(MessageStatus.Completed, [ReplySummaryTests.cancelNote("The reply was cancelled.")]));
   }
 
   @TestMethod
@@ -173,6 +183,18 @@ export class ReplySummaryTests {
     Assert.throws(() => FileChangeSummary.fromJson({ ...value, hasDiff: "yes" }), JsonException);
     Assert.throws(() => ReplySummary.fromJson({ preview: {}, files: [] }), JsonException);
     Assert.throws(() => ReplyPage.fromJson({ replies: [], hasEarlier: false }), JsonException);
+  }
+
+  private static summaryOf(details: readonly MessageDetail[]): ReplySummary {
+    return ReplySummary.fromMessage(ReplySummaryTests.message(details));
+  }
+
+  private static isListed(status: MessageStatus, details: readonly MessageDetail[]): boolean {
+    return ReplySummary.fromMessage(ReplySummaryTests.message(details).withStatus(status, "t2")).matches(ReplyPanel.Activity);
+  }
+
+  private static cancelNote(text: string): MessageDetail {
+    return new MessageDetail(1, DetailKind.Note, text, null, "t");
   }
 
   private static message(details: readonly MessageDetail[]): Message {

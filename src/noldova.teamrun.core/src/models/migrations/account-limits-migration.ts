@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 
 import { Resources } from "../../resources.js";
 
@@ -18,9 +18,9 @@ export class AccountLimitsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<{ readonly providerId: string; readonly seenAt: string; readonly resetsAt: string }>(Resources.accountLimitsTable,
       table => {
-        table.addColumn(t => t.providerId, ColumnType.Text);
-        table.addColumn(t => t.seenAt, ColumnType.Text);
-        table.addColumn(t => t.resetsAt, ColumnType.Text).makeNullable();
+        table.addColumn(t => t.providerId, Resources.textColumnType);
+        table.addColumn(t => t.seenAt, Resources.textColumnType);
+        table.addColumn(t => t.resetsAt, Resources.textColumnType).makeNullable();
       },
       constraints => constraints.addPrimaryKey(t => t.providerId));
   }

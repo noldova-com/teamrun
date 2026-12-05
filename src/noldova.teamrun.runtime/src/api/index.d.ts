@@ -49,6 +49,7 @@ import type {
   IConversationEngine,
   IConversationsService,
   IEventListener,
+  ILastingWorkSource,
   ILog,
   IOrganizationService,
   IOutsideMessages,
@@ -262,6 +263,10 @@ export declare class Resources {
   public static formatSharedMcpSignInFailed(reason: string): string;
   /** Why a shared MCP server has no access token when its refresh failed, with why. */
   public static formatSharedMcpRefreshFailed(reason: string): string;
+  /** The log line for lasting work that couldn't be read, with why. */
+  public static formatLastingWorkUnread(reason: string): string;
+  /** The log line for lasting work whose stop failed, with its description and why. */
+  public static formatLastingWorkNotStopped(description: string, reason: string): string;
   /** The setting that turns outside sessions on, `teamrun.outsideSessions`. */
   public static readonly outsideSessionsSetting: string;
   /** The setting that names the outside endpoint's port, `teamrun.outsidePort`. */
@@ -876,6 +881,8 @@ export declare class Resources {
   public static readonly argumentsField: string;
   public static readonly rejectedStatus: string;
   public static readonly replyWork: string;
+  /** The events after which the lasting work is read again: a background task's update, and a deleted chat, whose tasks and wakes go with it. */
+  public static readonly lastingWorkEvents: ReadonlySet<string>;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
@@ -2566,6 +2573,38 @@ export declare class ReplyFailureNotices implements IEventListener, Disposable {
 
   /**
    * Stops following the shown chats and dismisses the notices still up.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Reports to Noldova Desktop, one work item each, the work that runs apart from a running reply, as `ConversationEngine.readLastingWorkAsync`
+ * reads it, so a restart to update or a quit asks first. Desktop's Stop aborts each item's signal, which stops a task or sub-agent;
+ * a wake's item has nothing of its own to stop, so the restart goes ahead and delivers the wake as lost.
+ */
+export declare class LastingWorkReport implements IEventListener, Disposable {
+  /**
+   * Initializes the report, which reads the work again whenever the engine says it changed.
+   * @param context The part's context, which begins the work and logs.
+   * @param engine What reads the work and says when it changed, such as the chat engine.
+   */
+  public constructor(context: IRuntimePartContext, engine: ILastingWorkSource);
+
+  /**
+   * Reads the work again after one of `Resources.lastingWorkEvents`.
+   * @param event The event.
+   */
+  public onEvent(event: Event): void;
+
+  /**
+   * Reads the work again, once more after a read under way; begins an item for new work and ends the item of work that ended.
+   * A read that fails is logged, and the items stay as they were.
+   * @returns A promise that settles once no read is left to do.
+   */
+  public refresh(): Promise<void>;
+
+  /**
+   * Ends every item and stops following the engine.
    */
   public [Symbol.dispose](): void;
 }

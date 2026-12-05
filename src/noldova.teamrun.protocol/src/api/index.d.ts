@@ -1137,6 +1137,13 @@ export declare enum MethodName {
    */
   BackgroundTaskClearFinished = "BackgroundTaskClearFinished",
   /**
+   * Hides a chat's finished plans from its Plan panel: every reply whose plan is approved or whose
+   * reply has ended, keeping a plan still running or waiting for approval, and the replies themselves.
+   * A hidden reply's plan shows again once the reply has a newer plan. Publishes `PlansCleared`.
+   * Parameters: `ChatIdParams`. Result: `PlansClearedPayload`.
+   */
+  PlanClearFinished = "PlanClearFinished",
+  /**
    * Starts a sub-agent for the running turn whose sender token it carries: a fresh turn of that turn's provider, model and mode,
    * in the chat's folder, with the brief as its prompt and none of TeamRun's tools; it shows as a running `SubAgent` row in the
    * turn's reply, with its steps under the row. Refused when the turn has ended, when `agent` is not `helper`, or when the reply
@@ -1402,6 +1409,10 @@ export declare enum EventName {
    * A chat's finished background tasks were forgotten. Payload: `BackgroundTasksClearedPayload`.
    */
   BackgroundTasksCleared = "BackgroundTasksCleared",
+  /**
+   * A chat's finished plans were hidden from its Plan panel. Payload: `PlansClearedPayload`.
+   */
+  PlansCleared = "PlansCleared",
   /**
    * A teammate's tool asked one window to open or close a panel; only that window acts, and answers with `PanelAnswered`.
    * Payload: `PanelRequestedPayload`.
@@ -2949,6 +2960,14 @@ export declare class Resources {
    * Name of the field holding when a chat's finished background tasks were cleared: `clearedAt`.
    */
   public static readonly clearedAtField: string;
+  /**
+   * Name of the field listing the replies whose plans a chat's Plan panel stopped showing: `messageIds`.
+   */
+  public static readonly messageIdsField: string;
+  /**
+   * Name of the field marking a reply summary whose plan was cleared from the Plan panel: `planCleared`.
+   */
+  public static readonly planClearedField: string;
   /**
    * Name of the field carrying a background task's command line: `command`.
    */
@@ -11159,6 +11178,53 @@ export declare class FileChangeSummary {
 }
 
 /**
+ * The payload of `PlansCleared` and the result of `PlanClearFinished`: the replies whose plans a
+ * chat's Plan panel stopped showing. The replies and their plans stay in the chat.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PlansClearedPayload {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * When the clear ran, as an ISO 8601 time.
+   */
+  public readonly clearedAt: string;
+  /**
+   * The ids of the replies whose plans the Plan panel no longer shows, possibly none.
+   */
+  public readonly messageIds: readonly string[];
+
+  /**
+   * Initializes the payload.
+   * @param chatId The `Chat` id.
+   * @param clearedAt When the clear ran.
+   * @param messageIds The cleared replies' ids, copied on construction.
+   * @throws ArgumentException when `chatId`, `clearedAt` or one of `messageIds` is blank.
+   */
+  public constructor(chatId: string, clearedAt: string, messageIds: readonly string[]);
+
+  /**
+   * Reads the payload from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `clearedAt`, `messageIds`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The payload.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): PlansClearedPayload;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, `clearedAt`, `messageIds`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A lightweight reply projection. Preview details contain only first-line titles (at most 512 characters) and tool identity metadata, never output, diffs, or image data. This is not a complete message snapshot.
  */
 export declare class ReplySummary {
@@ -11171,14 +11237,20 @@ export declare class ReplySummary {
    */
   public readonly files: readonly FileChangeSummary[];
   /**
+   * Whether the reply's plan was cleared from the Plan panel by `PlanClearFinished` and the reply has
+   * no newer plan since; the reply and its plan still show in the chat.
+   */
+  public readonly planCleared: boolean;
+  /**
    * Creates a summary from already projected fields.
    * @param preview The title-only message projection.
    * @param files File summaries, copied on construction.
+   * @param planCleared Whether the reply's plan was cleared from the Plan panel; false by default.
    */
-  public constructor(preview: Message, files: readonly FileChangeSummary[]);
+  public constructor(preview: Message, files: readonly FileChangeSummary[], planCleared?: boolean);
   /**
    * Tests whether this reply has content for a panel. A plan isn't activity, and neither is a cancelled reply's note with one of `Resources.cancelledReplyNotes`;
-   * a reply belongs in the Plan panel when `ReplyPlan.ofDetails` finds a plan in it, and in the SubAgents panel when one of its own details is a sub-agent.
+   * a reply belongs in the Plan panel when `ReplyPlan.ofDetails` finds a plan in it and its plan isn't cleared, and in the SubAgents panel when one of its own details is a sub-agent.
    * @param panel The requested panel.
    * @returns Whether the reply belongs in that panel.
    */
@@ -11187,9 +11259,10 @@ export declare class ReplySummary {
    * Projects one message without retaining its output or diff bodies; a plan or sub-agent detail is kept whole, so the Plan and SubAgents panels show it without another request.
    * A sub-agent's own details are left out of the preview, so they count in no panel but Changes, which counts every file change of the reply.
    * @param message The complete source message.
+   * @param planCleared Whether the reply's plan was cleared from the Plan panel; false by default.
    * @returns A lightweight summary.
    */
-  public static fromMessage(message: Message): ReplySummary;
+  public static fromMessage(message: Message, planCleared?: boolean): ReplySummary;
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.

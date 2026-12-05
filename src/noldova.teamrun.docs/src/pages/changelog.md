@@ -5,6 +5,33 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.15
+
+*December 4, 2026*
+
+Updates for the providers you installed with npm, Antigravity's newest server, faster checkpoints, tidier replies, and the brand's marks on the documentation site.
+
+- **Provider updates.**
+  Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm shows a newer version from the npm registry, with Update to install it in the same place.
+  Any other provider's heading says how your copy is updated, with Homebrew, winget, npm or its own update command, and refreshing Your providers checks for newer versions too.
+- **Antigravity's newest server.**
+  TeamRun installs and updates Antigravity's latest server, 1.3.0 or newer, from Google's own release folder.
+  When the check can't reach its source, the installed server keeps working and its heading says so.
+- **Faster, steadier checkpoints.**
+  A large file you didn't touch no longer shows as changed after a reply.
+  Checkpoints follow your project's ignore files by default, and taking one is faster.
+  If you had turned Follow .gitignore files off and want it off, turn it off again.
+- **Tidier replies.**
+  A reply's list of the files it changed folds under its summary line, such as "Edited 11 files", until you open it.
+  A reply a background task started names the task on one line, such as "Started when the background task Run the probes ended.", with the whole command in a tooltip.
+- **The brand everywhere.**
+  The documentation site's header and footer marks, favicon and share image are the common Noldova brand's, as the app's icons are.
+- **Smoother windows.**
+  On macOS, a start after a crash no longer waits on the alert asking to reopen the windows.
+  Esc on a toolbar control gives the focus back in one press, and closing a tab puts the focus where it was in the tab that becomes active.
+- **Terminal and Git.**
+  Ctrl+V pastes in every shell on Windows, Esc restores a maximized dock, and the first terminal on Windows starts sooner.
+
 ## 0.0.14
 
 *December 3, 2026*

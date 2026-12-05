@@ -515,6 +515,8 @@ export class Resources {
   public static readonly fullPercent: number = 100;
   public static readonly taskIdField: string = "taskId";
   public static readonly clearedAtField: string = "clearedAt";
+  public static readonly messageIdsField: string = "messageIds";
+  public static readonly planClearedField: string = "planCleared";
   public static readonly commandField: string = "command";
   public static readonly exitCodeField: string = "exitCode";
   public static readonly outputField: string = "output";

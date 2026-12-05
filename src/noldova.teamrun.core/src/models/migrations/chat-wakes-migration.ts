@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 
 import { Resources } from "../../resources.js";
 
@@ -18,11 +18,11 @@ export class ChatWakesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<{ readonly id: string; readonly chatId: string; readonly state: string; readonly updatedAt: string }>(Resources.chatWakesTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.chatId, ColumnType.Text);
-        table.addColumn(t => t.state, ColumnType.Text);
-        table.addColumn(Resources.jsonColumn, ColumnType.Text);
-        table.addColumn(t => t.updatedAt, ColumnType.Text);
+        table.addColumn(t => t.id, Resources.textColumnType);
+        table.addColumn(t => t.chatId, Resources.textColumnType);
+        table.addColumn(t => t.state, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id)
         .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));
