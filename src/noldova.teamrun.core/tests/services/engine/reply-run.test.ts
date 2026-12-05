@@ -180,6 +180,23 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async announcesACompactionsStartAndEndWhileItsReplyRunsAndNothingOnceItEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    host.adapter.compacts = true;
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const replyId = sent.replies[0]?.id;
+    const compactions = (): string => host.listener.events.filter(t => t.name === EventName.ReplyCompactionStarted || t.name === EventName.ReplyCompactionEnded)
+      .map(t => `${t.name}:${String(MessageIdParams.fromJson(t.payload).messageId === replyId)}`).join(",");
+    const during = compactions();
+    host.adapter.lastListener?.onCompacting(true);
+
+    Assert.areEqual(`${EventName.ReplyCompactionStarted}:true,${EventName.ReplyCompactionEnded}:true`, during);
+    Assert.areEqual(during, compactions());
+  }
+
+  @TestMethod
   public async putsTheActionAFailedTurnOffersOnItsErrorDetail(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();

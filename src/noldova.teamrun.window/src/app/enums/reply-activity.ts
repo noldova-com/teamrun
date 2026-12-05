@@ -9,5 +9,6 @@
 export enum ReplyActivity {
   Thinking = "Thinking",
   SavingCheckpoint = "SavingCheckpoint",
+  Compacting = "Compacting",
   Stopping = "Stopping"
 }

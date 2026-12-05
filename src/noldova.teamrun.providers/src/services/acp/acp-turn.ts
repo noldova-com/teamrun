@@ -271,7 +271,10 @@ export class AcpTurn implements IAcpClientListener {
     }
     const update = params.readObject(Resources.acpUpdateField);
     const kind = update.readNonBlankString(Resources.acpSessionUpdateField);
-    if (kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) === Resources.acpCompactionCompleted
+    if (kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) === Resources.acpCompactionInProgress
+      : extension && kind === Resources.xaiAutoCompactStarted)
+      this.listener.onCompacting(true);
+    else if (kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) === Resources.acpCompactionCompleted
       : extension && kind === Resources.xaiAutoCompactCompleted) {
       const id = kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.acpCompactionIdField) ?? null : null;
       const shown = Object.isNull(id) ? !Object.isUndefined(this.lastCompaction) : this.compactions.has(id) || Object.isNull(this.lastCompaction);

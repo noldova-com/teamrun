@@ -1342,6 +1342,16 @@ export declare enum EventName {
    */
   ReplyCheckpointEnded = "ReplyCheckpointEnded",
   /**
+   * A running reply's provider started compacting its context. Never stored, so a reloaded window does not see it. Payload:
+   * `MessageIdParams`.
+   */
+  ReplyCompactionStarted = "ReplyCompactionStarted",
+  /**
+   * A running reply's provider ended compacting its context, compacted or not; the compaction's note, a detail, may come
+   * instead. Never stored. Payload: `MessageIdParams`.
+   */
+  ReplyCompactionEnded = "ReplyCompactionEnded",
+  /**
    * A provider asked for permission. Payload: `Approval`.
    */
   ApprovalCreated = "ApprovalCreated",

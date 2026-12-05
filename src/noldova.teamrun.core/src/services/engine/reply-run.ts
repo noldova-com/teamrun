@@ -299,6 +299,11 @@ export class ReplyRun implements ITurnListener {
     this.events.publish(new Event(EventName.ReplyThinking, new MessageIdParams(this.message.id).toJson()));
   }
 
+  public onCompacting(compacting: boolean): void {
+    if (!this.finished)
+      this.events.publish(new Event(compacting ? EventName.ReplyCompactionStarted : EventName.ReplyCompactionEnded, new MessageIdParams(this.message.id).toJson()));
+  }
+
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     signal?.throwIfAborted();
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,

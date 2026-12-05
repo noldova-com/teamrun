@@ -280,6 +280,7 @@ export class Resources {
   public static readonly piMessageEndEvent: string = "message_end";
   public static readonly piToolStartEvent: string = "tool_execution_start";
   public static readonly piToolEndEvent: string = "tool_execution_end";
+  public static readonly piCompactionStartEvent: string = "compaction_start";
   public static readonly piCompactionEndEvent: string = "compaction_end";
   public static readonly piRetryStartEvent: string = "auto_retry_start";
   public static readonly piExtensionErrorEvent: string = "extension_error";
@@ -463,9 +464,11 @@ export class Resources {
   public static readonly acpCommandPrefix: string = "/";
   public static readonly acpCommandPrefixPattern: RegExp = /^\//u;
   public static readonly acpCommandNameEndPattern: RegExp = /\s/u;
+  public static readonly acpCompactionInProgress: string = "in_progress";
   public static readonly acpCompactionCompleted: string = "completed";
   public static readonly acpCompactionIdField: string = "compactionId";
   public static readonly xaiSessionNotificationMethods: readonly string[] = ["_x.ai/session_notification", "x.ai/session_notification"];
+  public static readonly xaiAutoCompactStarted: string = "auto_compact_started";
   public static readonly xaiAutoCompactCompleted: string = "auto_compact_completed";
   public static readonly xaiRetryState: string = "retry_state";
   public static readonly xaiRetryFailed: string = "failed";
@@ -2486,6 +2489,8 @@ export class Resources {
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";
   public static readonly compactBoundarySubtype: "compact_boundary" = "compact_boundary";
+  public static readonly statusSubtype: "status" = "status";
+  public static readonly compactingStatus: "compacting" = "compacting";
   public static readonly taskStartedSubtype: "task_started" = "task_started";
   public static readonly taskUpdatedSubtype: "task_updated" = "task_updated";
   public static readonly taskNotificationSubtype: "task_notification" = "task_notification";

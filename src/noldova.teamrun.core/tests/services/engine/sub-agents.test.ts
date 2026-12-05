@@ -69,6 +69,7 @@ export class SubAgentsTests {
         const listener = host.adapter.lastListener;
         Assert.isNotNull(listener);
         listener.onThinking();
+        listener.onCompacting(true);
         await listener.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", null, "cmd-1"));
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, "12 passed", null, "out-1", "cmd-1"));
         await listener.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { exitCode: 0 }, "cmd-1"));

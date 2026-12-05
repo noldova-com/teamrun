@@ -599,6 +599,8 @@ export class FormatterService {
       return Resources.stoppingLabel;
     if (activity === ReplyActivity.SavingCheckpoint)
       return Resources.formatSavingCheckpointFor(duration);
+    if (activity === ReplyActivity.Compacting)
+      return Resources.formatCompactingFor(duration);
     const isWaitingForFirst = message.status === MessageStatus.Running && this.segments(message).length === 0;
     return activity === ReplyActivity.Thinking || isWaitingForFirst ? Resources.formatThinkingFor(duration) : Resources.formatWorkingFor(duration);
   }

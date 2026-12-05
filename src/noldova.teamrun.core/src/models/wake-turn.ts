@@ -109,6 +109,10 @@ export class WakeTurn implements ITurnListener {
     this.forward(t => t.onThinking());
   }
 
+  public onCompacting(compacting: boolean): void {
+    this.forward(t => t.onCompacting(compacting));
+  }
+
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     return this.relayAsync(t => t.onApprovalRequested(ask, signal));
   }

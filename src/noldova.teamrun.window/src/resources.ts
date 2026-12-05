@@ -703,6 +703,7 @@ export class Resources {
   public static readonly wakeTaskLostLabel: string = "Why it didn't end";
   public static readonly thinkingLabel: string = "Thinking…";
   public static readonly savingCheckpointLabel: string = "Saving a checkpoint…";
+  public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
@@ -2637,6 +2638,10 @@ export class Resources {
 
   public static formatSavingCheckpointFor(duration: string): string {
     return `${Resources.savingCheckpointLabel} ${duration}`;
+  }
+
+  public static formatCompactingFor(duration: string): string {
+    return `${Resources.compactingLabel} ${duration}`;
   }
 
   public static formatCommandCount(count: number): string {

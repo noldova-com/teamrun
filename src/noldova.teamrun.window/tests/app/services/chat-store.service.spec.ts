@@ -273,7 +273,8 @@ describe("ChatStoreService", () => {
       "teamrun.composerDefaultUpdated", "teamrun.conversationDeleted", "teamrun.conversationRewound", "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.messageCreated", "teamrun.messageSendAbandoned",
       "teamrun.messageSending", "teamrun.messageUpdated",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
-      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyThinking", "teamrun.signInLink",
+      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
+      "teamrun.replyCompactionStarted", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
@@ -2019,6 +2020,37 @@ describe("ChatStoreService", () => {
     seen.push(saving());
     emit(EventName.ReplyCheckpointStarted, "m2");
     seen.push(saving());
+
+    expect(seen).toEqual([["m2"], ["m2"], [], [], [], ["true"], [], []]);
+  });
+
+  it("marks a running reply as compacting until the compaction ends, a detail comes, a resync or the reply ends, and ignores replies that are not running", async () => {
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
+    await store.initialize();
+    const emit = (name: EventName, messageId: string): void => context.emit(name, new MessageIdParams(messageId).toJson());
+    const compacting = (): string[] => [...store.compactingReplies()];
+    const seen: string[][] = [];
+
+    emit(EventName.ReplyCompactionStarted, "unknown");
+    emit(EventName.ReplyCompactionStarted, "m2");
+    seen.push(compacting());
+    emit(EventName.ReplyCompactionEnded, "unknown");
+    seen.push(compacting());
+    emit(EventName.ReplyCompactionEnded, "m2");
+    seen.push(compacting());
+    for (const name of [EventName.DetailAppended, EventName.DetailUpdated]) {
+      emit(EventName.ReplyCompactionStarted, "m2");
+      context.emit(name, new DetailEventPayload("m2", SampleData.detail(0, DetailKind.Note, "Claude Code compacted its context.")).toJson());
+      seen.push(compacting());
+    }
+    emit(EventName.ReplyCompactionStarted, "m2");
+    await expect(store.resync()).resolves.toBe(true);
+    seen.push([String(store.isWorking("c1")), ...compacting()]);
+    emit(EventName.ReplyCompactionStarted, "m2");
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+    seen.push(compacting());
+    emit(EventName.ReplyCompactionStarted, "m2");
+    seen.push(compacting());
 
     expect(seen).toEqual([["m2"], ["m2"], [], [], [], ["true"], [], []]);
   });
