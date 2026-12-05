@@ -369,20 +369,17 @@ describe("TeamRun's window part", () => {
       .toEqual([[true, false, false], [false, false, false], [false, true, true], [true, false, false], []]);
   });
 
-  it("gives the Git view the shown chat's folder while active and frees it when deactivated", async () => {
+  it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {
     const context = new FakeWindowPartContext().answer(MethodName.MessageListOpen, () => []);
     const part = createPart();
 
     await part.activateAsync(context);
-    const store = ChatStoreService.of(context);
-    vi.spyOn(store, "shownConversationId").mockReturnValue("c1");
-    vi.spyOn(store, "folderOf").mockImplementation(t => t === "c1" ? "/work/project" : null);
-    const folder = GitFolder.folder();
+    const provided = !Object.isNull(GitFolder.roots());
     expect(() => GitFolder.provide(context, signal(null))).toThrowError(GitFolderProvidedException);
     await part.deactivateAsync();
     const release = GitFolder.provide(context, signal("/other"));
 
-    expect([folder, GitFolder.folder()]).toEqual(["/work/project", "/other"]);
+    expect([provided, GitFolder.roots(), GitFolder.folder()]).toEqual([true, null, "/other"]);
     release();
   });
 

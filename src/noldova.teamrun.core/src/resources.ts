@@ -762,6 +762,11 @@ export class Resources {
     + `WHERE ${Resources.formatFinishedReply("m")} AND json_extract(m.json, '$.teammateId') = ? AND json_extract(m.json, '$.endedAt') IS NOT NULL `
     + "AND (instr(lower(m.json), '.md\"') > 0 OR instr(lower(m.json), '.markdown\"') > 0 OR instr(lower(m.json), '.txt\"') > 0) "
     + "ORDER BY json_extract(m.json, '$.endedAt') DESC, m.rowid DESC";
+  public static readonly selectChatWrittenReplies: string =
+    "SELECT m.chatId, m.json, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId "
+    + "WHERE m.chatId = ? AND (instr(m.json, '\"changes\"') > 0 OR instr(m.json, '\"file_path\"') > 0 OR instr(m.json, '\"notebook_path\"') > 0) "
+    + "ORDER BY m.sequence";
   public static readonly teammateDocumentPattern: RegExp = /\.(?:md|markdown|txt)$/i;
   public static readonly teammateDocumentLimit: number = 20;
   public static readonly deletedFileKind: string = "delete";

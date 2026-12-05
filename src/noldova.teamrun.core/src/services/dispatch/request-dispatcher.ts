@@ -503,6 +503,8 @@ export class RequestDispatcher {
         return (await this.conversations.searchAsync(ConversationSearchParams.fromJson(payload))).toJson();
       case MethodName.ChatFind:
         return (await this.conversations.findChatsAsync(ChatFindParams.fromJson(payload))).toJson();
+      case MethodName.ChatWrittenFolders:
+        return (await this.messages.listWrittenFoldersAsync(ConversationIdParams.fromJson(payload).conversationId)).toJson();
       case MethodName.MessageSearch:
         return (await this.conversations.searchMessagesAsync(ConversationSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:

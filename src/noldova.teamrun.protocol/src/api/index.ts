@@ -68,6 +68,7 @@ export { ComposerDefaultSaveParams } from "../models/methods/composer-default-sa
 export { ChatRewindParams, ChatRewindParams as ConversationRewindParams } from "../models/methods/chat-rewind-params.js";
 export { ChatRewindResult, ChatRewindResult as ConversationRewindResult } from "../models/methods/chat-rewind-result.js";
 export { ChatRewindScope } from "../models/methods/chat-rewind-scope.js";
+export { ChatWrittenFolders } from "../models/methods/chat-written-folders.js";
 export { ChatSearchHit, ChatSearchHit as ConversationSearchHit } from "../models/methods/chat-search-hit.js";
 export { ChatSearchParams, ChatSearchParams as ConversationSearchParams } from "../models/methods/chat-search-params.js";
 export { ChatSearchResult, ChatSearchResult as ConversationSearchResult } from "../models/methods/chat-search-result.js";

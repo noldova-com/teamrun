@@ -104,6 +104,7 @@ export enum MethodName {
   ChatRewindScope = "ChatRewindScope",
   ConversationSearch = "ConversationSearch",
   ChatFind = "ChatFind",
+  ChatWrittenFolders = "ChatWrittenFolders",
   MessageSearch = "MessageSearch",
   MessageList = "MessageList",
   MessageListOpen = "MessageListOpen",
