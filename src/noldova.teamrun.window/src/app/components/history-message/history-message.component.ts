@@ -311,7 +311,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly author: Signal<Author> = computed(() => this.authorOf(this.message()));
   protected readonly time: Signal<Date> = computed(() => new Date(this.message().createdAt));
   protected readonly catalog: Signal<ModelCatalog | undefined> = computed(() => this.store.loadedCatalogOf(this.message()));
-  protected readonly modelLine: Signal<string | null> = computed(() => this.isPerson() ? null : this.formatter.modelLine(this.message(), this.store.kinds(), this.catalog()));
+  protected readonly modelLine: Signal<string | null> = computed(() => this.formatter.modelLine(this.message(), this.store.kinds(), this.catalog()));
   protected readonly authorDescription: Signal<string | null> = computed(() => this.isPerson() ? null
     : this.formatter.authorDescription(this.message(), this.store.kinds(), this.catalog()));
   protected readonly stats: Signal<ReplyStats | null> = computed(() => this.isPerson() || this.isActive() ? null : this.usage.statsOf(this.message(), this.modelLine()));
