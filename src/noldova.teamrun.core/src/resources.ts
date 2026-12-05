@@ -343,6 +343,7 @@ export class Resources {
   public static readonly someTeammate: string = "A teammate";
   public static readonly commandParameterName: string = "command";
   public static readonly scratchDirectoryParameterName: string = "scratchDirectory";
+  public static readonly extraDirectoriesParameterName: string = "extraDirectories";
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
   public static readonly taskKeySeparator: string = "\n";
