@@ -1048,6 +1048,46 @@ describe("HistoryComponent", () => {
         expect(moved).toEqual([0]);
       });
 
+      const backToEnd = async (): Promise<void> => {
+        const view = viewport();
+        view?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+        if (!Object.isNull(view))
+          view.scrollTop = view.scrollHeight;
+        await until(() => expect(fromEnd()).toBeLessThanOrEqual(1));
+        await settle();
+      };
+
+      it("keeps a working reply's text unfolded while the reader is scrolled up as its next step starts, and folds it once they are back at the end", async () => {
+        const id = "left-step-later";
+        await work(id);
+        await readAsync(() => paragraph("Paragraph 4"));
+
+        await appear(id);
+        expect([paragraph("Paragraph 4") === undefined, paragraph("Paragraph 29") === undefined]).toEqual([false, false]);
+
+        await backToEnd();
+        await until(() => expect(paragraph("Paragraph 29")).toBeUndefined());
+        await settle();
+        expect(fromEnd()).toBeLessThanOrEqual(1);
+        expect(slotOf(11)?.querySelector(".activity-step")).not.toBeNull();
+      });
+
+      it("keeps a reply's text unfolded when it ends while the reader is scrolled up, and folds it once they are back at the end", async () => {
+        const id = "left-step-ended";
+        await work(id);
+        await readAsync(() => paragraph("Paragraph 4"));
+        await appear(id);
+
+        await finish(id);
+        expect([paragraph("Paragraph 4") === undefined, paragraph("Answer 29") === undefined]).toEqual([false, false]);
+
+        await backToEnd();
+        await until(() => expect(paragraph("Paragraph 4")).toBeUndefined());
+        await settle();
+        expect(paragraph("Answer 29")).toBeDefined();
+        expect(fromEnd()).toBeLessThanOrEqual(1);
+      });
+
       it("keeps a reader on an earlier message where they were as the line appears and goes", async () => {
         await work("left-step-above");
         const inside = (): number => (slotOf(10)?.getBoundingClientRect().top ?? Number.NaN) - (viewport()?.getBoundingClientRect().top ?? Number.NaN);

@@ -548,6 +548,27 @@ describe("HistoryMessageComponent", () => {
       expect(answer.top).toBeGreaterThanOrEqual(box("nol-teamrun-activity-block").bottom);
     });
 
+    it("holds its folds while the reader is away from the feed's end, through its next step and its end, folds once they are back, and starts another reply folded", async () => {
+      render(running(ls, narration));
+      fixture.componentRef.setInput("isReaderAtEnd", false);
+      await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
+
+      await show(running(ls, narration, edit));
+      expect(shownTexts()).toEqual(["Now the edit."]);
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
+      await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit.", "Done."]), MarkdownWait.coldImport);
+
+      fixture.componentRef.setInput("isReaderAtEnd", true);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(shownTexts()).toEqual(["Done."]);
+
+      fixture.componentRef.setInput("isReaderAtEnd", false);
+      await show(new Message("m9", "c1", 3, MessageAuthor.Provider, "m1", MessageStatus.Completed, [ls, detail(1, DetailKind.Text, "Then this."), edit,
+        detail(3, DetailKind.Text, "Over.")], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp));
+      await Wait.until(() => expect(shownTexts()).toEqual(["Over."]), MarkdownWait.coldImport);
+    });
+
     it("shows all the text of a working reply that has called no tool yet, as a finished one does", async () => {
       render(running(detail(0, DetailKind.Text, "Reading the issue."), detail(1, DetailKind.Text, "It asks for one change.")));
 

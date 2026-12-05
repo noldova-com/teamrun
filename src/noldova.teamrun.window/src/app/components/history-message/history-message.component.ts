@@ -17,6 +17,7 @@ import {
   Injector,
   input,
   type InputSignal,
+  linkedSignal,
   type OnInit,
   output,
   type OutputEmitterRef,
@@ -169,6 +170,7 @@ export class HistoryMessageComponent implements OnInit {
   public readonly awaitsFlash: InputSignal<boolean> = input<boolean>(false);
   public readonly flashedSteerId: InputSignal<string | null> = input<string | null>(null);
   public readonly replyRow: InputSignal<number | null> = input<number | null>(null);
+  public readonly isReaderAtEnd: InputSignal<boolean> = input<boolean>(true);
   public readonly flashReady: OutputEmitterRef<void> = output<void>();
 
   protected readonly resources: typeof Resources = Resources;
@@ -217,11 +219,15 @@ export class HistoryMessageComponent implements OnInit {
     (Object.isNull(t.detail) ? t.entries.map(u => u.detail) : [t.detail]).slice(0, 1).map(u => new TimedSegment(t.key, Date.parse(u.createdAt)))));
   protected readonly hasActivity: Signal<boolean> = computed(() => this.activitySegments().length > 0);
   protected readonly isActivityOpen: Signal<boolean> = computed(() => this.state().activityChoice() ?? false);
-  protected readonly foldedKeys: Signal<ReadonlySet<number>> = computed(() => {
+  private readonly foldable: Signal<ReadonlySet<number>> = computed(() => {
     const segments = this.segments();
     const lastActivity = segments.findLastIndex(t => t.kind === SegmentKind.Activity);
     return !this.isActive() && HistoryMessageComponent.statusOf(this.message().status) !== Status.Complete ? new Set()
       : new Set(segments.filter((t, index) => index < lastActivity && t.detail?.kind === DetailKind.Text).map(t => t.key));
+  });
+  protected readonly foldedKeys: Signal<ReadonlySet<number>> = linkedSignal({
+    source: () => ({ id: this.message().id, keys: this.foldable(), isReaderAtEnd: this.isReaderAtEnd() }),
+    computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? source.keys : previous.value
   });
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t => this.foldedKeys().has(t.key)
     ? [new ActivityEntry(t.requiredDetail, null)] : t.kind === SegmentKind.Activity ? t.entries : []));

@@ -1247,6 +1247,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A reply's text before its last step is in-between text, the narration a teammate writes before most tool calls: it folds into the reply's Activity, among the steps in its order, muted with a bar at its start, so only the text after the reply's last step shows below the block, for every provider alike.
   While the reply works, its newest text shows in its place, as the answer does, until the reply's next step starts, and then folds; once the reply completes, the reply below the block starts at its text after the last step, and a stored reply shows the same way.
   A reply with no step shows all its text, and Copy message copies the text shown, never the in-between text.
+  A fold never moves what the reader is looking at: while the history isn't following its end, a reply keeps the folds it had, through its next steps and its end, and folds once the reader is back at the end; a reply first drawn while the reader is away shows folded.
   Its project images, teammate mentions, links and Run on shell code blocks work there as in the reply's own text.
   The step counts leave it out.
   A reply that was stopped, interrupted or failed keeps all its text in place, since its text may have been cut off before the last step, and its in-between text keeps the look it had while the reply worked, at the answer's edge with no bar.
