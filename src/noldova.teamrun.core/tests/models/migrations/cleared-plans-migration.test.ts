@@ -24,8 +24,6 @@ export class ClearedPlansMigrationTests {
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));
     using directory = new TemporaryDataDirectory();
     await using context = await TestDatabase.openAsync(directory.path);
-    const insert = (chatId: string): Promise<number> => context.database.connection.executeAsync(new SqlQuery(
-      "INSERT INTO clearedPlans (messageId, chatId, planSequence, clearedAt) VALUES ('reply-1', ?, 0, 't')", [chatId]));
 
     Assert.areEqual("20261205090000_ClearedPlans", migration.id);
     Assert.areEqual(2, statements.length);
@@ -33,6 +31,7 @@ export class ClearedPlansMigrationTests {
     Assert.isTrue(statements[0]?.includes("FOREIGN KEY (\"chatId\") REFERENCES \"chats\" (\"id\")") ?? false);
     Assert.isTrue(statements[0]?.includes("\"planSequence\" INTEGER NOT NULL") ?? false);
     Assert.areEqual("CREATE INDEX \"IX_clearedPlans_chatId\" ON \"clearedPlans\" (\"chatId\")", statements[1]);
-    await Assert.throwsAsync(() => insert("missing"), Error);
+    await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery(
+      "INSERT INTO clearedPlans (messageId, chatId, planSequence, clearedAt) VALUES ('reply-1', ?, 0, 't')", ["missing"])), Error);
   }
 }

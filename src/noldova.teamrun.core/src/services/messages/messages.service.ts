@@ -17,6 +17,7 @@ import { type Chat, DetailKind, FileChangeReader, type FileEdit, Message, Messag
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import { ClearedPlan } from "../../models/cleared-plan.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
@@ -83,8 +84,8 @@ export class MessagesService implements IMessagesService {
     const finished = (await transaction.queryAsync(new SqlQuery(Resources.selectPlanReplies, [chat.id]))).map(t => MessagesService.read(t))
       .filter(t => ReplyPlan.ofDetails(t.details)?.approved === true
         || (!MessagesService.openStatuses.includes(t.status) && !(t.sequence === last && t.awaitsPlanApproval(chat))));
-    for (const reply of finished)
-      await transaction.executeAsync(new SqlQuery(Resources.upsertClearedPlan, [reply.id, chat.id, MessagesService.planSequenceOf(reply), clearedAt]));
+    for (const cleared of finished.map(t => new ClearedPlan(t.id, chat.id, MessagesService.planSequenceOf(t), clearedAt)))
+      await transaction.executeAsync(new SqlQuery(Resources.upsertClearedPlan, [cleared.messageId, cleared.chatId, cleared.planSequence, cleared.clearedAt]));
     return new PlansClearedPayload(chat.id, clearedAt, finished.map(t => t.id));
   }
 

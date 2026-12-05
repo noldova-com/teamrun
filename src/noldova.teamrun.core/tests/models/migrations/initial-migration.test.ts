@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { MigrationBuilder, SqlQuery } from "@noldova/context.data.sql";
+import { MigrationBuilder, type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { InitialMigration, Resources } from "@noldova/teamrun.core";
@@ -44,15 +44,17 @@ export class InitialMigrationTests {
     using directory = new TemporaryDataDirectory();
     await using context = await TestDatabase.openAsync(directory.path);
 
-    const names = async (type: string): Promise<readonly string[]> =>
-      (await context.database.connection.queryAsync(new SqlQuery(InitialMigrationTests.SELECT_NAMES, [type]))).map(t => t.readString("name"));
-    const tables = await names("table");
-    const indexes = await names("index");
+    const tables = await InitialMigrationTests.namesAsync(context.database.connection, "table");
+    const indexes = await InitialMigrationTests.namesAsync(context.database.connection, "index");
 
     Assert.areEqual("__changes,__migrations,accountLimits,acpAgents,approvals,backgroundTasks,chatTeammates,chatWakes,chats,clearedPlans,departments,drafts,handoverSummaries,messageText,messageText_config,messageText_content,messageText_data,messageText_docsize,messageText_idx,messages,organizations,preferences,projects,providers,readingPositions,runOutputs,sharedMcpServers,sqlite_sequence,sustainAttempts,teammatePlacements,teammates,waitingMessages", tables.join(","));
     Assert.areEqual(15, indexes.filter(t => t.startsWith("IX_")).length);
     Assert.areEqual("UX_messages_chatId_sequence,UX_projects_rootPath,UX_sharedMcpServers_name,UX_teammates_name", indexes.filter(t => t.startsWith("UX_")).join(","));
     const orphan = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c', 'missing', '{}', 't', 't')";
     await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery(orphan)), Error);
+  }
+
+  private static async namesAsync(connection: SqlConnection, type: string): Promise<readonly string[]> {
+    return (await connection.queryAsync(new SqlQuery(InitialMigrationTests.SELECT_NAMES, [type]))).map(t => t.readString("name"));
   }
 }

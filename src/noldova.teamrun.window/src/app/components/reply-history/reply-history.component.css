@@ -22,7 +22,7 @@
   box-sizing: border-box;
   min-height: var(--nol-section-header-height);
   margin-block-start: var(--nol-view-padding-block);
-  padding-inline: calc(var(--nol-content-padding-inline) + var(--nol-border-width) + var(--nol-space-2))
+  padding-inline: calc(var(--nol-content-padding-inline) + var(--nol-border-width) + var(--nol-space-1))
     calc(var(--nol-content-padding-inline) + var(--nol-border-width) + var(--nol-space-3) - (var(--nol-icon-button-target) - var(--nol-icon)) / 2);
   color: var(--nol-text-strong);
   font-size: var(--nol-text-label);
@@ -33,6 +33,7 @@
 .nol-teamrun-plans-heading {
   flex: 1;
   min-width: 0;
+  padding-inline: var(--nol-space-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -40,6 +41,17 @@
 
 .nol-teamrun-plans-heading:focus {
   outline: none;
+}
+
+.nol-teamrun-plans-heading:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+}
+
+@media (forced-colors: active) {
+  .nol-teamrun-plans-heading:focus-visible {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
 }
 
 .nol-teamrun-plans-clear {

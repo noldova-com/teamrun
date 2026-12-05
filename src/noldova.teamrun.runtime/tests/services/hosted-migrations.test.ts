@@ -28,11 +28,6 @@ export class HostedMigrationsTests {
   public async letsAChatHaveNoProjectInDesktopCoresDatabaseKeepingEveryRowThatPointsAtAChat(): Promise<void> {
     using folder = new TemporaryDirectory();
     const directory = new DataDirectory(folder.path);
-    const counted = [new CountedTable("projects", "projects"), new CountedTable("conversations", "chats"), new CountedTable("messages", "messages"),
-      new CountedTable("teammates", "teammates"), new CountedTable("conversationTeammates", "chatTeammates"), new CountedTable("drafts", "drafts"),
-      new CountedTable("readingPositions", "readingPositions")];
-    const counts = (database: ModuleDatabase, legacy: boolean): string => counted
-      .map(t => `${t.name} ${String(database.read(`SELECT COUNT(*) AS count FROM ${legacy ? t.earlier : t.name}`)?.["count"])}`).join(", ");
     let before = "";
     {
       const beforeChatNames = HostedMigrations.all.slice(0, HostedMigrations.all.findIndex(t => t.id === "20261025210000-chatnames"));
@@ -46,14 +41,14 @@ export class HostedMigrationsTests {
         database.run("INSERT INTO readingPositions (conversationId, json, updatedAt) VALUES (?, '{}', 't')", id);
       }
       database.run("INSERT INTO drafts (conversationId, json, revision, updatedAt) VALUES ('c1', '{}', 1, 't')");
-      before = counts(database, true);
+      before = HostedMigrationsTests.countsOf(database, true);
     }
 
     using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
     database.run("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c3', NULL, '{}', 't', 't')");
 
     Assert.areEqual("projects 1, chats 2, messages 2, teammates 1, chatTeammates 2, drafts 1, readingPositions 2", before);
-    Assert.areEqual(before.replace("chats 2", "chats 3"), counts(database, false));
+    Assert.areEqual(before.replace("chats 2", "chats 3"), HostedMigrationsTests.countsOf(database, false));
     Assert.areEqual(1, database.read("PRAGMA foreign_keys")?.["foreign_keys"]);
     Assert.areEqual(0, database.readAll("PRAGMA foreign_key_check").length);
     Assert.throws(() => database.run("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c4', 'missing', '{}', 't', 't')"), Error);
@@ -73,6 +68,14 @@ export class HostedMigrationsTests {
     Assert.isTrue(tables.includes("chatTeammates"));
     Assert.isTrue(tables.includes("sharedMcpServers"));
     Assert.isTrue(tables.includes("waitingMessages"));
+  }
+
+  private static countsOf(database: ModuleDatabase, legacy: boolean): string {
+    const counted = [new CountedTable("projects", "projects"), new CountedTable("conversations", "chats"), new CountedTable("messages", "messages"),
+      new CountedTable("teammates", "teammates"), new CountedTable("conversationTeammates", "chatTeammates"), new CountedTable("drafts", "drafts"),
+      new CountedTable("readingPositions", "readingPositions")];
+    return counted
+      .map(t => `${t.name} ${String(database.read(`SELECT COUNT(*) AS count FROM ${legacy ? t.earlier : t.name}`)?.["count"])}`).join(", ");
   }
 }
 

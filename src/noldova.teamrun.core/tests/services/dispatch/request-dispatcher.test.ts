@@ -1012,11 +1012,9 @@ export class RequestDispatcherTests {
     const plan = new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Done" }, "t");
     await host.messages.insertAsync(new Message("reply-1", conversation.id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [plan],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t2"));
-    const clear = async (): Promise<PlansClearedPayload> => PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished,
-      new ConversationIdParams(conversation.id).toJson()));
 
-    const cleared = await clear();
-    const again = await clear();
+    const cleared = PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished, new ConversationIdParams(conversation.id).toJson()));
+    const again = PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished, new ConversationIdParams(conversation.id).toJson()));
     const summary = ReplySummary.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSummary, new MessageIdParams("reply-1").toJson()));
     const missing = await host.dispatcher.dispatch(new Request("r", MethodName.PlanClearFinished, new ConversationIdParams("missing").toJson()));
 

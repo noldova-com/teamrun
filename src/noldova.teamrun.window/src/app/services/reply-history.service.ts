@@ -128,7 +128,7 @@ export class ReplyHistoryService {
     const oldest = source?.oldest;
     if (Object.isNull(source) || Object.isNullOrUndefined(oldest) || !this.hasMoreSignal() || this.loadingSignal())
       return;
-    const page = await this.readPage(this.conversationId!, oldest.preview.sequence);
+    const page = await this.readPage(oldest.preview.conversationId, oldest.preview.sequence);
     if (Object.isNull(page))
       return;
     this.hasMoreSignal.set(page.hasEarlier);
@@ -147,7 +147,9 @@ export class ReplyHistoryService {
   }
 
   public async indexOf(messageId: string): Promise<number | null> {
-    const source = this.sourceSignal()!;
+    const source = this.sourceSignal();
+    if (Object.isNull(source))
+      return null;
     for (;;) {
       const index = source.items.findIndex(t => t.preview.id === messageId);
       if (index >= 0 && (index >= Resources.replyEdgeRows || !this.hasMoreSignal()))

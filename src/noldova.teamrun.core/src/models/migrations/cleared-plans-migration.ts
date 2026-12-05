@@ -7,8 +7,10 @@
  */
 
 import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import type { Chat } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
+import type { ClearedPlan } from "../cleared-plan.js";
 
 export class ClearedPlansMigration extends SqlMigration {
   public constructor() {
@@ -16,7 +18,7 @@ export class ClearedPlansMigration extends SqlMigration {
   }
 
   public override apply(builder: MigrationBuilder): void {
-    builder.createTable<{ readonly messageId: string; readonly chatId: string; readonly planSequence: number; readonly clearedAt: string }>(Resources.clearedPlansTable,
+    builder.createTable<ClearedPlan>(Resources.clearedPlansTable,
       table => {
         table.addColumn(t => t.messageId, ColumnType.Text);
         table.addColumn(t => t.chatId, ColumnType.Text);
@@ -24,7 +26,7 @@ export class ClearedPlansMigration extends SqlMigration {
         table.addColumn(t => t.clearedAt, ColumnType.Text);
       },
       constraints => constraints.addPrimaryKey(t => t.messageId)
-        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));
-    builder.createIndex<{ readonly chatId: string }>(Resources.clearedPlansTable, t => t.chatId);
+        .addForeignKey<Chat>(t => t.chatId, Resources.conversationsTable, t => t.id));
+    builder.createIndex<ClearedPlan>(Resources.clearedPlansTable, t => t.chatId);
   }
 }
