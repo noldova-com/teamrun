@@ -731,7 +731,7 @@ describe("ReplyHistoryComponent", () => {
     expect(await header.tooltipAsync()).toBe(Resources.clearFinishedPlansLabel);
   });
 
-  it("clears the chat's finished plans through the runtime from the keyboard, Clear off while it runs and once only running ones are left, with the focus and its accent ring on the heading", async () => {
+  it("clears the chat's finished plans through the runtime from the keyboard, Clear off while it runs and once only running ones are left, with the focus on the heading", async () => {
     replies = [reply("r1", 1, [planText(0, "Done plan")]), PlansHeader.running("r2", 3, [planText(0, "Running plan")])];
     await create(PlanViewComponent);
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(2));
@@ -752,8 +752,6 @@ describe("ReplyHistoryComponent", () => {
     expect(element().querySelector("nol-teamrun-reply-history-row")?.textContent).toContain("Running plan");
     expect(header.clear.disabled).toBe(true);
     expect(document.activeElement).toBe(header.heading);
-    const ring = new FocusRing(header.heading);
-    expect([ring.style, ring.width, ring.color]).toEqual(["solid", FocusRing.borderWidthOf(element()), FocusRing.colorOf(element(), "var(--nol-accent)")]);
   });
 
   it("turns Clear on while older plans remain to be read, and off when the chat has no plan at all", async () => {
@@ -806,6 +804,24 @@ describe("ReplyHistoryComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("rings the Plans heading when a keyboard clear moves the focus to it", async () => {
+      replies = [reply("r1", 1, [planText(0, "Done plan")]), PlansHeader.running("r2", 3, [planText(0, "Running plan")])];
+      await create(PlanViewComponent);
+      await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(2));
+      context.answer(MethodName.PlanClearFinished, () => PlansHeader.cleared(["r1"]));
+      const header = new PlansHeader(element());
+
+      header.clear.focus();
+      await userEvent.keyboard("{Enter}");
+      await Wait.until(() => expect(document.activeElement).toBe(header.heading));
+
+      const unit = FocusRing.borderWidthOf(element());
+      const ring = new FocusRing(header.heading);
+      expect([ring.style, ring.width, ring.color]).toEqual(forcedColors === "active"
+        ? ["solid", unit * 2, FocusRing.colorOf(element(), "Highlight")]
+        : ["solid", unit, FocusRing.colorOf(element(), "var(--nol-accent)")]);
+    });
 
     for (const [name, view, detail] of [
       ["Activity", ActivityViewComponent, (): MessageDetail => command(0)],

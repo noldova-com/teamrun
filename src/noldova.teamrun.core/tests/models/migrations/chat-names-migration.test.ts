@@ -123,8 +123,6 @@ export class ChatNamesMigrationTests {
     }
     await using current = await TestDatabase.openAsync(directory.path);
     const connection = current.database.connection;
-    const names = async (statement: string): Promise<string> => (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("name")).join(",");
-    const json = async (statement: string): Promise<string> => (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("json")).join("\n");
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
     Assert.areEqual("chatTeammates,chatWakes,chats", await ChatNamesMigrationTests.namesAsync(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
@@ -179,8 +177,7 @@ export class ChatNamesMigrationTests {
   }
 
   private static async jsonAsync(connection: SqlConnection, statement: string): Promise<string> {
-    return (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("json")).join("
-");
+    return (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("json")).join("\n");
   }
 
   private static read(json: string, model: IStoredModelType): string {
