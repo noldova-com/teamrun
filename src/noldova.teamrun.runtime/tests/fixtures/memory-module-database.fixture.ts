@@ -50,6 +50,11 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
     }
   }
 
+  public reclaimSpaceAsync(): Promise<void> {
+    this.connection.exec("VACUUM");
+    return Promise.resolve();
+  }
+
   public [Symbol.dispose](): void {
     this.connection.close();
   }
