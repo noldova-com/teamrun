@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 
 import { Resources } from "../../resources.js";
 
@@ -18,11 +18,11 @@ export class AcpAgentsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<{ readonly kind: string; readonly name: string; readonly createdAt: string; readonly updatedAt: string }>(Resources.acpAgentsTable,
       table => {
-        table.addColumn(t => t.kind, ColumnType.Text);
-        table.addColumn(t => t.name, ColumnType.Text);
-        table.addColumn(Resources.jsonColumn, ColumnType.Text);
-        table.addColumn(t => t.createdAt, ColumnType.Text);
-        table.addColumn(t => t.updatedAt, ColumnType.Text);
+        table.addColumn(t => t.kind, Resources.textColumnType);
+        table.addColumn(t => t.name, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.createdAt, Resources.textColumnType);
+        table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.kind));
   }

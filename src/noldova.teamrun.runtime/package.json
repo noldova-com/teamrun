@@ -41,15 +41,15 @@
   },
   "peerDependencies": {
     "@noldova/checkpoints": "0.0.14",
-    "@noldova/context.core": ">=0.0.18 <0.1.0",
-    "@noldova/context.data": ">=0.0.18 <0.1.0",
-    "@noldova/context.data.sql": ">=0.0.18 <0.1.0",
-    "@noldova/context.data.sql.sqlite": ">=0.0.18 <0.1.0",
-    "@noldova/context.exceptions": ">=0.0.18 <0.1.0",
-    "@noldova/context.json": ">=0.0.18 <0.1.0",
-    "@noldova/desktop.cli": ">=0.0.32 <0.1.0",
-    "@noldova/desktop.protocol": ">=0.0.32 <0.1.0",
-    "@noldova/desktop.runtime": ">=0.0.32 <0.1.0",
+    "@noldova/context.core": ">=0.0.19 <0.1.0",
+    "@noldova/context.data": ">=0.0.19 <0.1.0",
+    "@noldova/context.data.sql": ">=0.0.19 <0.1.0",
+    "@noldova/context.data.sql.sqlite": ">=0.0.19 <0.1.0",
+    "@noldova/context.exceptions": ">=0.0.19 <0.1.0",
+    "@noldova/context.json": ">=0.0.19 <0.1.0",
+    "@noldova/desktop.cli": ">=0.0.33 <0.1.0",
+    "@noldova/desktop.protocol": ">=0.0.33 <0.1.0",
+    "@noldova/desktop.runtime": ">=0.0.33 <0.1.0",
     "@noldova/terminal.protocol": "0.0.16"
   }
 }
