@@ -125,7 +125,6 @@
   .body {
     flex-wrap: wrap;
     overflow-y: auto;
-    scrollbar-gutter: stable;
   }
 
   .chat-hidden > .chart {

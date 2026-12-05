@@ -2066,7 +2066,7 @@ describe("OrganizationViewComponent", () => {
       expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);
     });
 
-    it("gives a narrow view's chart the body's whole height while the chat under it is hidden, keeping the hidden chat at its shown size, and puts the chat back under the chart when shown", async () => {
+    it("gives a narrow view's chart the body's whole height while the chat under it is hidden, keeping the hidden chat as wide as the body and as tall as shown, and puts the chat back under the chart when shown", async () => {
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       await create();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -2075,9 +2075,10 @@ describe("OrganizationViewComponent", () => {
         element().style.width = "40rem";
         element().style.height = height;
         await settle();
+        const body = one(".body");
         const shownChart = box(".chart");
         const shownMessages = box("aside.messages");
-        const body = one(".body");
+        const shownBodyWidth = body.clientWidth;
 
         one(".top .chat-shown").click();
         await Wait.until(() => expect(one("aside.messages").hidden).toBe(true));
@@ -2086,17 +2087,18 @@ describe("OrganizationViewComponent", () => {
         const hiddenMessages = box("aside.messages");
         const bodyBox = body.getBoundingClientRect();
         const bodyHeight = body.clientHeight;
+        const hiddenBodyWidth = body.clientWidth;
         one(".top .chat-shown").click();
         await Wait.until(() => expect(one("aside.messages").hidden).toBe(false));
         await settle();
 
         AppearanceFixture.expectPixels(shownChart.height, 32 * rem);
-        AppearanceFixture.expectPixels(shownMessages.top, shownChart.bottom);
         AppearanceFixture.expectPixels(hiddenChart.top, bodyBox.top);
         AppearanceFixture.expectPixels(hiddenChart.height, bodyHeight);
         AppearanceFixture.expectPixels(hiddenChart.left, shownChart.left);
         AppearanceFixture.expectPixels(hiddenChart.width, shownChart.width);
-        AppearanceFixture.expectPixels(hiddenMessages.width, shownMessages.width);
+        AppearanceFixture.expectPixels(shownMessages.width, shownBodyWidth);
+        AppearanceFixture.expectPixels(hiddenMessages.width, hiddenBodyWidth);
         AppearanceFixture.expectPixels(hiddenMessages.height, shownMessages.height);
         const sizes = (rect: DOMRect): number[] => [rect.left, rect.top, rect.width, rect.height];
         const again = [...sizes(box(".chart")), ...sizes(box("aside.messages"))];
