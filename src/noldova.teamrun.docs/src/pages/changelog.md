@@ -7,7 +7,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 ## 0.0.15
 
-*December 5, 2026*
+*December 4, 2026*
 
 Updates for the providers you installed with npm, Antigravity's newest server, faster checkpoints, tidier replies, and the brand's marks on the documentation site.
 
