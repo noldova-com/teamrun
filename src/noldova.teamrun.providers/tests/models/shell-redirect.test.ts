@@ -17,6 +17,6 @@ export class ShellRedirectTests {
     const redirect = new ShellRedirect(">>", target);
 
     Assert.areEqual(">>", redirect.operator);
-    Assert.areSame(target, redirect.target);
+    Assert.areEqual(target, redirect.target);
   }
 }

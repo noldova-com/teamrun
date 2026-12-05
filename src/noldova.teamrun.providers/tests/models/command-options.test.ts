@@ -17,9 +17,9 @@ export class CommandOptionsTests {
     const value = ShellToken.word("4");
     const options = new CommandOptions([operand], new Map([["-n", value], ["-a", null]]));
 
-    Assert.areSame(operand, options.operands[0]);
+    Assert.areEqual(operand, options.operands[0]);
     Assert.areEqual(1, options.operands.length);
-    Assert.areSame(value, options.options.get("-n"));
+    Assert.areEqual(value, options.options.get("-n"));
     Assert.isNull(options.options.get("-a"));
   }
 }

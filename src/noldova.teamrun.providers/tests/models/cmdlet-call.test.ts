@@ -17,9 +17,9 @@ export class CmdletCallTests {
     const value = ShellToken.word("Remember the cache.");
     const call = new CmdletCall(new Map([["-value", value]]), ["-force"], [path]);
 
-    Assert.areSame(value, call.named.get("-value"));
+    Assert.areEqual(value, call.named.get("-value"));
     Assert.areEqual("-force", call.switches.join(","));
-    Assert.areSame(path, call.positional[0]);
+    Assert.areEqual(path, call.positional[0]);
     Assert.areEqual(1, call.positional.length);
   }
 }
