@@ -9,7 +9,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 5, 2026*
 
-Updates for the providers you installed with npm, Antigravity's newest server, faster checkpoints, and the brand's marks on the documentation site.
+Updates for the providers you installed with npm, Antigravity's newest server, faster checkpoints, tidier replies, and the brand's marks on the documentation site.
 
 - **Provider updates.**
   Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm shows a newer version from the npm registry, with Update to install it in the same place.
@@ -20,6 +20,10 @@ Updates for the providers you installed with npm, Antigravity's newest server, f
 - **Faster, steadier checkpoints.**
   A large file you didn't touch no longer shows as changed after a reply.
   Checkpoints follow your project's ignore files by default, and taking one is faster.
+  If you had turned Follow .gitignore files off and want it off, turn it off again.
+- **Tidier replies.**
+  A reply's list of the files it changed folds under its summary line, such as "Edited 11 files", until you open it.
+  A reply a background task started names the task on one line, such as "Started when the background task Run the probes ended.", with the whole command in a tooltip.
 - **The brand everywhere.**
   The documentation site's header and footer marks, favicon and share image are the common Noldova brand's, as the app's icons are.
 - **Smoother windows.**

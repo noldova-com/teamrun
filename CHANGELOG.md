@@ -7,6 +7,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+## 0.0.15
+
 ### Changed
 
 - **Replies a background task started:** the note at their top names the task by its short description, such as "Started when the background task Run the probes ended.", stays on one line, and shows the whole command in a tooltip (#513).

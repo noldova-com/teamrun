@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "workspaces": [
     "src/noldova.teamrun.window.app"
   ],
@@ -50,7 +50,10 @@
         "linux": "noldova/teamrun"
       },
       "dataDirectoryVariable": "TEAMRUN_DATA_DIR",
-      "icons": { "package": "@noldova/brand", "app": "teamrun" },
+      "icons": {
+        "package": "@noldova/brand",
+        "app": "teamrun"
+      },
       "releaseRepository": "noldova-com/downloads",
       "updateFeed": "https://updates.teamrun.noldova.com/",
       "about": {
@@ -136,7 +139,7 @@
     "@noldova/desktop.runtime": "0.0.33",
     "@noldova/git": "0.0.25",
     "@noldova/git.github": "0.0.25",
-    "@noldova/teamrun": "0.0.14",
+    "@noldova/teamrun": "0.0.15",
     "@noldova/terminal": "0.0.16"
   },
   "devDependencies": {
