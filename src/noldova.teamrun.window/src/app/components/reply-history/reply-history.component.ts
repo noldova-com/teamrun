@@ -6,13 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, computed, effect, inject, input, type InputSignal, type Signal, signal, untracked, viewChild, type WritableSignal } from "@angular/core";
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, type InputSignal, type Signal, signal, untracked, viewChild, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { ReplyPanel, type ReplySummary } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
+  IconButtonComponent,
+  TooltipDirective,
   VirtualListAlign,
   VirtualListComponent,
   VirtualListEdge,
@@ -30,7 +32,7 @@ import { ReplyHistoryRowComponent } from "../reply-history-row/reply-history-row
 
 @Component({
   selector: "nol-teamrun-reply-history",
-  imports: [ButtonComponent, ReplyHistoryRowComponent, VirtualListComponent, VirtualRowDirective],
+  imports: [ButtonComponent, IconButtonComponent, ReplyHistoryRowComponent, TooltipDirective, VirtualListComponent, VirtualRowDirective],
   providers: [ChatStoreService.provider, ReplyHistoryService],
   host: { "(wheel)": "unpin()", "(pointerdown)": "unpin()", "(keydown)": "unpin()" },
   templateUrl: "./reply-history.component.html",
@@ -38,7 +40,10 @@ import { ReplyHistoryRowComponent } from "../reply-history-row/reply-history-row
 })
 export class ReplyHistoryComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly injector: Injector = inject(Injector);
   private readonly list: Signal<VirtualListComponent<ReplySummary> | undefined> = viewChild(VirtualListComponent);
+  private readonly heading: Signal<ElementRef<HTMLElement> | undefined> = viewChild("heading", { read: ElementRef });
+  private readonly clearButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("clearButton", { read: ElementRef });
   private shownFocus: MessageFocus | null = null;
   private pinnedId: string | null = null;
   private revealing: MessageFocus | null = null;
@@ -56,6 +61,12 @@ export class ReplyHistoryComponent {
     if (Object.isNull(this.store.shownConversationId()))
       return Resources.noChatOpenText;
     return this.panel() === ReplyPanel.Changes && this.history.ranCommands() ? Resources.noFolderChangesText : Resources.replyPanelEmptyTexts[this.panel()];
+  });
+  protected readonly hasHeader: Signal<boolean> = computed(() => this.panel() === ReplyPanel.Plan && !Object.isNull(this.store.shownConversationId()));
+  protected readonly canClear: Signal<boolean> = computed(() => {
+    const source = this.history.source();
+    source?.changes();
+    return this.history.hasMore() || (source?.items.some(t => this.history.isFinishedPlan(t)) ?? false);
   });
   protected readonly selectedId: WritableSignal<string | null> = signal(null);
   protected readonly isEmpty: Signal<boolean> = computed(() =>
@@ -108,6 +119,18 @@ export class ReplyHistoryComponent {
       return;
     this.pinnedId = focus.messageId;
     list.reveal(index, VirtualListAlign.Start);
+  }
+
+  protected async clear(): Promise<void> {
+    const button = this.clearButton()?.nativeElement;
+    const hadFocus = !Object.isUndefined(button) && button.ownerDocument.activeElement === button;
+    await this.history.clearFinishedPlans();
+    if (hadFocus)
+      afterNextRender(() => {
+        const owner = button.ownerDocument;
+        if (button.disabled && (owner.activeElement === button || owner.activeElement === owner.body))
+          this.heading()?.nativeElement.focus();
+      }, { injector: this.injector });
   }
 
   protected choose(summary: ReplySummary): void {

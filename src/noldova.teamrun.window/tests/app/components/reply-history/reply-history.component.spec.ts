@@ -9,12 +9,14 @@
 import { type Type } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
+import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { DatePattern } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
+  ConversationIdParams,
   ConversationRewoundPayload,
   DetailEventPayload,
   DetailKind,
@@ -50,8 +52,10 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PlansHeader } from "../../../fixtures/plans-header.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -709,6 +713,85 @@ describe("ReplyHistoryComponent", () => {
     expect(element().querySelectorAll("nol-teamrun-reply-history-row nol-message.nol-message-selected")).toHaveLength(0);
   });
 
+  it("heads only the Plans view of an open chat, with Clear finished plans named in its tooltip", async () => {
+    await create(ActivityViewComponent);
+    expect(PlansHeader.isShown(element())).toBe(false);
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+    await create(PlanViewComponent, false);
+    expect(PlansHeader.isShown(element())).toBe(false);
+
+    await store.conversationInView(SampleData.conversation.id);
+    await settle();
+    const header = new PlansHeader(element());
+
+    expect([header.heading.textContent?.trim(), header.heading.getAttribute("role"), header.heading.getAttribute("aria-level")])
+      .toEqual([Resources.plansTitle, "heading", String(Resources.plansHeadingLevel)]);
+    expect(header.clear.getAttribute("aria-label")).toBe(Resources.clearFinishedPlansLabel);
+    expect(await header.tooltipAsync()).toBe(Resources.clearFinishedPlansLabel);
+  });
+
+  it("clears the chat's finished plans through the runtime from the keyboard, Clear off while it runs and once only running ones are left, with the focus on the heading", async () => {
+    replies = [reply("r1", 1, [planText(0, "Done plan")]), PlansHeader.running("r2", 3, [planText(0, "Running plan")])];
+    await create(PlanViewComponent);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(2));
+    const answer = new DeferredResponse();
+    context.answer(MethodName.PlanClearFinished, () => answer.promise);
+    const header = new PlansHeader(element());
+    expect(header.clear.disabled).toBe(false);
+
+    header.clear.focus();
+    await userEvent.keyboard("{Enter}");
+    await settle();
+    expect(header.clear.disabled).toBe(true);
+    expect(ConversationIdParams.fromJson(context.parametersOf(MethodName.PlanClearFinished) ?? null).conversationId).toBe(SampleData.conversation.id);
+    answer.resolve(PlansHeader.cleared(["r1"]));
+    await settle();
+
+    expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(1);
+    expect(element().querySelector("nol-teamrun-reply-history-row")?.textContent).toContain("Running plan");
+    expect(header.clear.disabled).toBe(true);
+    expect(document.activeElement).toBe(header.heading);
+  });
+
+  it("turns Clear on while older plans remain to be read, and off when the chat has no plan at all", async () => {
+    replies = [PlansHeader.running("r1", 1, [planText(0, "Older plan")]), PlansHeader.running("r2", 3, [planText(0, "Newer plan")])];
+    await create(PlanViewComponent, true, 1);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(1));
+    expect(new PlansHeader(element()).clear.disabled).toBe(false);
+
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+    replies = [];
+    await create(PlanViewComponent);
+    await Wait.until(() => expect(element().querySelector(".nol-teamrun-reply-empty")).not.toBeNull());
+    expect(new PlansHeader(element()).clear.disabled).toBe(true);
+  });
+
+  it("shows why a clear failed under the header with Clear still on and focused, and drops it on the next try", async () => {
+    replies = [reply("r1", 1, [planText(0, "Done plan")])];
+    await create(PlanViewComponent);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(1));
+    context.fail(MethodName.PlanClearFinished, "The runtime is busy.");
+    const header = new PlansHeader(element());
+
+    header.clear.focus();
+    header.clear.click();
+    await settle();
+
+    expect(texts(".nol-teamrun-plans-clear-error")).toEqual(["The runtime is busy."]);
+    expect(PlansHeader.errorOf(element()).getAttribute("role")).toBe("alert");
+    expect([header.clear.disabled, document.activeElement === header.clear]).toEqual([false, true]);
+    expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(1);
+    context.answer(MethodName.PlanClearFinished, () => PlansHeader.cleared(["r1"]));
+    header.clear.blur();
+    header.clear.click();
+    await settle();
+    expect(texts(".nol-teamrun-plans-clear-error")).toEqual([]);
+    expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(0);
+    expect(document.activeElement).not.toBe(header.heading);
+  });
+
   describe.each([
     { look: "the fixture theme", mode: ThemeMode.Light, forcedColors: "none" },
     { look: "dark", mode: ThemeMode.Dark, forcedColors: "none" },
@@ -721,6 +804,24 @@ describe("ReplyHistoryComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("rings the Plans heading when a keyboard clear moves the focus to it", async () => {
+      replies = [reply("r1", 1, [planText(0, "Done plan")]), PlansHeader.running("r2", 3, [planText(0, "Running plan")])];
+      await create(PlanViewComponent);
+      await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(2));
+      context.answer(MethodName.PlanClearFinished, () => PlansHeader.cleared(["r1"]));
+      const header = new PlansHeader(element());
+
+      header.clear.focus();
+      await userEvent.keyboard("{Enter}");
+      await Wait.until(() => expect(document.activeElement).toBe(header.heading));
+
+      const unit = FocusRing.borderWidthOf(element());
+      const ring = new FocusRing(header.heading);
+      expect([ring.style, ring.width, ring.color]).toEqual(forcedColors === "active"
+        ? ["solid", unit * 2, FocusRing.colorOf(element(), "Highlight")]
+        : ["solid", unit, FocusRing.colorOf(element(), "var(--nol-accent)")]);
+    });
 
     for (const [name, view, detail] of [
       ["Activity", ActivityViewComponent, (): MessageDetail => command(0)],
@@ -873,7 +974,7 @@ describe("ReplyHistoryComponent", () => {
       expect(inset).toBeGreaterThan(0);
       AppearanceFixture.expectPixels(viewport.right, pane.right);
       AppearanceFixture.expectPixels(viewport.left, pane.left);
-      AppearanceFixture.expectPixels(viewport.top, pane.top);
+      AppearanceFixture.expectPixels(viewport.top, rect(element().querySelector(".nol-teamrun-plans-header")).bottom);
       AppearanceFixture.expectPixels(rect(firstMessage).top - viewport.top, AppearanceFixture.measureLook("view-padding-block"));
       for (const message of [secondMessage, firstMessage]) {
         AppearanceFixture.expectPixels(rect(message).left, viewport.left + inset);
@@ -917,6 +1018,45 @@ describe("ReplyHistoryComponent", () => {
         const reach = -Number.parseFloat(style(firstMessage).outlineOffset);
         expect([reach, Number.parseFloat(style(firstMessage).outlineWidth)]).toEqual([2 * AppearanceFixture.measureLook("border-width"), 2 * AppearanceFixture.measureLook("border-width")]);
         expect(Math.min(top, bottom, start, end)).toBeGreaterThan(reach);
+      }
+    });
+
+    it("heads the Plans view as the Background tasks view heads Finished, its title's text a border and half a rem inside the view padding and Clear where the rows' icons end, a section header high, the view padding above, and a failed clear's text under it at the title's start", async () => {
+      replies = [reply("r1", 1, [planText(0, "Done plan")])];
+      await create(PlanViewComponent);
+      element().style.width = "16rem";
+      await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row .nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
+      context.fail(MethodName.PlanClearFinished, "The runtime is busy.");
+      const plans = new PlansHeader(element());
+      plans.clear.click();
+      await Wait.until(() => expect(element().querySelector(".nol-teamrun-plans-clear-error")).not.toBeNull());
+      await settle();
+      const border = AppearanceFixture.measureLook("border-width");
+      const inset = AppearanceFixture.measureLook("content-padding-inline");
+      const pane = element().querySelector("nol-teamrun-reply-history")?.getBoundingClientRect() ?? new DOMRect();
+      const header = plans.header.getBoundingClientRect();
+      const title = plans.heading.getBoundingClientRect();
+      const clear = plans.clear.getBoundingClientRect();
+      const error = PlansHeader.errorOf(element());
+      const text = element().querySelector("nol-teamrun-reply-history-row nol-message .nol-message-content")?.getBoundingClientRect() ?? new DOMRect();
+      const heading = getComputedStyle(plans.heading);
+
+      expect(inset).toBeGreaterThan(0);
+      AppearanceFixture.expectPixels(header.top - pane.top, AppearanceFixture.measureLook("view-padding-block"));
+      AppearanceFixture.expectPixels(header.height, AppearanceFixture.measureLook("section-header-height"));
+      AppearanceFixture.expectPixels(title.left - pane.left, inset + border + AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels(Number.parseFloat(heading.paddingInlineStart), AppearanceFixture.measureLook("space-1"));
+      expect(title.left + Number.parseFloat(heading.paddingInlineStart)).toBeGreaterThanOrEqual(text.left);
+      AppearanceFixture.expectPixels(clear.right, pane.right - inset - border - AppearanceFixture.measureLook("space-3")
+        + (AppearanceFixture.measureLook("icon-button-target") - AppearanceFixture.measureLook("icon")) / 2);
+      AppearanceFixture.expectPixels(PlansHeader.middleOf(clear), PlansHeader.middleOf(title));
+      expect(title.right).toBeLessThanOrEqual(clear.left);
+      AppearanceFixture.expectPixels(error.getBoundingClientRect().top, header.bottom);
+      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(error).paddingInlineStart), inset + AppearanceFixture.measureLook("space-2"));
+      expect(heading.fontWeight).toBe(heading.getPropertyValue("--nol-weight-emphasis").trim());
+      if (forcedColors !== "active") {
+        expect(heading.color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-strong"));
+        expect(getComputedStyle(error).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "error"));
       }
     });
 
@@ -976,7 +1116,7 @@ describe("ReplyHistoryComponent", () => {
       await Wait.until(() => expect(element().querySelector(".nol-teamrun-reply-empty")).not.toBeNull());
       AppearanceFixture.expectPixels(box(".nol-teamrun-reply-empty").left - pane().left, inline);
       AppearanceFixture.expectPixels(pane().right - box(".nol-teamrun-reply-empty").right, inline);
-      AppearanceFixture.expectPixels(box(".nol-teamrun-reply-empty").top - pane().top, block);
+      AppearanceFixture.expectPixels(box(".nol-teamrun-reply-empty").top - box(".nol-teamrun-plans-header").bottom, block);
 
       await again();
       context.answer(MethodName.MessagePlanPage, () => new Promise<JsonValue>(() => undefined));

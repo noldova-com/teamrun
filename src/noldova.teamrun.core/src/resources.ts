@@ -538,6 +538,13 @@ export class Resources {
   public static readonly dropOrganizationMessages: string = "DROP TABLE organizationMessages";
   public static readonly uniqueIndexNamesMigrationId: string = "20261125090000_UniqueIndexNames";
   public static readonly nodeTypesMigrationId: string = "20261126090000_NodeTypes";
+  public static readonly clearedPlansMigrationId: string = "20261205090000_ClearedPlans";
+  public static readonly clearedPlansTable: string = "clearedPlans";
+  public static readonly planSequenceColumn: string = "planSequence";
+  public static readonly upsertClearedPlan: string = "INSERT INTO clearedPlans (messageId, chatId, planSequence, clearedAt) VALUES (?, ?, ?, ?) "
+    + "ON CONFLICT (messageId) DO UPDATE SET planSequence = excluded.planSequence, clearedAt = excluded.clearedAt";
+  public static readonly selectClearedPlanSequence: string = "SELECT planSequence FROM clearedPlans WHERE messageId = ?";
+  public static readonly deleteClearedPlans: string = "DELETE FROM clearedPlans WHERE chatId = ?";
   public static readonly addDefaultNodeTypes: readonly string[] = [
     "UPDATE organizations SET json = json_set(json, '$.nodeTypes', json(CASE WHEN EXISTS (SELECT 1 FROM departments WHERE departments.organizationId = organizations.id) "
       + "THEN json_array(json_object('id', 'department', 'name', 'Department', 'icon', NULL, 'color', NULL, 'createdAt', createdAt, 'updatedAt', createdAt)) "
@@ -1034,7 +1041,12 @@ export class Resources {
   private static readonly planReplyPredicate: string =
     `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL AND (json_array_length(d.value, '$.payload.steps') > 0 "
-    + "OR (json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0)))";
+    + "OR (json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0))) "
+    + "AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
+    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`;
+
+  public static readonly selectPlanReplies: string = `SELECT m.json AS json FROM messages m WHERE chatId = ? AND json_extract(m.json, '$.author') = '${MessageAuthor.Provider}' AND `
+    + Resources.planReplyPredicate + " ORDER BY sequence";
 
   public static formatRewindNotSavedAfterRestore(reason: string): string {
     return `The files were restored to before that reply, but the chat still shows its messages. Rewind again to remove them. They couldn't be removed: ${reason}`;
