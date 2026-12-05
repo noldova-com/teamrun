@@ -3631,12 +3631,12 @@ export class ClaudeAdapterTests {
       { value: "sonnet", displayName: "Sonnet 5", description: "Sonnet 5", resolvedModel: "claude-sonnet-5" }
     ];
     await adapter.listModels(provider);
-    const run = async (model: string | null, chosen: number | null, window: number, own: number): Promise<string> => {
-      const query = ClaudeAdapterTests.usageQuery("s-noted", "user", { "claude-sonnet-5": own });
+    const run = async (model: string | null, chosen: number | null, window: number, own: number | null, isListed: boolean = true): Promise<string> => {
+      const query = ClaudeAdapterTests.usageQuery("s-noted", "user", Object.isNull(own) ? {} : { "claude-sonnet-5": own });
       query.contextUsageResult = { totalTokens: 45_000, maxTokens: window, isAutoCompactEnabled: true, autoCompactThreshold: window - 20_000 };
       host.factory.next = query;
       const listener = new RecordingTurnListener();
-      await adapter.runTurn(host.createRequest("Hi", provider, null, model, null, null, null, chosen), listener, new AbortController().signal);
+      await adapter.runTurn(host.createRequest("Hi", isListed ? provider : null, null, model, null, null, null, chosen), listener, new AbortController().signal);
       const notes = listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
       return notes.length === 0 ? "none" : notes.join(",");
     };
@@ -3646,10 +3646,13 @@ export class ClaudeAdapterTests {
       "Sonnet 5 has a 200K context window, below the 1M chosen.",
       "Sonnet 5 has a 200K context window, below the 400K chosen.",
       "haiku has a 200K context window, below the 1M chosen.",
+      "Claude Code's managed settings cap the context window at 400K, below the 1M chosen.",
+      "Claude Code has a 200K context window, below the 1M chosen.",
       "none",
       "none"
     ].join("|"), [await run("sonnet", 1_000_000, 400_000, 1_000_000), await run("sonnet", 1_000_000, 200_000, 200_000),
-      await run(null, 400_000, 200_000, 200_000), await run("haiku", 1_000_000, 200_000, 200_000), await run("sonnet", 400_000, 400_000, 1_000_000),
+      await run(null, 400_000, 200_000, 200_000), await run("haiku", 1_000_000, 200_000, 200_000), await run("sonnet", 1_000_000, 400_000, null),
+      await run(null, 1_000_000, 200_000, 200_000, false), await run("sonnet", 400_000, 400_000, 1_000_000),
       await run("sonnet", null, 400_000, 1_000_000)].join("|"));
   }
 
