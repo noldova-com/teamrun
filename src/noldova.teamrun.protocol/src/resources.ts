@@ -183,6 +183,8 @@ export class Resources {
   public static readonly scratchRootField: string = "scratchRoot";
   public static readonly writesField: string = "writes";
   public static readonly unnamedWritesField: string = "unnamedWrites";
+  public static readonly outputWritesField: string = "outputWrites";
+  public static readonly commandOutputField: string = "commandOutput";
   public static readonly cancelledReplyNotes: readonly string[] = ["The reply was cancelled.", "Cancelled before this participant started."];
   public static readonly sourceField: string = "source";
   public static readonly isErrorField: string = "isError";

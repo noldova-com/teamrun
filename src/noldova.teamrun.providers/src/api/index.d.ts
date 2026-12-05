@@ -265,6 +265,74 @@ export declare class CmdletParameters {
 }
 
 /**
+ * A PowerShell cmdlet's arguments as its parameters read them.
+ */
+export declare class CmdletCall {
+  /**
+   * The parameters given a value, in lower case, with their values.
+   */
+  public readonly named: ReadonlyMap<string, ShellToken>;
+  /**
+   * The parameters given with no value, in lower case.
+   */
+  public readonly switches: readonly string[];
+  /**
+   * The arguments that name no parameter, in order.
+   */
+  public readonly positional: readonly ShellToken[];
+
+  /**
+   * Creates the call.
+   * @param named The parameters given a value, with their values.
+   * @param switches The parameters given with no value.
+   * @param positional The arguments that name no parameter.
+   */
+  public constructor(named: ReadonlyMap<string, ShellToken>, switches: readonly string[], positional: readonly ShellToken[]);
+}
+
+/**
+ * A command's arguments as its flags read them.
+ */
+export declare class CommandOptions {
+  /**
+   * The arguments that aren't flags or flags' values, in order.
+   */
+  public readonly operands: readonly ShellToken[];
+  /**
+   * The flags given, with their values; null for a flag that takes none or was given none.
+   */
+  public readonly options: ReadonlyMap<string, ShellToken | null>;
+
+  /**
+   * Creates the options.
+   * @param operands The arguments that aren't flags or flags' values.
+   * @param options The flags given, with their values or null.
+   */
+  public constructor(operands: readonly ShellToken[], options: ReadonlyMap<string, ShellToken | null>);
+}
+
+/**
+ * A redirect of a shell command's output, kept until its command's words are read.
+ */
+export declare class ShellRedirect {
+  /**
+   * The redirect's operator, such as `>` or `>>`.
+   */
+  public readonly operator: string;
+  /**
+   * What the redirect writes to.
+   */
+  public readonly target: ShellToken;
+
+  /**
+   * Creates the redirect.
+   * @param operator The redirect's operator.
+   * @param target What the redirect writes to.
+   */
+  public constructor(operator: string, target: ShellToken);
+}
+
+/**
  * A piece of a shell script.
  */
 export declare class ShellToken {
@@ -331,17 +399,23 @@ export declare class WriteTargets {
    * The folders, given like {@link files}, where the command ran a program or wrote a target this reader can't name; `.` is the folder it ran in.
    */
   public readonly unnamedIn: readonly string[];
+  /**
+   * The files among {@link files} that the command sends its own output to, through a redirect or `tee`; a redirect or `tee` of text the command line
+   * itself holds, such as `echo`, `printf`, `cat` fed a here-document or a PowerShell string, writes a real change instead.
+   */
+  public readonly outputs: readonly string[];
 
   /**
    * Creates the targets.
    * @param files The files the command names as written.
    * @param unnamedIn The folders where it may write files it doesn't name.
+   * @param outputs The files it sends its output to, none by default.
    */
-  public constructor(files: readonly string[], unnamedIn: readonly string[]);
+  public constructor(files: readonly string[], unnamedIn: readonly string[], outputs?: readonly string[]);
 
   /**
    * Returns the payload fields of a command step that carry the targets.
-   * @returns The `writes` and `unnamedWrites` fields.
+   * @returns The `writes`, `unnamedWrites` and `outputWrites` fields.
    */
   public toJson(): JsonObject;
 }
@@ -5692,6 +5766,13 @@ export declare class Resources {
   public static readonly shellGlobCharacters: Readonly<Record<ShellDialect, string>>;
   public static readonly descriptorPatterns: Readonly<Record<ShellDialect, RegExp>>;
   public static readonly writingRedirects: readonly string[];
+  public static readonly readWriteRedirect: string;
+  public static readonly outputCommands: readonly string[];
+  public static readonly textCommands: Readonly<Record<ShellDialect, readonly string[]>>;
+  public static readonly textInputCommand: string;
+  public static readonly textInputRedirects: readonly string[];
+  public static readonly pipeSeparators: readonly string[];
+  public static readonly inputObjectParameter: string;
   public static readonly hereDocumentRedirects: readonly string[];
   public static readonly tabStrippingRedirect: string;
   public static readonly duplicateRedirect: string;
@@ -5754,6 +5835,11 @@ export declare class Resources {
   public static readonly parameterValueSeparator: string;
   public static readonly cmdSwitchPattern: RegExp;
   public static readonly acpRawInputField: string;
+  /**
+   * The fields of an ACP execute call's raw input that may hold its command, in the order they are read: `command`, and Antigravity's
+   * `CommandLine` and `command_line`.
+   */
+  public static readonly acpCommandFields: readonly string[];
   /**
    * The fields of the raw input of Grok's `use_tool`, which calls an MCP tool by its `<server>__<tool>` name: `tool_name`, `tool_input`
    * with the tool's arguments, `variant`, which Grok's permission requests add, and the fields it may hold, which also take `tool_input_file`.
@@ -5953,6 +6039,7 @@ export declare class Resources {
   public static readonly piReadOnlyTools: readonly string[];
   public static readonly piApprovalsExtension: string;
   public static readonly piCommandTools: readonly string[];
+  public static readonly piPowerShellTool: string;
   public static readonly piFileTools: readonly string[];
   public static readonly piThinkingLevels: readonly string[];
   public static readonly piExtendedThinkingLevels: readonly string[];
