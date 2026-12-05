@@ -141,6 +141,16 @@ describe("WakeLineComponent", () => {
     });
   }
 
+  it("opens a file link in a teammate's reply from the chat's folder, as a reply's", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Read [the notes](src/notes.md) first.")], null, null));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-markdown-file-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    PartReads.one(part.root, ".wake-replies a.nol-markdown-file-link").click();
+
+    await Wait.until(() => expect([part.context.openedFiles, part.context.links]).toEqual([["D:\\repo\\src/notes.md"], []]));
+  });
+
   it("opens and closes on the state its row hands it, and leaves the store's remembered state alone", async () => {
     const state = new MessageControlState();
     state.wakeChoice.set(true);
