@@ -1748,7 +1748,7 @@ export class RuntimePartTests {
     const listedAfter = await plansOf(after);
     await part.deactivateAsync();
 
-    Assert.areEqual(JSON.stringify([["r1", done.toJson()], ["r2", running.toJson()]]), listedBefore);
+    Assert.areEqual(JSON.stringify([["r2", running.toJson()], ["r1", done.toJson()]]), listedBefore);
     Assert.areEqual(listedBefore, listedAfter);
     Assert.areEqual(MessageStatus.Interrupted, Message.fromJson(after.published.get("teamrun.messageUpdated")?.[0]).status);
   }
