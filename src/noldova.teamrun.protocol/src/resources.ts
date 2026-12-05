@@ -126,6 +126,7 @@ export class Resources {
   public static readonly approvedResponderPlanField: string = "approvedResponderPlan";
   public static readonly titleChosenField: string = "titleChosen";
   public static readonly attachedFolderField: string = "attachedFolder";
+  public static readonly extraFoldersField: string = "extraFolders";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
   public static readonly reportIdField: string = "reportId";

@@ -1026,6 +1026,18 @@ export declare enum MethodName {
    */
   ChatFolderDetach = "ChatFolderDetach",
   /**
+   * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn;
+   * the main folder stays the starting folder. A folder already among them leaves the chat as it is. Refused with `NotFound` for an
+   * unknown chat, and `InvalidParameters` when the folder isn't an absolute path to a folder TeamRun can read.
+   * Parameters: `ChatFolderAttachParams`. Result: the `Chat`.
+   */
+  ChatFolderAdd = "ChatFolderAdd",
+  /**
+   * Removes a folder from a chat's extra folders, leaving its files as they are; a folder not among them leaves the chat as it is.
+   * Refused with `NotFound` for an unknown chat. Parameters: `ChatFolderAttachParams`. Result: the `Chat`.
+   */
+  ChatFolderRemove = "ChatFolderRemove",
+  /**
    * Removes a message and everything after it, marks the chat so that its next reply starts a fresh provider
    * session fed with the kept transcript, and optionally restores the project's files to the snapshot taken before the
    * removed reply started (with or without Git). Parameters: `ChatRewindParams`. Result:
@@ -1731,6 +1743,8 @@ export declare class Resources {
   public static readonly titleChosenField: string;
   /** Name of a chat's field for the existing folder a person attached to it: `attachedFolder`. */
   public static readonly attachedFolderField: string;
+  /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
+  public static readonly extraFoldersField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
   public static readonly organizationChatField: string;
   /** Name of a chat's field for the unit or teammate it is placed under: `place`. */
@@ -4702,6 +4716,11 @@ export declare class Chat {
    * The unit or teammate of an organization the chat is placed under, or `null` for a chat in Chats. Written only when set.
    */
   public readonly place: ChatPlace | null;
+  /**
+   * The existing folders a person added to the chat, which its teammates can read and edit beside its main folder, as absolute paths in
+   * the order added; a folder that went missing stays listed. Written only when there are any.
+   */
+  public readonly extraFolders: readonly string[];
 
   /**
    * Initializes the chat.
@@ -4723,8 +4742,9 @@ export declare class Chat {
    * @param attachedFolder The folder a person attached, or `null` (the default).
    * @param organizationChat The organization and teammate whose Organization chat this is, or `null` (the default).
    * @param place The unit or teammate the chat is placed under, or `null` (the default).
-   * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder or an
-   * approved teammate is blank.
+   * @param extraFolders The folders a person added beside the main folder; none by default.
+   * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, an extra
+   * folder or an approved teammate is blank.
    */
   public constructor(
     id: string,
@@ -4743,7 +4763,8 @@ export declare class Chat {
     titleChosen?: boolean,
     attachedFolder?: string | null,
     organizationChat?: OrganizationChat | null,
-    place?: ChatPlace | null);
+    place?: ChatPlace | null,
+    extraFolders?: readonly string[]);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -4848,6 +4869,15 @@ export declare class Chat {
    * @throws ArgumentException when the attached folder or the timestamp is blank.
    */
   public withAttachedFolder(attachedFolder: string | null, updatedAt: string): Chat;
+
+  /**
+   * A copy with the given extra folders, keeping everything else.
+   * @param extraFolders The folders a person added beside the main folder.
+   * @param updatedAt ISO 8601 timestamp of the change.
+   * @returns The copy.
+   * @throws ArgumentException when an extra folder or the timestamp is blank.
+   */
+  public withExtraFolders(extraFolders: readonly string[], updatedAt: string): Chat;
 
   /**
    * A copy that is no longer an organization's chat, keeping everything else, for a chat whose organization is deleted.

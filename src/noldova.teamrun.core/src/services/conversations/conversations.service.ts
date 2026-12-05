@@ -42,6 +42,7 @@ import {
   type ChatPlace,
   MessageSearchHit,
   MessageSearchResult,
+  ProfileFolderPath,
   Project,
   Provider,
   RunOutput
@@ -271,6 +272,22 @@ export class ConversationsService implements IConversationsService {
     finally {
       activity.leave(hold);
     }
+  }
+
+  public async addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation> {
+    if (!isAbsolute(params.folder))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAbsolute(params.folder), [params.folder]);
+    const folder = resolve(params.folder);
+    await this.requireAsync(params.chatId);
+    if (await check(folder) !== FolderState.Present)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAdded(folder), [folder]);
+    return this.updateSessionAsync(params.chatId, t => t.extraFolders.some(u => ProfileFolderPath.isSame(u, folder)) ? t
+      : t.withExtraFolders([...t.extraFolders, folder], new Date().toISOString()).asEdited());
+  }
+
+  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation> {
+    return this.updateSessionAsync(params.chatId, t => !t.extraFolders.some(u => ProfileFolderPath.isSame(u, params.folder)) ? t
+      : t.withExtraFolders(t.extraFolders.filter(u => !ProfileFolderPath.isSame(u, params.folder)), new Date().toISOString()).asEdited());
   }
 
   public async detachFolderAsync(params: ConversationIdParams): Promise<Conversation> {

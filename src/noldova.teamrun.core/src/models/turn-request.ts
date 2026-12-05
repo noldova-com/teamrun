@@ -34,6 +34,7 @@ export class TurnRequest {
   public readonly command: string | null;
   public readonly compactsWhenIdle: boolean;
   public readonly scratchDirectory: string | null;
+  public readonly extraDirectories: readonly string[];
   private readonly senderAdopter: (token: string) => boolean;
 
   public constructor(
@@ -56,7 +57,8 @@ export class TurnRequest {
     isolated: boolean = false,
     command: string | null = null,
     compactsWhenIdle: boolean = false,
-    scratchDirectory: string | null = null) {
+    scratchDirectory: string | null = null,
+    extraDirectories: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(workingDirectory, Resources.workingDirectoryParameterName);
     ArgumentException.throwIfNullOrWhitespace(prompt, Resources.promptParameterName);
     if (!Object.isNull(resumeNativeSessionId))
@@ -71,6 +73,8 @@ export class TurnRequest {
       ArgumentException.throwIfNullOrWhitespace(command, Resources.commandParameterName);
     if (!Object.isNull(scratchDirectory))
       ArgumentException.throwIfNullOrWhitespace(scratchDirectory, Resources.scratchDirectoryParameterName);
+    for (const directory of extraDirectories)
+      ArgumentException.throwIfNullOrWhitespace(directory, Resources.extraDirectoriesParameterName);
 
     this.provider = provider;
     this.workingDirectory = workingDirectory;
@@ -92,6 +96,7 @@ export class TurnRequest {
     this.command = command;
     this.compactsWhenIdle = compactsWhenIdle;
     this.scratchDirectory = scratchDirectory;
+    this.extraDirectories = [...extraDirectories];
   }
 
   public adoptSender(token: string): boolean {
@@ -101,7 +106,7 @@ export class TurnRequest {
   public withRequested(requested: RequestedSettings): TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.prompt, requested, this.resumeNativeSessionId, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
-      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory);
+      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories);
   }
 
   public withoutImages(): TurnRequest {
@@ -111,6 +116,6 @@ export class TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, Resources.formatImagesLeftOut(this.prompt, images), this.requested, this.resumeNativeSessionId,
       this.attachments.filter(t => !t.isImage), this.instructions, Object.isNull(this.freshPrompt) ? null : Resources.formatImagesLeftOut(this.freshPrompt, images),
       this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
-      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory);
+      this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories);
   }
 }

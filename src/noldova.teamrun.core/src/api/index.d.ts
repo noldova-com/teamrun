@@ -1485,6 +1485,24 @@ export interface IConversationsService {
   detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
 
   /**
+   * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
+   * @param params The chat id and the folder, an absolute path.
+   * @param check Checks the folder, as the projects service checks a project's folder.
+   * @returns The chat, unchanged when the folder is already among its extra folders.
+   * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present, and
+   * `ErrorCode.NotFound` for an unknown chat.
+   */
+  addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+
+  /**
+   * Removes a folder from a chat's extra folders, leaving its files as they are.
+   * @param params The chat id and the folder.
+   * @returns The chat, unchanged when the folder isn't among its extra folders.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+
+  /**
    * Removes a conversation's messages from a sequence on, with their approvals.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
@@ -5871,6 +5889,11 @@ export declare class Resources {
   public static formatFolderNotAttached(path: string): string;
 
   /**
+   * Composes the refusal of a folder to add that is missing, can't be read or didn't answer in time.
+   */
+  public static formatFolderNotAdded(path: string): string;
+
+  /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
    */
   public static formatFolderNotAbsolute(path: string): string;
@@ -8316,6 +8339,16 @@ export declare class ConversationsService implements IConversationsService {
    * @inheritdoc
    */
   public detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
 
   /**
    * Removes a conversation's messages from a sequence on, with their approvals, logging every deletion.

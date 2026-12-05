@@ -100,6 +100,8 @@ export enum MethodName {
   ConversationFolderCount = "ConversationFolderCount",
   ChatFolderAttach = "ChatFolderAttach",
   ChatFolderDetach = "ChatFolderDetach",
+  ChatFolderAdd = "ChatFolderAdd",
+  ChatFolderRemove = "ChatFolderRemove",
   ConversationRewind = "ConversationRewind",
   ChatRewindScope = "ChatRewindScope",
   ConversationSearch = "ConversationSearch",

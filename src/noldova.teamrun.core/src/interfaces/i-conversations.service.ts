@@ -68,6 +68,8 @@ export interface IConversationsService {
   deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
   countFolderFilesAsync(params: ConversationIdParams): Promise<number>;
   attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+  addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+  removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
   detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
   removeFromAsync(conversationId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]>;
   listRunOutputsAsync(params: ConversationIdParams): Promise<readonly RunOutput[]>;
