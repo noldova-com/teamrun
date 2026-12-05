@@ -9,6 +9,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Replies a background task started:** the note at their top names the task by its short description, such as "Started when the background task Run the probes ended.", stays on one line, and shows the whole command in a tooltip (#513).
+- **Edited files:** a reply's list of the files it changed folds under its summary line, such as "Edited 11 files", closed until you open it with the chevron; the Changes panel still lists them open (#511).
 - **Provider updates:** Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm shows a newer version from the npm registry with Update to it, OpenCode's within its major version 1, which runs npm's global install in the same place; any other provider's heading says how the copy you have is updated, with Homebrew, winget, npm or its own update command, or that it updates on its own only where it really does, and refreshing Your providers checks for newer versions too (#508).
 - **Antigravity:** TeamRun installs and updates Antigravity's latest server, 1.3.0 or newer, taking its version and checksum from the ACP registry and the build only from Google's own release folder; when the registry can't be reached, the installed server keeps working and its heading says the check failed (#509).
 - **Documentation site:** its header and footer marks, its favicon and touch icon come from `@noldova/brand`, as the app's icons do, in both themes, and its share image is drawn with them (#506).
@@ -16,6 +18,10 @@ The pull request that then names the version here on `main` also adds the releas
   - on macOS, a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows;
   - Escape on a control of a view's toolbar band gives the focus back in one press, even while its tooltip shows;
   - closing a tab puts the focus in the page of the tab that becomes active, where it last was.
+- **Checkpoints and Git:** TeamRun ships checkpoints 0.0.14 and Git 0.0.25, which takes any checkpoints and terminal release in its range (#539):
+  - a reply's capture of an unchanged folder walks only what changed since the last one, so in a large folder it takes a fraction of the time;
+  - a file over 10 MiB that no reply touched no longer shows as "Changed while this reply ran, but not by its tools" under every reply;
+  - checkpoints now follow the folder's `.gitignore` files by default, so ignored build output such as `node_modules` stays out of checkpoints and out of the 1 GiB limit; anyone who had Follow .gitignore files off and wants it off should turn it off again.
 - **Terminal and Git:** TeamRun ships terminal 0.0.16 and Git 0.0.24 (#488):
   - Ctrl+V pastes in every shell on Windows, Git Bash and Command Prompt included, as in Windows Terminal;
   - Esc in a terminal restores its maximized dock while no full-screen program runs;

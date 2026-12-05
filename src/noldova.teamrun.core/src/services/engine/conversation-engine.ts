@@ -2155,9 +2155,11 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       source: Resources.wakeSource,
       ...wake.compaction ? { [Resources.idleCompactionField]: true } : {},
       ...Object.isNull(wake.taskId) ? {} : { [ProtocolResources.taskIdField]: wake.taskId },
-      ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command }
+      ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command },
+      ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description }
     };
-    const note = new MessageDetail(0, DetailKind.Note, wake.compaction ? Resources.idleCompactionNote : Resources.formatWakeNote(wake.command), payload, now);
+    const text = wake.compaction ? Resources.idleCompactionNote : Resources.formatWakeNote(wake.description, wake.command);
+    const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
     const turn = new WakeTurn(SenderEnvironment.of(token), await this.plansFirstAsync(source.conversationId, requested.kind, source.teammateId),

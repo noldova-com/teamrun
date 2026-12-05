@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, inject, input, type InputSignal, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type DiffLine, DiffLineKind, type FileChangeSummary, type FileEdit } from "@noldova/teamrun.protocol";
@@ -17,7 +18,7 @@ import { Resources } from "../../../resources";
 
 @Component({
   selector: "nol-teamrun-edited-files",
-  imports: [ButtonComponent, FileBadgeComponent, IconButtonComponent, TooltipDirective],
+  imports: [ButtonComponent, FileBadgeComponent, IconButtonComponent, NgTemplateOutlet, TooltipDirective],
   templateUrl: "./edited-files.component.html",
   styleUrl: "./edited-files.component.css"
 })
@@ -28,6 +29,7 @@ export class EditedFilesComponent {
   public readonly expansion: InputSignal<ReplyExpansion> = input(new ReplyExpansion());
   public readonly beforeExpand: InputSignal<(() => Promise<boolean>) | null> = input<(() => Promise<boolean>) | null>(null);
   public readonly rootPath: InputSignal<string | null> = input<string | null>(null);
+  public readonly foldable: InputSignal<boolean> = input(false);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -40,6 +42,14 @@ export class EditedFilesComponent {
   protected readonly deletions: Signal<number> = computed(() => this.edits().reduce((sum, t) => sum + t.deletions, 0));
   protected readonly shown: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => this.expansion().allFiles() ? this.edits() : this.edits().slice(0, Resources.shownFileCount));
   protected readonly hidden: Signal<number> = computed(() => this.edits().length - this.shown().length);
+
+  protected isListOpen(): boolean {
+    return !this.foldable() || this.expansion().fileList();
+  }
+
+  protected toggleList(): void {
+    this.expansion().fileList.update(t => !t);
+  }
 
   protected isOpen(path: string): boolean {
     return this.expansion().files().has(path);
