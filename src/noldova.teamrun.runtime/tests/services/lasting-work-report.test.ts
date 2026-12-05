@@ -9,7 +9,7 @@
 import type { WorkItem } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { LastingWork } from "@noldova/teamrun.core";
+import { type ILastingWorkSource, LastingWork } from "@noldova/teamrun.core";
 import { Event, EventName } from "@noldova/teamrun.protocol";
 import { LastingWorkReport, Resources } from "@noldova/teamrun.runtime";
 
@@ -44,6 +44,24 @@ export class LastingWorkReportTests {
     Assert.areEqual(0, third.length);
     Assert.areEqual(2, context.beganWork);
     Assert.areEqual(3, readsBeforeTaskEvent);
+  }
+
+  @TestMethod
+  public async readsAgainForAChangeSaidJustAsTheLastReadEnds(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database);
+    const engine = new FakeLastingEngine([new LastingWork("task:1", "Ada's background task npm test is running.")]);
+    using report = new LastingWorkReport(context, engine);
+
+    const first = report.refresh();
+    await engine.lastRead;
+    engine.work = [new LastingWork("task:1", "Ada's background task npm test is running."), new LastingWork("task:2", "Ada's background task npm run dev is running.")];
+    const second = report.refresh();
+    await first;
+    await second;
+
+    Assert.areEqual("Ada's background task npm test is running.|Ada's background task npm run dev is running.", [...context.openWork].join("|"));
+    Assert.areEqual(2, engine.reads);
   }
 
   @TestMethod
@@ -101,10 +119,11 @@ export class LastingWorkReportTests {
   }
 }
 
-class FakeLastingEngine {
+class FakeLastingEngine implements ILastingWorkSource {
   public work: readonly LastingWork[];
   public failure: Error | null = null;
   public reads: number = 0;
+  public lastRead: Promise<readonly LastingWork[]> = Promise.resolve([]);
   public readonly listeners: Set<() => void> = new Set();
 
   public constructor(work: readonly LastingWork[]) {
@@ -113,7 +132,10 @@ class FakeLastingEngine {
 
   public readLastingWorkAsync(): Promise<readonly LastingWork[]> {
     this.reads++;
-    return Object.isNull(this.failure) ? Promise.resolve(this.work) : Promise.reject(this.failure);
+    if (!Object.isNull(this.failure))
+      return Promise.reject(this.failure);
+    this.lastRead = Promise.resolve(this.work);
+    return this.lastRead;
   }
 
   public onLastingWorkChanged(listener: () => void): () => void {

@@ -49,6 +49,7 @@ import type {
   IConversationEngine,
   IConversationsService,
   IEventListener,
+  ILastingWorkSource,
   ILog,
   IOrganizationService,
   IOutsideMessages,
@@ -2585,9 +2586,9 @@ export declare class LastingWorkReport implements IEventListener, Disposable {
   /**
    * Initializes the report, which reads the work again whenever the engine says it changed.
    * @param context The part's context, which begins the work and logs.
-   * @param engine The chat engine, which reads the work and says when it changed.
+   * @param engine What reads the work and says when it changed, such as the chat engine.
    */
-  public constructor(context: Pick<IRuntimePartContext, "beginWork" | "log">, engine: Pick<ConversationEngine, "readLastingWorkAsync" | "onLastingWorkChanged">);
+  public constructor(context: IRuntimePartContext, engine: ILastingWorkSource);
 
   /**
    * Reads the work again after one of `Resources.lastingWorkEvents`.

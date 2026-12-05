@@ -7,7 +7,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { basename, isAbsolute, join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
@@ -95,6 +95,7 @@ import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import type { IConversationEngine } from "../../interfaces/i-conversation-engine.js";
+import type { ILastingWorkSource } from "../../interfaces/i-lasting-work-source.js";
 import type { IOpenedFile } from "../../interfaces/i-opened-file.js";
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -146,6 +147,7 @@ import { ConversationTitle } from "../../models/conversation-title.js";
 import { CarriedSession } from "../../models/carried-session.js";
 import { HandOffResult } from "../../models/hand-off-result.js";
 import { JsonObjects } from "../../models/json-objects.js";
+import { HeldWake } from "../../models/held-wake.js";
 import { LastingWork } from "../../models/lasting-work.js";
 import { LostWake } from "../../models/lost-wake.js";
 import { MovedSettings } from "../../models/moved-settings.js";
@@ -187,7 +189,7 @@ import { CommandRun } from "./command-run.js";
 import { StoppedCommands } from "./stopped-commands.js";
 import { SubAgentRun } from "./sub-agent-run.js";
 
-export class ConversationEngine implements IConversationEngine, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
+export class ConversationEngine implements IConversationEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
   private readonly adoptedSenders: Map<ReplyWork, string> = new Map();
   private readonly teammates: ITeammatesService;
   private readonly sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures();
@@ -238,7 +240,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
   private readonly sustain: SustainRouter;
   private readonly chosenModes: Map<string, Map<string, ProviderMode | null>> = new Map();
   private readonly sendingChats: Set<string> = new Set();
-  private readonly heldWakes: Map<string, { readonly messageId: string; readonly folder: string }> = new Map();
+  private readonly heldWakes: Map<string, HeldWake> = new Map();
   private readonly workListeners: Set<() => void> = new Set();
   private readonly refusedSends: Set<string> = new Set();
   private readonly background: Set<Promise<void>> = new Set();
@@ -359,7 +361,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
       work.push(new LastingWork(Resources.lastingWakeKey + wake.id, Resources.formatLastingWake(await this.workerOfAsync(wake.sourceMessageId), await this.watchedOfAsync(wake))));
     for (const [key, held] of this.heldWakes)
-      work.push(new LastingWork(Resources.lastingHeldWakeKey + key, Resources.formatLastingHeldWake(await this.workerOfAsync(held.messageId), basename(held.folder))));
+      work.push(new LastingWork(Resources.lastingHeldWakeKey + key, Resources.formatLastingHeldWake(await this.workerOfAsync(held.messageId), held.folderName)));
     return work;
   }
 
@@ -1003,6 +1005,11 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     }
     this.sharedFailures.forget(conversationIds);
     this.stoppedCommands.forget(conversationIds);
+    const held = [...this.heldWakes].filter(([, t]) => conversationIds.includes(t.chatId));
+    for (const [key] of held)
+      this.heldWakes.delete(key);
+    if (held.length > 0)
+      this.changeWork();
     for (const wake of (await this.wakes.listAsync(ChatWakeState.Waiting)).filter(t => conversationIds.includes(t.watchedChatId)))
       await this.settleSafelyAsync(wake.chatId, async () => {
         const text = Resources.formatWakeChatDeleted(wake.watchedChatId);
@@ -2197,7 +2204,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     const activity = this.context.projectActivity;
     const lease = activity.tryEnterTurn(folder.path);
     if (Object.isNull(lease)) {
-      const release = this.holdWake(source.id, folder.path);
+      const release = this.holdWake(source.id, source.conversationId, folder.path);
       try {
         await activity.whenReleasedAsync();
       }
@@ -2602,7 +2609,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     const activity = this.context.projectActivity;
     const lease = startsTurn ? activity.tryEnterTurn(folder.path) : null;
     if (startsTurn && Object.isNull(lease)) {
-      const release = this.holdWake(wake.sourceMessageId, folder.path);
+      const release = this.holdWake(wake.sourceMessageId, wake.chatId, folder.path);
       void activity.whenReleasedAsync().then(() => {
         release();
         return this.settleSafelyAsync(conversation.id, () => this.sendWakesAsync(conversation.id));
@@ -2776,7 +2783,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
 
   private async watchedOfAsync(wake: ChatWake): Promise<string> {
     const name = wake.view?.[ProtocolResources.nameField];
-    const named = typeof name === "string" ? name : wake.firstWatchedId;
+    const named = Object.isString(name) ? name : wake.firstWatchedId;
     if (wake.kind === ChatWakeKind.Command)
       return Resources.formatWatchedCommand(named);
     if (wake.kind === ChatWakeKind.SubAgent)
@@ -2789,9 +2796,9 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       listener();
   }
 
-  private holdWake(messageId: string, folder: string): () => void {
+  private holdWake(messageId: string, chatId: string, folder: string): () => void {
     const key = Guid.createVersion7().toString();
-    this.heldWakes.set(key, { messageId, folder });
+    this.heldWakes.set(key, new HeldWake(messageId, chatId, folder));
     this.changeWork();
     return () => {
       if (this.heldWakes.delete(key))

@@ -7536,6 +7536,55 @@ export declare class TaskStart {
 }
 
 /**
+ * A wake waiting for its chat's folder to be free, while another reply or a rewind holds it.
+ */
+export declare class HeldWake {
+  /**
+   * The id of the reply whose teammate it wakes.
+   */
+  public readonly messageId: string;
+  /**
+   * The id of its chat.
+   */
+  public readonly chatId: string;
+  /**
+   * The folder it waits for.
+   */
+  public readonly folder: string;
+
+  /**
+   * Initializes the held wake.
+   * @param messageId The id of the reply whose teammate it wakes.
+   * @param chatId The id of its chat.
+   * @param folder The folder it waits for.
+   */
+  public constructor(messageId: string, chatId: string, folder: string);
+
+  /**
+   * The folder's name, or its whole path for a root, such as `/` or `D:\`, which has none.
+   */
+  public get folderName(): string;
+}
+
+/**
+ * Reads the work that runs apart from a running reply and says when it changes.
+ */
+export interface ILastingWorkSource {
+  /**
+   * Reads the work that runs now.
+   * @returns A promise of the work.
+   */
+  readLastingWorkAsync(): Promise<readonly LastingWork[]>;
+
+  /**
+   * Calls a listener when the work may have changed.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  onLastingWorkChanged(listener: () => void): () => void;
+}
+
+/**
  * Work that runs apart from a running reply, reported to Noldova Desktop so a restart or a quit asks first.
  */
 export declare class LastingWork {
@@ -10256,7 +10305,7 @@ export declare class ReplyRun implements ITurnListener {
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
  */
-export declare class ConversationEngine implements IConversationEngine, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
+export declare class ConversationEngine implements IConversationEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
   /**
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.

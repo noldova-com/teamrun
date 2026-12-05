@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ConversationEngine, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   CommandStartParams,
@@ -107,7 +107,9 @@ export class LastingWorkTests {
   }
 
   @TestMethod
-  public async reportsAWakeHeldForItsProjectUntilTheHoldEndsAndSaysWhenItChanges(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async reportsAWakeHeldForItsFolderUntilTheHoldEndsOrItsChatIsDeletedAndSaysWhenItChanges(deletesChat: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createConversationAsync(project);
@@ -138,6 +140,9 @@ export class LastingWorkTests {
     const waking = listener.onWakeAsync(new TurnWake("task-1", "npm test"));
     await Promise.race([waiting.promise, waking]);
     const during = await host.engine.readLastingWorkAsync();
+    if (deletesChat)
+      await host.engine.forgetAsync([chat.id]);
+    const afterDelete = await host.engine.readLastingWorkAsync();
     release.resolve();
     await rewind;
     const wake = await waking;
@@ -149,8 +154,44 @@ export class LastingWorkTests {
     Assert.areEqual(JSON.stringify([["Fake provider's wake is waiting for alpha to be free.", false]]),
       JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
+    Assert.areEqual(deletesChat ? 0 : 1, afterDelete.length);
     Assert.areEqual(2, changes);
     Assert.areEqual(0, after.length);
+  }
+
+  @TestMethod
+  public async reportsAReadyWakeHeldForItsBusyFolderUntilTheFolderIsFreeAndTheWakeIsSent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createConversationAsync(project);
+    const other = await host.createConversationAsync(project);
+    await LastingWorkTests.askDefaultAsync(host, other.id);
+    const asked = await LastingWorkTests.askDefaultAsync(host, chat.id);
+    const previewing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    host.checkpoints.previewGate = (): Promise<void> => {
+      previewing.resolve();
+      return release.promise;
+    };
+    const firstOfOther = (await LastingWorkTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
+    const rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true));
+    await previewing.promise;
+    await LastingWorkTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
+    const requests = host.adapter.requests.length;
+
+    await host.engine.reconcileAsync();
+    await host.until("the held wake's work", async () => (await host.engine.readLastingWorkAsync()).length > 0);
+    const during = await host.engine.readLastingWorkAsync();
+    release.resolve();
+    await rewind;
+    await host.adapter.requested(requests + 1);
+    await host.until("the sent wake's work to end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Fake provider's wake is waiting for alpha to be free.", false]]),
+      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
+    Assert.isTrue(host.adapter.requests[requests]?.prompt.includes("Bob finished.") ?? false);
   }
 
   @TestMethod
@@ -181,8 +222,9 @@ export class LastingWorkTests {
     return reply;
   }
 
-  private static async insertWakeAsync(host: CoreHost, chatId: string, sourceMessageId: string, watchedChatId: string, state: string): Promise<void> {
-    const json = { id: "w1", kind: "Reply", chatId, sourceMessageId, watchedChatId, watchedIds: ["m-watched"], state, text: null, hop: null, createdAt: "t" };
+  private static async insertWakeAsync(host: CoreHost, chatId: string, sourceMessageId: string, watchedChatId: string, state: string, text: string | null = null,
+    hop: number | null = null): Promise<void> {
+    const json = { id: "w1", kind: "Reply", chatId, sourceMessageId, watchedChatId, watchedIds: ["m-watched"], state, text, hop, createdAt: "t" };
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, 't')",
       ["w1", chatId, state, JSON.stringify(json)]));
   }

@@ -1736,16 +1736,12 @@ export class RuntimePartTests {
       await messages.insertAsync(new Message("r2", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Running,
         [new MessageDetail(0, DetailKind.Plan, "The report", running.toJson(), now)], provenance, now, now, null));
     }
-    const plansOf = async (context: RecordingPartContext): Promise<string> => {
-      const page = ReplyPage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.messagePlanPage", new MessagePageParams(chat.id, null, null, 50).toJson()));
-      return JSON.stringify(page.replies.map(t => [t.preview.id, ReplyPlan.ofDetails(t.preview.details)?.toJson() ?? null]));
-    };
 
-    const listedBefore = await plansOf(before);
+    const listedBefore = await RuntimePartTests.plansAsync(before, chat.id);
     await part.deactivateAsync();
     const after = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await part.activateAsync(after);
-    const listedAfter = await plansOf(after);
+    const listedAfter = await RuntimePartTests.plansAsync(after, chat.id);
     await part.deactivateAsync();
 
     Assert.areEqual(JSON.stringify([["r2", running.toJson()], ["r1", done.toJson()]]), listedBefore);
@@ -2072,13 +2068,12 @@ export class RuntimePartTests {
         new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson());
       await replyEnded;
       const pids = await RuntimePartTests.pidsAsync(join(directory.path, "lasting.pids"));
-      const isTask = (description: string): boolean => description.endsWith(`'s background task ${adapter.command} is running.`);
-      while (![...context.openWork].some(isTask))
+      while (![...context.openWork].some(t => RuntimePartTests.isTaskOf(adapter.command, t)))
         await context.whenWorkBegins();
-      const during = [...context.openWork].filter(isTask).length;
-      for (const item of begun.filter(t => isTask(t.description)))
+      const during = [...context.openWork].filter(t => RuntimePartTests.isTaskOf(adapter.command, t)).length;
+      for (const item of begun.filter(t => RuntimePartTests.isTaskOf(adapter.command, t.description)))
         item.cancel();
-      while ([...context.openWork].some(isTask))
+      while ([...context.openWork].some(t => RuntimePartTests.isTaskOf(adapter.command, t)))
         await context.whenWorkEnds();
       const survivors = await RuntimePartTests.survivorsAsync(pids);
       await part.deactivateAsync();
@@ -2692,6 +2687,15 @@ export class RuntimePartTests {
         }
       };
     });
+  }
+
+  private static async plansAsync(context: RecordingPartContext, chatId: string): Promise<string> {
+    const page = ReplyPage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.messagePlanPage", new MessagePageParams(chatId, null, null, 50).toJson()));
+    return JSON.stringify(page.replies.map(t => [t.preview.id, ReplyPlan.ofDetails(t.preview.details)?.toJson() ?? null]));
+  }
+
+  private static isTaskOf(command: string, description: string): boolean {
+    return description.endsWith(`'s background task ${command} is running.`);
   }
 
   private static callAsync(context: RecordingPartContext, method: string, payload: unknown, client: string = "tests"): Promise<unknown> {

@@ -8,21 +8,21 @@
 
 import type { IRuntimePartContext, WorkItem } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import { type ConversationEngine, type IEventListener, type LastingWork, Resources as CoreResources } from "@noldova/teamrun.core";
+import { type IEventListener, type ILastingWorkSource, type LastingWork, Resources as CoreResources } from "@noldova/teamrun.core";
 import type { Event } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
 export class LastingWorkReport implements IEventListener, Disposable {
-  private readonly context: Pick<IRuntimePartContext, "beginWork" | "log">;
-  private readonly engine: Pick<ConversationEngine, "readLastingWorkAsync" | "onLastingWorkChanged">;
+  private readonly context: IRuntimePartContext;
+  private readonly engine: ILastingWorkSource;
   private readonly items: Map<string, WorkItem> = new Map();
   private readonly unsubscribe: () => void;
   private reading: Promise<void> | null = null;
   private isStale: boolean = false;
   private isDisposed: boolean = false;
 
-  public constructor(context: Pick<IRuntimePartContext, "beginWork" | "log">, engine: Pick<ConversationEngine, "readLastingWorkAsync" | "onLastingWorkChanged">) {
+  public constructor(context: IRuntimePartContext, engine: ILastingWorkSource) {
     this.context = context;
     this.engine = engine;
     this.unsubscribe = engine.onLastingWorkChanged(() => void this.refresh());
@@ -37,9 +37,7 @@ export class LastingWorkReport implements IEventListener, Disposable {
     if (this.isDisposed)
       return Promise.resolve();
     this.isStale = true;
-    this.reading ??= this.readAsync().finally(() => {
-      this.reading = null;
-    });
+    this.reading ??= this.readAsync();
     return this.reading;
   }
 
@@ -61,6 +59,7 @@ export class LastingWorkReport implements IEventListener, Disposable {
         this.context.log.write(Resources.formatLastingWorkUnread(CoreResources.formatFailureKind(error)));
       }
     }
+    this.reading = null;
   }
 
   private apply(work: readonly LastingWork[]): void {
