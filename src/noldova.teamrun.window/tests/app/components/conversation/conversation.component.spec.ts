@@ -21,15 +21,19 @@ import {
   EventName,
   Message,
   MessageAuthor,
+  MessageDelivery,
   MessageDetail,
   MessagePageParams,
+  MessageSendParams,
   MessageStatus,
   MethodName,
   PlanStep,
   PlanStepStatus,
   ReplyPlan,
   SubAgent,
-  SubAgentStatus
+  SubAgentStatus,
+  WaitingMessage,
+  WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { AnnouncementPoliteness, Announcer, ThemeMode } from "@noldova/ui.components.angular";
@@ -349,6 +353,31 @@ describe("ConversationComponent", () => {
         AppearanceFixture.expectPixels(card?.width ?? Number.NaN, column);
       else
         expect(card?.width).toBeLessThan(column);
+    });
+
+    it.each([1_400, 600])("lines the waiting list's title, chips and menus up with the reply text's edges, %d px wide", async width => {
+      element().style.width = `${width}px`;
+      shown.set(true);
+      const message = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1);
+      const reply = (): HTMLElement | null => message()?.querySelector<HTMLElement>(".nol-message-content p") ?? null;
+      await Wait.until(() => expect(reply()).not.toBeNull(), MarkdownWait.coldImport);
+      context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
+        new WaitingMessage("w1", MessageDelivery.Steer, new MessageSendParams("c1", "look again", SampleData.provenance.requested, "a1"), SampleData.timestamp),
+        new WaitingMessage("w2", MessageDelivery.Queue, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp)
+      ]).toJson());
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(2));
+      await settle();
+      const text = reply()?.getBoundingClientRect();
+      const column = message() ?? element();
+      const end = column.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(column).paddingRight);
+      const left = (selector: string): number[] => [...element().querySelectorAll(selector)].map(t => t.getBoundingClientRect().left);
+      const right = (selector: string): number[] => [...element().querySelectorAll(selector)].map(t => t.getBoundingClientRect().right);
+
+      for (const edge of [...left(".nol-teamrun-waiting-title"), ...left(".nol-teamrun-waiting-delivery")])
+        AppearanceFixture.expectPixels(edge, text?.left ?? Number.NaN);
+      for (const edge of right(".nol-teamrun-waiting-menu"))
+        AppearanceFixture.expectPixels(edge, end);
+      expect([left(".nol-teamrun-waiting-delivery").length, right(".nol-teamrun-waiting-menu").length]).toEqual([2, 2]);
     });
   });
 
