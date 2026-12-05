@@ -14,9 +14,9 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Conversation, ConversationListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessageSender, MessageSendingPayload, MessageStatus,
-  MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Teammate,
-  TeammateIdParams, TeammateLastReply, TeammatePlacement, TeammateWork
+  Conversation, ConversationListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
+  MessageSendingPayload, MessageStatus, MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage,
+  PlanWindow, PlanWindowName, Teammate, TeammateIdParams, TeammateLastReply, TeammatePlacement, TeammateWork
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, SelectComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -25,6 +25,7 @@ import { page, userEvent } from "vitest/browser";
 import { OrganizationViewComponent } from "../../../../src/app/components/organization-view/organization-view.component";
 import { FlowFrame } from "../../../../src/app/models/flow-frame";
 import { FlowPoint } from "../../../../src/app/models/flow-point";
+import { OrganizationLayout } from "../../../../src/app/models/organization-layout";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { OrganizationFlowService } from "../../../../src/app/services/organization-flow.service";
@@ -2005,6 +2006,69 @@ describe("OrganizationViewComponent", () => {
       AppearanceFixture.expectPixels(box(one(".history", teammate)).bottom, box(one("nol-teamrun-composer", teammate)).top);
       AppearanceFixture.expectPixels(box(one(".nol-teamrun-composer-card", teammate)).left, box(one(".to-choice", teammate)).left);
       expect(getComputedStyle(one("aside.messages")).borderLeftWidth).toBe(width < 48 ? "0px" : "1px");
+    });
+
+    it.each([ThemeMode.Light, ThemeMode.Dark])("hides the chat from the header's Chat toggle, the chart taking the freed width at the same zoom and place, and shows it again with its recipient, draft and scroll, keeping the choice on the server, in %s", async mode => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      await create(context => context.answer(MethodName.MessagePage, t => {
+        const chatId = MessagePageParams.fromJson(t).chatId;
+        return SampleData.page(Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
+          MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp)), false, false).toJson();
+      }));
+      const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
+      const toggle = (): HTMLElement => one(".top .chat-shown");
+      const looks = (): unknown[] => [toggle().textContent?.trim(), toggle().classList.contains("nol-button-primary"), toggle().getAttribute("aria-pressed")];
+      const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
+      const draft = (): string | null => {
+        const field = one("aside.messages nol-teamrun-composer textarea");
+        return field instanceof HTMLTextAreaElement ? field.value : null;
+      };
+      const place = (): number[] => [box(".chart .tree").left - box(".chart").left, box(".chart .tree").top - box(".chart").top, box(".chart .tree").width];
+      one(".name", card("Alice")).click();
+      await Wait.until(() => expect(viewport().scrollHeight).toBeGreaterThan(viewport().clientHeight * 2));
+      await userEvent.fill(one("aside.messages nol-teamrun-composer textarea"), "Status?");
+      viewport().scrollTop = viewport().scrollHeight / 3;
+      await settle();
+      const scrolled = viewport().scrollTop;
+      const shownLooks = looks();
+      const shownChart = box(".chart");
+      const shownMessages = box("aside.messages");
+      const shownPlace = place();
+
+      toggle().click();
+      await Wait.until(() => expect(saves).toHaveLength(1));
+      await settle();
+      const hiddenLooks = looks();
+      const hiddenChart = box(".chart");
+      const hiddenBody = box(".body");
+      const hiddenMessages = all("aside.messages").map(t => [t.hidden, t.getBoundingClientRect().width]);
+      const hiddenPlace = place();
+      toggle().click();
+      await Wait.until(() => expect(saves).toHaveLength(2));
+      await settle();
+
+      AppearanceFixture.expectPixels(hiddenChart.left, hiddenBody.left);
+      AppearanceFixture.expectPixels(hiddenChart.width, hiddenBody.width);
+      AppearanceFixture.expectPixels(hiddenChart.width, shownChart.width + shownMessages.width);
+      for (const [index, value] of hiddenPlace.entries())
+        AppearanceFixture.expectPixels(value, shownPlace[index] ?? Number.NaN);
+      AppearanceFixture.expectPixels(box(".chart").width, shownChart.width);
+      AppearanceFixture.expectPixels(box("aside.messages").left, shownMessages.left);
+      AppearanceFixture.expectPixels(box("aside.messages").width, shownMessages.width);
+      AppearanceFixture.expectPixels(viewport().scrollTop, scrolled);
+      expect([shownLooks, hiddenLooks, hiddenMessages, looks(), texts("aside.messages .nol-teamrun-organization-chat-title"), draft(), scrolled > 0])
+        .toEqual([["forumChat", true, "true"], ["forumChat", false, "false"], [[true, 0]], ["forumChat", true, "true"], ["Chat with Alice"], "Status?", true]);
+      expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);
+    });
+
+    it("opens with the chart across the whole width and the toggle off when its organization's layout keeps the chat hidden", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      await create(context => context.answer(MethodName.OrganizationLayoutRead, () => new OrganizationLayout().withChatShown(false).toJson()));
+      await Wait.until(() => expect(one(".top .chat-shown").getAttribute("aria-pressed")).toBe("false"));
+      await settle();
+
+      AppearanceFixture.expectPixels(one(".chart").getBoundingClientRect().width, one(".body").getBoundingClientRect().width);
+      expect([one("aside.messages").hidden, one("aside.messages").getBoundingClientRect().width, saves]).toEqual([true, 0, []]);
     });
 
     it("fills the space under the header with the canvas and the messages beside it, 22rem wide as the chart takes the rest, fits the chart at 100% a step below its top, and floats the canvas's tools a step inside its bottom right", async () => {

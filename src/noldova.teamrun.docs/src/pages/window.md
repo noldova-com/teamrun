@@ -86,6 +86,7 @@ The base app's command search finds every command, including some with no menu i
 - **Choose default teammate**;
 - **Show data folder**;
 - **Connect outside agents**;
+- **Show organization chat** and **Hide organization chat**, in an open organization;
 - **Load TeamRun's data again**.
 
 All the keys are on [Keyboard shortcuts](shortcuts.md).

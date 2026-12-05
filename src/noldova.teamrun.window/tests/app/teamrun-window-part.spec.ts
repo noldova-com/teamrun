@@ -13,7 +13,8 @@ import { CommandContribution, ContentPadding, DockSide, DocumentContribution, ty
   ViewContribution, WindowPartTokens } from "@noldova/desktop.window";
 import { GitFolder, GitFolderProvidedException } from "@noldova/git.window";
 import {
-  BackgroundTask, BackgroundTaskStatus, Conversation, ConversationListParams, EventName, MessageDelivery, MessageStatus, MethodName, Organization
+  BackgroundTask, BackgroundTaskStatus, Conversation, ConversationListParams, EventName, MessageDelivery, MessageStatus, MethodName, Organization,
+  OrganizationLayoutSaveParams
 } from "@noldova/teamrun.protocol";
 import { OwnersProvidedException, TerminalOwners, TerminalStartFolder } from "@noldova/terminal.window";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -50,6 +51,7 @@ import { ChatPages } from "../../src/app/services/pages/chat-pages";
 import { ChatPagesResources } from "../../src/app/services/pages/chat-pages-resources";
 import { PageDocuments } from "../../src/app/services/pages/page-documents";
 import { TitleModelOptions } from "../../src/app/services/title-model-options";
+import { OrganizationLayout } from "../../src/app/models/organization-layout";
 import { OrganizationCatalog } from "../../src/app/services/organization-catalog";
 import { OrganizationLayoutState } from "../../src/app/services/organization-layout-state";
 import { ProjectsLayoutService } from "../../src/app/services/projects-layout.service";
@@ -174,6 +176,35 @@ describe("TeamRun's window part", () => {
       .toEqual([null, [{ name: "teamrun.organization", instance: "my-organization", title: "Organization", options: undefined }]]);
   });
 
+  it("hides and shows the chat of the organization in view from the palette, offering only the command that changes it, and neither with no organization in view", async () => {
+    const saves: boolean[] = [];
+    const context = new FakeWindowPartContext()
+      .answer(MethodName.OrganizationLayoutRead, () => null)
+      .answer(MethodName.OrganizationLayoutSave, t => {
+        const layout = OrganizationLayoutSaveParams.fromJson(t).layout;
+        saves.push(OrganizationLayout.fromJson(layout).isChatShown);
+        return layout;
+      });
+    await createPart().activateAsync(context);
+    const show = context.commands.find(t => t.name === "teamrun.showOrganizationChat");
+    const hide = context.commands.find(t => t.name === "teamrun.hideOrganizationChat");
+    const offered = (): (boolean | undefined)[] => [show?.isApplicable(null), hide?.isApplicable(null)];
+    const none = offered();
+    ChatStoreService.of(context).showOrganization("team", true);
+    const shown = offered();
+    await Wait.until(() => expect(context.count(MethodName.OrganizationLayoutRead)).toBe(1));
+
+    await hide?.runAsync(null);
+    await Wait.until(() => expect(saves).toHaveLength(1));
+    const hidden = offered();
+    await show?.runAsync(null);
+    await Wait.until(() => expect(saves).toHaveLength(2));
+    const again = offered();
+    ChatStoreService.of(context).showOrganization("team", false);
+
+    expect([none, shown, hidden, again, saves, offered()]).toEqual([[false, false], [false, true], [true, false], [false, true], [false, true], [false, false]]);
+  });
+
   it("leaves Show organization unavailable and opens nothing while there is no organization, and makes it available once one is created", async () => {
     const context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => []);
     await createPart().activateAsync(context);
@@ -229,6 +260,8 @@ describe("TeamRun's window part", () => {
 
     expect(context.commands.map(t => t.name)).toEqual(declaration.contributes.commands);
     expect(context.commands.slice(6).map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
+      ["teamrun.showOrganizationChat", "Show organization chat", "forum", undefined],
+      ["teamrun.hideOrganizationChat", "Hide organization chat", "forum", undefined],
       ["teamrun.newConversation", "New chat", "edit_square", "Mod+N"],
       ["teamrun.openProject", "Open folder", "folder_open", "Mod+O"],
       ["teamrun.openBrowser", "Open browser", "language", undefined],
@@ -247,7 +280,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(13, 17), ...context.commands.slice(22)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(15, 19), ...context.commands.slice(24)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });

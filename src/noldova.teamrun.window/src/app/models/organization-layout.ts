@@ -18,12 +18,14 @@ export class OrganizationLayout {
   public readonly collapsedDepartments: readonly string[];
   public readonly cardsShow: ReadonlySet<OrganizationCardField>;
   public readonly cards: ReadonlyMap<string, ReadonlySet<OrganizationCardField>>;
+  public readonly isChatShown: boolean;
 
   public constructor(collapsedDepartments: readonly string[] = [], cardsShow: ReadonlySet<OrganizationCardField> = OrganizationLayout.defaultCardsShow,
-    cards: ReadonlyMap<string, ReadonlySet<OrganizationCardField>> = new Map()) {
+    cards: ReadonlyMap<string, ReadonlySet<OrganizationCardField>> = new Map(), isChatShown: boolean = true) {
     this.collapsedDepartments = [...new Set(collapsedDepartments.filter(t => !String.isNullOrWhitespace(t)))];
     this.cardsShow = new Set(cardsShow);
     this.cards = new Map([...cards].filter(([teammateId]) => !String.isNullOrWhitespace(teammateId)).map(([teammateId, fields]) => [teammateId, new Set(fields)]));
+    this.isChatShown = isChatShown;
   }
 
   public static fromJson(value: unknown): OrganizationLayout {
@@ -33,7 +35,8 @@ export class OrganizationLayout {
     const cards = OrganizationLayout.readRecord(record[Resources.organizationCardsField]);
     return new OrganizationLayout(OrganizationLayout.readIds(record[Resources.collapsedDepartmentsField]),
       Resources.organizationCardsShowField in record ? OrganizationLayout.readFields(record[Resources.organizationCardsShowField]) : OrganizationLayout.defaultCardsShow,
-      new Map(Object.entries(cards).map(([teammateId, fields]) => [teammateId, OrganizationLayout.readFields(fields)])));
+      new Map(Object.entries(cards).map(([teammateId, fields]) => [teammateId, OrganizationLayout.readFields(fields)])),
+      record[Resources.organizationChatShownField] !== false);
   }
 
   private static readRecord(value: unknown): Record<string, unknown> {
@@ -58,7 +61,9 @@ export class OrganizationLayout {
     return {
       [Resources.collapsedDepartmentsField]: [...this.collapsedDepartments],
       [Resources.organizationCardsShowField]: OrganizationLayout.writeFields(this.cardsShow),
-      [Resources.organizationCardsField]: Object.fromEntries([...this.cards].map(([teammateId, fields]) => [teammateId, OrganizationLayout.writeFields(fields)]))
+      [Resources.organizationCardsField]: Object.fromEntries([...this.cards]
+        .map(([teammateId, fields]) => [teammateId, OrganizationLayout.writeFields(fields)])),
+      [Resources.organizationChatShownField]: this.isChatShown
     };
   }
 
@@ -68,7 +73,7 @@ export class OrganizationLayout {
 
   public toggleDepartment(departmentId: string): OrganizationLayout {
     const others = this.collapsedDepartments.filter(t => t !== departmentId);
-    return new OrganizationLayout(this.isCollapsed(departmentId) ? others : [...others, departmentId], this.cardsShow, this.cards);
+    return new OrganizationLayout(this.isCollapsed(departmentId) ? others : [...others, departmentId], this.cardsShow, this.cards, this.isChatShown);
   }
 
   public fieldsOf(teammateId: string): ReadonlySet<OrganizationCardField> {
@@ -80,20 +85,24 @@ export class OrganizationLayout {
   }
 
   public withCardsShow(field: OrganizationCardField, shown: boolean): OrganizationLayout {
-    return new OrganizationLayout(this.collapsedDepartments, OrganizationLayout.switched(this.cardsShow, field, shown), this.cards);
+    return new OrganizationLayout(this.collapsedDepartments, OrganizationLayout.switched(this.cardsShow, field, shown), this.cards, this.isChatShown);
   }
 
   public withCardField(teammateId: string, field: OrganizationCardField, shown: boolean): OrganizationLayout {
     return new OrganizationLayout(this.collapsedDepartments, this.cardsShow,
-      new Map([...this.cards, [teammateId, OrganizationLayout.switched(this.fieldsOf(teammateId), field, shown)]]));
+      new Map([...this.cards, [teammateId, OrganizationLayout.switched(this.fieldsOf(teammateId), field, shown)]]), this.isChatShown);
   }
 
   public withoutCardFields(teammateId: string): OrganizationLayout {
-    return new OrganizationLayout(this.collapsedDepartments, this.cardsShow, new Map([...this.cards].filter(([id]) => id !== teammateId)));
+    return new OrganizationLayout(this.collapsedDepartments, this.cardsShow, new Map([...this.cards].filter(([id]) => id !== teammateId)), this.isChatShown);
   }
 
   public withoutAnyCardFields(): OrganizationLayout {
-    return new OrganizationLayout(this.collapsedDepartments, this.cardsShow, new Map());
+    return new OrganizationLayout(this.collapsedDepartments, this.cardsShow, new Map(), this.isChatShown);
+  }
+
+  public withChatShown(shown: boolean): OrganizationLayout {
+    return new OrganizationLayout(this.collapsedDepartments, this.cardsShow, this.cards, shown);
   }
 
   private static switched(fields: ReadonlySet<OrganizationCardField>, field: OrganizationCardField, shown: boolean): ReadonlySet<OrganizationCardField> {

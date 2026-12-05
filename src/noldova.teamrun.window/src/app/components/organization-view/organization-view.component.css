@@ -111,6 +111,10 @@
   border-left: 1px solid var(--nol-border);
 }
 
+.messages[hidden] {
+  display: none;
+}
+
 @container (width < 48rem) {
   .body {
     flex-wrap: wrap;
