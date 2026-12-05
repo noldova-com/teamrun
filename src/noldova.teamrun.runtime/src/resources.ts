@@ -307,6 +307,7 @@ export class Resources {
   public static readonly deleteTeammateTool: string = "teamrun_delete_teammate";
   public static readonly organizationPlaceTool: string = "teamrun_organization_place";
   public static readonly messageReportTool: string = "teamrun_message_report";
+  public static readonly readOrganizationTool: string = "teamrun_read_organization";
   public static readonly createOrganizationTool: string = "teamrun_create_organization";
   public static readonly renameOrganizationTool: string = "teamrun_rename_organization";
   public static readonly moveOrganizationTool: string = "teamrun_move_organization";
@@ -332,6 +333,7 @@ export class Resources {
   public static readonly deleteTeammateTitle: string = "Delete a teammate";
   public static readonly organizationPlaceTitle: string = "See your place in your organizations";
   public static readonly messageReportTitle: string = "Message a report";
+  public static readonly readOrganizationTitle: string = "Read your organizations";
   public static readonly createOrganizationTitle: string = "Create an organization";
   public static readonly renameOrganizationTitle: string = "Rename an organization";
   public static readonly moveOrganizationTitle: string = "Move an organization";
@@ -365,6 +367,9 @@ export class Resources {
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
     + "what is left out stays.";
   public static readonly deleteTeammateDescription: string = "Deletes a teammate, after the person allows it.";
+  public static readonly readOrganizationDescription: string = "Gives the whole of each organization you belong to, or of organization_id: "
+    + "its unit types, its units with their type, parent and lead, and its teammates with their unit and whom they report to, in the order the "
+    + "left menu shows them, with the ids the organization tools take.";
   public static readonly createOrganizationDescription: string = "Creates an organization, last in the left menu, after the person allows it, and gives it.";
   public static readonly renameOrganizationDescription: string = "Renames an organization you belong to, after the person allows it.";
   public static readonly moveOrganizationDescription: string = "Moves an organization you belong to to a new place among the organizations, "
@@ -415,6 +420,7 @@ export class Resources {
   public static readonly newChatTeammateIdDescription: string = "The id of the teammate in that organization to place the chat under.";
   public static readonly reportIdDescription: string = "The id of your direct report.";
   public static readonly organizationIdDescription: string = "The id of one of your organizations.";
+  public static readonly readOrganizationIdDescription: string = "The id of one of your organizations; all of them when left out.";
   public static readonly organizationNameDescription: string = "The organization's name.";
   public static readonly unitIdDescription: string = "The id of the unit in that organization.";
   public static readonly unitNameDescription: string = "The unit's name.";
@@ -452,6 +458,13 @@ export class Resources {
   public static readonly leaderIdField: string = "leaderId";
   public static readonly underUnitIdField: string = "underUnitId";
   public static readonly underTeammateIdField: string = "underTeammateId";
+  public static readonly idField: string = "id";
+  public static readonly leadIdField: string = "leadId";
+  public static readonly unitIdField: string = "unitId";
+  public static readonly reportsToIdField: string = "reportsToId";
+  public static readonly unitTypesField: string = "unitTypes";
+  public static readonly unitsField: string = "units";
+  public static readonly teammatesField: string = "teammates";
   public static readonly reportIdField: string = "reportId";
   public static readonly sentField: string = "sent";
   public static readonly titleField: string = "title";
@@ -504,6 +517,7 @@ export class Resources {
   public static readonly placeIncomplete: string = "Name organization_id with exactly one of unit_id or teammate_id to place a chat.";
   public static readonly placeOutsideRefused: string = "A chat can be placed only in an organization you belong to.";
   public static readonly organizationOutsideRefused: string = "A teammate can change only an organization it belongs to.";
+  public static readonly organizationReadOutsideRefused: string = "A teammate can read only an organization it belongs to.";
   public static readonly underIncomplete: string = "Name at most one of under_unit_id or under_teammate_id.";
   public static readonly subAgentNoRunningTurn: string = "This call's turn has ended, so it has no sub-agents to start, wait for or stop.";
   public static readonly startSubAgentTool: string = "teamrun_start_sub_agent";

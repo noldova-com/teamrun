@@ -60,7 +60,10 @@ export class ChangeServices {
   }
 
   public get organizationService(): IOrganizationService {
-    return { findAsync: async (id: string) => this.organizations.find(t => t.id === id) ?? null } as unknown as IOrganizationService;
+    return {
+      findAsync: async (id: string) => this.organizations.find(t => t.id === id) ?? null,
+      listAsync: async () => this.organizations
+    } as unknown as IOrganizationService;
   }
 
   public createSubjects(): ChangeSubjects {

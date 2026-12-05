@@ -506,6 +506,8 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly messageReportTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly readOrganizationTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly createOrganizationTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly renameOrganizationTool: string;
@@ -556,6 +558,8 @@ export declare class Resources {
   /** A tool's title. */
   public static readonly messageReportTitle: string;
   /** A tool's title. */
+  public static readonly readOrganizationTitle: string;
+  /** A tool's title. */
   public static readonly createOrganizationTitle: string;
   /** A tool's title. */
   public static readonly renameOrganizationTitle: string;
@@ -605,6 +609,8 @@ export declare class Resources {
   public static readonly updateTeammateDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly deleteTeammateDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly readOrganizationDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly createOrganizationDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -684,6 +690,8 @@ export declare class Resources {
   /** A tool argument's description, which the teammate reads. */
   public static readonly organizationIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
+  public static readonly readOrganizationIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
   public static readonly organizationNameDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly unitIdDescription: string;
@@ -751,6 +759,20 @@ export declare class Resources {
   public static readonly underUnitIdField: string;
   /** The field `under_teammate_id` fills, which `ChangeSubjects.organizedAsync` turns into the parent. */
   public static readonly underTeammateIdField: string;
+  /** A field of `teamrun_read_organization`'s answer. */
+  public static readonly idField: string;
+  /** A field of `teamrun_read_organization`'s answer. */
+  public static readonly leadIdField: string;
+  /** A field of `teamrun_read_organization`'s answer. */
+  public static readonly unitIdField: string;
+  /** A field of `teamrun_read_organization`'s answer. */
+  public static readonly reportsToIdField: string;
+  /** A field of `teamrun_read_organization`'s answer. */
+  public static readonly unitTypesField: string;
+  /** A field of `teamrun_read_organization`'s answer. */
+  public static readonly unitsField: string;
+  /** A field of `teamrun_read_organization`'s answer. */
+  public static readonly teammatesField: string;
   /** A method payload's field for a teammate's direct report. */
   public static readonly reportIdField: string;
   /** The field of `teamrun_message_report`'s result for the send's result. */
@@ -853,6 +875,8 @@ export declare class Resources {
   public static readonly organizationOutsideRefused: string;
   /** The refusal of a call naming both `under_unit_id` and `under_teammate_id`. */
   public static readonly underIncomplete: string;
+  /** The refusal of `teamrun_read_organization` naming an organization the caller isn't placed in. */
+  public static readonly organizationReadOutsideRefused: string;
   /** The refusal of a sub-agent tool call from a session whose turn has ended. */
   public static readonly subAgentNoRunningTurn: string;
   /** A tool's name, as `module.json` declares it. */
@@ -1406,6 +1430,12 @@ export declare class TeamRunTools {
    * read-only, with no arguments, and refused to the default teammate.
    */
   public static readonly organizationPlace: IToolDescriptor;
+
+  /**
+   * `teamrun_read_organization`: reads the whole of each organization the calling teammate is placed in, or of the one `organization_id` names;
+   * read-only, and refused to the default teammate.
+   */
+  public static readonly readOrganization: IToolDescriptor;
 }
 
 /**
@@ -1761,6 +1791,28 @@ export declare class OrganizationPlaceTool implements IToolHandler {
    * @param call The call.
    * @returns The places as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for the default teammate, and the method's failure as `MethodFailures.ofRefusable` gives it.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_read_organization`: reads the whole of each organization the calling teammate is placed in, asking the person nothing.
+ */
+export declare class OrganizationReadTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param organization The organizations.
+   * @param teammates The teammates, for their names.
+   */
+  public constructor(organization: IOrganizationService, teammates: ITeammatesService);
+
+  /**
+   * Reads the organizations: each one's id, name and unit types, its units with their type, parent and lead, and its teammates with
+   * their unit and manager, both depth-first in placement order, as the left menu shows them.
+   * @param call The call, whose `organization_id`, when given, picks one organization.
+   * @returns The organizations as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` with `Resources.teammateOnlyRefused` for the default teammate, and with
+   * `Resources.organizationReadOutsideRefused` when `organization_id` names an organization the caller isn't placed in.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

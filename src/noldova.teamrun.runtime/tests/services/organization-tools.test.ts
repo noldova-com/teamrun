@@ -11,9 +11,10 @@ import { type IMethodHandler, MethodFailureException, PermissionDecision, type R
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { type ISenderSends, type ISenderTokens, SendAsk } from "@noldova/teamrun.core";
-import { Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus } from "@noldova/teamrun.protocol";
-import { OrganizationPlaceTool, ReportTool, SendTool, TeamRunChanges, TeamRunTools } from "@noldova/teamrun.runtime";
+import { type IOrganizationService, type ISenderSends, type ISenderTokens, type ITeammatesService, SendAsk } from "@noldova/teamrun.core";
+import { Department, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus, NodeType, Organization, OrganizationParent,
+  TeammatePlacement } from "@noldova/teamrun.protocol";
+import { OrganizationPlaceTool, OrganizationReadTool, ReportTool, SendTool, TeamRunChanges, TeamRunTools } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
 import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js";
@@ -34,6 +35,49 @@ export class OrganizationToolsTests {
     Assert.areEqual(true, TeamRunTools.organizationPlace.hints?.isReadOnly);
     Assert.areEqual(JSON.stringify({ type: "object", properties: {}, required: [], additionalProperties: false }),
       JSON.stringify(TeamRunTools.organizationPlace.inputSchema));
+  }
+
+  @TestMethod
+  public async readsTheWholeOfEachOrganizationTheCallerIsPlacedInDepthFirstInPlacementOrderAsAReadOnlyTool(): Promise<void> {
+    const tool = new OrganizationReadTool(...OrganizationToolsTests.organizations());
+
+    const all = await tool.handleAsync(OrganizationToolsTests.callOf("c1/t1", {}));
+    const one = await tool.handleAsync(OrganizationToolsTests.callOf("c1/t1", { organization_id: "o2" }));
+
+    const lab = { id: "o2", name: "Lab", unitTypes: [], units: [], teammates: [{ id: "t1", name: "Ada", unitId: null, reportsToId: null }] };
+    Assert.areEqual(JSON.stringify([{
+      id: "o1", name: "Studio", unitTypes: [{ id: "y1", name: "Team" }],
+      units: [
+        { id: "d1", name: "Design", typeId: "y1", underUnitId: null, underTeammateId: null, leadId: "t1" },
+        { id: "d2", name: "Web", typeId: "y1", underUnitId: "d1", underTeammateId: null, leadId: null },
+        { id: "d3", name: "Ops", typeId: "y1", underUnitId: null, underTeammateId: "t1", leadId: null }
+      ],
+      teammates: [
+        { id: "t2", name: "Bo", unitId: "d1", reportsToId: "t1" },
+        { id: "t1", name: "Ada", unitId: null, reportsToId: null },
+        { id: "t9", name: null, unitId: null, reportsToId: "t1" }
+      ]
+    }, lab]), all.content[0]?.value);
+    Assert.areEqual(JSON.stringify([lab]), one.content[0]?.value);
+    Assert.areEqual("teamrun:teamrun_read_organization", all.content[0]?.origin);
+    Assert.areEqual(true, TeamRunTools.readOrganization.hints?.isReadOnly);
+    Assert.areEqual("[]", JSON.stringify(TeamRunTools.readOrganization.inputSchema["required"]));
+  }
+
+  @TestMethod
+  public async refusesToReadForTheDefaultTeammateOrAnOrganizationTheCallerIsntPlacedIn(): Promise<void> {
+    const tool = new OrganizationReadTool(...OrganizationToolsTests.organizations());
+
+    const fallback = await Assert.throwsAsync(() => tool.handleAsync(OrganizationToolsTests.callOf("c1/default", {})), ToolFailureException);
+    const outside = await Assert.throwsAsync(() => tool.handleAsync(OrganizationToolsTests.callOf("c1/t1", { organization_id: "o3" })), ToolFailureException);
+    const missing = await Assert.throwsAsync(() => tool.handleAsync(OrganizationToolsTests.callOf("c1/t1", { organization_id: "o9" })), ToolFailureException);
+    const none = await tool.handleAsync(OrganizationToolsTests.callOf("c1/t8", {}));
+
+    Assert.areEqual("Refused Only a teammate can use this; the default teammate has no place in an organization.",
+      `${fallback.failure.code} ${fallback.failure.message}`);
+    Assert.areEqual(JSON.stringify(["Refused A teammate can read only an organization it belongs to.", "Refused A teammate can read only an organization it belongs to."]),
+      JSON.stringify([outside, missing].map(t => `${t.failure.code} ${t.failure.message}`)));
+    Assert.areEqual("[]", none.content[0]?.value);
   }
 
   @TestMethod
@@ -107,6 +151,20 @@ export class OrganizationToolsTests {
 
   private static toolOf(handler: IMethodHandler, sends: ISenderSends): ReportTool {
     return new ReportTool("teamrun", handler, new SendTool("teamrun", new SessionTokens(), sends, new ChangeServices().teammatesService));
+  }
+
+  private static organizations(): [IOrganizationService, ITeammatesService] {
+    const at = "2026-12-05T10:00:00.000Z";
+    const services = new ChangeServices();
+    services.organizations.push(new Organization("o1", "Studio", null, 0, at, at, [new NodeType("y1", "Team", null, null, at, at)], [
+      new Department("d1", "Design", "y1", OrganizationParent.person, "t1", 0, at, at),
+      new Department("d2", "Web", "y1", OrganizationParent.department("d1"), null, 0, at, at),
+      new Department("d3", "Ops", "y1", OrganizationParent.teammate("t1"), null, 0, at, at)
+    ], [new TeammatePlacement("t1", OrganizationParent.person, 0), new TeammatePlacement("t2", OrganizationParent.department("d1"), 0),
+      new TeammatePlacement("t9", OrganizationParent.teammate("t1"), 0)]),
+    new Organization("o2", "Lab", null, 1, at, at, [], [], [new TeammatePlacement("t1", OrganizationParent.person, 0)]),
+    new Organization("o3", "Shop", null, 2, at, at, [], [], [new TeammatePlacement("t2", OrganizationParent.person, 0)]));
+    return [services.organizationService, services.teammatesService];
   }
 
   private static callOf(scope: string, input: JsonObject,

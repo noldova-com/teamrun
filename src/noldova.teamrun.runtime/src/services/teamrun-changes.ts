@@ -174,7 +174,7 @@ export class TeamRunChanges {
 
   private static organizing(name: string, title: string, description: string, properties: JsonObject, required: readonly string[],
     risk: ToolRisk = ToolRisk.Medium): IToolDescriptor {
-    return TeamRunChanges.changing(Resources.organizationPlaceTool, name, title, description, properties, required, risk);
+    return TeamRunChanges.changing(Resources.readOrganizationTool, name, title, description, properties, required, risk);
   }
 
   private static organization(): JsonObject {
