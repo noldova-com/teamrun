@@ -10,7 +10,7 @@ import { signal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { FileSaveOutcome, LinkPlace, RuntimeRequestException, ViewBadge } from "@noldova/desktop.window";
+import { FileSaveOutcome, LinkPlace, RuntimeRequestException } from "@noldova/desktop.window";
 import { Page, PageListRequest, PageRequest } from "@noldova/teamrun.protocol";
 
 import { ChatPages } from "../../../../src/app/services/pages/chat-pages";
@@ -378,7 +378,7 @@ describe("ChatPages", () => {
     expect([shown, context.events, ChatPages.of(context) === store, stopped]).toEqual([["c1", "c2"], [], false, true]);
   });
 
-  it("counts the shown chat's pages on the Pages view's tab, and shows none without a chat or with no pages", async () => {
+  it("puts no count on the Pages view's tab, with or without a shown chat and its pages", async () => {
     create(SamplePages.context([options, checklist]));
     const chat = signal<string | null>(null);
     let follower: (chatId: string | null) => void = () => undefined;
@@ -386,18 +386,20 @@ describe("ChatPages", () => {
       follower = t;
       return () => undefined;
     }, signal(new Map()));
-    const badges = [context.badges.get("teamrun.pages")];
+    const badged = [context.badges.has("teamrun.pages")];
 
     chat.set(SamplePages.chatId);
     follower(SamplePages.chatId);
-    await Wait.until(() => expect(context.badges.get("teamrun.pages")).toEqual(new ViewBadge(2, "2 pages")));
+    await Wait.until(() => expect(titles()).toHaveLength(2));
+    badged.push(context.badges.has("teamrun.pages"));
     context.emitModule(SamplePages.shown, SamplePages.page("p3", "Welcome email").toJson());
-    await Wait.until(() => expect(context.badges.get("teamrun.pages")).toEqual(new ViewBadge(3, "3 pages")));
+    await Wait.until(() => expect(titles()).toHaveLength(3));
+    badged.push(context.badges.has("teamrun.pages"));
     chat.set(null);
     follower(null);
-    badges.push(context.badges.get("teamrun.pages"));
+    badged.push(context.badges.has("teamrun.pages"));
     release();
 
-    expect(badges).toEqual([null, null]);
+    expect(badged).toEqual([false, false, false, false]);
   });
 });

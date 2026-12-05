@@ -14,6 +14,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Pages view:** page rows sit flat on the view as other lists' rows do, with the hover fill only while hovered or focused from the keyboard and the selected fill on the open page; a row's More button sits on its title's line, and the Pages tab no longer counts the chat's pages.
 - **Plans view:** each plan card's copy button stays shown, in the muted text color and in the text color while hovered or focused from the keyboard, so the step counts of cards side by side line up; the teammate's avatar is 1.25rem, the copy icon's size (#516).
 - **Quit and update:** Noldova Desktop now asks before quitting or updating while work runs apart from a reply, naming each by its teammate: a background task, a sub-agent, or a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder; Stop ends the tasks and sub-agents, and Wait waits for them (#546).
 - **Git:** TeamRun ships Git 0.0.26, built on context 0.0.19 or newer and the UI kit 0.0.60 (#540).

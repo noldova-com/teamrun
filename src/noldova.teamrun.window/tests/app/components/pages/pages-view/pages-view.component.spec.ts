@@ -12,7 +12,7 @@ import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { RuntimeRequestException, ViewBadge, WindowPartTokens } from "@noldova/desktop.window";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type Page, PageRequest } from "@noldova/teamrun.protocol";
 import { ClipboardWriter, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -75,10 +75,10 @@ describe("PagesViewComponent", () => {
     release();
   });
 
-  it("lists the shown chat's pages newest change first, with each one's version, maker, last editor and age, and their count on the view's tab", async () => {
+  it("lists the shown chat's pages newest change first, with each one's version, maker, last editor and age, and no count on the view's tab", async () => {
     await create();
 
-    expect([context.badges.get("teamrun.pages"), texts(".title"), texts(".meta")]).toEqual([new ViewBadge(3, "3 pages"),
+    expect([context.badges.has("teamrun.pages"), texts(".title"), texts(".meta")]).toEqual([false,
       ["Launch checklist", "Onboarding options", "Welcome email, three tones"],
       ["v1 · Made by Opus · just now", "v3 · Made by Opus · Edited by Sol · 2 min ago", "v2 · Made by Opus · Edited by Opus · 1 h ago"]]);
     expect(rows().map(t => t.getAttribute("aria-label"))).toEqual(["Launch checklist, v1 · Made by Opus · just now",
@@ -249,6 +249,44 @@ describe("PagesViewComponent", () => {
         AppearanceFixture.expectTruncates(PartReads.elementOf(element().querySelector(".title")));
         AppearanceFixture.expectPixels(box(element().querySelector(".rows")).right, host.right - inline);
       });
+
+    it("sets the rows flat at rest, in the hover fill while hovered or keyboard-focused and the selected fill once open, with More centred on the title's line at its end", async () => {
+      await create();
+      const park = await AppearanceFixture.parkPointerAsync();
+      try {
+        const fills = (): string[] => [...element().querySelectorAll(".row")].map(t => getComputedStyle(t).backgroundColor);
+        const flat = (fill: string | undefined): boolean => fill === "transparent" || /, 0\)$/u.test(fill ?? "");
+        const hover = forcedColors === "active" ? null : AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover");
+        const box = (view: Element | null): DOMRect => PartReads.elementOf(view).getBoundingClientRect();
+        const row = PartReads.elementOf(element().querySelector(".row"));
+        const title = box(row.querySelector(".title"));
+        const more = box(row.querySelector(".row-more"));
+
+        expect(fills().map(flat)).toEqual([true, true, true]);
+        AppearanceFixture.expectPixels(more.top + more.height / 2, title.top + title.height / 2);
+        AppearanceFixture.expectPixels(box(row).right - more.right, AppearanceFixture.measureLook("space-1"));
+
+        await userEvent.hover(PartReads.elementOf(rows()[0] ?? null));
+        const hovered = fills()[0];
+        await userEvent.unhover(PartReads.elementOf(rows()[0] ?? null));
+        for (let tabs = 0; tabs < 10 && !rows().some(t => t === document.activeElement); tabs++)
+          await userEvent.tab();
+        const focused = fills()[0];
+        await userEvent.click(PartReads.elementOf(rows()[1] ?? null));
+        await fixture.whenStable();
+        await userEvent.unhover(PartReads.elementOf(rows()[1] ?? null));
+        rows()[2]?.focus();
+        await fixture.whenStable();
+        const after = fills();
+
+        if (!Object.isNull(hover))
+          expect([hovered, focused, after[1]]).toEqual([hover, hover, AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected")]);
+        expect([document.activeElement === rows()[2], flat(after[0]), flat(after[2]), getComputedStyle(PartReads.elementOf(element().querySelectorAll(".row-more")[2] ?? null)).opacity])
+          .toEqual([true, true, true, forcedColors === "active" ? "1" : "0"]);
+      } finally {
+        park.remove();
+      }
+    });
 
     it("centres the empty state in the view's height, with a 2.25rem icon, a title at the title size and text at the panel's, on 18 px lines and 0.5rem apart", async () => {
       await create([]);
