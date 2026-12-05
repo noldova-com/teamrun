@@ -55,8 +55,8 @@ export class ProviderContextWindowsTests {
 
     Assert.areEqual(JSON.stringify({ presets: [200_000, 400_000], minimum: 100_000, maximum: 400_000, reported: true }), JSON.stringify(capped?.toJson()));
     Assert.areEqual(JSON.stringify({ presets: [200_000], minimum: 100_000, maximum: 300_000, reported: true }), JSON.stringify(windows.capAt(300_000)?.toJson()));
-    Assert.areSame(windows, windows.capAt(1_000_000));
-    Assert.areSame(windows, windows.capAt(2_000_000));
+    Assert.isTrue(windows.capAt(1_000_000) === windows);
+    Assert.isTrue(windows.capAt(2_000_000) === windows);
     Assert.isNull(windows.capAt(99_999));
   }
 
