@@ -301,6 +301,23 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesTheChatsExtraFoldersAfterTheScratchFolderAndOnlyWhenThereAreAny(): void {
+    const scratch = "/data/scratch/c1";
+    const extras = ["/work/api", "/work/docs"];
+    const named = Resources.formatExtraFoldersNote(extras);
+
+    Assert.areEqual("This chat also has these folders beside the working folder, which you can read and edit as you do the working folder: /work/api, /work/docs.", named);
+    Assert.areEqual(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(scratch)}\n${named}\nWait.`,
+      Resources.formatTeammateInstructions(null, null, false, "Wait.", scratch, extras));
+    Assert.areEqual(`${Resources.planToolInstructions}\n${named}`, Resources.formatTeammateInstructions(null, null, false, null, null, extras));
+    Assert.areEqual(Resources.planToolInstructions, Resources.formatTeammateInstructions(null, null, false, null, null, []));
+    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions}\n${Resources.formatScratchNote(scratch)}\n${named}`,
+      Resources.formatSubAgentInstructions("Review.", scratch, extras));
+    Assert.areEqual(`${Resources.subAgentInstructions}\n${named}`, Resources.formatSubAgentInstructions(null, null, extras));
+    Assert.areEqual("The folder \"/gone\" is missing, can't be read or didn't answer in time, so it wasn't added.", Resources.formatFolderNotAdded("/gone"));
+  }
+
+  @TestMethod
   public composesATeammatesInstructionsWithTheNoteOnOtherChats(): void {
     const note = Resources.formatTeammateInstructions(null, "acme teamrun");
 

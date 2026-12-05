@@ -20,20 +20,20 @@ LICENSE file in the root directory of this source tree.
   }
 </div>
 <button type="button" nol-icon-button class="nol-teamrun-add-member" [icon]="resources.addIcon" [label]="resources.addMemberLabel" [nolTooltip]="resources.addMemberLabel" [nolMenuTriggerFor]="addMenu"></button>
-@if (attachedFolder(); as folder) {
-  <span class="nol-teamrun-attached-folder" role="note" [attr.aria-label]="resources.formatAttachedFolderNote(folder)" [nolTooltip]="folder">
-    <span class="nol-teamrun-attached-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
-    <span class="nol-teamrun-attached-folder-name" aria-hidden="true">{{ folderNameOf(folder) }}</span>
-  </span>
-}
 <button type="button" class="nol-teamrun-extra-folders" [class.nol-teamrun-extra-folders-missing]="missingFolders().length > 0"
-  [class.nol-teamrun-extra-folders-after]="attachedFolder() !== null" [attr.aria-label]="extraFoldersLabel()" [nolTooltip]="extraFoldersTooltip()"
+  [attr.aria-label]="extraFoldersLabel()" [nolTooltip]="extraFoldersTooltip()"
   [nolMenuTriggerFor]="foldersMenu">
   <span class="nol-teamrun-extra-folders-glyph material-symbols-rounded" aria-hidden="true">{{ resources.extraFoldersIcon }}</span>
   @if (extraFolders().length > 0) {
     <span class="nol-teamrun-extra-folders-count" aria-hidden="true">{{ resources.formatExtraFoldersShort(extraFolders().length) }}</span>
   }
 </button>
+@if (attachedFolder(); as folder) {
+  <span class="nol-teamrun-attached-folder" role="note" [attr.aria-label]="resources.formatAttachedFolderNote(folder)" [nolTooltip]="folder">
+    <span class="nol-teamrun-attached-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
+    <span class="nol-teamrun-attached-folder-name" aria-hidden="true">{{ folderNameOf(folder) }}</span>
+  </span>
+}
 <ng-template #foldersMenu>
   <nol-menu>
     <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="resources.addFolderLabel" (triggered)="addFolder()"></button>

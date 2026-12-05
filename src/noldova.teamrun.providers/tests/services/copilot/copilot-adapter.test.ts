@@ -999,6 +999,25 @@ export class CopilotAdapterTests {
   }
 
   @TestMethod
+  @TestData("{\"list\":{},\"additionalDirectories\":{}}", true)
+  @TestData("{\"list\":{}}", false)
+  @TestData("{\"list\":{},\"additionalDirectories\":null}", false)
+  public async givesTheChatsExtraFoldersOnlyToAnAgentThatOffersAdditionalDirectories(capabilities: string, offered: boolean): Promise<void> {
+    await using host = new CopilotTestHost();
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_SESSION_CAPABILITIES: capabilities, TEAMRUN_FAKE_ACP_OPTIONS: CopilotAdapterTests.modelOptions });
+    const api = host.directory.resolve("api");
+    const plain = host.request("hello", null, null, null, host.provider);
+    const request = (extras: readonly string[]): TurnRequest => new TurnRequest(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, [],
+      null, null, {}, false, null, [], null, undefined, SharedMcpValues.none, null, false, null, false, null, extras);
+
+    await adapter.runTurn(request([api]), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(request([]), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(`session/new ${offered ? JSON.stringify([api]) : "null"}|session/new null`,
+      readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").join("|"));
+  }
+
+  @TestMethod
   public async streamsATurnLaunchedWithTheRequestedEffortAndTheProfileAsItsHome(): Promise<void> {
     await using host = new CopilotTestHost();
     const adapter = host.createAdapter({ COPILOT_HOME: host.directory.resolve("elsewhere"), COPILOT_ALLOW_ALL: "true" });

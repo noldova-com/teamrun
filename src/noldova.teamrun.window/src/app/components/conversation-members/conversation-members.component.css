@@ -84,7 +84,7 @@
   cursor: pointer;
 }
 
-.nol-teamrun-extra-folders-after {
+.nol-teamrun-extra-folders + .nol-teamrun-attached-folder {
   margin-inline-start: 0;
 }
 
