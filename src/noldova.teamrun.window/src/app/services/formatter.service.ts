@@ -12,7 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, FileChangeReader, type FileChangeSummary, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
   PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ReplyAction, ReplyPlan, Resources as ProtocolResources, SubAgent, type Teammate,
   TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
-import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
+import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { PageCardComponent } from "../components/pages/page-card/page-card.component";
 import { ReplyActivity } from "../enums/reply-activity";
@@ -415,20 +415,21 @@ export class FormatterService {
     const detail = entry.detail;
     const browser = BrowserStep.of(detail.payload);
     const isDenied = FormatterService.isDenied(detail) || (!Object.isNull(entry.result) && FormatterService.isDenied(entry.result)) || browser?.isDenied === true;
-    const body = this.bodyOf(entry);
+    const payload = FormatterService.payloadOf(detail);
+    const shell = FormatterService.shellOf(payload);
+    const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
     const exitCode = this.exitCodeOf(detail);
     const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail);
     const isDeclined = this.stepStatusOf(detail) === Resources.declinedStepStatus;
     const status = isDenied ? ToolCallStatus.Denied : isFailed ? ToolCallStatus.Failed
       : isAwaiting ? isAsking ? ToolCallStatus.AwaitingAnswer : ToolCallStatus.AwaitingPermission
       : isRunning ? ToolCallStatus.Running : isCutOff || isDeclined ? ToolCallStatus.Cancelled : ToolCallStatus.Succeeded;
-    const payload = FormatterService.payloadOf(detail);
     const isAsked = [ToolCallStatus.Running, ToolCallStatus.AwaitingPermission, ToolCallStatus.AwaitingAnswer].includes(status)
       && asked.some(t => t.isCallOf(payload?.[ProtocolResources.servedToolField], payload?.[ProtocolResources.servedInputField]));
     const title = isLive ? this.latestThought(detail) : Object.isNull(browser) ? this.stepTitle(entry, rootPath, status) : browser.title(Resources.browserStepPhases[status]);
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
     return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(title) ? fallback : title, FormatterService.kindOf(this.categoryOf(detail)),
-      status, { ...(Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }), ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
+      status, { ...(Object.isNull(shell) ? {} : { input: shell }), ...(Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }), ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
         ...(Object.isNull(browser) || Object.isNull(browser.storedPath ?? browser.pageUrl) ? {} : { hasOutputControl: true }),
         ...(isAsked ? { note: Resources.stepWaitingNote } : {}) });
   }
@@ -831,6 +832,20 @@ export class FormatterService {
 
   private static workedOf(message: Message, now: number): number {
     return Object.isNull(message.startedAt) ? 0 : (Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt)) - Date.parse(message.startedAt);
+  }
+
+  private static shellOf(payload: JsonObject | null): ToolCallInput | null {
+    const command = payload?.[ProtocolResources.shellCommandField];
+    if (!Object.isString(command) || String.isNullOrWhitespace(command))
+      return null;
+    const language = payload?.[ProtocolResources.shellLanguageField];
+    return ToolCallInput.fromCode(command, Object.isString(language) && !String.isNullOrWhitespace(language) ? language : null);
+  }
+
+  private static shellOutputOf(payload: JsonObject | null, entry: ActivityEntry): string | null {
+    const own = payload?.[ProtocolResources.shellOutputField];
+    const output = Object.isString(own) ? own : entry.result?.text ?? null;
+    return Object.isNull(output) || String.isNullOrWhitespace(output) ? null : output.replace(Resources.outerLineBreaksPattern, String.empty);
   }
 
   private static payloadOf(detail: MessageDetail): JsonObject | null {

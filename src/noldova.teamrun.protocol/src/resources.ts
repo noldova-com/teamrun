@@ -219,6 +219,9 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly servedToolField: string = "servedTool";
   public static readonly servedInputField: string = "servedInput";
+  public static readonly shellCommandField: string = "shellCommand";
+  public static readonly shellLanguageField: string = "shellLanguage";
+  public static readonly shellOutputField: string = "shellOutput";
   public static readonly readOnlyField: string = "readOnly";
   public static readonly readingTools: readonly string[] = ["Read", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch"];
   public static readonly acpReadingKinds: readonly string[] = ["read", "search", "fetch"];

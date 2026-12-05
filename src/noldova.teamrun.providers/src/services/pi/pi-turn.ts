@@ -14,6 +14,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, Approv
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
+import { ShellStep } from "../../models/shell-step.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
@@ -327,7 +328,7 @@ export class PiTurn {
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
-      ...(Object.isNull(writes) ? {} : writes.toJson()) }, toolCallId);
+      ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input) }, toolCallId);
   }
 
   private static dialectOf(tool: string): ShellDialect {
@@ -380,6 +381,13 @@ export class PiTurn {
     if (Resources.piCommandTools.includes(tool))
       return ApprovalKind.Command;
     return Resources.piFileTools.includes(tool) ? ApprovalKind.FileChange : ApprovalKind.Tool;
+  }
+
+  private static shellOf(tool: string, input: JsonValue): JsonObject {
+    const command = UsageValues.fieldOf(input, Resources.piCommandField);
+    if (!Resources.piCommandTools.includes(tool) || !Object.isString(command) || String.isNullOrWhitespace(command))
+      return {};
+    return new ShellStep(command, PiTurn.dialectOf(tool)).toJson();
   }
 
   private static summarize(tool: string, input: JsonValue): string {

@@ -11,6 +11,8 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind } from "@noldova/teamrun.protocol";
 
+import type { ShellDialect } from "../enums/shell-dialect.js";
+import { ShellStep } from "../models/shell-step.js";
 import type { TerminalToolResult } from "../models/terminal-tool-result.js";
 import { Resources } from "../resources.js";
 
@@ -36,7 +38,8 @@ export class TerminalToolReader {
     const isRunning = !Object.isNull(reported) && Resources.runningTerminalStatuses.includes(reported);
     return new TurnDetail(DetailKind.Command, Resources.formatTerminalStep(command, shown, code, isRunning), {
       ...payload, tool, command, terminalId: TerminalToolReader.stringOf(args?.[Resources.terminalIdKey]), terminalTitle, exitCode: code, status,
-      [Resources.titleField]: Resources.formatTerminalStepTitle(tool, terminalTitle)
+      [Resources.titleField]: Resources.formatTerminalStepTitle(tool, terminalTitle),
+      ...(tool === Resources.terminalRunTool ? new ShellStep(command, TerminalToolReader.dialectOf(report?.[Resources.terminalShellKey]), isRunning ? `${shown}${Resources.lineSeparator}${Resources.terminalStillRunning}` : shown).toJson() : {})
     }, id, parentItemId);
   }
 
@@ -45,6 +48,15 @@ export class TerminalToolReader {
       return TerminalToolReader.stringOf(args?.[Resources.terminalCommandKey]) ?? tool;
     const keys = TerminalToolReader.stringOf(args?.[Resources.terminalKeysKey]);
     return Object.isNull(keys) ? tool : JSON.stringify(keys).slice(1, -1);
+  }
+
+  private static dialectOf(shell: JsonValue | undefined): ShellDialect | null {
+    const id = TerminalToolReader.stringOf(shell);
+    if (Object.isNull(id))
+      return null;
+    const base = id.startsWith(Resources.terminalWslShellPrefix) ? Resources.terminalWslShell
+      : id.startsWith(Resources.terminalVsShellPrefix) ? id.slice(id.lastIndexOf(Resources.terminalVsShellSeparator) + 1) : id;
+    return Resources.terminalShellDialects.get(base) ?? null;
   }
 
   private static objectOf(value: JsonValue | undefined): JsonObject | null {
