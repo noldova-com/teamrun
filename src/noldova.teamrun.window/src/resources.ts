@@ -874,6 +874,7 @@ export class Resources {
   public static readonly usageStoppedGlyph: IconName = "info";
   public static readonly steeredIntoField: string = "steeredInto";
   public static readonly wakeSource: string = "wake";
+  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly resumeSource: string = "resume";
   public static readonly sustainSource: string = "sustain";
   public static readonly sustainStoppedField: string = "stopped";
