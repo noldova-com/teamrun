@@ -64,6 +64,7 @@
 }
 
 .nol-teamrun-question-text {
+  display: block;
   margin: 0;
   overflow-wrap: anywhere;
 }

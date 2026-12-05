@@ -25,7 +25,7 @@ LICENSE file in the root directory of this source tree.
           }
         </div>
       }
-      <p class="nol-teamrun-question-text" [id]="id + '-text-' + index">{{ question.text }}</p>
+      <nol-markdown-view class="nol-teamrun-question-text" [id]="id + '-text-' + index" [text]="question.text" (linkOpen)="linkOpen.emit($event)" />
       @if (question.options.length > 0) {
         @if (question.multiple) {
           <div class="nol-teamrun-question-options">

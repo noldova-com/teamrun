@@ -231,7 +231,7 @@ LICENSE file in the root directory of this source tree.
   @for (group of approvalGroups(); track group.key) {
     <ng-template [nolMessageSlot]="approvalsSlotOf(group.key)">
       @if (areSlotsShown()) {
-        <nol-teamrun-reply-approvals [reply]="message()" [ids]="group.ids" [controls]="state()" (focused)="approachApproval($event)" />
+        <nol-teamrun-reply-approvals [reply]="message()" [ids]="group.ids" [controls]="state()" (focused)="approachApproval($event)" (linkOpen)="openLink($event)" />
       }
     </ng-template>
   }

@@ -10,6 +10,8 @@ import { Component, computed, effect, inject, input, type InputSignal, type Sign
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Conversation, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import type { LinkOpenEvent, MentionCandidate } from "@noldova/ui.components.angular";
+import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { MessageControlState } from "../../models/message-control-state";
@@ -17,9 +19,14 @@ import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { ImageViewerService } from "../../services/image-viewer.service";
+import { ReplyLinksService } from "../../services/reply-links.service";
+import { TeammateCandidates } from "../../services/teammate-candidates";
 
 @Component({
   selector: "nol-teamrun-wake-line",
+  imports: [MarkdownViewComponent],
+  providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
   styleUrls: ["./wake-line.component.css"],
   host: { "[class.nol-teamrun-wake-line-alone]": "alone()" }
@@ -27,6 +34,7 @@ import { ConversationActions } from "../../services/conversation-actions";
 export class WakeLineComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly links: ReplyLinksService = inject(ReplyLinksService);
 
   private readonly fallback: MessageControlState = new MessageControlState();
 
@@ -79,6 +87,8 @@ export class WakeLineComponent {
     return message.author === MessageAuthor.User ? message.details.filter(t => t.kind === DetailKind.Note).map(t => t.text) : [];
   });
   protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? false);
+  protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
+    new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
 
   public constructor() {
     effect(() => {
@@ -96,6 +106,15 @@ export class WakeLineComponent {
 
   protected open(chat: Conversation): void {
     ConversationActions.open(this.context, this.store, chat);
+  }
+
+  protected openLink(opened: LinkOpenEvent): void {
+    this.links.openLink(opened.url, opened.gesture);
+  }
+
+  protected openFile(target: string): void {
+    const message = this.message();
+    this.links.openFile(target, message, this.store.folderOf(message.conversationId));
   }
 
   protected headingOf(reply: WakeReply): string {

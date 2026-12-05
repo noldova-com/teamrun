@@ -40,6 +40,8 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("QuestionCardComponent", () => {
@@ -108,6 +110,22 @@ describe("QuestionCardComponent", () => {
   afterEach(() => {
     ChatStoreService.release(context);
     vi.useRealTimers();
+  });
+
+  it("renders a question's Markdown as a reply's text is rendered, on its choices' edge, and hands its links on to open", async () => {
+    const scope = new ApprovalQuestion("scope", "Scope", "Keep **both** files? See [the notes](https://example.com/notes).",
+      [new QuestionOption("Yes", "Keep them")], false, true, false);
+    await render(asking([scope]));
+    const opened: string[] = [];
+    fixture.componentInstance.linkOpen.subscribe(t => void opened.push(t.url));
+    await Wait.until(() => expect(root().querySelector(".nol-teamrun-question-text a")).not.toBeNull(), MarkdownWait.coldImport);
+    const text = PartReads.one(root(), ".nol-teamrun-question-text");
+    const edge = (element: HTMLElement): number => element.getBoundingClientRect().left;
+    PartReads.one(text, "a").click();
+
+    expect([texts(".nol-teamrun-question-text strong"), textOf(".nol-teamrun-question-text"), text.textContent?.includes("**"),
+      edge(text) - edge(PartReads.one(root(), ".nol-choice-row")), opened]).toEqual([["both"], "Keep both files? See the notes.", false, 0,
+      ["https://example.com/notes"]]);
   });
 
   it("shows the teammate's questions with their headers, choices, Pick any and Other field, and keeps Answer off until each has an answer", async () => {

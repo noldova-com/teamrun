@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
@@ -16,6 +16,7 @@ import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { WakeLinePart } from "../../../fixtures/wake-line-part.fixture";
@@ -107,13 +108,35 @@ describe("WakeLineComponent", () => {
       Resources.formatTaskWakeLabel(ProtocolResources.wakeSubAgentTask, "Explore", null), Resources.wakeTaskLostLabel, [Resources.wakeTaskLostText]]);
   });
 
-  it("names a finished sub-agent's text as its result and shows it as plain text, not in a command's look", async () => {
-    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found three files.")));
+  it("names a finished sub-agent's text as its result and renders its Markdown, not in a command's look", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found **three** files.")));
     await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies strong")).not.toBeNull(), MarkdownWait.coldImport);
 
-    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text"), part.texts(".wake-command-text")])
-      .toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], []]);
+    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text"), part.texts(".wake-replies strong"),
+      part.texts(".wake-command-text")]).toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], ["three"], []]);
   });
+
+  for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
+    it(`renders a teammate's reply as Markdown, as a reply is, starting on its heading's edge, and opens its links through the window (${mode})`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      const text = "### 1. Contradictions\n\n**PROPOSED** a fix\n\n- one\n- two\n\nRun `npm test`, see [the docs](https://example.com/docs).";
+      part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, text)], null, null));
+      await part.toggleAsync();
+      await Wait.until(() => expect(part.root.querySelector(".wake-replies a")).not.toBeNull(), MarkdownWait.coldImport);
+      const view = PartReads.one(part.root, ".wake-replies nol-markdown-view");
+      const heading = PartReads.one(part.root, ".wake-reply-heading").getBoundingClientRect();
+      const region = PartReads.one(part.root, ".wake-replies").getBoundingClientRect();
+      const box = view.getBoundingClientRect();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      PartReads.one(view, "a").click();
+
+      expect([part.texts(".wake-replies h3"), part.texts(".wake-replies strong"), part.texts(".wake-replies li"), part.texts(".wake-replies code"),
+        view.textContent?.includes("###"), view.textContent?.includes("**"), (box.left - heading.left) / rem, box.right <= region.right, box.height > 0,
+        part.context.links]).toEqual([["1. Contradictions"], ["PROPOSED"], ["one", "two"], ["npm test"], false, false, 0, true, true,
+        ["https://example.com/docs"]]);
+    });
+  }
 
   it("opens and closes on the state its row hands it, and leaves the store's remembered state alone", async () => {
     const state = new MessageControlState();

@@ -10,7 +10,7 @@ import { Component, type InputSignal, type OutputEmitterRef, type Signal, comput
 
 import "@noldova/context.core";
 import { ApprovalKind, ApprovalStatus, type Message, type QuestionAnswer } from "@noldova/teamrun.protocol";
-import { PermissionCardComponent } from "@noldova/ui.components.angular";
+import { type LinkOpenEvent, PermissionCardComponent } from "@noldova/ui.components.angular";
 
 import { ApprovalPermission } from "../../models/approval-permission";
 import { MessageControlState } from "../../models/message-control-state";
@@ -62,6 +62,7 @@ export class ReplyApprovalsComponent {
   public readonly ids: InputSignal<readonly string[] | null> = input<readonly string[] | null>(null);
   public readonly controls: InputSignal<MessageControlState> = input<MessageControlState>(new MessageControlState());
   public readonly focused: OutputEmitterRef<string> = output<string>();
+  public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
 
   protected decide(approvalId: string, optionId: string): void {
     void this.store.decide(approvalId, optionId);

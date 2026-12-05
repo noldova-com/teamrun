@@ -10,8 +10,9 @@ import { Component, type InputSignal, type OutputEmitterRef, type Signal, comput
 
 import "@noldova/context.core";
 import { type Approval, type ApprovalQuestion, ApprovalStatus, QuestionAnswer } from "@noldova/teamrun.protocol";
-import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ChipComponent, ChipKind, ChoiceRowComponent, ChoiceRowType, PermissionStatus,
+import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ChipComponent, ChipKind, ChoiceRowComponent, ChoiceRowType, type LinkOpenEvent, PermissionStatus,
   RadioGroupComponent, TextFieldComponent, ToolbarDirective, ToolbarItemDirective } from "@noldova/ui.components.angular";
+import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import type { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
@@ -22,7 +23,7 @@ import { Resources } from "../../../resources";
 
 @Component({
   selector: "nol-teamrun-question-card",
-  imports: [ButtonComponent, ChipComponent, ChoiceRowComponent, RadioGroupComponent, TextFieldComponent, ToolbarDirective, ToolbarItemDirective],
+  imports: [ButtonComponent, ChipComponent, ChoiceRowComponent, MarkdownViewComponent, RadioGroupComponent, TextFieldComponent, ToolbarDirective, ToolbarItemDirective],
   templateUrl: "./question-card.component.html",
   styleUrl: "./question-card.component.css",
   host: {
@@ -45,6 +46,7 @@ export class QuestionCardComponent {
   public readonly controls: InputSignal<MessageControlState> = input<MessageControlState>(new MessageControlState());
   public readonly answered: OutputEmitterRef<readonly QuestionAnswer[]> = output<readonly QuestionAnswer[]>();
   public readonly skipped: OutputEmitterRef<void> = output<void>();
+  public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly statuses: typeof ApprovalStatus = ApprovalStatus;

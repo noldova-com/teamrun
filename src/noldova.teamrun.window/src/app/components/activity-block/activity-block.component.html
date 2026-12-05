@@ -20,7 +20,8 @@ LICENSE file in the root directory of this source tree.
         </button>
         @if (isOpen(step) && step.body !== null) {
           @if (step.isThought) {
-            <p class="step-thought">{{ step.body }}</p>
+            <nol-markdown-view class="step-thought" [text]="step.body" [mentions]="mentions()" [fileLinks]="true" (linkOpen)="linkOpen.emit($event)"
+              (fileActivate)="fileActivate.emit($event)" />
           } @else {
             <pre class="step-body" [class.failed]="step.isFailed">{{ shownBody(step, step.body) }}</pre>
             @if (hasMore(step.body)) {
@@ -42,7 +43,8 @@ LICENSE file in the root directory of this source tree.
                 <nol-plan class="sub-agent-plan" [plan]="plan" />
               }
               @if (shown.output; as output) {
-                <pre class="step-body sub-agent-output">{{ output }}</pre>
+                <nol-markdown-view class="sub-agent-output" [text]="output" [mentions]="mentions()" [fileLinks]="true" (linkOpen)="linkOpen.emit($event)"
+                  (fileActivate)="fileActivate.emit($event)" />
               }
               @if (pages().get(shown.id); as page) {
                 <button type="button" nol-button class="step-page" [variant]="text" [attr.aria-label]="resources.formatBrowserShowPage(page)" (click)="pageActivate.emit()">{{ page }}</button>
