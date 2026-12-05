@@ -63,6 +63,7 @@ import {
   DraftSaveParams,
   ConversationRenameParams,
   ConversationResponderParams,
+  ChatResponder,
   ConversationRewindParams,
   ConversationRewindResult,
   ChatRewindScope,
@@ -313,12 +314,14 @@ export class RequestDispatcherTests {
 
     const opened = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
     const again = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
-    await RequestDispatcherTests.succeed(host, MethodName.ConversationResponderSet, new ConversationResponderParams(opened.id, null).toJson());
+    const defaulted = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ConversationResponderSet,
+      new ConversationResponderParams(opened.id, new ChatResponder(null, new RequestedSettings(provider.kind, null, null), provider.id)).toJson()));
+    await RequestDispatcherTests.succeed(host, MethodName.ConversationResponderSet, new ConversationResponderParams(opened.id, null, true).toJson());
     const kept = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
 
     Assert.isNotNull(opened.organizationChat);
-    Assert.areEqual(`${ada.id} ${opened.id} ${ada.id} ${ada.id} null`,
-      `${opened.organizationChat.teammateId} ${again.id} ${String(opened.responder?.teammateId)} ${String(again.responder?.teammateId)} ${String(kept.responder)}`);
+    Assert.areEqual(`${ada.id} ${opened.id} ${ada.id} ${ada.id} ${ada.id} null`, [opened.organizationChat.teammateId, again.id, opened.responder?.teammateId,
+      again.responder?.teammateId, defaulted.responder?.teammateId, kept.responder].map(t => String(t)).join(" "));
   }
 
   @TestMethod
