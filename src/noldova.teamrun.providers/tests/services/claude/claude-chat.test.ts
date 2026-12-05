@@ -15,6 +15,7 @@ import { BackgroundTaskStatus, DetailKind, ErrorCode, RequestedSettings, Resourc
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
+import { ClaudeCompactionRecording } from "../../fixtures/claude-compaction.recording.js";
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
@@ -300,11 +301,7 @@ export class ClaudeChatTests {
       SdkMessages.init("s-531", "none", null, []),
       new StampedStep(SdkMessages.success("s-531", "First")),
       new WaitForInputStep(),
-      SdkMessages.compactBoundary("s-531", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-      SdkMessages.user("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "This session is being continued from a previous conversation."),
-      new StampedStep(SdkMessages.messageStart("s-531", "22222222-2222-2222-2222-222222222222")),
-      new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Second")], "claude-opus-5")),
-      new StampedStep(SdkMessages.success("s-531", "Second")),
+      ...ClaudeCompactionRecording.atReplyStart,
       new WaitForCloseStep()
     ]);
     host.factory.next = query;
@@ -317,7 +314,7 @@ export class ClaudeChatTests {
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(0, first.wakes.length + second.wakes.length);
-      Assert.areEqual(JSON.stringify(["Claude Code compacted its context.", "Second"]), JSON.stringify(second.texts));
+      Assert.areEqual(JSON.stringify(["Claude Code compacted its context.", "eight. It is the number of bits in a byte."]), JSON.stringify(second.texts));
     }
     finally { await adapter.shutdown(); }
   }
@@ -325,9 +322,10 @@ export class ClaudeChatTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
-  public async endsAWakeClaudeCodeRanNoTurnForOnceTheWaitingReplysFirstFrameComesEvenWhenItsNoteFails(noteFails: boolean): Promise<void> {
+  public async endsAWakeClaudeCodeRanNoTurnForOnceTheWaitingReplysFirstFrameComesAndKeepsThatReplyWhenItsNoteFails(noteFails: boolean): Promise<void> {
     using host = new ClaudeTestHost();
-    const adapter = host.createAdapter();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
     const other = { ...SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("Other")], "claude-opus-5"),
       user_message_uuid: "99999999-9999-9999-9999-999999999999" };
     const query = new FakeClaudeQuery([
@@ -356,7 +354,10 @@ export class ClaudeChatTests {
       Assert.areEqual(1, second.wakes.length);
       Assert.areEqual(JSON.stringify(noteFails ? ["Other"] : ["Other", Resources.claudeWakeRanNoTurn]), JSON.stringify(woken.texts));
       Assert.areEqual(noteFails ? TurnOutcome.Failed : TurnOutcome.Completed, ended.outcome);
-      Assert.areEqual(noteFails ? TurnOutcome.Failed : TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual("Second", second.texts.join("|"));
+      const logged = noteFails ? [Resources.formatClaudeWakeNoteFailed("s-533", "The listener refused the detail.")] : [];
+      Assert.areEqual(JSON.stringify(logged), JSON.stringify(log.lines));
     }
     finally { await adapter.shutdown(); }
   }
@@ -432,6 +433,44 @@ export class ClaudeChatTests {
 
       Assert.areEqual(TurnOutcome.Interrupted, ended.outcome);
       Assert.areEqual(0, query.interruptCount);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async interruptsAStoppedIdleCompactionWakeClaudeCodeRunsThoughItLastReportedIdleBeforeTheCompactionWent(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-537", "none", null, []),
+      new StampedStep(SdkMessages.cached("s-537", "Done", 4000, 0)),
+      SdkMessages.sessionState("s-537", "idle"),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("Compacting")], "claude-opus-5")),
+      new WaitForInterruptStep(),
+      new StampedStep(SdkMessages.failure("s-537", "error_during_execution", ["Interrupted"])),
+      new WaitForCloseStep()
+    ]);
+    query.contextUsageResult = ClaudeChatTests.context(160_000);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const woken = new RecordingTurnListener();
+    const stop = new AbortController();
+    first.wakeTurn = new WakeTurn({});
+    const wake = first.wakeTurn.follow(woken, stop.signal);
+
+    try {
+      await adapter.runTurn(ClaudeChatTests.idleRequest(host, true), first, new AbortController().signal);
+      await ClaudeChatTests.waitingToCompact(host);
+      host.idleTimer.advance(Resources.idleCompactionDelay);
+      await Wait.until(() => woken.texts.includes("Compacting"), "The compaction wake did not take its frame.");
+      stop.abort();
+      const ended = await wake;
+
+      Assert.areEqual(TurnOutcome.Interrupted, ended.outcome);
+      Assert.areEqual(1, query.interruptCount);
+      Assert.areEqual(1, first.wakes.length);
     }
     finally { await adapter.shutdown(); }
   }

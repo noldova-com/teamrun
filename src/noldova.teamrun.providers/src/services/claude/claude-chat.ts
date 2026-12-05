@@ -264,7 +264,7 @@ export class ClaudeChat {
       this.listener = turn.turnListener;
       this.applied = turn;
       this.rateLimit = null;
-      this.input.push(message);
+      this.send(message);
       if (turn.isInterrupted)
         this.stopPending(pending);
     }
@@ -597,7 +597,7 @@ export class ClaudeChat {
     await this.applySender(query, pending.environment, pending.turn.turnListener);
     this.rateLimit = null;
     if (!this.closed)
-      this.input.push(message);
+      this.send(message);
   }
 
   private async resume(query: IClaudeQuery, pending: ClaudePendingRun): Promise<void> {
@@ -783,7 +783,7 @@ export class ClaudeChat {
     this.keepOpen();
     this.waking = true;
     this.beginWake(wake, null);
-    this.input.push(ClaudePrompt.of(CoreResources.compactCommand, [], randomUUID()));
+    this.send(ClaudePrompt.of(CoreResources.compactCommand, [], randomUUID()));
     this.unstarted.start();
   }
 
@@ -811,10 +811,18 @@ export class ClaudeChat {
     try {
       await waker.turn.endUnsentAsync(note);
     }
+    catch (error) {
+      this.log?.write(Resources.formatClaudeWakeNoteFailed(this.currentSessionId, FailureDescriber.describe(error)));
+    }
     finally {
       waker.wake.end(waker.turn.toResult());
     }
     return true;
+  }
+
+  private send(message: SDKUserMessage): void {
+    this.idleReported = false;
+    this.input.push(message);
   }
 
   private async endUnsentWakeAsync(wake: WakeTurn): Promise<void> {

@@ -3092,6 +3092,10 @@ export class Resources {
     return `Claude's chat on session ${sessionId} closed, but TeamRun couldn't finish ending its turn, wake, sub-agents or tasks: ${reason}`;
   }
 
+  public static formatClaudeWakeNoteFailed(sessionId: string | null, reason: string): string {
+    return `Claude's chat on session ${sessionId} ended a wake without its note, which couldn't be written: ${reason}`;
+  }
+
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
   }

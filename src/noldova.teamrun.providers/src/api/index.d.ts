@@ -7341,6 +7341,14 @@ export declare class Resources {
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string;
 
   /**
+   * The log line for a Claude chat that ended a wake whose note couldn't be written.
+   * @param sessionId The chat's Claude session.
+   * @param reason Why the note failed.
+   * @returns The text.
+   */
+  public static formatClaudeWakeNoteFailed(sessionId: string | null, reason: string): string;
+
+  /**
    * Formats the log line for a Codex turn or wake whose thread's sender token another reply still takes.
    * @param threadId The thread.
    * @returns The text.
