@@ -123,6 +123,7 @@ export class MethodNameTests {
     Assert.areEqual("ConversationSetMemberSettings", MethodName.ConversationSetMemberSettings);
     Assert.areEqual("ConversationSetPlanFirst", MethodName.ConversationSetPlanFirst);
     Assert.areEqual("OrganizationList", MethodName.OrganizationList);
+    Assert.areEqual("OrganizationMove", MethodName.OrganizationMove);
     Assert.areEqual("DepartmentCreate", MethodName.DepartmentCreate);
     Assert.areEqual("DepartmentUpdate", MethodName.DepartmentUpdate);
     Assert.areEqual("DepartmentMove", MethodName.DepartmentMove);

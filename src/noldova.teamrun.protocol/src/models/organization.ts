@@ -44,8 +44,7 @@ export class Organization {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     Organization.validateName(name);
     Organization.validateFolder(folder);
-    if (!Number.isSafeInteger(order) || order < 0)
-      throw new ArgumentException(Resources.invalidOrganizationListOrder, Resources.orderField);
+    Organization.validateOrder(order);
     ArgumentException.throwIfNullOrWhitespace(createdAt, Resources.createdAtField);
     ArgumentException.throwIfNullOrWhitespace(updatedAt, Resources.updatedAtField);
     if (new Set(nodeTypes.map(t => t.id)).size !== nodeTypes.length || new Set(nodeTypes.map(t => t.name.toLowerCase())).size !== nodeTypes.length)
@@ -186,6 +185,11 @@ export class Organization {
     if (!Organization.allowsName(name))
       throw new JsonException(Resources.invalidOrganizationName, `${reader.path}.${Resources.nameField}`);
     return name;
+  }
+
+  public static validateOrder(order: number): void {
+    if (!Number.isSafeInteger(order) || order < 0)
+      throw new ArgumentException(Resources.invalidOrganizationListOrder, Resources.orderField);
   }
 
   public static validateFolder(folder: string | null): void {

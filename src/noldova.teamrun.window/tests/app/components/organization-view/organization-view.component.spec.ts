@@ -216,7 +216,7 @@ describe("OrganizationViewComponent", () => {
     ChatStoreService.release(context);
   });
 
-  it("shows you at the root, then each department in order with its count, leader, members in name order and the departments nested in it", async () => {
+  it("shows you at the root, then each department in order with its count, leader, members in placement order and the departments nested in it", async () => {
     await create();
 
     expect([texts(".top .title"), texts(".top .headcount"), texts(".owner .name"), texts(".owner .role"), one(".chart > nol-canvas").getAttribute("aria-label"),
@@ -898,13 +898,13 @@ describe("OrganizationViewComponent", () => {
       expect([await pickAsync("Offline"), heading()]).toEqual([["All leaders and your direct reports", "Everyone", "Alice", "Bob", "Offline"], ["Chat with Offline"]]);
     });
 
-    it("offers your direct reports by name, then the teammates under them by name", async () => {
+    it("offers your direct reports in the chart's order, then the teammates under them", async () => {
       await create(() => {
         organization = SampleData.organizationOf([], [new TeammatePlacement("offline", OrganizationParent.person, 0),
           new TeammatePlacement("reviewer", OrganizationParent.person, 1), new TeammatePlacement("alice", OrganizationParent.teammate("reviewer"), 0)]);
       });
 
-      expect(await pickAsync("Alice")).toEqual(["All leaders and your direct reports", "Everyone", "Code Reviewer", "Offline", "Alice"]);
+      expect(await pickAsync("Alice")).toEqual(["All leaders and your direct reports", "Everyone", "Offline", "Code Reviewer", "Alice"]);
     });
 
     it("keeps whom it talks to when To answers with a choice no longer offered", async () => {
@@ -2233,11 +2233,11 @@ describe("OrganizationViewComponent", () => {
       expect([name.right <= edit.left, drop.right <= tune.left, texts(".chart .nol-canvas-zoom")]).toEqual([true, true, ["100%"]]);
     });
 
-    it("wraps your direct reports after four columns, filling each row in name order before the next", async () => {
+    it("wraps your direct reports after four columns, filling each row in placement order before the next", async () => {
       const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
       const team = [named("fay", "Fay"), named("ada", "Ada"), named("eve", "Eve"), named("bea", "Bea"), named("dee", "Dee"), named("cy", "Cy")];
       await create(t => {
-        organization = SampleData.organizationOf([], team.map((u, i) => new TeammatePlacement(u.id, OrganizationParent.person, i)));
+        organization = SampleData.organizationOf([], team.map(u => new TeammatePlacement(u.id, OrganizationParent.person, ["ada", "bea", "cy", "dee", "eve", "fay"].indexOf(u.id))));
         t.answer(MethodName.TeammateList, () => team.map(u => u.toJson()));
       });
       await Wait.until(async () => {
@@ -2270,7 +2270,7 @@ describe("OrganizationViewComponent", () => {
       const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
       const team = [named("fay", "Fay"), named("ada", "Ada"), named("eve", "Eve"), named("bea", "Bea"), named("dee", "Dee"), named("cy", "Cy")];
       await create(t => {
-        organization = SampleData.organizationOf([], team.map((u, i) => new TeammatePlacement(u.id, OrganizationParent.person, i)));
+        organization = SampleData.organizationOf([], team.map(u => new TeammatePlacement(u.id, OrganizationParent.person, ["ada", "bea", "cy", "dee", "eve", "fay"].indexOf(u.id))));
         t.answer(MethodName.TeammateList, () => team.map(u => u.toJson()));
       });
       await Wait.until(async () => {

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type Department, NameOrder, type NodeType, type Organization, OrganizationNodeKind, OrganizationParent, type Teammate } from "@noldova/teamrun.protocol";
+import { type Department, type NodeType, type Organization, OrganizationNodeKind, OrganizationParent, type Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 
@@ -40,7 +40,7 @@ export class OrganizationNode {
     this.reports = reports;
     this.self = Object.isNull(teammate) ? [] : [teammate];
     this.people = [...this.self, ...reports.flatMap(t => t.people)];
-    this.members = NameOrder.sort(reports.flatMap(t => t.people), t => t.name);
+    this.members = reports.flatMap(t => t.people);
     this.directReports = reports.flatMap(t => t.self);
     this.managers = OrganizationNode.managersOf(reports);
     this.headcount = (Object.isNull(leader) ? 0 : 1) + this.members.length;
@@ -111,6 +111,6 @@ export class OrganizationNode {
   private static of(key: OrganizationParent, department: Department | null, type: NodeType | null, teammate: Teammate | null, leader: Teammate | null,
     children: readonly OrganizationNode[]): OrganizationNode {
     return new OrganizationNode(key, department, type, teammate, leader, children.filter(t => !Object.isNull(t.department)),
-      NameOrder.sort(children.filter(t => !Object.isNull(t.teammate)), t => t.name));
+      children.filter(t => !Object.isNull(t.teammate)));
   }
 }

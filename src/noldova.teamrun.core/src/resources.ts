@@ -546,6 +546,16 @@ export class Resources {
   public static readonly uniqueIndexNamesMigrationId: string = "20261125090000_UniqueIndexNames";
   public static readonly nodeTypesMigrationId: string = "20261126090000_NodeTypes";
   public static readonly clearedPlansMigrationId: string = "20261205090000_ClearedPlans";
+  public static readonly placementNameOrderMigrationId: string = "20261205130000_PlacementNameOrder";
+  public static readonly numberPlacementsByName: readonly string[] = [
+    "UPDATE teammatePlacements SET json = json_set(json, '$.order', (SELECT ranked.place FROM (SELECT p.organizationId, p.teammateId, ROW_NUMBER() OVER ("
+      + "PARTITION BY p.organizationId, json_extract(p.json, '$.parent.kind'), json_extract(p.json, '$.parent.id') ORDER BY t.name COLLATE NOCASE, t.name) - 1 AS place "
+      + "FROM teammatePlacements p JOIN teammates t ON t.id = p.teammateId) ranked "
+      + "WHERE ranked.organizationId = teammatePlacements.organizationId AND ranked.teammateId = teammatePlacements.teammateId))",
+    "UPDATE __changes SET payload = json_set(payload, '$.order', (SELECT json_extract(p.json, '$.order') FROM teammatePlacements p "
+      + "WHERE p.organizationId || '/' || p.teammateId = __changes.entityId AND json_extract(p.json, '$.parent') = json_extract(__changes.payload, '$.parent'))) "
+      + "WHERE entity = 'TeammatePlacement' AND EXISTS (SELECT 1 FROM teammatePlacements p "
+      + "WHERE p.organizationId || '/' || p.teammateId = __changes.entityId AND json_extract(p.json, '$.parent') = json_extract(__changes.payload, '$.parent'))"];
   public static readonly clearedPlansTable: string = "clearedPlans";
   public static readonly planSequenceColumn: string = "planSequence";
   public static readonly upsertClearedPlan: string = "INSERT INTO clearedPlans (messageId, chatId, planSequence, clearedAt) VALUES (?, ?, ?, ?) "

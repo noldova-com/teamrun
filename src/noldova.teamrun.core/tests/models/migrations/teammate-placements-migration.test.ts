@@ -42,7 +42,7 @@ export class TeammatePlacementsMigrationTests {
       const execute = async (statement: string, parameters: readonly string[] = []): Promise<number> =>
         await legacy.database.connection.executeAsync(new SqlQuery(statement, parameters));
       for (const id of ["t1", "t2", "t3", "t5", "t4"])
-        await execute("INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, '{}', ?, 't')", [id, id, id === "t5" ? "2" : "1"]);
+        await execute("INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, '{}', ?, 't')", [id, id === "t2" ? "u2" : id, id === "t5" ? "2" : "1"]);
       await execute("INSERT INTO departments (id, parentId, json, createdAt, updatedAt) VALUES ('d1', NULL, ?, 'c', 'u')",
         ['{"id":"d1","name":"Top","parentId":null,"leaderId":"t2","order":0,"createdAt":"c","updatedAt":"u"}']);
       await execute("INSERT INTO departments (id, parentId, json, createdAt, updatedAt) VALUES ('d2', 'd1', ?, 'c', 'u')",

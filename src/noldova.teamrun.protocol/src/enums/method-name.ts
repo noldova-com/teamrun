@@ -14,6 +14,7 @@ export enum MethodName {
   OrganizationList = "OrganizationList",
   OrganizationCreate = "OrganizationCreate",
   OrganizationUpdate = "OrganizationUpdate",
+  OrganizationMove = "OrganizationMove",
   OrganizationDelete = "OrganizationDelete",
   DepartmentCreate = "DepartmentCreate",
   DepartmentUpdate = "DepartmentUpdate",

@@ -161,6 +161,7 @@ import type {
   DepartmentMemberSetParams,
   TeammatePlaceParams,
   DepartmentMoveParams,
+  OrganizationMoveParams,
   DepartmentUpdateParams,
   NodeType,
   NodeTypeCreateParams,
@@ -3255,6 +3256,13 @@ export declare class Resources {
   public static readonly nodeTypesMigrationId: string;
   /** The cleared plans migration's fixed id: `20261205090000_ClearedPlans`. */
   public static readonly clearedPlansMigrationId: string;
+  /** The placement name order migration's fixed id: `20261205130000_PlacementNameOrder`. */
+  public static readonly placementNameOrderMigrationId: string;
+  /**
+   * Numbers each organization's teammate placements under each parent from 0 by the teammate's name, case ignored for ASCII letters, and gives each change-feed entry
+   * of a placement still under that parent its new order, so a list drawn in placement order first shows the name order lists had before.
+   */
+  public static readonly numberPlacementsByName: readonly string[];
   /** The table of replies whose plans a chat's Plan panel no longer shows: `clearedPlans`. */
   public static readonly clearedPlansTable: string;
   /** The column holding the sequence of a cleared reply's latest top-level plan detail: `planSequence`. */
@@ -11091,6 +11099,14 @@ export interface IOrganizationService {
   updateOrganizationAsync(params: OrganizationUpdateParams): Promise<Organization>;
 
   /**
+   * Moves an organization to another place in the list, an order past the last placing it last, and renumbers the others from 0,
+   * in one transaction, recording each one whose place changed in the change feed.
+   * @returns The ids of the organizations whose place changed; none when it was already there.
+   * @throws ServiceException `NotFound` for an unknown organization.
+   */
+  moveOrganizationAsync(params: OrganizationMoveParams): Promise<readonly string[]>;
+
+  /**
    * Deletes an organization with its departments, placements and layout, in one transaction; its teammates and their chats stay.
    * The last one too, which leaves none.
    * @throws ServiceException `NotFound` for an unknown organization.
@@ -11198,6 +11214,9 @@ export declare class OrganizationService implements IOrganizationService {
 
   /** See {@link IOrganizationService.updateOrganizationAsync}. */
   public updateOrganizationAsync(params: OrganizationUpdateParams): Promise<Organization>;
+
+  /** See {@link IOrganizationService.moveOrganizationAsync}. */
+  public moveOrganizationAsync(params: OrganizationMoveParams): Promise<readonly string[]>;
 
   /** See {@link IOrganizationService.deleteOrganizationAsync}. */
   public deleteOrganizationAsync(params: OrganizationIdParams): Promise<void>;
@@ -12412,6 +12431,15 @@ export declare class ClearedPlansMigration extends SqlMigration {
   public constructor();
 
   /** Creates the table, keyed by `messageId`, with `chatId` referencing `chats` and indexed. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Numbers the teammates under each parent by name once, in the table and the change feed, as the lists that sorted them by name showed them. */
+export declare class PlacementNameOrderMigration extends SqlMigration {
+  /** Uses the fixed placement name order migration id. */
+  public constructor();
+
+  /** Runs `Resources.numberPlacementsByName`. */
   public override apply(builder: MigrationBuilder): void;
 }
 
