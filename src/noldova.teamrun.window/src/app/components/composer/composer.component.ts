@@ -573,7 +573,7 @@ export class ComposerComponent {
           : conversationId === this.keptConversationId ? null : current.withResponder(null);
         const found = own ?? fresh ?? carried?.withMode(null) ?? null;
         const opens = Object.isNull(own) && Object.isNullOrUndefined(kept) && (!Object.isNull(found) || Object.isNull(this.kind()));
-        const local = opens ? this.store.startingChoiceOf(this.store.membersOf(conversationId).map(t => t.teammateId), found) : found;
+        const local = opens ? this.store.startingChoiceOf(this.startingTeammatesOf(conversationId), found) : found;
         const listed = Object.isNull(local) || !kinds.some(t => t.id === local.kind) ? null : local;
         const base = listed ?? this.currentSettings() ?? new ComposerSettings(first.id, null, null, null);
         const remembered = follows ? base.following(kept) : local;
@@ -1081,6 +1081,12 @@ export class ComposerComponent {
         this.keepChoice();
       }
     });
+  }
+
+  private startingTeammatesOf(conversationId: string): readonly string[] {
+    const members = this.store.membersOf(conversationId).map(t => t.teammateId);
+    const teammateId = this.store.conversation(conversationId)?.organizationChat?.teammateId;
+    return Object.isUndefined(teammateId) ? members : [teammateId, ...members];
   }
 
   private threadOf(kind: string | null, providerId: string | null, teammateId: string | null, model: string | null, effort: string | null): ChatThread | null {
