@@ -129,13 +129,12 @@ export class KeptSessions {
   }
 
   public async sweepFoldersAsync(signal: AbortSignal): Promise<void> {
-    let conversationIds: readonly string[];
+    let conversationIds: readonly string[] = [];
     try {
       conversationIds = this.context.chatFolders.list();
     }
     catch (error) {
       this.log?.write(Resources.formatChatFoldersNotSwept(Resources.formatFailureKind(error)));
-      return;
     }
     for (const conversationId of conversationIds) {
       if (signal.aborted)

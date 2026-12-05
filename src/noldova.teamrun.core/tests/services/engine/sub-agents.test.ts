@@ -95,6 +95,7 @@ export class SubAgentsTests {
     Assert.isDefined(child);
     Assert.isNotNull(stored);
     const [started, waited] = result;
+    const scratch = host.context.chatScratch.pathOf(conversation.id);
     const row = stored.details.find(t => t.kind === DetailKind.SubAgent);
     Assert.isDefined(row);
     const under = stored.details.filter(t => t.parentSequence === row.sequence);
@@ -115,9 +116,9 @@ export class SubAgentsTests {
     const failed = Resources.formatSharedMcpServerFailed(new SharedMcpFailure("p-fake", "Work", "docs", SharedMcpFailureKind.Connection));
     Assert.areEqual(JSON.stringify([[failed, null]]),
       JSON.stringify(stored.details.filter(t => t.text.includes("shared MCP server docs")).map(t => [t.text, t.parentSequence])));
-    Assert.areEqual(JSON.stringify(["Run the tests.", Resources.subAgentInstructions, {}, null, null, "fake-small", project.rootPath]),
+    Assert.areEqual(JSON.stringify(["Run the tests.", Resources.formatSubAgentInstructions(null, scratch), {}, null, null, "fake-small", project.rootPath, scratch]),
       JSON.stringify([child.prompt, child.instructions, child.environment, child.tools, child.resumeNativeSessionId, child.requested.model,
-        child.workingDirectory]));
+        child.workingDirectory, child.scratchDirectory]));
     Assert.areEqual(JSON.stringify([[started.toolUseId, "Check the tests", BackgroundTaskStatus.Completed]]),
       JSON.stringify((await host.tasks.listAsync(new ConversationIdParams(conversation.id))).map(t => [t.subAgentId, t.command, t.status])));
     Assert.areEqual("2026-10-29T18:00:00.000Z", usage.readAt);

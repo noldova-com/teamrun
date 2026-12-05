@@ -1548,6 +1548,29 @@ export class ConversationEngineTests {
   }
 
   @TestMethod
+  public async marksEachFileChangeWithTheChatsScratchFolderAndLeavesCommandsRunInItOutOfTheOutsideNote(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), {});
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const scratch = host.context.chatScratch.pathOf(conversation.id);
+    const outside = parse(folder).root;
+    host.adapter.extraDetails = [
+      new TurnDetail(DetailKind.Command, "probe", { command: "node probe.js > out.log", cwd: join(scratch, "probes") }, null),
+      new TurnDetail(DetailKind.Command, "scratch", { command: "node probe.js", cwd: scratch }, null),
+      new TurnDetail(DetailKind.Command, "ls", { command: "ls", cwd: outside }, null),
+      new TurnDetail(DetailKind.FileChange, "Write", { files: [join(scratch, "probe.js")], changes: [] }, null),
+      new TurnDetail(DetailKind.FileChange, "Edits", ["a.txt"], null)];
+
+    const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Probe it"));
+    await host.engine.waitForIdle();
+    const details = (await host.messages.findAsync(result.replies[0]?.id ?? String.empty))?.details ?? [];
+
+    Assert.areEqual(Resources.formatCommandsOutsideFolders(outside), details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(JSON.stringify([{ files: [join(scratch, "probe.js")], changes: [], scratchRoot: scratch }, ["a.txt"]]),
+      JSON.stringify(details.filter(t => t.kind === DetailKind.FileChange).map(t => t.payload)));
+  }
+
+  @TestMethod
   public async listsTheFilesACommandNamedOutsideTheChatsFolderWithTheirDiffsAndNoNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
     ConversationEngineTests.folder(join(host.directory.path, "repo"), {});
@@ -1574,7 +1597,7 @@ export class ConversationEngineTests {
       files: [greet, notes], status: Resources.completedStatus, changes: [
         { path: greet, kind: Resources.addKind, diff: `--- /dev/null\n+++ ${greet}\n@@ -0,0 +1,1 @@\n+echo hi` },
         { path: notes, kind: Resources.updateKind, diff: `--- ${notes}\n+++ ${notes}\n@@ -1,2 +1,3 @@\n one\n two\n+three` }
-      ], source: Resources.workingTreeSource
+      ], source: Resources.workingTreeSource, scratchRoot: host.context.chatScratch.pathOf(conversation.id)
     }), JSON.stringify(listed?.payload));
     Assert.isFalse(details.some(t => t.kind === DetailKind.Note));
   }

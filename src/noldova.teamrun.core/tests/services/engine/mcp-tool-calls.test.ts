@@ -897,11 +897,15 @@ export class McpToolCallsTests {
       await host.engine.waitForIdle();
     }
 
-    Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun", true), withTools.adapter.requests[0]!.instructions);
-    Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun"), without.adapter.requests[0]!.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun", true, null, withTools.adapter.requests[0]!.scratchDirectory),
+      withTools.adapter.requests[0]!.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun", false, null, without.adapter.requests[0]!.scratchDirectory),
+      without.adapter.requests[0]!.instructions);
     Assert.isNull(without.adapter.requests[0]!.tools);
-    Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun"), declining.adapter.requests[0]!.instructions);
-    Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun"), withTools.adapter.requests[0]!.instructionsWithoutTools);
+    Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun", false, null, declining.adapter.requests[0]!.scratchDirectory),
+      declining.adapter.requests[0]!.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun", false, null, withTools.adapter.requests[0]!.scratchDirectory),
+      withTools.adapter.requests[0]!.instructionsWithoutTools);
     Assert.isNull(without.adapter.requests[0]!.instructionsWithoutTools);
     Assert.isNull(declining.adapter.requests[0]!.instructionsWithoutTools);
   }

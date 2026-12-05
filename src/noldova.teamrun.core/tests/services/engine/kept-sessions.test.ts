@@ -293,6 +293,36 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async removesTheScratchFolderOfADeletedChatAndOfEachChatOfAForgottenProject(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const [chat, inProject, kept] = [await host.conversations.createAsync(new ConversationCreateParams(null, null)),
+      await host.createConversationAsync(project), await host.conversations.createAsync(new ConversationCreateParams(null, null))];
+    for (const id of [chat.id, inProject.id, kept.id])
+      writeFileSync(join(host.context.chatScratch.prepare(id), "probe.txt"), id);
+
+    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
+
+    Assert.areEqual(kept.id, host.context.chatScratch.list().join(","));
+    Assert.areEqual(kept.id, readFileSync(join(host.context.chatScratch.pathOf(kept.id), "probe.txt"), "utf8"));
+  }
+
+  @TestMethod
+  public async keepsAndLogsAScratchFolderThatCantBeRemovedAndStillDeletesTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    host.context.chatScratch.remove = (): void => {
+      throw new Error("held");
+    };
+
+    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+
+    Assert.isNull(await host.conversations.findAsync(chat.id));
+    Assert.areEqual(Resources.formatScratchFolderKept(chat.id, "Error"), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async keepsTheFolderWhileItsCheckpointsAreHeldUpAndDeletesItAtTheNextStart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
@@ -380,14 +410,45 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
-  public async logsASweepWhoseChatsFolderCantBeListedAndReleasesNothing(): Promise<void> {
+  public async sweepsAtTheStartTheScratchFoldersOfGoneChatsAndKeepsThoseOfLiveChats(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const [kept, moved, deleted] = [await host.conversations.createAsync(new ConversationCreateParams(null, null)),
+      await host.conversations.createAsync(new ConversationCreateParams(null, null)), await host.conversations.createAsync(new ConversationCreateParams(null, null))];
+    await host.conversations.deleteAsync(new ConversationIdParams(deleted.id));
+    await host.conversations.moveAsync(new ConversationMoveParams(moved.id, project.id));
+    for (const id of [kept.id, moved.id, deleted.id, "orphan"])
+      host.context.chatScratch.prepare(id);
+
+    await host.engine.sweepFoldersAsync(new AbortController().signal);
+
+    Assert.areEqual([kept.id, moved.id].sort().join(","), [...host.context.chatScratch.list()].sort().join(","));
+  }
+
+  @TestMethod
+  public async logsASweepWhoseScratchFolderCantBeListedAndKeepsSweepingTheChatsFolders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const deleted = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    await host.conversations.deleteAsync(new ConversationIdParams(deleted.id));
+    writeFileSync(join(host.directory.path, "scratch"), "not a folder");
+
+    await host.engine.sweepFoldersAsync(new AbortController().signal);
+
+    Assert.areEqual(Resources.formatScratchFoldersNotSwept("Error ENOTDIR"), host.log.lines.join("\n"));
+    Assert.areEqual(deleted.id, host.checkpoints.deletes.map(t => t.folder.identity).join(","));
+  }
+
+  @TestMethod
+  public async logsASweepWhoseChatsFolderCantBeListedAndReleasesNoChatFolderButStillSweepsTheScratchFolders(): Promise<void> {
     await using host = await CoreHost.createAsync();
     writeFileSync(join(host.directory.path, "chats"), "not a folder");
+    host.context.chatScratch.prepare("orphan");
 
     await host.engine.sweepFoldersAsync(new AbortController().signal);
 
     Assert.areEqual(Resources.formatChatFoldersNotSwept("Error ENOTDIR"), host.log.lines.join("\n"));
     Assert.areEqual(0, host.checkpoints.deletes.length);
+    Assert.areEqual(0, host.context.chatScratch.list().length);
   }
 
   @TestMethod
