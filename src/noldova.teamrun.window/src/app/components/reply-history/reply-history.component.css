@@ -22,7 +22,7 @@
   box-sizing: border-box;
   min-height: var(--nol-section-header-height);
   margin-block-start: var(--nol-view-padding-block);
-  padding-inline: calc(var(--nol-content-padding-inline) + var(--nol-space-2))
+  padding-inline: calc(var(--nol-content-padding-inline) + var(--nol-border-width) + var(--nol-space-2))
     calc(var(--nol-content-padding-inline) + var(--nol-border-width) + var(--nol-space-3) - (var(--nol-icon-button-target) - var(--nol-icon)) / 2);
   color: var(--nol-text-strong);
   font-size: var(--nol-text-label);

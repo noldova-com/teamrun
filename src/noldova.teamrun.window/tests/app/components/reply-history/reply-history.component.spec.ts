@@ -1006,7 +1006,7 @@ describe("ReplyHistoryComponent", () => {
       }
     });
 
-    it("heads the Plans view with its title where the plans' text starts and Clear where the rows' icons end, a section header high, the view padding above, and a failed clear's text under it at the title's start", async () => {
+    it("heads the Plans view as the Background tasks view heads Finished, its title a border and half a rem inside the view padding and Clear where the rows' icons end, a section header high, the view padding above, and a failed clear's text under it at the title's start", async () => {
       replies = [reply("r1", 1, [planText(0, "Done plan")])];
       await create(PlanViewComponent);
       element().style.width = "16rem";
@@ -1029,8 +1029,8 @@ describe("ReplyHistoryComponent", () => {
       expect(inset).toBeGreaterThan(0);
       AppearanceFixture.expectPixels(header.top - pane.top, AppearanceFixture.measureLook("view-padding-block"));
       AppearanceFixture.expectPixels(header.height, AppearanceFixture.measureLook("section-header-height"));
-      AppearanceFixture.expectPixels(title.left - pane.left, inset + space(2));
-      AppearanceFixture.expectPixels(title.left, text.left);
+      AppearanceFixture.expectPixels(title.left - pane.left, inset + AppearanceFixture.measureLook("border-width") + space(2));
+      expect(title.left).toBeGreaterThanOrEqual(text.left);
       AppearanceFixture.expectPixels(clear.right, pane.right - inset - AppearanceFixture.measureLook("border-width") - space(3)
         + (AppearanceFixture.measureLook("icon-button-target") - AppearanceFixture.measureLook("icon")) / 2);
       AppearanceFixture.expectPixels(middle(clear), middle(title));
