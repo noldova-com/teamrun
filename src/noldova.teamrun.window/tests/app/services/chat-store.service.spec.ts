@@ -2055,24 +2055,26 @@ describe("ChatStoreService", () => {
     expect(seen).toEqual([["m2"], ["m2"], [], [], [], ["true"], [], []]);
   });
 
-  it("keeps a running reply saving its checkpoint through a catalog read that isn't a resync, and drops it once a read finds the reply ended", async () => {
+  it("keeps a running reply saving its checkpoint or compacting through a catalog read that isn't a resync, and drops it once a read finds the reply ended", async () => {
     let open = [SampleData.reply];
     context.answer(MethodName.MessageListOpen, () => open.map(t => t.toJson()));
     await store.initialize();
     const saving = (): string[] => [...store.savingCheckpointReplies()];
+    const compacting = (): string[] => [...store.compactingReplies()];
     const read = async (): Promise<void> => {
       const reads = context.count(MethodName.PlanUsageList);
       context.emit(EventName.StateInvalidated, null);
       await Wait.until(() => expect(context.count(MethodName.PlanUsageList)).toBe(reads + 1));
     };
     context.emit(EventName.ReplyCheckpointStarted, new MessageIdParams("m2").toJson());
+    context.emit(EventName.ReplyCompactionStarted, new MessageIdParams("m2").toJson());
 
     await read();
-    const kept = saving();
+    const kept = [saving(), compacting()];
     open = [];
     await read();
 
-    expect([kept, saving()]).toEqual([["m2"], []]);
+    expect([kept, saving(), compacting()]).toEqual([[["m2"], ["m2"]], [], []]);
   });
 
   it("keeps a checkpoint that starts while a first load or a resync reads, and applies the reply's latest checkpoint event after the read", async () => {
