@@ -2019,7 +2019,7 @@ describe("OrganizationViewComponent", () => {
         .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
       const toggle = (): HTMLElement => one(".top .chat-shown");
-      const looks = (): unknown[] => [toggle().textContent?.trim(), toggle().classList.contains("nol-button-primary"), toggle().getAttribute("aria-pressed")];
+      const looks = (): unknown[] => [toggle().textContent?.trim(), toggle().classList.contains("nol-button-secondary"), toggle().getAttribute("aria-pressed")];
       const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
       const draft = (): string | null => {
         const field = one("aside.messages nol-teamrun-composer textarea");
@@ -2059,7 +2059,7 @@ describe("OrganizationViewComponent", () => {
       AppearanceFixture.expectPixels(box("aside.messages").width, shownMessages.width);
       AppearanceFixture.expectPixels(viewport().scrollTop, scrolled);
       expect([shownLooks, hiddenLooks, hiddenMessages, looks(), texts("aside.messages .nol-teamrun-organization-chat-title"), draft(), scrolled > 0])
-        .toEqual([["forumChat", true, "true"], ["forumChat", false, "false"], [[true, "hidden"]], ["forumChat", true, "true"], ["Chat with Alice"], "Status?", true]);
+        .toEqual([["forumChat", false, "true"], ["forumChat", true, "false"], [[true, "hidden"]], ["forumChat", false, "true"], ["Chat with Alice"], "Status?", true]);
       expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);
     });
 
