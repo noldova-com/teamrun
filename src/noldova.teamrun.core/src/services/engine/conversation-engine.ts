@@ -361,7 +361,10 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
       work.push(new LastingWork(Resources.lastingWakeKey + wake.id, Resources.formatLastingWake(await this.workerOfAsync(wake.sourceMessageId), await this.watchedOfAsync(wake))));
     for (const [key, held] of this.heldWakes)
-      work.push(new LastingWork(Resources.lastingHeldWakeKey + key, Resources.formatLastingHeldWake(await this.workerOfAsync(held.messageId), held.folderName)));
+      if (Object.isNull(await this.conversations.findAsync(held.chatId)))
+        this.heldWakes.delete(key);
+      else
+        work.push(new LastingWork(Resources.lastingHeldWakeKey + key, Resources.formatLastingHeldWake(await this.workerOfAsync(held.messageId), held.folderName)));
     return work;
   }
 

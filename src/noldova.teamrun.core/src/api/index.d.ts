@@ -10383,7 +10383,8 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * Reads the work that runs apart from a running reply: each running background task, TeamRun's own commands
    * included; each sub-agent still running after its reply ended; each chat wake waiting for a command, a sub-agent or
-   * another chat's replies; and each wake held while another reply or a rewind holds its chat's folder. A task's and a sub-agent's work
+   * another chat's replies; and each wake held while another reply or a rewind holds its chat's folder, dropped once its chat is
+   * deleted. A task's and a sub-agent's work
    * stop it; a wake's has no stop, and a restart delivers it as lost.
    * @returns The work, each with a description that names its teammate.
    */

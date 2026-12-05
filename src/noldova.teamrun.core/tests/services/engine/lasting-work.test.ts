@@ -12,6 +12,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ConversationEngine, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   CommandStartParams,
+  ConversationIdParams,
   ConversationRewindParams,
   Harness,
   type Message,
@@ -192,6 +193,54 @@ export class LastingWorkTests {
       JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.isTrue(host.adapter.requests[requests]?.prompt.includes("Bob finished.") ?? false);
+  }
+
+  @TestMethod
+  public async listsNoWakeHeldForAChatDeletedWhileTheWakeWasFindingItsFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createConversationAsync(project);
+    const other = await host.createConversationAsync(project);
+    await LastingWorkTests.askDefaultAsync(host, other.id);
+    const asked = await LastingWorkTests.askDefaultAsync(host, chat.id);
+    await LastingWorkTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
+    const previewing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    host.checkpoints.previewGate = (): Promise<void> => {
+      previewing.resolve();
+      return release.promise;
+    };
+    const firstOfOther = (await LastingWorkTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
+    let rewind = Promise.resolve();
+    const projects = host.projects;
+    const find = projects.findAsync.bind(projects);
+    projects.findAsync = async (...args: Parameters<typeof find>): ReturnType<typeof find> => {
+      projects.findAsync = find;
+      const found = await find(...args);
+      await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+      await host.engine.forgetAsync([chat.id]);
+      rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true)).then(() => undefined);
+      await previewing.promise;
+      return found;
+    };
+    const activity = host.context.projectActivity;
+    const whenReleased = activity.whenReleasedAsync.bind(activity);
+    const holding = Promise.withResolvers<void>();
+    activity.whenReleasedAsync = (): Promise<void> => {
+      holding.resolve();
+      return whenReleased();
+    };
+
+    await host.engine.reconcileAsync();
+    await holding.promise;
+    const during = await host.engine.readLastingWorkAsync();
+    release.resolve();
+    await rewind;
+    await host.engine.waitForIdle();
+    const after = await host.engine.readLastingWorkAsync();
+
+    Assert.areEqual(0, during.length);
+    Assert.areEqual(0, after.length);
   }
 
   @TestMethod
