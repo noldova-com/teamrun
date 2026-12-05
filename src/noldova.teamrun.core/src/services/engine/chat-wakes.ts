@@ -22,7 +22,7 @@ export class ChatWakes {
   private readonly skipped: Set<string> = new Set();
   private readonly changed: () => void;
 
-  public constructor(context: DatabaseContext, log: ILog | null, changed: () => void = () => undefined) {
+  public constructor(context: DatabaseContext, log: ILog | null, changed: () => void) {
     this.context = context;
     this.log = log;
     this.changed = changed;

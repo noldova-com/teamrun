@@ -1724,8 +1724,8 @@ export class Resources {
     return `${teammate} is waiting for ${watched} to wake it.`;
   }
 
-  public static formatLastingHeldWake(teammate: string, project: string): string {
-    return `${teammate}'s wake is waiting for ${project} to be free.`;
+  public static formatLastingHeldWake(teammate: string, folder: string): string {
+    return `${teammate}'s wake is waiting for ${folder} to be free.`;
   }
 
   public static formatWatchedCommand(name: string): string {

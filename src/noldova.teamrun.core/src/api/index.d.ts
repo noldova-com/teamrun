@@ -3717,7 +3717,7 @@ export declare class Resources {
    */
   public static readonly lastingWakeKey: string;
   /**
-   * The start of the `LastingWork.key` of a wake held for its project.
+   * The start of the `LastingWork.key` of a wake held until its folder is free.
    */
   public static readonly lastingHeldWakeKey: string;
   /**
@@ -5034,12 +5034,12 @@ export declare class Resources {
   public static formatLastingWake(teammate: string, watched: string): string;
 
   /**
-   * The description of a wake held while another reply holds its project.
+   * The description of a wake held while another reply or a rewind holds its chat's folder.
    * @param teammate The teammate it will wake.
-   * @param project The project's name, or its folder's.
+   * @param folder The folder's name.
    * @returns The text.
    */
-  public static formatLastingHeldWake(teammate: string, project: string): string;
+  public static formatLastingHeldWake(teammate: string, folder: string): string;
 
   /**
    * What a command's wake waits for.
@@ -10272,7 +10272,7 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
   public get activeRunCount(): number;
 
   /**
-   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its project,
+   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its folder,
    * or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
    * @param listener The listener.
    * @returns What removes the listener.
@@ -10282,7 +10282,7 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
   /**
    * Reads the work that runs apart from a running reply: each running background task, TeamRun's own commands
    * included; each sub-agent still running after its reply ended; each chat wake waiting for a command, a sub-agent or
-   * another chat's replies; and each wake held while another reply holds its project. A task's and a sub-agent's work
+   * another chat's replies; and each wake held while another reply or a rewind holds its chat's folder. A task's and a sub-agent's work
    * stop it; a wake's has no stop, and a restart delivers it as lost.
    * @returns The work, each with a description that names its teammate.
    */

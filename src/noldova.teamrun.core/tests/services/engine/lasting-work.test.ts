@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ConversationEngine, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   CommandStartParams,
   ConversationRewindParams,
@@ -53,17 +53,16 @@ export class LastingWorkTests {
   }
 
   @TestMethod
-  public async reportsASubAgentThatOutlivesItsTurnAndItsWakeUntilItEnds(): Promise<void> {
+  public async reportsASubAgentThatOutlivesItsTurnAndItsWakeUntilItsWorkStopsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
     const ada = await LastingWorkTests.teammateAsync(host, "Ada");
     host.adapter.turnTexts = [["Started."], ["All 12 pass."], ["Thanks."]];
-    const slow = Promise.withResolvers<void>();
     let started = false;
-    host.adapter.holdTurn = async request => {
+    host.adapter.holdTurn = async (request, signal) => {
       const token = SenderEnvironment.read(request.environment);
       if (Object.isNull(token))
-        return request.prompt === "Slow." ? slow.promise : undefined;
+        return request.prompt === "Slow." ? LastingWorkTests.abortOf(signal) : undefined;
       if (!started) {
         started = true;
         await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Slow", "Slow."));
@@ -78,7 +77,7 @@ export class LastingWorkTests {
     await host.engine.waitForIdle();
     const during = (await host.engine.readLastingWorkAsync()).filter(t => !t.key.startsWith(Resources.lastingTaskKey));
     const changedDuring = changes;
-    slow.resolve();
+    await during.find(t => t.key.startsWith(Resources.lastingSubAgentKey))?.stop?.();
     await host.adapter.requested(3);
     await host.engine.waitForIdle();
     const after = await host.engine.readLastingWorkAsync();
@@ -154,6 +153,22 @@ export class LastingWorkTests {
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.areEqual(2, changes);
     Assert.areEqual(0, after.length);
+  }
+
+  @TestMethod
+  public async namesAWakeWhoseReplyAndWatchedChatAreGoneAndListsNoTasksWithoutTheTasksService(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    await LastingWorkTests.insertWakeAsync(host, chat.id, "gone", "gone-chat", "Waiting");
+    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
+
+    const work = await engine.readLastingWorkAsync();
+
+    Assert.areEqual(JSON.stringify(["A teammate is waiting for the replies in the chat gone-chat to wake it."]), JSON.stringify(work.map(t => t.description)));
+  }
+
+  private static abortOf(signal: AbortSignal): Promise<void> {
+    return signal.aborted ? Promise.resolve() : new Promise(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
   }
 
   private static teammateAsync(host: CoreHost, name: string): Promise<Teammate> {

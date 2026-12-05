@@ -9,7 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Quit and update:** Noldova Desktop now asks before quitting or updating while work runs apart from a reply, naming each by its teammate: a background task, a sub-agent, or a wake still waiting for a command, a sub-agent, another chat's replies or its project; Stop ends the tasks and sub-agents, and Wait waits for them (#546).
+- **Quit and update:** Noldova Desktop now asks before quitting or updating while work runs apart from a reply, naming each by its teammate: a background task, a sub-agent, or a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder; Stop ends the tasks and sub-agents, and Wait waits for them (#546).
 
 ### Fixed
 
