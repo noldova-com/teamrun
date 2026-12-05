@@ -44,6 +44,17 @@
   min-width: 0;
 }
 
+.nol-teamrun-waiting-note {
+  display: inline-flex;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
 .nol-teamrun-waiting-text {
   font-size: var(--nol-text-message);
   line-height: var(--nol-line-message);
