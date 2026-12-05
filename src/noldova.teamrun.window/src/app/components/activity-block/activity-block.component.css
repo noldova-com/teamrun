@@ -92,7 +92,6 @@
 }
 
 .step-thought {
-  display: block;
   color: var(--nol-text-muted);
   font-size: var(--nol-text-message);
   line-height: var(--nol-line-message);
@@ -132,10 +131,7 @@
 }
 
 .sub-agent-output {
-  display: block;
   margin: 0;
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-line-message);
   overflow-wrap: anywhere;
 }
 

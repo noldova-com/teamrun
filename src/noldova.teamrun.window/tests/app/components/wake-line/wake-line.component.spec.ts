@@ -129,7 +129,10 @@ describe("WakeLineComponent", () => {
       const region = PartReads.one(part.root, ".wake-replies").getBoundingClientRect();
       const box = view.getBoundingClientRect();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const gap = PartReads.one(view, "p:has(strong)").getBoundingClientRect().top - PartReads.one(view, "[role=heading]").getBoundingClientRect().bottom;
       PartReads.one(view, "a").click();
+
+      expect(gap).toBeGreaterThanOrEqual(AppearanceFixture.measureLook("space-2") - 0.5);
 
       expect([part.texts(".wake-replies [role=heading][aria-level='3']"), part.texts(".wake-replies strong"), part.texts(".wake-replies li"), part.texts(".wake-replies code"),
         view.textContent?.includes("###"), view.textContent?.includes("**"), (box.left - heading.left) / rem, box.right <= region.right, box.height > 0,
