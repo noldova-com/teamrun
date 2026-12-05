@@ -271,10 +271,14 @@ export class AcpTurn implements IAcpClientListener {
     }
     const update = params.readObject(Resources.acpUpdateField);
     const kind = update.readNonBlankString(Resources.acpSessionUpdateField);
-    if (kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) === Resources.acpCompactionInProgress
-      : extension && kind === Resources.xaiAutoCompactStarted)
+    const status = kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) : undefined;
+    if (kind === Resources.acpCompactionUpdate ? status === Resources.acpCompactionInProgress : extension && kind === Resources.xaiAutoCompactStarted) {
+      await this.flushContentAsync();
       this.listener.onCompacting(true);
-    else if (kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) === Resources.acpCompactionCompleted
+    }
+    else if (!Object.isUndefined(status) && Resources.acpCompactionStops.includes(status))
+      this.listener.onCompacting(false);
+    else if (kind === Resources.acpCompactionUpdate ? status === Resources.acpCompactionCompleted
       : extension && kind === Resources.xaiAutoCompactCompleted) {
       const id = kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.acpCompactionIdField) ?? null : null;
       const shown = Object.isNull(id) ? !Object.isUndefined(this.lastCompaction) : this.compactions.has(id) || Object.isNull(this.lastCompaction);
@@ -286,6 +290,7 @@ export class AcpTurn implements IAcpClientListener {
         this.compactions.add(id);
       this.lastCompaction = id ?? this.lastCompaction ?? null;
       this.compactedValue = true;
+      this.listener.onCompacting(false);
     }
     else if (kind === Resources.acpSessionInfoUpdate) {
       const title = update.toJson()[Resources.titleField];

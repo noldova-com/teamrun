@@ -466,6 +466,7 @@ export class Resources {
   public static readonly acpCommandNameEndPattern: RegExp = /\s/u;
   public static readonly acpCompactionInProgress: string = "in_progress";
   public static readonly acpCompactionCompleted: string = "completed";
+  public static readonly acpCompactionStops: readonly string[] = ["failed", "cancelled"];
   public static readonly acpCompactionIdField: string = "compactionId";
   public static readonly xaiSessionNotificationMethods: readonly string[] = ["_x.ai/session_notification", "x.ai/session_notification"];
   public static readonly xaiAutoCompactStarted: string = "auto_compact_started";

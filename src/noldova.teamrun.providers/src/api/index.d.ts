@@ -2808,10 +2808,19 @@ export declare class Resources {
   public static readonly acpCommandNameEndPattern: RegExp;
 
   /**
-   * The status of a finished compaction in a `compaction_update`: `completed`.
+   * The status of a compaction that started in a `compaction_update`: `in_progress`.
    */
   public static readonly acpCompactionInProgress: string;
+
+  /**
+   * The status of a finished compaction in a `compaction_update`: `completed`.
+   */
   public static readonly acpCompactionCompleted: string;
+
+  /**
+   * The statuses of a `compaction_update` that end a compaction without finishing it: `failed` and `cancelled`.
+   */
+  public static readonly acpCompactionStops: readonly string[];
 
   /**
    * The `compactionId` field of a `compaction_update`, by which a compaction shows once.

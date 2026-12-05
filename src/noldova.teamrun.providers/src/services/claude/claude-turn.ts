@@ -206,12 +206,6 @@ export class ClaudeTurn {
     return new TurnResult(outcome, this.currentSessionId, this.currentObserved, error, this.lastEntryId, null, outcome === TurnOutcome.Failed ? this.limit : null);
   }
 
-  private reportCompacting(compacting: boolean): void {
-    if (compacting !== this.compacting)
-      this.listener.onCompacting(compacting);
-    this.compacting = compacting;
-  }
-
   public async handle(message: SDKMessage, query: IClaudeQuery): Promise<void> {
     await this.deliverNotesAsync();
     if (message.type === Resources.systemMessageType) {
@@ -246,6 +240,12 @@ export class ClaudeTurn {
       await this.handleUserAsync(message);
     else if (message.type === Resources.resultMessageType)
       await this.handleResult(message, query);
+  }
+
+  private reportCompacting(compacting: boolean): void {
+    if (compacting !== this.compacting)
+      this.listener.onCompacting(compacting);
+    this.compacting = compacting;
   }
 
   private handleStreamEvent(message: SDKPartialAssistantMessage): void {

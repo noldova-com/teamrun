@@ -1146,7 +1146,8 @@ export class GrokAdapterTests {
     await adapter.runTurn(host.request("compactTwice"), twice, new AbortController().signal);
 
     Assert.areEqual(TurnOutcome.Completed, compacted.outcome);
-    Assert.isTrue(listener.compactions.length > 0 && listener.compactions.every(t => t));
+    Assert.isTrue(listener.timeline.indexOf("compacting") > listener.timeline.indexOf("Before"));
+    Assert.isTrue(listener.timeline.lastIndexOf("compacted") > listener.timeline.lastIndexOf("compacting"));
     Assert.areEqual(JSON.stringify(["Before", "Grok compacted its context.", "After", "Grok compacted its context."]),
       JSON.stringify(listener.details.filter(t => t.kind === DetailKind.Text || t.text.includes("compacted")).map(t => t.text)));
     Assert.areEqual(TurnOutcome.Failed, full.outcome);
