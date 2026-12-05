@@ -2443,7 +2443,7 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
       await Wait.until(() => expect(shown()).toEqual(["Then the rest."]), MarkdownWait.coldImport);
       await frames(() => textOf(".activity-step-title") === "> ls");
-      const working = gap() - box(".activity-step").height;
+      const working = box(".nol-markdown-view").top - box(".activity-step").bottom;
 
       await show(SampleData.withStatus(SampleData.reply, status, status === MessageStatus.Failed ? [...details, detail(3, DetailKind.Error, "The provider failed.")] : details));
       await Wait.until(() => expect(textOf(".activity-text")).toMatch(/^Worked for/u));
