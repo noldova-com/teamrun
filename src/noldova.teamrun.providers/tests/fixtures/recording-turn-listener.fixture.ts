@@ -17,6 +17,7 @@ import { TextWait } from "./text-wait.fixture.js";
 export class RecordingTurnListener implements ITurnListener {
   public readonly starts: TurnStart[] = [];
   public readonly titles: string[] = [];
+  public readonly compactions: boolean[] = [];
   public readonly details: TurnDetail[] = [];
   public readonly observations: ObservedSettings[] = [];
   public readonly asks: ApprovalAsk[] = [];
@@ -86,6 +87,10 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onThinking(): void {
     this.thinking += 1;
+  }
+
+  public onCompacting(compacting: boolean): void {
+    this.compactions.push(compacting);
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

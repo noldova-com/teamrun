@@ -46,6 +46,7 @@ export class CodexTurnTests {
     await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ item: { id: "x", type: "agentMessage", text: "nowhere" } }));
     await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item: { id: "c", type: "commandExecution", command: "ls", status: "inProgress" } }));
     await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item: { id: "r", type: "reasoning" } }));
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item: { id: "k", type: "contextCompaction" } }));
     await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { id: "a", type: "agentMessage", text: "hi" } }));
     await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { id: "u", type: "userMessage" } }));
     await turn.handleNotificationAsync("model/rerouted", JsonReader.fromValue({ threadId: "t-1", fromModel: "a", toModel: "b", reason: "load" }));
@@ -59,6 +60,7 @@ export class CodexTurnTests {
     Assert.areEqual("b", turn.observed.model);
     Assert.areEqual("b", listener.lastObserved?.model);
     Assert.areEqual(1, listener.thinking);
+    Assert.areEqual("true", listener.compactions.join(","));
     Assert.isFalse(turn.isComplete);
   }
 

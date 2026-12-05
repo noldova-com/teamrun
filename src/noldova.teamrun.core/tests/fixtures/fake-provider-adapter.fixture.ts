@@ -92,6 +92,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public streamedTexts: readonly string[] = [];
   public thinkingBeforeDetails: number = 0;
   public thinkingAfterDetails: number = 0;
+  public compacts: boolean = false;
   public approvalAsk: ApprovalAsk | null = null;
   public approvalAsks: readonly ApprovalAsk[] = [];
   public questionAsk: QuestionAsk | null = null;
@@ -261,6 +262,10 @@ export class FakeProviderAdapter implements IProviderAdapter {
     ChangeSignal.notify();
     for (let index = 0; index < this.thinkingBeforeDetails; index++)
       listener.onThinking();
+    if (this.compacts) {
+      listener.onCompacting(true);
+      listener.onCompacting(false);
+    }
     for (const detail of this.extraDetails)
       await listener.onDetailAsync(detail);
     for (const text of this.turnTexts[this.requests.length - 1] ?? this.detailTexts)

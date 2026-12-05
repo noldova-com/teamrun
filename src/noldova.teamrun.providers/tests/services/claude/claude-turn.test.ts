@@ -245,6 +245,23 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async reportsACompactionsStartAndItsEndOnceEachWhateverOtherStatusComes(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 60_000));
+
+    await TurnFeed.consume(turn, new FakeClaudeQuery([
+      SdkMessages.init("s-5", "none", null, []),
+      SdkMessages.status("s-5", "requesting"),
+      SdkMessages.status("s-5"),
+      SdkMessages.status("s-5"),
+      SdkMessages.status("s-5", null),
+      SdkMessages.status("s-5", "requesting")
+    ]));
+
+    Assert.areEqual("true,false", listener.compactions.join(","));
+  }
+
+  @TestMethod
   public async showsACompactionAfterTheTextBeforeItAndFailsATurnWhosePromptNoLongerFits(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 60_000));

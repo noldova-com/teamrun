@@ -1035,6 +1035,7 @@ export class CopilotAdapterTests {
     Assert.areEqual(JSON.stringify(["Before", "GitHub Copilot compacted its context.", "After", "GitHub Copilot compacted its context."]),
       JSON.stringify(listener.texts.filter(t => t === "Before" || t === "After" || t.includes("compacted"))));
     Assert.isTrue(listener.details.filter(t => t.text.includes("compacted")).every(t => JSON.stringify(t.payload) === JSON.stringify(Resources.compactionPayload)));
+    Assert.isTrue(listener.compactions.length > 0 && listener.compactions.every(t => t));
   }
 
   @TestMethod

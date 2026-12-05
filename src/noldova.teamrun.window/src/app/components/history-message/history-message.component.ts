@@ -343,7 +343,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly activityLabel: Signal<string> = computed(() => {
     const message = this.message();
     const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(message.id) ? ReplyActivity.SavingCheckpoint
-      : this.store.thinkingReplies().has(message.id) ? ReplyActivity.Thinking : null;
+      : this.store.compactingReplies().has(message.id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(message.id) ? ReplyActivity.Thinking : null;
     return this.formatter.activityLabel(message, this.now(), activity);
   });
   protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => this.formatter.wakeNoteOf(this.message()));
