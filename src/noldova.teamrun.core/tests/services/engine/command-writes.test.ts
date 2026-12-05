@@ -37,11 +37,12 @@ export class CommandWritesTests {
     const outside = join(homedir(), "out");
     const absolute = join(homedir(), "b.log");
 
-    const step = { cwd: "../out", writes: ["a.log", absolute], unnamedWrites: [], outputWrites: ["a.log", absolute, "/tmp/c.log", 3] };
+    const step = { cwd: "../out", writes: ["a.log", absolute], unnamedWrites: [], outputWrites: ["a.log", absolute, 3] };
 
-    const targets = CommandWrites.targetsOf(step, root, "win32");
+    const targets = CommandWrites.targetsOf(step, root);
 
     Assert.areEqual([join(outside, "a.log"), absolute].join("|"), targets.outputs.join("|"));
+    Assert.areEqual(0, CommandWrites.targetsOf({ writes: ["/tmp/c.log"], unnamedWrites: [], outputWrites: ["/tmp/c.log"] }, root, "win32").outputs.length);
     Assert.areEqual(0, CommandWrites.targetsOf({ writes: ["a.log"], unnamedWrites: [] }, root).outputs.length);
     Assert.areEqual(0, CommandWrites.targetsOf(null, root).outputs.length);
   }
