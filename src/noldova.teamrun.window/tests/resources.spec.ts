@@ -100,7 +100,6 @@ describe("Resources", () => {
     expect(Resources.formatProviderChoice("Codex", "Codex")).toBe("Codex");
     expect(Resources.formatProviderChoice("Codex", "Work")).toBe("Codex · Work");
     expect(Resources.formatLocalProvider("Work")).toBe("Work · This computer");
-    expect(Resources.formatReplyProvider("Claude Code")).toBe("·\u00a0Claude Code");
   });
 
   it("joins a teammate's role and department, leaving out what is missing, and gives nothing when both are", () => {

@@ -145,10 +145,11 @@ describe("FormatterService", () => {
     expect(formatter().authorLabel(new Message("m3", "c1", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
       SampleData.timestamp), kinds, providers)).toBe(Resources.teamRunLabel);
     expect(formatter().providerName("other", kinds)).toBe("other");
-    expect([formatter().replyProvider(kind(SampleData.provenance, "t1", "Reviewer"), kinds), formatter().replyProvider(kind(requestedOnly, "t1", "Reviewer"), kinds),
-      formatter().replyProvider(SampleData.reply, kinds), formatter().replyProvider(SampleData.userMessage, kinds)]).toEqual(["Codex", "Claude Code", null, null]);
-    expect([formatter().replyProvider(kind(SampleData.provenance, "t1", "Reviewer"), []),
-      formatter().replyProvider(kind(SampleData.provenance, "t1", "Reviewer"), [SampleData.claude])]).toEqual([null, null]);
+    expect([formatter().authorDescription(kind(SampleData.provenance, "t1", "Reviewer"), kinds), formatter().authorDescription(kind(requestedOnly, "t1", "Reviewer"), kinds),
+      formatter().authorDescription(SampleData.reply, kinds), formatter().authorDescription(SampleData.userMessage, kinds)])
+      .toEqual(["Codex · gpt-5 · high", "Claude Code", "Codex · gpt-5 · high", null]);
+    expect([formatter().authorDescription(kind(SampleData.provenance, "t1", "Reviewer"), []), formatter().authorDescription(kind(requestedOnly), [SampleData.codex])])
+      .toEqual(["gpt-5 · high", null]);
   });
 
   it("names a default teammate's reply by its provider, the kind alone for a provider named after it, and the kind alone once the provider is gone", () => {
