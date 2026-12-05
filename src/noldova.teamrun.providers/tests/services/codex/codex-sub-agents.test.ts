@@ -837,7 +837,7 @@ export class CodexSubAgentsTests {
       Assert.areEqual(JSON.stringify([0, 0]), during);
       Assert.areEqual(JSON.stringify([["call-spawn", status === "completed" ? BackgroundTaskStatus.Completed : BackgroundTaskStatus.Failed]]),
         JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
-      Assert.areEqual(JSON.stringify([["call-spawn", "Read notes.txt."]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.command])));
+      Assert.areEqual(JSON.stringify([["call-spawn", "Read notes.txt.", null]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.command, t.description])));
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.areEqual(result.nativeSessionId, reply.starts[0]?.nativeSessionId);
       Assert.areEqual(resume ?? result.nativeSessionId, result.nativeSessionId);

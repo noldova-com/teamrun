@@ -159,6 +159,20 @@ export class FormatterService {
       }), ended, null);
   }
 
+  public static wakeOriginOf(message: Message, held: (id: string) => Message | null): string | null {
+    if (message.author !== MessageAuthor.Provider)
+      return null;
+    if (message.details.some(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === Resources.wakeSource))
+      return message.inReplyTo;
+    if (Object.isNull(message.inReplyTo) || !message.details.some(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === ProtocolResources.wakeReceivedSource))
+      return null;
+    const wake = held(message.inReplyTo);
+    const payload = Object.isNull(wake) || !FormatterService.startsTurn(wake) ? null
+      : wake.details.map(t => FormatterService.payloadOf(t)).find(t => t?.[Resources.sourceField] === ProtocolResources.chatWakeSource);
+    const origin = payload?.[Resources.wakeSourceMessageField];
+    return Object.isString(origin) ? origin : null;
+  }
+
   public static startsTurn(message: Message): boolean {
     return message.author === MessageAuthor.User && message.details.some(t => {
       const payload = FormatterService.payloadOf(t);
@@ -586,13 +600,12 @@ export class FormatterService {
     return String.isNullOrWhitespace(line) ? null : line;
   }
 
-  public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null): string {
+  public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = []): string {
     if (this.isWaitingForTurn(message))
       return Resources.waitingForTurnLabel;
     if (Object.isNull(message.startedAt))
       return Resources.didNotStartLabel;
-    const ended = Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt);
-    const duration = Resources.formatDuration(ended - Date.parse(message.startedAt));
+    const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
     if (!this.isActive(message))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
@@ -814,6 +827,10 @@ export class FormatterService {
     const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
     const text = payload?.[field];
     return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
+  }
+
+  private static workedOf(message: Message, now: number): number {
+    return Object.isNull(message.startedAt) ? 0 : (Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt)) - Date.parse(message.startedAt);
   }
 
   private static payloadOf(detail: MessageDetail): JsonObject | null {
