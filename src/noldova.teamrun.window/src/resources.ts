@@ -484,6 +484,8 @@ export class Resources {
   public static readonly detachFolderLabel: string = "Detach the folder";
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
+  public static readonly addFolderLabel: string = "Add a folder…";
+  public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
   public static readonly forgetTitle: string = "Forget project";
@@ -1174,6 +1176,8 @@ export class Resources {
     [ChatAction.MoveChat]: "Couldn't move the chat",
     [ChatAction.AttachFolder]: "Couldn't attach the folder to the chat",
     [ChatAction.DetachFolder]: "Couldn't detach the folder from the chat",
+    [ChatAction.AddFolder]: "Couldn't add the folder to the chat",
+    [ChatAction.RemoveFolder]: "Couldn't remove the folder from the chat",
     [ChatAction.RenameChat]: "Couldn't rename the chat",
     [ChatAction.SetResponder]: "Couldn't change who answers in the chat",
     [ChatAction.DeleteChat]: "Couldn't delete the chat",
@@ -2450,6 +2454,27 @@ export class Resources {
 
   public static formatReplaceFolderText(attached: string, chosen: string): string {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
+  }
+
+  public static formatRemoveFolderLabel(name: string, missing: boolean): string {
+    return missing ? `Remove ${name} (missing)` : `Remove ${name}`;
+  }
+
+  public static formatExtraFoldersLabel(count: number, missing: number): string {
+    const folders = count === 1 ? "1 extra folder" : `${count} extra folders`;
+    return missing === 0 ? folders : `${folders}, ${missing} missing`;
+  }
+
+  public static formatExtraFoldersShort(count: number): string {
+    return `+${count}`;
+  }
+
+  public static formatExtraFolderLine(folder: string, missing: boolean): string {
+    return missing ? `${folder} (missing)` : folder;
+  }
+
+  public static formatExtraFoldersRefused(provider: string, reason: string): string {
+    return `${provider} doesn't get extra folders: ${reason}.`;
   }
 
   public static formatAttachedFolderNote(folder: string): string {

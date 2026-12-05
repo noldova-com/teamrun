@@ -426,6 +426,7 @@ export class FxAdapterTests {
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, null, resume, attachments), host.directory.path);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
+      [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
       ...AbilityChecks.surface(adapter, host.provider, () => adapter.listModels(host.provider)),
       ...turns.probes({ [ProviderAbility.Questions]: TurnAbilityProbes.plain, [ProviderAbility.PlanChecklist]: TurnAbilityProbes.plain, [ProviderAbility.ReplyUsage]: "usage",
         [ProviderAbility.SubAgentRows]: TurnAbilityProbes.plain, [ProviderAbility.BackgroundCommands]: TurnAbilityProbes.plain,

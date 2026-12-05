@@ -26,6 +26,32 @@ LICENSE file in the root directory of this source tree.
     <span class="nol-teamrun-attached-folder-name" aria-hidden="true">{{ folderNameOf(folder) }}</span>
   </span>
 }
+<button type="button" class="nol-teamrun-extra-folders" [class.nol-teamrun-extra-folders-missing]="missingFolders().length > 0"
+  [class.nol-teamrun-extra-folders-after]="attachedFolder() !== null" [attr.aria-label]="extraFoldersLabel()" [nolTooltip]="extraFoldersTooltip()"
+  [nolMenuTriggerFor]="foldersMenu">
+  <span class="nol-teamrun-extra-folders-glyph material-symbols-rounded" aria-hidden="true">{{ resources.extraFoldersIcon }}</span>
+  @if (extraFolders().length > 0) {
+    <span class="nol-teamrun-extra-folders-count" aria-hidden="true">{{ resources.formatExtraFoldersShort(extraFolders().length) }}</span>
+  }
+</button>
+<ng-template #foldersMenu>
+  <nol-menu>
+    <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="resources.addFolderLabel" (triggered)="addFolder()"></button>
+    @if (extraFolders().length > 0) {
+      <nol-menu-separator />
+      @for (folder of extraFolders(); track folder) {
+        <button nol-menu-item [icon]="resources.detachFolderIcon" [label]="resources.formatRemoveFolderLabel(folderNameOf(folder), isMissing(folder))"
+          [nolTooltip]="folder" (triggered)="store.removeFolder(conversationId(), folder)"></button>
+      }
+    }
+    @if (refusals().length > 0) {
+      <nol-menu-separator />
+      @for (refusal of refusals(); track refusal) {
+        <button nol-menu-item [label]="refusal" [disabled]="true"></button>
+      }
+    }
+  </nol-menu>
+</ng-template>
 <ng-template #addMenu>
   <nol-menu>
     @if (others().length === 0) {

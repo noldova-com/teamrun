@@ -22,6 +22,7 @@ export class AbilityChecks {
   public static readonly platformFlag: string = "the descriptor's singleAccount answers it for each platform, while a row is one answer for every platform";
   public static readonly acpCommands: string = "every ACP agent takes a command through the same path, which the ACP adapter's own tests check with an agent that lists commands";
   public static readonly commandLists: string = "which commands a provider has comes from its own docs or a live run, while a double lists only what its test gives it";
+  public static readonly extraFolders: string = "what each adapter sends for a chat's extra folders is its own extra-folder test's check";
   public static readonly install: string = "an install downloads the provider's release, and the runtime's ProviderKindRegistryFactory gives each adapter its installer";
   private static readonly stdioServer = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", ["-y", "search-server"], [], null, [], null);
   private static readonly httpServer = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);

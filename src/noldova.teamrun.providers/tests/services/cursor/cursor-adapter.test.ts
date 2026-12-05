@@ -502,6 +502,7 @@ export class CursorAdapterTests {
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, null, resume, attachments), host.directory.path);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
+      [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
       ...AbilityChecks.surface(adapter, host.provider, () => adapter.listModels(host.provider)),
       ...process.platform === Resources.cursorMacPlatform ? { [ProviderAbility.ChatTitle]: CursorAdapterTests.firstMessageTitle } : {},
       ...turns.probes({ [ProviderAbility.Questions]: TurnAbilityProbes.plain, [ProviderAbility.PlanChecklist]: "cursor-todos",

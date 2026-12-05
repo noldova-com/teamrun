@@ -3977,6 +3977,7 @@ export class ClaudeAdapterTests {
 
     try {
       await AbilityChecks.runAsync(adapter.descriptor, {
+        [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
         ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
         ...turns.probes({ [ProviderAbility.Questions]: "question", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",
           [ProviderAbility.SubAgentRows]: "subAgent", [ProviderAbility.BackgroundCommands]: "background", [ProviderAbility.GeneratedImages]: TurnAbilityProbes.plain,

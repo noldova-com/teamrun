@@ -3973,6 +3973,7 @@ export class CodexAdapterTests {
 
     try {
       await AbilityChecks.runAsync(adapter.descriptor, {
+        [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
         ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
         ...turns.probes({ [ProviderAbility.Questions]: "subAgentAsks", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",
           [ProviderAbility.SubAgentRows]: "subAgent", [ProviderAbility.BackgroundCommands]: "background", [ProviderAbility.GeneratedImages]: TurnAbilityProbes.plain,

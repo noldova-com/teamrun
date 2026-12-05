@@ -495,6 +495,8 @@ export class RequestDispatcher {
         return (await this.conversations.addFolderAsync(ChatFolderAttachParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderRemove:
         return (await this.conversations.removeFolderAsync(ChatFolderAttachParams.fromJson(payload))).toJson();
+      case MethodName.ChatFolderCheck:
+        return (await this.conversations.checkFoldersAsync(ConversationIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderDetach: {
         const params = ConversationIdParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.conversationId, Resources.chatDetachChange);

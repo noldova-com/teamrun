@@ -21,6 +21,7 @@ export class ProviderAbilities {
     [ProviderAbility.Compact]: Resources.abilityCompactName,
     [ProviderAbility.Images]: Resources.abilityImagesName,
     [ProviderAbility.Files]: Resources.abilityFilesName,
+    [ProviderAbility.ExtraFolders]: Resources.abilityExtraFoldersName,
     [ProviderAbility.SteerTurn]: Resources.abilitySteerTurnName,
     [ProviderAbility.ChatTitle]: Resources.abilityChatTitleName,
     [ProviderAbility.ChooseModel]: Resources.abilityChooseModelName,

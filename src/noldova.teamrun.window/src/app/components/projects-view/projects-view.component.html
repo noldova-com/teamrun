@@ -253,6 +253,7 @@ LICENSE file in the root directory of this source tree.
             <button nol-menu-item [icon]="resources.detachFolderIcon" [label]="resources.detachFolderLabel" (triggered)="placement.detachFolder(conversation)"></button>
           }
         }
+        <button nol-menu-item [icon]="resources.extraFoldersIcon" [label]="resources.addFolderLabel" (triggered)="placement.addFolder(conversation)"></button>
         <button nol-menu-item [icon]="resources.forgetIcon" [label]="resources.deleteConversationLabel" (triggered)="remove(conversation, tree)"></button>
       </nol-menu>
     </ng-template>

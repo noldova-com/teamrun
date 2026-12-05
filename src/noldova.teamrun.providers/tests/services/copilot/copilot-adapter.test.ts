@@ -1610,6 +1610,7 @@ export class CopilotAdapterTests {
       new RequestedSettings("copilot", null, null), resume, attachments), host.directory.path);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
+      [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
       ...AbilityChecks.surface(adapter, host.provider, () => adapter.listModels(host.provider)),
       [ProviderAbility.ChooseSpeed]: AbilityChecks.listsModel(() => adapter.listModels(host.provider), "claude-opus-4.8-fast"),
       ...turns.probes({ [ProviderAbility.Questions]: TurnAbilityProbes.plain, [ProviderAbility.PlanChecklist]: "todos", [ProviderAbility.ReplyUsage]: "usage",

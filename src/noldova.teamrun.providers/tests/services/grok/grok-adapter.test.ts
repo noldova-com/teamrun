@@ -1521,6 +1521,7 @@ export class GrokAdapterTests {
       new RequestedSettings("grok", null, null), resume, attachments), host.directory.path);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
+      [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
       ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
       [ProviderAbility.ChooseSpeed]: AbilityChecks.listsModel(() => adapter.listModels(provider), "grok-4.7-build-fast"),
       ...turns.probes({ [ProviderAbility.Questions]: "grok-question", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",

@@ -2736,6 +2736,7 @@ export declare class Resources {
   public static readonly acpSessionCapabilitiesField: string;
   public static readonly acpResumeCapabilityField: string;
   public static readonly acpCloseCapabilityField: string;
+  public static readonly acpAdditionalDirectoriesField: string;
   public static readonly profileMarker: string;
   public static readonly profileDirectoryParameter: string;
   public static readonly acpModelsField: string;
@@ -5220,7 +5221,8 @@ export declare class Resources {
   public static readonly codexUnknownPlan: string;
   public static readonly workspaceWriteSandbox: string;
   /**
-   * Codex's setting for its workspace-write sandbox, whose `writable_roots` a new thread gets the chat's scratch folder in: `sandbox_workspace_write`.
+   * Codex's setting for its workspace-write sandbox, whose `writable_roots` a new thread gets the chat's scratch folder and extra folders in:
+   * `sandbox_workspace_write`.
    */
   public static readonly codexWorkspaceWriteSetting: string;
   /** Codex's sandbox that lets it read files and change none: `read-only`. */
@@ -8002,6 +8004,15 @@ export declare class Resources {
   public static readonly opencodeImagesAbility: string;
   public static readonly claudeFilesAbility: string;
   public static readonly opencodeFilesAbility: string;
+  public static readonly claudeExtraFoldersAbility: string;
+  public static readonly codexExtraFoldersAbility: string;
+  public static readonly acpExtraFoldersAbility: string;
+  public static readonly piExtraFoldersAbility: string;
+  public static readonly copilotExtraFoldersAbility: string;
+  public static readonly cursorExtraFoldersAbility: string;
+  public static readonly grokExtraFoldersAbility: string;
+  public static readonly museExtraFoldersAbility: string;
+  public static readonly offeredExtraFoldersAbility: string;
   public static readonly opencodeChatTitleAbility: string;
   public static readonly piChatTitleAbility: string;
   public static readonly museChatTitleAbility: string;

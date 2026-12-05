@@ -402,6 +402,7 @@ export class Resources {
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
   public static readonly acpResumeCapabilityField: string = "resume";
   public static readonly acpCloseCapabilityField: string = "close";
+  public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
   public static readonly profileDirectoryParameter: string = "profileDirectory";
   public static readonly acpModelsField: string = "models";
@@ -2710,6 +2711,15 @@ export class Resources {
   public static readonly opencodeImagesAbility: string = "offered";
   public static readonly claudeFilesAbility: string = "path in the prompt";
   public static readonly opencodeFilesAbility: string = "path and resource link";
+  public static readonly claudeExtraFoldersAbility: string = "additionalDirectories, as --add-dir";
+  public static readonly codexExtraFoldersAbility: string = "writable roots of the workspace-write sandbox";
+  public static readonly acpExtraFoldersAbility: string = "ACP's additionalDirectories on the session";
+  public static readonly piExtraFoldersAbility: string = "its tools reach any folder, and the instructions name them";
+  public static readonly copilotExtraFoldersAbility: string = "Copilot takes extra folders only as --add-dir when it starts, so TeamRun gives them only if it offers ACP's additionalDirectories";
+  public static readonly cursorExtraFoldersAbility: string = "Cursor takes extra folders only as --add-dir when it starts, so TeamRun gives them only if it offers ACP's additionalDirectories";
+  public static readonly grokExtraFoldersAbility: string = "Grok takes extra folders only in its sandbox settings, not for a chat";
+  public static readonly museExtraFoldersAbility: string = "Muse Code's sandbox writes only in the working folder and its temporary folder";
+  public static readonly offeredExtraFoldersAbility: string = "TeamRun gives them only to an agent that offers ACP's additionalDirectories, which hasn't been seen yet";
   public static readonly opencodeChatTitleAbility: string = "TeamRun doesn't ask it for a title, since a title chat would run in your own setup and start your own servers and plugins";
   public static readonly piChatTitleAbility: string = "a Pi of its own with --no-tools, --no-extensions and --no-session";
   public static readonly museChatTitleAbility: string = "TeamRun doesn't ask it for a title, since its modes are approval levels and none only reads";

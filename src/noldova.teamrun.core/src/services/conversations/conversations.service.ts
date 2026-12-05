@@ -20,6 +20,7 @@ import {
   type ChatFolderAttachParams,
   type ChatMemberModeParams,
   type ChatMemberSettingsParams,
+  ChatMissingFolders,
   type ChatPlanFirstParams,
   Conversation,
   ConversationMember,
@@ -288,6 +289,12 @@ export class ConversationsService implements IConversationsService {
   public removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation> {
     return this.updateSessionAsync(params.chatId, t => !t.extraFolders.some(u => ProfileFolderPath.isSame(u, params.folder)) ? t
       : t.withExtraFolders(t.extraFolders.filter(u => !ProfileFolderPath.isSame(u, params.folder)), new Date().toISOString()).asEdited());
+  }
+
+  public async checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders> {
+    const folders = (await this.requireAsync(params.conversationId)).extraFolders;
+    const states = await Promise.all(folders.map(t => check(t)));
+    return new ChatMissingFolders(params.conversationId, folders.filter((_, index) => states[index] !== FolderState.Present));
   }
 
   public async detachFolderAsync(params: ConversationIdParams): Promise<Conversation> {

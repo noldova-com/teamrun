@@ -53,6 +53,16 @@ export class ChatPlacement {
         Resources.replaceFolderConfirmLabel), attach);
   }
 
+  public async addFolder(conversation: Conversation): Promise<void> {
+    const folder = await this.context.chooseFolderAsync();
+    if (!Object.isNull(folder))
+      await this.store.addFolder(conversation.id, folder);
+  }
+
+  public async removeFolder(conversation: Conversation, folder: string): Promise<void> {
+    await this.store.removeFolder(conversation.id, folder);
+  }
+
   public async detachFolder(conversation: Conversation): Promise<void> {
     await this.store.detachFolder(conversation.id);
   }

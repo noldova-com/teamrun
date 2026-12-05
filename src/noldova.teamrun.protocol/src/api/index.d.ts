@@ -1038,6 +1038,11 @@ export declare enum MethodName {
    */
   ChatFolderRemove = "ChatFolderRemove",
   /**
+   * Checks a chat's extra folders, so the window can show the missing ones. Refused with `NotFound` for an unknown chat.
+   * Parameters: `ChatIdParams`. Result: `ChatMissingFolders`.
+   */
+  ChatFolderCheck = "ChatFolderCheck",
+  /**
    * Removes a message and everything after it, marks the chat so that its next reply starts a fresh provider
    * session fed with the kept transcript, and optionally restores the project's files to the snapshot taken before the
    * removed reply started (with or without Git). Parameters: `ChatRewindParams`. Result:
@@ -3197,6 +3202,7 @@ export declare class Resources {
   public static readonly abilityImagesName: string;
   /** An ability's name, as the table and the Settings page show it: `Files in a message`. */
   public static readonly abilityFilesName: string;
+  public static readonly abilityExtraFoldersName: string;
   /** An ability's name, as the table and the Settings page show it: `Steer a message into a running turn`. */
   public static readonly abilitySteerTurnName: string;
   /** An ability's name, as the table and the Settings page show it: `Chat title written by the model`. */
@@ -5909,6 +5915,42 @@ export declare class ProjectListing {
 }
 
 /**
+ * A chat's extra folders that are missing, can't be read or didn't answer in time. The result of `ChatFolderCheck`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatMissingFolders {
+  /**
+   * The chat's identifier.
+   */
+  public readonly chatId: string;
+  /**
+   * The missing extra folders, in the chat's order.
+   */
+  public readonly missing: readonly string[];
+
+  /**
+   * @param chatId The chat's identifier.
+   * @param missing The missing extra folders.
+   * @throws ArgumentException when the chat id or a folder is blank.
+   */
+  public constructor(chatId: string, missing: readonly string[]);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId` and `missing`.
+   * @param path Path to report for the value; the root path `$` by default.
+   */
+  public static fromJson(value: unknown, path?: string): ChatMissingFolders;
+
+  /**
+   * Renders the canonical wire shape.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A project's folder found missing, unreachable or no longer a folder, or back after that, by a
  * turn, a listing or Open folder. The payload of `ProjectFolderChanged`.
  * @remarks
@@ -6523,6 +6565,8 @@ export declare enum ProviderAbility {
   Images = "Images",
   /** Take files in a message. */
   Files = "Files",
+  /** Take a chat's extra folders beside its main folder. */
+  ExtraFolders = "ExtraFolders",
   /** Take a person's message into a running turn. */
   SteerTurn = "SteerTurn",
   /** Title a chat by the model. */

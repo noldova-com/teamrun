@@ -1348,7 +1348,7 @@ export class AcpAdapter implements IProviderAdapter {
   private static keyOf(request: TurnRequest, approvedTools: readonly string[], tools: readonly string[] | null): string {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
     return JSON.stringify([request.provider?.id ?? null, request.provider?.profileDir ?? null, request.provider?.binaryPath ?? null, request.requested.toJson(),
-      request.workingDirectory, approvedTools, tools, environment]);
+      request.workingDirectory, request.extraDirectories, approvedTools, tools, environment]);
   }
 
   private async take(key: string | null, request: TurnRequest, sender: string | null): Promise<AcpKeptSession | null> {
@@ -1382,6 +1382,8 @@ export class AcpAdapter implements IProviderAdapter {
   private async paramsOf(request: TurnRequest, initialized: JsonReader, served: ServedEndpoint | null): Promise<Record<string, JsonValue>> {
     const params: Record<string, JsonValue> = { cwd: request.workingDirectory, mcpServers: this.serversOf(request, initialized, served,
       await this.starter.readEnvironmentAsync(this.agent.baseEnvironment)) };
+    if (request.extraDirectories.length > 0 && AcpAdapter.offersSession(initialized, Resources.acpAdditionalDirectoriesField))
+      params[Resources.acpAdditionalDirectoriesField] = [...request.extraDirectories];
     const meta = { ...this.agent.sessionMeta(request.requested) ?? {}, ...this.agent.toolGate?.metaOf(initialized) ?? {} };
     if (Object.keys(meta).length > 0)
       params[Resources.acpMetaField] = meta;
