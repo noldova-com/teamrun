@@ -222,8 +222,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly foldable: Signal<ReadonlySet<number>> = computed(() => {
     const segments = this.segments();
     const lastActivity = segments.findLastIndex(t => t.kind === SegmentKind.Activity);
-    return !this.isActive() && HistoryMessageComponent.statusOf(this.message().status) !== Status.Complete ? new Set()
-      : new Set(segments.filter((t, index) => index < lastActivity && t.detail?.kind === DetailKind.Text).map(t => t.key));
+    return new Set(segments.filter((t, index) => index < lastActivity && t.detail?.kind === DetailKind.Text).map(t => t.key));
   });
   protected readonly foldedKeys: Signal<ReadonlySet<number>> = linkedSignal({
     source: () => ({ id: this.message().id, keys: this.foldable(), isReaderAtEnd: this.isReaderAtEnd() }),

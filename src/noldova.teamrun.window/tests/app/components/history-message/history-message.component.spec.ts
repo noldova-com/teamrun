@@ -1032,26 +1032,27 @@ describe("HistoryMessageComponent", () => {
     }
   });
 
-  it("keeps in view the text a reply had written when it was stopped, interrupted or failed, with the steps after it still in Worked for", async () => {
+  it("folds the text a reply had written before its last step when it was stopped, interrupted or failed, showing the text after it and its error below the block", async () => {
     const cut = [detail(0, DetailKind.Reasoning, "Weighing the answer."), detail(1, DetailKind.Text, "Here is half an answer"),
-      detail(2, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" })];
+      detail(2, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" }), detail(3, DetailKind.Text, "Then the rest")];
 
-    const failure = detail(3, DetailKind.Error, "The provider stopped answering.");
+    const failure = detail(4, DetailKind.Error, "The provider stopped answering.");
     const cases: readonly CutReplyCase[] =
       [new CutReplyCase(MessageStatus.Cancelled, cut), new CutReplyCase(MessageStatus.Interrupted, cut), new CutReplyCase(MessageStatus.Failed, [...cut, failure])];
+    const shown = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
+      .map(t => Required.of(t.textContent).trim());
     for (const cutCase of cases) {
       render(SampleData.withStatus(SampleData.reply, cutCase.status, cutCase.details));
-      await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe("Here is half an answer"), MarkdownWait.coldImport);
+      await Wait.until(() => expect(shown()).toEqual(["Then the rest"]), MarkdownWait.coldImport);
       const toggle = element().querySelector<HTMLButtonElement>(".activity-toggle");
-      const text = box(".nol-markdown-view");
 
       expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-      expect(text.height).toBeGreaterThan(0);
-      expect(text.top).toBeGreaterThanOrEqual(box(".activity-toggle").bottom);
-      expect(one(".nol-markdown-view").classList.contains("nol-message-interim")).toBe(false);
+      expect(box(".nol-markdown-view").top).toBeGreaterThanOrEqual(box(".activity-toggle").bottom);
+      expect(element().textContent).not.toContain("half an answer");
+      expect(Required.of(element().textContent).includes("The provider stopped answering.")).toBe(cutCase.status === MessageStatus.Failed);
       await click(toggle);
-      expect(textOf("nol-teamrun-activity-block")).not.toContain("half an answer");
-      expect(element().textContent).toContain("Here is half an answer");
+      await Wait.until(() => expect(textOf("nol-teamrun-activity-block")).toContain("Here is half an answer"), MarkdownWait.coldImport);
+      expect(shown()).toEqual(["Then the rest"]);
     }
   });
 
@@ -2347,7 +2348,9 @@ describe("HistoryMessageComponent", () => {
       { command: "npm test", cwd: "D:\\repo", exitCode: 0, status: "completed" }),
     new StepTextCase("grok", "grok-4", { toolCallId: "call-1", status: "completed", files: [], tool: "execute" },
       { toolCallId: "call-3", status: "completed", files: [], tool: "execute" }),
-    ...["copilot", "cursor", "opencode", "antigravity", "pi", "muse", "my-agent"].map(provider => new StepTextCase(provider, "model-1",
+    new StepTextCase("pi", "model-1", { tool: "bash", input: { command: "ls" }, toolUseId: "call-1", output: "file.txt", isError: false },
+      { tool: "bash", input: { command: "npm test" }, toolUseId: "call-3", output: "passed", isError: false }),
+    ...["copilot", "cursor", "opencode", "antigravity", "muse", "my-agent"].map(provider => new StepTextCase(provider, "model-1",
       { toolCallId: "call-1", kind: "execute", status: "completed", rawInput: { command: "ls" }, files: [], tool: "execute" },
       { toolCallId: "call-3", kind: "execute", status: "completed", rawInput: { command: "npm test" }, files: [], tool: "execute" }))
   ])("folds $provider's text before its last step among its steps in its order while it works, once it ends and when it is reopened", async ({ provider, model, look, check }) => {
@@ -2432,27 +2435,24 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])(
-    "keeps a reply's text before its last step as its newest text showed while working once the reply ends as %s: the same left edge and colour, with no bar", async status => {
-      const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" })];
-      const view = (): HTMLElement => one(".nol-markdown-view");
-      const start = (): number => {
-        const range = document.createRange();
-        range.selectNodeContents(view());
-        return range.getBoundingClientRect().left;
-      };
-      const look = (): readonly string[] => [getComputedStyle(view()).borderInlineStartWidth, getComputedStyle(view()).color,
-        String(view().classList.contains("nol-message-interim"))];
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details.slice(0, 1)));
-      await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe("First a look."), MarkdownWait.coldImport);
-      const edge = start();
-      const working = look();
+    "keeps a working reply's folded narration folded once it ends as %s, with the text after its last step where it was", async status => {
+      const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Then the rest.")];
+      const shown = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
+        .map(t => Required.of(t.textContent).trim());
+      const gap = (): number => box(".nol-markdown-view").top - box(".activity-toggle").bottom;
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
+      await Wait.until(() => expect(shown()).toEqual(["Then the rest."]), MarkdownWait.coldImport);
+      const working = gap();
 
-      await show(SampleData.withStatus(SampleData.reply, status, status === MessageStatus.Failed ? [...details, detail(2, DetailKind.Error, "The provider failed.")] : details));
+      await show(SampleData.withStatus(SampleData.reply, status, status === MessageStatus.Failed ? [...details, detail(3, DetailKind.Error, "The provider failed.")] : details));
+      await Wait.until(() => expect(textOf(".activity-text")).toMatch(/^Worked for/u));
 
-      expect(textOf(".nol-markdown-view")).toBe("First a look.");
-      expect(look()).toEqual(working);
-      expect(working).toEqual(["0px", working[1], "false"]);
-      AppearanceFixture.expectPixels(start(), edge);
+      expect(shown()).toEqual(["Then the rest."]);
+      expect(element().textContent).not.toContain("First a look.");
+      AppearanceFixture.expectPixels(gap(), working);
+      expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
+      await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+      await Wait.until(() => expect(textOf("nol-teamrun-activity-block .step-text")).toBe("First a look."), MarkdownWait.coldImport);
     });
 
   it("copies a reply's errors and shown answer in order as markdown under Copy message, without the narration folded with its steps, and a person's message as the kit does", async () => {
