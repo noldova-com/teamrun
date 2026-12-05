@@ -276,8 +276,8 @@
   min-width: calc(var(--nol-icon) + var(--nol-button-padding) * 2 + var(--nol-border-width) * 2);
 }
 
-.nol-teamrun-composer-picker.nol-teamrun-composer-folded {
-  overflow: clip;
+.nol-teamrun-composer-picker.nol-teamrun-composer-folded .nol-teamrun-composer-label {
+  max-inline-size: 100%;
 }
 
 .nol-teamrun-composer-badge {

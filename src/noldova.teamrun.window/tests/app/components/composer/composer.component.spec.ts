@@ -6414,14 +6414,17 @@ describe("ComposerComponent", () => {
         expect([idle, running, fits()]).toEqual([[ComposerBar.lineHidden, true, true], [true, true], [true, true]]);
       });
 
-      it("keeps a folded picker's hidden full label inside it, so the chat gets no sideways overflow", async ({ signal }) => {
+      it("keeps a folded picker's hidden full label inside it, so the chat gets no sideways overflow, and still unfolds once the full label fits", async ({ signal }) => {
         await open();
         await resize(64, signal);
-        await resize(Required.of(unfoldedNeeds()[ComposerBar.buttonShort]) + 1 / 16, signal);
+        const points = unfoldedNeeds();
+        await resize(Required.of(points[ComposerBar.buttonShort]) + 1 / 16, signal);
         const label = part(".nol-teamrun-composer-label", picker());
+        const folded = [levelOf(), label.scrollWidth > label.clientWidth, box(label).right <= box(picker()).right + 0.5, root().scrollWidth <= root().clientWidth];
 
-        expect([levelOf(), box(label).right > box(root()).right, root().scrollWidth <= root().clientWidth])
-          .toEqual([ComposerBar.buttonShort, true, true]);
+        await resize(Required.of(points[ComposerBar.tight]) + 1 / 16, signal);
+
+        expect([folded, levelOf()]).toEqual([[ComposerBar.buttonShort, true, true, true], ComposerBar.tight]);
       });
 
       describe.each(geometries)("with $geometry geometry", ({ theme }) => {
