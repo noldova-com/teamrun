@@ -214,6 +214,12 @@ describe("HistoryMessageComponent", () => {
     return writer;
   };
   const middleOf = (rect: DOMRect): number => rect.top + rect.height / 2;
+  const providerReply = (kind: string, teammateId: string | null, teammateName: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1",
+    MessageStatus.Cancelled, [], new Provenance(null, new RequestedSettings(kind, "gpt-5", "high"), new ObservedSettings(kind, null, null, null), null, false),
+    SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
+  const headerTexts = (): string[] => [...one(".nol-message-header").children].map(t => t.textContent?.trim() ?? String.empty);
+  const expectChipGap = (): void => AppearanceFixture.expectPixels(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right,
+    box(".nol-message-author").left - box(".nol-message-avatar").right);
   const awaitingPlan = (approved: boolean = false): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
     [detail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, approved).toJson())],
     new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
@@ -2125,30 +2131,24 @@ describe("HistoryMessageComponent", () => {
     const teammates = new TeammateFixture(context);
     context.answer(MethodName.ProviderKindList, () => kinds.map(t => t.toJson()));
     await Wait.until(() => expect([store().kinds().length, store().teammates().length]).toEqual([kinds.length, 3]));
-    const reply = (kind: string, teammateId: string | null, teammateName: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1",
-      MessageStatus.Cancelled, [], new Provenance(null, new RequestedSettings(kind, "gpt-5", "high"), new ObservedSettings(kind, null, null, null), null, false),
-      SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
-    const header = (): string[] => [...one(".nol-message-header").children].map(t => t.textContent?.trim() ?? String.empty);
-    const expectChipGap = (): void => AppearanceFixture.expectPixels(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right,
-      box(".nol-message-author").left - box(".nol-message-avatar").right);
-    render(reply("codex", null, null));
+    render(providerReply("codex", null, null));
     const unnamed = box(".nol-message-header").height;
-    const unnamedHeader = header();
+    const unnamedHeader = headerTexts();
     const shown: string[][] = [];
     const described: (string | null)[] = [];
     for (const kind of kinds) {
-      await show(reply(kind.id, teammates.alice.id, teammates.alice.name));
-      shown.push(header());
+      await show(providerReply(kind.id, teammates.alice.id, teammates.alice.name));
+      shown.push(headerTexts());
       described.push(messageView().authorDescription());
       AppearanceFixture.expectPixels(box(".nol-message-header").height, unnamed);
       expectChipGap();
     }
-    await show(reply("codex", teammates.alice.id, "Codex"));
+    await show(providerReply("codex", teammates.alice.id, "Codex"));
 
     expect(unnamedHeader.slice(1)).toEqual(["Codex", "Cancelled"]);
     expect(shown).toEqual(kinds.map(() => ["A", "Alice", "Cancelled"]));
     expect(described).toEqual(kinds.map(t => `${t.displayName} · gpt-5 · high`));
-    expect([header().slice(1), one(".nol-message-header").textContent?.split("Codex").length]).toEqual([["Codex", "Cancelled"], 2]);
+    expect([headerTexts().slice(1), one(".nol-message-header").textContent?.split("Codex").length]).toEqual([["Codex", "Cancelled"], 2]);
     expectChipGap();
   });
 
