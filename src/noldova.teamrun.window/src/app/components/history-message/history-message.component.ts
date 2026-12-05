@@ -220,7 +220,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly foldedKeys: Signal<ReadonlySet<number>> = computed(() => {
     const segments = this.segments();
     const lastActivity = segments.findLastIndex(t => t.kind === SegmentKind.Activity);
-    return this.isActive() || HistoryMessageComponent.statusOf(this.message().status) !== Status.Complete ? new Set()
+    return !this.isActive() && HistoryMessageComponent.statusOf(this.message().status) !== Status.Complete ? new Set()
       : new Set(segments.filter((t, index) => index < lastActivity && t.detail?.kind === DetailKind.Text).map(t => t.key));
   });
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t => this.foldedKeys().has(t.key)
@@ -369,7 +369,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => this.isPerson() ? this.ownBlocks() : this.replyBlocks());
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null
-    : this.formatter.answers(this.message()).map(t => t.text).filter(t => !String.isNullOrWhitespace(t)).join(Resources.paragraphSeparator));
+    : this.formatter.answers(this.message()).filter(t => !this.foldedKeys().has(t.sequence)).map(t => t.text).filter(t => !String.isNullOrWhitespace(t))
+      .join(Resources.paragraphSeparator));
 
   public constructor() {
     inject(DestroyRef).onDestroy(() => {
