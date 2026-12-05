@@ -2021,6 +2021,7 @@ describe("OrganizationViewComponent", () => {
       const toggle = (): HTMLElement => one(".top .chat-shown");
       const looks = (): unknown[] => [toggle().textContent?.trim(), toggle().classList.contains("nol-button-secondary"), toggle().getAttribute("aria-pressed")];
       const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
+      const listShape = (): string => `${viewport().querySelectorAll("[data-nol-row]").length} ${viewport().scrollHeight} ${viewport().scrollTop}`;
       const draft = (): string | null => {
         const field = one("aside.messages nol-teamrun-composer textarea");
         return field instanceof HTMLTextAreaElement ? field.value : null;
@@ -2029,9 +2030,16 @@ describe("OrganizationViewComponent", () => {
       one(".name", card("Alice")).click();
       await Wait.until(() => expect(viewport().scrollHeight).toBeGreaterThan(viewport().clientHeight * 2));
       await userEvent.fill(one("aside.messages nol-teamrun-composer textarea"), "Status?");
+      viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
       viewport().scrollTop = viewport().scrollHeight / 3;
-      await settle();
+      viewport().dispatchEvent(new Event("scroll"));
+      await Wait.until(async () => {
+        const before = listShape();
+        await settle();
+        expect(listShape()).toBe(before);
+      }, { timeout: 5_000 });
       const scrolled = viewport().scrollTop;
+      const bottom = viewport().scrollHeight - viewport().clientHeight;
       const shownLooks = looks();
       const shownChart = box(".chart");
       const shownMessages = box("aside.messages");
@@ -2061,7 +2069,7 @@ describe("OrganizationViewComponent", () => {
       AppearanceFixture.expectPixels(box(".chart").width, shownChart.width);
       AppearanceFixture.expectPixels(box("aside.messages").left, shownMessages.left);
       AppearanceFixture.expectPixels(box("aside.messages").width, shownMessages.width);
-      expect([shownLooks, hiddenLooks, hiddenMessages, looks(), texts("aside.messages .nol-teamrun-organization-chat-title"), draft(), scrolled > 0])
+      expect([shownLooks, hiddenLooks, hiddenMessages, looks(), texts("aside.messages .nol-teamrun-organization-chat-title"), draft(), scrolled > 0 && scrolled < bottom])
         .toEqual([["forumChat", false, "true"], ["forumChat", true, "false"], [[true, "hidden"]], ["forumChat", false, "true"], ["Chat with Alice"], "Status?", true]);
       expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);
     });
