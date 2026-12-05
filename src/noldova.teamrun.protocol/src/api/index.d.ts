@@ -2119,6 +2119,18 @@ export declare class Resources {
   public static readonly servedToolField: string;
   public static readonly servedInputField: string;
   /**
+   * The shellCommandField protocol value: the payload field of a command step that holds the command it runs, as the person reads it.
+   */
+  public static readonly shellCommandField: string;
+  /**
+   * The shellLanguageField protocol value: the payload field of a command step that names its command's language for coloring, `bash`, `powershell` or `bat`.
+   */
+  public static readonly shellLanguageField: string;
+  /**
+   * The shellOutputField protocol value: the payload field of a command step whose output comes in its own text, holding that output alone.
+   */
+  public static readonly shellOutputField: string;
+  /**
    * The diffField protocol value.
    */
   public static readonly diffField: string;

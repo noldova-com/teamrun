@@ -10,6 +10,7 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   ChatMemberModeParams,
   ChatMemberSettingsParams,
+  ChatResponderParams,
   type Conversation,
   ConversationCreateParams,
   ConversationMember,
@@ -22,7 +23,7 @@ import {
   TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
-import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 
 export class TeammateFixture {
   public readonly alice: Teammate = new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t");
@@ -87,5 +88,11 @@ export class TeammateFixture {
 
   public static plain(id: string, name: string): Teammate {
     return new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
+  }
+
+  public static respondersSetIn(context: FakeWindowPartContext, chatId: string): string[] {
+    return context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationResponderSet))
+      .map(t => ChatResponderParams.fromJson(t.parameters)).filter(t => t.chatId === chatId)
+      .map(t => [t.responder?.teammateId ?? "none", t.responder?.requested?.kind ?? "none", t.responder?.providerId ?? "none"].join(" "));
   }
 }

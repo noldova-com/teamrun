@@ -614,8 +614,10 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       if (Object.isNull(await this.organization.findAsync(chat.organizationId, transaction)))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatOrganizationNotFound(chat.organizationId), [chat.organizationId]);
       const known = await this.conversations.findOrganizationChatAsync(chat, transaction);
-      return Object.isNull(known) ? new OrganizationChatOpening(await this.conversations.createAsync(new ConversationCreateParams(null,
-        Resources.formatOrganizationChatTitle(teammate.name), teammate.id), transaction, chat), true) : new OrganizationChatOpening(known, false);
+      if (!Object.isNull(known))
+        return new OrganizationChatOpening(known, false);
+      const made = await this.conversations.createAsync(new ConversationCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id), transaction, chat);
+      return new OrganizationChatOpening(await this.conversations.setResponderAsync(new ConversationResponderParams(made.id, new ChatResponder(teammate.id)), transaction), true);
     });
     if (opening.made)
       this.events.publish(new Event(EventName.StateInvalidated, null));
