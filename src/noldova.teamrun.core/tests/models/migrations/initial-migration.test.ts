@@ -49,7 +49,7 @@ export class InitialMigrationTests {
     const tables = await names("table");
     const indexes = await names("index");
 
-    Assert.areEqual("__changes,__migrations,accountLimits,acpAgents,approvals,backgroundTasks,chatTeammates,chatWakes,chats,departments,drafts,handoverSummaries,messageText,messageText_config,messageText_content,messageText_data,messageText_docsize,messageText_idx,messages,organizations,preferences,projects,providers,readingPositions,runOutputs,sharedMcpServers,sqlite_sequence,sustainAttempts,teammatePlacements,teammates,waitingMessages", tables.join(","));
+    Assert.areEqual("__changes,__migrations,accountLimits,acpAgents,approvals,backgroundTasks,chatTeammates,chatWakes,chats,clearedPlans,departments,drafts,handoverSummaries,messageText,messageText_config,messageText_content,messageText_data,messageText_docsize,messageText_idx,messages,organizations,preferences,projects,providers,readingPositions,runOutputs,sharedMcpServers,sqlite_sequence,sustainAttempts,teammatePlacements,teammates,waitingMessages", tables.join(","));
     Assert.areEqual(14, indexes.filter(t => t.startsWith("IX_")).length);
     Assert.areEqual("UX_messages_chatId_sequence,UX_projects_rootPath,UX_sharedMcpServers_name,UX_teammates_name", indexes.filter(t => t.startsWith("UX_")).join(","));
     const orphan = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c', 'missing', '{}', 't', 't')";

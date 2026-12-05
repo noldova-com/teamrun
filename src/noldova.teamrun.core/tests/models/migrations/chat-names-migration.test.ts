@@ -130,7 +130,7 @@ export class ChatNamesMigrationTests {
     Assert.areEqual("chatTeammates,chatWakes,chats", await names("SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
     Assert.areEqual("chatId,chatId,chatId,chatId", (await Promise.all(["messages", "drafts", "readingPositions", "chatTeammates"]
       .map(t => names(`SELECT name FROM pragma_table_info('${t}') WHERE name IN ('chatId', 'conversationId')`)))).join(","));
-    Assert.areEqual("IX_backgroundTasks_chatId,IX_chatTeammates_teammateId,IX_chatWakes_state,IX_chats_projectId,IX_messages_chatId_status,IX_runOutputs_chatId,IX_sustainAttempts_chatId,IX_waitingMessages_chatId",
+    Assert.areEqual("IX_backgroundTasks_chatId,IX_chatTeammates_teammateId,IX_chatWakes_state,IX_chats_projectId,IX_clearedPlans_chatId,IX_messages_chatId_status,IX_runOutputs_chatId,IX_sustainAttempts_chatId,IX_waitingMessages_chatId",
       await names("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_%' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
     Assert.areEqual("CREATE UNIQUE INDEX \"UX_messages_chatId_sequence\" ON \"messages\" (\"chatId\", \"sequence\")",
       (await connection.queryAsync(new SqlQuery("SELECT sql FROM sqlite_master WHERE name = 'UX_messages_chatId_sequence'")))[0]?.readString("sql"));

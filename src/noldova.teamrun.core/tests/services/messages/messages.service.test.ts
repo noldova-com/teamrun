@@ -16,6 +16,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, FolderState, Resources } from "@noldova/teamrun.core";
 import {
   ChatFolderAttachParams,
+  ChatPlanFirstParams,
+  ConversationIdParams,
   ContextUsage,
   ConversationCreateParams,
   ConversationMemberParams,
@@ -167,6 +169,66 @@ export class MessagesServiceTests {
     Assert.areEqual("reply-5", await ids(ReplyPanel.Activity));
     Assert.areEqual("Move the cache", ReplyPlan.ofDetails((await host.messages.replyPageAsync(new MessagePageParams(conversation.id, 3, null, 1), ReplyPanel.Plan))
       .replies[0]!.preview.details)?.title);
+  }
+
+  @TestMethod
+  public async clearsAChatsFinishedPlansFromThePlanPanelOnlyKeepingOnesThatRunOrWaitAndShowsAReplyThatPlansAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.setPlanFirstAsync(new ChatPlanFirstParams((await host.createConversationAsync()).id, true));
+    const other = await host.createConversationAsync();
+    const plan = (sequence: number, text: string, approved: boolean = false): MessageDetail =>
+      new MessageDetail(sequence, DetailKind.Plan, "plan", { steps: [], explanation: null, text, ...approved ? { approved: true } : {} }, "t");
+    const reply = (chatId: string, sequence: number, status: MessageStatus, details: readonly MessageDetail[]): Message => new Message(`reply-${sequence}`, chatId,
+      sequence, MessageAuthor.Provider, null, status, details, new Provenance(null, new RequestedSettings("fake", null, null, null, null, true),
+        new ObservedSettings(null, null, null, null), null, false), "t", "t", status === MessageStatus.Running ? null : "t2");
+    const done = reply(chat.id, 1, MessageStatus.Completed, [plan(0, "# Done")]);
+    await host.messages.insertAsync(done);
+    await host.messages.insertAsync(reply(chat.id, 2, MessageStatus.Running, [plan(0, "# Still writing")]));
+    await host.messages.insertAsync(reply(chat.id, 3, MessageStatus.Running, [plan(0, "# Approved", true)]));
+    await host.messages.insertAsync(reply(chat.id, 4, MessageStatus.Cancelled, [plan(0, "# Stopped")]));
+    await host.messages.insertAsync(reply(chat.id, 5, MessageStatus.Completed, [plan(0, "# Waits")]));
+    await host.messages.insertAsync(reply(other.id, 9, MessageStatus.Completed, [plan(0, "# Elsewhere")]));
+    const ids = async (chatId: string): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(chatId, null, null, 50), ReplyPanel.Plan))
+      .replies.map(t => t.preview.id).join(",");
+    const cleared = async (messageId: string): Promise<boolean | null> => (await host.messages.findSummaryAsync(messageId))?.planCleared ?? null;
+
+    const first = await host.messages.clearFinishedPlansAsync(chat);
+    const again = await host.messages.clearFinishedPlansAsync(chat);
+
+    Assert.areEqual(`${chat.id}:reply-1,reply-3,reply-4`, `${first.chatId}:${first.messageIds.join(",")}`);
+    Assert.areEqual(0, again.messageIds.length);
+    Assert.areEqual("reply-5,reply-2", await ids(chat.id));
+    Assert.areEqual("reply-9", await ids(other.id));
+    Assert.areEqual("true,false,true,true,false,null", String(await Promise.all(["reply-1", "reply-2", "reply-3", "reply-4", "reply-5", "missing"].map(cleared))));
+    Assert.areEqual("# Done|# Approved|# Stopped", (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => [1, 3, 4].includes(t.sequence))
+      .map(t => ReplyPlan.ofDetails(t.details)?.text).join("|"));
+
+    await host.messages.updateAsync(done.withDetails([...done.details, plan(1, "# Done, then planned again")]));
+
+    Assert.areEqual("reply-5,reply-2,reply-1", await ids(chat.id));
+    Assert.isFalse(await cleared("reply-1") ?? true);
+    Assert.areEqual("reply-1", (await host.messages.clearFinishedPlansAsync(chat)).messageIds.join(","));
+    Assert.areEqual("reply-5,reply-2", await ids(chat.id));
+  }
+
+  @TestMethod
+  public async forgetsAChatsClearedPlansWhenTheChatIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const kept = await host.createConversationAsync();
+    for (const [i, id] of [chat.id, kept.id].entries()) {
+      await host.messages.insertAsync(MessagesServiceTests.reply(id, i + 1, MessageStatus.Completed)
+        .withDetails([new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Done" }, "t")]));
+      await host.messages.clearFinishedPlansAsync(kept.id === id ? kept : chat);
+    }
+    const count = async (): Promise<string> => (await host.context.database.connection.queryAsync(new SqlQuery(
+      "SELECT chatId FROM clearedPlans ORDER BY chatId", []))).map(t => t.readString("chatId") === kept.id ? "kept" : "deleted").join(",");
+    const before = await count();
+
+    await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+
+    Assert.areEqual(2, before.split(",").length);
+    Assert.areEqual("kept", await count());
   }
 
   @TestMethod
