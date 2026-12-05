@@ -29,6 +29,7 @@ import {
   QuestionOption
 } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, ThemeMode } from "@noldova/ui.components.angular";
+import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { QuestionCardComponent } from "../../../../src/app/components/question-card/question-card.component";
@@ -64,7 +65,7 @@ describe("QuestionCardComponent", () => {
 
   const render = async (approval: Approval = asking(), shown: Message = reply): Promise<ChatStoreService> => {
     context.answer(MethodName.ApprovalList, () => [approval.toJson()]);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, provideMarkdown()] });
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.selectConversation("c1");

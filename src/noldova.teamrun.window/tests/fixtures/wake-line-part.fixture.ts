@@ -11,6 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import type { Message } from "@noldova/teamrun.protocol";
+import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { WakeLineComponent } from "../../src/app/components/wake-line/wake-line.component";
 import type { MessageControlState } from "../../src/app/models/message-control-state";
@@ -58,7 +59,7 @@ export class WakeLinePart {
   public static async createAsync(received: WakeReceived, message: Message = SampleData.userMessage, alone: boolean = false,
     state: MessageControlState | null = null, labelId: string | null = null): Promise<WakeLinePart> {
     const context = SampleData.createContext();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider, provideMarkdown()] });
     const part = new WakeLinePart(context, received, message, alone, state, labelId);
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
     await part.shownAsync();

@@ -131,7 +131,7 @@ describe("WakeLineComponent", () => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       PartReads.one(view, "a").click();
 
-      expect([part.texts(".wake-replies h3"), part.texts(".wake-replies strong"), part.texts(".wake-replies li"), part.texts(".wake-replies code"),
+      expect([part.texts(".wake-replies [role=heading][aria-level='3']"), part.texts(".wake-replies strong"), part.texts(".wake-replies li"), part.texts(".wake-replies code"),
         view.textContent?.includes("###"), view.textContent?.includes("**"), (box.left - heading.left) / rem, box.right <= region.right, box.height > 0,
         part.context.links]).toEqual([["1. Contradictions"], ["PROPOSED"], ["one", "two"], ["npm test"], false, false, 0, true, true,
         ["https://example.com/docs"]]);
