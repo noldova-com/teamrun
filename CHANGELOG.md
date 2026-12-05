@@ -9,8 +9,11 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Database:** TeamRun builds on context 0.0.20, which overwrites the bytes of each record TeamRun deletes from its database and, on the first start after the update, rewrites an existing database file once (#540).
 - **Git:** TeamRun ships Git 0.0.26, built on context 0.0.19 or newer and the UI kit 0.0.60 (#540).
+
+### Fixed
+
+- **Background tasks with Claude:** a task that ends just as its teammate's reply finishes, after the reply's last step, now wakes the teammate with its result, and tasks that end together wake it once with all their results; before, no reply started for it (#523).
 
 ## 0.0.15
 
@@ -34,6 +37,10 @@ The pull request that then names the version here on `main` also adds the releas
   - Esc in a terminal restores its maximized dock while no full-screen program runs;
   - the first terminal on Windows starts sooner, and the Choose a shell button shows once the shells arrive;
   - the completion list lists again after Backspace shortens the word, and Enter goes to the shell while none of its choices fits.
+
+### Fixed
+
+- **Claude chats that compact:** a reply whose start compacts the chat's context no longer opens an empty second reply that stays Running and holds the next message; a reply that Claude Code leaves unanswered ends with a note saying so, and Stop ends it at once while Claude Code is idle (#531).
 
 ## 0.0.14
 
