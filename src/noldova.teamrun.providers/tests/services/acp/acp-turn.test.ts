@@ -7,10 +7,11 @@
  */
 
 import { once } from "node:events";
+import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTurn, GrokToolGate, type IAcpPlanReader, Resources, SavedImage, StartedProcess }
@@ -262,6 +263,28 @@ export class AcpTurnTests {
     ]), JSON.stringify(completed["changes"]));
     Assert.areEqual(JSON.stringify(["D:\\repo\\new.cs"]), JSON.stringify(completed["files"]));
     Assert.isFalse(failed.hasField("changes"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async allowsAnEditOnlyInsideTheChatsScratchFolderWithoutAskingUnlessItPlansAndAsksForEveryOtherRequest(planning: boolean): Promise<void> {
+    const scratch = resolve("/data/scratch/c1");
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null, null,
+      undefined, [], undefined, undefined, false, planning, null, false, null, scratch);
+    const options = [{ optionId: "yes", name: "Allow", kind: "allow_once" }, { optionId: "no", name: "Reject", kind: "reject_once" }];
+    const ask = (id: string, kind: string, paths: readonly string[]): Promise<unknown> => turn.onRequest(id, "session/request_permission",
+      JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: id, title: "Write", kind, locations: paths.map(t => ({ path: t })) }, options }));
+    listener.decisions.push("yes", "yes", "yes", "yes", "yes", "yes");
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    const answers = [await ask("in", "edit", [join(scratch, "probe.js"), join(scratch, "deep", "notes.md")]), await ask("mixed", "edit", [join(scratch, "a"), resolve("/repo/a.ts")]),
+      await ask("unplaced", "edit", []), await ask("escaped", "edit", [join(scratch, "..", "c2", "x.js")]), await ask("relative", "edit", ["probe.js"]),
+      await ask("run", "execute", [join(scratch, "x")])];
+
+    Assert.isTrue(answers.every(t => JSON.stringify(t) === JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } })));
+    Assert.areEqual([...planning ? ["in"] : [], "mixed", "unplaced", "escaped", "relative", "run"].map(t => `s:${t}`).join(","), listener.asks.map(t => t.providerRequestId).join(","));
   }
 
   @TestMethod
