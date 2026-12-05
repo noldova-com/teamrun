@@ -1092,8 +1092,9 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     const root = ProjectActivity.rootOf(folder.path);
     const request = async (): Promise<TurnRequest> => {
       const shared = isExplorer ? SharedMcpSelection.none : await this.sharedOfAsync(turn.provider, turn.message.teammateId, folder.path);
-      return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values);
+      const scratch = this.context.chatScratch.prepare(turn.message.conversationId);
+      return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch),
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch);
     };
     const child = new SubAgentRun(Guid.createVersion7().toString(), isExplorer ? Resources.explorerType : Resources.helperType, params.description,
       requested.model, turn.message.id, parent, isExplorer);
@@ -1766,8 +1767,9 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
             else {
               const adapter = this.registry.get(requested.kind);
               const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
+              const scratch = this.context.chatScratch.prepare(reply.conversationId);
               const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-                adapter.backgroundSubAgentsNote ?? null);
+                adapter.backgroundSubAgentsNote ?? null, scratch);
               const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.conversationId, reply.teammateId);
               const awaited = !compacts && await this.isAwaitedAsync(reply);
               const told = (text: string): string => {
@@ -1777,7 +1779,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
               await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
                 item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
                 useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-                this.readIdleCompaction()), shared.notes, moved, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
+                this.readIdleCompaction(), scratch), shared.notes, moved, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
                 early);
               if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
                 this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);

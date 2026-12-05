@@ -16,6 +16,7 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { ScratchFolder } from "../scratch-folder.js";
 import { UsageValues } from "../usage-values.js";
 
 export class PiTurn {
@@ -23,6 +24,7 @@ export class PiTurn {
   private readonly stream: DeltaStream;
   private readonly reply: (message: JsonObject) => void;
   private readonly approvedTools: readonly string[];
+  private readonly scratch: string | null;
   private readonly settled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly approvals: Map<string, AbortController> = new Map();
   private readonly toolInputs: Map<string, JsonValue> = new Map();
@@ -38,11 +40,13 @@ export class PiTurn {
   private work: Promise<void> = Promise.resolve();
   private failures: unknown[] = [];
 
-  public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools: readonly string[] = []) {
+  public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools: readonly string[] = [],
+    scratch: string | null = null) {
     this.listener = listener;
     this.stream = stream;
     this.reply = reply;
     this.approvedTools = approvedTools;
+    this.scratch = scratch;
   }
 
   public get outcome(): TurnOutcome | null {
@@ -237,7 +241,9 @@ export class PiTurn {
       return;
     }
     const tool = PiTurn.text(call, Resources.piToolNameField);
-    if (this.approvedTools.some(t => Resources.formatPiMcpToolName(ProtocolResources.mcpServerName, t) === tool)) {
+    const input = PiTurn.field(call, Resources.inputField);
+    if (this.approvedTools.some(t => Resources.formatPiMcpToolName(ProtocolResources.mcpServerName, t) === tool)
+      || (PiTurn.classify(tool) === ApprovalKind.FileChange && ScratchFolder.holds(this.scratch, UsageValues.fieldOf(input, Resources.pathField)))) {
       this.reply({ type: Resources.piExtensionResponseType, id, confirmed: true });
       return;
     }

@@ -2444,7 +2444,8 @@ export interface IConversationEngine {
   setResponderAsync(params: ConversationResponderParams): Promise<Conversation>;
 
   /**
-   * Drops the modes, the noted shared MCP server failures and the stopped commands kept for deleted chats.
+   * Drops the modes, the noted shared MCP server failures and the stopped commands kept for deleted chats, and removes their scratch
+   * folders; a scratch folder the system refuses to remove is logged and kept for the next `sweepFoldersAsync`.
    * @param conversationIds The deleted chats' ids.
    */
   forgetAsync(conversationIds: readonly string[]): Promise<void>;
@@ -2560,7 +2561,8 @@ export interface IConversationEngine {
 
   /**
    * Releases, as `releaseFolderAsync` does, every own folder in the data folder whose conversation is gone or now has a project; the
-   * runtime runs it at its start. It releases no further folder once the signal aborts. Never rejects.
+   * runtime runs it at its start, then removes every scratch folder whose conversation is gone. It releases no further folder once the
+   * signal aborts. Never rejects.
    * @param signal Aborts when the sweep should stop, such as when the runtime part deactivates.
    */
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
@@ -3641,6 +3643,10 @@ export declare class Resources {
    * The data directory's folder that holds the chats' own folders: `chats`.
    */
   public static readonly chatsDirectoryName: string;
+  /**
+   * The data directory's folder that holds the chats' scratch folders: `scratch`.
+   */
+  public static readonly scratchDirectoryName: string;
   public static readonly gitHeadFileName: string;
   public static readonly gitConfigFileName: string;
   public static readonly gitObjectsDirectoryName: string;
@@ -3769,6 +3775,10 @@ export declare class Resources {
    * Parameter name of a background task's command line.
    */
   public static readonly commandParameterName: string;
+  /**
+   * Parameter name of a turn's scratch folder.
+   */
+  public static readonly scratchDirectoryParameterName: string;
   /**
    * Parameter name of a background task's status.
    */
@@ -4930,8 +4940,10 @@ export declare class Resources {
    * @param command The app's command and the module's, such as `teamrun teamrun`, that the note's commands begin with, or `null` when the app has none, which leaves the note out of a turn without the tools.
    * @param hasTools Whether the turn has TeamRun's tools, which then replace the commands, and whose note says a read-only mode answers in the reply, since it refuses `teamrun_send_message`; `false` by default.
    * @param subAgentsNote The adapter's `backgroundSubAgentsNote`, or `null`, the default, which leaves it out.
+   * @param scratch The chat's scratch folder, which `formatScratchNote` names after the plan note, or `null`, the default, which leaves it out.
    */
-  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null): string;
+  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
+    scratch?: string | null): string;
 
   /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
@@ -5028,10 +5040,19 @@ export declare class Resources {
   public static formatCommandWakeLost(commandId: string): string;
 
   /**
-   * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`.
+   * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`, then the scratch folder's note when it has one.
    * @param role The teammate's role, or `null`.
+   * @param scratch The chat's scratch folder, or `null`, the default, which leaves its note out.
    */
-  public static formatSubAgentInstructions(role: string | null): string;
+  public static formatSubAgentInstructions(role: string | null, scratch?: string | null): string;
+
+  /**
+   * The note that names a chat's scratch folder in a teammate's instructions: the place for the scripts, notes, probes and outputs the
+   * teammate makes for itself, which it writes freely and TeamRun removes with the chat, while anything the person should keep goes in
+   * the working folder.
+   * @param scratch The scratch folder's path.
+   */
+  public static formatScratchNote(scratch: string): string;
 
   /**
    * The refusal of a sub-agent start that names an agent TeamRun can't run, which names the ones it can.
@@ -6076,6 +6097,14 @@ export declare class Resources {
   public static formatChatFolderKept(conversationId: string, reason: string): string;
 
   /**
+   * The log line of a chat's scratch folder that couldn't be removed.
+   * @param conversationId The conversation id.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchFolderKept(conversationId: string, reason: string): string;
+
+  /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
    * @param conversationId The conversation id.
    * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
@@ -6097,6 +6126,13 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatChatFoldersNotSwept(reason: string): string;
+
+  /**
+   * The log line of a start whose chats' scratch folders couldn't be listed, so none was removed.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchFoldersNotSwept(reason: string): string;
 
   /**
    * The log line of a start whose shared images couldn't be cleaned, so the start went on without it.
@@ -6946,6 +6982,11 @@ export declare class TurnRequest {
    * `false` by default. An adapter without such a cache ignores it.
    */
   public readonly compactsWhenIdle: boolean;
+  /**
+   * The chat's scratch folder, outside its working folder, where the provider lets the teammate write without asking, or `null` for a
+   * turn without one, such as a title's or a handover summary's.
+   */
+  public readonly scratchDirectory: string | null;
 
   /**
    * Initializes the request.
@@ -6968,6 +7009,7 @@ export declare class TurnRequest {
    * @param isolated Whether the turn is a background session with no tools, kept out of the provider's own list where it allows; `false` by default.
    * @param command The message as a `/` command, or `null`, the default; a non-null command must not be blank.
    * @param compactsWhenIdle Whether the provider may compact the chat's live session while it is idle; `false` by default.
+   * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -6989,7 +7031,8 @@ export declare class TurnRequest {
     instructionsWithoutTools?: string | null,
     isolated?: boolean,
     command?: string | null,
-    compactsWhenIdle?: boolean);
+    compactsWhenIdle?: boolean,
+    scratchDirectory?: string | null);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -7698,6 +7741,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The own folders of the conversations without a project, under the data directory.
    */
   public readonly chatFolders: ChatFolders;
+  /**
+   * The chats' scratch folders, under the data directory.
+   */
+  public readonly chatScratch: ChatScratchFolders;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string);
 
@@ -7791,6 +7838,44 @@ export declare class ChatFolders {
    * Deletes the folder with what it holds; nothing when it is missing.
    * @param conversationId The conversation id.
    * @throws {Error} When the system refuses, after retrying a few times.
+   */
+  public remove(conversationId: string): void;
+}
+
+/**
+ * The chats' scratch folders, `<data directory>/scratch/<conversation id>`, beside the chats' own folders and never inside a working
+ * folder, so no checkpoint covers them. A teammate keeps the scripts, notes, probes and outputs it makes for itself there, and every
+ * provider writes there without asking; a chat's scratch folder goes when the chat does.
+ */
+export declare class ChatScratchFolders {
+  /**
+   * @param dataDirectory The data directory.
+   */
+  public constructor(dataDirectory: string);
+
+  /**
+   * @param conversationId The conversation id.
+   * @returns The folder's path, whether or not it exists.
+   */
+  public pathOf(conversationId: string): string;
+
+  /**
+   * Makes the folder when it is missing, keeping what it holds.
+   * @param conversationId The conversation id.
+   * @returns The folder's path.
+   * @throws {Error} When the system refuses to make it.
+   */
+  public prepare(conversationId: string): string;
+
+  /**
+   * @returns The ids of the folders under the data directory's `scratch` folder, in no set order.
+   */
+  public list(): readonly string[];
+
+  /**
+   * Removes the folder and what it holds, if it exists.
+   * @param conversationId The conversation id.
+   * @throws {Error} When the system refuses to remove it.
    */
   public remove(conversationId: string): void;
 }

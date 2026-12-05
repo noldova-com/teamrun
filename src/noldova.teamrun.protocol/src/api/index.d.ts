@@ -1940,6 +1940,11 @@ export declare class Resources {
    */
   public static readonly changesNoteField: string;
   /**
+   * The scratchRootField protocol value: the payload field of a reply's file change detail that names its chat's scratch folder, the folder for the
+   * teammate's own temporary files, whose files the reply's files card and the Changes panel leave out.
+   */
+  public static readonly scratchRootField: string;
+  /**
    * The writesField protocol value: the payload field of a command step that lists the files its command names as written, as the command
    * gives them, relative to the folder it ran in or absolute.
    */

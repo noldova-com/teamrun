@@ -142,6 +142,16 @@ export class KeptSessions {
         return;
       await this.releaseFolderAsync(conversationId, signal);
     }
+    await this.sweepScratchAsync(signal);
+  }
+
+  public releaseScratch(conversationId: string): void {
+    try {
+      this.context.chatScratch.remove(conversationId);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatScratchFolderKept(conversationId, Resources.formatFailureKind(error)));
+    }
   }
 
   public forget(conversationId: string): void {
@@ -149,6 +159,7 @@ export class KeptSessions {
       this.closeSessions(kind, [...sessionIds]);
     this.nativeSessions.delete(conversationId);
     this.forgotten.add(conversationId);
+    this.releaseScratch(conversationId);
   }
 
   public noteSession(conversationId: string, kind: string, nativeSessionId: string | null | undefined): void {
@@ -170,6 +181,23 @@ export class KeptSessions {
     void Promise.resolve().then(() => adapter.closeSessions?.(nativeSessionIds)).catch((error: unknown) => {
       this.log?.write(Resources.formatKeptSessionsNotClosed(kind, Resources.formatFailureKind(error)));
     });
+  }
+
+  private async sweepScratchAsync(signal: AbortSignal): Promise<void> {
+    let conversationIds: readonly string[];
+    try {
+      conversationIds = this.context.chatScratch.list();
+    }
+    catch (error) {
+      this.log?.write(Resources.formatScratchFoldersNotSwept(Resources.formatFailureKind(error)));
+      return;
+    }
+    for (const conversationId of conversationIds) {
+      if (signal.aborted)
+        return;
+      if (Object.isNull(await this.conversations.findAsync(conversationId)))
+        this.releaseScratch(conversationId);
+    }
   }
 
   private async requireTargetAsync(conversation: Conversation, messageId: string): Promise<Message> {

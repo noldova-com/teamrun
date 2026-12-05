@@ -180,6 +180,7 @@ export class Resources {
   public static readonly wakeSubAgentLostOpening: string = "TeamRun restarted before your sub-agent ";
   public static readonly resumeSource: string = "resume";
   public static readonly changesNoteField: string = "changesNote";
+  public static readonly scratchRootField: string = "scratchRoot";
   public static readonly writesField: string = "writes";
   public static readonly unnamedWritesField: string = "unnamedWrites";
   public static readonly cancelledReplyNotes: readonly string[] = ["The reply was cancelled.", "Cancelled before this participant started."];

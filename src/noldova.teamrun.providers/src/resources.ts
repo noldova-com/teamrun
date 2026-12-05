@@ -1957,6 +1957,7 @@ export class Resources {
   public static readonly chatGptAccountType: string = "chatgpt";
   public static readonly codexUnknownPlan: string = "unknown";
   public static readonly workspaceWriteSandbox: string = "workspace-write";
+  public static readonly codexWorkspaceWriteSetting: string = "sandbox_workspace_write";
   public static readonly readOnlySandbox: string = "read-only";
   public static readonly dangerFullAccessSandbox: string = "danger-full-access";
   public static readonly onRequestApprovalPolicy: string = "on-request";

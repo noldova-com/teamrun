@@ -75,6 +75,7 @@ import type { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import { Resources } from "../../resources.js";
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import { ChatScratchFolders } from "../conversations/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
 import { CommandWrites } from "./command-writes.js";
@@ -97,6 +98,7 @@ export class ReplyRun implements ITurnListener {
   private readonly approvals: IApprovalsService;
   private readonly events: IEventSink;
   private readonly imagesDirectory: string;
+  private readonly scratchDirectory: string;
   private finished: boolean = false;
   private thinkingReported: boolean = false;
   private readonly conversations: IConversationsService | null;
@@ -147,6 +149,7 @@ export class ReplyRun implements ITurnListener {
     this.approvals = approvals;
     this.events = events;
     this.imagesDirectory = join(dataDirectory, Resources.imagesDirectoryName);
+    this.scratchDirectory = new ChatScratchFolders(dataDirectory).pathOf(message.conversationId);
     this.conversations = conversations;
     this.log = log;
     this.tasks = tasks;
@@ -429,6 +432,14 @@ export class ReplyRun implements ITurnListener {
     }
   }
 
+  private stampScratch(detail: TurnDetail): TurnDetail {
+    if (detail.kind !== DetailKind.FileChange || !ReplyRun.isJsonObject(detail.payload))
+      return detail;
+
+    return new TurnDetail(detail.kind, detail.text, { ...detail.payload, [ProtocolResources.scratchRootField]: this.scratchDirectory }, detail.providerItemId,
+      detail.parentItemId);
+  }
+
   private storeImage(detail: TurnDetail): TurnDetail {
     const payload = detail.payload;
     if (!ReplyRun.isJsonObject(payload))
@@ -579,10 +590,11 @@ export class ReplyRun implements ITurnListener {
     }
     const root = this.folder.path;
     const rootKey = CommandWrites.folderKey(root);
+    const scratchKey = CommandWrites.folderKey(this.scratchDirectory);
     const folders = new Map<string, string>();
     for (const path of commands.flatMap(t => CommandWrites.targetsOf(t.payload, root).unnamedIn)) {
       const key = CommandWrites.folderKey(path);
-      if (CommandWrites.isOutside(rootKey, key) && !folders.has(key))
+      if (CommandWrites.isOutside(rootKey, key) && CommandWrites.isOutside(scratchKey, key) && !folders.has(key))
         folders.set(key, path);
     }
     if (folders.size === 0)
@@ -612,7 +624,8 @@ export class ReplyRun implements ITurnListener {
       [Resources.filesField]: changes.map(t => t.path),
       status: Resources.completedStatus,
       changes: changes.map(t => ({ path: t.path, kind: t.kind, diff: t.diff })),
-      source: Resources.workingTreeSource
+      source: Resources.workingTreeSource,
+      [ProtocolResources.scratchRootField]: this.scratchDirectory
     };
     await this.appendDetailAsync(DetailKind.FileChange, Resources.formatCommandWrites(changes.map(t => t.path).join(Resources.listSeparator)), payload);
   }
@@ -901,7 +914,7 @@ export class ReplyRun implements ITurnListener {
     this.windows.note(reported, Date.now());
     const id = reported.providerItemId;
     const known = Object.isNull(id) ? undefined : this.detailsByItem.get(id);
-    const detail = this.withRecordOf(this.storeImage(reported), known?.sequence ?? this.message.details.length);
+    const detail = this.withRecordOf(this.stampScratch(this.storeImage(reported)), known?.sequence ?? this.message.details.length);
     if (detail.kind !== DetailKind.Reasoning)
       this.thinkingReported = false;
     if (!Object.isUndefined(known))
