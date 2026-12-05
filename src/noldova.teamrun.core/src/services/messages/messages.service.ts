@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, ReplyPanel, ReplyPage,
-  ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+import { type Chat, DetailKind, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageListParams, MessagePage, type MessagePageParams, MessageStatus,
+  PlansClearedPayload, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -65,6 +65,27 @@ export class MessagesService implements IMessagesService {
 
   public async findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null> {
     return this.findOneAsync(Resources.selectMessageById, messageId, transaction);
+  }
+
+  public async findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null> {
+    const message = await this.findAsync(messageId, transaction);
+    if (Object.isNull(message))
+      return null;
+    const cleared = (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectClearedPlanSequence, [messageId])))[0];
+    return ReplySummary.fromMessage(message, !Object.isUndefined(cleared) && cleared.readInteger(Resources.planSequenceColumn) >= MessagesService.planSequenceOf(message));
+  }
+
+  public async clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.clearFinishedPlansAsync(chat, t));
+    const clearedAt = new Date().toISOString();
+    const last = await this.nextSequenceAsync(chat.id, transaction) - 1;
+    const finished = (await transaction.queryAsync(new SqlQuery(Resources.selectPlanReplies, [chat.id]))).map(t => MessagesService.read(t))
+      .filter(t => ReplyPlan.ofDetails(t.details)?.approved === true
+        || (!MessagesService.openStatuses.includes(t.status) && !(t.sequence === last && t.awaitsPlanApproval(chat))));
+    for (const reply of finished)
+      await transaction.executeAsync(new SqlQuery(Resources.upsertClearedPlan, [reply.id, chat.id, MessagesService.planSequenceOf(reply), clearedAt]));
+    return new PlansClearedPayload(chat.id, clearedAt, finished.map(t => t.id));
   }
 
   public async replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage> {
@@ -222,5 +243,9 @@ export class MessagesService implements IMessagesService {
 
   private static read(record: DataRecord): Message {
     return Message.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+  }
+
+  private static planSequenceOf(message: Message): number {
+    return Math.max(-1, ...message.details.filter(t => t.kind === DetailKind.Plan && !t.isNested).map(t => t.sequence));
   }
 }
