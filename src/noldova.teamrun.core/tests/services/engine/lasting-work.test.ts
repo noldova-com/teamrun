@@ -57,7 +57,7 @@ export class LastingWorkTests {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
     const ada = await LastingWorkTests.teammateAsync(host, "Ada");
-    host.adapter.turnTexts = [["Started."], ["All 12 pass."], ["Thanks."]];
+    host.adapter.turnTexts = [["Started."], ["Stopped."]];
     let started = false;
     host.adapter.holdTurn = async (request, signal) => {
       const token = SenderEnvironment.read(request.environment);
@@ -78,16 +78,14 @@ export class LastingWorkTests {
     const during = (await host.engine.readLastingWorkAsync()).filter(t => !t.key.startsWith(Resources.lastingTaskKey));
     const changedDuring = changes;
     await during.find(t => t.key.startsWith(Resources.lastingSubAgentKey))?.stop?.();
-    await host.adapter.requested(3);
-    await host.engine.waitForIdle();
-    const after = await host.engine.readLastingWorkAsync();
+    await host.until("the stopped sub-agent's work to end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
     unsubscribe();
 
     Assert.areEqual(JSON.stringify([["Ada's sub-agent Slow is running.", true], ["Ada is waiting for the sub-agent Slow to wake it.", false]]),
       JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
     Assert.areEqual(1, changedDuring);
     Assert.isTrue(changes > changedDuring);
-    Assert.areEqual(0, after.length);
+    Assert.areEqual(2, host.adapter.requests.length);
   }
 
   @TestMethod
