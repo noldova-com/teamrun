@@ -459,7 +459,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     try {
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
-        request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow);
+        request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
+        this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
+          ?? Resources.claudeDisplayName);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
@@ -841,7 +843,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.systemPrompt = String.empty;
     }
     const window = request.requested.contextWindow;
-    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window } };
+    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed,
+      ...Object.isNull(window) ? {} : { autoCompactWindow: window, env: { [Resources.claudeAutoCompactWindowVariable]: String(window) } } };
     if (!Object.isNull(resume))
       options.resume = resume;
     if (!Object.isNull(resume) && !Object.isNull(request.resumeAt)) {

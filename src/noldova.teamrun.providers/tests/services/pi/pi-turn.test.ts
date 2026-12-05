@@ -228,6 +228,21 @@ export class PiTurnTests {
   }
 
   @TestMethod
+  public async givesACommandToolItsShellCommandAndTheToolsLanguage(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "npm test" } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "powershell", args: { command: "Get-ChildItem" } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "bash", args: {} },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "write", args: { path: "a.ts", command: "x" } });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([["npm test", "bash"], ["Get-ChildItem", "powershell"], [null, null], [null, null]]),
+      JSON.stringify(listener.details.map(t => ["shellCommand", "shellLanguage"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+  }
+
+  @TestMethod
   public async namesTheFilesItsCommandsWriteAndSendTheirOutputToInEachShell(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);

@@ -189,7 +189,7 @@ export class ClaudeTurnTests {
     Assert.areEqual(DetailKind.Command, listener.details[2]?.kind);
     Assert.areEqual("11111111-1111-1111-1111-111111111111:4", listener.details[2]?.providerItemId);
     Assert.areEqual("{\"tool\":\"Bash\",\"input\":{\"command\":\"ls -la\"},\"toolUseId\":\"tu-1\",\"title\":\"Listed the folder\",\"writes\":[],"
-      + "\"unnamedWrites\":[],\"outputWrites\":[]}", JSON.stringify(listener.details[2]?.payload));
+      + "\"unnamedWrites\":[],\"outputWrites\":[],\"shellCommand\":\"ls -la\",\"shellLanguage\":\"bash\"}", JSON.stringify(listener.details[2]?.payload));
     Assert.areEqual(DetailKind.FileChange, listener.details[3]?.kind);
     Assert.areEqual(DetailKind.Note, listener.details[4]?.kind);
     Assert.areEqual("{\"toolUseId\":\"tu-1\",\"isError\":false}", JSON.stringify(listener.details[8]?.payload));
@@ -219,6 +219,26 @@ export class ClaudeTurnTests {
 
     const titles = listener.details.filter(t => t.kind === DetailKind.Command).map(t => (t.payload as { title?: string } | null)?.title ?? "-");
     Assert.areEqual("Find foo|Searched for foo in src|Read a.ts|-|-", titles.join("|"));
+  }
+
+  @TestMethod
+  public async givesACommandItsShellCommandAndItsToolsLanguage(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, "s-1", new DeltaStream(listener, 1));
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-1", "none", "high", []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [
+        SdkMessages.toolUse("tu-1", "Bash", { command: "ls -la" }),
+        SdkMessages.toolUse("tu-2", "PowerShell", { command: "Get-ChildItem" })
+      ], "claude-sonnet-5"),
+      SdkMessages.success("s-1", "All done")
+    ]);
+
+    await TurnFeed.consume(turn, query);
+
+    const shells = listener.details.filter(t => t.kind === DetailKind.Command)
+      .map(t => ["shellCommand", "shellLanguage", "shellOutput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null));
+    Assert.areEqual(JSON.stringify([["ls -la", "bash", null], ["Get-ChildItem", "powershell", null]]), JSON.stringify(shells));
   }
 
   @TestMethod

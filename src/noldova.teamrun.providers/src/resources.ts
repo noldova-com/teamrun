@@ -245,6 +245,7 @@ export class Resources {
     ""].join("\n");
   public static readonly piCommandTools: readonly string[] = ["bash", "powershell"];
   public static readonly piPowerShellTool: string = "powershell";
+  public static readonly shellLanguages: Readonly<Record<ShellDialect, string>> = { Posix: "bash", PowerShell: "powershell", Cmd: "bat" };
   public static readonly piFileTools: readonly string[] = ["edit", "write"];
   public static readonly piThinkingLevels: readonly string[] = ["off", "minimal", "low", "medium", "high"];
   public static readonly piExtendedThinkingLevels: readonly string[] = ["xhigh", "max"];
@@ -2310,6 +2311,21 @@ export class Resources {
   public static readonly terminalStatusKey: string = "status";
   public static readonly terminalExitCodeKey: string = "exit_code";
   public static readonly terminalOutputKey: string = "output";
+  public static readonly terminalShellKey: string = "shell";
+  public static readonly terminalWslShell: string = "wsl";
+  public static readonly terminalShellDialects: ReadonlyMap<string, ShellDialect> = new Map([
+    ["bash", ShellDialect.Posix],
+    ["git-bash", ShellDialect.Posix],
+    ["sh", ShellDialect.Posix],
+    ["zsh", ShellDialect.Posix],
+    [Resources.terminalWslShell, ShellDialect.Posix],
+    ["pwsh", ShellDialect.PowerShell],
+    ["powershell", ShellDialect.PowerShell],
+    ["cmd", ShellDialect.Cmd]
+  ]);
+  public static readonly terminalWslShellPrefix: string = "wsl-";
+  public static readonly terminalVsShellPrefix: string = "vs-";
+  public static readonly terminalVsShellSeparator: string = "-";
   public static readonly killedTerminalStatus: string = "Killed";
   public static readonly runningTerminalStatuses: readonly string[] = ["Running", "AwaitingInput"];
   public static readonly terminalStillRunning: string = "(still running in the terminal)";
@@ -2406,6 +2422,7 @@ export class Resources {
   public static readonly claudeResetsAtField: string = "resets_at";
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
   public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
+  public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
   public static readonly claudeContextWindowPresets: readonly number[] = [200_000, 400_000, 1_000_000];
   public static readonly claudeContextDetail: "summary" = "summary";
   public static readonly claudeUsageTimeout: number = 10000;
@@ -3378,6 +3395,14 @@ export class Resources {
 
   public static formatCodexReviewStarted(hint: string): string {
     return `Codex reviews ${hint}.`;
+  }
+
+  public static formatClaudeModelWindowNote(model: string, window: string, chosen: string): string {
+    return `${model} has a ${window} context window, below the ${chosen} chosen.`;
+  }
+
+  public static formatClaudeWindowCappedNote(window: string, chosen: string): string {
+    return `Claude Code's managed settings cap the context window at ${window}, below the ${chosen} chosen.`;
   }
 
   public static formatContextCompacted(kind: string): string {
