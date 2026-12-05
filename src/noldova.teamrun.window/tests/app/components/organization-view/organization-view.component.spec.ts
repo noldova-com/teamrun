@@ -2010,11 +2010,13 @@ describe("OrganizationViewComponent", () => {
 
     it.each([ThemeMode.Light, ThemeMode.Dark])("hides the chat from the header's Chat toggle, the chart taking the freed width at the same zoom and place, and shows it again with its recipient, draft and scroll, keeping the choice on the server, in %s", async mode => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
-      await create(context => context.answer(MethodName.MessagePage, t => {
-        const chatId = MessagePageParams.fromJson(t).chatId;
-        return SampleData.page(Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
-          MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp)), false, false).toJson();
-      }));
+      const aliceChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+        false, null, new OrganizationChat("my-organization", "alice"));
+      const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
+        MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
+      await create(context => context
+        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
       const toggle = (): HTMLElement => one(".top .chat-shown");
       const looks = (): unknown[] => [toggle().textContent?.trim(), toggle().classList.contains("nol-button-primary"), toggle().getAttribute("aria-pressed")];
@@ -2387,6 +2389,7 @@ describe("OrganizationViewComponent", () => {
         const tools = box(".top .tools");
         const key = box(".top .status-key");
         const cards = box(".top .cards-show");
+        const chat = box(".top .chat-shown");
         const edit = box(".top .edit");
         const canvas = box(".chart > nol-canvas");
         const bar = box(".chart .nol-canvas-bar");
@@ -2409,10 +2412,11 @@ describe("OrganizationViewComponent", () => {
         }
         AppearanceFixture.expectPixels(edit.right, tools.right);
         AppearanceFixture.expectPixels(cards.left - headcount.right, space(2));
-        AppearanceFixture.expectPixels(edit.left - cards.right, space(2));
+        AppearanceFixture.expectPixels(chat.left - cards.right, space(2));
+        AppearanceFixture.expectPixels(edit.left - chat.right, space(2));
         AppearanceFixture.expectPixels(tools.right, top.right - space(4));
-        AppearanceFixture.expectPixels(Math.min(...[key, headcount, cards, edit].map(t => t.top)) - top.top, space(2));
-        for (const view of [key, headcount, cards, edit])
+        AppearanceFixture.expectPixels(Math.min(...[key, headcount, cards, chat, edit].map(t => t.top)) - top.top, space(2));
+        for (const view of [key, headcount, cards, chat, edit])
           expect(Math.abs(view.top + view.height / 2 - (top.top + (top.height - 1) / 2))).toBeLessThanOrEqual(0.5);
         expect(tools.left).toBeGreaterThan(key.right);
       });
