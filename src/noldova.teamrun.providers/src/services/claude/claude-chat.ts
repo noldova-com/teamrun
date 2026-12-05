@@ -831,13 +831,12 @@ export class ClaudeChat {
     this.applied = turn;
     wake.onInterrupt(() => {
       turn.markInterrupted();
-      if (this.waker?.turn !== turn)
-        return;
-      if (this.unstarted.isRunning)
+      const current = this.waker?.turn === turn;
+      if (current && this.unstarted.isRunning)
         this.endUnstartedWake(null);
-      else if (this.idleReported)
+      else if (current && this.idleReported)
         void this.closeStepAsync(this.endOpenWakeAsync(null, this.query));
-      else
+      else if (current)
         this.interruptQuery();
     });
     return turn;
