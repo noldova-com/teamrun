@@ -218,10 +218,15 @@ export class FormatterService {
     const note = message.details.find(t => this.isWakeNote(t));
     if (Object.isUndefined(note))
       return null;
-    const command = FormatterService.payloadOf(note)?.[ProtocolResources.commandField];
-    const start = Object.isString(command) ? note.text.indexOf(`\`${command}\``) : -1;
-    return start < 0 || !Object.isString(command) ? [note.text]
-      : [note.text.slice(0, start), command, note.text.slice(start + command.length + 2)];
+    const start = note.text.indexOf(Resources.codeMark);
+    const end = note.text.lastIndexOf(Resources.codeMark);
+    return end <= start || !Object.isNull(this.wakeTextOf(message, ProtocolResources.descriptionField))
+      ? [note.text]
+      : [note.text.slice(0, start), note.text.slice(start + 1, end), note.text.slice(end + 1)];
+  }
+
+  public wakeCommandOf(message: Message): string | null {
+    return this.wakeTextOf(message, ProtocolResources.commandField);
   }
 
   public isWorkingTreeEvidence(detail: MessageDetail): boolean {
@@ -801,6 +806,12 @@ export class FormatterService {
     if (text.startsWith(ProtocolResources.wakeCommandLostOpening))
       return ProtocolResources.wakeCommandTask;
     return text.startsWith(ProtocolResources.wakeSubAgentLostOpening) ? ProtocolResources.wakeSubAgentTask : null;
+  }
+
+  private wakeTextOf(message: Message, field: string): string | null {
+    const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
+    const text = payload?.[field];
+    return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
   }
 
   private static payloadOf(detail: MessageDetail): JsonObject | null {

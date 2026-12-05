@@ -4879,10 +4879,12 @@ export declare class Resources {
   public static formatHandOffStopped(names: readonly string[]): string;
 
   /**
-   * The note at the top of a reply the provider started on its own: the background task whose end started it, or that a task's end did.
+   * The note at the top of a reply the provider started on its own: the background task whose end started it, by its description's first line, else by
+   * its command's first line in backticks, with an ellipsis when the command goes on, or that a task's end did.
+   * @param description The task's short description, or `null` when the provider gave none.
    * @param command The task's command, or `null` when the provider named none.
    */
-  public static formatWakeNote(command: string | null): string;
+  public static formatWakeNote(description: string | null, command: string | null): string;
 
   /**
    * The note at the top of a reply that a chat's wake started: the chat the work went to, with no ID.
@@ -7214,8 +7216,12 @@ export declare class TurnWake {
    * Whether the provider asks to compact an idle chat's live session before its prompt cache expires, rather than reporting a turn it began.
    */
   public readonly compaction: boolean;
+  /**
+   * The task's short description, such as `Run the probes`, or `null` when the provider gave none.
+   */
+  public readonly description: string | null;
 
-  public constructor(taskId: string | null, command: string | null, compaction?: boolean);
+  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null);
 }
 
 /**

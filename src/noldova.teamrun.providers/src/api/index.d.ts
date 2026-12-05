@@ -8634,9 +8634,10 @@ export declare class ClaudeTasks {
    * Handles a `task_notification` message: a started task sends the rest of the output file it follows when that is the file the message names, or
    * else the end of the named file, and ends with Claude Code's status.
    * @param message The message.
-   * @returns The ended task's shown command, or `null` for a task that wasn't shown, once the listener took the task's end.
+   * @returns The wake for the ended task, once the listener took the task's end: its shown command and its own description, or neither for a task
+   * that wasn't shown.
    */
-  public handleNotificationAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskNotificationMessage): Promise<string | null>;
+  public handleNotificationAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskNotificationMessage): Promise<TurnWake>;
 
   /**
    * Stops every task still running through Claude Code's `stopTask`, as Stop does, waiting at most the given time, then stops following each one's

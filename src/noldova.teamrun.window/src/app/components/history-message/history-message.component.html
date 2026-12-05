@@ -65,7 +65,11 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.wakeNoteSlot">
     @if (areSlotsShown()) {
       @if (wakeNote(); as parts) {
-        <p class="wake-note">{{ parts[0] }}@if (parts.length > 1) {<code>{{ parts[1] }}</code>{{ parts[2] }}}</p>
+        @if (wakeCommand(); as command) {
+          <p class="wake-note" tabindex="0" [nolTooltip]="command">{{ parts[0] }}@if (parts.length > 1) {<code>{{ parts[1] }}</code>{{ parts[2] }}}</p>
+        } @else {
+          <p class="wake-note">{{ parts[0] }}@if (parts.length > 1) {<code>{{ parts[1] }}</code>{{ parts[2] }}}</p>
+        }
       }
     }
   </ng-template>

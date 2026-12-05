@@ -89,6 +89,31 @@ export class WakeRepliesTests {
   }
 
   @TestMethod
+  public async marksAWakeByItsTasksDescriptionAndKeepsTheCommandInTheNotesPayload(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const alice = await WakeRepliesTests.teammateAsync(host, "Alice");
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice run the probes", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync(sent.replies[0]?.id ?? String.empty);
+    Assert.isNotNull(reply);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+
+    const wake = await listener.onWakeAsync(new TurnWake("task-1", "node probe.ts --all\nnode report.ts", false, "Run the probes"));
+    Assert.isNotNull(wake);
+    wake.end(new TurnResult(TurnOutcome.Completed, "native-1", new ObservedSettings("fake", "fake-small", null, null), null));
+    await host.engine.waitForIdle();
+
+    const woken = await WakeRepliesTests.afterAsync(host, conversation.id, reply.sequence);
+    const shown = await host.messages.findAsync(woken[0]?.id ?? String.empty);
+    const note = shown?.details[0];
+    Assert.areEqual(JSON.stringify([DetailKind.Note, "Started when the background task Run the probes ended.",
+      { source: "wake", taskId: "task-1", command: "node probe.ts --all\nnode report.ts", description: "Run the probes" }]),
+    JSON.stringify([note?.kind, note?.text, note?.payload]));
+  }
+
+  @TestMethod
   public async startsNoTurnForAWakeWhoseChatIsForgottenWhileTheWakeIsPrepared(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
