@@ -373,29 +373,36 @@ describe("ActivityBlockComponent", () => {
     expect([[...expansion.activity()], [...expansion.activityClosed()]]).toEqual([[3], []]);
   });
 
-  it("renders a thought's Markdown and a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks", async () => {
+  it("renders a thought's Markdown as a reply's text is rendered, with no raw marks", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Reasoning, "Weighing the parser.\n**Then** the `build`.", null, SampleData.timestamp)
     ]);
+    const thought = render(new ReplyExpansion(), thinking, true);
+    const root = thought.nativeElement as HTMLElement;
+    await click(thought, root.querySelector<HTMLButtonElement>("button.step"));
+    await Wait.until(() => expect(root.querySelector(".step-thought strong")).not.toBeNull(), MarkdownWait.coldImport);
+    const texts = (selector: string): (string | null)[] => [...root.querySelectorAll(selector)].map(t => t.textContent);
+
+    expect([texts(".step-thought strong"), texts(".step-thought code"), texts(".step-thought").some(t => t?.includes("**") === true)])
+      .toEqual([["Then"], ["build"], false]);
+  });
+
+  it("renders a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks", async () => {
+    TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     const exploring = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
         new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp),
       new MessageDetail(1, DetailKind.Note, "Found **it** in `parser.ts`.", { toolUseId: "ta" }, SampleData.timestamp)
     ]);
-    const thought = render(new ReplyExpansion(), thinking, true);
-    await click(thought, (thought.nativeElement as HTMLElement).querySelector<HTMLButtonElement>("button.step"));
-    const opened = new ReplyExpansion();
-    opened.activity.set(new Set([0]));
-    const agent = render(opened, exploring);
-    const [thoughtRoot, agentRoot] = [thought.nativeElement as HTMLElement, agent.nativeElement as HTMLElement];
-    await Wait.until(() => expect(thoughtRoot.querySelector(".step-thought strong")).not.toBeNull(), MarkdownWait.coldImport);
-    await Wait.until(() => expect(agentRoot.querySelector(".sub-agent-output strong")).not.toBeNull(), MarkdownWait.coldImport);
-    const texts = (root: HTMLElement, selector: string): (string | null)[] => [...root.querySelectorAll(selector)].map(t => t.textContent);
+    const agent = render(new ReplyExpansion(), exploring);
+    const root = agent.nativeElement as HTMLElement;
+    await click(agent, root.querySelector<HTMLButtonElement>(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+    await Wait.until(() => expect(root.querySelector(".sub-agent-output strong")).not.toBeNull(), MarkdownWait.coldImport);
+    const texts = (selector: string): (string | null)[] => [...root.querySelectorAll(selector)].map(t => t.textContent);
 
-    expect([texts(thoughtRoot, ".step-thought strong"), texts(thoughtRoot, ".step-thought code"), texts(agentRoot, ".sub-agent-output p"),
-      texts(agentRoot, ".sub-agent-output code"), [...texts(thoughtRoot, ".step-thought"), ...texts(agentRoot, ".sub-agent-output")].some(t => t?.includes("**") === true)])
-      .toEqual([["Then"], ["build"], ["claude-haiku-5 · 3 tool uses · 1,200 tokens", "Found it in parser.ts."], ["parser.ts"], false]);
+    expect([texts(".sub-agent-output p"), texts(".sub-agent-output code"), texts(".sub-agent-output").some(t => t?.includes("**") === true)])
+      .toEqual([["claude-haiku-5 · 3 tool uses · 1,200 tokens", "Found it in parser.ts."], ["parser.ts"], false]);
   });
 
   it("shows the Activity panel's steps as compact rows with each kind's glyph and a thought glyph for reasoning, and opens each body below its row", async () => {

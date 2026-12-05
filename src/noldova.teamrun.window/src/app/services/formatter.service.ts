@@ -446,7 +446,7 @@ export class FormatterService {
       startedAt,
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
       ...output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
-      ...Object.isNull(this.subAgentPlanOf(message, detail.sequence)) ? {} : { hasOutputControl: true },
+      ...output.length === 0 && Object.isNull(this.subAgentPlanOf(message, detail.sequence)) ? {} : { hasOutputControl: true },
       children
     });
   }

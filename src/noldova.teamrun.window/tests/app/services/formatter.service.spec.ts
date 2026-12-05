@@ -1186,8 +1186,8 @@ describe("FormatterService", () => {
       ], MessageStatus.Running));
       const done = ended(SubAgentStatus.Completed);
 
-      expect([done.status, done.duration, done.output, done.children.map(t => t.status)])
-        .toEqual([ToolCallStatus.Succeeded, 3000, "claude-haiku-5\n\nFound it in parser.ts", [ToolCallStatus.Cancelled]]);
+      expect([done.status, done.duration, done.output, done.hasOutputControl, done.children.map(t => t.status)])
+        .toEqual([ToolCallStatus.Succeeded, 3000, "claude-haiku-5\n\nFound it in parser.ts", true, [ToolCallStatus.Cancelled]]);
       expect([SubAgentStatus.Failed, SubAgentStatus.Stopped].map(t => ended(t).status)).toEqual([ToolCallStatus.Failed, ToolCallStatus.Cancelled]);
       expect(ended(SubAgentStatus.Completed, true).output).toBe("claude-haiku-5\n\nFinished the scan");
       expect(formatter().stepOf(Required.of(formatter().activity(reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Failed))]))[0]), null).isFailed).toBe(true);
