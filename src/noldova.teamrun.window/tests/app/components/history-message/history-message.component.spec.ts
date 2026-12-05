@@ -2068,7 +2068,7 @@ describe("HistoryMessageComponent", () => {
     expect(statRows(await openStats())[0]).toEqual(new StatRow("row", "Tokens in", "260,000"));
   });
 
-  it("names a reply's default model in its author's tooltip as its provider does", async () => {
+  it("names a reply's provider and default model in its author's tooltip as its provider does", async () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
     context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), copilot.toJson()]);
     await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["codex", "copilot"]));
@@ -2078,10 +2078,10 @@ describe("HistoryMessageComponent", () => {
     const description = (): string | null => messageView().authorDescription();
 
     render(reply("copilot"));
-    expect(description()).toBe("Auto · medium");
+    expect(description()).toBe("GitHub Copilot · Auto · medium");
 
     render(reply("codex"));
-    expect(description()).toBe("medium");
+    expect(description()).toBe("Codex · medium");
   });
 
   it("names a reply's model in its author's tooltip and its stats by the display name of its provider's model list once that list is loaded", async () => {
@@ -2093,11 +2093,11 @@ describe("HistoryMessageComponent", () => {
 
     await store().modelCatalogs.load("codex", "a1");
 
-    await Wait.until(() => expect(description()).toBe("GPT-5 · high"));
-    expect(before).toBe("gpt-5 · high");
+    await Wait.until(() => expect(description()).toBe("Codex · GPT-5 · high"));
+    expect(before).toBe("Codex · gpt-5 · high");
   });
 
-  it("puts a reply's state in its header after its author, its model and effort in the tooltip of its author's name and avatar, and greys an unavailable teammate", async () => {
+  it("puts a reply's state in its header after its author, its provider, model and effort in the tooltip of its author's name and avatar, and greys an unavailable teammate", async () => {
     const teammates = new TeammateFixture(context);
     const reply = (teammate: Teammate): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Cancelled, [], SampleData.provenance,
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammate.id, teammate.name);
@@ -2105,8 +2105,8 @@ describe("HistoryMessageComponent", () => {
     render(reply(teammates.alice));
     const avatar = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-message-avatar");
 
-    expect([...one(".nol-message-header").children].map(t => t.textContent?.trim())).toEqual(["A", "Alice", "·\u00a0Codex", "Cancelled"]);
-    expect(messageView().authorDescription()).toBe("gpt-5 · high");
+    expect([...one(".nol-message-header").children].map(t => t.textContent?.trim())).toEqual(["A", "Alice", "Cancelled"]);
+    expect(messageView().authorDescription()).toBe("Codex · gpt-5 · high");
     expect(box(".nol-message-author").left).toBeGreaterThan(box(".nol-message-avatar").right);
     expect(Math.abs(middleOf(box(".nol-message-header .nol-chip")) - middleOf(box(".nol-message-author")))).toBeLessThanOrEqual(1);
     expect(element().querySelector(".nol-avatar-unavailable, .nol-message-author-unavailable")).toBeNull();
@@ -2117,46 +2117,53 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-author-unavailable")).not.toBeNull();
   });
 
-  it.each([ThemeMode.Light, ThemeMode.Dark])("names a teammate's reply's provider a space-1 gap after its name, smaller and centred on it, in a header as tall as an unnamed reply's, and cuts the provider first in a narrow chat, in %s", async mode => {
+  it.each([ThemeMode.Light, ThemeMode.Dark])("shows only a teammate's name in its reply's header for every provider, once when it is the provider's name, its state chip a header gap after it, in a header as tall as an unnamed reply's, in %s", async mode => {
     AppearanceFixture.apply(FixtureTheme.theme, mode);
+    const kinds = [new ProviderKind("codex", "Codex", true), new ProviderKind("claude", "Claude Code", true), new ProviderKind("copilot", "GitHub Copilot", true),
+      new ProviderKind("cursor", "Cursor", true), new ProviderKind("grok", "Grok", true), new ProviderKind("opencode", "OpenCode", true),
+      new ProviderKind("antigravity", "Antigravity", true), new ProviderKind("pi", "Pi", true), new ProviderKind("muse", "Muse Code", true), new ProviderKind("acp-kiro", "Kiro", true)];
+    context.answer(MethodName.ProviderKindList, () => kinds.map(t => t.toJson()));
+    await Wait.until(() => expect(store().kinds()).toHaveLength(kinds.length));
     const teammates = new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates()).toHaveLength(3));
-    const reply = (teammateId: string | null, teammateName: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Cancelled,
-      [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
-    const size = (selector: string): number => parseFloat(getComputedStyle(one(selector)).fontSize);
-    render(reply(null, null));
+    const reply = (kind: string, teammateId: string | null, teammateName: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1",
+      MessageStatus.Cancelled, [], new Provenance(null, new RequestedSettings(kind, "gpt-5", "high"), new ObservedSettings(kind, null, null, null), null, false),
+      SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
+    const header = (): string[] => [...one(".nol-message-header").children].map(t => t.textContent?.trim() ?? String.empty);
+    const expectChipGap = (): void => AppearanceFixture.expectPixels(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right,
+      box(".nol-message-author").left - box(".nol-message-avatar").right);
+    render(reply("codex", null, null));
     const unnamed = box(".nol-message-header").height;
-    expect([textOf(".nol-message-author"), element().querySelector(".reply-provider")]).toEqual(["Codex · Work", null]);
+    const unnamedHeader = header();
+    const shown: string[][] = [];
+    const described: (string | null)[] = [];
+    for (const kind of kinds) {
+      await show(reply(kind.id, teammates.alice.id, teammates.alice.name));
+      shown.push(header());
+      described.push(messageView().authorDescription());
+      AppearanceFixture.expectPixels(box(".nol-message-header").height, unnamed);
+      expectChipGap();
+    }
+    await show(reply("codex", teammates.alice.id, "Codex"));
 
-    await show(reply(teammates.alice.id, teammates.alice.name));
-    const name = box(".nol-message-author");
-    const provider = box(".reply-provider");
-    const header = box(".nol-message-header");
-    expect([textOf(".nol-message-author"), textOf(".reply-provider"), size(".reply-provider") < size(".nol-message-author")]).toEqual(["Alice", "·\u00a0Codex", true]);
-    AppearanceFixture.expectPixels(provider.left - name.right, AppearanceFixture.measureLook("space-1"));
-    AppearanceFixture.expectPixels(middleOf(provider), middleOf(name));
-    AppearanceFixture.expectPixels(header.height, unnamed);
-
-    const free = header.right - Math.max(...[...one(".nol-message-header").children].map(t => t.getBoundingClientRect().right));
-    element().style.setProperty("width", `${element().getBoundingClientRect().width - free - provider.width / 2}px`);
-    const cut = one(".reply-provider");
-    expect([cut.scrollWidth > cut.clientWidth, cut.clientWidth > 0, getComputedStyle(cut).textOverflow, one(".nol-message-author").scrollWidth <= one(".nol-message-author").clientWidth])
-      .toEqual([true, true, "ellipsis", true]);
-    AppearanceFixture.expectPixels(box(".nol-message-header").height, unnamed);
-    expect(box(".nol-message-header .nol-chip").right).toBeLessThanOrEqual(box(".nol-message-header").right + 0.5);
+    expect(unnamedHeader.slice(1)).toEqual(["Codex", "Cancelled"]);
+    expect(shown).toEqual(kinds.map(() => ["A", "Alice", "Cancelled"]));
+    expect(described).toEqual(kinds.map(t => `${t.displayName} · gpt-5 · high`));
+    expect([header().slice(1), one(".nol-message-header").textContent?.split("Codex").length]).toEqual([["Codex", "Cancelled"], 2]);
+    expectChipGap();
   });
 
-  it("names the provider a reply ran on, after its provider is removed or its teammate moves to another", async () => {
+  it("names the provider a reply ran on in its author's tooltip, after its provider is removed or its teammate moves to another", async () => {
     const teammates = new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates()).toHaveLength(3));
     render(new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
       new Provenance("removed", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, "1.0"), "s1", false),
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammates.alice.id, teammates.alice.name));
 
-    expect([textOf(".nol-message-author"), textOf(".reply-provider")]).toEqual(["Alice", "·\u00a0Claude Code"]);
+    expect([textOf(".nol-message-author"), messageView().authorDescription()]).toEqual(["Alice", "Claude Code"]);
   });
 
-  it("shows a reply's model and effort under its teammate's name in the kit's tooltip, a space-2 gap above the name or the avatar and centred on it, on hover over either and on the name's focus, its state chip a header gap after its provider", async () => {
+  it("shows a reply's model and effort under its teammate's name in the kit's tooltip, a space-2 gap above the name or the avatar and centred on it, on hover over either and on the name's focus, its state chip a header gap after its name", async () => {
     const teammates = new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates()).toHaveLength(3));
     render(new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Cancelled, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
@@ -2197,9 +2204,10 @@ describe("HistoryMessageComponent", () => {
     TestBed.inject(FocusMonitor).focusVia(name, "keyboard");
     const focused = await tooltipAsync(name);
 
-    expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, element().querySelector(".nol-message-header")?.textContent?.includes("gpt-5")])
-      .toEqual([["Alice", "gpt-5 · high"], ["Alice", "gpt-5 · high"], ["Alice", "gpt-5 · high"], true, 0, false]);
-    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".reply-provider").right - (box(".nol-message-author").left - box(".nol-message-avatar").right)))
+    const headerText = element().querySelector(".nol-message-header")?.textContent ?? String.empty;
+    expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, headerText.includes("gpt-5"), headerText.includes("Codex")])
+      .toEqual([["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], true, 0, false, false]);
+    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right - (box(".nol-message-author").left - box(".nol-message-avatar").right)))
       .toBeLessThanOrEqual(1);
   });
 

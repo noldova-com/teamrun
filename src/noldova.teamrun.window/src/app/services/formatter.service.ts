@@ -59,13 +59,6 @@ export class FormatterService {
     return teammateName ?? this.providerLine(providerKind, providers.find(t => t.id === providerId), kinds);
   }
 
-  public replyProvider(message: Message, kinds: readonly ProviderKind[]): string | null {
-    if (Object.isNull(message.teammateName))
-      return null;
-    const kind = message.provenance?.observed.kind ?? message.provenance?.requested.kind;
-    return kinds.find(t => t.id === kind)?.displayName ?? null;
-  }
-
   public providerName(kind: string, kinds: readonly ProviderKind[]): string {
     return kinds.find(t => t.id === kind)?.displayName ?? kind;
   }
@@ -583,6 +576,13 @@ export class FormatterService {
       ? Resources.formatModelNotAvailable(fallback ?? Resources.providerDefaultModel, FormatterService.listedName(requested.model, catalog))
       : Object.isNull(named) ? fallback : FormatterService.listedName(named, catalog);
     const line = Resources.formatProvenance(null, model, observed.effort ?? requested.effort);
+    return String.isNullOrWhitespace(line) ? null : line;
+  }
+
+  public authorDescription(message: Message, kinds: readonly ProviderKind[], catalog?: ModelCatalog): string | null {
+    const kind = message.provenance?.observed.kind ?? message.provenance?.requested.kind;
+    const provider = kinds.find(t => t.id === kind)?.displayName ?? null;
+    const line = Resources.formatProvenance(provider, this.modelLine(message, kinds, catalog), null);
     return String.isNullOrWhitespace(line) ? null : line;
   }
 

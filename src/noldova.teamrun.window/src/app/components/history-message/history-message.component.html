@@ -8,14 +8,11 @@ LICENSE file in the root directory of this source tree.
 
 <nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="message().id" [labelId]="labelId()" [layout]="column" [flashStart]="ownFlashStart()"
   [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [fileLinks]="!isPerson()" [math]="!isPerson()" [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="references()" (linkOpen)="openLink($event)"
-  [folderLinks]="folderLinks()" [authorDescription]="modelLine()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)" (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
+  [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)" (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
   [shellRunOutputs]="bodyRunOutputs()" [shellRunStates]="bodyRunStates()">
   <ng-template nolShellRunOutput let-block>
     <nol-teamrun-inline-terminal [owner]="terminalOwner()" [messageId]="message().id" [site]="resources.runBodySite" [block]="block" />
   </ng-template>
-  @if (replyProvider(); as provider) {
-    <span nolMessageHeader class="reply-provider" [nolTooltip]="provider" [nolTooltipTruncated]="true">{{ resources.formatReplyProvider(provider) }}</span>
-  }
   @if (senderChat(); as chat) {
     <button type="button" nolMessageHeader class="sender-chat" (click)="openSenderChat(chat)">{{ senderLine() }}</button>
   } @else if (senderLine(); as line) {
