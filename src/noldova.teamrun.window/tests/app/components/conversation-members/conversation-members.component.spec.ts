@@ -420,7 +420,7 @@ describe("ConversationMembersComponent", () => {
 
   it("adds an extra folder chosen in the folder picker from the folder menu, marks a missing one, and removes one from the same menu", async () => {
     let folders: readonly string[] = [];
-    const answer = (): unknown => SampleData.conversation.withExtraFolders(folders, SampleData.timestamp).toJson();
+    const answer = () => SampleData.conversation.withExtraFolders(folders, SampleData.timestamp).toJson();
     await create(t => t.answer(MethodName.ChatFolderAdd, u => {
       folders = [...folders, ChatFolderAttachParams.fromJson(u).folder];
       return answer();

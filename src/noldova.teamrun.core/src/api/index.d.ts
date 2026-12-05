@@ -170,6 +170,7 @@ import type {
   OrganizationChat,
   OrganizationCreateParams,
   OrganizationReportParams,
+  ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
   OrganizationIdParams,
