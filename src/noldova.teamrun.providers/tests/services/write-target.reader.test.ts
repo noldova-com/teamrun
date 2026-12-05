@@ -170,6 +170,32 @@ export class WriteTargetReaderTests {
   }
 
   @TestMethod
+  @TestData("echo hi > a.txt", ShellDialect.Posix, "a.txt|a.txt")
+  @TestData("echo hi >> a.txt", ShellDialect.Posix, "a.txt|a.txt")
+  @TestData("echo hi >| a.txt", ShellDialect.Posix, "a.txt|a.txt")
+  @TestData("make 2> err.log", ShellDialect.Posix, "err.log|err.log")
+  @TestData("make &> build.log", ShellDialect.Posix, "build.log|build.log")
+  @TestData("make &>> build.log", ShellDialect.Posix, "build.log|build.log")
+  @TestData("ls > out.txt 2>&1", ShellDialect.Posix, "out.txt|out.txt")
+  @TestData("make | tee -a build.log logs/copy.log", ShellDialect.Posix, "build.log|logs/copy.log|build.log|logs/copy.log")
+  @TestData("cd /tmp && echo hi > 'my file.txt'", ShellDialect.Posix, "/tmp/my file.txt|/tmp/my file.txt")
+  @TestData("echo hi > /dev/null", ShellDialect.Posix, "|")
+  @TestData("sort < in.txt", ShellDialect.Posix, "|")
+  @TestData("exec 3<> lock.txt", ShellDialect.Posix, "lock.txt|")
+  @TestData("touch a.txt && rm b.txt", ShellDialect.Posix, "a.txt|b.txt|")
+  @TestData("Get-Process > procs.txt", ShellDialect.PowerShell, "procs.txt|procs.txt")
+  @TestData("Get-Process | Tee-Object -FilePath t.txt", ShellDialect.PowerShell, "t.txt|t.txt")
+  @TestData("Get-Process | Out-File \"out dir/p.txt\"", ShellDialect.PowerShell, "out dir/p.txt|out dir/p.txt")
+  @TestData("Set-Content a.txt x", ShellDialect.PowerShell, "a.txt|")
+  @TestData("dir > list.txt", ShellDialect.Cmd, "list.txt|list.txt")
+  @TestData("dir 2> err.txt", ShellDialect.Cmd, "err.txt|err.txt")
+  @TestData("copy a b", ShellDialect.Cmd, "b|b/a|")
+  public readsTheFilesAScriptSendsItsOutputTo(script: string, dialect: ShellDialect, filesAndOutputs: string): void {
+    const targets = WriteTargetReader.targetsOf(script, dialect);
+    Assert.areEqual(filesAndOutputs, `${targets?.files.join("|")}|${targets?.outputs.join("|")}`);
+  }
+
+  @TestMethod
   @TestData("git status")
   @TestData("bash -lc 'echo \"x'")
   public readsNoCallThatIsNotAReadableShellWrapper(command: string): void {

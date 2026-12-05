@@ -124,6 +124,25 @@ export class FileChangeReaderTests {
   }
 
   @TestMethod
+  public leavesOutOfTheCardTheFilesTheRepliesCommandsSentTheirOutputToAndKeepsThemAmongItsEdits(): void {
+    const message = FileChangeReaderTests.message([
+      { tool: "Edit", input: { file_path: "/repo/log.txt", old_string: "a", new_string: "b" }, toolUseId: "t1" },
+      { files: ["/repo/build.log", "/repo/src.ts"], status: "completed", source: "workingTree", changes: [
+        { path: "/repo/build.log", kind: "add", diff: "@@ -0,0 +1 @@\n+ok\n", commandOutput: true },
+        { path: "/repo/src.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n", commandOutput: false },
+        { path: "/repo/log.txt", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n", commandOutput: true }
+      ] },
+      { files: ["/tmp/test.log"], status: "completed", source: "workingTree",
+        changes: [{ path: "/tmp/test.log", kind: "add", diff: String.empty, commandOutput: true }] }
+    ]);
+
+    Assert.areEqual("/repo/log.txt:update|/repo/build.log:add|/repo/src.ts:update|/tmp/test.log:add",
+      new FileChangeReader().editsOf(message).map(t => `${t.path}:${t.kind}`).join("|"));
+    Assert.areEqual("/repo/log.txt:update:1:1|/repo/src.ts:update:1:1",
+      new FileChangeReader().editedFilesOf(message).map(t => `${t.path}:${t.kind}:${t.additions}:${t.deletions}`).join("|"));
+  }
+
+  @TestMethod
   public keepsTheToolCallsLinesForAFileTheWorkingTreeComparedWithoutItsWholeDiff(): void {
     const cut = Array.from({ length: Resources.maximumDiffLines }, (_, i) => i === 0 ? "@@ -1,500 +1,500 @@" : ` line ${i}`).join("\n");
     const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([

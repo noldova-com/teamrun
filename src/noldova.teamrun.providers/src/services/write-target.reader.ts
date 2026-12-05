@@ -23,6 +23,7 @@ export class WriteTargetReader {
   private readonly dialect: ShellDialect;
   private readonly files: Set<string> = new Set();
   private readonly unnamedIn: Set<string> = new Set();
+  private readonly outputs: Set<string> = new Set();
   private readonly groups: string[] = [];
   private readonly pushed: string[] = [];
   private folder: string = String.empty;
@@ -77,7 +78,7 @@ export class WriteTargetReader {
       }
     }
 
-    return this.command(words) && this.groups.length === 0 ? new WriteTargets([...this.files], [...this.unnamedIn]) : null;
+    return this.command(words) && this.groups.length === 0 ? new WriteTargets([...this.files], [...this.unnamedIn], [...this.outputs]) : null;
   }
 
   private redirect(operator: string, target: ShellToken): void {
@@ -85,7 +86,7 @@ export class WriteTargetReader {
       this.unnamed();
     if (!Resources.writingRedirects.includes(operator) || (operator === Resources.duplicateRedirect && Resources.duplicateTargetPattern.test(target.text)))
       return;
-    this.write(target);
+    this.write(target, operator !== Resources.readWriteRedirect);
   }
 
   private command(words: readonly ShellToken[]): boolean {
@@ -138,7 +139,7 @@ export class WriteTargetReader {
       case WriteKind.PopFolder:
         return this.popFolder();
       case WriteKind.Files:
-        operands.forEach(t => this.write(t));
+        operands.forEach(t => this.write(t, Resources.outputCommands.includes(name)));
         return true;
       case WriteKind.Copy:
       case WriteKind.Move: {
@@ -211,7 +212,7 @@ export class WriteTargetReader {
         return this.popFolder();
       case WriteKind.Files:
         if (!Object.isUndefined(path) && !call.named.has(Resources.variableParameter))
-          this.write(path);
+          this.write(path, Resources.outputCommands.includes(name));
         return true;
       case WriteKind.NewItem: {
         const type = named(Resources.itemTypeParameters);
@@ -345,15 +346,19 @@ export class WriteTargetReader {
     return true;
   }
 
-  private write(target: ShellToken): void {
+  private write(target: ShellToken, isOutput: boolean = false): void {
     if (target.items.length > 0) {
-      target.items.forEach(t => this.write(t));
+      target.items.forEach(t => this.write(t, isOutput));
       return;
     }
     if (Resources.nullDevices.includes(target.text.toLowerCase()))
       return;
-    if (target.isLiteral && target.text.length > 0)
-      this.files.add(this.pathOf(target.text));
+    if (target.isLiteral && target.text.length > 0) {
+      const path = this.pathOf(target.text);
+      this.files.add(path);
+      if (isOutput)
+        this.outputs.add(path);
+    }
     else
       this.unnamed();
   }

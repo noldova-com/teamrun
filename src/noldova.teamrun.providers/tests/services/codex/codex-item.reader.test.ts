@@ -39,9 +39,9 @@ export class CodexItemReaderTests {
       command, cwd: "/tmp/w", status: "inProgress" }))?.payload;
 
     Assert.areEqual(JSON.stringify({ command: "/bin/bash -lc 'printf hi > greet.sh && make'", cwd: "/tmp/w", exitCode: null, status: "inProgress",
-      writes: ["greet.sh"], unnamedWrites: ["."] }), JSON.stringify(read("/bin/bash -lc 'printf hi > greet.sh && make'")));
+      writes: ["greet.sh"], unnamedWrites: ["."], outputWrites: ["greet.sh"] }), JSON.stringify(read("/bin/bash -lc 'printf hi > greet.sh && make'")));
     Assert.areEqual(JSON.stringify({ command: "pwsh -Command 'Remove-Item a.txt'", cwd: "/tmp/w", exitCode: null, status: "inProgress", writes: ["a.txt"],
-      unnamedWrites: [] }), JSON.stringify(read("pwsh -Command 'Remove-Item a.txt'")));
+      unnamedWrites: [], outputWrites: [] }), JSON.stringify(read("pwsh -Command 'Remove-Item a.txt'")));
     Assert.areEqual(JSON.stringify({ command: "/bin/bash -lc 'echo \"x'", cwd: "/tmp/w", exitCode: null, status: "inProgress" }),
       JSON.stringify(read("/bin/bash -lc 'echo \"x'")));
   }

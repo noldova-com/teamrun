@@ -634,20 +634,23 @@ export class AcpTurnTests {
     const update = (value: JsonObject): Promise<void> => turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: value }));
     const writes = (id: string): string => listener.details.filter(t => t.providerItemId === `agent-tool-${id}`).map(t => {
       const payload = AcpTurnTests.payloadOf(t).toJson();
-      return `${JSON.stringify(payload["writes"] ?? null)}:${JSON.stringify(payload["unnamedWrites"] ?? null)}`;
+      return ["writes", "unnamedWrites", "outputWrites"].map(name => JSON.stringify(payload[name] ?? null)).join(":");
     }).join(",");
     await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
 
     await update({ sessionUpdate: "tool_call", toolCallId: "plain", title: "Run", kind: "execute", status: "pending", rawInput: { command: "echo hi > /tmp/a.txt" } });
+    await update({ sessionUpdate: "tool_call", toolCallId: "logged", title: "Run", kind: "execute", status: "pending",
+      rawInput: { command: "touch b.ts && npm test 2>&1 | tee -a \"logs/test run.log\"" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "wrapped", title: "Run", kind: "execute", status: "pending",
       rawInput: { command: "bash -lc 'cd /tmp && make'" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "none", title: "Run", kind: "execute", status: "pending" });
     await update({ sessionUpdate: "tool_call", toolCallId: "read", title: "Read", kind: "read", status: "pending", rawInput: { command: "echo hi > b.txt" } });
 
-    Assert.areEqual("[\"/tmp/a.txt\"]:[]", writes("plain"));
-    Assert.areEqual("[]:[\"/tmp\"]", writes("wrapped"));
-    Assert.areEqual("null:null", writes("none"));
-    Assert.areEqual("null:null", writes("read"));
+    Assert.areEqual("[\"/tmp/a.txt\"]:[]:[\"/tmp/a.txt\"]", writes("plain"));
+    Assert.areEqual("[\"b.ts\",\"logs/test run.log\"]:[\".\"]:[\"logs/test run.log\"]", writes("logged"));
+    Assert.areEqual("[]:[\"/tmp\"]:[]", writes("wrapped"));
+    Assert.areEqual("null:null:null", writes("none"));
+    Assert.areEqual("null:null:null", writes("read"));
   }
 
   @TestMethod

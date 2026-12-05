@@ -132,6 +132,7 @@ import { BackgroundTaskStoreService } from "../../../../src/app/services/backgro
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
@@ -505,6 +506,38 @@ describe("HistoryMessageComponent", () => {
 
     await click(toggle);
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
+  });
+
+  it("leaves out of a finished reply's files card, its rows and its counts, the files its commands sent their output to, and shows no card when they are all it changed", async () => {
+    const changed = (changes: readonly Record<string, string | boolean>[]): MessageDetail[] => [
+      detail(0, DetailKind.Command, "> npx prettier -w src.ts > build.log", { tool: "Bash", writes: ["src.ts", "build.log"], unnamedWrites: ["."],
+        outputWrites: ["build.log"] }),
+      detail(1, DetailKind.FileChange, "Changed files", { files: changes.map(t => t["path"]), status: "completed", source: "workingTree", changes }),
+      detail(2, DetailKind.Text, "Done.")
+    ];
+    const source = { path: "D:\\repo\\src.ts", kind: "update", diff: "@@ -1 +1 @@\n-let a\n+let a;\n" };
+    const log = { path: "D:\\repo\\build.log", kind: "add", diff: "@@ -0,0 +1,2 @@\n+checked\n+done\n", commandOutput: true };
+    const card = async (): Promise<unknown[]> => {
+      await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
+      if (textOf("nol-teamrun-edited-files .header .chevron") === "chevron_right")
+        await click(element().querySelector("nol-teamrun-edited-files button.header"));
+      return [[...element().querySelectorAll("nol-teamrun-edited-files .header > span")].map(t => t.textContent?.trim()),
+        [...element().querySelectorAll("nol-teamrun-edited-files .path")].map(t => t.textContent?.trim())];
+    };
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([source])));
+    const alone = await card();
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([source, log])));
+    const withLog = await card();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([{ ...source, commandOutput: false }, log])));
+    const markedFalse = await card();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([log])));
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
+
+    const title = Resources.formatActivitySummary(TestBed.inject(FormatterService).fileChangeParts(["update"]));
+    expect(alone).toEqual([[Resources.editedFilesGlyph, title, "+1 -1"], ["D:\\repo\\src.ts"]]);
+    expect([withLog, markedFalse]).toEqual([alone, alone]);
+    expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
   });
 
   describe("the latest step under a collapsed Working line", () => {

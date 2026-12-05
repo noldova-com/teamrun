@@ -244,6 +244,7 @@ export class Resources {
     "}",
     ""].join("\n");
   public static readonly piCommandTools: readonly string[] = ["bash", "powershell"];
+  public static readonly piPowerShellTool: string = "powershell";
   public static readonly piFileTools: readonly string[] = ["edit", "write"];
   public static readonly piThinkingLevels: readonly string[] = ["off", "minimal", "low", "medium", "high"];
   public static readonly piExtendedThinkingLevels: readonly string[] = ["xhigh", "max"];
@@ -1672,6 +1673,8 @@ export class Resources {
     [ShellDialect.Cmd]: /^\d+$/u
   };
   public static readonly writingRedirects: readonly string[] = ["&>>", "&>", "<>", ">>", ">|", ">&", ">"];
+  public static readonly readWriteRedirect: string = "<>";
+  public static readonly outputCommands: readonly string[] = ["tee", "tee-object", "out-file"];
   public static readonly hereDocumentRedirects: readonly string[] = ["<<", "<<-"];
   public static readonly tabStrippingRedirect: string = "<<-";
   public static readonly duplicateRedirect: string = ">&";

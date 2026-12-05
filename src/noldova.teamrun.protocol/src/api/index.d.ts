@@ -1929,6 +1929,16 @@ export declare class Resources {
    */
   public static readonly unnamedWritesField: string;
   /**
+   * The outputWritesField protocol value: the payload field of a command step that lists the files, given like its writes, that the command
+   * sends its own output to, through a redirect or `tee`, rather than changing them some other way.
+   */
+  public static readonly outputWritesField: string;
+  /**
+   * The commandOutputField protocol value: the field, `true`, of a working-tree change whose file a command of the reply sent its own
+   * output to, which the reply's edited-files card leaves out and the Changes panel still lists.
+   */
+  public static readonly commandOutputField: string;
+  /**
    * The texts of the notes that replies stored before TeamRun stopped writing them say when they were cancelled; a cancelled reply's note
    * with one of these texts is its status, not a step.
    */
@@ -11357,6 +11367,13 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[];
+  /**
+   * Parses and merges the changes a reply's edited-files card lists: its edits, leaving out the working-tree changes of files its commands
+   * only sent their own output to, such as a log a redirect or `tee` wrote.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
+   */
+  public editedFilesOf(message: Message): readonly FileEdit[];
 }
 
 /**

@@ -331,17 +331,22 @@ export declare class WriteTargets {
    * The folders, given like {@link files}, where the command ran a program or wrote a target this reader can't name; `.` is the folder it ran in.
    */
   public readonly unnamedIn: readonly string[];
+  /**
+   * The files among {@link files} that the command sends its own output to, through a redirect or `tee`.
+   */
+  public readonly outputs: readonly string[];
 
   /**
    * Creates the targets.
    * @param files The files the command names as written.
    * @param unnamedIn The folders where it may write files it doesn't name.
+   * @param outputs The files it sends its output to, none by default.
    */
-  public constructor(files: readonly string[], unnamedIn: readonly string[]);
+  public constructor(files: readonly string[], unnamedIn: readonly string[], outputs?: readonly string[]);
 
   /**
    * Returns the payload fields of a command step that carry the targets.
-   * @returns The `writes` and `unnamedWrites` fields.
+   * @returns The `writes`, `unnamedWrites` and `outputWrites` fields.
    */
   public toJson(): JsonObject;
 }
@@ -5675,6 +5680,8 @@ export declare class Resources {
   public static readonly shellGlobCharacters: Readonly<Record<ShellDialect, string>>;
   public static readonly descriptorPatterns: Readonly<Record<ShellDialect, RegExp>>;
   public static readonly writingRedirects: readonly string[];
+  public static readonly readWriteRedirect: string;
+  public static readonly outputCommands: readonly string[];
   public static readonly hereDocumentRedirects: readonly string[];
   public static readonly tabStrippingRedirect: string;
   public static readonly duplicateRedirect: string;
@@ -5936,6 +5943,7 @@ export declare class Resources {
   public static readonly piReadOnlyTools: readonly string[];
   public static readonly piApprovalsExtension: string;
   public static readonly piCommandTools: readonly string[];
+  public static readonly piPowerShellTool: string;
   public static readonly piFileTools: readonly string[];
   public static readonly piThinkingLevels: readonly string[];
   public static readonly piExtendedThinkingLevels: readonly string[];

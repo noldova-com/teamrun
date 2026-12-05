@@ -9605,8 +9605,12 @@ export declare class CommandTargets {
    * The folders where the step may write files it doesn't name.
    */
   public readonly unnamedIn: readonly string[];
+  /**
+   * The files the step names as targets of its own output, through a redirect or `tee`, at absolute paths.
+   */
+  public readonly outputs: readonly string[];
 
-  public constructor(files: readonly string[], unnamedIn: readonly string[]);
+  public constructor(files: readonly string[], unnamedIn: readonly string[], outputs?: readonly string[]);
 }
 
 /**
@@ -9614,6 +9618,11 @@ export declare class CommandTargets {
  * turn, for the reply's working-tree evidence of them.
  */
 export declare class CommandWrites {
+  /**
+   * The chat's folder.
+   */
+  public readonly root: string;
+
   /**
    * Initializes the reads for one turn.
    * @param root The chat's folder.
@@ -9642,7 +9651,7 @@ export declare class CommandWrites {
    * Reads a command step's targets: the files it names, at absolute paths, and the folders where it may write files it doesn't name. A step
    * whose provider gave no targets may write anywhere in the folder it ran in. A path from the home folder resolves there, and on Windows a
    * path rooted without a drive counts as unnamed in its own folder as written, such as `/tmp`, since a POSIX shell and PowerShell read it
-   * differently.
+   * differently. The files it sends its own output to are among its files, and listed again as its outputs.
    * @param payload The command step's payload.
    * @param root The chat's folder, which the step's `cwd` and the targets resolve against.
    * @param platform The platform the command ran on, as `process.platform` names it, which it is by default.

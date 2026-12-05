@@ -542,10 +542,11 @@ export class ReplyRun implements ITurnListener {
     const changes = evidence.changes.filter(t => this.windows.covers(t.path, root));
     const outside = evidence.changes.filter(t => !changes.includes(t));
     if (changes.length > 0) {
+      const outputs = this.outputKeys(root);
       const payload = {
         [Resources.filesField]: changes.map(t => t.path),
         status: Resources.completedStatus,
-        changes: changes.map(t => ({ path: t.path, kind: t.kind, diff: t.diff })),
+        changes: changes.map(t => ReplyRun.changeJson(t, outputs)),
         source: Resources.workingTreeSource
       };
       await this.appendDetailAsync(DetailKind.FileChange, Resources.formatWorkingTreeChanges(ReplyRun.namesOf(root, changes)), payload);
@@ -603,13 +604,24 @@ export class ReplyRun implements ITurnListener {
     const changes = evidence.changes;
     if (changes.length === 0)
       return;
+    const outputs = this.outputKeys(writes.root);
     const payload = {
       [Resources.filesField]: changes.map(t => t.path),
       status: Resources.completedStatus,
-      changes: changes.map(t => ({ path: t.path, kind: t.kind, diff: t.diff })),
+      changes: changes.map(t => ReplyRun.changeJson(t, outputs)),
       source: Resources.workingTreeSource
     };
     await this.appendDetailAsync(DetailKind.FileChange, Resources.formatCommandWrites(changes.map(t => t.path).join(Resources.listSeparator)), payload);
+  }
+
+  private outputKeys(root: string): ReadonlySet<string> {
+    return new Set(this.message.details.filter(t => t.kind === DetailKind.Command)
+      .flatMap(t => CommandWrites.targetsOf(t.payload, root).outputs).map(t => CommandWrites.pathKey(t)));
+  }
+
+  private static changeJson(change: WorkingTreeChange, outputs: ReadonlySet<string>): JsonObject {
+    const json: JsonObject = { path: change.path, kind: change.kind, diff: change.diff };
+    return outputs.has(CommandWrites.pathKey(change.path)) ? { ...json, [ProtocolResources.commandOutputField]: true } : json;
   }
 
   private static namesOf(root: string, changes: readonly WorkingTreeChange[]): string {

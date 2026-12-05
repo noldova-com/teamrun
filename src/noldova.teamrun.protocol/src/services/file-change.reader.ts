@@ -22,6 +22,14 @@ export class FileChangeReader {
   }
 
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[] {
+    return FileChangeReader.read(details, true);
+  }
+
+  public editedFilesOf(message: Message): readonly FileEdit[] {
+    return FileChangeReader.read(message.details, false);
+  }
+
+  private static read(details: readonly MessageDetail[], withOutputs: boolean): readonly FileEdit[] {
     const edits: FileEdit[] = [];
     const compared = new Map<FileEdit, boolean>();
     for (const detail of details) {
@@ -29,7 +37,8 @@ export class FileChangeReader {
         continue;
       const changes = FileChangeReader.arrayOf(detail.payload[Resources.changesField]);
       if (detail.kind === DetailKind.FileChange && !Object.isNull(changes))
-        edits.push(...FileChangeReader.readCodexChanges(changes, FileChangeReader.sendsContent(detail.payload),
+        edits.push(...FileChangeReader.readCodexChanges(changes.filter(t => withOutputs || !FileChangeReader.isCommandOutput(t)),
+          FileChangeReader.sendsContent(detail.payload),
           detail.payload[Resources.sourceField] === Resources.workingTreeSource ? compared : null));
       else
         edits.push(...FileChangeReader.readClaudeTool(detail.payload));
@@ -174,6 +183,10 @@ export class FileChangeReader {
   private static keyOf(path: string): string {
     const slashed = path.replaceAll(Resources.backslash, Resources.slash);
     return Resources.drivePathPattern.test(path) || path.includes(Resources.backslash) ? slashed.toLowerCase() : slashed;
+  }
+
+  private static isCommandOutput(change: JsonValue): boolean {
+    return FileChangeReader.isJsonObject(change) && change[Resources.commandOutputField] === true;
   }
 
   private static isJsonObject(value: JsonValue | undefined): value is JsonObject {
