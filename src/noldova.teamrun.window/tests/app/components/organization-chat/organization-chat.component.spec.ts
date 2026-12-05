@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AttachmentInput, AuthStatus, ChatResponderParams, Conversation, ConversationIdParams, ConversationListParams, ConversationMember, Department, DetailKind, EventName, Harness,
+  AttachmentInput, AuthStatus, ChatResponder, Conversation, ConversationIdParams, ConversationListParams, ConversationMember, Department, DetailKind, EventName, Harness,
   Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendParams, MessageSendResult, MessageStatus,
   MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
@@ -166,27 +166,34 @@ describe("OrganizationChatComponent", () => {
     expect([opened, sent()[0]?.chatId, sent()[0]?.responderTeammateId, sent()[0]?.text]).toEqual([[], "org-alice", "alice", "Ready?"]);
   });
 
-  it("starts a teammate's new Organization chat on that teammate's type and provider, not the default provider's", async () => {
+  it.each([false, true])("keeps the teammate Core makes a new Organization chat's responder, saving no other, the window still reading its chats: %s", async late => {
     const claude = new Provider("claude-1", "claude", "Work", "D:/profiles/claude", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+    let release = (): void => undefined;
+    const held = new Promise<void>(resolve => {
+      release = resolve;
+    });
     organization = SampleData.organizationOf([design], placed("alice", "bob", "grok"));
     openAnswer = id => {
-      kept = [chatOf(id)];
+      kept = [chatOf(id).withResponder(new ChatResponder(id))];
+      listing = late ? held : Promise.resolve();
       context.emit(EventName.StateInvalidated, null);
-      return chatOf(id).toJson();
+      return Required.of(kept[0]).toJson();
     };
     await create(OrganizationTarget.teammate("grok"), data => {
       data.teammates.push(new Teammate("grok", "Grok", null, claude.id, Harness.Provider, null, null, "t", "t"));
       data.members.push(new ConversationMember("org-grok", "grok", "t", null, false));
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), claude.toJson()]);
     });
-    const responders = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationResponderSet))
-      .map(t => ChatResponderParams.fromJson(t.parameters)).filter(t => t.chatId === "org-grok")
-      .map(t => [t.responder?.teammateId ?? "none", t.responder?.requested?.kind ?? "none", t.responder?.providerId ?? "none"].join(" "));
-
-    await Wait.until(() => expect(responders()).not.toHaveLength(0));
+    await Wait.until(() => expect(box()).not.toBeNull());
     await fixture.whenStable();
 
-    expect([opened, [...new Set(responders())]]).toEqual([["grok"], ["none claude claude-1"]]);
+    release();
+
+    await Wait.until(() => expect(ChatStoreService.of(context).conversation("org-grok")?.responder?.teammateId).toBe("grok"));
+    await type("Ready?");
+    await sendNow();
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+    expect([opened, TeammateFixture.respondersSetIn(context, "org-grok"), sent()[0]?.responderTeammateId]).toEqual([["grok"], [], "grok"]);
   });
 
   it("opens the teammate's Organization chat once when it has none, and the next teammate's when the choice moves", async () => {

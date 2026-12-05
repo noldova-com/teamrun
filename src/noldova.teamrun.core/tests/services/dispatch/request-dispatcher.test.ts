@@ -306,16 +306,19 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async opensATeammatesOrganizationChatInTheDefaultOrganizationOnceAndReturnsTheSameChatAgain(): Promise<void> {
+  public async opensATeammatesOrganizationChatInTheDefaultOrganizationOnceWithThatTeammateAsItsResponderAndReturnsTheSameChatAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
 
     const opened = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
     const again = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
+    await RequestDispatcherTests.succeed(host, MethodName.ConversationResponderSet, new ConversationResponderParams(opened.id, null).toJson());
+    const kept = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
 
     Assert.isNotNull(opened.organizationChat);
-    Assert.areEqual(`${ada.id} ${opened.id}`, `${opened.organizationChat.teammateId} ${again.id}`);
+    Assert.areEqual(`${ada.id} ${opened.id} ${ada.id} ${ada.id} null`,
+      `${opened.organizationChat.teammateId} ${again.id} ${String(opened.responder?.teammateId)} ${String(again.responder?.teammateId)} ${String(kept.responder)}`);
   }
 
   @TestMethod
