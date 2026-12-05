@@ -46,8 +46,10 @@ export class ReplyHistoryHost {
   public static planned(id: string, sequence: number, status: MessageStatus, approved: boolean = false, teammateId: string | null = null): Message {
     const plan = new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Plan", approved }, SampleData.timestamp);
     const running = new Message(id, "c1", sequence, SampleData.reply.author, null, MessageStatus.Running, [plan], SampleData.provenance, SampleData.timestamp,
-      SampleData.timestamp, null, [], teammateId, teammateId);
-    return status === MessageStatus.Running ? running : SampleData.withStatus(running, status);
+      SampleData.timestamp, null);
+    const ended = status === MessageStatus.Running ? running : SampleData.withStatus(running, status);
+    return new Message(id, "c1", sequence, ended.author, null, status, ended.details, ended.provenance, ended.createdAt, ended.startedAt, ended.endedAt, [], teammateId,
+      teammateId);
   }
 
   public static summary(message: Message): JsonValue {

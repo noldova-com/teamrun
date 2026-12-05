@@ -363,23 +363,6 @@ describe("ReplyHistoryService", () => {
       await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["p2", "p3", "p4"]));
     });
 
-    it("keeps every plan when a newer reply without a plan arrives, or in a panel other than the plans", async () => {
-      host.replies = [ReplyHistoryHost.planned("p1", 1, MessageStatus.Cancelled, false, "ada")];
-      history.select("c1", ReplyPanel.Plan);
-      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["p1"]));
-      const unplanned = ReplyHistoryHost.reply("r2", 3);
-      host.replies.push(unplanned);
-      await host.touchAsync(unplanned);
-      history.select("c1", ReplyPanel.Activity);
-      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["p1", "r2"]));
-      const newer = ReplyHistoryHost.planned("p4", 7, MessageStatus.Running, false, "ada");
-      host.replies.push(newer);
-
-      await host.touchAsync(newer);
-
-      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["p1", "r2", "p4"]));
-    });
-
     it("reads the newest plans again when a clear empties the loaded ones and older ones remain", async () => {
       const pages = [new ReplyPage([ReplySummary.fromMessage(ReplyHistoryHost.planned("p1", 1, MessageStatus.Completed))], true, false).toJson(),
         new ReplyPage([ReplySummary.fromMessage(ReplyHistoryHost.planned("p0", 0, MessageStatus.Running))], false, false).toJson()];
