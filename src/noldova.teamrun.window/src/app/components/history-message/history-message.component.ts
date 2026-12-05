@@ -94,6 +94,7 @@ import { TitleReveal } from "../../models/title-reveal";
 import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
+import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
 import { CommandTargetsService } from "../../services/command-targets.service";
@@ -230,7 +231,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t => this.foldedKeys().has(t.key)
     ? [new ActivityEntry(t.requiredDetail, null)] : t.kind === SegmentKind.Activity ? t.entries : []));
-  protected readonly latestStep: Signal<ActivityStep | null> = computed(() => !this.isActive() || this.isActivityOpen() ? null
+  protected readonly latestStep: Signal<ActivityStep | null> = computed(() => !this.isActive() || this.isActivityOpen() || !ChatDetails.liveStep() ? null
     : this.formatter.latestStepOf(this.message(), this.stepEntries(), this.rootPath(), this.areStepsGrowing()));
   protected readonly edits: Signal<readonly FileEdit[]> = computed(() => new FileChangeReader().editsOf(this.message()));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
@@ -320,7 +321,10 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly authorDescription: Signal<string | null> = computed(() => this.isPerson() ? null
     : this.formatter.authorDescription(this.message(), this.store.kinds(), this.catalog()));
   protected readonly stats: Signal<ReplyStats | null> = computed(() => this.isPerson() || this.isActive() ? null : this.usage.statsOf(this.message(), this.modelLine()));
-  protected readonly statsLabel: Signal<string | null> = computed(() => this.stats()?.label ?? null);
+  protected readonly statsLabel: Signal<string | null> = computed(() => {
+    const stats = this.stats();
+    return Object.isNull(stats) || !ChatDetails.tokenCounts() && Object.isNull(stats.note) ? null : stats.label;
+  });
   protected readonly statusLabel: Signal<string | null> = computed(() => this.isAsking() ? Resources.awaitingAnswerLabel
     : Resources.messageStatusLabels[this.formatter.waitsOn(this.message(), this.askers()) ? MessageStatus.AwaitingApproval : this.message().status]);
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
@@ -347,7 +351,7 @@ export class HistoryMessageComponent implements OnInit {
       : this.store.compactingReplies().has(message.id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(message.id) ? ReplyActivity.Thinking : null;
     return this.formatter.activityLabel(message, this.now(), activity);
   });
-  protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => this.formatter.wakeNoteOf(this.message()));
+  protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
   protected readonly wakeCommand: Signal<string | null> = computed(() => this.formatter.wakeCommandOf(this.message()));
   protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
   protected readonly resumeNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isResumeNote(t))?.text ?? null);

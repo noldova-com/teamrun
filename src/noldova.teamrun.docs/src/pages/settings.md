@@ -25,6 +25,18 @@ A change applies from the next hand-off.
 
 Only providers that can name a chat are offered.
 
+## Chat details
+
+Each switch shows or hides one of a reply's extra lines, in every chat at once, a running reply included; the rest of the reply stays as it is.
+
+- **Live step**, on by default, shows under a running reply's **Working for** line what the teammate does now, such as the command it runs.
+  Its steps still show when you open them.
+- **Why a reply started**, off by default, opens a reply you didn't ask for with what started it, such as "Started when the background task Run the probes ended.", or a session compacted while it sat idle.
+- **Token counts**, off by default, shows the tokens in and out in a reply's footer.
+  Off, the footer keeps the stats button as an icon, and its panel still lists the tokens.
+
+A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
+
 ## Composer
 
 **Send a message with**, **Enter** by default, or **Ctrl+Enter (Cmd+Enter on macOS)**.

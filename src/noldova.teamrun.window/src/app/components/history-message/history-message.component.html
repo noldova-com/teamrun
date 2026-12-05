@@ -28,7 +28,7 @@ LICENSE file in the root directory of this source tree.
     <nol-chip nolMessageHeader class="nol-teamrun-running-tasks" [kind]="taskKind">{{ label }}</nol-chip>
   }
   @if (statsLabel(); as label) {
-    <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [attr.aria-label]="resources.formatShowStats(label)"
+    <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)"
       [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipTruncated]="true">{{ label }}</button>
   } @else if (stats()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
