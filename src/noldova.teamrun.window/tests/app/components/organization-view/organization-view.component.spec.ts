@@ -39,6 +39,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { NarrowChatHeights } from "../../../fixtures/narrow-chat-heights.fixture";
+import { NarrowedViewCase } from "../../../fixtures/narrowed-view-case.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -2160,6 +2161,28 @@ describe("OrganizationViewComponent", () => {
       await Wait.until(() => expect(viewport().scrollHeight).toBeGreaterThan(viewport().clientHeight * 2));
 
       await expectComposerKeptAsync(".history");
+    });
+
+    it.each([new NarrowedViewCase("40rem", "64rem"), new NarrowedViewCase("80rem", "48rem")])("fits the chart again clear of the canvas's map and zoom bar when a wide view narrows to $width by $height, with the chat shown, hidden and shown again", async ({ width, height }) => {
+      const meets = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const coveredAsync = async (): Promise<string[]> => {
+        await settle();
+        await settle();
+        const controls = [one(".nol-canvas-map"), one(".nol-canvas-bar")].filter(t => getComputedStyle(t).visibility === "visible").map(t => t.getBoundingClientRect());
+        return all("nol-teamrun-organization-card").filter(t => controls.some(u => meets(t.getBoundingClientRect(), u)))
+          .map(t => t.querySelector(".name")?.textContent?.trim() ?? String.empty);
+      };
+      await create();
+
+      element().style.width = width;
+      element().style.height = height;
+      const shown = await coveredAsync();
+      one(".top .chat-shown").click();
+      const hidden = await coveredAsync();
+      one(".top .chat-shown").click();
+      const again = await coveredAsync();
+
+      expect([shown, hidden, again, all("nol-teamrun-organization-card").length]).toEqual([[], [], [], 4]);
     });
 
     it("opens with the chart across the whole width and the toggle off when its organization's layout keeps the chat hidden", async () => {
