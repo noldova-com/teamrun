@@ -6190,6 +6190,9 @@ export declare class Resources {
    * The note on a reply whose message Claude Code answered inside a turn it started itself.
    */
   public static readonly claudeAnsweredInOwnTurn: string;
+  public static readonly claudeWakeRanNoTurn: string;
+  public static readonly claudeWakeWentIdle: string;
+  public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
   /**
@@ -7336,6 +7339,39 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string;
+
+  /**
+   * The message TeamRun sends Claude Code for a background task that ended after a turn's last request.
+   * @param shown The task's description, or its command or id.
+   * @param status How the task ended.
+   * @param outputFile Where the task's output is.
+   * @returns The text.
+   */
+  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string;
+
+  /**
+   * The log line for a Claude chat that asks for a wake for background tasks that ended after its turn's last request.
+   * @param sessionId The chat's Claude session.
+   * @param taskIds The tasks' ids, comma-separated.
+   * @returns The text.
+   */
+  public static formatClaudeUnreadTaskWake(sessionId: string | null, taskIds: string): string;
+
+  /**
+   * The log line for a Claude chat whose wake for background tasks that ended after its turn's last request failed.
+   * @param sessionId The chat's Claude session.
+   * @param reason Why the wake failed.
+   * @returns The text.
+   */
+  public static formatClaudeUnreadTaskWakeFailed(sessionId: string | null, reason: string): string;
+
+  /**
+   * The log line for a Claude chat that ended a wake whose note couldn't be written.
+   * @param sessionId The chat's Claude session.
+   * @param reason Why the note failed.
+   * @returns The text.
+   */
+  public static formatClaudeWakeNoteFailed(sessionId: string | null, reason: string): string;
 
   /**
    * Formats the log line for a Codex turn or wake whose thread's sender token another reply still takes.

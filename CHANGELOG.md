@@ -11,6 +11,14 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **Plans view:** Clear finished plans, in a header over the plans, clears the chat's approved plans and those whose reply ended, as Clear finished tasks does in the Background tasks view; a plan that waits for approval or still runs stays, the chat keeps every plan, the clear lasts across a restart, and a reply that writes a newer plan shows again (#535).
 
+### Changed
+
+- **Git:** TeamRun ships Git 0.0.26, built on context 0.0.19 or newer and the UI kit 0.0.60 (#540).
+
+### Fixed
+
+- **Background tasks with Claude:** a task that ends just as its teammate's reply finishes, after the reply's last step, now wakes the teammate with its result, and tasks that end together wake it once with all their results; before, no reply started for it (#523).
+
 ## 0.0.15
 
 ### Changed
@@ -33,6 +41,10 @@ The pull request that then names the version here on `main` also adds the releas
   - Esc in a terminal restores its maximized dock while no full-screen program runs;
   - the first terminal on Windows starts sooner, and the Choose a shell button shows once the shells arrive;
   - the completion list lists again after Backspace shortens the word, and Enter goes to the shell while none of its choices fits.
+
+### Fixed
+
+- **Claude chats that compact:** a reply whose start compacts the chat's context no longer opens an empty second reply that stays Running and holds the next message; a reply that Claude Code leaves unanswered ends with a note saying so, and Stop ends it at once while Claude Code is idle (#531).
 
 ## 0.0.14
 

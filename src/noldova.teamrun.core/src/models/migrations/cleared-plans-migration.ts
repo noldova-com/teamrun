@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 import type { Chat } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
@@ -20,10 +20,10 @@ export class ClearedPlansMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<ClearedPlan>(Resources.clearedPlansTable,
       table => {
-        table.addColumn(t => t.messageId, ColumnType.Text);
-        table.addColumn(t => t.chatId, ColumnType.Text);
-        table.addColumn(t => t.planSequence, ColumnType.Integer);
-        table.addColumn(t => t.clearedAt, ColumnType.Text);
+        table.addColumn(t => t.messageId, Resources.textColumnType);
+        table.addColumn(t => t.chatId, Resources.textColumnType);
+        table.addColumn(t => t.planSequence, Resources.integerColumnType);
+        table.addColumn(t => t.clearedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.messageId)
         .addForeignKey<Chat>(t => t.chatId, Resources.conversationsTable, t => t.id));

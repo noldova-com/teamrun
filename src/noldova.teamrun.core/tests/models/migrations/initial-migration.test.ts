@@ -32,10 +32,10 @@ export class InitialMigrationTests {
 
     Assert.areEqual(11, statements.length);
     Assert.areEqual(
-      "CREATE TABLE \"projects\" (\"id\" TEXT NOT NULL, \"rootPath\" TEXT NOT NULL, \"json\" TEXT NOT NULL, \"createdAt\" TEXT NOT NULL, \"updatedAt\" TEXT NOT NULL, PRIMARY KEY (\"id\"))",
+      "CREATE TABLE \"projects\" (\"id\" TEXT NOT NULL, \"rootPath\" TEXT NOT NULL, \"json\" TEXT NOT NULL, \"createdAt\" TEXT NOT NULL, \"updatedAt\" TEXT NOT NULL, CONSTRAINT \"PK_projects\" PRIMARY KEY (\"id\"))",
       statements[0]);
     Assert.areEqual("CREATE UNIQUE INDEX \"UX_projects_rootPath\" ON \"projects\" (\"rootPath\")", statements[1]);
-    Assert.isTrue(statements.some(t => t.endsWith("PRIMARY KEY (\"id\"), FOREIGN KEY (\"conversationId\") REFERENCES \"conversations\" (\"id\"))")));
+    Assert.isTrue(statements.some(t => t.endsWith("CONSTRAINT \"PK_messages\" PRIMARY KEY (\"id\"), CONSTRAINT \"FK_messages_conversationId\" FOREIGN KEY (\"conversationId\") REFERENCES \"conversations\" (\"id\"))")));
     Assert.isTrue(statements.some(t => t === "CREATE UNIQUE INDEX \"UX_messages_conversationId_sequence\" ON \"messages\" (\"conversationId\", \"sequence\")"));
   }
 
