@@ -238,8 +238,16 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t => this.foldedKeys().has(t.key)
     ? [new ActivityEntry(t.requiredDetail, null)] : t.kind === SegmentKind.Activity ? t.entries : []));
-  protected readonly latestStep: Signal<ActivityStep | null> = computed(() => !this.isActive() || this.isActivityOpen() || !ChatDetails.liveStep() ? null
-    : this.formatter.latestStepOf(this.message(), this.stepEntries(), this.rootPath(), this.areStepsGrowing()));
+  protected readonly latestStep: Signal<ActivityStep | null> = computed(() => {
+    const running = this.runningMember();
+    if (Object.isNull(running) || this.isActivityOpen() || !ChatDetails.liveStep())
+      return null;
+    if (running === this.message())
+      return this.formatter.latestStepOf(running, this.stepEntries(), this.rootPath(), this.areStepsGrowing());
+    const segments = this.formatter.segments(running);
+    return this.formatter.latestStepOf(running, segments.flatMap(t => t.kind === SegmentKind.Activity ? t.entries : []), this.rootPath(),
+      segments.at(-1)?.kind === SegmentKind.Activity);
+  });
   protected readonly edits: Signal<readonly FileEdit[]> = computed(() => new FileChangeReader().editedFilesOf(this.message()));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
@@ -360,7 +368,9 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly followers: Signal<readonly Message[]> = computed(() => this.groups()?.followersOf(this.message()) ?? []);
   protected readonly groupHasActivity: Signal<boolean> = computed(() => this.hasActivity()
     || this.followers().some(t => this.formatter.segments(t).some(segment => segment.kind === SegmentKind.Activity)));
-  protected readonly isGroupActive: Signal<boolean> = computed(() => this.isActive() || this.followers().some(t => this.formatter.isActive(t)));
+  private readonly runningMember: Signal<Message | null> = computed(() => this.isActive() ? this.message()
+    : this.followers().findLast(t => this.formatter.isActive(t)) ?? null);
+  protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
   protected readonly activityLabel: Signal<string> = computed(() => {
     const message = this.message();
     const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(message.id) ? ReplyActivity.SavingCheckpoint

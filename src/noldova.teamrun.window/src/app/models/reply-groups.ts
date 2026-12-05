@@ -33,6 +33,7 @@ export class ReplyGroups {
   }
 
   public followersOf(message: Message): readonly Message[] {
+    this.revision();
     const followers: Message[] = [];
     for (let row = this.shownAfter(message.sequence); !Object.isNull(row) && this.continues(row); row = this.shownAfter(row.sequence))
       followers.push(row);
@@ -40,6 +41,7 @@ export class ReplyGroups {
   }
 
   public headOf(message: Message): Message {
+    this.revision();
     let head = message;
     for (let row = this.shownBefore(message.sequence, null); this.continues(head) && !Object.isNull(row); row = this.shownBefore(row.sequence, null))
       head = row;

@@ -112,7 +112,7 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.activitySlot">
     @if (areSlotsShown()) {
       <div class="activity-line">
-        @if (isActive()) {
+        @if (isGroupActive()) {
           <nol-spinner class="activity-spinner" />
         }
         @if (groupHasActivity()) {
