@@ -16,7 +16,7 @@ const session = "s-531";
 const model = "claude-haiku-5-5";
 const reply = "eight. It is the number of bits in a byte.";
 const boundary = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const summary ="This session is being continued from a previous conversation that ran out of context.";
+const summary = "This session is being continued from a previous conversation that ran out of context.";
 
 export class ClaudeCompactionRecording {
   public static readonly atReplyStart: readonly FakeQueryStep[] = [
