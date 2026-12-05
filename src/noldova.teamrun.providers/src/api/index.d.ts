@@ -2808,9 +2808,19 @@ export declare class Resources {
   public static readonly acpCommandNameEndPattern: RegExp;
 
   /**
+   * The status of a compaction that started in a `compaction_update`: `in_progress`.
+   */
+  public static readonly acpCompactionInProgress: string;
+
+  /**
    * The status of a finished compaction in a `compaction_update`: `completed`.
    */
   public static readonly acpCompactionCompleted: string;
+
+  /**
+   * The statuses of a `compaction_update` that end a compaction without finishing it: `failed` and `cancelled`.
+   */
+  public static readonly acpCompactionStops: readonly string[];
 
   /**
    * The `compactionId` field of a `compaction_update`, by which a compaction shows once.
@@ -2825,6 +2835,7 @@ export declare class Resources {
   /**
    * Grok's session update for a finished automatic compaction: `auto_compact_completed`.
    */
+  public static readonly xaiAutoCompactStarted: string;
   public static readonly xaiAutoCompactCompleted: string;
 
   /**
@@ -4649,6 +4660,8 @@ export declare class Resources {
    * The subtype of Claude Code's system message that marks where it compacted its context: `compact_boundary`.
    */
   public static readonly compactBoundarySubtype: "compact_boundary";
+  public static readonly statusSubtype: "status";
+  public static readonly compactingStatus: "compacting";
   /**
    * The subtype of Claude Code's system message that says a task started: `task_started`.
    */
@@ -5974,6 +5987,7 @@ export declare class Resources {
   public static readonly piMessageEndEvent: string;
   public static readonly piToolStartEvent: string;
   public static readonly piToolEndEvent: string;
+  public static readonly piCompactionStartEvent: string;
   public static readonly piCompactionEndEvent: string;
   public static readonly piRetryStartEvent: string;
   public static readonly piExtensionErrorEvent: string;

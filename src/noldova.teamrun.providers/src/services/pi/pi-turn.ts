@@ -150,7 +150,11 @@ export class PiTurn {
       case Resources.piToolEndEvent:
         await this.listener.onDetailAsync(this.toolDetail(event, true, event.hasField(Resources.resultField) ? event.readValue(Resources.resultField) : null));
         break;
+      case Resources.piCompactionStartEvent:
+        this.listener.onCompacting(true);
+        break;
       case Resources.piCompactionEndEvent:
+        this.listener.onCompacting(false);
         await this.noteCompactionAsync(event);
         break;
       case Resources.piRetryStartEvent:

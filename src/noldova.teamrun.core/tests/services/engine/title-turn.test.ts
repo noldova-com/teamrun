@@ -80,6 +80,7 @@ export class TitleTurnTests {
       Assert.isUndefined(listener.onTitleAsync);
       await listener.onStartedAsync(null as never);
       listener.onThinking();
+      listener.onCompacting(true);
       await listener.onQuestionsPostedAsync(null as never);
       await listener.onObservedAsync(TitleTurnTests.observed);
       await listener.onUsageAsync(null as never);

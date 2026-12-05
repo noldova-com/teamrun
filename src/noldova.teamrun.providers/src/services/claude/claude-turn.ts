@@ -82,6 +82,7 @@ export class ClaudeTurn {
   private readonly chosenWindow: number | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
+  private compacting: boolean = false;
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
@@ -212,6 +213,8 @@ export class ClaudeTurn {
         await this.handleInit(message, query);
       else if (message.subtype === Resources.thinkingTokensSubtype)
         this.listener.onThinking();
+      else if (message.subtype === Resources.statusSubtype)
+        this.reportCompacting(message.status === Resources.compactingStatus);
       else if (message.subtype === Resources.compactBoundarySubtype) {
         await this.stream.flushAsync();
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatContextCompacted(Resources.claudeDisplayName), Resources.compactionPayload,
@@ -237,6 +240,12 @@ export class ClaudeTurn {
       await this.handleUserAsync(message);
     else if (message.type === Resources.resultMessageType)
       await this.handleResult(message, query);
+  }
+
+  private reportCompacting(compacting: boolean): void {
+    if (compacting !== this.compacting)
+      this.listener.onCompacting(compacting);
+    this.compacting = compacting;
   }
 
   private handleStreamEvent(message: SDKPartialAssistantMessage): void {

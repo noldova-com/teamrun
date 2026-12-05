@@ -9,6 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Added
 
+- **Compaction status:** while a teammate's provider compacts its context, automatically, through `/compact` or while idle, its reply says "Compacting context…" with its time, where it says "Thinking…", until the compaction ends, fails or is stopped; then the "compacted its context" step shows as before (#534).
 - **Plans view:** Clear finished plans, in a header over the plans, clears the chat's approved plans and those whose reply ended, as Clear finished tasks does in the Background tasks view; a plan that waits for approval or still runs stays, the chat keeps every plan, the clear lasts across a restart, and a reply that writes a newer plan shows again (#535).
 
 ### Changed

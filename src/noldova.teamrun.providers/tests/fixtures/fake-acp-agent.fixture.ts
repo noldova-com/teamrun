@@ -618,6 +618,13 @@ export class FakeAcpAgent {
         this.respond(id, { stopReason: "end_turn" });
         return;
       }
+      if (prompt === "compact failed" || prompt === "compact cancelled") {
+        this.update({ sessionUpdate: "compaction_update", compactionId: "c-1", status: "in_progress" });
+        this.update({ sessionUpdate: "compaction_update", compactionId: "c-1", status: prompt.slice("compact ".length) });
+        this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "After" } });
+        this.respond(id, { stopReason: "end_turn" });
+        return;
+      }
       if (prompt === "compactTwice") {
         this.xaiUpdate({ sessionUpdate: "auto_compact_completed", tokensBefore: 180000, tokensAfter: 20000 });
         this.update({ sessionUpdate: "compaction_update", compactionId: "c-1", status: "completed" });

@@ -190,8 +190,8 @@ export class SdkMessages {
     return { type: "system", subtype: "session_state_changed", state, uuid: SdkMessages.ZERO_UUID, session_id: sessionId };
   }
 
-  public static status(sessionId: string): SDKStatusMessage {
-    return { type: "system", subtype: "status", status: "compacting", uuid: SdkMessages.ZERO_UUID, session_id: sessionId };
+  public static status(sessionId: string, status: SDKStatusMessage["status"] = "compacting"): SDKStatusMessage {
+    return { type: "system", subtype: "status", status, uuid: SdkMessages.ZERO_UUID, session_id: sessionId };
   }
 
   public static compactBoundary(sessionId: string, uuid: Uuid): SDKCompactBoundaryMessage {

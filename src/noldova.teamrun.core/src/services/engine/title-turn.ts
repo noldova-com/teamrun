@@ -40,6 +40,8 @@ export class TitleTurn implements ITurnListener {
 
   public onThinking(): void { }
 
+  public onCompacting(): void { }
+
   public onApprovalRequested(ask: ApprovalAsk): Promise<string> {
     const denied = ask.options.find(t => t.outcome === ApprovalOutcome.Denied);
     return Object.isUndefined(denied) ? Promise.reject(new ApprovalNotDeniableException(DenyingTurn.Title, ask.summary)) : Promise.resolve(denied.id);

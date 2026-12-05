@@ -939,6 +939,13 @@ export interface ITurnListener {
   onThinking(): void;
 
   /**
+   * Reports that the provider started or ended compacting its context. A provider that reports only the end sends the
+   * compaction's note instead, and may send that note in place of the end.
+   * @param compacting Whether the compaction started rather than ended.
+   */
+  onCompacting(compacting: boolean): void;
+
+  /**
    * Asks for the user's decision on a request the provider made and resolves with the chosen
    * option's id; the adapter keeps the turn waiting meanwhile. Rejects when the reply is cancelled.
    * When `signal` aborts before the decision, the request is withdrawn: its approval is cancelled
@@ -7440,6 +7447,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onThinking(): void;
   /** @inheritdoc */
+  public onCompacting(compacting: boolean): void;
+  /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
 
   /**
@@ -10182,6 +10191,11 @@ export declare class ReplyRun implements ITurnListener {
   public onThinking(): void;
 
   /**
+   * @inheritdoc
+   */
+  public onCompacting(compacting: boolean): void;
+
+  /**
    * Queues what a tool call kept for its step, to add it to the step, which keeps it when the provider reports the step again; a record whose step
    * hasn't come yet waits for it, and a record after the reply ended is dropped. Its image is stored as a step's image is. Records are stored one
    * at a time, in the order they come, and the turn waits for them before it reports its outcome; a record that fails to store is logged as
@@ -12444,6 +12458,8 @@ export declare class TitleTurn implements ITurnListener {
   public onDetailAsync(detail: TurnDetail): Promise<void>;
   /** @inheritdoc */
   public onThinking(): void;
+  /** @inheritdoc */
+  public onCompacting(): void;
   /**
    * Refuses the approval.
    * @param ask What the provider asks.
@@ -12495,6 +12511,7 @@ export declare class SummaryTurn implements ITurnListener {
   public onStartedAsync(): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
   public onThinking(): void;
+  public onCompacting(): void;
 
   /**
    * Denies the approval with its denying option.

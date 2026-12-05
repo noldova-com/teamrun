@@ -83,7 +83,7 @@ export class PiTurnTests {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);
 
-    PiTurnTests.feed(turn, { type: "compaction_end", reason: "manual", result: { summary: "S" }, aborted: false },
+    PiTurnTests.feed(turn, { type: "compaction_start", reason: "manual" }, { type: "compaction_end", reason: "manual", result: { summary: "S" }, aborted: false },
       { type: "compaction_end", reason: "manual", aborted: true },
       { type: "compaction_end", reason: "threshold", aborted: true },
       { type: "compaction_end", reason: "manual", aborted: false, errorMessage: "Nothing to compact" },
@@ -91,6 +91,7 @@ export class PiTurnTests {
     await turn.drainAsync();
 
     Assert.areEqual(JSON.stringify([Resources.piCompacted, Resources.formatPiCompactionFailed("too large")]), JSON.stringify(listener.details.map(t => t.text)));
+    Assert.areEqual("true,false,false,false,false,false", listener.compactions.join(","));
   }
 
   @TestMethod

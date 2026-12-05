@@ -23,6 +23,7 @@ export interface ITurnListener {
   onStartedAsync(start: TurnStart): Promise<void>;
   onDetailAsync(detail: TurnDetail): Promise<void>;
   onThinking(): void;
+  onCompacting(compacting: boolean): void;
   onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
   onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null>;
   onQuestionsPostedAsync(ask: QuestionAsk): Promise<void>;

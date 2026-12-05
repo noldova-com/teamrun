@@ -1035,6 +1035,22 @@ export class CopilotAdapterTests {
     Assert.areEqual(JSON.stringify(["Before", "GitHub Copilot compacted its context.", "After", "GitHub Copilot compacted its context."]),
       JSON.stringify(listener.texts.filter(t => t === "Before" || t === "After" || t.includes("compacted"))));
     Assert.isTrue(listener.details.filter(t => t.text.includes("compacted")).every(t => JSON.stringify(t.payload) === JSON.stringify(Resources.compactionPayload)));
+    Assert.isTrue(listener.timeline.indexOf("compacting") > listener.timeline.indexOf("Before"));
+    Assert.isTrue(listener.timeline.lastIndexOf("compacted") > listener.timeline.lastIndexOf("compacting"));
+  }
+
+  @TestMethod
+  @TestData("failed")
+  @TestData("cancelled")
+  public async endsACompactionThatFailedOrWasCancelledWithoutSayingItCompacted(status: string): Promise<void> {
+    await using host = new CopilotTestHost();
+    const listener = new RecordingTurnListener();
+
+    const result = await host.createAdapter().runTurn(host.request(`compact ${status}`), listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("true,false", listener.compactions.join(","));
+    Assert.isFalse(listener.texts.some(t => t.includes("compacted")));
   }
 
   @TestMethod

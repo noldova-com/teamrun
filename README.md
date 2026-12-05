@@ -235,6 +235,8 @@ A team's MCP servers stay off in Pi chats: a Pi extension could add one for a ch
 ### Context compaction
 
 Claude Code, Codex, GitHub Copilot, Grok and OpenCode compact their own context when it fills, and a reply shows each compaction as one step, such as "Codex compacted its context.", after the text written before it.
+While a compaction runs, the reply's live status says "Compacting context…", in place of "Thinking…", until the compaction ends, fails or is stopped, then gives way to that step.
+The status starts when Claude Code reports its `compacting` status, Codex starts its `contextCompaction` item, Pi sends `compaction_start`, or an ACP agent sends a `compaction_update` that is `in_progress` or Grok's `auto_compact_started`; an agent that reports only the end shows only the step.
 TeamRun declares `session.compaction` to every ACP agent, so an agent that sends ACP's `compaction_update` shows its completed compactions too; each `compactionId` shows once, and one compaction reported both ways, as Grok can, shows once.
 A turn whose context is full fails with a line that names the provider and asks for `/compact` and a retry.
 A message whose text, without its mentions, is exactly `/compact`, with no files, asks each teammate it goes to, or the chat's default provider, to compact its resumed session instead of taking a prompt, so "@Codex /compact" compacts only Codex's.

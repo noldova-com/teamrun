@@ -1501,6 +1501,55 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.expectPixels(savingBox.top, before.top);
   });
 
+  it("says a working reply is compacting its context, timed from its start, in its activity's place over thinking, until the compaction ends", async () => {
+    const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1));
+    context.answer(MethodName.MessageListOpen, () => [running.toJson()]);
+    render(running);
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    fixture.detectChanges();
+    const before = box(".activity-text");
+
+    context.emit(EventName.ReplyThinking, new MessageIdParams(running.id).toJson());
+    context.emit(EventName.ReplyCompactionStarted, new MessageIdParams(running.id).toJson());
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compactingText = textOf(".activity-text");
+    const compactingBox = box(".activity-text");
+    clock.advance(2_000);
+    context.emit(EventName.ReplyCompactionEnded, new MessageIdParams(running.id).toJson());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect([compactingText, textOf(".activity-text")]).toEqual(["Compacting context… 12s", "Thinking… 14s"]);
+    AppearanceFixture.expectPixels(compactingBox.left, before.left);
+    AppearanceFixture.expectPixels(compactingBox.top, before.top);
+  });
+
+  it("says a compacting reply is stopping at once from its Stop, in the compaction's place", async () => {
+    const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1));
+    const held = new DeferredResponse();
+    context.answer(MethodName.MessageListOpen, () => [running.toJson()]);
+    context.answer(MethodName.MessageCancel, () => held.promise);
+    render(running);
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    fixture.detectChanges();
+    context.emit(EventName.ReplyCompactionStarted, new MessageIdParams(running.id).toJson());
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compactingText = textOf(".activity-text");
+    const compactingBox = box(".activity-text");
+
+    await userEvent.click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect([compactingText, textOf(".activity-text")]).toEqual(["Compacting context… 12s", "Stopping…"]);
+    const stoppingBox = box(".activity-text");
+    AppearanceFixture.expectPixels(stoppingBox.left, compactingBox.left);
+    AppearanceFixture.expectPixels(stoppingBox.top, compactingBox.top);
+    held.resolve(null);
+  });
+
   it("shows a working reply's newest thought as its latest line, and its step title once a step or text follows it", async () => {
     const thought = detail(0, DetailKind.Reasoning, "Weighing a temporary project. Then the build.\n\nChecking the build first. Then the tests.");
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought]));

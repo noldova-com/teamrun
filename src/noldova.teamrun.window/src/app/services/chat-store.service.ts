@@ -185,7 +185,8 @@ export class ChatStoreService {
   };
 
   private static readonly ACTIVE_STATUSES: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
-  private static readonly REPLY_MARK_EVENTS: readonly string[] = [EventName.ReplyThinking, EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded];
+  private static readonly REPLY_MARK_EVENTS: readonly string[] = [EventName.ReplyThinking, EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded,
+    EventName.ReplyCompactionStarted, EventName.ReplyCompactionEnded];
   private static readonly stores: WeakMap<IWindowPartContext, ChatStoreService> = new WeakMap();
   private static readonly sustainFields: readonly string[] = [ProtocolResources.sustainField, ProtocolResources.fallbacksField, ProtocolResources.resetsSoonestFirstField];
 
@@ -280,6 +281,7 @@ export class ChatStoreService {
   private readonly workingTabs: Map<string, () => void> = new Map();
   private readonly thinkingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly savingCheckpointSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly compactingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly busySignal: WritableSignal<number> = signal(0);
   private readonly reloadsSignal: WritableSignal<number> = signal(0);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
@@ -387,6 +389,7 @@ export class ChatStoreService {
   public readonly workingReplies: Signal<readonly Message[]> = computed(() => [...this.workingSignal().values()]);
   public readonly thinkingReplies: Signal<ReadonlySet<string>> = this.thinkingSignal.asReadonly();
   public readonly savingCheckpointReplies: Signal<ReadonlySet<string>> = this.savingCheckpointSignal.asReadonly();
+  public readonly compactingReplies: Signal<ReadonlySet<string>> = this.compactingSignal.asReadonly();
   public readonly runningReply: Signal<Message | null> = computed(() => this.runningReplyOf(this.screenConversationId()));
 
   public constructor(context: IWindowPartContext, terminals: ITerminalLauncher = TerminalLauncher) {
@@ -2174,9 +2177,12 @@ export class ChatStoreService {
         this.captureEvent(event, JSON.stringify([EventName.DetailUpdated, payload.messageId, payload.detail.sequence]));
         this.captureEvent(new Event(EventName.ReplyCheckpointEnded, new MessageIdParams(payload.messageId).toJson()),
           JSON.stringify([EventName.ReplyCheckpointStarted, payload.messageId]));
+        this.captureEvent(new Event(EventName.ReplyCompactionEnded, new MessageIdParams(payload.messageId).toJson()),
+          JSON.stringify([EventName.ReplyCompactionStarted, payload.messageId]));
         this.forgetEvent(JSON.stringify([EventName.ReplyThinking, payload.messageId]));
         this.stopThinking(payload.messageId);
         this.stopSavingCheckpoint(payload.messageId);
+        this.stopCompacting(payload.messageId);
         this.applyDetail(payload);
         break;
       }
@@ -2198,6 +2204,19 @@ export class ChatStoreService {
         const messageId = MessageIdParams.fromJson(event.payload).messageId;
         this.captureEvent(event, JSON.stringify([EventName.ReplyCheckpointStarted, messageId]));
         this.stopSavingCheckpoint(messageId);
+        break;
+      }
+      case EventName.ReplyCompactionStarted: {
+        const messageId = MessageIdParams.fromJson(event.payload).messageId;
+        this.captureEvent(event, JSON.stringify([EventName.ReplyCompactionStarted, messageId]));
+        if (this.workingSignal().has(messageId))
+          this.compactingSignal.update(t => new Set(t).add(messageId));
+        break;
+      }
+      case EventName.ReplyCompactionEnded: {
+        const messageId = MessageIdParams.fromJson(event.payload).messageId;
+        this.captureEvent(event, JSON.stringify([EventName.ReplyCompactionStarted, messageId]));
+        this.stopCompacting(messageId);
         break;
       }
       case EventName.WaitingMessagesChanged: {
@@ -2478,6 +2497,7 @@ export class ChatStoreService {
       this.replaceWorking(open, ChatStoreService.messagesOf(events));
       this.thinkingSignal.update(t => new Set([...t].filter(u => this.workingSignal().has(u))));
       this.savingCheckpointSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
+      this.compactingSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending));
       for (const approval of approvals)
         this.upsertApproval(approval);
@@ -2581,11 +2601,22 @@ export class ChatStoreService {
     });
   }
 
+  private stopCompacting(messageId: string): void {
+    if (!this.compactingSignal().has(messageId))
+      return;
+    this.compactingSignal.update(t => {
+      const next = new Set(t);
+      next.delete(messageId);
+      return next;
+    });
+  }
+
   private trackWorking(message: Message): void {
     const active = ChatStoreService.ACTIVE_STATUSES.includes(message.status);
     if (!active) {
       this.stopThinking(message.id);
       this.stopSavingCheckpoint(message.id);
+      this.stopCompacting(message.id);
     }
     if (!active && !this.workingSignal().has(message.id))
       return;
