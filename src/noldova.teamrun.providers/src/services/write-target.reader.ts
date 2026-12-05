@@ -118,7 +118,7 @@ export class WriteTargetReader {
   }
 
   private nameOf(word: ShellToken): string {
-    const base = word.text.split(Resources.pathSeparatorPattern).at(-1) ?? String.empty;
+    const base = word.text.replace(Resources.commandPathPrefixPattern, String.empty);
     return this.dialect === ShellDialect.Posix ? base : base.toLowerCase().replace(Resources.executableSuffixPattern, String.empty);
   }
 
