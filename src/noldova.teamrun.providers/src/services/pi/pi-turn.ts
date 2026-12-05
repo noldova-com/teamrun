@@ -19,6 +19,7 @@ import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { UsageValues } from "../usage-values.js";
+import { WriteTargetReader } from "../write-target.reader.js";
 
 export class PiTurn {
   private readonly listener: ITurnListener;
@@ -324,7 +325,14 @@ export class PiTurn {
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const ended = Object.isNull(result) ? {} : { output: PiTurn.outputOf(result), isError: event.hasField(Resources.piIsErrorField)
       && event.readValue(Resources.piIsErrorField) === true };
-    return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended, ...PiTurn.shellOf(tool, input) }, toolCallId);
+    const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
+    const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
+    return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
+      ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input) }, toolCallId);
+  }
+
+  private static dialectOf(tool: string): ShellDialect {
+    return tool === Resources.piPowerShellTool ? ShellDialect.PowerShell : ShellDialect.Posix;
   }
 
   private noteAsync(text: string): Promise<void> {
@@ -379,7 +387,7 @@ export class PiTurn {
     const command = UsageValues.fieldOf(input, Resources.piCommandField);
     if (!Resources.piCommandTools.includes(tool) || !Object.isString(command) || String.isNullOrWhitespace(command))
       return {};
-    return new ShellStep(command, tool === Resources.piPowerShellTool ? ShellDialect.PowerShell : ShellDialect.Posix).toJson();
+    return new ShellStep(command, PiTurn.dialectOf(tool)).toJson();
   }
 
   private static summarize(tool: string, input: JsonValue): string {

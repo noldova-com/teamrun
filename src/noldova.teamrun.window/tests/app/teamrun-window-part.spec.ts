@@ -43,6 +43,7 @@ import { SubAgentsViewComponent } from "../../src/app/components/sub-agents-view
 import { OrganizationViewComponent } from "../../src/app/components/organization-view/organization-view.component";
 import { TeammatesViewComponent } from "../../src/app/components/teammates-view/teammates-view.component";
 import { BackgroundTaskStoreService } from "../../src/app/services/background-task-store.service";
+import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ComposerDefaultService } from "../../src/app/services/composer-default.service";
 import { GitHubReferenceSource } from "../../src/app/services/github-reference-source";
@@ -348,6 +349,24 @@ describe("TeamRun's window part", () => {
 
     expect([active, [times.time(at), context.watchedSettings.filter(t => t.startsWith("desktop."))]])
       .toEqual([["13:05", ["desktop.timeFormat", "desktop.dateTimeFormat"]], ["1:05 PM", []]]);
+  });
+
+  it("follows the Chat details settings from activation, at once on a change, and goes back to their defaults once deactivated", async () => {
+    const context = SampleData.createContext();
+    context.changeSetting(Resources.showLiveStepSetting, false);
+    const part = createPart();
+    const shown = (): boolean[] => [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts()];
+    const before = shown();
+
+    await part.activateAsync(context);
+    const active = shown();
+    context.changeSetting(Resources.showWakeReasonSetting, true);
+    context.changeSetting(Resources.showTokenCountsSetting, true);
+    const changed = shown();
+    await part.deactivateAsync();
+
+    expect([before, active, changed, shown(), context.watchedSettings.filter(t => t.startsWith("teamrun.show"))])
+      .toEqual([[true, false, false], [false, false, false], [false, true, true], [true, false, false], []]);
   });
 
   it("gives the Git view the shown chat's folder while active and frees it when deactivated", async () => {

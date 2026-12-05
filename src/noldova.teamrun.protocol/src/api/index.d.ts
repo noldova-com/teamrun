@@ -1950,6 +1950,16 @@ export declare class Resources {
    */
   public static readonly unnamedWritesField: string;
   /**
+   * The outputWritesField protocol value: the payload field of a command step that lists the files, given like its writes, that the command
+   * sends its own output to, through a redirect or `tee`, rather than changing them some other way.
+   */
+  public static readonly outputWritesField: string;
+  /**
+   * The commandOutputField protocol value: the field, `true`, of a working-tree change whose file a command of the reply sent its own
+   * output to, which the reply's edited-files card leaves out and the Changes panel still lists.
+   */
+  public static readonly commandOutputField: string;
+  /**
    * The texts of the notes that replies stored before TeamRun stopped writing them say when they were cancelled; a cancelled reply's note
    * with one of these texts is its status, not a step.
    */
@@ -11168,22 +11178,29 @@ export declare class FileChangeSummary {
    */
   public readonly hasDiff: boolean;
   /**
+   * Whether the reply's commands only sent their own output to the file, such as a log a redirect or `tee` wrote; the Activity panel
+   * leaves such a file out and the Changes panel keeps it. A value without the field reads as false.
+   */
+  public readonly commandOutput: boolean;
+  /**
    * Creates a file summary.
    * @param path Nonblank path.
    * @param kind Change kind.
    * @param additions Nonnegative integer count.
    * @param deletions Nonnegative integer count.
    * @param hasDiff Whether diff content exists.
+   * @param commandOutput Whether the file is only a command's own output; false by default.
    * @throws ArgumentException When path is blank.
    * @throws ArgumentOutOfRangeException When a count is invalid.
    */
-  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean);
+  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean, commandOutput?: boolean);
   /**
    * Summarizes a parsed change without retaining its lines.
    * @param edit The parsed change.
+   * @param commandOutput Whether the file is only a command's own output; false by default.
    * @returns The summary.
    */
-  public static fromEdit(edit: FileEdit): FileChangeSummary;
+  public static fromEdit(edit: FileEdit, commandOutput?: boolean): FileChangeSummary;
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.
@@ -11452,6 +11469,19 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[];
+  /**
+   * Parses and merges the changes a reply's edited-files card lists: its edits, leaving out the working-tree changes of files its commands
+   * only sent their own output to, such as a log a redirect or `tee` wrote.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
+   */
+  public editedFilesOf(message: Message): readonly FileEdit[];
+  /**
+   * Parses and merges the changes of the files a reply's commands only sent their own output to, the ones `editedFilesOf` leaves out.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
+   */
+  public commandOutputsOf(message: Message): readonly FileEdit[];
 }
 
 /**

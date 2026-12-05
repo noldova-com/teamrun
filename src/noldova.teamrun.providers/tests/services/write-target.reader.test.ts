@@ -170,6 +170,67 @@ export class WriteTargetReaderTests {
   }
 
   @TestMethod
+  @TestData("ls > a.txt", ShellDialect.Posix, "a.txt|a.txt")
+  @TestData("ls >> a.txt", ShellDialect.Posix, "a.txt|a.txt")
+  @TestData("ls >| a.txt", ShellDialect.Posix, "a.txt|a.txt")
+  @TestData("make 2> err.log", ShellDialect.Posix, "err.log|err.log")
+  @TestData("make &> build.log", ShellDialect.Posix, "build.log|build.log")
+  @TestData("make &>> build.log", ShellDialect.Posix, "build.log|build.log")
+  @TestData("ls > out.txt 2>&1", ShellDialect.Posix, "out.txt|out.txt")
+  @TestData("make 2>&1 > build.log", ShellDialect.Posix, "build.log|build.log")
+  @TestData("make | tee -a build.log logs/copy.log", ShellDialect.Posix, "build.log|logs/copy.log|build.log|logs/copy.log")
+  @TestData("cd /tmp && ls > 'my file.txt'", ShellDialect.Posix, "/tmp/my file.txt|/tmp/my file.txt")
+  @TestData("echo hi > /dev/null", ShellDialect.Posix, "|")
+  @TestData("sort < in.txt", ShellDialect.Posix, "|")
+  @TestData("exec 3<> lock.txt", ShellDialect.Posix, "lock.txt|")
+  @TestData("touch a.txt && rm b.txt", ShellDialect.Posix, "a.txt|b.txt|")
+  @TestData("Get-Process > procs.txt", ShellDialect.PowerShell, "procs.txt|procs.txt")
+  @TestData("npm test >> log.txt", ShellDialect.PowerShell, "log.txt|log.txt")
+  @TestData("npm test 2> err.log", ShellDialect.PowerShell, "err.log|err.log")
+  @TestData("npm test *> all.log", ShellDialect.PowerShell, "all.log|all.log")
+  @TestData("npm test 2>&1 > out.log", ShellDialect.PowerShell, "out.log|out.log")
+  @TestData("npm test > 'logs/test run.log'", ShellDialect.PowerShell, "logs/test run.log|logs/test run.log")
+  @TestData("Get-Process | Tee-Object -FilePath t.txt", ShellDialect.PowerShell, "t.txt|t.txt")
+  @TestData("Get-Process | Out-File \"out dir/p.txt\"", ShellDialect.PowerShell, "out dir/p.txt|out dir/p.txt")
+  @TestData("Set-Content a.txt x", ShellDialect.PowerShell, "a.txt|")
+  @TestData("dir > list.txt", ShellDialect.Cmd, "list.txt|list.txt")
+  @TestData("dir 2> err.txt", ShellDialect.Cmd, "err.txt|err.txt")
+  @TestData("dir >> list.txt", ShellDialect.Cmd, "list.txt|list.txt")
+  @TestData("dir > \"list out.txt\" 2>&1", ShellDialect.Cmd, "list out.txt|list out.txt")
+  @TestData("copy a b", ShellDialect.Cmd, "b|b/a|")
+  public readsTheFilesAScriptSendsItsOutputTo(script: string, dialect: ShellDialect, filesAndOutputs: string): void {
+    const targets = WriteTargetReader.targetsOf(script, dialect);
+    Assert.areEqual(filesAndOutputs, `${targets?.files.join("|")}|${targets?.outputs.join("|")}`);
+  }
+
+  @TestMethod
+  @TestData("cat > notes.md <<EOF\nRemember the cache.\nEOF", ShellDialect.Posix, "notes.md|")
+  @TestData("cat <<'EOF' > notes.md\nRemember the cache.\nEOF", ShellDialect.Posix, "notes.md|")
+  @TestData("cat <<< 'Remember the cache.' > notes.md", ShellDialect.Posix, "notes.md|")
+  @TestData("echo 'Remember the cache.' > notes.md", ShellDialect.Posix, "notes.md|")
+  @TestData("printf 'Remember the cache.' >> notes.md", ShellDialect.Posix, "notes.md|")
+  @TestData("echo 'Remember the cache.' | tee notes.md", ShellDialect.Posix, "notes.md|")
+  @TestData("cat notes.md > copy.md", ShellDialect.Posix, "copy.md|copy.md")
+  @TestData("npm test > log 2>&1", ShellDialect.Posix, "log|log")
+  @TestData("npm test | tee log", ShellDialect.Posix, "log|log")
+  @TestData("echo 'Remember the cache.' > notes.md", ShellDialect.PowerShell, "notes.md|")
+  @TestData("Write-Output 'Remember the cache.' | Out-File notes.md", ShellDialect.PowerShell, "notes.md|")
+  @TestData("'Remember the cache.' > notes.md", ShellDialect.PowerShell, "notes.md|")
+  @TestData("'Remember the cache.' | Out-File notes.md", ShellDialect.PowerShell, "notes.md|")
+  @TestData("@'\nRemember the cache.\n'@ | Out-File notes.md", ShellDialect.PowerShell, "notes.md|")
+  @TestData("Out-File notes.md -InputObject 'Remember the cache.'", ShellDialect.PowerShell, "notes.md|")
+  @TestData("Set-Content notes.md -Value @'\nRemember the cache.\n'@", ShellDialect.PowerShell, "notes.md|")
+  @TestData("'Remember the cache.' | Set-Content notes.md", ShellDialect.PowerShell, "notes.md|")
+  @TestData("npm test | Out-File log.txt", ShellDialect.PowerShell, "log.txt|log.txt")
+  @TestData("npm test | Tee-Object log.txt", ShellDialect.PowerShell, "log.txt|log.txt")
+  @TestData("echo Remember the cache.> notes.md", ShellDialect.Cmd, "notes.md|")
+  @TestData("npm test > log.txt 2>&1", ShellDialect.Cmd, "log.txt|log.txt")
+  public keepsAsARealChangeTheTextACommandLineWritesAndMarksOnlyAProgramsOwnOutput(script: string, dialect: ShellDialect, filesAndOutputs: string): void {
+    const targets = WriteTargetReader.targetsOf(script, dialect);
+    Assert.areEqual(filesAndOutputs, `${targets?.files.join("|")}|${targets?.outputs.join("|")}`);
+  }
+
+  @TestMethod
   @TestData("git status")
   @TestData("bash -lc 'echo \"x'")
   public readsNoCallThatIsNotAReadableShellWrapper(command: string): void {

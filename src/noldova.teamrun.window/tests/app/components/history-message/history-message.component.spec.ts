@@ -83,6 +83,8 @@ import { AuthorLook } from "../../../fixtures/author-look.fixture";
 import { AvatarLook } from "../../../fixtures/avatar-look.fixture";
 import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
+import { ChatDetailCase } from "../../../fixtures/chat-detail-case.fixture";
+import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
 import { ChipLookCase } from "../../../fixtures/chip-look-case.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
@@ -130,9 +132,11 @@ import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
@@ -267,6 +271,9 @@ describe("HistoryMessageComponent", () => {
   beforeEach(() => {
     AppearanceFixture.apply();
     context = SampleData.createContext();
+    context.changeSetting(Resources.showWakeReasonSetting, true);
+    context.changeSetting(Resources.showTokenCountsSetting, true);
+    ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp) + 12_000);
     shown = signal(true);
     TestBed.configureTestingModule({
@@ -284,6 +291,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   afterEach(() => {
+    ChatDetails.release(context);
     ImageViewerService.release(context);
     ChatPages.release(context);
     ChatStoreService.release(context);
@@ -508,6 +516,38 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
   });
 
+  it("leaves out of a finished reply's files card, its rows and its counts, the files its commands sent their output to, and shows no card when they are all it changed", async () => {
+    const changed = (changes: readonly Record<string, string | boolean>[]): MessageDetail[] => [
+      detail(0, DetailKind.Command, "> npx prettier -w src.ts > build.log", { tool: "Bash", writes: ["src.ts", "build.log"], unnamedWrites: ["."],
+        outputWrites: ["build.log"] }),
+      detail(1, DetailKind.FileChange, "Changed files", { files: changes.map(t => t["path"]), status: "completed", source: "workingTree", changes }),
+      detail(2, DetailKind.Text, "Done.")
+    ];
+    const source = { path: "D:\\repo\\src.ts", kind: "update", diff: "@@ -1 +1 @@\n-let a\n+let a;\n" };
+    const log = { path: "D:\\repo\\build.log", kind: "add", diff: "@@ -0,0 +1,2 @@\n+checked\n+done\n", commandOutput: true };
+    const card = async (): Promise<unknown[]> => {
+      await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
+      if (textOf("nol-teamrun-edited-files .header .chevron") === "chevron_right")
+        await click(element().querySelector("nol-teamrun-edited-files button.header"));
+      return [[...element().querySelectorAll("nol-teamrun-edited-files .header > span:not(.chevron)")].map(t => t.textContent?.trim()),
+        [...element().querySelectorAll("nol-teamrun-edited-files .path")].map(t => t.textContent?.trim())];
+    };
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([source])));
+    const alone = await card();
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([source, log])));
+    const withLog = await card();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([{ ...source, commandOutput: false }, log])));
+    const markedFalse = await card();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([log])));
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
+
+    const title = Resources.formatActivitySummary(TestBed.inject(FormatterService).fileChangeParts(["update"]));
+    expect(alone).toEqual([[Resources.editedFilesGlyph, title, "+1-1"], ["src.ts"]]);
+    expect([withLog, markedFalse]).toEqual([alone, alone]);
+    expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
+  });
+
   describe("the text a working reply writes between its steps", () => {
     const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" });
     const narration = detail(1, DetailKind.Text, "Now the edit.");
@@ -575,6 +615,134 @@ describe("HistoryMessageComponent", () => {
 
       await Wait.until(() => expect(shownTexts()).toEqual(["Reading the issue.", "It asks for one change."]), MarkdownWait.coldImport);
       expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
+    });
+  });
+
+  describe("the Chat details settings", () => {
+    const wake = detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" });
+    const compaction = detail(0, DetailKind.Note, "Compacted the session after it sat idle.", { source: "wake", idleCompaction: true });
+    const step = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" });
+    const reply = (status: MessageStatus, note: MessageDetail = wake): Message =>
+      new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [note, step, detail(2, DetailKind.Text, "The tests passed.")],
+        new Provenance("a1", new RequestedSettings("codex", "gpt-5", "high"), new ObservedSettings("codex", "gpt-5", null, "1.0"), "s1", false, null, null, everyFigure),
+        SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
+    const lines = (): (string | null)[] => [textOf(".wake-note"), textOf(".activity-step-title"), statsButton()?.textContent?.trim() ?? null];
+    const expectSameBox = (actual: DOMRect, expected: DOMRect): void => {
+      AppearanceFixture.expectPixels(actual.left, expected.left);
+      AppearanceFixture.expectPixels(actual.top, expected.top);
+      AppearanceFixture.expectPixels(actual.width, expected.width);
+      AppearanceFixture.expectPixels(actual.height, expected.height);
+    };
+
+    it("shows a running reply's live step and hides why a reply started and its token counts by default, keeping the stats button as an icon", async () => {
+      ChatDetails.release(context);
+      const fresh = SampleData.createContext();
+      ChatDetails.register(fresh);
+      render(reply(MessageStatus.Running));
+      const running = lines();
+
+      await show(reply(MessageStatus.Completed));
+
+      expect([running, lines(), statsButton()?.getAttribute("aria-label")]).toEqual([[null, "> npm test", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
+      ChatDetails.release(fresh);
+    });
+
+    it.each([
+      new ChatDetailCase("why a reply started", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, wake),
+      new ChatDetailCase("why an idle compaction started a reply", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, compaction),
+      new ChatDetailCase("the live step", Resources.showLiveStepSetting, ".activity-step", MessageStatus.Running, wake)
+    ])("drops only $line with its switch off, at once, and moves what follows up by its height and gap, at the same text start", async ({ setting, selector, status, note }) => {
+      render(reply(status, note));
+      await fixture.whenStable();
+      const line = box(selector);
+      const next = Required.of(one(selector).parentElement?.nextElementSibling ?? one(selector).nextElementSibling);
+      const before = next.getBoundingClientRect();
+      const header = box(".nol-message-header");
+      const others = [selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
+
+      context.changeSetting(setting, false);
+      fixture.detectChanges();
+      const after = next.getBoundingClientRect();
+      const gap = before.top - line.bottom;
+
+      expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
+        .toEqual([null, ...others]);
+      AppearanceFixture.expectPixels(after.top, before.top - line.height - gap);
+      AppearanceFixture.expectPixels(after.left, before.left);
+      expectSameBox(box(".nol-message-header"), header);
+
+      context.changeSetting(setting, true);
+      fixture.detectChanges();
+      expectSameBox(box(selector), line);
+    });
+
+    it.each([
+      new ChatDetailProviderCase("claude", "claude-opus-5", "> npm test", { tool: "Bash", input: { command: "npm test" }, toolUseId: "t1" }, true, true),
+      new ChatDetailProviderCase("codex", "gpt-5", "> npm test", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" }, true, true),
+      new ChatDetailProviderCase("pi", "model-1", "> npm test", { tool: "bash", input: { command: "npm test" }, toolUseId: "call-1" }, true, false),
+      new ChatDetailProviderCase("copilot", "gpt-5", "Run the tests", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "Run the tests",
+        rawInput: { command: "npm test", description: "Run the tests", initial_wait: 30, mode: "sync" }, files: [], tool: "execute" }, true, false),
+      new ChatDetailProviderCase("cursor", "auto", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { command: "npm test" }, files: [], tool: "execute" }, false, false),
+      new ChatDetailProviderCase("grok", "grok-4", "Execute `npm test`", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "Execute `npm test`",
+        rawInput: { variant: "run", command: "npm test", description: "Run the tests", is_background: false, block_until_ms: 30_000 }, files: [], tool: "execute",
+        _meta: { "x.ai/tool": { kind: "run_terminal_command" } } }, true, true),
+      new ChatDetailProviderCase("opencode", "big-pickle", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { command: "npm test", description: "Run the tests" }, files: [], tool: "execute" }, false, false),
+      new ChatDetailProviderCase("antigravity", "gemini-3-pro", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { CommandLine: "npm test", Cwd: "D:\\repo", NotificationTimeoutSeconds: 0, WaitMsBeforeAsync: 0 }, files: [], tool: "execute" }, false, false),
+      ...["muse", "my-agent"].map(provider => new ChatDetailProviderCase(provider, "model-1", "Run npm test", { toolCallId: "call-1", kind: "execute",
+        status: "in_progress", title: "Run npm test", rawInput: { command: "npm test" }, files: [], tool: "execute" }, true, false))
+    ])("shows $provider's live step from its own step, its token counts where it reports them and why it started where it can wake, each only while its switch is on",
+      async ({ provider, model, text, step, reportsTokens, wakes }) => {
+        const usage = reportsTokens ? everyFigure : new ReplyUsage(null, null, 0.0213, new ContextUsage(84_000, 200_000, null));
+        const made = (status: MessageStatus, details: MessageDetail[]): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
+          new Provenance("a1", new RequestedSettings(provider, model, null), new ObservedSettings(provider, model, null, "1.0"), "s1", false, null, null, usage),
+          SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
+        const notes = wakes ? [wake] : [];
+        render(made(MessageStatus.Running, [...notes, detail(1, DetailKind.Command, text, step)]));
+        await fixture.whenStable();
+        const shown = textOf(".activity-step-title");
+        context.changeSetting(Resources.showLiveStepSetting, false);
+        fixture.detectChanges();
+        const hidden = element().querySelector(".activity-step");
+        context.changeSetting(Resources.showLiveStepSetting, true);
+        fixture.detectChanges();
+        await click(element().querySelector(".activity-toggle"));
+        await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")).not.toBeNull());
+        const listed = textOf("nol-teamrun-activity-block .nol-tool-call-title");
+
+        await show(made(MessageStatus.Completed, [...notes, detail(1, DetailKind.Command, text, step), detail(2, DetailKind.Text, "The tests passed.")]));
+        const finished = [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
+        context.changeSetting(Resources.showWakeReasonSetting, false);
+        context.changeSetting(Resources.showTokenCountsSetting, false);
+        fixture.detectChanges();
+
+        expect([shown !== null && shown.length > 0, shown, hidden]).toEqual([true, listed, null]);
+        expect([finished, [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null]]).toEqual([
+          [wakes ? "Started when the background task npm test ended." : null, reportsTokens ? "260K in · 1.5K out" : "42% context"],
+          [null, reportsTokens ? Resources.statsGlyph : "42% context"]
+        ]);
+      });
+
+    it("turns the footer's token counts into the stats icon with their switch off, at once, at the same footer height and start, and the panel keeps the tokens", async () => {
+      render(reply(MessageStatus.Completed));
+      await fixture.whenStable();
+      const footer = box(".nol-message-footer");
+      const start = Required.of(statsButton()).getBoundingClientRect().left;
+      const time = box(".nol-message-time");
+
+      context.changeSetting(Resources.showTokenCountsSetting, false);
+      fixture.detectChanges();
+      const button = Required.of(statsButton());
+
+      expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")]).toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
+      expectSameBox(box(".nol-message-footer"), footer);
+      AppearanceFixture.expectPixels(button.getBoundingClientRect().left, start);
+      expectSameBox(box(".nol-message-time"), time);
+      await click(button);
+      await Wait.until(() => expect(panel()?.textContent).toContain(Resources.tokensInLabel));
+      expect(panel()?.textContent).toContain(Resources.tokensOutLabel);
     });
   });
 

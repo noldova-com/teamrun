@@ -11,7 +11,7 @@ import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
-import { ClaudeTurn, DeltaStream, Resources } from "@noldova/teamrun.providers";
+import { ClaudeTurn, DeltaStream, Resources, UsageValues } from "@noldova/teamrun.providers";
 
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -189,7 +189,7 @@ export class ClaudeTurnTests {
     Assert.areEqual(DetailKind.Command, listener.details[2]?.kind);
     Assert.areEqual("11111111-1111-1111-1111-111111111111:4", listener.details[2]?.providerItemId);
     Assert.areEqual("{\"tool\":\"Bash\",\"input\":{\"command\":\"ls -la\"},\"toolUseId\":\"tu-1\",\"title\":\"Listed the folder\",\"writes\":[],"
-      + "\"unnamedWrites\":[],\"shellCommand\":\"ls -la\",\"shellLanguage\":\"bash\"}", JSON.stringify(listener.details[2]?.payload));
+      + "\"unnamedWrites\":[],\"outputWrites\":[],\"shellCommand\":\"ls -la\",\"shellLanguage\":\"bash\"}", JSON.stringify(listener.details[2]?.payload));
     Assert.areEqual(DetailKind.FileChange, listener.details[3]?.kind);
     Assert.areEqual(DetailKind.Note, listener.details[4]?.kind);
     Assert.areEqual("{\"toolUseId\":\"tu-1\",\"isError\":false}", JSON.stringify(listener.details[8]?.payload));
@@ -250,18 +250,20 @@ export class ClaudeTurnTests {
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [
         SdkMessages.toolUse("tu-1", "Bash", { command: "cd /tmp && echo hi > a.txt && python gen.py" }),
         SdkMessages.toolUse("tu-2", "PowerShell", { command: "'hi' | Set-Content C:\\t\\b.txt" }),
-        SdkMessages.toolUse("tu-3", "Bash", { command: "echo 'open" })
+        SdkMessages.toolUse("tu-3", "Bash", { command: "echo 'open" }),
+        SdkMessages.toolUse("tu-4", "PowerShell", { command: "npm test | Tee-Object -FilePath logs\\test.log" }),
+        SdkMessages.toolUse("tu-5", "Bash", { command: "npx prettier -w a.ts &> fmt.log" })
       ], "claude-sonnet-5"),
       SdkMessages.success("s-1", "All done")
     ]);
 
     await TurnFeed.consume(turn, query);
 
-    const writes = listener.details.filter(t => t.kind === DetailKind.Command).map(t => {
-      const payload = t.payload as { writes?: string[]; unnamedWrites?: string[] } | null;
-      return `${payload?.writes?.join(",") ?? "-"}:${payload?.unnamedWrites?.join(",") ?? "-"}`;
-    });
-    Assert.areEqual("/tmp/a.txt:/tmp|C:\\t\\b.txt:|-:-", writes.join("|"));
+    const writes = listener.details.filter(t => t.kind === DetailKind.Command).map(t => ["writes", "unnamedWrites", "outputWrites"].map(name => {
+      const value = UsageValues.fieldOf(t.payload, name);
+      return Array.isArray(value) ? value.join(",") : "-";
+    }).join(":"));
+    Assert.areEqual("/tmp/a.txt:/tmp:|C:\\t\\b.txt::|-:-:-|logs\\test.log:.:logs\\test.log|fmt.log:.:fmt.log", writes.join("|"));
   }
 
   @TestMethod
