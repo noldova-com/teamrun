@@ -45,10 +45,9 @@ export class PiTurnTests {
     PiTurnTests.feed(turn, confirm("w1", "write", { path: join(scratch, "probe.js"), content: "x" }), confirm("e1", "edit", { path: join(scratch, "deep", "notes.md") }),
       confirm("o1", "write", { path: resolve("/repo/a.ts") }), confirm("x1", "edit", { path: join(scratch, "..", "c2", "x.js") }), confirm("r1", "write", { path: "probe.js" }),
       confirm("b1", "bash", { command: `rm -rf ${scratch}`, path: scratch }));
-    await Wait.until(() => listener.asks.length === 4, "The listener did not see the four asks.");
+    await Wait.until(() => replies.length === 6, "Pi did not get the six answers.");
 
-    Assert.areEqual(JSON.stringify([{ type: "extension_ui_response", id: "w1", confirmed: true }, { type: "extension_ui_response", id: "e1", confirmed: true }]),
-      JSON.stringify(replies));
+    Assert.areEqual("w1:true,e1:true,o1:false,x1:false,r1:false,b1:false", replies.map(t => `${String(t["id"])}:${String(t["confirmed"])}`).join(","));
     Assert.areEqual("o1,x1,r1,b1", listener.asks.map(t => t.providerRequestId).join(","));
   }
 
