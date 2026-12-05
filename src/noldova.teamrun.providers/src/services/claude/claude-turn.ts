@@ -80,14 +80,14 @@ export class ClaudeTurn {
   private planned: { readonly windows: readonly PlanWindow[]; readonly readAt: string } | null = null;
   private readonly notes: string[] = [];
   private readonly chosenWindow: number | null;
-  private readonly modelName: string | null;
+  private readonly modelName: string;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null,
-    modelName: string | null = null) {
+    modelName: string = Resources.claudeDisplayName) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -465,7 +465,7 @@ export class ClaudeTurn {
   private windowNoteOf(window: number, chosen: number): string {
     const [shown, wanted] = [ProviderContextWindows.nameOf(window), ProviderContextWindows.nameOf(chosen)];
     return Object.isNull(this.reportedWindow) || this.reportedWindow >= chosen ? Resources.formatClaudeWindowCappedNote(shown, wanted)
-      : Resources.formatClaudeModelWindowNote(this.modelName ?? this.currentObserved.model ?? Resources.claudeDisplayName, shown, wanted);
+      : Resources.formatClaudeModelWindowNote(this.modelName, shown, wanted);
   }
 
   private async readContext(query: IClaudeQuery): Promise<ContextUsage | null> {

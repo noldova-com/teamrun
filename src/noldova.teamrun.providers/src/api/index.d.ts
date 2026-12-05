@@ -9151,13 +9151,13 @@ export declare class ClaudeTurn {
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that doesn't plan first.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
-   * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; `null`,
-   * the default, for the model the result reports. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
+   * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
+   * the default, for a turn that chose no window. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
    * names what caps it: the model's own window, or else Claude Code's managed settings.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string | null);
+    chosenWindow?: number | null, modelName?: string);
 
   /**
    * Where the turn reports.
