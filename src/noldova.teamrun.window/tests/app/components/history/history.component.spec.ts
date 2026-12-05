@@ -81,7 +81,8 @@ describe("HistoryComponent", () => {
   const replies = ["@Bob yours", "@Carol yours", "Done."].map((text, index) => new Message(`h${index}`, "c4", index, MessageAuthor.Provider, null,
     MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text), ...index === 0 ? [new MessageDetail(1, DetailKind.Note, stopped, { source: "handOff" }, SampleData.timestamp)] : []],
     SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp));
-  const left = ["code", "long-code", "math", "image", "up", "inside", "plan", "cut-end", "cut-above", "agent", "step-end", "step-above", "step-inside", "step-goes", "step-tall"].map(t => new Conversation(`left-${t}`, "p1", `Left ${t}`, SampleData.timestamp, SampleData.timestamp));
+  const left = ["code", "long-code", "math", "image", "up", "inside", "plan", "cut-end", "cut-above", "agent", "step-end", "step-above", "step-inside", "step-goes", "step-tall",
+    "step-later", "step-ended"].map(t => new Conversation(`left-${t}`, "p1", `Left ${t}`, SampleData.timestamp, SampleData.timestamp));
   const leftMessages = left.flatMap(chat => Array.from({ length: 11 }, (_, index) => index % 2 === 0
     ? new Message(`${chat.id}-${index}`, chat.id, index, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Message ${index}`)], null,
       SampleData.timestamp, null, SampleData.timestamp)
