@@ -10,6 +10,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Changed
 
 - **Database:** TeamRun builds on context 0.0.19, which overwrites the bytes of each record TeamRun deletes from its database and, on the first start after the update, rewrites an existing database file once (#540).
+- **Git:** TeamRun ships Git 0.0.26, built on the same context 0.0.19 and the UI kit 0.0.60 (#540).
 
 ## 0.0.15
 
