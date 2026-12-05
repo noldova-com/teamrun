@@ -236,9 +236,9 @@ export class ClaudeTurnTests {
 
     await TurnFeed.consume(turn, query);
 
-    const shells = listener.details.filter(t => t.kind === DetailKind.Command).map(t => t.payload as { shellCommand?: string; shellLanguage?: string; shellOutput?: string } | null);
-    Assert.areEqual(JSON.stringify([{ shellCommand: "ls -la", shellLanguage: "bash" }, { shellCommand: "Get-ChildItem", shellLanguage: "powershell" }]),
-      JSON.stringify(shells.map(t => ({ shellCommand: t?.shellCommand, shellLanguage: t?.shellLanguage, shellOutput: t?.shellOutput }))));
+    const shells = listener.details.filter(t => t.kind === DetailKind.Command)
+      .map(t => ["shellCommand", "shellLanguage", "shellOutput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null));
+    Assert.areEqual(JSON.stringify([["ls -la", "bash", null], ["Get-ChildItem", "powershell", null]]), JSON.stringify(shells));
   }
 
   @TestMethod
