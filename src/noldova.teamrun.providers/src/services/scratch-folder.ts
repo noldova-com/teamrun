@@ -30,9 +30,7 @@ export class ScratchFolder {
     const missing: string[] = [];
     try {
       let current = path;
-      while (Object.isNullOrUndefined(lstatSync(current, { throwIfNoEntry: false }))) {
-        if (dirname(current) === current)
-          return null;
+      while (Object.isNullOrUndefined(lstatSync(current, { throwIfNoEntry: false })) && dirname(current) !== current) {
         missing.unshift(basename(current));
         current = dirname(current);
       }
