@@ -11,7 +11,7 @@ import { type IMethodHandler, MethodFailureException, PermissionDecision, type R
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { type IOrganizationService, type ISenderSends, type ISenderTokens, type ITeammatesService, SendAsk } from "@noldova/teamrun.core";
+import { type ISenderSends, type ISenderTokens, SendAsk } from "@noldova/teamrun.core";
 import { Department, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus, NodeType, Organization, OrganizationParent,
   TeammatePlacement } from "@noldova/teamrun.protocol";
 import { OrganizationPlaceTool, OrganizationReadTool, ReportTool, SendTool, TeamRunChanges, TeamRunTools } from "@noldova/teamrun.runtime";
@@ -39,7 +39,7 @@ export class OrganizationToolsTests {
 
   @TestMethod
   public async readsTheWholeOfEachOrganizationTheCallerIsPlacedInDepthFirstInPlacementOrderAsAReadOnlyTool(): Promise<void> {
-    const tool = new OrganizationReadTool(...OrganizationToolsTests.organizations());
+    const tool = OrganizationToolsTests.readTool();
 
     const all = await tool.handleAsync(OrganizationToolsTests.callOf("c1/t1", {}));
     const one = await tool.handleAsync(OrganizationToolsTests.callOf("c1/t1", { organization_id: "o2" }));
@@ -66,7 +66,7 @@ export class OrganizationToolsTests {
 
   @TestMethod
   public async refusesToReadForTheDefaultTeammateOrAnOrganizationTheCallerIsntPlacedIn(): Promise<void> {
-    const tool = new OrganizationReadTool(...OrganizationToolsTests.organizations());
+    const tool = OrganizationToolsTests.readTool();
 
     const fallback = await Assert.throwsAsync(() => tool.handleAsync(OrganizationToolsTests.callOf("c1/default", {})), ToolFailureException);
     const outside = await Assert.throwsAsync(() => tool.handleAsync(OrganizationToolsTests.callOf("c1/t1", { organization_id: "o3" })), ToolFailureException);
@@ -153,7 +153,7 @@ export class OrganizationToolsTests {
     return new ReportTool("teamrun", handler, new SendTool("teamrun", new SessionTokens(), sends, new ChangeServices().teammatesService));
   }
 
-  private static organizations(): [IOrganizationService, ITeammatesService] {
+  private static readTool(): OrganizationReadTool {
     const at = "2026-12-05T10:00:00.000Z";
     const services = new ChangeServices();
     services.organizations.push(new Organization("o1", "Studio", null, 0, at, at, [new NodeType("y1", "Team", null, null, at, at)], [
@@ -164,7 +164,7 @@ export class OrganizationToolsTests {
       new TeammatePlacement("t9", OrganizationParent.teammate("t1"), 0)]),
     new Organization("o2", "Lab", null, 1, at, at, [], [], [new TeammatePlacement("t1", OrganizationParent.person, 0)]),
     new Organization("o3", "Shop", null, 2, at, at, [], [], [new TeammatePlacement("t2", OrganizationParent.person, 0)]));
-    return [services.organizationService, services.teammatesService];
+    return new OrganizationReadTool(services.organizationService, services.teammatesService);
   }
 
   private static callOf(scope: string, input: JsonObject,
