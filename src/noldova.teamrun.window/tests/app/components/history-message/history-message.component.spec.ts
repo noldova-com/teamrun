@@ -529,6 +529,7 @@ describe("HistoryMessageComponent", () => {
 
       await show(running(ls, narration, edit));
       await Wait.until(() => expect(blockTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
+      await frames(() => element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")[1]?.textContent === "Edit: D:\\other\\a.ts");
       const after = box("nol-teamrun-activity-block");
 
       expect(shownTexts()).toEqual([]);
@@ -922,8 +923,8 @@ describe("HistoryMessageComponent", () => {
     const emptied = await measure([...ends.slice(0, 1), ...calls.slice(0, 1), detail(2, DetailKind.Text, ""), ...calls.slice(1), ...ends.slice(1)]);
     const without = await measure([...ends.slice(0, 1), ...calls, ...ends.slice(1)]);
 
-    expect(emptied).toHaveLength(3);
-    expect(without).toHaveLength(3);
+    expect(emptied).toHaveLength(2);
+    expect(without).toHaveLength(2);
     for (let index = 0; index < emptied.length; index++)
       expect(Math.abs(Required.of(emptied[index]) - (without[index] ?? Number.NaN))).toBeLessThan(0.5);
   });
@@ -1506,13 +1507,16 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelectorAll("nol-teamrun-plan-card")).toHaveLength(1);
     expect([textOf("nol-teamrun-plan-card .title"), textOf("nol-teamrun-plan-card .progress"), header()?.getAttribute("aria-expanded")]).toEqual(["Plan", "0 of 3", "false"]);
     expect(element().querySelector("nol-plan")).toBeNull();
-    expect([follows(paragraph("Here's my plan."), card), follows(card, paragraph("Done."))]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
+    expect(follows(card, paragraph("Done."))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(paragraph("Here's my plan.")).toBeUndefined();
 
     await show(planReply(planned(PlanStepStatus.Completed, PlanStepStatus.InProgress, PlanStepStatus.Pending)));
     expect(element().querySelector("nol-teamrun-plan-card")).toBe(card);
     expect(textOf("nol-teamrun-plan-card .progress")).toBe("1 of 3");
     await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
     expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls"]);
+    await Wait.until(() => expect([...element().querySelectorAll("nol-teamrun-activity-block .step-text")].map(t => t.textContent?.trim())).toEqual(["Here's my plan."]),
+      MarkdownWait.coldImport);
   });
 
   it("offers Approve plan under the plan of the chat's last reply while its plan-first turn waits for approval, approves it once, and then says Approved", async () => {
@@ -2372,6 +2376,7 @@ describe("HistoryMessageComponent", () => {
 
     await Wait.until(() => expect(replyTexts().map(t => t.textContent?.trim())).toEqual(["Done."]), MarkdownWait.coldImport);
     expect(Required.of(replyTexts()[0]).classList.contains("nol-message-interim")).toBe(false);
+    await frames(() => textOf(".activity-step-title") === "> npm test");
     expect(textOf(".activity-step-title")).toBe("> npm test");
 
     await show(reply(MessageStatus.Completed));
@@ -2400,6 +2405,7 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.expectPixels(start(), before);
 
     await show(running(text, detail(1, DetailKind.Command, "> ls", { tool: "Bash" })));
+    await frames(() => textOf(".activity-step-title") === "> ls");
     expect(textOf(".activity-step-title")).toBe("> ls");
     expect([...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))).toEqual([]);
   });
