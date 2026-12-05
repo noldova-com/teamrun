@@ -453,6 +453,26 @@ describe("FormatterService", () => {
     expect(formatter().bodyOf(new ActivityEntry(detail(9, DetailKind.Command, "> a\nout"), null))).toBe("out");
   });
 
+  it("shows a command step's shell command as its input, colored by its language, and only the command's output as its output", () => {
+    const message = reply([
+      detail(0, DetailKind.Command, "Bash: ls -la", { tool: "Bash", toolUseId: "t0", shellCommand: "ls -la", shellLanguage: "bash" }),
+      detail(1, DetailKind.Note, "a.txt\nb.txt", { toolUseId: "t0" }),
+      detail(2, DetailKind.Command, "$ npm test\nok\n(exit 0)", { command: "npm test", exitCode: 0, shellCommand: "npm test", shellOutput: "ok" }),
+      detail(3, DetailKind.Command, "$ make\n", { command: "make", shellCommand: "make", shellLanguage: "bash", shellOutput: "" }),
+      detail(4, DetailKind.Command, "$ ls\n\nbin\r\nboot\n\n", { command: "ls", shellCommand: "ls", shellOutput: "\r\n\nbin\r\nboot\n\n" }),
+      detail(5, DetailKind.Command, "Bash: pwd", { tool: "Bash", toolUseId: "t5", shellCommand: "pwd" })
+    ]);
+    const calls = formatter().callsOf(message, formatter().activity(message), null);
+
+    expect(calls.map(t => [t.input?.code ?? null, t.input?.language ?? null, t.output, t.outputState])).toEqual([
+      ["ls -la", "bash", "a.txt\nb.txt", ToolCallOutputState.Idle],
+      ["npm test", null, "ok", ToolCallOutputState.Idle],
+      ["make", "bash", null, ToolCallOutputState.None],
+      ["ls", null, "bin\r\nboot", ToolCallOutputState.Idle],
+      ["pwd", null, null, ToolCallOutputState.None]
+    ]);
+  });
+
   it("counts and shows ACP read, search and fetch steps, and Codex web searches, as reads and searches", () => {
     const message = reply([
       detail(0, DetailKind.Note, "Read a.ts", { toolCallId: "c1", tool: "read", status: "completed" }),
@@ -907,6 +927,15 @@ describe("FormatterService", () => {
       [ToolCallStatus.Succeeded, null], [ToolCallStatus.Running, null]
     ]);
     expect(formatter().callsOf(ended, formatter().activity(ended), null).at(-1)?.status).toBe(ToolCallStatus.Succeeded);
+  });
+
+  it("adds the working time of the replies a reply's group continues with to its own, counting one that hasn't started as none", () => {
+    const start = Date.parse(SampleData.timestamp);
+    const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
+    const ended = new Message("f1", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [], SampleData.provenance, at(0), at(10), at(40));
+    const waiting = new Message("f2", "c1", 3, MessageAuthor.Provider, "r1", MessageStatus.Pending, [], SampleData.provenance, at(50), null, null);
+
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [ended, waiting])).toBe(Resources.formatWorkedFor("30s"));
   });
 
   it("labels activity with the duration and the step count", () => {

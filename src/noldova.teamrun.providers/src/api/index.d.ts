@@ -265,6 +265,74 @@ export declare class CmdletParameters {
 }
 
 /**
+ * A PowerShell cmdlet's arguments as its parameters read them.
+ */
+export declare class CmdletCall {
+  /**
+   * The parameters given a value, in lower case, with their values.
+   */
+  public readonly named: ReadonlyMap<string, ShellToken>;
+  /**
+   * The parameters given with no value, in lower case.
+   */
+  public readonly switches: readonly string[];
+  /**
+   * The arguments that name no parameter, in order.
+   */
+  public readonly positional: readonly ShellToken[];
+
+  /**
+   * Creates the call.
+   * @param named The parameters given a value, with their values.
+   * @param switches The parameters given with no value.
+   * @param positional The arguments that name no parameter.
+   */
+  public constructor(named: ReadonlyMap<string, ShellToken>, switches: readonly string[], positional: readonly ShellToken[]);
+}
+
+/**
+ * A command's arguments as its flags read them.
+ */
+export declare class CommandOptions {
+  /**
+   * The arguments that aren't flags or flags' values, in order.
+   */
+  public readonly operands: readonly ShellToken[];
+  /**
+   * The flags given, with their values; null for a flag that takes none or was given none.
+   */
+  public readonly options: ReadonlyMap<string, ShellToken | null>;
+
+  /**
+   * Creates the options.
+   * @param operands The arguments that aren't flags or flags' values.
+   * @param options The flags given, with their values or null.
+   */
+  public constructor(operands: readonly ShellToken[], options: ReadonlyMap<string, ShellToken | null>);
+}
+
+/**
+ * A redirect of a shell command's output, kept until its command's words are read.
+ */
+export declare class ShellRedirect {
+  /**
+   * The redirect's operator, such as `>` or `>>`.
+   */
+  public readonly operator: string;
+  /**
+   * What the redirect writes to.
+   */
+  public readonly target: ShellToken;
+
+  /**
+   * Creates the redirect.
+   * @param operator The redirect's operator.
+   * @param target What the redirect writes to.
+   */
+  public constructor(operator: string, target: ShellToken);
+}
+
+/**
  * A piece of a shell script.
  */
 export declare class ShellToken {
@@ -331,17 +399,23 @@ export declare class WriteTargets {
    * The folders, given like {@link files}, where the command ran a program or wrote a target this reader can't name; `.` is the folder it ran in.
    */
   public readonly unnamedIn: readonly string[];
+  /**
+   * The files among {@link files} that the command sends its own output to, through a redirect or `tee`; a redirect or `tee` of text the command line
+   * itself holds, such as `echo`, `printf`, `cat` fed a here-document or a PowerShell string, writes a real change instead.
+   */
+  public readonly outputs: readonly string[];
 
   /**
    * Creates the targets.
    * @param files The files the command names as written.
    * @param unnamedIn The folders where it may write files it doesn't name.
+   * @param outputs The files it sends its output to, none by default.
    */
-  public constructor(files: readonly string[], unnamedIn: readonly string[]);
+  public constructor(files: readonly string[], unnamedIn: readonly string[], outputs?: readonly string[]);
 
   /**
    * Returns the payload fields of a command step that carry the targets.
-   * @returns The `writes` and `unnamedWrites` fields.
+   * @returns The `writes`, `unnamedWrites` and `outputWrites` fields.
    */
   public toJson(): JsonObject;
 }
@@ -3314,6 +3388,11 @@ export declare class Resources {
   public static readonly claudeAutoCompactWindowMinimum: number;
   public static readonly claudeAutoCompactWindowMaximum: number;
   /**
+   * The environment variable that sets Claude Code's auto-compact window and outranks its `autoCompactWindow` setting; a chosen window goes in the
+   * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
+   */
+  public static readonly claudeAutoCompactWindowVariable: string;
+  /**
    * The context windows offered by name, in tokens: 200K, 400K and 1M, each up to the model's window.
    */
   public static readonly claudeContextWindowPresets: readonly number[];
@@ -5688,6 +5767,13 @@ export declare class Resources {
   public static readonly shellGlobCharacters: Readonly<Record<ShellDialect, string>>;
   public static readonly descriptorPatterns: Readonly<Record<ShellDialect, RegExp>>;
   public static readonly writingRedirects: readonly string[];
+  public static readonly readWriteRedirect: string;
+  public static readonly outputCommands: readonly string[];
+  public static readonly textCommands: Readonly<Record<ShellDialect, readonly string[]>>;
+  public static readonly textInputCommand: string;
+  public static readonly textInputRedirects: readonly string[];
+  public static readonly pipeSeparators: readonly string[];
+  public static readonly inputObjectParameter: string;
   public static readonly hereDocumentRedirects: readonly string[];
   public static readonly tabStrippingRedirect: string;
   public static readonly duplicateRedirect: string;
@@ -5750,6 +5836,11 @@ export declare class Resources {
   public static readonly parameterValueSeparator: string;
   public static readonly cmdSwitchPattern: RegExp;
   public static readonly acpRawInputField: string;
+  /**
+   * The fields of an ACP execute call's raw input that may hold its command, in the order they are read: `command`, and Antigravity's
+   * `CommandLine` and `command_line`.
+   */
+  public static readonly acpCommandFields: readonly string[];
   /**
    * The fields of the raw input of Grok's `use_tool`, which calls an MCP tool by its `<server>__<tool>` name: `tool_name`, `tool_input`
    * with the tool's arguments, `variant`, which Grok's permission requests add, and the fields it may hold, which also take `tool_input_file`.
@@ -5949,6 +6040,7 @@ export declare class Resources {
   public static readonly piReadOnlyTools: readonly string[];
   public static readonly piApprovalsExtension: string;
   public static readonly piCommandTools: readonly string[];
+  public static readonly piPowerShellTool: string;
   public static readonly piFileTools: readonly string[];
   public static readonly piThinkingLevels: readonly string[];
   public static readonly piExtendedThinkingLevels: readonly string[];
@@ -7785,6 +7877,22 @@ export declare class Resources {
   public static formatPlanDetail(done: number, total: number): string;
   public static formatContextCompacted(kind: string): string;
   /**
+   * Says a Claude reply got a smaller context window than the person chose because its model's own window is smaller.
+   * @param model The model's name.
+   * @param window The window the reply got, such as `200K`.
+   * @param chosen The chosen window, such as `1M`.
+   * @returns The note.
+   */
+  public static formatClaudeModelWindowNote(model: string, window: string, chosen: string): string;
+  /**
+   * Says a Claude reply got a smaller context window than the person chose though its model has the chosen one, which only Claude Code's managed
+   * settings do, since the window TeamRun passes outranks the person's own settings.
+   * @param window The window the reply got, such as `400K`.
+   * @param chosen The chosen window, such as `1M`.
+   * @returns The note.
+   */
+  public static formatClaudeWindowCappedNote(window: string, chosen: string): string;
+  /**
    * Says that a Codex `/` command that acts on the chat's session can't run before the chat has one.
    * @param command The command as shown, such as `/fork`.
    * @returns The note.
@@ -8426,7 +8534,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * one Claude Code accepts. An abort interrupts the session and, after the abort grace, aborts
    * its process. When a resume fails before Claude starts the session, and the turn wasn't
    * interrupted or stopped, it adds a note naming the cause and runs once more in a fresh
-   * session, on the request's fresh prompt. A chosen context window goes to Claude Code as its `autoCompactWindow` setting, and a change
+   * session, on the request's fresh prompt. A chosen context window goes to Claude Code as its `autoCompactWindow` setting and as
+   * `Resources.claudeAutoCompactWindowVariable` in the settings' `env`, which outranks the person's own settings, and a change
    * of it starts the chat's query again on its session, so it applies from the next message.
    * @param request What to run and where.
    * @param listener Where progress is reported.
@@ -9143,10 +9252,13 @@ export declare class ClaudeTurn {
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that doesn't plan first.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
+   * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
+   * the default, for a turn that chose no window. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
+   * names what caps it: the model's own window, or else Claude Code's managed settings.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null);
+    chosenWindow?: number | null, modelName?: string);
 
   /**
    * Where the turn reports.

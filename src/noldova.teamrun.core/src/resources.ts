@@ -9,8 +9,8 @@
 import { constants } from "node:fs";
 
 import "@noldova/context.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, MessageAuthor, MessageStatus, ReplyPanel,
-  Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, MessageAuthor, MessageStatus, PlanStepStatus,
+  ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -1055,12 +1055,13 @@ export class Resources {
     `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
-  private static readonly planReplyPredicate: string =
-    `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
-    + "AND json_type(d.value, '$.parentSequence') IS NULL AND (json_array_length(d.value, '$.payload.steps') > 0 "
-    + "OR (json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0))) "
-    + "AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
+  private static readonly planReplyPredicate: string = Resources.formatHasPlan("m")
+    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
+      "json_extract(m.json, '$.provenance.providerId')")}))`
+    + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
     + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`;
+
+  public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
   public static readonly selectPlanReplies: string = `SELECT m.json AS json FROM messages m WHERE chatId = ? AND json_extract(m.json, '$.author') = '${MessageAuthor.Provider}' AND `
     + Resources.planReplyPredicate + " ORDER BY sequence";
@@ -2406,6 +2407,30 @@ export class Resources {
 
   public static memberEntityId(conversationId: string, teammateId: string): string {
     return JSON.stringify([conversationId, teammateId]);
+  }
+
+  private static formatHasPlan(alias: string): string {
+    return `EXISTS (SELECT 1 FROM json_each(${alias}.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
+      + "AND json_type(d.value, '$.parentSequence') IS NULL AND (json_array_length(d.value, '$.payload.steps') > 0 "
+      + "OR (json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0)))";
+  }
+
+  private static formatUnfinishedPlan(alias: string): string {
+    const plans = `FROM json_each(${alias}.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL`;
+    const checklist = `${plans} AND json_array_length(d.value, '$.payload.steps') > 0`;
+    const text = `${plans} AND json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0`;
+    return `(CASE WHEN EXISTS (SELECT 1 ${checklist}) `
+      + `THEN EXISTS (SELECT 1 FROM json_each((SELECT d.value ${checklist} ORDER BY json_extract(d.value, '$.sequence') DESC LIMIT 1), '$.payload.steps') s `
+      + `WHERE json_extract(s.value, '$.status') IS NOT '${PlanStepStatus.Completed}') `
+      + `ELSE coalesce((SELECT coalesce(json_extract(d.value, '$.payload.approved'), 0) = 1 OR coalesce(json_extract(d.value, '$.payload.rejected'), 0) = 1 `
+      + `${text} ORDER BY json_extract(d.value, '$.sequence') DESC LIMIT 1), 0) = 0 END)`;
+  }
+
+  private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string, providerId: string): string {
+    return `SELECT 1 FROM messages n WHERE n.chatId = ${chatId} AND n.sequence > ${sequence} AND json_extract(n.json, '$.author') = '${MessageAuthor.Provider}' `
+      + `AND json_extract(n.json, '$.teammateId') IS ${teammateId} `
+      + `AND (json_extract(n.json, '$.teammateId') IS NOT NULL OR json_extract(n.json, '$.provenance.providerId') IS ${providerId}) `
+      + `AND ${Resources.formatHasPlan("n")} LIMIT 1`;
   }
 
   private static otherChatsMessagesNote(): string {

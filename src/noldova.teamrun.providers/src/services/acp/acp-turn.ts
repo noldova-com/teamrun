@@ -28,6 +28,7 @@ import { AcpServedTool } from "../../models/acp-served-tool.js";
 import { AcpToolCall } from "../../models/acp-tool-call.js";
 import { AcpUnreadImage } from "../../models/acp-unread-image.js";
 import { SavedImage } from "../../models/saved-image.js";
+import { ShellStep } from "../../models/shell-step.js";
 import type { WriteTargets } from "../../models/write-targets.js";
 import { Resources } from "../../resources.js";
 import type { RoleApplication } from "@noldova/teamrun.protocol";
@@ -35,6 +36,7 @@ import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ImageDataReader } from "../image-data.reader.js";
 import { PlanDetails } from "../plan-details.js";
+import { ShellCommandReader } from "../shell-command.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 import { AcpBackgroundReplies } from "./acp-background-replies.js";
@@ -706,6 +708,7 @@ export class AcpTurn implements IAcpClientListener {
     const payload = {
       ...merged, files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
+      ...(kind === Resources.acpExecuteKind && Object.isNull(served) ? AcpTurn.shellOf(merged) : {}),
       ...(Object.isUndefined(image) ? {} : { [Resources.imageDataField]: image.data, [Resources.mediaTypeField]: image.mediaType })
     };
     const detailKind = !Object.isNull(served) ? DetailKind.Note : kind === Resources.acpExecuteKind ? DetailKind.Command : kind === Resources.acpEditKind ? DetailKind.FileChange : DetailKind.Note;
@@ -770,11 +773,16 @@ export class AcpTurn implements IAcpClientListener {
     return Object.fromEntries(Object.entries(value).filter(([key]) => key !== field));
   }
 
-  private static writesOf(tool: JsonObject): WriteTargets | null {
+  private static shellOf(tool: JsonObject): JsonObject {
     const command = AcpTurn.objectOf(tool[Resources.acpRawInputField])?.[Resources.commandField];
-    if (!Object.isString(command))
-      return null;
-    return WriteTargetReader.targetsOfCommand(command);
+    if (!Object.isString(command) || String.isNullOrWhitespace(command))
+      return {};
+    return new ShellStep(ShellCommandReader.innerCommand(command) ?? command, ShellCommandReader.dialectOf(command)).toJson();
+  }
+
+  private static writesOf(tool: JsonObject): WriteTargets | null {
+    const command = AcpTurn.commandIn(tool);
+    return Object.isNull(command) ? null : WriteTargetReader.targetsOfCommand(command);
   }
 
   private static capped(value: JsonValue): JsonValue {
@@ -896,8 +904,13 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private static commandOf(tool: JsonReader): string | null {
-    const command = AcpTurn.objectOf(tool.toJson()[Resources.acpRawInputField])?.[Resources.commandField];
-    return Object.isString(command) && !String.isNullOrWhitespace(command) ? command.trim() : null;
+    return AcpTurn.commandIn(tool.toJson());
+  }
+
+  private static commandIn(tool: JsonObject): string | null {
+    const input = AcpTurn.objectOf(tool[Resources.acpRawInputField]);
+    const command = Resources.acpCommandFields.map(t => input?.[t]).find(t => Object.isString(t) && !String.isNullOrWhitespace(t));
+    return Object.isString(command) ? command.trim() : null;
   }
 
   private static cleaned(text: string): string {

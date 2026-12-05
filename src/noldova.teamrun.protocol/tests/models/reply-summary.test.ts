@@ -137,6 +137,23 @@ export class ReplySummaryTests {
   }
 
   @TestMethod
+  public leavesAReplyWhosePlanWasSupersededOutOfThePlanPanelOnlyAndCarriesTheMarkThroughJson(): void {
+    const plan = new MessageDetail(1, DetailKind.Plan, "Move the cache", { steps: [], explanation: null, text: "# Move the cache" }, "t");
+    const agent = new MessageDetail(2, DetailKind.SubAgent, "Find the parser", { toolUseId: "t1", status: "Running", isBackground: true, description: "Find the parser" }, "t");
+    const superseded = ReplySummary.fromMessage(ReplySummaryTests.message([plan, agent]), false, true);
+    const both = ReplySummary.fromJson(ReplySummary.fromMessage(ReplySummaryTests.message([plan]), true, true).toJson());
+
+    Assert.isFalse(superseded.matches(ReplyPanel.Plan));
+    Assert.isTrue(superseded.matches(ReplyPanel.SubAgents));
+    Assert.areEqual("false,true", [ReplySummary.fromJson(superseded.toJson())].map(t => `${t.planCleared},${t.planSuperseded}`).join());
+    Assert.areEqual("true,true", `${both.planCleared},${both.planSuperseded}`);
+    Assert.isTrue(new ReplySummary(superseded.preview, [], false, true).planSuperseded);
+    Assert.isFalse(new ReplySummary(superseded.preview, []).planSuperseded);
+    Assert.isTrue(superseded.toJson()["planSuperseded"] === true);
+    Assert.isFalse("planCleared" in superseded.toJson());
+  }
+
+  @TestMethod
   public listsAReplyInTheSubAgentsPanelOnlyWhenItStartedASubAgentItselfAndKeepsTheSubAgentWhole(): void {
     const payload = new SubAgent("t1", "Explore", "Find the parser", "haiku", SubAgentStatus.Completed, false, 14, 38200, 72000, `${"Found it. ".repeat(200)}`).toJson();
     const agent = new MessageDetail(1, DetailKind.SubAgent, "Find the parser", payload, "t");
@@ -195,6 +212,22 @@ export class ReplySummaryTests {
 
   private static cancelNote(text: string): MessageDetail {
     return new MessageDetail(1, DetailKind.Note, text, null, "t");
+  }
+
+  @TestMethod
+  public marksTheFilesOnlyTheRepliesCommandsSentTheirOutputToAndKeepsTheMarkOnTheWire(): void {
+    const summary = ReplySummary.fromMessage(ReplySummaryTests.message([
+      new MessageDetail(0, DetailKind.Command, "$ npm test > probes/timing.log 2>&1", { tool: "Bash", toolUseId: "t1" }, "t"),
+      new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["/repo/probes/timing.log", "/repo/src.ts"], status: "completed", source: "workingTree",
+        changes: [{ path: "/repo/probes/timing.log", kind: "add", diff: "@@ -0,0 +1 @@\n+ok\n", commandOutput: true },
+          { path: "/repo/src.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n", commandOutput: false }] }, "t")
+    ]));
+    const restored = ReplySummary.fromJson(summary.toJson());
+    const legacy = FileChangeSummary.fromJson({ path: "/repo/a.ts", kind: "update", additions: 1, deletions: 1, hasDiff: true });
+
+    Assert.areEqual("/repo/probes/timing.log:true|/repo/src.ts:false", summary.files.map(t => `${t.path}:${t.commandOutput}`).join("|"));
+    Assert.areEqual("/repo/probes/timing.log:true|/repo/src.ts:false", restored.files.map(t => `${t.path}:${t.commandOutput}`).join("|"));
+    Assert.isFalse(legacy.commandOutput);
   }
 
   private static message(details: readonly MessageDetail[]): Message {

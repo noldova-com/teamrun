@@ -11,8 +11,11 @@ import "@noldova/context.core";
 import { ShellDialect } from "../enums/shell-dialect.js";
 import { ShellTokenKind } from "../enums/shell-token-kind.js";
 import { WriteKind } from "../enums/write-kind.js";
+import { CmdletCall } from "../models/cmdlet-call.js";
 import type { CmdletParameters } from "../models/cmdlet-parameters.js";
 import type { CommandFlags } from "../models/command-flags.js";
+import { CommandOptions } from "../models/command-options.js";
+import { ShellRedirect } from "../models/shell-redirect.js";
 import { ShellToken } from "../models/shell-token.js";
 import { WriteTargets } from "../models/write-targets.js";
 import { Resources } from "../resources.js";
@@ -23,9 +26,13 @@ export class WriteTargetReader {
   private readonly dialect: ShellDialect;
   private readonly files: Set<string> = new Set();
   private readonly unnamedIn: Set<string> = new Set();
+  private readonly outputs: Set<string> = new Set();
+  private readonly redirects: ShellRedirect[] = [];
   private readonly groups: string[] = [];
   private readonly pushed: string[] = [];
   private folder: string = String.empty;
+  private isTextInput: boolean = false;
+  private isFedText: boolean = false;
 
   private constructor(dialect: ShellDialect) {
     this.dialect = dialect;
@@ -63,7 +70,7 @@ export class WriteTargetReader {
         index += 1;
         continue;
       }
-      if (!this.command(words))
+      if (!this.endCommand(words, token.kind === ShellTokenKind.Separator && Resources.pipeSeparators.includes(token.text)))
         return null;
       words = [];
       if (token.kind === ShellTokenKind.Open)
@@ -77,15 +84,45 @@ export class WriteTargetReader {
       }
     }
 
-    return this.command(words) && this.groups.length === 0 ? new WriteTargets([...this.files], [...this.unnamedIn]) : null;
+    return this.endCommand(words, false) && this.groups.length === 0 ? new WriteTargets([...this.files], [...this.unnamedIn], [...this.outputs]) : null;
   }
 
   private redirect(operator: string, target: ShellToken): void {
     if (target.runsCommands)
       this.unnamed();
+    if (Resources.textInputRedirects.includes(operator))
+      this.isTextInput = true;
     if (!Resources.writingRedirects.includes(operator) || (operator === Resources.duplicateRedirect && Resources.duplicateTargetPattern.test(target.text)))
       return;
-    this.write(target);
+    this.redirects.push(new ShellRedirect(operator, target));
+  }
+
+  private endCommand(words: readonly ShellToken[], isPiped: boolean): boolean {
+    const writesText = this.writesText(words);
+    for (const { operator, target } of this.redirects.splice(0))
+      this.write(target, operator !== Resources.readWriteRedirect && !writesText);
+    const isRead = this.command(words);
+    this.isTextInput = false;
+    this.isFedText = isPiped && writesText;
+    return isRead;
+  }
+
+  private writesText(words: readonly ShellToken[]): boolean {
+    const start = words.findIndex(t => this.dialect !== ShellDialect.Posix || !Resources.assignmentPattern.test(t.text));
+    const first = words[start];
+    if (Object.isUndefined(first))
+      return false;
+    if (this.dialect === ShellDialect.PowerShell && first.isQuoted)
+      return !first.text.includes(Resources.subexpressionStart);
+    if (!first.isLiteral)
+      return false;
+    const name = this.nameOf(first);
+    return Resources.textCommands[this.dialect].includes(name) || (name === Resources.textInputCommand && this.isTextInput && words.length === start + 1);
+  }
+
+  private nameOf(word: ShellToken): string {
+    const base = word.text.replace(Resources.commandPathPrefixPattern, String.empty);
+    return this.dialect === ShellDialect.Posix ? base : base.toLowerCase().replace(Resources.executableSuffixPattern, String.empty);
   }
 
   private command(words: readonly ShellToken[]): boolean {
@@ -102,8 +139,7 @@ export class WriteTargetReader {
       return true;
     }
 
-    const base = first.text.split(Resources.pathSeparatorPattern).at(-1) as string;
-    const name = this.dialect === ShellDialect.Posix ? base : base.toLowerCase().replace(Resources.executableSuffixPattern, String.empty);
+    const name = this.nameOf(first);
     const args = words.slice(start + 1);
     if (this.dialect === ShellDialect.Posix && Resources.shellLeadingKeywords.includes(name))
       return this.command(args);
@@ -138,7 +174,7 @@ export class WriteTargetReader {
       case WriteKind.PopFolder:
         return this.popFolder();
       case WriteKind.Files:
-        operands.forEach(t => this.write(t));
+        operands.forEach(t => this.write(t, Resources.outputCommands.includes(name) && !this.isFedText));
         return true;
       case WriteKind.Copy:
       case WriteKind.Move: {
@@ -211,7 +247,7 @@ export class WriteTargetReader {
         return this.popFolder();
       case WriteKind.Files:
         if (!Object.isUndefined(path) && !call.named.has(Resources.variableParameter))
-          this.write(path);
+          this.write(path, Resources.outputCommands.includes(name) && !this.isFedText && call.named.get(Resources.inputObjectParameter)?.isQuoted !== true);
         return true;
       case WriteKind.NewItem: {
         const type = named(Resources.itemTypeParameters);
@@ -345,15 +381,19 @@ export class WriteTargetReader {
     return true;
   }
 
-  private write(target: ShellToken): void {
+  private write(target: ShellToken, isOutput: boolean = false): void {
     if (target.items.length > 0) {
-      target.items.forEach(t => this.write(t));
+      target.items.forEach(t => this.write(t, isOutput));
       return;
     }
     if (Resources.nullDevices.includes(target.text.toLowerCase()))
       return;
-    if (target.isLiteral && target.text.length > 0)
-      this.files.add(this.pathOf(target.text));
+    if (target.isLiteral && target.text.length > 0) {
+      const path = this.pathOf(target.text);
+      this.files.add(path);
+      if (isOutput)
+        this.outputs.add(path);
+    }
     else
       this.unnamed();
   }
@@ -390,8 +430,7 @@ export class WriteTargetReader {
     return ShellToken.word(path, folder.isLiteral && leaf.isLiteral);
   }
 
-  private static optionsOf(args: readonly ShellToken[], flags: CommandFlags)
-    : { operands: readonly ShellToken[]; options: ReadonlyMap<string, ShellToken | null> } {
+  private static optionsOf(args: readonly ShellToken[], flags: CommandFlags): CommandOptions {
     const operands: ShellToken[] = [];
     const options = new Map<string, ShellToken | null>();
     let isEnded = false;
@@ -428,11 +467,10 @@ export class WriteTargetReader {
       }
     }
 
-    return { operands, options };
+    return new CommandOptions(operands, options);
   }
 
-  private static parametersOf(args: readonly ShellToken[], parameters: CmdletParameters)
-    : { named: ReadonlyMap<string, ShellToken>; switches: readonly string[]; positional: readonly ShellToken[] } | null {
+  private static parametersOf(args: readonly ShellToken[], parameters: CmdletParameters): CmdletCall | null {
     const named = new Map<string, ShellToken>();
     const switches: string[] = [];
     const positional: ShellToken[] = [];
@@ -458,6 +496,6 @@ export class WriteTargetReader {
         return null;
     }
 
-    return { named, switches, positional };
+    return new CmdletCall(named, switches, positional);
   }
 }

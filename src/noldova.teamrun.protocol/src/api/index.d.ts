@@ -1956,6 +1956,16 @@ export declare class Resources {
    */
   public static readonly unnamedWritesField: string;
   /**
+   * The outputWritesField protocol value: the payload field of a command step that lists the files, given like its writes, that the command
+   * sends its own output to, through a redirect or `tee`, rather than changing them some other way.
+   */
+  public static readonly outputWritesField: string;
+  /**
+   * The commandOutputField protocol value: the field, `true`, of a working-tree change whose file a command of the reply sent its own
+   * output to, which the reply's edited-files card leaves out and the Changes panel still lists.
+   */
+  public static readonly commandOutputField: string;
+  /**
    * The texts of the notes that replies stored before TeamRun stopped writing them say when they were cancelled; a cancelled reply's note
    * with one of these texts is its status, not a step.
    */
@@ -2090,6 +2100,18 @@ export declare class Resources {
   public static readonly toolField: string;
   public static readonly servedToolField: string;
   public static readonly servedInputField: string;
+  /**
+   * The shellCommandField protocol value: the payload field of a command step that holds the command it runs, as the person reads it.
+   */
+  public static readonly shellCommandField: string;
+  /**
+   * The shellLanguageField protocol value: the payload field of a command step that names its command's language for coloring, `bash`, `powershell` or `bat`.
+   */
+  public static readonly shellLanguageField: string;
+  /**
+   * The shellOutputField protocol value: the payload field of a command step whose output comes in its own text, holding that output alone.
+   */
+  public static readonly shellOutputField: string;
   /**
    * The diffField protocol value.
    */
@@ -2984,6 +3006,10 @@ export declare class Resources {
    * Name of the field marking a reply summary whose plan was cleared from the Plan panel: `planCleared`.
    */
   public static readonly planClearedField: string;
+  /**
+   * Name of the field marking a reply summary whose unfinished plan a later plan of the same teammate superseded in the Plan panel: `planSuperseded`.
+   */
+  public static readonly planSupersededField: string;
   /**
    * Name of the field carrying a background task's command line: `command`.
    */
@@ -5664,6 +5690,12 @@ export declare class ReplyPlan {
    * Whether the plan has neither text nor steps.
    */
   public get isEmpty(): boolean;
+
+  /**
+   * Whether the plan is still open: a step of its checklist isn't completed, or, without a checklist, its text is neither approved nor rejected.
+   * A newer plan from the same teammate in the same chat takes an unfinished plan's place in the Plans pane.
+   */
+  public get isUnfinished(): boolean;
 
   /**
    * Merges a reply's plan details into the plan the reply shows: the last plan text, with whether it was refused, and the last checklist with steps.
@@ -11162,22 +11194,29 @@ export declare class FileChangeSummary {
    */
   public readonly hasDiff: boolean;
   /**
+   * Whether the reply's commands only sent their own output to the file, such as a log a redirect or `tee` wrote; the Activity panel
+   * leaves such a file out and the Changes panel keeps it. A value without the field reads as false.
+   */
+  public readonly commandOutput: boolean;
+  /**
    * Creates a file summary.
    * @param path Nonblank path.
    * @param kind Change kind.
    * @param additions Nonnegative integer count.
    * @param deletions Nonnegative integer count.
    * @param hasDiff Whether diff content exists.
+   * @param commandOutput Whether the file is only a command's own output; false by default.
    * @throws ArgumentException When path is blank.
    * @throws ArgumentOutOfRangeException When a count is invalid.
    */
-  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean);
+  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean, commandOutput?: boolean);
   /**
    * Summarizes a parsed change without retaining its lines.
    * @param edit The parsed change.
+   * @param commandOutput Whether the file is only a command's own output; false by default.
    * @returns The summary.
    */
-  public static fromEdit(edit: FileEdit): FileChangeSummary;
+  public static fromEdit(edit: FileEdit, commandOutput?: boolean): FileChangeSummary;
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.
@@ -11258,15 +11297,21 @@ export declare class ReplySummary {
    */
   public readonly planCleared: boolean;
   /**
+   * Whether the reply's plan is unfinished, as `ReplyPlan.isUnfinished` says, and a later reply of the same teammate in the same chat has a plan,
+   * which takes its place in the Plan panel; the reply and its plan still show in the chat.
+   */
+  public readonly planSuperseded: boolean;
+  /**
    * Creates a summary from already projected fields.
    * @param preview The title-only message projection.
    * @param files File summaries, copied on construction.
    * @param planCleared Whether the reply's plan was cleared from the Plan panel; false by default.
+   * @param planSuperseded Whether a later plan of the same teammate took the reply's unfinished plan's place in the Plan panel; false by default.
    */
-  public constructor(preview: Message, files: readonly FileChangeSummary[], planCleared?: boolean);
+  public constructor(preview: Message, files: readonly FileChangeSummary[], planCleared?: boolean, planSuperseded?: boolean);
   /**
    * Tests whether this reply has content for a panel. A plan isn't activity, and neither is a cancelled reply's note with one of `Resources.cancelledReplyNotes`;
-   * a reply belongs in the Plan panel when `ReplyPlan.ofDetails` finds a plan in it and its plan isn't cleared, and in the SubAgents panel when one of its own details is a sub-agent.
+   * a reply belongs in the Plan panel when `ReplyPlan.ofDetails` finds a plan in it and its plan is neither cleared nor superseded, and in the SubAgents panel when one of its own details is a sub-agent.
    * @param panel The requested panel.
    * @returns Whether the reply belongs in that panel.
    */
@@ -11276,9 +11321,10 @@ export declare class ReplySummary {
    * A sub-agent's own details are left out of the preview, so they count in no panel but Changes, which counts every file change of the reply.
    * @param message The complete source message.
    * @param planCleared Whether the reply's plan was cleared from the Plan panel; false by default.
+   * @param planSuperseded Whether a later plan of the same teammate took the reply's unfinished plan's place in the Plan panel; false by default.
    * @returns A lightweight summary.
    */
-  public static fromMessage(message: Message, planCleared?: boolean): ReplySummary;
+  public static fromMessage(message: Message, planCleared?: boolean, planSuperseded?: boolean): ReplySummary;
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.
@@ -11446,6 +11492,19 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[];
+  /**
+   * Parses and merges the changes a reply's edited-files card lists: its edits, leaving out the working-tree changes of files its commands
+   * only sent their own output to, such as a log a redirect or `tee` wrote.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
+   */
+  public editedFilesOf(message: Message): readonly FileEdit[];
+  /**
+   * Parses and merges the changes of the files a reply's commands only sent their own output to, the ones `editedFilesOf` leaves out.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
+   */
+  public commandOutputsOf(message: Message): readonly FileEdit[];
 }
 
 /**

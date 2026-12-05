@@ -11,6 +11,7 @@ import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import { TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalQuestion, DetailKind, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
 import { Resources } from "../../resources.js";
 import { CommandOutputDecoder } from "../command-output-decoder.js";
@@ -144,7 +145,8 @@ export class CodexItemReader {
     const writes = WriteTargetReader.targetsOfCall(command);
     return new TurnDetail(DetailKind.Command, text, {
       command, cwd, exitCode, status, ...(denied ? { [Resources.deniedField]: true } : {}), ...(Object.isNull(writes) ? {} : writes.toJson()),
-      ...(readOnly ? { [Resources.readOnlyField]: true } : {}), ...(Object.isNull(title) ? {} : { [Resources.titleField]: title })
+      ...(readOnly ? { [Resources.readOnlyField]: true } : {}), ...(Object.isNull(title) ? {} : { [Resources.titleField]: title }),
+      ...new ShellStep(inner ?? command, ShellCommandReader.dialectOf(command), shownOutput).toJson()
     }, id);
   }
 

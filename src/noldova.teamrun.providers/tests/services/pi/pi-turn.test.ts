@@ -10,7 +10,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, ContextUsage, DetailKind, QuestionAnswer } from "@noldova/teamrun.protocol";
-import { DeltaStream, InvalidOperationException, PiTurn, Resources } from "@noldova/teamrun.providers";
+import { DeltaStream, InvalidOperationException, PiTurn, Resources, UsageValues } from "@noldova/teamrun.providers";
 
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -205,6 +205,42 @@ export class PiTurnTests {
     Assert.areEqual(JSON.stringify(["c1", "c2"]), JSON.stringify(listener.details.map(t => t.providerItemId)));
     Assert.areEqual(JSON.stringify(["c1", "c2"]), JSON.stringify(listener.finishedDetails.map(t => t.providerItemId)));
     Assert.areEqual(TurnOutcome.Completed, turn.outcome);
+  }
+
+  @TestMethod
+  public async givesACommandToolItsShellCommandAndTheToolsLanguage(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "npm test" } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "powershell", args: { command: "Get-ChildItem" } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "bash", args: {} },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "write", args: { path: "a.ts", command: "x" } });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([["npm test", "bash"], ["Get-ChildItem", "powershell"], [null, null], [null, null]]),
+      JSON.stringify(listener.details.map(t => ["shellCommand", "shellLanguage"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+  }
+
+  @TestMethod
+  public async namesTheFilesItsCommandsWriteAndSendTheirOutputToInEachShell(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "npx prettier -w a.ts > logs/fmt.log 2>&1" } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "powershell", args: { command: "npm test | Tee-Object -FilePath 'test out.log'" } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "bash", args: { command: "sort < in.txt" } },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "bash", args: { command: "echo 'x" } },
+      { type: "tool_execution_start", toolCallId: "c5", toolName: "bash" });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([
+      [["logs/fmt.log"], ["."], ["logs/fmt.log"]],
+      [["test out.log"], ["."], ["test out.log"]],
+      [[], [], []],
+      [null, null, null],
+      [null, null, null]
+    ]), JSON.stringify(listener.details.map(t => ["writes", "unnamedWrites", "outputWrites"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
   }
 
   @TestMethod

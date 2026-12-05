@@ -28,13 +28,33 @@ export class TerminalToolReaderTests {
   }
 
   @TestMethod
+  @TestData("bash", "bash")
+  @TestData("zsh", "bash")
+  @TestData("wsl-Ubuntu", "bash")
+  @TestData("git-bash", "bash")
+  @TestData("vs-1a2b3c4d-cmd", "bat")
+  @TestData("vs-1a2b3c4d-powershell", "powershell")
+  @TestData("vs-1a2b3c4d", null)
+  @TestData("pwsh", "powershell")
+  @TestData("powershell", "powershell")
+  @TestData("cmd", "bat")
+  @TestData("fish", null)
+  @TestData(null, null)
+  public givesARunTheLanguageOfTheShellTerminalReports(shell: string | null, expected: string | null): void {
+    const report = { ...TerminalToolReaderTests.report, ...(Object.isNull(shell) ? {} : { shell }) };
+    const detail = TerminalToolReader.read("terminal_run", { terminal_id: "t1", command: "npm test" }, new TerminalToolResult(report, "fail", false), {}, "item-1");
+
+    Assert.areEqual(expected, /"shellLanguage":"([^"]*)"/.exec(JSON.stringify(detail.payload))?.[1] ?? null);
+  }
+
+  @TestMethod
   public readsARunningCallWithNoTerminalTitleYet(): void {
     const detail = TerminalToolReader.read("terminal_run", { terminal_id: "t1", command: "npm test" }, null, { toolUseId: "u1" }, "item-1", "agent-1");
 
     Assert.areEqual(DetailKind.Command, detail.kind);
     Assert.areEqual("$ npm test\n", detail.text);
     Assert.areEqual(JSON.stringify({ toolUseId: "u1", tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null, exitCode: null,
-      status: "inProgress", title: "Run in a terminal" }), JSON.stringify(detail.payload));
+      status: "inProgress", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "" }), JSON.stringify(detail.payload));
     Assert.areEqual("item-1", detail.providerItemId);
     Assert.areEqual("agent-1", detail.parentItemId);
   }
@@ -46,7 +66,7 @@ export class TerminalToolReaderTests {
 
     Assert.areEqual("$ npm test\nfail\n\n(exit 2)", detail.text);
     Assert.areEqual(JSON.stringify({ tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: "bash - project", exitCode: 2,
-      status: "completed", title: "Run in bash - project" }), JSON.stringify(detail.payload));
+      status: "completed", title: "Run in bash - project", shellCommand: "npm test", shellOutput: "fail\n" }),JSON.stringify(detail.payload));
     Assert.isNull(detail.parentItemId);
   }
 
@@ -87,7 +107,7 @@ export class TerminalToolReaderTests {
 
     Assert.areEqual("$ ls\nterminal.notFound: There's no terminal t9.", detail.text);
     Assert.areEqual(JSON.stringify({ denied: true, tool: "terminal_run", command: "ls", terminalId: "t9", terminalTitle: null, exitCode: null,
-      status: "failed", title: "Run in a terminal" }), JSON.stringify(detail.payload));
+      status: "failed", title: "Run in a terminal", shellCommand: "ls", shellOutput: "terminal.notFound: There's no terminal t9." }), JSON.stringify(detail.payload));
   }
 
   @TestMethod

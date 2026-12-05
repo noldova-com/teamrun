@@ -3576,7 +3576,7 @@ export class ClaudeAdapterTests {
   @TestData(400_000, 400_000, 1)
   @TestData(400_000, null, 2)
   @TestData(null, 150_000, 2)
-  public async sendsAChosenContextWindowAsTheAutoCompactWindowAndResumesTheSessionOnANewQueryWhenItChanges(first: number | null, second: number | null,
+  public async sendsAChosenContextWindowAsTheAutoCompactWindowAndItsEnvironmentVariableAndResumesTheSessionOnANewQueryWhenItChanges(first: number | null, second: number | null,
     queries: number): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -3590,7 +3590,8 @@ export class ClaudeAdapterTests {
       new WaitForCloseStep()
     ]);
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-window", "none", null, []), SdkMessages.success("s-window", "Again")]));
-    const settings = (window: number | null): string => JSON.stringify({ fastMode: false, ...Object.isNull(window) ? {} : { autoCompactWindow: window } });
+    const settings = (window: number | null): string => Object.isNull(window) ? `{"fastMode":false}`
+      : `{"fastMode":false,"autoCompactWindow":${window},"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"${window}"}}`;
 
     await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, null, first), new RecordingTurnListener(), new AbortController().signal);
     const result = await adapter.runTurn(host.createRequest("Again", null, "s-window", null, null, null, null, second), new RecordingTurnListener(),
@@ -3617,6 +3618,43 @@ export class ClaudeAdapterTests {
     };
 
     Assert.areEqual("45000/200000/200000|45000/400000/380000|45000/400000/380000", [await run(200_000), await run(1_000_000), await run(null)].join("|"));
+  }
+
+  @TestMethod
+  public async notesAWindowSmallerThanTheChosenOneNamingTheModelWhenItsOwnWindowIsSmallerAndElseClaudeCodesManagedSettings(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    host.factory.next = new FakeClaudeQuery([]);
+    host.factory.next.models = [
+      { value: "default", displayName: "Default (recommended)", description: "Sonnet 5", resolvedModel: "claude-sonnet-5" },
+      { value: "sonnet", displayName: "Sonnet 5", description: "Sonnet 5", resolvedModel: "claude-sonnet-5" }
+    ];
+    await adapter.listModels(provider);
+    const run = async (model: string | null, chosen: number | null, window: number, own: number | null, isListed: boolean = true): Promise<string> => {
+      const query = ClaudeAdapterTests.usageQuery("s-noted", "user", Object.isNull(own) ? {} : { "claude-sonnet-5": own });
+      query.contextUsageResult = { totalTokens: 45_000, maxTokens: window, isAutoCompactEnabled: true, autoCompactThreshold: window - 20_000 };
+      host.factory.next = query;
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("Hi", isListed ? provider : null, null, model, null, null, null, chosen), listener, new AbortController().signal);
+      const notes = listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
+      return notes.length === 0 ? "none" : notes.join(",");
+    };
+
+    Assert.areEqual([
+      "Claude Code's managed settings cap the context window at 400K, below the 1M chosen.",
+      "Sonnet 5 has a 200K context window, below the 1M chosen.",
+      "Sonnet 5 has a 200K context window, below the 400K chosen.",
+      "haiku has a 200K context window, below the 1M chosen.",
+      "Claude Code's managed settings cap the context window at 400K, below the 1M chosen.",
+      "Claude Code has a 200K context window, below the 1M chosen.",
+      "Claude Code's managed settings cap the context window at 150K, below the 400K chosen.",
+      "none",
+      "none"
+    ].join("|"), [await run("sonnet", 1_000_000, 400_000, 1_000_000), await run("sonnet", 1_000_000, 200_000, 200_000),
+      await run(null, 400_000, 200_000, 200_000), await run("haiku", 1_000_000, 200_000, 200_000), await run("sonnet", 1_000_000, 400_000, null),
+      await run(null, 1_000_000, 200_000, 200_000, false), await run("sonnet", 400_000, 150_000, 200_000), await run("sonnet", 400_000, 400_000, 1_000_000),
+      await run("sonnet", null, 400_000, 1_000_000)].join("|"));
   }
 
   @TestMethod

@@ -101,11 +101,17 @@ export class ProjectsViewComponent {
   protected readonly organizations: Signal<readonly OrganizationExplorer[]> = computed(() =>
     this.catalog.organizations().map(t => OrganizationExplorer.of(t, this.store.teammates())));
 
-  private readonly placeParents: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.catalog.organizations().flatMap(organization => {
-    const parentOf = (parent: OrganizationParent): string => [organization.id, parent.kind, parent.id].join(Resources.imageKeySeparator);
-    return [...organization.placements.map((t): [string, string] => [this.memberKeyOf(organization.id, t.teammateId), parentOf(t.parent)]),
-      ...organization.departments.map((t): [string, string] => [t.id, parentOf(t.parent)])];
-  })));
+  private readonly placeParents: Signal<ReadonlyMap<string, string>> = computed(() => {
+    const parents = new Map<string, string>();
+    for (const organization of this.catalog.organizations()) {
+      const parentOf = (parent: OrganizationParent): string => [organization.id, parent.kind, parent.id].join(Resources.imageKeySeparator);
+      for (const placement of organization.placements)
+        parents.set(this.memberKeyOf(organization.id, placement.teammateId), parentOf(placement.parent));
+      for (const department of organization.departments)
+        parents.set(department.id, parentOf(department.parent));
+    }
+    return parents;
+  });
   protected readonly isSibling = (index: number, drag: CdkDrag<string>, drop: CdkDropList): boolean => {
     const target = drop.getSortedItems()[index];
     return !Object.isUndefined(target) && this.placeParents().get(target.data) === this.placeParents().get(drag.data);

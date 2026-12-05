@@ -182,6 +182,8 @@ export class Resources {
   public static readonly changesNoteField: string = "changesNote";
   public static readonly writesField: string = "writes";
   public static readonly unnamedWritesField: string = "unnamedWrites";
+  public static readonly outputWritesField: string = "outputWrites";
+  public static readonly commandOutputField: string = "commandOutput";
   public static readonly cancelledReplyNotes: readonly string[] = ["The reply was cancelled.", "Cancelled before this participant started."];
   public static readonly sourceField: string = "source";
   public static readonly isErrorField: string = "isError";
@@ -217,6 +219,9 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly servedToolField: string = "servedTool";
   public static readonly servedInputField: string = "servedInput";
+  public static readonly shellCommandField: string = "shellCommand";
+  public static readonly shellLanguageField: string = "shellLanguage";
+  public static readonly shellOutputField: string = "shellOutput";
   public static readonly readOnlyField: string = "readOnly";
   public static readonly readingTools: readonly string[] = ["Read", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch"];
   public static readonly acpReadingKinds: readonly string[] = ["read", "search", "fetch"];
@@ -517,6 +522,7 @@ export class Resources {
   public static readonly clearedAtField: string = "clearedAt";
   public static readonly messageIdsField: string = "messageIds";
   public static readonly planClearedField: string = "planCleared";
+  public static readonly planSupersededField: string = "planSuperseded";
   public static readonly commandField: string = "command";
   public static readonly exitCodeField: string = "exitCode";
   public static readonly outputField: string = "output";
