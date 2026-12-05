@@ -512,22 +512,16 @@ export class ClaudeChat {
   }
 
   private async wakeForEndedAsync(ended: readonly EndedClaudeTask[]): Promise<void> {
-    try {
-      await this.openEndedWakeAsync(ended);
-    }
-    catch (error) {
-      const reason = FailureDescriber.describe(error);
-      this.log?.write(Resources.formatClaudeUnreadTaskWakeFailed(this.currentSessionId, reason));
-      await this.closeStepAsync(this.endWakeAsync(reason));
-      this.waking = false;
-      this.closeWhenIdle();
-    }
-  }
-
-  private async openEndedWakeAsync(ended: readonly EndedClaudeTask[]): Promise<void> {
     this.log?.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
     const only = ended.length === 1 ? ended.at(0)?.wake : undefined;
-    const wake = await this.listener?.onWakeAsync(only ?? new TurnWake(null, null)) ?? null;
+    let wake: WakeTurn | null;
+    try {
+      wake = await this.listener?.onWakeAsync(only ?? new TurnWake(null, null)) ?? null;
+    }
+    catch (error) {
+      this.failEndedWake(error);
+      return;
+    }
     const query = this.query;
     if (Object.isNull(wake) || Object.isNull(query) || this.isTaken) {
       await (Object.isNull(wake) ? Promise.resolve() : this.endUnsentWakeAsync(wake));
@@ -536,10 +530,23 @@ export class ClaudeChat {
     }
     this.keepOpen();
     this.waking = true;
-    await this.openWakeAsync(wake, query);
+    try {
+      await this.openWakeAsync(wake, query);
+    }
+    catch (error) {
+      await this.closeStepAsync(this.endWakeAsync(FailureDescriber.describe(error)));
+      this.waking = false;
+      this.failEndedWake(error);
+      return;
+    }
     const prompt = ended.map(t => Resources.formatClaudeTaskEndedPrompt(t.shown, t.notification.status, t.notification.output_file))
       .join(Resources.lineSeparator);
     this.input.push(ClaudePrompt.of(prompt, [], randomUUID()));
+  }
+
+  private failEndedWake(error: unknown): void {
+    this.log?.write(Resources.formatClaudeUnreadTaskWakeFailed(this.currentSessionId, FailureDescriber.describe(error)));
+    this.closeWhenIdle();
   }
 
   private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery): Promise<void> {
