@@ -54,7 +54,8 @@ A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* as
 
 A teammate keeps work of several steps in its own plan.
 TeamRun shows it in the reply as one block, with the plan's title and its progress, such as "1 of 3".
-Opening the block shows the plan and its checklist, and the **Plans** panel lists every plan in the chat.
+Opening the block shows the plan and its checklist, and the **Plans** panel lists the chat's plans.
+**Clear finished plans**, at the top of the panel, clears the approved plans and those whose reply has ended from the panel; they stay in the chat, a plan waiting for your approval stays in the panel, and a reply that plans again shows again.
 
 Once a reply ends, a step it left in progress shows as not done.
 

@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Added
+
+- **Plans view:** Clear finished plans, in a header over the plans, clears the chat's approved plans and those whose reply ended, as Clear finished tasks does in the Background tasks view; a plan that waits for approval or still runs stays, the chat keeps every plan, the clear lasts across a restart, and a reply that writes a newer plan shows again (#535).
+
 ### Changed
 
 - **Quit and update:** Noldova Desktop now asks before quitting or updating while work runs apart from a reply, naming each by its teammate: a background task, a sub-agent, or a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder; Stop ends the tasks and sub-agents, and Wait waits for them (#546).

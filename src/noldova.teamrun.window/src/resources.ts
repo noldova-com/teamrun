@@ -969,6 +969,8 @@ export class Resources {
   public static readonly showMoreTasksLabel: string = "Show more";
   public static readonly clearFinishedTasksLabel: string = "Clear finished tasks";
   public static readonly clearFinishedTasksIcon: IconName = "clear_all";
+  public static readonly clearFinishedPlansLabel: string = "Clear finished plans";
+  public static readonly plansHeadingLevel: number = 3;
   public static readonly taskToggleSelector: string = ".nol-tool-call-toggle";
   public static readonly subAgentsViewName: string = "teamrun.subAgents";
   public static readonly subAgentsTitle: string = "Sub-agents";

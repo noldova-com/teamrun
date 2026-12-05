@@ -39,6 +39,7 @@ import type {
   ConversationIdParams,
   ConversationListParams,
   ConversationMember,
+  Chat,
   ChatMemberModeParams,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
@@ -86,6 +87,7 @@ import type {
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
+  PlansClearedPayload,
   Project,
   ProjectIdParams,
   ProjectOpenParams,
@@ -129,6 +131,7 @@ import type {
   ReplyPage,
   ReplyUsage,
   ReplyPanel,
+  ReplySummary,
   Request,
   RequestedSettings,
   Response,
@@ -1589,6 +1592,23 @@ export interface IMessagesService {
    * @returns The message, or `null` when it does not exist.
    */
   findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null>;
+  /**
+   * Reads one message as a reply summary, marked `planCleared` when `clearFinishedPlansAsync` cleared its plan and the reply has no newer
+   * top-level plan detail since.
+   * @param messageId The message id.
+   * @param transaction The transaction to read in, or none.
+   * @returns The summary, or `null` when the message does not exist.
+   */
+  findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+  /**
+   * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
+   * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
+   * latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
+   * @param chat The chat, which decides whether its last reply waits for approval.
+   * @param transaction The transaction to write in, or a new one.
+   * @returns The chat, the time of the clear and the cleared replies' ids, possibly none.
+   */
+  clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
 
   /**
    * Finds the conversation's reply that is pending, running, or awaiting approval.
@@ -3226,6 +3246,20 @@ export declare class Resources {
   public static readonly defaultOrganizationName: string;
   /** The node types migration's fixed id: `20261126090000_NodeTypes`. */
   public static readonly nodeTypesMigrationId: string;
+  /** The cleared plans migration's fixed id: `20261205090000_ClearedPlans`. */
+  public static readonly clearedPlansMigrationId: string;
+  /** The table of replies whose plans a chat's Plan panel no longer shows: `clearedPlans`. */
+  public static readonly clearedPlansTable: string;
+  /** The column holding the sequence of a cleared reply's latest top-level plan detail: `planSequence`. */
+  public static readonly planSequenceColumn: string;
+  /** Stores a reply's plan as cleared, or moves its stored sequence and time to the newer clear. */
+  public static readonly upsertClearedPlan: string;
+  /** Reads the plan sequence a reply was cleared at. */
+  public static readonly selectClearedPlanSequence: string;
+  /** Forgets a chat's cleared plans, when the chat is deleted. */
+  public static readonly deleteClearedPlans: string;
+  /** Lists a chat's provider replies that the Plan panel shows, oldest first, with their details. */
+  public static readonly selectPlanReplies: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
   /** Inserts "My organization", with no folder, first in the list, only when the database already has departments or placements, so a database with neither gets no organization. */
@@ -8252,6 +8286,16 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
+  public findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
+
+  /**
+   * @inheritdoc
+   */
   public findOpenReplyAsync(conversationId: string, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
@@ -12286,6 +12330,15 @@ export declare class UniqueIndexNamesMigration extends SqlMigration {
   public constructor();
 
   /** Creates each unique index under its `UX_` name and drops its `IX_` one. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Adds the `clearedPlans` table: each reply whose plan a chat's Plan panel no longer shows, keyed by the reply, with its chat, the sequence of the plan detail it was cleared at, and when. */
+export declare class ClearedPlansMigration extends SqlMigration {
+  /** Uses the fixed cleared plans migration id. */
+  public constructor();
+
+  /** Creates the table, keyed by `messageId`, with `chatId` referencing `chats` and indexed. */
   public override apply(builder: MigrationBuilder): void;
 }
 
