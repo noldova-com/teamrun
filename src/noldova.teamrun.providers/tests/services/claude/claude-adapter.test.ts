@@ -3648,11 +3648,12 @@ export class ClaudeAdapterTests {
       "haiku has a 200K context window, below the 1M chosen.",
       "Claude Code's managed settings cap the context window at 400K, below the 1M chosen.",
       "Claude Code has a 200K context window, below the 1M chosen.",
+      "Claude Code's managed settings cap the context window at 150K, below the 400K chosen.",
       "none",
       "none"
     ].join("|"), [await run("sonnet", 1_000_000, 400_000, 1_000_000), await run("sonnet", 1_000_000, 200_000, 200_000),
       await run(null, 400_000, 200_000, 200_000), await run("haiku", 1_000_000, 200_000, 200_000), await run("sonnet", 1_000_000, 400_000, null),
-      await run(null, 1_000_000, 200_000, 200_000, false), await run("sonnet", 400_000, 400_000, 1_000_000),
+      await run(null, 1_000_000, 200_000, 200_000, false), await run("sonnet", 400_000, 150_000, 200_000), await run("sonnet", 400_000, 400_000, 1_000_000),
       await run("sonnet", null, 400_000, 1_000_000)].join("|"));
   }
 

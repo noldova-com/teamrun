@@ -463,8 +463,9 @@ export class ClaudeTurn {
   }
 
   private windowNoteOf(window: number, chosen: number): string {
-    const [shown, wanted] = [ProviderContextWindows.nameOf(window), ProviderContextWindows.nameOf(chosen)];
-    return Object.isNull(this.reportedWindow) || this.reportedWindow >= chosen ? Resources.formatClaudeWindowCappedNote(shown, wanted)
+    const shown = ProviderContextWindows.nameOf(window);
+    const wanted = ProviderContextWindows.nameOf(chosen);
+    return Object.isNull(this.reportedWindow) || this.reportedWindow > window ? Resources.formatClaudeWindowCappedNote(shown, wanted)
       : Resources.formatClaudeModelWindowNote(this.modelName, shown, wanted);
   }
 
