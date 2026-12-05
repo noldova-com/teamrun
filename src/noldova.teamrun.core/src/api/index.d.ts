@@ -1782,6 +1782,12 @@ export interface IBackgroundTasksService {
   stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
 
   /**
+   * The tasks still running, in every chat the service has loaded.
+   * @returns The running tasks.
+   */
+  listRunning(): readonly BackgroundTask[];
+
+  /**
    * Forgets a conversation's finished tasks, keeping its running ones, and publishes
    * `BackgroundTasksCleared` when it forgot any; a task its provider reports again stays forgotten.
    * @param params The conversation.
@@ -3691,6 +3697,34 @@ export declare class Resources {
    */
   public static readonly taskIdParameterName: string;
   /**
+   * Parameter name of a lasting work's key.
+   */
+  public static readonly keyParameterName: string;
+  /**
+   * Parameter name of a lasting work's description.
+   */
+  public static readonly descriptionParameterName: string;
+  /**
+   * The start of a running background task's `LastingWork.key`, before the task's id.
+   */
+  public static readonly lastingTaskKey: string;
+  /**
+   * The start of a running sub-agent's `LastingWork.key`, before the sub-agent's id.
+   */
+  public static readonly lastingSubAgentKey: string;
+  /**
+   * The start of a waiting chat wake's `LastingWork.key`, before the wake's id.
+   */
+  public static readonly lastingWakeKey: string;
+  /**
+   * The start of the `LastingWork.key` of a wake held for its project.
+   */
+  public static readonly lastingHeldWakeKey: string;
+  /**
+   * The teammate a lasting work names when its reply can't be found.
+   */
+  public static readonly someTeammate: string;
+  /**
    * Parameter name of a background task's command line.
    */
   public static readonly commandParameterName: string;
@@ -4974,6 +5008,59 @@ export declare class Resources {
    * @param limit How many one reply runs at once.
    */
   public static formatSubAgentLimitReached(limit: number): string;
+
+  /**
+   * The description of a background task still running, such as "Claude's background task npm test is running.".
+   * @param teammate The teammate whose reply started it.
+   * @param command Its command line.
+   * @returns The text.
+   */
+  public static formatLastingTask(teammate: string, command: string): string;
+
+  /**
+   * The description of a sub-agent still running after its reply ended.
+   * @param teammate The teammate whose reply started it.
+   * @param name Its description.
+   * @returns The text.
+   */
+  public static formatLastingSubAgent(teammate: string, name: string): string;
+
+  /**
+   * The description of a chat wake waiting for what it watches.
+   * @param teammate The teammate it will wake.
+   * @param watched What it waits for, as `formatWatchedCommand`, `formatWatchedSubAgent` or `formatWatchedReplies` gives it.
+   * @returns The text.
+   */
+  public static formatLastingWake(teammate: string, watched: string): string;
+
+  /**
+   * The description of a wake held while another reply holds its project.
+   * @param teammate The teammate it will wake.
+   * @param project The project's name, or its folder's.
+   * @returns The text.
+   */
+  public static formatLastingHeldWake(teammate: string, project: string): string;
+
+  /**
+   * What a command's wake waits for.
+   * @param name The command's description.
+   * @returns The text.
+   */
+  public static formatWatchedCommand(name: string): string;
+
+  /**
+   * What a sub-agent's wake waits for.
+   * @param name The sub-agent's description.
+   * @returns The text.
+   */
+  public static formatWatchedSubAgent(name: string): string;
+
+  /**
+   * What a wake for another chat's replies waits for.
+   * @param chat The chat's title.
+   * @returns The text.
+   */
+  public static formatWatchedReplies(chat: string): string;
 
   /**
    * The refusal of a wait or stop that names a sub-agent the turn's reply didn't start.
@@ -7407,6 +7494,33 @@ export declare class TaskStart {
 }
 
 /**
+ * Work that runs apart from a running reply, reported to Noldova Desktop so a restart or a quit asks first.
+ */
+export declare class LastingWork {
+  /**
+   * Its key, unique among the work read together and the same while it runs.
+   */
+  public readonly key: string;
+  /**
+   * What the person is told, naming the teammate.
+   */
+  public readonly description: string;
+  /**
+   * Stops the work, or `null` for work with nothing of its own to stop.
+   */
+  public readonly stop: (() => Promise<void>) | null;
+
+  /**
+   * Initializes the work.
+   * @param key Its key.
+   * @param description Its description.
+   * @param stop How to stop it, or `null`; `null` by default.
+   * @throws ArgumentException when `key` or `description` is blank.
+   */
+  public constructor(key: string, description: string, stop?: (() => Promise<void>) | null);
+}
+
+/**
  * How a background command ended: its exit code, or the signal that ended it, or why it couldn't run.
  */
 export declare class CommandExit {
@@ -8327,6 +8441,11 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
    * @inheritdoc
    */
   public stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
+
+  /**
+   * @inheritdoc
+   */
+  public listRunning(): readonly BackgroundTask[];
 
   /**
    * @inheritdoc
@@ -10151,6 +10270,23 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * The number of active sends, including their queued replies and finalization.
    */
   public get activeRunCount(): number;
+
+  /**
+   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its project,
+   * or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  public onLastingWorkChanged(listener: () => void): () => void;
+
+  /**
+   * Reads the work that runs apart from a running reply: each running background task, TeamRun's own commands
+   * included; each sub-agent still running after its reply ended; each chat wake waiting for a command, a sub-agent or
+   * another chat's replies; and each wake held while another reply holds its project. A task's and a sub-agent's work
+   * stop it; a wake's has no stop, and a restart delivers it as lost.
+   * @returns The work, each with a description that names its teammate.
+   */
+  public readLastingWorkAsync(): Promise<readonly LastingWork[]>;
 
   /**
    * @inheritdoc

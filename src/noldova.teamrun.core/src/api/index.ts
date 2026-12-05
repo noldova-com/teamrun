@@ -148,6 +148,7 @@ export { WakeTurn } from "../models/wake-turn.js";
 export { TaskEnd } from "../models/task-end.js";
 export { CommandExit } from "../models/command-exit.js";
 export { TaskStart } from "../models/task-start.js";
+export { LastingWork } from "../models/lasting-work.js";
 export { WorkingTreeChange } from "../models/working-tree-change.js";
 export { WorkFolder } from "../models/work-folder.js";
 export { WaitingFolder } from "../models/waiting-folder.js";

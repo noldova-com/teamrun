@@ -20,20 +20,24 @@ export class ChatWakes {
   private readonly context: DatabaseContext;
   private readonly log: ILog | null;
   private readonly skipped: Set<string> = new Set();
+  private readonly changed: () => void;
 
-  public constructor(context: DatabaseContext, log: ILog | null) {
+  public constructor(context: DatabaseContext, log: ILog | null, changed: () => void = () => undefined) {
     this.context = context;
     this.log = log;
+    this.changed = changed;
   }
 
   public async addAsync(wake: ChatWake, transaction?: SqlTransaction): Promise<void> {
     await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.insertChatWake,
       [wake.id, wake.chatId, wake.state, JSON.stringify(wake.toJson()), new Date().toISOString()]));
+    this.changed();
   }
 
   public async updateAsync(wake: ChatWake, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.updateChatWake,
       [wake.state, JSON.stringify(wake.toJson()), new Date().toISOString(), wake.id]));
+    this.changed();
   }
 
   public async listAsync(state: ChatWakeState, transaction?: SqlTransaction): Promise<readonly ChatWake[]> {

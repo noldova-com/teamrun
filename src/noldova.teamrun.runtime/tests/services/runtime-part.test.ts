@@ -41,7 +41,8 @@ import {
   type ToolFailure,
   ToolFailureCode,
   ToolResult,
-  ToolRisk
+  ToolRisk,
+  type WorkItem
 } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
@@ -106,6 +107,8 @@ import {
   MessageDetail,
   MessageIdParams,
   MessageListParams,
+  MessagePage,
+  MessagePageParams,
   MessageSendParams,
   MessageSendResult,
   MessageStatus,
@@ -114,6 +117,8 @@ import {
   OutsideConnection,
   PageEventName,
   PageMethodName,
+  PlanStep,
+  PlanStepStatus,
   Project,
   ProjectIdParams,
   Provenance,
@@ -124,6 +129,7 @@ import {
   ProviderModel,
   ProviderModelList,
   ProviderProfile,
+  ReplyPlan,
   RequestedSettings,
   SharedMcpProviderSetParams,
   SharedMcpServerDefinition,
@@ -1707,6 +1713,47 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async keepsThePlansPaneCardsAndTheirStepsAcrossARestartEvenForAReplyTheRestartInterrupts(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await part.activateAsync(before);
+    const project = await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+    const chat = await RuntimePartTests.callAsync(before, "teamrun.conversationCreate", { projectId: project.id, title: null }) as { id: string };
+    const now = new Date().toISOString();
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const done = new ReplyPlan([new PlanStep("Read the tests", PlanStepStatus.Completed, null), new PlanStep("Fix the bug", PlanStepStatus.Completed, null)],
+      "Small fix", "# The fix", false, true);
+    const running = new ReplyPlan([new PlanStep("Write the report", PlanStepStatus.Completed, null),
+      new PlanStep("Run the tests", PlanStepStatus.InProgress, "Running the tests"), new PlanStep("Ship it", PlanStepStatus.Pending, null)], null);
+    {
+      await using seeding = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("seeding", directory.path)), directory.path);
+      const messages = new MessagesService(seeding);
+      await messages.insertAsync(new Message("r1", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Plan, "The fix", done.toJson(), now)], provenance, now, now, now));
+      await messages.insertAsync(new Message("r2", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Running,
+        [new MessageDetail(0, DetailKind.Plan, "The report", running.toJson(), now)], provenance, now, now, null));
+    }
+    const plansOf = async (context: RecordingPartContext): Promise<string> => {
+      const page = MessagePage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.messagePlanPage", new MessagePageParams(chat.id, null, null, 50).toJson()));
+      return JSON.stringify(page.messages.map(t => [t.id, ReplyPlan.ofDetails(t.details)?.toJson() ?? null]));
+    };
+
+    const listedBefore = await plansOf(before);
+    await part.deactivateAsync();
+    const after = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await part.activateAsync(after);
+    const listedAfter = await plansOf(after);
+    await part.deactivateAsync();
+
+    Assert.areEqual(JSON.stringify([["r1", done.toJson()], ["r2", running.toJson()]]), listedBefore);
+    Assert.areEqual(listedBefore, listedAfter);
+    Assert.areEqual(MessageStatus.Interrupted, Message.fromJson(after.published.get("teamrun.messageUpdated")?.[0]).status);
+  }
+
+  @TestMethod
   public async opensAPanelThroughItsToolInTheWindowThatShowsTheCallersChat(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -1984,6 +2031,60 @@ export class RuntimePartTests {
 
       Assert.areEqual(JSON.stringify([3, 3, 3]), JSON.stringify(trees.map(t => t.pids.length)));
       Assert.areEqual(JSON.stringify([[], 6, [], 3, []]), JSON.stringify([afterStop, othersAfterStop, afterDelete, othersAfterDelete, afterShutdown]));
+    }
+    finally {
+      await supervisor.stopAllAsync();
+    }
+  }
+
+  @TestMethod
+  public async holdsWorkForABackgroundCommandThatOutlivesItsReplyAndStopsItsWholeTreeWhenDesktopStopsThatWork(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using shellFolder = new TemporaryDirectory();
+    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
+    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    context.startProcess = request => supervisor.startAsync("teamrun", request);
+    const begin = context.beginWork.bind(context);
+    const begun: WorkItem[] = [];
+    context.beginWork = description => {
+      const item = begin(description);
+      begun.push(item);
+      return item;
+    };
+    writeFileSync(join(directory.path, "tree.mjs"), RuntimePartTests.treeScript);
+    const registry = new ProviderKindRegistry();
+    const adapter = new CommandModeAdapter();
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    try {
+      await part.activateAsync(context);
+      const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+      const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
+      const chat = await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project.id, title: "lasting" }) as { id: string };
+      adapter.command = `"${process.execPath}" tree.mjs lasting.pids`;
+      const replyEnded = context.whenWorkEnds();
+      await RuntimePartTests.callAsync(context, "teamrun.messageSend",
+        new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson());
+      await replyEnded;
+      const pids = await RuntimePartTests.pidsAsync(join(directory.path, "lasting.pids"));
+      const isTask = (description: string): boolean => description.endsWith(`'s background task ${adapter.command} is running.`);
+      while (![...context.openWork].some(isTask))
+        await context.whenWorkBegins();
+      const during = [...context.openWork].filter(isTask).length;
+      for (const item of begun.filter(t => isTask(t.description)))
+        item.cancel();
+      while ([...context.openWork].some(isTask))
+        await context.whenWorkEnds();
+      const survivors = await RuntimePartTests.survivorsAsync(pids);
+      await part.deactivateAsync();
+
+      Assert.areEqual(JSON.stringify([1, 3, []]), JSON.stringify([during, pids.length, survivors]));
+      Assert.areEqual(0, context.openWork.size);
     }
     finally {
       await supervisor.stopAllAsync();

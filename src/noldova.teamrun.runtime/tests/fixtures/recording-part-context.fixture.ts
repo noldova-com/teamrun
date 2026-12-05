@@ -77,6 +77,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   };
   private readonly views: FakeRuntimeWebViews = RecordingPartContext.viewsWithNone();
   private workEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private workBegun: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly closureListeners: ((closure: ClientClosure) => void | Promise<void>)[] = [];
   private readonly ownServices: Map<string, object> = new Map();
   private readonly lineWaiters: { readonly line: string; readonly resolve: () => void }[] = [];
@@ -122,6 +123,8 @@ export class RecordingPartContext implements IRuntimePartContext {
   public beginWork(description: string): WorkItem {
     this.beganWork++;
     this.openWork.add(description);
+    this.workBegun.resolve();
+    this.workBegun = Promise.withResolvers<void>();
     return new WorkItem(description, t => {
       this.openWork.delete(t.description);
       this.workEnded.resolve();
@@ -131,6 +134,10 @@ export class RecordingPartContext implements IRuntimePartContext {
 
   public whenWorkEnds(): Promise<void> {
     return this.workEnded.promise;
+  }
+
+  public whenWorkBegins(): Promise<void> {
+    return this.workBegun.promise;
   }
 
   public whenPublished(name: string): Promise<JsonValue> {

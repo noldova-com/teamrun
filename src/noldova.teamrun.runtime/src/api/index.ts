@@ -49,6 +49,7 @@ export { RuntimeAppDescriptions } from "../services/runtime-app-descriptions.js"
 export { RuntimeRememberedAppGrants } from "../services/runtime-remembered-app-grants.js";
 export { ProviderKindRegistryFactory } from "../services/provider-kind-registry-factory.js";
 export { ReplyFailureNotices } from "../services/reply-failure-notices.js";
+export { LastingWorkReport } from "../services/lasting-work-report.js";
 export { ReplyWork } from "../services/reply-work.js";
 export { RequestedModeMethod } from "../services/requested-mode-method.js";
 export { RuntimePart } from "../services/runtime-part.js";
