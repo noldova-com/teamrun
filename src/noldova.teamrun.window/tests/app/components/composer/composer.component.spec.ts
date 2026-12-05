@@ -6388,6 +6388,42 @@ describe("ComposerComponent", () => {
           rem(short - accessMinimum + AppearanceFixture.measureLook("icon") + edges(access()) + space(1) * 2 + space(6))];
       };
 
+      it("folds for Stop as soon as a reply starts and back once it ends, so the bar never overflows and the permissions keep their label while it runs", async ({ signal }) => {
+        context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson());
+        await open();
+        await resize(64, signal);
+        await resize(Required.of(unfoldedNeeds()[ComposerBar.lineHidden]) + 1 / 16, signal);
+        const fits = (): boolean[] => {
+          const bar = part(".nol-teamrun-composer-bar");
+          const label = part(".nol-teamrun-composer-label", access());
+          const shown = [...bar.children].filter(t => !t.classList.contains("nol-teamrun-composer-space") && getComputedStyle(t).display !== "none"
+            && getComputedStyle(t).visibility === "visible");
+          return [shown.every(t => inside(t, bar)), levelOf() >= ComposerBar.buttonShort || label.scrollWidth <= label.clientWidth];
+        };
+        const idle = [levelOf(), ...fits()];
+
+        await type("ship it");
+        await send();
+        await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
+        await Wait.until(() => expect(levelOf()).toBeGreaterThan(ComposerBar.lineHidden));
+        const running = fits();
+        context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+        await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).toBeNull());
+        await Wait.until(() => expect(levelOf()).toBe(ComposerBar.lineHidden));
+
+        expect([idle, running, fits()]).toEqual([[ComposerBar.lineHidden, true, true], [true, true], [true, true]]);
+      });
+
+      it("keeps a folded picker's hidden full label inside it, so the chat gets no sideways overflow", async ({ signal }) => {
+        await open();
+        await resize(64, signal);
+        await resize(Required.of(unfoldedNeeds()[ComposerBar.buttonShort]) + 1 / 16, signal);
+        const label = part(".nol-teamrun-composer-label", picker());
+
+        expect([levelOf(), box(label).right > box(root()).right, root().scrollWidth <= root().clientWidth])
+          .toEqual([ComposerBar.buttonShort, true, true]);
+      });
+
       describe.each(geometries)("with $geometry geometry", ({ theme }) => {
         beforeEach(() => AppearanceFixture.apply(theme, mode));
 

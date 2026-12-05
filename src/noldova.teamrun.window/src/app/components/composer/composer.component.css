@@ -276,6 +276,10 @@
   min-width: calc(var(--nol-icon) + var(--nol-button-padding) * 2 + var(--nol-border-width) * 2);
 }
 
+.nol-teamrun-composer-picker.nol-teamrun-composer-folded {
+  overflow: clip;
+}
+
 .nol-teamrun-composer-badge {
   display: none;
 }
