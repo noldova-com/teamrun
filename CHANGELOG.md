@@ -14,6 +14,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Changed
 
 - **Git:** TeamRun ships Git 0.0.26, built on context 0.0.19 or newer and the UI kit 0.0.60 (#540).
+- **Replies:** a teammate's reply names only the teammate and the reply's state in its header; the provider it ran on moves into the tooltip of the teammate's name and avatar, before the model and effort, such as "Codex · gpt-5 · high" (#543).
 
 ### Fixed
 
