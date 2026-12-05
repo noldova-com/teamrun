@@ -101,6 +101,7 @@ describe("ChatGitRoots", () => {
     provide();
     await Wait.until(() => expect(asks()).toBe(1));
     context.emit(EventName.MessageCreated, running.toJson());
+    await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe("r9"));
     folders.set("c1", ["D:\\api"]);
 
     context.emit(EventName.DetailAppended, new DetailEventPayload("r9", said).toJson());
@@ -117,6 +118,7 @@ describe("ChatGitRoots", () => {
     held = new DeferredResponse();
     provide();
     context.emit(EventName.MessageCreated, running.toJson());
+    await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe("r9"));
     context.emit(EventName.DetailAppended, new DetailEventPayload("r9", written).toJson());
     context.emit(EventName.DetailUpdated, new DetailEventPayload("r9", written).toJson());
     const waiting = asks();

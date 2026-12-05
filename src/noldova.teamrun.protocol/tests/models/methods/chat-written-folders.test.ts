@@ -25,6 +25,6 @@ export class ChatWrittenFoldersTests {
   @TestMethod
   public rejectsMissingOrInvalidFoldersWithTheirPath(): void {
     Assert.areEqual("$.folders", Assert.throws(() => ChatWrittenFolders.fromJson({}), JsonException).path);
-    Assert.areEqual("$.folders[0]", Assert.throws(() => ChatWrittenFolders.fromJson({ folders: [1] }), JsonException).path);
+    Assert.areEqual("$.folders.0", Assert.throws(() => ChatWrittenFolders.fromJson({ folders: [1] }), JsonException).path);
   }
 }
