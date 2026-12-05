@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ChildProcess, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -478,6 +479,20 @@ export class TeamRunApp {
     return this.run(["quit", "--json", "--timeout", "30"]);
   }
 
+  public async quitAsync(): Promise<string> {
+    const quitting = spawn(TeamRunApp.electron, this.cliArgumentsOf(["quit", "--json", "--timeout", "30"]),
+      { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, timeout: TeamRunApp.QUIT_TIMEOUT, killSignal: "SIGKILL" });
+    let output = "";
+    quitting.stdout.setEncoding("utf8").on("data", (t: string) => {
+      output += t;
+    });
+    quitting.stderr.setEncoding("utf8").on("data", (t: string) => {
+      output += t;
+    });
+    const [status]: unknown[] = await once(quitting, "close");
+    return `${String(status)} ${output.trim()}`;
+  }
+
   public editStoredLayout(edit: (layout: unknown) => unknown): unknown {
     const database = new DatabaseSync(path.join(this.data, TeamRunApp.SHELL_DATABASE));
     try {
@@ -499,9 +514,13 @@ export class TeamRunApp {
   }
 
   public run(args: readonly string[]): string {
-    const result = BoundedCommand.run(TeamRunApp.electron, [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`],
-      { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }, TeamRunApp.QUIT_TIMEOUT);
+    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
+      TeamRunApp.QUIT_TIMEOUT);
     return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
+  }
+
+  private cliArgumentsOf(args: readonly string[]): string[] {
+    return [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`];
   }
 
   public runtimeProcesses(): readonly StartedProcess[] {

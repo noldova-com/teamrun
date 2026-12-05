@@ -135,12 +135,18 @@ const expectShellAnswersAsync = async (app: TeamRunApp, page: Page, shell: numbe
   }
 };
 
-const quitAsync = async (app: TeamRunApp, pids: readonly number[]): Promise<void> => {
+const quitAsync = async (app: TeamRunApp, pids: readonly number[], isWorking: boolean = false): Promise<void> => {
   const runtime = app.runtimeProcesses();
   expect(runtime.map(t => t.name)).not.toEqual([]);
   const known = new Set(runtime.map(t => t.pid));
   const started = [...pids.map(t => TeamRunApp.processOf(t)).filter(t => t !== null).filter(t => !known.has(t.pid)), ...runtime];
-  expect(app.quit()).toContain("\"outcome\":\"Quit\"");
+  if (isWorking) {
+    const quitting = app.quitAsync();
+    await app.page.getByRole("dialog", { name: "Work is still running" }).getByRole("button", { name: "Stop the work and quit" }).click({ timeout: 60_000 });
+    expect(await quitting).toContain("\"outcome\":\"Quit\"");
+  }
+  else
+    expect(app.quit()).toContain("\"outcome\":\"Quit\"");
   expect(await app.waitForExitAsync()).toBe(0);
   try {
     await expect.poll(() => TeamRunApp.aliveOf(started).map(t => `${t.name} (${t.pid})`), TeamRunApp.pollOf(30_000)).toEqual([]);
@@ -183,7 +189,7 @@ test("an agent's command runs in a terminal tied to its chat, shows in the panel
   const program = pidOf(programFile);
   expect(TeamRunApp.isRunning(shell)).toBe(true);
   expect(TeamRunApp.isRunning(program)).toBe(true);
-  await quitAsync(app, [shell, program]);
+  await quitAsync(app, [shell, program], true);
 });
 
 test("with TEAMRUN_MCP_ENDPOINT=off, which no longer turns it off, an agent reaches its terminal through the packaged endpoint, and quitting ends it", async ({ app }) => {
@@ -196,7 +202,7 @@ test("with TEAMRUN_MCP_ENDPOINT=off, which no longer turns it off, an agent reac
   const shell = pidOf(shellFile);
   const program = pidOf(programFile);
   expect([TeamRunApp.isRunning(shell), TeamRunApp.isRunning(program)]).toEqual([true, true]);
-  await quitAsync(app, [shell, program]);
+  await quitAsync(app, [shell, program], true);
 });
 
 test("the person stops an agent's command with Ctrl+C in its terminal in the panel, and the terminal's shell keeps running", async ({ app }) => {
