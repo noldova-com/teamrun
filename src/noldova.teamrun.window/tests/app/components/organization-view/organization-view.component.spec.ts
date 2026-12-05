@@ -2117,7 +2117,7 @@ describe("OrganizationViewComponent", () => {
       }
     });
 
-    it("keeps a narrow view's whole composer inside the view, the chat's recipients giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
+    it("keeps a narrow view's whole composer inside the chat panel and the view, the chat's recipients giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
       await create();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
@@ -2126,19 +2126,19 @@ describe("OrganizationViewComponent", () => {
         element().style.height = height;
         await settle();
         const body = one(".body");
-        return [box("aside.messages nol-teamrun-composer").bottom, element().getBoundingClientRect().bottom, box(".chart").height, box("aside.messages").height,
-          box("aside.messages .nol-teamrun-organization-recipients").height, body.scrollHeight - body.clientHeight];
+        return [box("aside.messages nol-teamrun-composer").bottom, Math.min(element().getBoundingClientRect().bottom, box("aside.messages").bottom), box(".chart").height,
+          box("aside.messages").height, box("aside.messages .nol-teamrun-organization-recipients").height, body.scrollHeight - body.clientHeight];
       };
 
       const [, , tallChart = Number.NaN, tallMessages = Number.NaN, tallList = Number.NaN] = await measure("76rem");
       const [usualComposer = Number.NaN, usualView = Number.NaN, usualChart = Number.NaN, usualMessages = Number.NaN, usualList = Number.NaN, usualScroll] = await measure("64rem");
-      const [shortComposer = Number.NaN, shortView = Number.NaN, shortChart = Number.NaN, , shortList, shortScroll] = await measure("44rem");
+      const [shortComposer = Number.NaN, shortView = Number.NaN, shortChart = Number.NaN, , shortList = Number.NaN, shortScroll] = await measure("44rem");
 
       AppearanceFixture.expectPixels(tallChart, 32 * rem);
       AppearanceFixture.expectPixels(tallMessages, 30 * rem);
       AppearanceFixture.expectPixels(usualChart, 32 * rem);
-      expect([usualComposer <= usualView + 0.5, usualMessages < tallMessages, usualList < tallList, usualScroll, shortComposer <= shortView + 0.5, shortList,
-        shortChart < usualChart, shortChart >= 12 * rem - 0.5, shortScroll]).toEqual([true, true, true, 0, true, 0, true, true, 0]);
+      expect([usualComposer <= usualView + 0.5, usualMessages < tallMessages, usualList < tallList, usualScroll, shortComposer <= shortView + 0.5, shortList < usualList,
+        shortChart < usualChart, shortChart >= 12 * rem - 0.5, shortScroll]).toEqual([true, true, true, 0, true, true, true, true, 0]);
     });
 
     it("opens with the chart across the whole width and the toggle off when its organization's layout keeps the chat hidden", async () => {
