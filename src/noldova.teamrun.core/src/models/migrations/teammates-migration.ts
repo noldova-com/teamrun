@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ColumnType, type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
+import { type MigrationBuilder, SqlMigration } from "@noldova/context.data.sql";
 import type { Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
@@ -19,20 +19,20 @@ export class TeammatesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<Teammate>(Resources.teammatesTable,
       table => {
-        table.addColumn(t => t.id, ColumnType.Text);
-        table.addColumn(t => t.name, ColumnType.Text);
-        table.addColumn(Resources.jsonColumn, ColumnType.Text);
-        table.addColumn(t => t.createdAt, ColumnType.Text);
-        table.addColumn(t => t.updatedAt, ColumnType.Text);
+        table.addColumn(t => t.id, Resources.textColumnType);
+        table.addColumn(t => t.name, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.createdAt, Resources.textColumnType);
+        table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id));
     builder.createUniqueIndex<Teammate>(Resources.teammatesTable, t => t.name);
     builder.createTable<{ readonly conversationId: string; readonly teammateId: string; readonly joinedAt: string }>(Resources.legacyConversationTeammatesTable,
       table => {
-        table.addColumn(t => t.conversationId, ColumnType.Text);
-        table.addColumn(t => t.teammateId, ColumnType.Text);
-        table.addColumn(Resources.jsonColumn, ColumnType.Text);
-        table.addColumn(t => t.joinedAt, ColumnType.Text);
+        table.addColumn(t => t.conversationId, Resources.textColumnType);
+        table.addColumn(t => t.teammateId, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.joinedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.conversationId, t => t.teammateId)
         .addForeignKey<{ readonly id: string }>(t => t.conversationId, Resources.legacyConversationsTable, t => t.id)

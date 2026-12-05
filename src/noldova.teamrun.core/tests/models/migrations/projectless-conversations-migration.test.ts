@@ -33,8 +33,8 @@ export class ProjectlessConversationsMigrationTests {
       "PRAGMA defer_foreign_keys = ON",
       "CREATE TABLE conversationsCopy AS SELECT id, projectId, json, createdAt, updatedAt FROM conversations",
       "DROP TABLE conversations",
-      "CREATE TABLE \"conversations\" (\"id\" TEXT NOT NULL, \"projectId\" TEXT, \"json\" TEXT NOT NULL, \"createdAt\" TEXT NOT NULL, \"updatedAt\" TEXT NOT NULL, PRIMARY KEY (\"id\"), "
-        + "FOREIGN KEY (\"projectId\") REFERENCES \"projects\" (\"id\"))",
+      "CREATE TABLE \"conversations\" (\"id\" TEXT NOT NULL, \"projectId\" TEXT, \"json\" TEXT NOT NULL, \"createdAt\" TEXT NOT NULL, \"updatedAt\" TEXT NOT NULL, CONSTRAINT \"PK_conversations\" PRIMARY KEY (\"id\"), "
+        + "CONSTRAINT \"FK_conversations_projectId\" FOREIGN KEY (\"projectId\") REFERENCES \"projects\" (\"id\"))",
       "CREATE INDEX \"IX_conversations_projectId\" ON \"conversations\" (\"projectId\")",
       "INSERT INTO conversations (id, projectId, json, createdAt, updatedAt) SELECT id, projectId, json, createdAt, updatedAt FROM conversationsCopy",
       "DROP TABLE conversationsCopy"
