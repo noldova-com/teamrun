@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Fixed
+
+- **Background tasks with Claude:** a task that ends just as its teammate's reply finishes, after the reply's last step, now wakes the teammate with its result, and tasks that end together wake it once with all their results; before, no reply started for it (#523).
+
 ## 0.0.15
 
 ### Changed
