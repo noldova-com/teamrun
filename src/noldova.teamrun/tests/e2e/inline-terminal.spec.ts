@@ -80,6 +80,9 @@ const POWERSHELL: IBlockLanguage = {
 const COMPUTED: string = "typed-42";
 const BASH_PROFILES: readonly string[] = [".bash_profile", ".bashrc"];
 const PLAIN_PROMPT: string = "PS1='$ '\n";
+const RESIZED_MARK: string = "[resized]";
+const RESIZE_MARKING_PROMPT: string = `${PLAIN_PROMPT}trap 'printf "${RESIZED_MARK}$ "' WINCH\n`;
+const SHELL_WAKE: string = "Control+g";
 const TYPED: string = "typed";
 const LANGUAGES: readonly IBlockLanguage[] = process.platform === "win32" ? [BASH, POWERSHELL] : [BASH];
 const EDGE_TOLERANCE: number = 1;
@@ -256,10 +259,10 @@ for (const { language, write, type } of LANGUAGES)
   });
 
 for (const { language, write, type } of LANGUAGES)
-  test(`a key typed into the inline terminal after the window is resized at the ${language} shell's prompt reaches the shell`, async ({ app }) => {
+  test(`a key typed into the inline terminal after the ${language} shell handled a window resize at its prompt reaches the shell`, async ({ app }) => {
     const page = await app.openChatAsync();
     for (const profile of BASH_PROFILES)
-      writeFileSync(path.join(app.home, profile), PLAIN_PROMPT);
+      writeFileSync(path.join(app.home, profile), RESIZE_MARKING_PROMPT);
     await page.setViewportSize({ width: 1440, height: 900 });
     const first = app.pidFile(`${language}-first`);
     const second = app.pidFile(`${language}-second`);
@@ -287,9 +290,18 @@ for (const { language, write, type } of LANGUAGES)
       return box.right - box.left;
     };
     const wide = await widthOf();
+    const marksAsync = async (): Promise<number> => (await lines()).join("").split(RESIZED_MARK).length - 1;
+    const marked = await marksAsync();
+    const isResizeHandledAsync = async (): Promise<boolean> => {
+      if (language !== BASH.language || await marksAsync() > marked)
+        return true;
+      await page.keyboard.press(SHELL_WAKE);
+      return false;
+    };
 
     await page.setViewportSize({ width: 1100, height: 900 });
     await expect.poll(widthOf, TeamRunApp.pollOf(30_000)).toBeLessThan(wide);
+    await expect.poll(isResizeHandledAsync, { ...TeamRunApp.pollOf(30_000), message: "the shell runs its resize trap" }).toBe(true);
     await TerminalScreen.expectPromptAsync(screen);
     await page.keyboard.type(type(typed));
     await page.keyboard.press("Enter");
