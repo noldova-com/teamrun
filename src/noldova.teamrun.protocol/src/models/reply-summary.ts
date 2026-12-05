@@ -68,7 +68,9 @@ export class ReplySummary {
       const title = TextCut.toUnits(end < 0 ? detail.text : detail.text.slice(0, end), Resources.maximumPreviewTitleLength);
       return new MessageDetail(detail.sequence, detail.kind, title, payload, detail.createdAt);
     });
-    return new ReplySummary(message.withDetails(details), new FileChangeReader().editsOf(message).map(t => FileChangeSummary.fromEdit(t)), planCleared,
+    const reader = new FileChangeReader();
+    const outputs = new Set(reader.commandOutputsOf(message).map(t => t.path));
+    return new ReplySummary(message.withDetails(details), reader.editsOf(message).map(t => FileChangeSummary.fromEdit(t, outputs.has(t.path))), planCleared,
       planSuperseded);
   }
 

@@ -214,6 +214,22 @@ export class ReplySummaryTests {
     return new MessageDetail(1, DetailKind.Note, text, null, "t");
   }
 
+  @TestMethod
+  public marksTheFilesOnlyTheRepliesCommandsSentTheirOutputToAndKeepsTheMarkOnTheWire(): void {
+    const summary = ReplySummary.fromMessage(ReplySummaryTests.message([
+      new MessageDetail(0, DetailKind.Command, "$ npm test > probes/timing.log 2>&1", { tool: "Bash", toolUseId: "t1" }, "t"),
+      new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["/repo/probes/timing.log", "/repo/src.ts"], status: "completed", source: "workingTree",
+        changes: [{ path: "/repo/probes/timing.log", kind: "add", diff: "@@ -0,0 +1 @@\n+ok\n", commandOutput: true },
+          { path: "/repo/src.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n", commandOutput: false }] }, "t")
+    ]));
+    const restored = ReplySummary.fromJson(summary.toJson());
+    const legacy = FileChangeSummary.fromJson({ path: "/repo/a.ts", kind: "update", additions: 1, deletions: 1, hasDiff: true });
+
+    Assert.areEqual("/repo/probes/timing.log:true|/repo/src.ts:false", summary.files.map(t => `${t.path}:${t.commandOutput}`).join("|"));
+    Assert.areEqual("/repo/probes/timing.log:true|/repo/src.ts:false", restored.files.map(t => `${t.path}:${t.commandOutput}`).join("|"));
+    Assert.isFalse(legacy.commandOutput);
+  }
+
   private static message(details: readonly MessageDetail[]): Message {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
     return new Message("r1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Completed, details, provenance, "t", "t", "t2");

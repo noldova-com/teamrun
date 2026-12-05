@@ -9,9 +9,11 @@
 export class CommandTargets {
   public readonly files: readonly string[];
   public readonly unnamedIn: readonly string[];
+  public readonly outputs: readonly string[];
 
-  public constructor(files: readonly string[], unnamedIn: readonly string[]) {
+  public constructor(files: readonly string[], unnamedIn: readonly string[], outputs: readonly string[] = []) {
     this.files = files;
     this.unnamedIn = unnamedIn;
+    this.outputs = outputs;
   }
 }

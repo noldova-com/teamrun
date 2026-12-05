@@ -244,6 +244,7 @@ export class Resources {
     "}",
     ""].join("\n");
   public static readonly piCommandTools: readonly string[] = ["bash", "powershell"];
+  public static readonly piPowerShellTool: string = "powershell";
   public static readonly piFileTools: readonly string[] = ["edit", "write"];
   public static readonly piThinkingLevels: readonly string[] = ["off", "minimal", "low", "medium", "high"];
   public static readonly piExtendedThinkingLevels: readonly string[] = ["xhigh", "max"];
@@ -1676,6 +1677,17 @@ export class Resources {
     [ShellDialect.Cmd]: /^\d+$/u
   };
   public static readonly writingRedirects: readonly string[] = ["&>>", "&>", "<>", ">>", ">|", ">&", ">"];
+  public static readonly readWriteRedirect: string = "<>";
+  public static readonly outputCommands: readonly string[] = ["tee", "tee-object", "out-file"];
+  public static readonly textCommands: Readonly<Record<ShellDialect, readonly string[]>> = {
+    [ShellDialect.Posix]: ["echo", "printf"],
+    [ShellDialect.PowerShell]: ["echo", "write-output", "write"],
+    [ShellDialect.Cmd]: ["echo"]
+  };
+  public static readonly textInputCommand: string = "cat";
+  public static readonly textInputRedirects: readonly string[] = ["<<", "<<-", "<<<"];
+  public static readonly pipeSeparators: readonly string[] = ["|", "|&"];
+  public static readonly inputObjectParameter: string = "-inputobject";
   public static readonly hereDocumentRedirects: readonly string[] = ["<<", "<<-"];
   public static readonly tabStrippingRedirect: string = "<<-";
   public static readonly duplicateRedirect: string = ">&";
@@ -1819,6 +1831,7 @@ export class Resources {
   public static readonly parameterValueSeparator: string = ":";
   public static readonly cmdSwitchPattern: RegExp = /^\/[A-Za-z?-]+$/u;
   public static readonly acpRawInputField: string = "rawInput";
+  public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly useToolNameField: string = "tool_name";
   public static readonly useToolInputField: string = "tool_input";
   public static readonly useToolFileField: string = "tool_input_file";
@@ -2392,6 +2405,7 @@ export class Resources {
   public static readonly claudeResetsAtField: string = "resets_at";
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
   public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
+  public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
   public static readonly claudeContextWindowPresets: readonly number[] = [200_000, 400_000, 1_000_000];
   public static readonly claudeContextDetail: "summary" = "summary";
   public static readonly claudeUsageTimeout: number = 10000;
@@ -3364,6 +3378,14 @@ export class Resources {
 
   public static formatCodexReviewStarted(hint: string): string {
     return `Codex reviews ${hint}.`;
+  }
+
+  public static formatClaudeModelWindowNote(model: string, window: string, chosen: string): string {
+    return `${model} has a ${window} context window, below the ${chosen} chosen.`;
+  }
+
+  public static formatClaudeWindowCappedNote(window: string, chosen: string): string {
+    return `Claude Code's managed settings cap the context window at ${window}, below the ${chosen} chosen.`;
   }
 
   public static formatContextCompacted(kind: string): string {
