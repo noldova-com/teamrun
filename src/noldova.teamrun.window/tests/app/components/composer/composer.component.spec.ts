@@ -6404,14 +6404,18 @@ describe("ComposerComponent", () => {
 
         await type("ship it");
         await send();
+        const settled = async (): Promise<void> => {
+          await fixture.whenStable();
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          await fixture.whenStable();
+        };
         await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
-        await Wait.until(() => expect(levelOf()).toBeGreaterThan(ComposerBar.lineHidden));
-        const running = [...fits(), root().scrollWidth <= root().clientWidth];
+        await settled();
+        const running = [levelOf() > ComposerBar.lineHidden, ...fits(), root().scrollWidth <= root().clientWidth];
         const folded = box(card());
         context.emit(EventName.MessageUpdated, SampleData.withStatus(usage("m2", null, null, 7), MessageStatus.Running).toJson());
         await Wait.until(() => expect(part(".nol-teamrun-composer-context").textContent).toContain("7%"));
-        await fixture.whenStable();
-        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        await settled();
         const refolded = [...fits(), root().scrollWidth <= root().clientWidth, root().querySelector(".nol-teamrun-composer-stop") !== null];
         AppearanceFixture.expectPixels(box(card()).left, folded.left);
         AppearanceFixture.expectPixels(box(card()).width, folded.width);
@@ -6419,7 +6423,7 @@ describe("ComposerComponent", () => {
         await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).toBeNull());
         await Wait.until(() => expect(levelOf()).toBe(ComposerBar.lineHidden));
 
-        expect([idle, running, refolded, fits()]).toEqual([[ComposerBar.lineHidden, true, true], [true, true, true], [true, true, true, true], [true, true]]);
+        expect([idle, running, refolded, fits()]).toEqual([[ComposerBar.lineHidden, true, true], [true, true, true, true], [true, true, true, true], [true, true]]);
       });
 
       it("keeps a folded picker's hidden full label inside it, so the chat gets no sideways overflow, and still unfolds once the full label fits", async ({ signal }) => {
