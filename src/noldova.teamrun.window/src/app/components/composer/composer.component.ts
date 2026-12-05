@@ -1158,7 +1158,7 @@ export class ComposerComponent {
       gap, ends, this.accessNeeds,
       Object.isUndefined(gauge) ? null : new FoldWidths(gauge.fullWidth(), gauge.trackWidth()),
       new FoldWidths(chrome + natural(this.pickerLabel().nativeElement), chrome + natural(this.pickerShort().nativeElement)),
-      Object.isUndefined(line) ? null : width(line)).fold();
+      Object.isUndefined(line) ? null : natural(line)).fold();
     if (fold >= ComposerBar.accessInMenu && this.accessMenu().isOpen())
       this.accessMenu().close();
     if (fold >= ComposerBar.accessInMenu && document.activeElement === access)

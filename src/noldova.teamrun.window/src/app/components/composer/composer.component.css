@@ -280,6 +280,11 @@
   max-inline-size: 100%;
 }
 
+.nol-teamrun-composer-provider.nol-teamrun-composer-folded {
+  overflow: hidden;
+  max-inline-size: 100%;
+}
+
 .nol-teamrun-composer-badge {
   display: none;
 }

@@ -6359,7 +6359,7 @@ describe("ComposerComponent", () => {
       const inside = (inner: Element, outer: Element): boolean => box(inner).left >= box(outer).left - 0.5 && box(inner).right <= box(outer).right + 0.5;
       const edges = (element: Element): number => Number.parseFloat(getComputedStyle(element).paddingInlineStart) + Number.parseFloat(getComputedStyle(element).paddingInlineEnd)
         + Number.parseFloat(getComputedStyle(element).borderInlineStartWidth) + Number.parseFloat(getComputedStyle(element).borderInlineEndWidth);
-      const open = async (used: number = 100, mode: string | null = null, planFirst: boolean = false): Promise<ChatStoreService> => {
+      const open = async (used: number = 100, mode: string | null = null, planFirst: boolean = false, providerId: string | null = null): Promise<ChatStoreService> => {
         context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, usage("m2", null, null, used)], false, false).toJson());
         context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(["gpt-5", "gpt-5-mini"].map((id, index) => new ProviderModel(id, id, "Fixture", ["medium", "high"],
           index === 0, null, true)), true, false, null, false, planFirst ? [...modes, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)] : modes,
@@ -6367,7 +6367,7 @@ describe("ComposerComponent", () => {
         if (planFirst)
           listPlanFirst(() => true);
         const store = await prepare();
-        remember(new ComposerSettings("codex", "gpt-5", "high", null, null, null, mode));
+        remember(new ComposerSettings("codex", "gpt-5", "high", providerId, null, null, mode));
         await render();
         root().style.display = "block";
         await ready();
@@ -6406,12 +6406,20 @@ describe("ComposerComponent", () => {
         await send();
         await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
         await Wait.until(() => expect(levelOf()).toBeGreaterThan(ComposerBar.lineHidden));
-        const running = fits();
+        const running = [...fits(), root().scrollWidth <= root().clientWidth];
+        const folded = box(card());
+        context.emit(EventName.MessageUpdated, SampleData.withStatus(usage("m2", null, null, 7), MessageStatus.Running).toJson());
+        await Wait.until(() => expect(part(".nol-teamrun-composer-context").textContent).toContain("7%"));
+        await fixture.whenStable();
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const refolded = [...fits(), root().scrollWidth <= root().clientWidth, root().querySelector(".nol-teamrun-composer-stop") !== null];
+        AppearanceFixture.expectPixels(box(card()).left, folded.left);
+        AppearanceFixture.expectPixels(box(card()).width, folded.width);
         context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
         await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).toBeNull());
         await Wait.until(() => expect(levelOf()).toBe(ComposerBar.lineHidden));
 
-        expect([idle, running, fits()]).toEqual([[ComposerBar.lineHidden, true, true], [true, true], [true, true]]);
+        expect([idle, running, refolded, fits()]).toEqual([[ComposerBar.lineHidden, true, true], [true, true, true], [true, true, true, true], [true, true]]);
       });
 
       it("keeps a folded picker's hidden full label inside it, so the chat gets no sideways overflow, and still unfolds once the full label fits", async ({ signal }) => {
@@ -6425,6 +6433,24 @@ describe("ComposerComponent", () => {
         await resize(Required.of(points[ComposerBar.tight]) + 1 / 16, signal);
 
         expect([folded, levelOf()]).toEqual([[ComposerBar.buttonShort, true, true, true], ComposerBar.tight]);
+      });
+
+      it("keeps a folded provider line's hidden text inside the card, so a long line gives the chat no sideways overflow, and still unfolds once it fits", async ({ signal }) => {
+        const long = new Provider("a5", "codex", "Personal account for the long weekend project", "D:/long", AuthStatus.LoggedIn, null, null, null, null, "t");
+        context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), long.toJson()]);
+        await open(100, null, false, "a5");
+        await resize(64, signal);
+        const unfolded = [levelOf(), providerLine()];
+        const points = unfoldedNeeds();
+        await resize(13.75, signal);
+        const line = part(".nol-teamrun-composer-provider");
+        const folded = [line.classList.contains("nol-teamrun-composer-folded"), box(line).left >= box(card()).left - 0.5, box(line).right <= box(card()).right + 0.5,
+          root().scrollWidth <= root().clientWidth];
+
+        await resize(Required.of(points[ComposerBar.unfolded]) + 1 / 16, signal);
+
+        expect([unfolded, folded, levelOf()]).toEqual([[ComposerBar.unfolded, "Personal account for the long weekend project · Codex"], [true, true, true, true],
+          ComposerBar.unfolded]);
       });
 
       describe.each(geometries)("with $geometry geometry", ({ theme }) => {
