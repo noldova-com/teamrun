@@ -520,13 +520,13 @@ describe("HistoryComponent", () => {
       await update(steer(), EventName.MessageCreated);
       await until(() => expect(steered()?.textContent).toContain("Keep it short."));
       expect(steered()?.classList.contains("nol-message-bubble")).toBe(true);
-      expect(isAbove(partOf("First part."), steered())).toBe(true);
+      expect([partOf("First part."), isAbove(replyHost()?.querySelector(".activity-line"), steered())]).toEqual([undefined, true]);
       expect([hiddenRow()?.getBoundingClientRect().height, hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
       expect([...element().querySelectorAll(".nol-markdown-view")].filter(t => t.textContent?.trim() === "Keep it short." && t.getClientRects().length > 0)).toHaveLength(1);
 
       await update(reply(MessageStatus.Running, [text(0, "First part.", 2), command, text(2, "Second part.", 36)]), EventName.MessageUpdated);
       await until(() => expect(partOf("Second part.")).toBeDefined());
-      expect([isAbove(partOf("First part."), steered()), isAbove(steered(), partOf("Second part."))]).toEqual([true, true]);
+      expect([isAbove(replyHost()?.querySelector(".activity-line"), steered()), isAbove(steered(), partOf("Second part."))]).toEqual([true, true]);
     });
 
     it("shows inside the ended reply after the chat opens again, with its file, between its steps and the part written after it, with the next message below the reply", async () => {
@@ -989,7 +989,7 @@ describe("HistoryComponent", () => {
         await settle();
       };
 
-      it("keeps a reader at the feed's end at the end as the line appears and goes, and the list's height follows the reply's", async () => {
+      it("keeps a reader at the feed's end at the end as the line appears and its text folds, and as it goes, and the list's height follows the reply's", async () => {
         await work("left-step-end");
         const scroll = (): number => viewport()?.scrollHeight ?? Number.NaN;
         const height = heightOf();
@@ -999,7 +999,8 @@ describe("HistoryComponent", () => {
         await appear("left-step-end");
 
         expect(fromEnd()).toBeLessThanOrEqual(1);
-        expect(heightOf()).toBeGreaterThan(height);
+        expect(heightOf()).toBeLessThan(height);
+        expect(paragraph("Paragraph 29")).toBeUndefined();
         expect(Math.abs((scroll() - scrolled) - (heightOf() - height))).toBeLessThan(1);
         const shownHeight = heightOf();
         const shownScroll = scroll();
@@ -1091,8 +1092,18 @@ describe("HistoryComponent", () => {
         await settle();
       };
 
-      it("keeps a reader at its end at the end, with no block left for the emptied text", async () => {
+      it("keeps a reader at its end at the end, with no block left for the emptied text among its open steps", async () => {
         await work("left-cut-end");
+        slotOf(11)?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        await until(() => expect(views()).toBe(3));
+        const view = viewport();
+        view?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+        if (!Object.isNull(view))
+          view.scrollTop = view.scrollHeight;
+        await until(() => expect(fromEnd()).toBeLessThanOrEqual(1));
+        await settle();
         const height = slotOf(11)?.getBoundingClientRect().height ?? Number.NaN;
         expect(fromEnd()).toBeLessThanOrEqual(1);
         expect(views()).toBe(3);
