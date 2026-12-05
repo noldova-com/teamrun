@@ -1139,6 +1139,8 @@ describe("HistoryComponent", () => {
         await fixture.whenStable();
         fixture.detectChanges();
         await until(() => expect(views()).toBe(3));
+        await until(() => expect(slotOf(11)?.querySelector("nol-teamrun-activity-block")?.textContent).toContain("Paragraph 29"));
+        await settle();
         const view = viewport();
         view?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
         if (!Object.isNull(view))

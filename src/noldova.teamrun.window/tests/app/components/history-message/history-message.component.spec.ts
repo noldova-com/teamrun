@@ -2435,14 +2435,15 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])(
-    "keeps a working reply's folded narration folded once it ends as %s, with the text after its last step where it was", async status => {
+    "keeps a working reply's folded narration folded once it ends as %s, with the text after its last step moved up only by the live step line that ends with it", async status => {
       const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Then the rest.")];
       const shown = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
         .map(t => Required.of(t.textContent).trim());
       const gap = (): number => box(".nol-markdown-view").top - box(".activity-toggle").bottom;
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
       await Wait.until(() => expect(shown()).toEqual(["Then the rest."]), MarkdownWait.coldImport);
-      const working = gap();
+      await frames(() => textOf(".activity-step-title") === "> ls");
+      const working = gap() - box(".activity-step").height;
 
       await show(SampleData.withStatus(SampleData.reply, status, status === MessageStatus.Failed ? [...details, detail(3, DetailKind.Error, "The provider failed.")] : details));
       await Wait.until(() => expect(textOf(".activity-text")).toMatch(/^Worked for/u));
