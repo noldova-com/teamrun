@@ -74,7 +74,6 @@ export class Resources {
   public static readonly responderTeammateIdField: string = "responderTeammateId";
   public static readonly titleSeparator: string = " · ";
   public static readonly subscriptionSeparator: string = " ·\u00a0";
-  public static readonly replyProviderMark: string = "·\u00a0";
   public static readonly teamRunLabel: string = "TeamRun";
   public static readonly thisComputerLabel: string = "This computer";
   public static readonly binaryMediaType: string = "application/octet-stream";
@@ -2302,10 +2301,6 @@ export class Resources {
 
   public static formatLocalProvider(label: string): string {
     return `${label}${Resources.titleSeparator}${Resources.thisComputerLabel}`;
-  }
-
-  public static formatReplyProvider(provider: string): string {
-    return `${Resources.replyProviderMark}${provider}`;
   }
 
   public static formatMention(name: string): string {

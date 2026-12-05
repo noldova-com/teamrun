@@ -255,17 +255,6 @@
   overflow-wrap: anywhere;
 }
 
-.reply-provider {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: max-content;
-  margin-inline-start: calc(var(--nol-space-1) - var(--nol-space-3));
-  overflow: hidden;
-  font-size: var(--nol-text-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .sender-chat {
   padding: 0;
   border: 0;
