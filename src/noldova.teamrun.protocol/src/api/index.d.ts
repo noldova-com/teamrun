@@ -572,6 +572,12 @@ export declare enum MethodName {
    */
   OrganizationUpdate = "OrganizationUpdate",
   /**
+   * Moves an organization to another place in the list, renumbering the others, and publishes `OrganizationChanged` for each
+   * organization whose place changed. An order past the last places it last. Parameters: `OrganizationMoveParams`.
+   * Result: `Organization`; an organization that doesn't exist fails with `NotFound`.
+   */
+  OrganizationMove = "OrganizationMove",
+  /**
    * Deletes an organization with its departments, placements and layout, and publishes `OrganizationRemoved`; its teammates
    * and their chats stay; the last one too, which leaves none. Parameters: `OrganizationIdParams`.
    * Result: `null`.
@@ -12515,6 +12521,11 @@ export declare class Organization {
    */
   public static readName(reader: JsonReader): string;
   /**
+   * Checks an organization's place in the list.
+   * @throws ArgumentException when it isn't a whole number from 0.
+   */
+  public static validateOrder(order: number): void;
+  /**
    * Checks a default folder.
    * @throws ArgumentException when it is blank.
    */
@@ -13005,6 +13016,20 @@ export declare class OrganizationIdParams {
   public constructor(organizationId: string);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): OrganizationIdParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters for moving an organization to another place in the list. */
+export declare class OrganizationMoveParams {
+  /** The organization's id. */
+  public readonly organizationId: string;
+  /** Its new place in the list, from 0; a place past the last means last. */
+  public readonly order: number;
+  /** Creates a validated immutable value. */
+  public constructor(organizationId: string, order: number);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): OrganizationMoveParams;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }

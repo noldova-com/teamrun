@@ -161,6 +161,7 @@ import type {
   DepartmentMemberSetParams,
   TeammatePlaceParams,
   DepartmentMoveParams,
+  OrganizationMoveParams,
   DepartmentUpdateParams,
   NodeType,
   NodeTypeCreateParams,
@@ -11082,6 +11083,14 @@ export interface IOrganizationService {
   updateOrganizationAsync(params: OrganizationUpdateParams): Promise<Organization>;
 
   /**
+   * Moves an organization to another place in the list, an order past the last placing it last, and renumbers the others from 0,
+   * in one transaction, recording each one whose place changed in the change feed.
+   * @returns The ids of the organizations whose place changed; none when it was already there.
+   * @throws ServiceException `NotFound` for an unknown organization.
+   */
+  moveOrganizationAsync(params: OrganizationMoveParams): Promise<readonly string[]>;
+
+  /**
    * Deletes an organization with its departments, placements and layout, in one transaction; its teammates and their chats stay.
    * The last one too, which leaves none.
    * @throws ServiceException `NotFound` for an unknown organization.
@@ -11189,6 +11198,9 @@ export declare class OrganizationService implements IOrganizationService {
 
   /** See {@link IOrganizationService.updateOrganizationAsync}. */
   public updateOrganizationAsync(params: OrganizationUpdateParams): Promise<Organization>;
+
+  /** See {@link IOrganizationService.moveOrganizationAsync}. */
+  public moveOrganizationAsync(params: OrganizationMoveParams): Promise<readonly string[]>;
 
   /** See {@link IOrganizationService.deleteOrganizationAsync}. */
   public deleteOrganizationAsync(params: OrganizationIdParams): Promise<void>;
