@@ -2076,9 +2076,10 @@ describe("OrganizationViewComponent", () => {
         element().style.height = height;
         await settle();
         const body = one(".body");
+        const inner = (): number => body.getBoundingClientRect().width - (body.offsetWidth - body.clientWidth);
         const shownChart = box(".chart");
         const shownMessages = box("aside.messages");
-        const shownBodyWidth = body.clientWidth;
+        const shownBodyWidth = inner();
 
         one(".top .chat-shown").click();
         await Wait.until(() => expect(one("aside.messages").hidden).toBe(true));
@@ -2086,15 +2087,14 @@ describe("OrganizationViewComponent", () => {
         const hiddenChart = box(".chart");
         const hiddenMessages = box("aside.messages");
         const bodyBox = body.getBoundingClientRect();
-        const bodyHeight = body.clientHeight;
-        const hiddenBodyWidth = body.clientWidth;
+        const hiddenBodyWidth = inner();
         one(".top .chat-shown").click();
         await Wait.until(() => expect(one("aside.messages").hidden).toBe(false));
         await settle();
 
         AppearanceFixture.expectPixels(shownChart.height, 32 * rem);
         AppearanceFixture.expectPixels(hiddenChart.top, bodyBox.top);
-        AppearanceFixture.expectPixels(hiddenChart.height, bodyHeight);
+        AppearanceFixture.expectPixels(hiddenChart.bottom, bodyBox.bottom);
         AppearanceFixture.expectPixels(hiddenChart.left, shownChart.left);
         AppearanceFixture.expectPixels(hiddenChart.width, shownChart.width);
         AppearanceFixture.expectPixels(shownMessages.width, shownBodyWidth);
