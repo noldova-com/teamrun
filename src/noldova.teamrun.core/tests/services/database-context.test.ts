@@ -214,6 +214,32 @@ export class DatabaseContextTests {
   }
 
   @TestMethod
+  public async aReclaimGivesFreePagesBackInBoundedSteps(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log);
+    const connection = context.database.connection;
+    await connection.executeAsync(new SqlQuery("CREATE TABLE filler (text TEXT)"));
+    await connection.executeAsync(new SqlQuery("INSERT INTO filler (text) VALUES (?)", ["x".repeat(Resources.vacuumStepPages * 4096 * 3)]));
+    await connection.executeAsync(new SqlQuery("DROP TABLE filler"));
+    const [free] = await connection.queryAsync(new SqlQuery(Resources.selectFreePages));
+    Assert.isDefined(free);
+    const query = mock.method(connection, "queryAsync");
+
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    const steps = query.mock.calls.filter(t => t.arguments[0].text === Resources.vacuumStep).length;
+    query.mock.restore();
+    const [left] = await connection.queryAsync(new SqlQuery(Resources.selectFreePages));
+
+    Assert.areEqual(Math.ceil(free.readInteger("count") / Resources.vacuumStepPages), steps);
+    Assert.isTrue(steps >= 3, `${steps} steps`);
+    Assert.areEqual(0, left?.readInteger("count"));
+    Assert.isFalse(existsSync(join(directory.path, Resources.reclaimOwedFileName)));
+    Assert.areEqual("", log.lines.join("|"));
+  }
+
+  @TestMethod
   public async aReclaimThatReadsNoCountOfChangedRowsFailsWithTheFailureLoggedAndStaysOwed(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const log = new RecordingLog();

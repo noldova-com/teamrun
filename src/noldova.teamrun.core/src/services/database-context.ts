@@ -110,10 +110,12 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     const signal = this.reclaimStop.signal;
     try {
       writeFileSync(this.owedFile, "");
+      await DatabaseContext.yieldAsync();
       const merged = await this.mergeAsync(signal);
+      const vacuumed = await this.vacuumAsync(signal);
       if (!signal.aborted) {
         await this.database.connection.reclaimSpaceAsync();
-        if (merged)
+        if (merged && vacuumed)
           rmSync(this.owedFile, { force: true });
       }
     }
@@ -126,22 +128,34 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     for (let step = 0; step < Resources.mergeStepLimit && !signal.aborted; step++) {
       if (!await this.mergeStepAsync())
         return true;
-      await new Promise<void>(resolve => setImmediate(resolve));
+      await DatabaseContext.yieldAsync();
     }
     return false;
   }
 
-  private async mergeStepAsync(): Promise<boolean> {
-    const before = await this.readTotalChangesAsync();
-    await this.database.connection.executeAsync(new SqlQuery(Resources.mergeMessageTextStep));
-    return await this.readTotalChangesAsync() - before > 1;
+  private async vacuumAsync(signal: AbortSignal): Promise<boolean> {
+    for (let steps = Math.ceil(await this.readCountAsync(Resources.selectFreePages) / Resources.vacuumStepPages); steps > 0 && !signal.aborted; steps--) {
+      await this.database.connection.queryAsync(new SqlQuery(Resources.vacuumStep));
+      await DatabaseContext.yieldAsync();
+    }
+    return !signal.aborted;
   }
 
-  private async readTotalChangesAsync(): Promise<number> {
-    const [row] = await this.database.connection.queryAsync(new SqlQuery(Resources.selectTotalChanges));
+  private async mergeStepAsync(): Promise<boolean> {
+    const before = await this.readCountAsync(Resources.selectTotalChanges);
+    await this.database.connection.executeAsync(new SqlQuery(Resources.mergeMessageTextStep));
+    return await this.readCountAsync(Resources.selectTotalChanges) - before > 1;
+  }
+
+  private async readCountAsync(statement: string): Promise<number> {
+    const [row] = await this.database.connection.queryAsync(new SqlQuery(statement));
     if (Object.isUndefined(row))
-      throw new DataException(Resources.totalChangesUnread);
+      throw new DataException(Resources.formatCountUnread(statement));
     return row.readInteger(Resources.countColumn);
+  }
+
+  private static yieldAsync(): Promise<void> {
+    return new Promise<void>(resolve => setImmediate(resolve));
   }
 
   private static assertCompatible(applied: readonly string[]): void {

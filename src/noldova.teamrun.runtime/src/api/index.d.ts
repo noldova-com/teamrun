@@ -2153,6 +2153,27 @@ export declare class McpHttpEndpoint {
 }
 
 /**
+ * Answers a method through another handler and runs an action once, after the first answer or failure: the runtime starts an owed
+ * reclaim this way once the first window has read its catalog, whose last read is `ApprovalListPending`.
+ */
+export declare class AfterFirstAnswerMethod implements IMethodHandler {
+  /**
+   * Initializes the method.
+   * @param method The handler that answers.
+   * @param act The action to run once, after the first answer or failure.
+   */
+  public constructor(method: IMethodHandler, act: () => void);
+
+  /**
+   * Answers through the handler, then, the first time only, runs the action.
+   * @param request The request.
+   * @returns The handler's answer.
+   * @throws Whatever the handler throws.
+   */
+  public handleAsync(request: RequestContext): Promise<JsonValue>;
+}
+
+/**
  * Answers `OutsideConnectionRead` or `OutsideTokenReset` with the outside connection an action gives.
  */
 export declare class OutsideConnectionMethod implements IMethodHandler {

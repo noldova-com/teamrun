@@ -203,21 +203,35 @@ export class RuntimePartTests {
   };
 
   @TestMethod
-  public async mergesTheModulesSearchIndexOnStartOnlyWhenAReclaimIsOwed(): Promise<void> {
+  public async mergesTheModulesSearchIndexOnlyWhenAReclaimIsOwedAndOnlyOnceTheFirstWindowReadItsCatalog(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
+    const owed = join(directory.path, Resources.reclaimOwedFileName);
     const first = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
-    await first.activateAsync(new RecordingPartContext(directory.path, database, directory.path, checkpoints.services));
+    const unowedContext = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await first.activateAsync(unowedContext);
+    await RuntimePartTests.callAsync(unowedContext, "teamrun.approvalListPending", null);
+    const markedUnowed = existsSync(owed);
     await first.deactivateAsync();
     const mergedUnowed = database.statements.includes(Resources.mergeMessageTextStep);
-    writeFileSync(join(directory.path, Resources.reclaimOwedFileName), "");
+    writeFileSync(owed, "");
 
     const second = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
-    await second.activateAsync(new RecordingPartContext(directory.path, database, directory.path, checkpoints.services));
+    const owedContext = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await second.activateAsync(owedContext);
+    await RuntimePartTests.callAsync(owedContext, "teamrun.projectList", null);
+    const mergedBeforeCatalog = database.statements.includes(Resources.mergeMessageTextStep);
+    const pending = await RuntimePartTests.callAsync(owedContext, "teamrun.approvalListPending", null);
+    const mergedBeforeAnswer = database.statements.includes(Resources.mergeMessageTextStep);
+    await database.whenRunAsync(Resources.mergeMessageTextStep);
     await second.deactivateAsync();
 
+    Assert.isFalse(markedUnowed);
     Assert.isFalse(mergedUnowed);
+    Assert.isFalse(mergedBeforeCatalog);
+    Assert.areEqual("[]", JSON.stringify(pending));
+    Assert.isFalse(mergedBeforeAnswer);
     Assert.isTrue(database.statements.includes(Resources.mergeMessageTextStep));
   }
 

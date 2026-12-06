@@ -675,7 +675,9 @@ export class Resources {
   public static readonly selectTotalChanges: string = "SELECT total_changes() AS count";
   public static readonly mergeStepLimit: number = 4096;
   public static readonly reclaimOwedFileName: string = "reclaim-owed";
-  public static readonly totalChangesUnread: string = "SQLite gave no count of the connection's changed rows.";
+  public static readonly selectFreePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count()";
+  public static readonly vacuumStepPages: number = 1024;
+  public static readonly vacuumStep: string = `PRAGMA incremental_vacuum(${Resources.vacuumStepPages})`;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";
@@ -1344,6 +1346,10 @@ export class Resources {
 
   public static formatEventListenerFailed(eventName: string, reason: string): string {
     return `A listener of the event "${eventName}" failed: ${reason}.`;
+  }
+
+  public static formatCountUnread(statement: string): string {
+    return `SQLite gave no row for ${statement}.`;
   }
 
   public static formatSpaceNotReclaimed(reason: string): string {

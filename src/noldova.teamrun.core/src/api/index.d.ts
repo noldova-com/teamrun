@@ -3994,11 +3994,16 @@ export declare class Resources {
   public static readonly mergeStepLimit: number;
   /**
    * The name of the empty file in the data directory that marks a reclaim as owed: a reclaim writes it as it starts and removes it once
-   * the index merge and the reclaim of free pages both finished, so a reclaim that failed, was stopped or reached the step limit stays owed.
+   * the index merge, the vacuum and the reclaim of free pages all finished, so a reclaim that failed, was stopped or reached the step limit
+   * stays owed.
    */
   public static readonly reclaimOwedFileName: string;
-  /** Says that reading `total_changes()` gave no row, which fails a reclaim rather than ending its merge early. */
-  public static readonly totalChangesUnread: string;
+  /** Reads the database's count of free pages, which a reclaim gives back to the disk in steps. */
+  public static readonly selectFreePages: string;
+  /** The most free pages one step of a reclaim's vacuum gives back, as Noldova Desktop's own reclaim does. */
+  public static readonly vacuumStepPages: number;
+  /** One bounded step of a reclaim's vacuum: SQLite's `incremental_vacuum` for `vacuumStepPages` pages. */
+  public static readonly vacuumStep: string;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -5804,6 +5809,13 @@ export declare class Resources {
    * Composes the log line for a cleanup step after a chat's deletion that failed; the deletion stands and the next step runs.
    */
   public static formatDeleteCleanupFailed(reason: string): string;
+
+  /**
+   * Composes why a reclaim failed when a count it reads gave no row.
+   * @param statement The statement that read the count.
+   * @returns The message.
+   */
+  public static formatCountUnread(statement: string): string;
 
   /**
    * Composes the log line for a reclaim of the space deletes freed that failed; the delete stands, and the next delete or the runtime's next
@@ -7880,10 +7892,11 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void>;
 
   /**
-   * Gives the space deletes freed back to the disk, in the background, off the caller's path: merges the `messageText` search index in
-   * steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no work or
-   * `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then reclaims the connection's free pages
-   * through `SqlConnection.reclaimSpaceAsync`. A call while a reclaim runs runs one more after it. Call it once a delete's transaction
+   * Gives the space deletes freed back to the disk, in the background, off the caller's path: once the event loop turned, merges the
+   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does
+   * no work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back
+   * in steps of `Resources.vacuumStep`, yielding between them too, and ends with the connection's `SqlConnection.reclaimSpaceAsync`, whose
+   * vacuum then finds nothing left and whose checkpoint empties the write-ahead log. A call while a reclaim runs runs one more after it. Call it once a delete's transaction
    * ended and its files are removed. Until a reclaim finishes, the file `Resources.reclaimOwedFileName` in the data directory marks it as
    * owed. A reclaim that fails, as when another connection keeps the database, is logged with `Resources.formatSpaceNotReclaimed` and
    * leaves the delete as it is; the next call finishes it, and so does `reclaimOwedSpace` at the runtime's next start.
@@ -7892,7 +7905,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
 
   /**
    * Starts a reclaim, as `reclaimSpace` does, only when one is owed: when an earlier reclaim failed, was stopped by disposing the
-   * context, or reached `Resources.mergeStepLimit`. The runtime calls it at each start, so a start after a finished reclaim merges nothing.
+   * context, or reached `Resources.mergeStepLimit`. The runtime calls it once a start's first window has read its catalog, so a start
+   * after a finished reclaim merges nothing, and an owed one doesn't hold the first window's loads.
    */
   public reclaimOwedSpace(): void;
 

@@ -14,6 +14,7 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
   private readonly connection: DatabaseSync = new DatabaseSync(":memory:");
 
   public readonly statements: string[] = [];
+  private readonly waiters: { readonly statement: string; readonly resolve: () => void }[] = [];
   public failsCommit: boolean = false;
 
   public constructor(migrations: readonly Migration[] = []) {
@@ -32,9 +33,17 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
 
   public run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
     this.statements.push(statement);
+    for (const waiter of this.waiters.filter(t => t.statement === statement)) {
+      this.waiters.splice(this.waiters.indexOf(waiter), 1);
+      waiter.resolve();
+    }
     if (this.failsCommit && statement === "COMMIT")
       throw new Error("The disk is full.");
     return this.connection.prepare(statement).run(...values);
+  }
+
+  public whenRunAsync(statement: string): Promise<void> {
+    return this.statements.includes(statement) ? Promise.resolve() : new Promise(resolve => this.waiters.push({ statement, resolve }));
   }
 
   public transaction<T>(action: () => T): T {
