@@ -164,13 +164,14 @@ describe("BackgroundTasksViewComponent", () => {
     tasks = [task("t1", "sleep 5", BackgroundTaskStatus.Completed, 0, -10, -5.1), task("t2", "npm ci", BackgroundTaskStatus.Completed, 0, -40, -21),
       task("t3", "make", BackgroundTaskStatus.Completed, 0, -200, -75), task("t4", "npm run e2e", BackgroundTaskStatus.Completed, 0, -4000, -275),
       task("t5", "npm run dev", BackgroundTaskStatus.Running, null, -18, null)];
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
     await create();
     await Wait.until(() => expect(titles(running())).toEqual(["npm run dev"]));
 
     expect(texts(".nol-tool-call-duration", finished())).toEqual(["1h 02m", "2m 05s", "19s", "4.9s"]);
     expect([...element().querySelectorAll(".nol-tool-call-duration")].map(t => getComputedStyle(t).fontVariantNumeric)).toEqual(Array(5).fill("tabular-nums"));
     expect(texts(".nol-tool-call-duration", running())).toEqual(["18s"]);
-    vi.setSystemTime(now + 1000);
+    vi.advanceTimersByTime(1000);
 
     await Wait.until(() => expect(texts(".nol-tool-call-duration", running())).toEqual(["19s"]));
   });
