@@ -41,7 +41,9 @@
   },
   "noldova": {
     "isolatedTests": [
-      "services/grok/grok-adapter.test.ts"
+      "services/grok/grok-adapter.test.ts",
+      "services/pi/pi-turn-scratch-errors.test.ts",
+      "services/scratch-folder-errors.test.ts"
     ]
   }
 }
