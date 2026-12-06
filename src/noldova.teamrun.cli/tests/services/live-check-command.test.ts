@@ -42,6 +42,17 @@ export class LiveCheckCommandTests {
   }
 
   @TestMethod
+  public async listsFromTheChatsStartForAReplyThatIsItsFirstMessage(): Promise<void> {
+    const context = await LiveCheckCommandTests.contextAsync(() => [SampleData.reply("m2", "c9", 0, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "PONG")]).toJson()]);
+    context.answer("teamrun.messageSend", () => new MessageSendResult(SampleData.user("m1", "c9", 1, "Hi"), [SampleData.reply("m2", "c9", 0, MessageStatus.Pending)]).toJson());
+
+    const result = await context.runAsync("teamrun.liveCheck", { provider: "a1", prompt: "Hi" });
+
+    Assert.areEqual("Work (codex) answered: PONG", result.text);
+    Assert.areEqual("c9 null", context.payloadsOf("teamrun.messageList").map(t => MessageListParams.fromJson(t)).map(t => `${t.chatId} ${t.afterSequence}`).join(","));
+  }
+
+  @TestMethod
   public async failsWithTheReportWhenTheReplyEndsOtherThanCompletedAndStillDeletesTheChat(): Promise<void> {
     const ended = [SampleData.reply("m2", "c9", 1, MessageStatus.Failed, [SampleData.detail(0, DetailKind.Error, "Rate limited")]),
       SampleData.reply("m2", "c9", 1, MessageStatus.Cancelled)];

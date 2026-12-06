@@ -134,6 +134,7 @@ export class WireContentTests {
     Assert.areEqual(JSON.stringify(messages.slice(0, 2)), JSON.stringify(cut));
     Assert.areEqual(JSON.stringify([big.toJson()]), JSON.stringify(one));
     Assert.areEqual(JSON.stringify(small), JSON.stringify(WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), small)));
+    Assert.isNull(WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), null));
   }
 
   @TestMethod
