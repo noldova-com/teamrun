@@ -639,14 +639,15 @@ describe("HistoryMessageComponent", () => {
     const error = new MessageDetail(1, DetailKind.Error, "The provider", null, SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);
     const read = new DeferredResponse();
     context.answer(MethodName.MessageContentRead, () => read.promise);
-    const notes = (): (string | undefined)[] => [...element().querySelectorAll(".clipped-note .nol-teamrun-note-line-text")].map(t => t.textContent?.trim()).sort();
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [plan, error]));
-    await Wait.until(() => expect(notes()).toEqual([Resources.loadingRestLabel, Resources.loadingRestLabel]));
+    await Wait.until(() => expect([...element().querySelectorAll(".clipped-note .nol-teamrun-note-line-text")].map(t => t.textContent?.trim()))
+      .toEqual([Resources.loadingRestLabel, Resources.loadingRestLabel]));
 
     read.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(notes()).toEqual(["Showing the first 12 of 300,000 characters.", Resources.clippedPlanNote].sort());
+      expect([...element().querySelectorAll(".clipped-note .nol-teamrun-note-line-text")].map(t => t.textContent?.trim()).sort())
+        .toEqual(["Showing the first 12 of 300,000 characters.", Resources.clippedPlanNote].sort());
     });
 
     expect(element().querySelectorAll(".clipped-retry")).toHaveLength(2);

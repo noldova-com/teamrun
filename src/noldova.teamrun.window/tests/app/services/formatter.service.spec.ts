@@ -1321,16 +1321,16 @@ describe("FormatterService", () => {
       const shown = reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Completed)),
         new MessageDetail(1, DetailKind.Note, "Found", { toolUseId: "ta" }, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 300_000)])], MessageStatus.Completed);
       const clipped = TestBed.inject(ClippedContentService);
-      const call = (): ToolCall => Required.of(formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined, [], clipped)[0]);
 
-      const idle = call();
+      const idle = formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined, [], clipped)[0];
       const loading = clipped.loadCallAsync(shown, "0");
-      const busy = call().outputState;
+      const busy = formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined, [], clipped)[0]?.outputState;
       pending.reject(new Error("Gone."));
       await loading;
 
-      expect([idle.output, idle.outputState, idle.hasOutputControl]).toEqual([null, ToolCallOutputState.Idle, true]);
-      expect([busy, call().outputState]).toEqual([ToolCallOutputState.Loading, ToolCallOutputState.Failed]);
+      expect([idle?.output, idle?.outputState, idle?.hasOutputControl]).toEqual([null, ToolCallOutputState.Idle, true]);
+      expect([busy, formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined, [], clipped)[0]?.outputState])
+        .toEqual([ToolCallOutputState.Loading, ToolCallOutputState.Failed]);
       expect([callOf(shown).output, callOf(shown).outputState]).toEqual([null, ToolCallOutputState.Idle]);
     });
 
