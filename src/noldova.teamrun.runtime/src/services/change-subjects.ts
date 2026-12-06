@@ -124,6 +124,14 @@ export class ChangeSubjects {
     return await this.views.get(change.method)!(payload);
   }
 
+  public async placingCreatorAsync(view: ChangeView, teammateId: string): Promise<ChangeView> {
+    const teammate = await this.teammates.findAsync(teammateId);
+    if (Object.isNull(teammate))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.organizationSubjectMissing));
+    return new ChangeView(view.subject, view.title, [...view.details, ChangeSubjects.detail(Resources.atTopLabel, teammate.name, PermissionDetailKind.AgentText)],
+      view.state, view.files);
+  }
+
   public async countFilesOfAsync(conversationId: string): Promise<number> {
     try {
       return await this.conversations.countFolderFilesAsync(new ConversationIdParams(conversationId));

@@ -58,20 +58,37 @@ export class MethodTool implements IToolHandler {
     const refusal = await this.refusalOfAsync(payload, chatId, teammateId);
     if (!Object.isNull(refusal))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, refusal));
-    const asked = this.change.asks && (this.change.asksInOwnChat || payload[Resources.conversationIdField] !== chatId) ? await this.askAsync(call, payload) : null;
+    const placing = Object.isNull(this.placer) ? null : teammateId;
+    const asked = this.change.asks && (this.change.asksInOwnChat || payload[Resources.conversationIdField] !== chatId)
+      ? await this.askAsync(call, payload, placing) : null;
     const counted = this.change.guard === ChangeGuard.ChatFiles ? 0 : asked?.files ?? null;
     const sent = Object.isNull(counted) ? payload : { ...payload, [Resources.expectedFilesField]: counted };
     call.markSending();
+    const result = await this.sendAsync(call, sent);
+    const origin = Resources.formatToolOrigin(this.change.descriptor.name);
+    const unplaced = Object.isNull(this.placer) || Object.isNull(placing) ? null : await this.placeAsync(this.placer, call, result, placing);
+    return new ToolResult([ToolContent.fromText(Object.isNull(result) ? Resources.changeDone : JSON.stringify(result), origin),
+      ...Object.isNull(unplaced) ? [] : [ToolContent.fromText(unplaced, origin)]]);
+  }
+
+  private async sendAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>): Promise<JsonValue> {
     try {
-      const result = await this.handler.handleAsync(new RequestContext(Resources.toolsClient, sent, call.signal, Resources.toolsConnection));
-      if (!Object.isNull(this.placer) && !Object.isNull(teammateId))
-        await this.placer.handleAsync(new RequestContext(Resources.toolsClient,
-          new TeammatePlaceParams(Organization.fromJson(result).id, teammateId, OrganizationParent.person, 0).toJson(), call.signal, Resources.toolsConnection));
-      const text = Object.isNull(result) ? Resources.changeDone : JSON.stringify(result);
-      return new ToolResult([ToolContent.fromText(text, Resources.formatToolOrigin(this.change.descriptor.name))]);
+      return await this.handler.handleAsync(new RequestContext(Resources.toolsClient, payload, call.signal, Resources.toolsConnection));
     }
     catch (error) {
       throw new ToolFailureException(MethodFailures.of(this.moduleId, error));
+    }
+  }
+
+  private async placeAsync(placer: IMethodHandler, call: ToolCall, result: JsonValue, teammateId: string): Promise<string | null> {
+    const organizationId = Organization.fromJson(result).id;
+    try {
+      await placer.handleAsync(new RequestContext(Resources.toolsClient, new TeammatePlaceParams(organizationId, teammateId, OrganizationParent.person, 0).toJson(),
+        call.signal, Resources.toolsConnection));
+      return null;
+    }
+    catch (error) {
+      return Resources.formatCreatorNotPlaced(organizationId, MethodFailures.of(this.moduleId, error).message);
     }
   }
 
@@ -109,12 +126,13 @@ export class MethodTool implements IToolHandler {
     return (await this.conversations.findAsync(chatId))?.projectId ?? null;
   }
 
-  private async askAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
-    const view = await this.subjects.viewOfAsync(this.change, payload);
-    if (Object.isNull(view) && this.change.guard === ChangeGuard.Organization)
+  private async askAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>, placing: string | null): Promise<ChangeView | null> {
+    const found = await this.subjects.viewOfAsync(this.change, payload);
+    if (Object.isNull(found) && this.change.guard === ChangeGuard.Organization)
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.organizationSubjectMissing));
-    if (Object.isNull(view))
+    if (Object.isNull(found))
       return null;
+    const view = Object.isNull(placing) ? found : await this.subjects.placingCreatorAsync(found, placing);
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, this.change.descriptor.name),
       subject: view.subject,

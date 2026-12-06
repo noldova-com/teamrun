@@ -377,7 +377,7 @@ export class Resources {
     + "its unit types, its units with their type, parent and lead, and its teammates with their unit and whom they report to, in the order the "
     + "left menu shows them, with the ids the organization tools take.";
   public static readonly createOrganizationDescription: string = "Creates an organization, last in the left menu, after the person allows it, "
-    + "places you at its top so you can build it, and gives it.";
+    + "places you at its top so you can build it, and gives it; if placing you fails, it still gives the organization and says why.";
   public static readonly createUnitTypeDescription: string = "Adds a unit type, such as Team or Department, to an organization you belong to, "
     + "after the person allows it, and gives it; every unit has one.";
   public static readonly renameUnitTypeDescription: string = "Renames a unit type of an organization you belong to, after the person allows it.";
@@ -517,6 +517,7 @@ export class Resources {
   public static readonly reportsToLabel: string = "Reports to";
   public static readonly positionLabel: string = "Position";
   public static readonly topValue: string = "Top of the organization";
+  public static readonly atTopLabel: string = "At its top";
   public static readonly noLeadValue: string = "None";
   public static readonly noProviderValue: string = "No provider";
   public static readonly changedBeforeAllowed: string = "What the person allowed changed before TeamRun acted, so nothing changed.";
@@ -680,6 +681,11 @@ export class Resources {
 
   public static formatCreateOrganizationRequest(name: string): string {
     return `Create the organization "${name}"`;
+  }
+
+  public static formatCreatorNotPlaced(organizationId: string, reason: string): string {
+    return `The organization ${organizationId} was created, but placing you at its top failed: ${reason} The organization tools refuse you there until the person `
+      + "places you in it; don't create it again.";
   }
 
   public static formatRenameOrganizationRequest(name: string): string {

@@ -705,9 +705,50 @@ export class MethodToolTests {
     const created = await tool.handleAsync(MethodToolTests.callOf("c1/t1", { name: "Shop" }, permissions));
     await tool.handleAsync(MethodToolTests.callOf("c1/default", { name: "Shop" }, permissions));
 
-    Assert.areEqual(JSON.stringify(shop), created.content.at(0)?.value);
+    Assert.areEqual(JSON.stringify([JSON.stringify(shop)]), JSON.stringify(created.content.map(t => t.value)));
     Assert.areEqual(2, handler.payloads.length);
     Assert.areEqual(JSON.stringify([{ organizationId: "o4", teammateId: "t1", parent: { kind: "Person", id: null }, order: 0 }]), JSON.stringify(placer.payloads));
+    Assert.areEqual(JSON.stringify([
+      ["Create the organization \"Shop\"", [["Name", "AgentText", "Shop"], ["At its top", "AgentText", "Ada"]]],
+      ["Create the organization \"Shop\"", [["Name", "AgentText", "Shop"]]]
+    ]), JSON.stringify(permissions.requests.map(t => [t.title, t.details.map(u => [u.label, u.kind, u.value])])));
+  }
+
+  @TestMethod
+  public async givesTheCreatedOrganizationAndWhyWhenPlacingItsCreatorFailsWithoutCreatingItAgain(): Promise<void> {
+    const at = MethodToolTests.at;
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const shop = new Organization("o4", "Shop", null, 3, at, at, [], [], []).toJson();
+    const handler = new RecordingMethod(() => Promise.resolve(shop));
+    const placer = new RecordingMethod(() => Promise.reject(new MethodFailureException(new Failure(FailureCode.NotFound, "No such teammate."))));
+    const services = new ChangeServices();
+    const change = TeamRunChanges.all.find(t => t.descriptor.name === "teamrun_create_organization");
+    Assert.isDefined(change);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, placer);
+
+    const created = await tool.handleAsync(MethodToolTests.callOf("c1/t1", { name: "Shop" }, permissions));
+
+    Assert.areEqual(JSON.stringify([JSON.stringify(shop), "The organization o4 was created, but placing you at its top failed: No such teammate. The organization tools "
+      + "refuse you there until the person places you in it; don't create it again."]), JSON.stringify(created.content.map(t => t.value)));
+    Assert.areEqual(1, handler.payloads.length);
+    Assert.areEqual(1, placer.payloads.length);
+  }
+
+  @TestMethod
+  public async refusesToCreateAnOrganizationForAMissingTeammateWithoutAskingOrCreatingIt(): Promise<void> {
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const placer = new RecordingMethod(() => Promise.resolve(null));
+    const services = new ChangeServices();
+    const change = TeamRunChanges.all.find(t => t.descriptor.name === "teamrun_create_organization");
+    Assert.isDefined(change);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, placer);
+
+    const failure = await Assert.throwsAsync(() => tool.handleAsync(MethodToolTests.callOf("c1/t9", { name: "Shop" }, permissions)), ToolFailureException);
+
+    Assert.areEqual("Refused The organization, unit, unit type or teammate this change names doesn't exist, so nothing changed.",
+      `${failure.failure.code} ${failure.failure.message}`);
+    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify([permissions.requests.length, handler.payloads.length, placer.payloads.length]));
   }
 
   private static organized(): ChangeServices {
