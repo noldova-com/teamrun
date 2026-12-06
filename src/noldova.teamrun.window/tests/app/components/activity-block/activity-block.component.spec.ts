@@ -282,13 +282,13 @@ describe("ActivityBlockComponent", () => {
     await Wait.until(() => {
       fixture.detectChanges();
       expect(tokensOf(calls()[0]?.querySelector(".nol-tool-call-output"))).toBeGreaterThan(0);
+      expect(calls().map(t => tokensOf(t.querySelector(".nol-tool-call-input")) > 0)).toEqual([true, true, true]);
     });
     const outputOf = (index: number): HTMLElement | null | undefined => calls()[index]?.querySelector<HTMLElement>(".nol-tool-call-output");
     const read = outputOf(0);
     const test = outputOf(1);
     const list = outputOf(2);
 
-    expect(calls().map(t => tokensOf(t.querySelector(".nol-tool-call-input")) > 0)).toEqual([true, true, true]);
     expect(read?.textContent).toBe(source);
     expect(test?.textContent).toBe("ok 3 tests");
     expect(test?.querySelector("span[style*='color']")?.textContent).toBe("ok");
