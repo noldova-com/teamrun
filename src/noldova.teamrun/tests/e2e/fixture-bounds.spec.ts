@@ -63,7 +63,7 @@ test.describe("the end-to-end fixture's bounds", () => {
     const listed = StopFailure.groupsOf([process.pid]);
     const missing = StopFailure.groupsOf([process.pid], "trb-no-such-ps");
 
-    expect(listed).toMatch(new RegExp(`^Processes \\(pid, group, terminal's foreground group, state, name\\):\\n\\s*${process.pid} \\d+ -?\\d+ `, "u"));
+    expect(listed).toMatch(new RegExp(`^Processes \\(pid, group, terminal's foreground group, state, name\\):\\n\\s*${process.pid}\\s+\\d+\\s+-?\\d+\\s`, "u"));
     expect(missing).toBe("Processes (pid, group, terminal's foreground group, state, name):\nspawnSync trb-no-such-ps ENOENT");
   });
 
