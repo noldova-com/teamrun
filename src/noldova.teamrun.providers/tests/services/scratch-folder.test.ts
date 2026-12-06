@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, symlinkSync } from "node:fs";
+import { linkSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -48,5 +48,32 @@ export class ScratchFolderTests {
     Assert.areEqual("false,false,false,true,true", [join(scratch, "w", "src", "app.ts"), join(scratch, "w"), join(scratch, "g", "x.ts"),
       join(scratch, "new", "x.ts"), folder.resolve("alias", "x.ts")].map(t => ScratchFolder.holds(scratch, t)).join(","));
     Assert.isTrue(ScratchFolder.holds(folder.resolve("alias"), join(scratch, "x.ts")));
+  }
+
+  @TestMethod
+  public holdsNoExistingFileWithMoreThanOneHardLinkSoItsOtherNameOutsideIsNeverWrittenWithoutACard(): void {
+    using folder = new TemporaryDirectory();
+    const scratch = folder.resolve("scratch");
+    mkdirSync(scratch);
+    mkdirSync(folder.resolve("work"));
+    writeFileSync(folder.resolve("work", "app.ts"), "x");
+    writeFileSync(join(scratch, "plain.ts"), "x");
+    linkSync(folder.resolve("work", "app.ts"), join(scratch, "linked.ts"));
+
+    Assert.areEqual("true,false,true", [join(scratch, "plain.ts"), join(scratch, "linked.ts"), scratch].map(t => ScratchFolder.holds(scratch, t)).join(","));
+  }
+
+  @TestMethod
+  public holdsNoPathTheFileSystemRefusesWithAKnownCodeAndRethrowsAnyOtherFailure(): void {
+    const scratch = resolve("/data/scratch/c1");
+    const refused = (): never => {
+      throw Object.assign(new Error("denied"), { code: "EACCES" });
+    };
+    const broken = (): never => {
+      throw new TypeError("broken double");
+    };
+
+    Assert.isFalse(ScratchFolder.holds(scratch, join(scratch, "x.js"), refused));
+    Assert.throws(() => ScratchFolder.holds(scratch, join(scratch, "x.js"), broken), TypeError);
   }
 }
