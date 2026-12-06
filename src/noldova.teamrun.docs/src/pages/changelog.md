@@ -5,6 +5,73 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.17
+
+*December 6, 2026*
+
+Long chats open again, and large pastes become files.
+
+- **Long chats open.**
+  Every chat opens however large: very long values show a preview and load the rest as you need it, and a long tool output shows its first 4 MB with a line saying how much of it is shown.
+- **Large pastes become files.**
+  A paste over 256 KB is attached to your message as a text file instead of filling the composer.
+
+## 0.0.16
+
+*December 6, 2026*
+
+Extra folders and a scratch folder for each chat, teammates that shape their organizations, a new default layout, Git diffs you edit and stage, and calmer replies.
+
+- **More folders for a chat.**
+  Add extra folders beside a chat's main folder, such as a clone next to it, from the chat's menu or its header's folder button; teammates read and edit there as in the main folder.
+  Each chat also has its own scratch folder outside your folders, for the scripts and notes a teammate makes for itself.
+- **Teammates and organizations.**
+  Teammates can create, rename, move and delete organizations and departments and place teammates in them, asking you first, and read an organization whole.
+  Drag organizations, departments and teammates to a new place in the left menu, and show or hide the chat in the Organization view.
+- **A new default layout.**
+  A fresh install and Reset the layout put Git beside Explorer on the left and start the bottom dock collapsed to its icons; a layout you changed stays as you left it.
+- **Git diffs you edit and stage.**
+  Clicking a changed file opens its diff as a document, where you edit the file and stage, unstage or revert each change.
+  Changed files start as a tree.
+- **Calmer replies.**
+  A reply's header names only the teammate, with the provider in its tooltip, and a reply a background task wakes continues the teammate's message.
+  A working reply folds its narration into its steps, background tasks are compact rows, and the new Chat details settings choose the live step, why a reply started and token counts.
+- **Colored output.**
+  A command that prints one file, and a file a teammate reads, show their output in the file's language's colors.
+- **Steadier work.**
+  The question before quitting or updating also names background tasks, sub-agents, checkpoints being saved, Git writes and terminal commands still running.
+  On Windows, TeamRun run as administrator opens its own window beside yours.
+  A teammate's chosen context window applies with Claude even when your Claude Code settings set another.
+- **Terminal.**
+  fish is integrated, and on macOS and Linux the shell menu offers bash, zsh, fish and pwsh.
+
+## 0.0.15
+
+*December 4, 2026*
+
+Updates for the providers you installed with npm, Antigravity's newest server, faster checkpoints, tidier replies, and the brand's marks on the documentation site.
+
+- **Provider updates.**
+  Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm shows a newer version from the npm registry, with Update to install it in the same place.
+  Any other provider's heading says how your copy is updated, with Homebrew, winget, npm or its own update command, and refreshing Your providers checks for newer versions too.
+- **Antigravity's newest server.**
+  TeamRun installs and updates Antigravity's latest server, 1.3.0 or newer, from Google's own release folder.
+  When the check can't reach its source, the installed server keeps working and its heading says so.
+- **Faster, steadier checkpoints.**
+  A large file you didn't touch no longer shows as changed after a reply.
+  Checkpoints follow your project's ignore files by default, and taking one is faster.
+  If you had turned Follow .gitignore files off and want it off, turn it off again.
+- **Tidier replies.**
+  A reply's list of the files it changed folds under its summary line, such as "Edited 11 files", until you open it.
+  A reply a background task started names the task on one line, such as "Started when the background task Run the probes ended.", with the whole command in a tooltip.
+- **The brand everywhere.**
+  The documentation site's header and footer marks, favicon and share image are the common Noldova brand's, as the app's icons are.
+- **Smoother windows.**
+  On macOS, a start after a crash no longer waits on the alert asking to reopen the windows.
+  Esc on a toolbar control gives the focus back in one press, and closing a tab puts the focus where it was in the tab that becomes active.
+- **Terminal and Git.**
+  Ctrl+V pastes in every shell on Windows, Esc restores a maximized dock, and the first terminal on Windows starts sooner.
+
 ## 0.0.14
 
 *December 3, 2026*

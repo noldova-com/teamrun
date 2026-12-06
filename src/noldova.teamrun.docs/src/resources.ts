@@ -23,10 +23,10 @@ export class Resources {
   public static readonly xLink: string = "https://x.com/noldova";
   public static readonly xLabel: string = "X";
   public static readonly xIcon: string = "/brand/x.svg";
-  public static readonly productWordmarkFile: string = "/assets/teamrun-wordmark.svg";
-  public static readonly productWordmarkRatio: number = 1335.64 / 201.396;
-  public static readonly productMarkFile: string = "/assets/teamrun-mark-light.png";
-  public static readonly productMarkDarkFile: string = "/assets/teamrun-mark.png";
+  public static readonly productWordmarkFile: string = "/brand/teamrun-wordmark-on-light.svg";
+  public static readonly productWordmarkRatio: number = 1311.422 / 201.396;
+  public static readonly productMarkFile: string = "/brand/teamrun-glyph-on-light.svg";
+  public static readonly productMarkDarkFile: string = "/brand/teamrun-glyph-on-dark.svg";
   public static readonly homeLabel: string = "TeamRun home";
   public static readonly footerLine: string = "Less copying between agents.\nMore work done.";
   public static readonly footerFinePrint: string = "Product names and trademarks belong to their owners. TeamRun isn’t affiliated with or endorsed by them.";

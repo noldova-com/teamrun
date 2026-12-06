@@ -25,6 +25,10 @@ export class QuietTurnListener implements ITurnListener {
     this.calls.push("thinking");
   }
 
+  public onCompacting(): void {
+    this.calls.push("compacting");
+  }
+
   public onApprovalRequested(): Promise<string> {
     this.calls.push("approval");
     return Promise.resolve("");

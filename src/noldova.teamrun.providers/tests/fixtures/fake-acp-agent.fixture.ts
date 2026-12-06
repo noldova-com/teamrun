@@ -364,6 +364,8 @@ export class FakeAcpAgent {
       if (method === "session/new") appendFileSync(join(process.cwd(), "new-sessions.txt"), "new\n");
       appendFileSync(join(process.cwd(), "mcp-servers.txt"), `${JSON.stringify(params.toJson()["mcpServers"])}\n`);
       appendFileSync(join(process.cwd(), "session-meta.txt"), `${method} ${JSON.stringify(params.toJson()["_meta"] ?? null)}\n`);
+      appendFileSync(join(process.cwd(), "additional-directories.txt"), `${method} ${JSON.stringify(params.toJson()["additionalDirectories"] ?? null)}\n`);
+      appendFileSync(join(process.cwd(), "session-processes.txt"), `${method} ${params.readOptionalString("sessionId") ?? "-"} ${process.pid}\n`);
       if (method !== "session/new") {
         this.sessionId = params.readString("sessionId");
         if (this.sessionId === "missing") { this.fail(id, "Session not found"); return; }
@@ -615,6 +617,13 @@ export class FakeAcpAgent {
         if (this.compaction)
           this.update({ sessionUpdate: "compaction_update", compactionId: "c-2", status: "completed" });
         this.xaiUpdate({ sessionUpdate: "auto_compact_completed", tokensBefore: 180000, tokensAfter: 20000 });
+        this.respond(id, { stopReason: "end_turn" });
+        return;
+      }
+      if (prompt === "compact failed" || prompt === "compact cancelled") {
+        this.update({ sessionUpdate: "compaction_update", compactionId: "c-1", status: "in_progress" });
+        this.update({ sessionUpdate: "compaction_update", compactionId: "c-1", status: prompt.slice("compact ".length) });
+        this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "After" } });
         this.respond(id, { stopReason: "end_turn" });
         return;
       }

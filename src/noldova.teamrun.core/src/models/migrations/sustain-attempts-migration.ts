@@ -19,10 +19,10 @@ export class SustainAttemptsMigration extends SqlMigration {
     builder.createTable<{ readonly chainId: string; readonly teammateId: string; readonly providerId: string; readonly chatId: string }>(
       Resources.sustainAttemptsTable,
       table => {
-        table.addColumn(t => t.chainId, "TEXT");
-        table.addColumn(t => t.teammateId, "TEXT");
-        table.addColumn(t => t.providerId, "TEXT");
-        table.addColumn(t => t.chatId, "TEXT");
+        table.addColumn(t => t.chainId, Resources.textColumnType);
+        table.addColumn(t => t.teammateId, Resources.textColumnType);
+        table.addColumn(t => t.providerId, Resources.textColumnType);
+        table.addColumn(t => t.chatId, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.chainId, t => t.teammateId, t => t.providerId)
         .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));

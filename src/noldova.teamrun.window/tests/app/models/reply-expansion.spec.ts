@@ -6,34 +6,50 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WritableSignal } from "@angular/core";
-
 import { ReplyExpansion } from "../../../src/app/models/reply-expansion";
 
 describe("ReplyExpansion", () => {
-  it("has changes once any part of a reply is expanded", () => {
+  it("has no changes while nothing in the reply is expanded", () => {
     expect(new ReplyExpansion().hasChanges).toBe(false);
-    const numbered = (pick: (expansion: ReplyExpansion) => WritableSignal<ReadonlySet<number>>): boolean => {
-      const expansion = new ReplyExpansion();
-      pick(expansion).set(new Set([1]));
-      return expansion.hasChanges;
-    };
-    const named = (pick: (expansion: ReplyExpansion) => WritableSignal<ReadonlySet<string>>): boolean => {
-      const expansion = new ReplyExpansion();
-      pick(expansion).set(new Set(["a.ts"]));
-      return expansion.hasChanges;
-    };
+  });
 
-    expect(numbered(t => t.activity)).toBe(true);
-    expect(numbered(t => t.activityBodies)).toBe(true);
-    expect(numbered(t => t.handovers)).toBe(true);
-    expect(named(t => t.files)).toBe(true);
-    expect(named(t => t.wrappedFiles)).toBe(true);
-    const shown = new ReplyExpansion();
-    shown.activityChildren.set(new Map([[1, 40]]));
-    expect(shown.hasChanges).toBe(true);
+  it("has changes once an activity, its closing, its body or a handover is opened", () => {
+    const activity = new ReplyExpansion();
+    activity.activity.set(new Set([1]));
+    const closed = new ReplyExpansion();
+    closed.activityClosed.set(new Set([1]));
+    const body = new ReplyExpansion();
+    body.activityBodies.set(new Set([1]));
+    const handover = new ReplyExpansion();
+    handover.handovers.set(new Set([1]));
+
+    expect([activity.hasChanges, closed.hasChanges, body.hasChanges, handover.hasChanges]).toEqual([true, true, true, true]);
+  });
+
+  it("has changes once more of an activity's children are shown", () => {
+    const expansion = new ReplyExpansion();
+    expansion.activityChildren.set(new Map([[1, 40]]));
+
+    expect(expansion.hasChanges).toBe(true);
+  });
+
+  it("has changes once a file's diff is opened or wrapped", () => {
+    const opened = new ReplyExpansion();
+    opened.files.set(new Set(["a.ts"]));
+    const wrapped = new ReplyExpansion();
+    wrapped.wrappedFiles.set(new Set(["a.ts"]));
+
+    expect([opened.hasChanges, wrapped.hasChanges]).toEqual([true, true]);
+  });
+
+  it("has changes once the file list, all its files or the plan is opened, the file list folded by default", () => {
+    const list = new ReplyExpansion();
+    list.fileList.set(true);
     const all = new ReplyExpansion();
     all.allFiles.set(true);
-    expect(all.hasChanges).toBe(true);
+    const plan = new ReplyExpansion();
+    plan.plan.set(true);
+
+    expect([new ReplyExpansion().fileList(), list.hasChanges, all.hasChanges, plan.hasChanges]).toEqual([false, true, true, true]);
   });
 });

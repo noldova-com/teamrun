@@ -19,6 +19,8 @@ export enum ChatAction {
   MoveChat = "MoveChat",
   AttachFolder = "AttachFolder",
   DetachFolder = "DetachFolder",
+  AddFolder = "AddFolder",
+  RemoveFolder = "RemoveFolder",
   RenameChat = "RenameChat",
   SetResponder = "SetResponder",
   DeleteChat = "DeleteChat",

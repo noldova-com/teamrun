@@ -10,6 +10,7 @@
   display: block;
   box-sizing: border-box;
   min-width: 0;
+  overflow: hidden;
   border: var(--nol-border-width) solid var(--nol-card-border);
   border-radius: var(--nol-radius-medium);
   background-color: var(--nol-raised);
@@ -24,6 +25,27 @@
   gap: var(--nol-space-3);
   align-items: center;
   padding: var(--nol-space-2) var(--nol-space-4);
+}
+
+button.header {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--nol-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.header:is(:hover, [data-nol-state="Hover"]) {
+  background-color: var(--nol-hover);
+}
+
+.chevron {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  color: var(--nol-text-muted);
 }
 
 .files {

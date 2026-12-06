@@ -51,6 +51,21 @@
   margin: 0;
 }
 
+.wake-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wake-note:focus-visible {
+  outline: calc(var(--nol-border-width) * 2) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -2);
+
+  @media (forced-colors: active) {
+    outline-color: Highlight;
+  }
+}
+
 .wake-note code {
   font-family: var(--nol-font-mono);
 }
@@ -238,17 +253,6 @@
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.reply-provider {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: max-content;
-  margin-inline-start: calc(var(--nol-space-1) - var(--nol-space-3));
-  overflow: hidden;
-  font-size: var(--nol-text-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .sender-chat {

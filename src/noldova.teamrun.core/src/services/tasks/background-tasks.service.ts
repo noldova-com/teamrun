@@ -152,6 +152,10 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     throw new ServiceException(ErrorCode.NotFound, Resources.formatBackgroundTaskNotFound(params.taskId), [params.taskId]);
   }
 
+  public listRunning(): readonly BackgroundTask[] {
+    return [...this.tasks.values()].filter(t => t.isRunning);
+  }
+
   public async clearFinishedAsync(params: ConversationIdParams): Promise<BackgroundTasksClearedPayload> {
     await this.loadAsync(params.conversationId);
     const clearedAt = this.now();

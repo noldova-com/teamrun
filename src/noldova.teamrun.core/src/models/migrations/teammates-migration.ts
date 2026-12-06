@@ -19,20 +19,20 @@ export class TeammatesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<Teammate>(Resources.teammatesTable,
       table => {
-        table.addColumn(t => t.id, "TEXT");
-        table.addColumn(t => t.name, "TEXT");
-        table.addColumn(Resources.jsonColumn, "TEXT");
-        table.addColumn(t => t.createdAt, "TEXT");
-        table.addColumn(t => t.updatedAt, "TEXT");
+        table.addColumn(t => t.id, Resources.textColumnType);
+        table.addColumn(t => t.name, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.createdAt, Resources.textColumnType);
+        table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id));
     builder.createUniqueIndex<Teammate>(Resources.teammatesTable, t => t.name);
     builder.createTable<{ readonly conversationId: string; readonly teammateId: string; readonly joinedAt: string }>(Resources.legacyConversationTeammatesTable,
       table => {
-        table.addColumn(t => t.conversationId, "TEXT");
-        table.addColumn(t => t.teammateId, "TEXT");
-        table.addColumn(Resources.jsonColumn, "TEXT");
-        table.addColumn(t => t.joinedAt, "TEXT");
+        table.addColumn(t => t.conversationId, Resources.textColumnType);
+        table.addColumn(t => t.teammateId, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.joinedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.conversationId, t => t.teammateId)
         .addForeignKey<{ readonly id: string }>(t => t.conversationId, Resources.legacyConversationsTable, t => t.id)

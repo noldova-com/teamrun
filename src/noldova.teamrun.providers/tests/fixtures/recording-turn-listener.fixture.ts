@@ -17,6 +17,8 @@ import { TextWait } from "./text-wait.fixture.js";
 export class RecordingTurnListener implements ITurnListener {
   public readonly starts: TurnStart[] = [];
   public readonly titles: string[] = [];
+  public readonly compactions: boolean[] = [];
+  public readonly timeline: string[] = [];
   public readonly details: TurnDetail[] = [];
   public readonly observations: ObservedSettings[] = [];
   public readonly asks: ApprovalAsk[] = [];
@@ -75,6 +77,7 @@ export class RecordingTurnListener implements ITurnListener {
     if (!Object.isNull(this.refusedDetail) && detail.text.startsWith(this.refusedDetail))
       throw new Error("The listener refused the detail.");
     this.details.push(detail);
+    this.timeline.push(detail.text);
     for (const wait of this.textWaits.filter(t => t.text === detail.text))
       wait.resolve();
     const held = this.heldDetail;
@@ -86,6 +89,11 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onThinking(): void {
     this.thinking += 1;
+  }
+
+  public onCompacting(compacting: boolean): void {
+    this.compactions.push(compacting);
+    this.timeline.push(compacting ? "compacting" : "compacted");
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

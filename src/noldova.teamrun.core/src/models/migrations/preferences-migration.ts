@@ -18,9 +18,9 @@ export class PreferencesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<{ readonly name: string; readonly updatedAt: string }>(Resources.preferencesTable,
       table => {
-        table.addColumn(t => t.name, "TEXT");
-        table.addColumn(Resources.jsonColumn, "TEXT");
-        table.addColumn(t => t.updatedAt, "TEXT");
+        table.addColumn(t => t.name, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.name));
   }

@@ -19,10 +19,10 @@ export class HandoverSummariesMigration extends SqlMigration {
     builder.createTable<{ readonly chatId: string; readonly teammateId: string; readonly through: number; readonly text: string }>(
       Resources.handoverSummariesTable,
       table => {
-        table.addColumn(t => t.chatId, "TEXT");
-        table.addColumn(t => t.teammateId, "TEXT");
-        table.addColumn(t => t.through, "INTEGER");
-        table.addColumn(t => t.text, "TEXT");
+        table.addColumn(t => t.chatId, Resources.textColumnType);
+        table.addColumn(t => t.teammateId, Resources.textColumnType);
+        table.addColumn(t => t.through, Resources.integerColumnType);
+        table.addColumn(t => t.text, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.chatId, t => t.teammateId)
         .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));

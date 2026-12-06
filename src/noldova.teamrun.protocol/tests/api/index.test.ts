@@ -46,6 +46,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.OrganizationIdParams);
     Assert.isDefined(api.OrganizationCreateParams);
     Assert.isDefined(api.OrganizationUpdateParams);
+    Assert.isDefined(api.OrganizationMoveParams);
     Assert.isDefined(api.TeammatePlaceParams);
     Assert.isDefined(api.OrganizationNodeKind);
     Assert.isDefined(api.OrganizationParent);
@@ -153,6 +154,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatFindHit);
     Assert.isDefined(api.ChatFindParams);
     Assert.isDefined(api.ChatFolderAttachParams);
+    Assert.isDefined(api.ChatMissingFolders);
     Assert.isDefined(api.ChatFindResult);
     Assert.isDefined(api.MessageSearchHit);
     Assert.isDefined(api.MessageSearchResult);
@@ -187,6 +189,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.MessageAuthor);
     Assert.isDefined(api.MessageDetail);
     Assert.isDefined(api.MessageDetailsAfterParams);
+    Assert.isDefined(api.MessageContentReadParams);
+    Assert.isDefined(api.ContentClip);
+    Assert.isDefined(api.ContentRange);
     Assert.isDefined(api.MessageIdParams);
     Assert.isDefined(api.MessageListParams);
     Assert.isDefined(api.MessageSendParams);

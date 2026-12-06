@@ -67,6 +67,40 @@
   color: var(--nol-icon-color);
 }
 
+.nol-teamrun-extra-folders {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nol-space-1);
+  margin: 0;
+  margin-inline-start: auto;
+  padding-block: 0;
+  padding-inline: var(--nol-space-1);
+  border: none;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: var(--nol-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.nol-teamrun-extra-folders + .nol-teamrun-attached-folder {
+  margin-inline-start: 0;
+}
+
+.nol-teamrun-extra-folders:hover {
+  background-color: var(--nol-hover);
+}
+
+.nol-teamrun-extra-folders-glyph {
+  color: var(--nol-icon-color);
+}
+
+.nol-teamrun-extra-folders-missing,
+.nol-teamrun-extra-folders-missing .nol-teamrun-extra-folders-glyph {
+  color: var(--nol-warning);
+}
+
 .nol-teamrun-attached-folder-name {
   min-width: 0;
   overflow: hidden;
@@ -79,4 +113,8 @@
   .nol-teamrun-add-member {
     margin-block: var(--nol-space-1);
   }
+}
+
+.nol-teamrun-missing-folder {
+  --nol-menu-text: var(--nol-text-muted);
 }

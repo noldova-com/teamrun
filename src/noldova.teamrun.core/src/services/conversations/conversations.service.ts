@@ -20,6 +20,7 @@ import {
   type ChatFolderAttachParams,
   type ChatMemberModeParams,
   type ChatMemberSettingsParams,
+  ChatMissingFolders,
   type ChatPlanFirstParams,
   Conversation,
   ConversationMember,
@@ -42,6 +43,7 @@ import {
   type ChatPlace,
   MessageSearchHit,
   MessageSearchResult,
+  ProfileFolderPath,
   Project,
   Provider,
   RunOutput
@@ -273,6 +275,28 @@ export class ConversationsService implements IConversationsService {
     }
   }
 
+  public async addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation> {
+    if (!isAbsolute(params.folder))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAbsolute(params.folder), [params.folder]);
+    const folder = resolve(params.folder);
+    await this.requireAsync(params.chatId);
+    if (await check(folder) !== FolderState.Present)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAdded(folder), [folder]);
+    return this.updateSessionAsync(params.chatId, t => t.extraFolders.some(u => ProfileFolderPath.isSame(u, folder)) ? t
+      : t.withExtraFolders([...t.extraFolders, folder], new Date().toISOString()).asEdited());
+  }
+
+  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation> {
+    return this.updateSessionAsync(params.chatId, t => !t.extraFolders.some(u => ProfileFolderPath.isSame(u, params.folder)) ? t
+      : t.withExtraFolders(t.extraFolders.filter(u => !ProfileFolderPath.isSame(u, params.folder)), new Date().toISOString()).asEdited());
+  }
+
+  public async checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders> {
+    const folders = (await this.requireAsync(params.conversationId)).extraFolders;
+    const states = await Promise.all(folders.map(t => check(t)));
+    return new ChatMissingFolders(params.conversationId, folders.filter((_, index) => states[index] !== FolderState.Present));
+  }
+
   public async detachFolderAsync(params: ConversationIdParams): Promise<Conversation> {
     const conversation = await this.requireAsync(params.conversationId);
     if (Object.isNull(conversation.attachedFolder))
@@ -359,6 +383,7 @@ export class ConversationsService implements IConversationsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummaries, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutputs, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [conversation.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteClearedPlans, [conversation.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteConversation, [conversation.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, conversation.id, transaction);
   }

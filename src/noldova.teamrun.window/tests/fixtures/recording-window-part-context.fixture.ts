@@ -71,9 +71,11 @@ import { WorkingMark } from "./working-mark.fixture";
 export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly productName: string = "TeamRun";
   public readonly windowKey: string = "main";
+  public readonly isElevated: boolean = false;
   public readonly settingOptions: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly refreshedSettings: string[] = [];
-  private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting];
+  private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,
+    Resources.showWakeReasonSetting, Resources.showTokenCountsSetting];
   public readonly lines: string[] = [];
   public readonly fileAddresses: Map<string, string> = new Map();
   public readonly discardedGrants: string[] = [];

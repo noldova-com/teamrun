@@ -50,9 +50,8 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
     }
   }
 
-  public reclaimSpaceAsync(): Promise<void> {
+  public async reclaimSpaceAsync(): Promise<void> {
     this.connection.exec("PRAGMA incremental_vacuum");
-    return Promise.resolve();
   }
 
   public [Symbol.dispose](): void {

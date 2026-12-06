@@ -810,6 +810,79 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async addsTheChatsScratchFolderAndWritesThereWithoutACardOnlyThroughClaudesOwnFileToolsWhileAnyOtherWriteStillAsks(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("deny", "deny", "deny", "deny", "deny", "deny", "deny");
+    const scratch = join(host.directory.path, "scratch", "c1");
+    const written = new ToolAskStep("Write", { file_path: join(scratch, "probe.js"), content: "x" }, "tu-write");
+    const edited = new ToolAskStep("MultiEdit", { file_path: join(scratch, "deep", "notes.md"), edits: [] }, "tu-multi");
+    const outside = new ToolAskStep("Edit", { file_path: join(host.directory.path, "a.ts"), old_string: "a", new_string: "b" }, "tu-outside");
+    const escaped = new ToolAskStep("Write", { file_path: join(scratch, "..", "c2", "x.js"), content: "x" }, "tu-escaped");
+    const relative = new ToolAskStep("Write", { file_path: "probe.js", content: "x" }, "tu-relative");
+    const command = new ToolAskStep("Bash", { command: `rm -rf ${scratch}` }, "tu-bash");
+    const named = new ToolAskStep("mcp__docs__Write", { path: join(scratch, "notes.md") }, "tu-mcp");
+    const keyed = new ToolAskStep("Write", { path: join(scratch, "probe.js"), content: "x" }, "tu-keyed");
+    const notebook = new ToolAskStep("NotebookEdit", { notebook_path: join(scratch, "probe.ipynb"), new_source: "x" }, "tu-notebook");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-scratch", "none", null, []), written, edited, outside, escaped, relative, command, named, keyed,
+      notebook, SdkMessages.success("s-scratch", "done")]);
+    const request = host.createRequest("Probe it", host.createProvider().withOwnMcpServers(true));
+
+    await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
+      null, undefined, SharedMcpValues.none, null, false, null, false, scratch), listener, new AbortController().signal);
+    const options = host.factory.lastOptions;
+    await adapter.shutdown();
+
+    Assert.isDefined(options);
+    Assert.areEqual(JSON.stringify([scratch]), JSON.stringify(options.additionalDirectories));
+    Assert.areEqual(JSON.stringify([{ behavior: "allow", updatedInput: written.input }, { behavior: "allow", updatedInput: edited.input },
+      { behavior: "allow", updatedInput: notebook.input }]), JSON.stringify([written.result, edited.result, notebook.result]));
+    Assert.areEqual("Edit,Write,Write,Bash,mcp__docs__Write,Write", listener.asks.map(t => t.nativeKind).join(","));
+  }
+
+  @TestMethod
+  public async addsTheChatsExtraFoldersAfterItsScratchFolderAndAsksForAnEditThereAsInTheWorkingFolder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("deny");
+    const scratch = join(host.directory.path, "scratch", "c1");
+    const api = join(host.directory.path, "api");
+    const docs = join(host.directory.path, "docs");
+    const edit = new ToolAskStep("Edit", { file_path: join(api, "a.ts"), old_string: "a", new_string: "b" }, "tu-api");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-extra", "none", null, []), edit, SdkMessages.success("s-extra", "done")]);
+    const request = host.createRequest("Edit the api");
+
+    await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
+      null, undefined, SharedMcpValues.none, null, false, null, false, scratch, [api, docs]), listener, new AbortController().signal);
+    const withScratch = host.factory.lastOptions?.additionalDirectories;
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-alone", "none", null, []), SdkMessages.success("s-alone", "done")]);
+    await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
+      null, undefined, SharedMcpValues.none, null, false, null, false, null, [docs]), new RecordingTurnListener(), new AbortController().signal);
+    const alone = host.factory.lastOptions?.additionalDirectories;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([scratch, api, docs]), JSON.stringify(withScratch));
+    Assert.areEqual(JSON.stringify([docs]), JSON.stringify(alone));
+    Assert.areEqual("Edit", listener.asks.map(t => t.nativeKind).join(","));
+  }
+
+  @TestMethod
+  public async addsNoDirectoryForATurnWithoutAScratchFolder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-plain", "none", null, []), SdkMessages.success("s-plain", "done")]);
+
+    await adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
+    const options = host.factory.lastOptions;
+    await adapter.shutdown();
+
+    Assert.isDefined(options);
+    Assert.isUndefined(options.additionalDirectories);
+  }
+
+  @TestMethod
   public async asksForATeamRunToolWhenItsListCannotBeRead(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -3576,7 +3649,7 @@ export class ClaudeAdapterTests {
   @TestData(400_000, 400_000, 1)
   @TestData(400_000, null, 2)
   @TestData(null, 150_000, 2)
-  public async sendsAChosenContextWindowAsTheAutoCompactWindowAndResumesTheSessionOnANewQueryWhenItChanges(first: number | null, second: number | null,
+  public async sendsAChosenContextWindowAsTheAutoCompactWindowAndItsEnvironmentVariableAndResumesTheSessionOnANewQueryWhenItChanges(first: number | null, second: number | null,
     queries: number): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -3590,7 +3663,8 @@ export class ClaudeAdapterTests {
       new WaitForCloseStep()
     ]);
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-window", "none", null, []), SdkMessages.success("s-window", "Again")]));
-    const settings = (window: number | null): string => JSON.stringify({ fastMode: false, ...Object.isNull(window) ? {} : { autoCompactWindow: window } });
+    const settings = (window: number | null): string => Object.isNull(window) ? `{"fastMode":false}`
+      : `{"fastMode":false,"autoCompactWindow":${window},"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"${window}"}}`;
 
     await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, null, first), new RecordingTurnListener(), new AbortController().signal);
     const result = await adapter.runTurn(host.createRequest("Again", null, "s-window", null, null, null, null, second), new RecordingTurnListener(),
@@ -3617,6 +3691,43 @@ export class ClaudeAdapterTests {
     };
 
     Assert.areEqual("45000/200000/200000|45000/400000/380000|45000/400000/380000", [await run(200_000), await run(1_000_000), await run(null)].join("|"));
+  }
+
+  @TestMethod
+  public async notesAWindowSmallerThanTheChosenOneNamingTheModelWhenItsOwnWindowIsSmallerAndElseClaudeCodesManagedSettings(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    host.factory.next = new FakeClaudeQuery([]);
+    host.factory.next.models = [
+      { value: "default", displayName: "Default (recommended)", description: "Sonnet 5", resolvedModel: "claude-sonnet-5" },
+      { value: "sonnet", displayName: "Sonnet 5", description: "Sonnet 5", resolvedModel: "claude-sonnet-5" }
+    ];
+    await adapter.listModels(provider);
+    const run = async (model: string | null, chosen: number | null, window: number, own: number | null, isListed: boolean = true): Promise<string> => {
+      const query = ClaudeAdapterTests.usageQuery("s-noted", "user", Object.isNull(own) ? {} : { "claude-sonnet-5": own });
+      query.contextUsageResult = { totalTokens: 45_000, maxTokens: window, isAutoCompactEnabled: true, autoCompactThreshold: window - 20_000 };
+      host.factory.next = query;
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("Hi", isListed ? provider : null, null, model, null, null, null, chosen), listener, new AbortController().signal);
+      const notes = listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
+      return notes.length === 0 ? "none" : notes.join(",");
+    };
+
+    Assert.areEqual([
+      "Claude Code's managed settings cap the context window at 400K, below the 1M chosen.",
+      "Sonnet 5 has a 200K context window, below the 1M chosen.",
+      "Sonnet 5 has a 200K context window, below the 400K chosen.",
+      "haiku has a 200K context window, below the 1M chosen.",
+      "Claude Code's managed settings cap the context window at 400K, below the 1M chosen.",
+      "Claude Code has a 200K context window, below the 1M chosen.",
+      "Claude Code's managed settings cap the context window at 150K, below the 400K chosen.",
+      "none",
+      "none"
+    ].join("|"), [await run("sonnet", 1_000_000, 400_000, 1_000_000), await run("sonnet", 1_000_000, 200_000, 200_000),
+      await run(null, 400_000, 200_000, 200_000), await run("haiku", 1_000_000, 200_000, 200_000), await run("sonnet", 1_000_000, 400_000, null),
+      await run(null, 1_000_000, 200_000, 200_000, false), await run("sonnet", 400_000, 150_000, 200_000), await run("sonnet", 400_000, 400_000, 1_000_000),
+      await run("sonnet", null, 400_000, 1_000_000)].join("|"));
   }
 
   @TestMethod
@@ -3934,6 +4045,7 @@ export class ClaudeAdapterTests {
 
     try {
       await AbilityChecks.runAsync(adapter.descriptor, {
+        [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
         ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
         ...turns.probes({ [ProviderAbility.Questions]: "question", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",
           [ProviderAbility.SubAgentRows]: "subAgent", [ProviderAbility.BackgroundCommands]: "background", [ProviderAbility.GeneratedImages]: TurnAbilityProbes.plain,

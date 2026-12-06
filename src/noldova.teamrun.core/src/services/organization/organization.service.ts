@@ -13,7 +13,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   Department, type DepartmentCreateParams, type DepartmentIdParams, type DepartmentMemberSetParams, type DepartmentMoveParams,
-  type DepartmentUpdateParams, ErrorCode, NodeType, type NodeTypeCreateParams, type NodeTypeIdParams, type NodeTypeUpdateParams, Organization, type OrganizationCreateParams, OrganizationIdParams, type OrganizationLayoutSaveParams, OrganizationNodeKind,
+  type DepartmentUpdateParams, ErrorCode, NodeType, type NodeTypeCreateParams, type NodeTypeIdParams, type NodeTypeUpdateParams, Organization, type OrganizationCreateParams, OrganizationIdParams, type OrganizationLayoutSaveParams, type OrganizationMoveParams, OrganizationNodeKind,
   Chat, ChatPlace, OrganizationParent, type OrganizationUpdateParams, Teammate,
   TeammatePlacement, type TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
@@ -66,6 +66,27 @@ export class OrganizationService implements IOrganizationService {
       await transaction.executeAsync(new SqlQuery(Resources.updateOrganization, [json, organization.updatedAt, organization.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Organization, organization.id, ChangeOperation.Update, json, transaction);
       return organization;
+    });
+  }
+
+  public async moveOrganizationAsync(params: OrganizationMoveParams): Promise<readonly string[]> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.requireAsync(params.organizationId, transaction);
+      const listed = (await transaction.queryAsync(new SqlQuery(Resources.selectOrganizations))).map(t => OrganizationService.read(t)).sort((a, b) => a.order - b.order);
+      const moved = listed.filter(t => t.id !== params.organizationId);
+      moved.splice(Math.min(params.order, moved.length), 0, ...listed.filter(t => t.id === params.organizationId));
+      const now = new Date().toISOString();
+      const changed: string[] = [];
+      for (const [order, organization] of moved.entries()) {
+        if (organization.order === order)
+          continue;
+        const json = JSON.stringify(new Organization(organization.id, organization.name, organization.folder, order, organization.createdAt, now,
+          organization.nodeTypes, [], []).toJson());
+        await transaction.executeAsync(new SqlQuery(Resources.updateOrganization, [json, now, organization.id]));
+        await this.context.database.changeFeed.appendAsync(ChangeEntity.Organization, organization.id, ChangeOperation.Update, json, transaction);
+        changed.push(organization.id);
+      }
+      return changed;
     });
   }
 

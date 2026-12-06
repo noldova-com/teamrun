@@ -15,12 +15,16 @@ import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
 import type {
+  AcpAgentOffer,
+  AcpStoredAgent,
   ApprovalAsk,
   ForkRequest,
+  IAcpAgentCatalog,
   ILog,
   IProviderAdapter,
   IProviderKindInstallation,
   IProviderTool,
+  ISharedMcpSecrets,
   ISignInListener,
   ITimer,
   ITurnListener,
@@ -261,6 +265,74 @@ export declare class CmdletParameters {
 }
 
 /**
+ * A PowerShell cmdlet's arguments as its parameters read them.
+ */
+export declare class CmdletCall {
+  /**
+   * The parameters given a value, in lower case, with their values.
+   */
+  public readonly named: ReadonlyMap<string, ShellToken>;
+  /**
+   * The parameters given with no value, in lower case.
+   */
+  public readonly switches: readonly string[];
+  /**
+   * The arguments that name no parameter, in order.
+   */
+  public readonly positional: readonly ShellToken[];
+
+  /**
+   * Creates the call.
+   * @param named The parameters given a value, with their values.
+   * @param switches The parameters given with no value.
+   * @param positional The arguments that name no parameter.
+   */
+  public constructor(named: ReadonlyMap<string, ShellToken>, switches: readonly string[], positional: readonly ShellToken[]);
+}
+
+/**
+ * A command's arguments as its flags read them.
+ */
+export declare class CommandOptions {
+  /**
+   * The arguments that aren't flags or flags' values, in order.
+   */
+  public readonly operands: readonly ShellToken[];
+  /**
+   * The flags given, with their values; null for a flag that takes none or was given none.
+   */
+  public readonly options: ReadonlyMap<string, ShellToken | null>;
+
+  /**
+   * Creates the options.
+   * @param operands The arguments that aren't flags or flags' values.
+   * @param options The flags given, with their values or null.
+   */
+  public constructor(operands: readonly ShellToken[], options: ReadonlyMap<string, ShellToken | null>);
+}
+
+/**
+ * A redirect of a shell command's output, kept until its command's words are read.
+ */
+export declare class ShellRedirect {
+  /**
+   * The redirect's operator, such as `>` or `>>`.
+   */
+  public readonly operator: string;
+  /**
+   * What the redirect writes to.
+   */
+  public readonly target: ShellToken;
+
+  /**
+   * Creates the redirect.
+   * @param operator The redirect's operator.
+   * @param target What the redirect writes to.
+   */
+  public constructor(operator: string, target: ShellToken);
+}
+
+/**
  * A piece of a shell script.
  */
 export declare class ShellToken {
@@ -327,17 +399,23 @@ export declare class WriteTargets {
    * The folders, given like {@link files}, where the command ran a program or wrote a target this reader can't name; `.` is the folder it ran in.
    */
   public readonly unnamedIn: readonly string[];
+  /**
+   * The files among {@link files} that the command sends its own output to, through a redirect or `tee`; a redirect or `tee` of text the command line
+   * itself holds, such as `echo`, `printf`, `cat` fed a here-document or a PowerShell string, writes a real change instead.
+   */
+  public readonly outputs: readonly string[];
 
   /**
    * Creates the targets.
    * @param files The files the command names as written.
    * @param unnamedIn The folders where it may write files it doesn't name.
+   * @param outputs The files it sends its output to, none by default.
    */
-  public constructor(files: readonly string[], unnamedIn: readonly string[]);
+  public constructor(files: readonly string[], unnamedIn: readonly string[], outputs?: readonly string[]);
 
   /**
    * Returns the payload fields of a command step that carry the targets.
-   * @returns The `writes` and `unnamedWrites` fields.
+   * @returns The `writes`, `unnamedWrites` and `outputWrites` fields.
    */
   public toJson(): JsonObject;
 }
@@ -1992,8 +2070,13 @@ export declare class AcpRegistry {
    * The id, or the position when it has none, of each entry left out because it couldn't be read.
    */
   public readonly skipped: readonly string[];
+  /**
+   * The valid entries of providers TeamRun runs itself, `Resources.acpRegistryOwnProviderIds`, which stay out of `agents` and in `skipped`; TeamRun
+   * reads Antigravity's latest server from its entry.
+   */
+  public readonly providers: readonly AcpRegistryAgent[];
 
-  public constructor(agents: readonly AcpRegistryAgent[], skipped?: readonly string[]);
+  public constructor(agents: readonly AcpRegistryAgent[], skipped?: readonly string[], providers?: readonly AcpRegistryAgent[]);
 
   /**
    * Reads the registry's `registry.json`, leaving out each entry that isn't a valid agent and keeping the first entry of an id listed twice.
@@ -2005,6 +2088,11 @@ export declare class AcpRegistry {
    * The agent with the id, or `null` when the registry lists none.
    */
   public find(id: string): AcpRegistryAgent | null;
+
+  /**
+   * The entry of a provider TeamRun runs itself with the id, or `null` when the registry lists no valid one.
+   */
+  public findProvider(id: string): AcpRegistryAgent | null;
 }
 
 /**
@@ -2044,9 +2132,9 @@ export declare class AcpRegistryAgent {
   /**
    * Reads one entry of the registry's `agents`, ignoring platform keys the registry doesn't define.
    * @throws Error when the id isn't usable, starts with `local-`, which local commands' kinds use, or is a Windows device name such as `con`; when it
-   * is in `Resources.acpRegistryOwnProviderIds`, a provider TeamRun runs itself; or when the version or a distribution isn't valid.
+   * is in `Resources.acpRegistryOwnProviderIds`, a provider TeamRun runs itself, unless `isProvider`; or when the version or a distribution isn't valid.
    */
-  public static fromJson(reader: JsonReader): AcpRegistryAgent;
+  public static fromJson(reader: JsonReader, isProvider?: boolean): AcpRegistryAgent;
 
   /**
    * Whether an id can name a kind: a lowercase letter, then lowercase letters, digits and hyphens, at most `Resources.acpRegistryIdMaxLength` in all.
@@ -2648,6 +2736,7 @@ export declare class Resources {
   public static readonly acpSessionCapabilitiesField: string;
   public static readonly acpResumeCapabilityField: string;
   public static readonly acpCloseCapabilityField: string;
+  public static readonly acpAdditionalDirectoriesField: string;
   public static readonly profileMarker: string;
   public static readonly profileDirectoryParameter: string;
   public static readonly acpModelsField: string;
@@ -2794,9 +2883,19 @@ export declare class Resources {
   public static readonly acpCommandNameEndPattern: RegExp;
 
   /**
+   * The status of a compaction that started in a `compaction_update`: `in_progress`.
+   */
+  public static readonly acpCompactionInProgress: string;
+
+  /**
    * The status of a finished compaction in a `compaction_update`: `completed`.
    */
   public static readonly acpCompactionCompleted: string;
+
+  /**
+   * The statuses of a `compaction_update` that end a compaction without finishing it: `failed` and `cancelled`.
+   */
+  public static readonly acpCompactionStops: readonly string[];
 
   /**
    * The `compactionId` field of a `compaction_update`, by which a compaction shows once.
@@ -2811,6 +2910,7 @@ export declare class Resources {
   /**
    * Grok's session update for a finished automatic compaction: `auto_compact_completed`.
    */
+  public static readonly xaiAutoCompactStarted: string;
   public static readonly xaiAutoCompactCompleted: string;
 
   /**
@@ -3289,6 +3389,11 @@ export declare class Resources {
   public static readonly claudeAutoCompactWindowMinimum: number;
   public static readonly claudeAutoCompactWindowMaximum: number;
   /**
+   * The environment variable that sets Claude Code's auto-compact window and outranks its `autoCompactWindow` setting; a chosen window goes in the
+   * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
+   */
+  public static readonly claudeAutoCompactWindowVariable: string;
+  /**
    * The context windows offered by name, in tokens: 200K, 400K and 1M, each up to the model's window.
    */
   public static readonly claudeContextWindowPresets: readonly number[];
@@ -3498,6 +3603,8 @@ export declare class Resources {
   public static readonly acpOtherKind: string;
   public static readonly acpExecuteKind: string;
   public static readonly acpEditKind: string;
+  public static readonly acpReadKind: string;
+  public static readonly acpNumberedReadKindIds: readonly string[];
   public static readonly acpCompletedStatus: string;
   public static readonly acpDiffType: string;
   public static readonly acpOldTextField: string;
@@ -3679,11 +3786,12 @@ export declare class Resources {
   public static readonly antigravityKindId: string;
   public static readonly antigravityDisplayName: string;
   public static readonly antigravityToolTitle: string;
-  public static readonly antigravityVersion: string;
-  /**
-   * The Antigravity server versions TeamRun accepts: any patch of the pinned major and minor, `1.3.x`.
-   */
-  public static readonly antigravityAcceptedVersionPattern: RegExp;
+  /** What an Antigravity server's version must look like, `<major>.<minor>.<patch>`, before it is compared. */
+  public static readonly antigravityVersionPattern: RegExp;
+  /** The oldest Antigravity server TeamRun accepts; any newer one is accepted too. */
+  public static readonly antigravityMinimumVersion: string;
+  /** Antigravity's entry in the ACP registry, which names its latest server and each build's address and SHA-256. */
+  public static readonly antigravityRegistryId: string;
   public static readonly antigravityAuthMethod: string;
   public static readonly antigravityExecutableName: string;
   public static readonly antigravityWindowsExecutableName: string;
@@ -3726,8 +3834,9 @@ export declare class Resources {
   /** `formatSharedMcpUnconfirmed` in a few words, `not confirmed yet`. */
   public static readonly sharedMcpUnconfirmedShort: string;
   public static readonly antigravityExcludedEnvironment: RegExp;
-  public static readonly antigravityReleases: readonly AntigravityReleaseTarget[];
-  public static readonly antigravityDownloadBase: string;
+  /** The only origin, with `antigravityDownloadPath`, TeamRun downloads Antigravity's server from, whatever the registry lists. */
+  public static readonly antigravityDownloadOrigin: string;
+  public static readonly antigravityDownloadPath: string;
   public static readonly antigravityNoRelease: string;
   public static readonly antigravityNoUnzip: string;
   /**
@@ -3747,6 +3856,8 @@ export declare class Resources {
   public static readonly removeRetries: number;
   /** The most bytes a release download of no published size may have: 1 GiB. */
   public static readonly releaseDownloadLimit: number;
+  public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]>;
+  public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]>;
   /** The file-system error codes that mean a folder can't be written: EACCES, EPERM and EROFS. */
   public static readonly unwritableErrorCodes: readonly string[];
   /** The file-system error codes a rename on Windows is tried again on, while something such as a virus scanner still holds a file just run: EPERM, EACCES and EBUSY. */
@@ -4045,6 +4156,44 @@ export declare class Resources {
   public static readonly acpNpmBinPattern: RegExp;
   public static readonly npmExecutableName: string;
   public static readonly npmWindowsExecutableName: string;
+  /** npm's public registry, whose `<package>/latest` answers a package's latest version. */
+  public static readonly npmRegistryAddress: string;
+  public static readonly npmLatestSuffix: string;
+  public static readonly npmVersionField: string;
+  public static readonly npmDistTagsPrefix: string;
+  public static readonly npmDistTagsSuffix: string;
+  public static readonly npmLatestTag: string;
+  public static readonly npmVersionsField: string;
+  public static readonly npmAbbreviatedContentType: string;
+  public static readonly opencodeNpmMajor: string;
+  /** Where a global install keeps its packages under npm's prefix outside Windows. */
+  public static readonly npmGlobalModulesSegments: readonly string[];
+  public static readonly npmGlobalInstallArguments: readonly string[];
+  public static readonly npmUpdateTimeout: number;
+  public static readonly codexNpmPackage: string;
+  public static readonly claudeNpmPackage: string;
+  public static readonly copilotNpmPackage: string;
+  public static readonly opencodeNpmPackage: string;
+  public static readonly piNpmPackage: string;
+  /** A program whose real path is in a Homebrew formula's or cask's folder. */
+  public static readonly homebrewFolderPattern: RegExp;
+  /** A program winget installed, in its packages' folder or its links' folder. */
+  public static readonly wingetFolderPattern: RegExp;
+  public static readonly homebrewUpgradeCommand: string;
+  public static readonly wingetUpgradeCommand: string;
+  public static readonly claudeSelfUpdateCommand: string;
+  public static readonly copilotSelfUpdateCommand: string;
+  public static readonly cursorSelfUpdateCommand: string;
+  public static readonly grokSelfUpdateCommand: string;
+  public static readonly opencodeSelfUpdateCommand: string;
+  public static readonly piSelfUpdateCommand: string;
+  public static readonly fxSetupAgainCommand: string;
+  /** The hint for a program that updates itself, as Muse Code's launcher does. */
+  public static readonly updatesItselfHint: string;
+  /** The hint for a program whose updater TeamRun can't tell. */
+  public static readonly updateAsInstalledHint: string;
+  /** The hint for TeamRun's own copy of a pinned version, which TeamRun's own updates move. */
+  public static readonly comesWithTeamRunHint: string;
   public static readonly acpAgentUnpackedName: string;
   public static readonly acpAgentDownloadName: string;
   public static readonly acpAgentUnpackTimeout: number;
@@ -4593,6 +4742,8 @@ export declare class Resources {
    * The subtype of Claude Code's system message that marks where it compacted its context: `compact_boundary`.
    */
   public static readonly compactBoundarySubtype: "compact_boundary";
+  public static readonly statusSubtype: "status";
+  public static readonly compactingStatus: "compacting";
   /**
    * The subtype of Claude Code's system message that says a task started: `task_started`.
    */
@@ -5076,6 +5227,11 @@ export declare class Resources {
    */
   public static readonly codexUnknownPlan: string;
   public static readonly workspaceWriteSandbox: string;
+  /**
+   * Codex's setting for its workspace-write sandbox, whose `writable_roots` a new thread gets the chat's scratch folder and extra folders in:
+   * `sandbox_workspace_write`.
+   */
+  public static readonly codexWorkspaceWriteSetting: string;
   /** Codex's sandbox that lets it read files and change none: `read-only`. */
   public static readonly readOnlySandbox: string;
   /** Codex's sandbox that lets it change any file and use the network: `danger-full-access`. */
@@ -5619,6 +5775,13 @@ export declare class Resources {
   public static readonly shellGlobCharacters: Readonly<Record<ShellDialect, string>>;
   public static readonly descriptorPatterns: Readonly<Record<ShellDialect, RegExp>>;
   public static readonly writingRedirects: readonly string[];
+  public static readonly readWriteRedirect: string;
+  public static readonly outputCommands: readonly string[];
+  public static readonly textCommands: Readonly<Record<ShellDialect, readonly string[]>>;
+  public static readonly textInputCommand: string;
+  public static readonly textInputRedirects: readonly string[];
+  public static readonly pipeSeparators: readonly string[];
+  public static readonly inputObjectParameter: string;
   public static readonly hereDocumentRedirects: readonly string[];
   public static readonly tabStrippingRedirect: string;
   public static readonly duplicateRedirect: string;
@@ -5682,6 +5845,11 @@ export declare class Resources {
   public static readonly cmdSwitchPattern: RegExp;
   public static readonly acpRawInputField: string;
   /**
+   * The fields of an ACP execute call's raw input that may hold its command, in the order they are read: `command`, and Antigravity's
+   * `CommandLine` and `command_line`.
+   */
+  public static readonly acpCommandFields: readonly string[];
+  /**
    * The fields of the raw input of Grok's `use_tool`, which calls an MCP tool by its `<server>__<tool>` name: `tool_name`, `tool_input`
    * with the tool's arguments, `variant`, which Grok's permission requests add, and the fields it may hold, which also take `tool_input_file`.
    */
@@ -5734,7 +5902,10 @@ export declare class Resources {
   public static readonly claudeDenyDecision: string;
   public static readonly claudeCommandTools: readonly string[];
   public static readonly claudePowerShellTool: string;
+  public static readonly claudeReadTool: string;
+  public static readonly claudeReadPathField: string;
   public static readonly claudeEditToolPattern: RegExp;
+  public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string>;
   public static readonly claudeMcpToolPattern: string;
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;
@@ -5880,6 +6051,9 @@ export declare class Resources {
   public static readonly piReadOnlyTools: readonly string[];
   public static readonly piApprovalsExtension: string;
   public static readonly piCommandTools: readonly string[];
+  public static readonly piPowerShellTool: string;
+  public static readonly piReadTool: string;
+  public static readonly piReadPathField: string;
   public static readonly piFileTools: readonly string[];
   public static readonly piThinkingLevels: readonly string[];
   public static readonly piExtendedThinkingLevels: readonly string[];
@@ -5918,6 +6092,7 @@ export declare class Resources {
   public static readonly piMessageEndEvent: string;
   public static readonly piToolStartEvent: string;
   public static readonly piToolEndEvent: string;
+  public static readonly piCompactionStartEvent: string;
   public static readonly piCompactionEndEvent: string;
   public static readonly piRetryStartEvent: string;
   public static readonly piExtensionErrorEvent: string;
@@ -5975,6 +6150,7 @@ export declare class Resources {
   public static readonly copilotMcpConfigFile: string;
   public static readonly copilotMcpServersField: string;
   public static readonly missingFileCode: string;
+  public static readonly scratchFileSystemErrorCodes: readonly string[];
   public static readonly copilotProjectMcpFile: string;
   public static readonly copilotGitHubFolder: string;
   public static readonly copilotMcpFile: string;
@@ -6134,6 +6310,9 @@ export declare class Resources {
    * The note on a reply whose message Claude Code answered inside a turn it started itself.
    */
   public static readonly claudeAnsweredInOwnTurn: string;
+  public static readonly claudeWakeRanNoTurn: string;
+  public static readonly claudeWakeWentIdle: string;
+  public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
   /**
@@ -6538,14 +6717,29 @@ export declare class Resources {
   public static formatAntigravityChosenNotFound(path: string): string;
 
   /**
-   * Explains that an Antigravity server isn't of the pinned major and minor version, 1.3.
+   * Explains that an Antigravity server is older than `antigravityMinimumVersion`, or named no version.
    */
   public static formatAntigravityUnsupported(version: string | null): string;
 
   /**
-   * Explains why the Antigravity server found on `PATH` doesn't count as installed: its version isn't 1.3.x, or it named none.
+   * Explains why the Antigravity server found on `PATH` doesn't count as installed: it is older than `antigravityMinimumVersion`, or named none.
    */
   public static formatAntigravityPathUnsupported(path: string, version: string | null): string;
+
+  /** Explains that the ACP registry couldn't be read for Antigravity's latest server, with the reason. */
+  public static formatAntigravityRegistryFailed(reason: string): string;
+
+  /** Explains that the ACP registry lists no Antigravity server, or one older than the minimum or of no version. */
+  public static formatAntigravityRegistryUnusable(version: string | null): string;
+
+  /** Explains that the ACP registry lists no build with a SHA-256 for this computer. */
+  public static formatAntigravityRegistryNoBuild(version: string): string;
+
+  /** Explains that the ACP registry points the server at an address outside Google's release folder, which TeamRun refuses. */
+  public static formatAntigravityAddressRefused(version: string, address: string): string;
+
+  /** The notice a failed check for a newer server leaves on Antigravity's row, with the reason. */
+  public static formatAntigravityCheckFailed(reason: string): string;
 
   /**
    * Explains that a version folder exists without a complete installation in it.
@@ -6642,6 +6836,25 @@ export declare class Resources {
    * Explains that a tool's release channel answered its latest version with an HTTP status other than success.
    */
   public static formatReleaseChannelFailed(name: string, status: number): string;
+
+  /** The hint that names the command a program updates with, `update with <command>`. */
+  public static formatInstallLeftToPerson(name: string): string;
+  public static formatUpdateWith(command: string): string;
+
+  /**
+   * Explains that a tool found as an npm global install can't update, since npm isn't on `PATH`.
+   */
+  public static formatNpmUpdateNoNpm(name: string): string;
+
+  /**
+   * Explains that npm's global install of a tool's newer version failed or ran out of time, with what npm printed.
+   */
+  public static formatNpmUpdateFailed(name: string, version: string, exitCode: number | null, output: string): string;
+
+  /**
+   * Explains that npm finished, but the package in its prefix isn't the version it was asked for.
+   */
+  public static formatNpmUpdateNotTaken(name: string, version: string, prefix: string, now: string | null): string;
 
   /**
    * Explains that a tool's release channel answered its latest version with something that isn't one.
@@ -7248,6 +7461,39 @@ export declare class Resources {
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string;
 
   /**
+   * The message TeamRun sends Claude Code for a background task that ended after a turn's last request.
+   * @param shown The task's description, or its command or id.
+   * @param status How the task ended.
+   * @param outputFile Where the task's output is.
+   * @returns The text.
+   */
+  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string;
+
+  /**
+   * The log line for a Claude chat that asks for a wake for background tasks that ended after its turn's last request.
+   * @param sessionId The chat's Claude session.
+   * @param taskIds The tasks' ids, comma-separated.
+   * @returns The text.
+   */
+  public static formatClaudeUnreadTaskWake(sessionId: string | null, taskIds: string): string;
+
+  /**
+   * The log line for a Claude chat whose wake for background tasks that ended after its turn's last request failed.
+   * @param sessionId The chat's Claude session.
+   * @param reason Why the wake failed.
+   * @returns The text.
+   */
+  public static formatClaudeUnreadTaskWakeFailed(sessionId: string | null, reason: string): string;
+
+  /**
+   * The log line for a Claude chat that ended a wake whose note couldn't be written.
+   * @param sessionId The chat's Claude session.
+   * @param reason Why the note failed.
+   * @returns The text.
+   */
+  public static formatClaudeWakeNoteFailed(sessionId: string | null, reason: string): string;
+
+  /**
    * Formats the log line for a Codex turn or wake whose thread's sender token another reply still takes.
    * @param threadId The thread.
    * @returns The text.
@@ -7645,6 +7891,22 @@ export declare class Resources {
   public static formatPlanDetail(done: number, total: number): string;
   public static formatContextCompacted(kind: string): string;
   /**
+   * Says a Claude reply got a smaller context window than the person chose because its model's own window is smaller.
+   * @param model The model's name.
+   * @param window The window the reply got, such as `200K`.
+   * @param chosen The chosen window, such as `1M`.
+   * @returns The note.
+   */
+  public static formatClaudeModelWindowNote(model: string, window: string, chosen: string): string;
+  /**
+   * Says a Claude reply got a smaller context window than the person chose though its model has the chosen one, which only Claude Code's managed
+   * settings do, since the window TeamRun passes outranks the person's own settings.
+   * @param window The window the reply got, such as `400K`.
+   * @param chosen The chosen window, such as `1M`.
+   * @returns The note.
+   */
+  public static formatClaudeWindowCappedNote(window: string, chosen: string): string;
+  /**
    * Says that a Codex `/` command that acts on the chat's session can't run before the chat has one.
    * @param command The command as shown, such as `/fork`.
    * @returns The note.
@@ -7771,6 +8033,17 @@ export declare class Resources {
   public static readonly opencodeImagesAbility: string;
   public static readonly claudeFilesAbility: string;
   public static readonly opencodeFilesAbility: string;
+  public static readonly claudeExtraFoldersAbility: string;
+  public static readonly codexExtraFoldersAbility: string;
+  public static readonly opencodeExtraFoldersAbility: string;
+  public static readonly cursorExtraFoldersAbility: string;
+  public static readonly piExtraFoldersAbility: string;
+  public static readonly addDirExtraFoldersAbility: string;
+  public static readonly addDirOption: string;
+  public static readonly antigravityExtraFoldersAbility: string;
+  public static readonly grokExtraFoldersAbility: string;
+  public static readonly museExtraFoldersAbility: string;
+  public static readonly offeredExtraFoldersAbility: string;
   public static readonly opencodeChatTitleAbility: string;
   public static readonly piChatTitleAbility: string;
   public static readonly museChatTitleAbility: string;
@@ -8286,7 +8559,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * one Claude Code accepts. An abort interrupts the session and, after the abort grace, aborts
    * its process. When a resume fails before Claude starts the session, and the turn wasn't
    * interrupted or stopped, it adds a note naming the cause and runs once more in a fresh
-   * session, on the request's fresh prompt. A chosen context window goes to Claude Code as its `autoCompactWindow` setting, and a change
+   * session, on the request's fresh prompt. A chosen context window goes to Claude Code as its `autoCompactWindow` setting and as
+   * `Resources.claudeAutoCompactWindowVariable` in the settings' `env`, which outranks the person's own settings, and a change
    * of it starts the chat's query again on its session, so it applies from the next message.
    * @param request What to run and where.
    * @param listener Where progress is reported.
@@ -8544,9 +8818,10 @@ export declare class ClaudeTasks {
    * Handles a `task_notification` message: a started task sends the rest of the output file it follows when that is the file the message names, or
    * else the end of the named file, and ends with Claude Code's status.
    * @param message The message.
-   * @returns The ended task's shown command, or `null` for a task that wasn't shown, once the listener took the task's end.
+   * @returns The wake for the ended task, once the listener took the task's end: its shown command and its own description, or neither for a task
+   * that wasn't shown.
    */
-  public handleNotificationAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskNotificationMessage): Promise<string | null>;
+  public handleNotificationAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskNotificationMessage): Promise<TurnWake>;
 
   /**
    * Stops every task still running through Claude Code's `stopTask`, as Stop does, waiting at most the given time, then stops following each one's
@@ -9002,10 +9277,13 @@ export declare class ClaudeTurn {
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that doesn't plan first.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
+   * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
+   * the default, for a turn that chose no window. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
+   * names what caps it: the model's own window, or else Claude Code's managed settings.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null);
+    chosenWindow?: number | null, modelName?: string);
 
   /**
    * Where the turn reports.
@@ -10443,8 +10721,11 @@ export declare class CommandLineTool implements IProviderTool {
    * @param subscribeUrl The provider's own page for a subscription, or `null`.
    * @throws ArgumentException when `kind` is blank.
    */
+  /**
+   * @param hint Says, for the program found, how it updates, as `UpdateHints.of` does; its answer is the tool's `updateHint`.
+   */
   public constructor(kind: string, locate: () => LocatedExecutable | null, versionReader: ExecutableVersionReader, environment: NodeJS.ProcessEnv,
-    installCommand: string | null, subscribeUrl: string | null);
+    installCommand: string | null, subscribeUrl: string | null, hint?: (path: string) => string | null);
   /**
    * Chooses a provider's install command for a platform.
    * @param platform The platform, as `process.platform` names it.
@@ -10902,6 +11183,43 @@ export declare class CommandTitleReader {
    * @returns The title, or null when the command is another one, has a flag the title doesn't understand, joins commands, pipes, redirects, expands a variable or runs over lines.
    */
   public static titleOf(command: string, dialect: ShellDialect): string | null;
+
+  /**
+   * Finds the one file a command only prints, whole or a range of it: `cat`, `head`, `tail`, `sed -n '<start>,<end>p'`, `type` or `Get-Content`.
+   * @param command The command.
+   * @param dialect The shell's quoting.
+   * @returns The file as the command names it, or null when the command prints more than one file or anything else, or {@link titleOf} couldn't read it.
+   */
+  public static readFileOf(command: string, dialect: ShellDialect): string | null;
+
+  /**
+   * Names a file's language for coloring by its extension, which the code highlighting reads as a language or one of its aliases.
+   * @param path The file's path.
+   * @returns The extension in lower case, such as `ts`, or null when the file's name has none.
+   */
+  public static languageOf(path: string): string | null;
+}
+
+/**
+ * Tells whether a path a provider's tool writes lies in the chat's scratch folder, which every provider lets the teammate write without asking.
+ */
+export declare class ScratchFolder {
+  /**
+   * @param scratch The scratch folder, or `null` for a turn without one.
+   * @param path The path a tool names.
+   * @returns Whether `path` is an absolute path without a NUL character whose nearest existing entry's real path lies inside the scratch folder's real path,
+   * and which isn't an existing file with more than one hard link; false when either is missing or the file system refuses with one of
+   * `Resources.scratchFileSystemErrorCodes`, such as a name that is too long.
+   * @throws Any other error reading an entry or its real path throws.
+   */
+  public static holds(scratch: string | null, path: unknown): boolean;
+
+  /**
+   * @param scratch The scratch folder, or `null` for a turn without one.
+   * @param paths The paths a tool names.
+   * @returns Whether there is at least one path and `holds` is true of each.
+   */
+  public static holdsAll(scratch: string | null, paths: readonly unknown[]): boolean;
 }
 
 /**
@@ -11944,9 +12262,16 @@ export declare class OpencodeAdapter extends AcpAdapter {
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`, and its session lines go to the log, by default none.
    * @param formerProfileDirectory The folder TeamRun once made for OpenCode's first provider, which now means the person's own.
+   * @param npm The update of an OpenCode installed with npm, or `null`, the default, for none.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null);
+    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, npm?: NpmFoundInstallation | null);
+
+  /**
+   * `npm` while the OpenCode found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`, as for a
+   * provider TeamRun doesn't install.
+   */
+  public get installation(): IProviderKindInstallation | undefined;
 }
 
 /**
@@ -11981,7 +12306,13 @@ export declare class PiAdapter implements IProviderAdapter {
    * @param idleTimer Tells the time a kept session has had no turn, for `timings.idleLimit`; a `NodeTimer` by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter, runner: CommandRunner,
-    timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer);
+    timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer,
+    npm?: NpmFoundInstallation | null);
+
+  /**
+   * `npm` while the Pi found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`.
+   */
+  public get installation(): IProviderKindInstallation | undefined;
 
   /**
    * Pi's sign-in command through the copy its turns run, with nothing started (`TerminalSignIn.of`).
@@ -12115,8 +12446,11 @@ export declare class PiTurn {
    * Creates the turn.
    * @param reply Writes an `extension_ui_response` to Pi.
    * @param approvedTools TeamRun's tools the person approved, whose confirms the turn answers without asking.
+   * @param scratch The chat's scratch folder, or `null`, the default; a file tool's confirm whose absolute `path` lies in it is answered
+   * without asking.
    */
-  public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools?: readonly string[]);
+  public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools?: readonly string[],
+    scratch?: string | null);
 
   /** How the turn ended, or `null` while it runs. */
   public get outcome(): TurnOutcome | null;
@@ -12698,6 +13032,8 @@ export declare class CopilotAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   /** Copilot's flags that leave a title session no tools or instructions. */
   public readonly titleSessionArguments: readonly string[];
+  /** Copilot's option for a folder it may use beside the working folder: `--add-dir`. */
+  public readonly extraFolderOption: string;
   /** Copilot's `Info:` lines, which its `--available-tools` adds to the session's text. */
   public readonly titleSessionNotice: RegExp;
   public readonly followsTasks: boolean;
@@ -12970,6 +13306,12 @@ export interface IAcpAgent {
 
   /** What a title session adds to the agent's command line, for an agent whose tools it can turn off there. */
   readonly titleSessionArguments?: readonly string[];
+  /**
+   * The option the agent takes, once for each folder, for a folder it may use beside the working folder, which a chat's turn adds to its
+   * command line for the chat's extra folders, so a change of them starts the chat's agent again; an agent without one gets them only
+   * through ACP's `additionalDirectories` when it offers them.
+   */
+  readonly extraFolderOption?: string;
   /** The text chunks a title session leaves out of its answer, for an agent that sends notices as text. */
   readonly titleSessionNotice?: RegExp;
   /**
@@ -14400,6 +14742,8 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;
   public readonly profileSearch: ProfileSearch;
+  /** Cursor's option for a folder it may use beside the working folder: `--add-dir`. */
+  public readonly extraFolderOption: string;
   public readonly toolTitle: string;
   public readonly authMethod: string;
   public readonly usage: IAcpUsageReader | null;
@@ -14678,6 +15022,8 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;
   public readonly profileSearch: ProfileSearch;
+  /** Antigravity's option for a folder it may use beside the working folder: `--add-dir`. */
+  public readonly extraFolderOption: string;
   public readonly toolTitle: string;
   public readonly authMethod: string;
   public readonly usage: IAcpUsageReader | null;
@@ -14810,40 +15156,60 @@ export declare class ZipDirectory {
 }
 
 /**
- * One pinned build of Google's Antigravity ACP server: where it downloads from, the archive's SHA-256 and size, and the server's and harness's
- * names and sizes inside it.
+ * A build of Google's Antigravity ACP server: its version, where it downloads from, the archive's SHA-256, and the server's and harness's names.
  */
 export declare class AntigravityRelease {
   public readonly version: string;
   public readonly url: string;
   public readonly sha256: string;
-  public readonly archiveBytes: number;
   public readonly executableName: string;
-  public readonly executableBytes: number;
   public readonly harnessName: string;
-  public readonly harnessBytes: number;
 
-  public constructor(version: string, url: string, sha256: string, archiveBytes: number, executableName: string, executableBytes: number, harnessName: string,
-    harnessBytes: number);
+  public constructor(version: string, url: string, sha256: string, executableName: string, harnessName: string);
+
+  /** The server's file name on a platform, as Node names it. */
+  public static executableNameOf(platform: string): string;
+
+  /** The harness's file name on a platform, as Node names it. */
+  public static harnessNameOf(platform: string): string;
 
   /**
-   * Returns the pinned build for a platform and architecture, as Node names them, or `null` when Google ships none.
+   * Returns whether TeamRun accepts a server's version: a `<major>.<minor>.<patch>` of `Resources.antigravityMinimumVersion` or newer.
    */
-  public static find(platform: string, architecture: string): AntigravityRelease | null;
+  public static accepts(version: string | null): boolean;
+
+  /**
+   * Returns whether an address is an HTTPS one in Google's release folder, `https://dl.google.com/agy-extensions/releases/`, of a `.zip`, with no
+   * credentials, query or fragment.
+   */
+  public static isGoogleAddress(url: string): boolean;
+
+  /**
+   * Returns the newest accepted version whose folder in an install folder holds both the server and the harness, or `null` when none does.
+   */
+  public static installedVersion(directory: string, platform: string): string | null;
 }
 
 /**
- * One target's row in `Resources.antigravityReleases`: Node's platform and architecture, the archive's path under the release, its SHA-256 and
- * size, and the server's and harness's sizes once unpacked.
+ * Reads Antigravity's latest server for this computer from the ACP registry's `antigravity-acp` entry: its version, which must be accepted, and the
+ * build's address, which must be Google's (`AntigravityRelease.isGoogleAddress`), and SHA-256.
  */
-export declare class AntigravityReleaseTarget {
-  public readonly target: string;
-  public readonly file: string;
-  public readonly sha256: string;
-  public readonly archiveBytes: number;
-  public readonly executableBytes: number;
-  public readonly harnessBytes: number;
-  public constructor(target: string, file: string, sha256: string, archiveBytes: number, executableBytes: number, harnessBytes: number);
+export declare class AntigravityReleaseChannel {
+  /**
+   * @param read Reads the registry, as `AcpRegistrySource.readAsync` does; a listing with a `failure` counts as unread.
+   * @param target The registry's name for this computer, as `AcpRegistryAgent.targetOf` gives it.
+   */
+  public constructor(read: () => Promise<AcpRegistryListing>, target: string, platform: string);
+
+  /**
+   * The reader of this computer's latest server, or `null` when the registry names no target for its system and processor.
+   */
+  public static readerFor(read: () => Promise<AcpRegistryListing>, platform: NodeJS.Platform, architecture: string): (() => Promise<AntigravityRelease>) | null;
+
+  /**
+   * @throws ReleaseSourceException with the reason when the registry can't be read, lists no usable server or build, or points it elsewhere.
+   */
+  public readAsync(): Promise<AntigravityRelease>;
 }
 
 /**
@@ -14987,7 +15353,7 @@ export declare class CursorInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -15054,8 +15420,9 @@ export declare class AntigravityInstallation implements IProviderKindInstallatio
 }
 
 /**
- * Installs the pinned Antigravity server into its version's folder: it downloads the archive, checks its size and SHA-256 while it streams,
- * checks that no entry leaves its folder, unpacks it with the system's unzip, checks the server's and harness's sizes, makes them executable, and moves them into place in one rename.
+ * Installs the latest Antigravity server the release channel names into its version's folder: it downloads the archive, checks its size against
+ * what the server sends and its SHA-256 while it streams, stops past 1 GiB, checks that no entry leaves its folder, unpacks it with the system's
+ * unzip, checks that the server and harness are there, makes them executable, moves them into place in one rename, and removes older versions' folders.
  * On an Intel Mac it first re-signs its own copy of the server ad hoc, keeping the hardened runtime and adding only
  * `com.apple.security.cs.allow-unsigned-executable-memory`, which the server's libffi needs to start there.
  * Nothing is left behind when a step fails or the install is cancelled; the signal stops the download, the unpack and the re-sign, and is checked
@@ -15063,7 +15430,8 @@ export declare class AntigravityInstallation implements IProviderKindInstallatio
  */
 export declare class AntigravityInstaller implements IProviderKindInstallation {
   /**
-   * @param release The pinned build, or `null` when there is none for this computer.
+   * @param readRelease Reads the latest build for this computer, as `AntigravityReleaseChannel.readAsync` does, or `null` when the registry names no
+   * target for this computer.
    * @param installDirectory The folder version folders go in.
    * @param extractor The program `ExecutableLocator.locateUnzip` found, or `null`.
    * @param platform The platform, which decides whether the files are made executable and, with the architecture, whether the server is re-signed.
@@ -15072,8 +15440,8 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
    * @param unpackTimeout How long unpacking may take, in milliseconds.
    * @param signTimeout How long re-signing may take, in milliseconds.
    */
-  public constructor(release: AntigravityRelease | null, installDirectory: string, extractor: LocatedExecutable | null, platform: string, architecture: string,
-    codesign: ProcessCommand, runner: CommandRunner, unpackTimeout: number, signTimeout: number);
+  public constructor(readRelease: (() => Promise<AntigravityRelease>) | null, installDirectory: string, extractor: LocatedExecutable | null,
+    platform: string, architecture: string, codesign: ProcessCommand, runner: CommandRunner, unpackTimeout: number, signTimeout: number);
 
   /**
    * The one-line reason this computer can't install Antigravity, or `null` when it can.
@@ -15081,23 +15449,24 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
   public readonly unavailable: string | null;
 
   /**
-   * `Resources.unzipExecutableName` when this computer has a pinned build but no unzip, otherwise `null`.
+   * `Resources.unzipExecutableName` when this computer has a build but no unzip, otherwise `null`.
    */
   public readonly missingTool: string | null;
 
   /**
-   * Whether the pinned version's server and harness are both in its folder.
+   * Whether an accepted version's folder holds both the server and the harness.
    */
   public readonly isInstalled: boolean;
 
   /**
-   * The pinned version as the installed one while it is installed, and as the one an install brings; both `null` when there's no build.
+   * The newest installed version, and, when `checksLatest`, the latest the release channel names; when that read fails, no latest and a notice
+   * with the reason, `Resources.formatAntigravityCheckFailed`.
    */
-  public readVersions(): Promise<ProviderKindVersions>;
+  public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
 
   /**
    * Installs the server, or finds it already installed.
-   * @param progress Called with the bytes received so far and the archive's pinned size.
+   * @param progress Called with the bytes received so far and the size the server sends.
    * @returns The server's path.
    * Leftover staging folders from an earlier install that stopped are removed first.
    * @throws Error with the reason when the computer can't install it, the version folder is incomplete, the download fails its checks, an entry
@@ -15127,6 +15496,103 @@ export declare class ReleaseFile {
 /**
  * Downloads a release's file, the first step every tool's install shares.
  */
+/**
+ * A package npm installed globally that a found program belongs to: outside Windows, one whose real path is in
+ * `<prefix>/lib/node_modules/<package>`; on Windows, one whose shim's folder, npm's prefix, holds `node_modules/<package>`.
+ */
+export declare class NpmGlobalPackage {
+  public readonly name: string;
+  /** npm's prefix the package was installed under, which an update passes as `--prefix`. */
+  public readonly prefix: string;
+  /** The found program's path. */
+  public readonly path: string;
+
+  /**
+   * Finds the global npm package a program belongs to.
+   * @returns The package, or `null` when the program isn't in a global npm install of that package.
+   */
+  public static find(path: string, name: string, platform: string): NpmGlobalPackage | null;
+
+  /**
+   * Reads the installed package's version from its `package.json`.
+   * @returns The version, or `null` when the manifest is missing or names no version.
+   */
+  public readVersion(): string | null;
+}
+
+/**
+ * The installation of a program TeamRun doesn't install, such as OpenCode or Pi, for `NpmFoundInstallation` to update when it is a global npm install:
+ * installed, with its path as `foundPath`, while `locate` finds it; its versions unknown; and an install that fails with
+ * `Resources.formatInstallLeftToPerson`.
+ */
+export declare class FoundProgramInstallation implements IProviderKindInstallation {
+  public readonly unavailable: string | null;
+  public readonly missingTool: string | null;
+  public constructor(locate: () => LocatedExecutable | null, displayName: string);
+  public get isInstalled(): boolean;
+  public get foundPath(): string | null;
+  public readVersions(): Promise<ProviderKindVersions>;
+  public install(): Promise<string>;
+}
+
+/**
+ * A kind's installation that, when the program it found outside TeamRun's own install is a global npm install of the kind's package,
+ * reads the latest version from npm's registry and updates it with npm's global install under the same prefix; otherwise it is the kind's own
+ * installation.
+ */
+export declare class NpmFoundInstallation implements IProviderKindInstallation {
+  /**
+   * @param major The major version the kind's own npm command pins, such as OpenCode's `1`, or `null`, the default, for none: with one, the latest is
+   * the package's `latest` dist-tag when it is in that major, else its `latest-<major>` dist-tag, read from `-/package/<package>/dist-tags`; with none,
+   * `<package>/latest`.
+   */
+  public constructor(inner: IProviderKindInstallation, displayName: string, packageName: string, platform: string, locateNpm: () => LocatedExecutable | null,
+    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major?: string | null);
+
+  /**
+   * Whether the program the inner installation found is a global npm install of the package, read afresh.
+   */
+  public get isNpmInstall(): boolean;
+
+  public get unavailable(): string | null;
+  public get missingTool(): string | null;
+  public get isInstalled(): boolean;
+  public get foundPath(): string | null;
+  public get notInstalledReason(): string | null;
+
+  /**
+   * Reads the versions: for an npm install, the installed one from the kind's own reading, else the package's manifest, and, when
+   * `checksLatest`, npm's latest, `null` when the registry can't be read.
+   */
+  public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
+
+  /**
+   * For an npm install, reads npm's latest and runs `npm install --global --prefix <prefix> <package>@<latest>`, past cancelling once npm starts,
+   * then checks the manifest names that version; otherwise the kind's own install.
+   * @returns The program's path.
+   */
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+}
+
+/**
+ * Says how a program found outside TeamRun's own install updates, from where it is.
+ */
+export declare class UpdateHints {
+  /**
+   * @param npmPackage The kind's npm package, or `null` when it has none.
+   * @param npmCommand The command that updates a global npm install of it, or `null` when TeamRun checks and updates one itself.
+   * @param otherwise The hint for a program from neither npm, Homebrew nor winget.
+   * @returns `npmCommand` for a global npm install of `npmPackage`, `brew upgrade` for one in Homebrew's `Cellar` or `Caskroom`, `winget upgrade` on
+   * Windows for one in winget's folders, else `otherwise`; each but `otherwise` as `Resources.formatUpdateWith` writes it.
+   */
+  public static of(path: string, platform: string, npmPackage: string | null, npmCommand: string | null, otherwise: string | null): string | null;
+
+  /**
+   * A tool's hint: `own` while the kind's program is TeamRun's own copy, its installation naming no `foundPath`, else `found` for the program's path.
+   */
+  public static unlessOwn(installation: IProviderKindInstallation, own: string | null, found: (path: string) => string | null): (path: string) => string | null;
+}
+
 export declare class ReleaseDownload {
   /**
    * Downloads the file to a path no file is at yet, uncompressed, checking its size while it streams and its SHA-256 once it ends.
@@ -15134,6 +15600,8 @@ export declare class ReleaseDownload {
    * @param name The tool's name, for the failures' reasons.
    * @param progress Called with the bytes received so far and the file's size: its published one, else the server's, else what was received.
    * @param limit The most bytes a file of no published size may have.
+   * @param redirect How `fetch` treats a redirect, `Resources.releaseDownloadRedirect` by default; `manual` fails a redirect with `Resources.formatDownloadFailed`
+   * and its status before anything is read, so the file comes only from the address asked for.
    * @throws Error with `Resources.formatDownloadFailed` when the server answers anything but a body, `Resources.formatDownloadMismatch` when
    * the file is larger or smaller than its published size or its SHA-256 differs, `Resources.formatDownloadTooLarge` when a file of no published size
    * goes past `limit`, and `Resources.formatReleasesUnreachable` when the server can't be reached or the connection drops; the signal's error when it is aborted;
@@ -15142,7 +15610,7 @@ export declare class ReleaseDownload {
    * and the close's or removal's failure as `error`.
    */
   public static save(file: ReleaseFile, path: string, name: string, progress: (received: number, total: number) => void, signal: AbortSignal,
-    limit?: number): Promise<void>;
+    limit?: number, redirect?: NonNullable<RequestInit["redirect"]>): Promise<void>;
 
   /**
    * Runs a request to a tool's releases, and turns a network failure, such as a host that can't be reached or a connection that drops, into one reason.
@@ -15285,7 +15753,7 @@ export declare class GrokInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -15351,7 +15819,7 @@ export declare class ClaudeInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found outside `~/.local/bin`, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found outside `~/.local/bin`, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -15528,7 +15996,7 @@ export declare class CodexInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found while TeamRun's own standalone copy isn't installed, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found while TeamRun's own standalone copy isn't installed, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -15615,7 +16083,7 @@ export declare class CopilotInstaller implements IProviderKindInstallation {
   public readonly isInstalled: boolean;
 
   /**
-   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which updates on its own; `null` when TeamRun's own copy is the one found,
+   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
    * or none is.
    */
   public readonly foundPath: string | null;
@@ -16769,6 +17237,8 @@ export declare class AcpTurn implements IAcpClientListener {
    * @param toolGate Answers the agent's pre-tool hook, whose methods the turn then answers; none by default. While `readOnlyChat` is set and the
    * turn isn't planning, a call is refused, with a `Resources.formatReadOnlyToolRefused` note, unless the agent's earlier tool update for it
    * marks it read-only or it is one of TeamRun's tools `readOnlyTools` lists; every other call goes on, and the agent's own rules decide.
+   * @param scratch The chat's scratch folder, or `null`, the default. An edit's permission request whose every location lies in it is allowed
+   * once without asking, as in `allowsAll`, unless the turn is planning or the chat is read-only.
    */
   public constructor(kindId: string, providerName: string, toolTitle: string, listener: ITurnListener, signal: AbortSignal, streamInterval: number,
     savedImageOf?: (tool: JsonReader, sessionId: string) => SavedImage | null, routedMcpTool?: string | null,
@@ -16776,7 +17246,7 @@ export declare class AcpTurn implements IAcpClientListener {
     imageFailureOf?: (tool: JsonReader) => JsonObject | null, questions?: IAcpQuestionReader | null, plans?: IAcpPlanReader | null,
     leavePlan?: (sessionId: string) => Promise<void>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
     readOnlyTools?: (signal: AbortSignal) => Promise<readonly string[]>, allowsAll?: boolean, planning?: boolean,
-    toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null);
+    toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null, scratch?: string | null);
 
   /**
    * Whether the agent reported that its context is full, as Grok's failed `context_length` retry state does, so a failed prompt says so.

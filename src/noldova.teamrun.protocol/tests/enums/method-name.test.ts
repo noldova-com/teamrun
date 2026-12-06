@@ -61,9 +61,13 @@ export class MethodNameTests {
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatFolderAttach", MethodName.ChatFolderAttach);
     Assert.areEqual("ChatFolderDetach", MethodName.ChatFolderDetach);
+    Assert.areEqual("ChatFolderAdd", MethodName.ChatFolderAdd);
+    Assert.areEqual("ChatFolderRemove", MethodName.ChatFolderRemove);
+    Assert.areEqual("ChatFolderCheck", MethodName.ChatFolderCheck);
     Assert.areEqual("MessageSearch", MethodName.MessageSearch);
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
+    Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
     Assert.areEqual("MessageCancel", MethodName.MessageCancel);
     Assert.areEqual("MessageApprovePlan", MethodName.MessageApprovePlan);
     Assert.areEqual("ConversationCancel", MethodName.ConversationCancel);
@@ -73,6 +77,7 @@ export class MethodNameTests {
     Assert.areEqual("BackgroundTaskRead", MethodName.BackgroundTaskRead);
     Assert.areEqual("BackgroundTaskStop", MethodName.BackgroundTaskStop);
     Assert.areEqual("BackgroundTaskClearFinished", MethodName.BackgroundTaskClearFinished);
+    Assert.areEqual("PlanClearFinished", MethodName.PlanClearFinished);
     Assert.areEqual("SubAgentStart", MethodName.SubAgentStart);
     Assert.areEqual("SubAgentWait", MethodName.SubAgentWait);
     Assert.areEqual("SubAgentStop", MethodName.SubAgentStop);
@@ -122,6 +127,7 @@ export class MethodNameTests {
     Assert.areEqual("ConversationSetMemberSettings", MethodName.ConversationSetMemberSettings);
     Assert.areEqual("ConversationSetPlanFirst", MethodName.ConversationSetPlanFirst);
     Assert.areEqual("OrganizationList", MethodName.OrganizationList);
+    Assert.areEqual("OrganizationMove", MethodName.OrganizationMove);
     Assert.areEqual("DepartmentCreate", MethodName.DepartmentCreate);
     Assert.areEqual("DepartmentUpdate", MethodName.DepartmentUpdate);
     Assert.areEqual("DepartmentMove", MethodName.DepartmentMove);

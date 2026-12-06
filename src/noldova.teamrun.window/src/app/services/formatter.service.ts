@@ -12,7 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, FileChangeReader, type FileChangeSummary, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
   PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ReplyAction, ReplyPlan, Resources as ProtocolResources, SubAgent, type Teammate,
   TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
-import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
+import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { PageCardComponent } from "../components/pages/page-card/page-card.component";
 import { ReplyActivity } from "../enums/reply-activity";
@@ -31,6 +31,7 @@ import { WakeReply } from "../models/wake-reply";
 import { WakeTask } from "../models/wake-task";
 import { ViewedImage } from "../models/viewed-image";
 import { Resources } from "../../resources";
+import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
@@ -57,13 +58,6 @@ export class FormatterService {
     if (Object.isNull(providerKind))
       return Resources.teamRunLabel;
     return teammateName ?? this.providerLine(providerKind, providers.find(t => t.id === providerId), kinds);
-  }
-
-  public replyProvider(message: Message, kinds: readonly ProviderKind[]): string | null {
-    if (Object.isNull(message.teammateName))
-      return null;
-    const kind = message.provenance?.observed.kind ?? message.provenance?.requested.kind;
-    return kinds.find(t => t.id === kind)?.displayName ?? null;
   }
 
   public providerName(kind: string, kinds: readonly ProviderKind[]): string {
@@ -166,6 +160,20 @@ export class FormatterService {
       }), ended, null);
   }
 
+  public static wakeOriginOf(message: Message, held: (id: string) => Message | null): string | null {
+    if (message.author !== MessageAuthor.Provider)
+      return null;
+    if (message.details.some(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === Resources.wakeSource))
+      return message.inReplyTo;
+    if (Object.isNull(message.inReplyTo) || !message.details.some(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === ProtocolResources.wakeReceivedSource))
+      return null;
+    const wake = held(message.inReplyTo);
+    const payload = Object.isNull(wake) || !FormatterService.startsTurn(wake) ? null
+      : wake.details.map(t => FormatterService.payloadOf(t)).find(t => t?.[Resources.sourceField] === ProtocolResources.chatWakeSource);
+    const origin = payload?.[Resources.wakeSourceMessageField];
+    return Object.isString(origin) ? origin : null;
+  }
+
   public static startsTurn(message: Message): boolean {
     return message.author === MessageAuthor.User && message.details.some(t => {
       const payload = FormatterService.payloadOf(t);
@@ -218,10 +226,15 @@ export class FormatterService {
     const note = message.details.find(t => this.isWakeNote(t));
     if (Object.isUndefined(note))
       return null;
-    const command = FormatterService.payloadOf(note)?.[ProtocolResources.commandField];
-    const start = Object.isString(command) ? note.text.indexOf(`\`${command}\``) : -1;
-    return start < 0 || !Object.isString(command) ? [note.text]
-      : [note.text.slice(0, start), command, note.text.slice(start + command.length + 2)];
+    const start = note.text.indexOf(Resources.codeMark);
+    const end = note.text.lastIndexOf(Resources.codeMark);
+    return end <= start || !Object.isNull(this.wakeTextOf(message, ProtocolResources.descriptionField))
+      ? [note.text]
+      : [note.text.slice(0, start), note.text.slice(start + 1, end), note.text.slice(end + 1)];
+  }
+
+  public wakeCommandOf(message: Message): string | null {
+    return this.wakeTextOf(message, ProtocolResources.commandField);
   }
 
   public isWorkingTreeEvidence(detail: MessageDetail): boolean {
@@ -383,46 +396,59 @@ export class FormatterService {
   }
 
   public callsOf(message: Message, entries: readonly ActivityEntry[], rootPath: string | null, isGrowing: boolean = false, isAsking: boolean = false,
-    askers: ReadonlySet<string | null> | null = null, catalog?: ModelCatalog, asked: readonly PermissionPayload[] = []): readonly ToolCall[] {
+    askers: ReadonlySet<string | null> | null = null, catalog?: ModelCatalog, asked: readonly PermissionPayload[] = [],
+    clipped: ClippedContentService | null = null): readonly ToolCall[] {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const isActive = this.isActive(message);
     const isAwaiting = this.waitsOn(message, askers) && (askers?.has(null) ?? true);
     return entries.map((t, index) => {
       const agent = this.subAgentOf(t.detail);
       if (!Object.isNull(agent))
-        return this.subAgentCallOf(message, t, agent, rootPath, isAsking, askers, catalog, asked);
+        return this.subAgentCallOf(message, t, agent, rootPath, isAsking, askers, catalog, asked, clipped);
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
       const isLive = isGrowing && index === entries.length - 1 && t.detail.kind === DetailKind.Reasoning;
-      return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked);
+      return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked, message.id, clipped);
     });
   }
 
   public callOf(entry: ActivityEntry, isRunning: boolean, rootPath: string | null, isCutOff: boolean = false, isLive: boolean = false,
-    isAwaiting: boolean = false, isAsking: boolean = false, asked: readonly PermissionPayload[] = []): ToolCall {
+    isAwaiting: boolean = false, isAsking: boolean = false, asked: readonly PermissionPayload[] = [], messageId: string | null = null,
+    clipped: ClippedContentService | null = null): ToolCall {
     const detail = entry.detail;
+    const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.clips.length > 0 ? [t.sequence] : []);
     const browser = BrowserStep.of(detail.payload);
     const isDenied = FormatterService.isDenied(detail) || (!Object.isNull(entry.result) && FormatterService.isDenied(entry.result)) || browser?.isDenied === true;
-    const body = this.bodyOf(entry);
+    const payload = FormatterService.payloadOf(detail);
+    const shell = FormatterService.shellOf(payload);
+    const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
     const exitCode = this.exitCodeOf(detail);
     const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail);
+    const isColored = !isFailed && !this.isErrorResult(detail) && body?.includes(Resources.terminalEscape) !== true;
+    const outputLanguage = isColored ? FormatterService.outputLanguageOf(payload, Object.isNull(shell) ? ProtocolResources.readOutputLanguageField
+      : ProtocolResources.shellOutputLanguageField) : null;
+    const isOutputNumbered = Object.isNull(shell) && payload?.[ProtocolResources.readOutputNumberedField] === true;
     const isDeclined = this.stepStatusOf(detail) === Resources.declinedStepStatus;
     const status = isDenied ? ToolCallStatus.Denied : isFailed ? ToolCallStatus.Failed
       : isAwaiting ? isAsking ? ToolCallStatus.AwaitingAnswer : ToolCallStatus.AwaitingPermission
       : isRunning ? ToolCallStatus.Running : isCutOff || isDeclined ? ToolCallStatus.Cancelled : ToolCallStatus.Succeeded;
-    const payload = FormatterService.payloadOf(detail);
     const isAsked = [ToolCallStatus.Running, ToolCallStatus.AwaitingPermission, ToolCallStatus.AwaitingAnswer].includes(status)
       && asked.some(t => t.isCallOf(payload?.[ProtocolResources.servedToolField], payload?.[ProtocolResources.servedInputField]));
     const title = isLive ? this.latestThought(detail) : Object.isNull(browser) ? this.stepTitle(entry, rootPath, status) : browser.title(Resources.browserStepPhases[status]);
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
     return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(title) ? fallback : title, FormatterService.kindOf(this.categoryOf(detail)),
-      status, { ...(Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }), ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
+      status, { ...(Object.isNull(shell) ? {} : { input: shell }),
+        ...(clips.length > 0 ? { outputState: Object.isNull(messageId) || Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(messageId, [detail.sequence, ...clips.filter(t => t !== detail.sequence)]) }
+          : Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }),
+        ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
+        ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
         ...(Object.isNull(browser) || Object.isNull(browser.storedPath ?? browser.pageUrl) ? {} : { hasOutputControl: true }),
         ...(isAsked ? { note: Resources.stepWaitingNote } : {}) });
   }
 
   public subAgentCallOf(message: Message, entry: ActivityEntry, agent: SubAgent, rootPath: string | null, isAsking: boolean = false,
-    askers: ReadonlySet<string | null> | null = null, catalog?: ModelCatalog, asked: readonly PermissionPayload[] = []): ToolCall {
+    askers: ReadonlySet<string | null> | null = null, catalog?: ModelCatalog, asked: readonly PermissionPayload[] = [],
+    clipped: ClippedContentService | null = null): ToolCall {
     const detail = entry.detail;
     const entries = this.nestedEntriesOf(message, detail.sequence);
     const last = entries.at(-1)?.detail.sequence;
@@ -430,18 +456,19 @@ export class FormatterService {
     const children = entries.map(t => {
       const nested = this.subAgentOf(t.detail);
       if (!Object.isNull(nested))
-        return this.subAgentCallOf(message, t, nested, rootPath, isAsking, askers, catalog, asked);
+        return this.subAgentCallOf(message, t, nested, rootPath, isAsking, askers, catalog, asked, clipped);
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
-      return this.callOf(t, agent.isRunning && isOpen, rootPath, !agent.isRunning && isTracked && isOpen, false, isAwaiting && isOpen, isAsking, asked);
+      return this.callOf(t, agent.isRunning && isOpen, rootPath, !agent.isRunning && isTracked && isOpen, false, isAwaiting && isOpen, isAsking, asked,
+        message.id, clipped);
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
-    const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.lineSeparator);
+    const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
       ...output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
-      ...Object.isNull(this.subAgentPlanOf(message, detail.sequence)) ? {} : { hasOutputControl: true },
+      ...output.length === 0 && Object.isNull(this.subAgentPlanOf(message, detail.sequence)) ? {} : { hasOutputControl: true },
       children
     });
   }
@@ -581,19 +608,27 @@ export class FormatterService {
     return String.isNullOrWhitespace(line) ? null : line;
   }
 
-  public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null): string {
+  public authorDescription(message: Message, kinds: readonly ProviderKind[], catalog?: ModelCatalog): string | null {
+    const kind = message.provenance?.observed.kind ?? message.provenance?.requested.kind;
+    const provider = kinds.find(t => t.id === kind)?.displayName ?? null;
+    const line = Resources.formatProvenance(provider, this.modelLine(message, kinds, catalog), null);
+    return String.isNullOrWhitespace(line) ? null : line;
+  }
+
+  public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = []): string {
     if (this.isWaitingForTurn(message))
       return Resources.waitingForTurnLabel;
     if (Object.isNull(message.startedAt))
       return Resources.didNotStartLabel;
-    const ended = Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt);
-    const duration = Resources.formatDuration(ended - Date.parse(message.startedAt));
+    const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
     if (!this.isActive(message))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
       return Resources.stoppingLabel;
     if (activity === ReplyActivity.SavingCheckpoint)
       return Resources.formatSavingCheckpointFor(duration);
+    if (activity === ReplyActivity.Compacting)
+      return Resources.formatCompactingFor(duration);
     const isWaitingForFirst = message.status === MessageStatus.Running && this.segments(message).length === 0;
     return activity === ReplyActivity.Thinking || isWaitingForFirst ? Resources.formatThinkingFor(duration) : Resources.formatWorkingFor(duration);
   }
@@ -801,6 +836,35 @@ export class FormatterService {
     if (text.startsWith(ProtocolResources.wakeCommandLostOpening))
       return ProtocolResources.wakeCommandTask;
     return text.startsWith(ProtocolResources.wakeSubAgentLostOpening) ? ProtocolResources.wakeSubAgentTask : null;
+  }
+
+  private wakeTextOf(message: Message, field: string): string | null {
+    const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
+    const text = payload?.[field];
+    return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
+  }
+
+  private static workedOf(message: Message, now: number): number {
+    return Object.isNull(message.startedAt) ? 0 : (Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt)) - Date.parse(message.startedAt);
+  }
+
+  private static shellOf(payload: JsonObject | null): ToolCallInput | null {
+    const command = payload?.[ProtocolResources.shellCommandField];
+    if (!Object.isString(command) || String.isNullOrWhitespace(command))
+      return null;
+    const language = payload?.[ProtocolResources.shellLanguageField];
+    return ToolCallInput.fromCode(command, Object.isString(language) && !String.isNullOrWhitespace(language) ? language : null);
+  }
+
+  private static outputLanguageOf(payload: JsonObject | null, field: string): string | null {
+    const language = payload?.[field];
+    return Object.isString(language) && !String.isNullOrWhitespace(language) ? language : null;
+  }
+
+  private static shellOutputOf(payload: JsonObject | null, entry: ActivityEntry): string | null {
+    const own = payload?.[ProtocolResources.shellOutputField];
+    const output = Object.isString(own) ? own : entry.result?.text ?? null;
+    return Object.isNull(output) || String.isNullOrWhitespace(output) ? null : output.replace(Resources.outerLineBreaksPattern, String.empty);
   }
 
   private static payloadOf(detail: MessageDetail): JsonObject | null {

@@ -7,22 +7,100 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Fixed
+
+- **Deleting:** deleting a chat, messages, a project or an organization, or rewinding a chat, now removes their content from TeamRun's database, its change log and its search index, and gives the space back to the disk in the background, so the delete doesn't wait on it; before, deleted content stayed in the file and the file never shrank (#494).
+- **Listing a long chat:** listing a chat's messages through `teamrun.messageList` no longer fails on a chat too large for one frame: the list keeps messages from the oldest up to 1 MiB, at least one, and the caller reads on after the last one it got (#632).
+
+## 0.0.17
+
+### Added
+
+- **Large pastes:** a paste over 256 KB is attached to the message as a text file, `pasted.txt`, instead of filling the composer (#631).
+
+### Fixed
+
+- **Long chats:** every chat opens however large; a reply or event over the size Noldova Desktop carries shows a preview of each very long value, loads the rest in ranges, shows a long tool output up to 4 MB with a line saying how much of it is shown, and an event too large to send reloads the chat instead of vanishing (#631).
+
+## 0.0.16
+
+### Added
+
+- **Compaction status:** while a teammate's provider compacts its context, automatically, through `/compact` or while idle, its reply says "Compacting context…" with its time, where it says "Thinking…", until the compaction ends, fails or is stopped; then the "compacted its context" step shows as before (#534).
+- **Plans view:** Clear finished plans, in a header over the plans, clears the chat's approved plans and those whose reply ended, as Clear finished tasks does in the Background tasks view; a plan that waits for approval or still runs stays, the chat keeps every plan, the clear lasts across a restart, and a reply that writes a newer plan shows again (#535).
+- **Extra folders:** a chat can have extra folders beside its main folder, such as a clone next to it, added from Add an extra folder… in the chat's menu or from the folder button in the chat's header, which counts them, names them in its tooltip, turns to the warning color while one is missing and removes one; teammates read and edit there as in the main folder, which stays the folder they start in, and the menu names each of the chat's providers that doesn't take extra folders, with the reason (#536).
+- **Scratch folders:** each chat has a scratch folder in TeamRun's data folder, outside your folders, for the scripts, notes, probes and outputs a teammate makes for itself, so they stay out of your project (#573).
+- **Chat details settings:** a new Chat details group in Settings has three switches: Live step, on by default, for a working reply's latest step; Why a reply started, off, for notes such as "Started when the background task … ended."; and Token counts, off, for the counts in a reply's footer, which its Stats panel lists either way (#521).
+- **Teammates and organizations:** teammates can create, rename, move and delete organizations and their departments, place teammates in them and set whom they report to, each change asking you first and only in an organization the teammate belongs to; they can read such an organization whole, and read every teammate setting they can change, the context window included (#576).
+- **Left menu order:** drag organizations, departments and teammates to a new place in the left menu, or move them with Move row up and Move row down (#572).
+- **Organization view:** a Chat toggle in the header shows or hides the chat; with it hidden, the chart takes the whole width at the same zoom and place, and showing it again brings back the same recipient, draft and scroll position (#541).
+- **Colored output:** a command step's card shows its command as its input and only the command's result as its output; a command that prints one file, such as `cat`, `head`, `tail`, `sed -n`, `type` or `Get-Content`, and a provider's file read show the output in the file's language's colors, with the line numbers of Claude's Read kept plain (#522).
+
 ### Changed
 
-- **Deleting:** deleting a chat, messages, a project or an organization, or rewinding a chat, removes their content from TeamRun's database, its change log and its search index, and gives the space back to the disk in the background, so the delete doesn't wait on it; an earlier database is converted once on the first start (#494).
-- **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.34 (#494):
-  - on Windows and Linux, Alt with a menu's underlined letter opens that menu, from anywhere in the window;
-  - on macOS, a setting, Hide from the Dock while no window is open, takes TeamRun out of the Dock and the app switcher once its last window closes, while the menu bar icon is on;
-  - on Windows, uninstalling right after an install waits longer for the antivirus to let the program go.
+- **Default layout:** a fresh install and Reset the layout put Git on the left, as a tab beside Explorer, which stays first and shows, and start the bottom dock, with Activity and Changes, collapsed to their icons; the right dock keeps Background tasks and Pages above Plans and Sub-agents, and a layout you changed stays as you left it (#606).
+- **Pages view:** page rows sit flat on the view as other lists' rows do, with the hover fill only while hovered or focused from the keyboard and the selected fill on the open page; a row's More button sits on its title's line, and the Pages tab no longer counts the chat's pages.
+- **Plans view:** each plan card's copy button stays shown, in the muted text color and in the text color while hovered or focused from the keyboard, so the step counts of cards side by side line up; the teammate's avatar is 1.25rem, the copy icon's size (#516).
+- **Quit and update with checkpoints:** TeamRun ships Checkpoints 0.0.15, whose checkpoints protocol Git takes too, so the app holds one copy of it; the question before quitting or updating also lists a checkpoint being saved, restored or deleted, and a store's housekeeping, such as "Saving a checkpoint of <folder>."; Stop cancels it as a cancel would, leaving no checkpoint from a stopped save.
+- **Quit and update:** Noldova Desktop now asks before quitting or updating while work runs apart from a reply, naming each by its teammate: a background task, a sub-agent, or a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder; Stop ends the tasks and sub-agents, and Wait waits for them (#546).
+- **Git:** TeamRun ships Git 0.0.31 with code-editor 0.0.6 (#530, #497, #592, #601, #627, #618):
+  - the Git pane's changed files, a pull request's Files tab and a commit's files start as a tree; Folders and List stay in each layout menu;
+  - clicking a changed file's name opens its diff as a document in the center, where you edit the working tree and stage, unstage or revert each change from the bar at its start; the row's expand button still shows the diff inline;
+  - a branch's pull request checks are read again while they run, and the question before quitting or updating lists a Git write still running, such as "Git: Rebasing in site";
+  - the conflict views' scrollbars meet their boxes' borders.
+- **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.38 (#552, #625):
+  - on Windows, TeamRun started with "Run as administrator" opens its own window beside yours and keeps its own data, which starts with a copy of your settings;
+  - on Windows, the tray hint and the refused stop key's notice leave the notification center when TeamRun quits;
+  - on Windows, what a stopped program started gets the rest of the grace to exit before it is ended by force;
+  - an Escape right after another one closed a menu gives the focus back to the field that opened it.
+- **Terminal:** TeamRun ships terminal 0.0.19 (#583, #587, #610, #596):
+  - fish is integrated, with its prompts, command marks, Tab list and folder changes, and on macOS and Linux the shell menu offers the shells the terminal integrates, bash, zsh, fish and pwsh;
+  - a command running in a terminal is asked about before quitting or updating, rather than ended unasked.
+- **Replies:** a teammate's reply names only the teammate and the reply's state in its header; the provider it ran on moves into the tooltip of the teammate's name and avatar, before the model and effort, such as "Codex · gpt-5 · high" (#543).
+- **Woken replies:** a reply that a teammate's background task or sub-agent wakes shows as part of the teammate's message it continues, with no avatar or name again and a tighter gap above it (#518).
+- **Working replies:** a reply's narration between its steps folds into its Working block while the reply runs, not only once it ends (#527).
+- **Background tasks view:** each task is one compact row, with its state's glyph at its start, the command across the row and its time, short and muted, at its end, so a long command shows more of itself (#526).
+- **Markdown:** the wake line, the Activity panel and question cards render Markdown as a reply does, with a chat's id as a link to the chat (#566).
+- **Waiting messages:** why a message waits or failed shows in its chip's tooltip rather than on a line under it, and the list lines up with the reply's text (#574).
+- **Edited files:** a reply's files card leaves out the files its commands only send their output to, such as `probes/timing.log` in `npm test > probes/timing.log`; the Changes panel still lists them (#529).
+- **Plans view:** once a teammate plans again after a reply stopped with its plan unfinished, the view shows only the newer plan; the stopped one stays in the chat (#568).
+
+### Fixed
+
+- **Context window with Claude:** a teammate's chosen window now applies even when your Claude Code settings set `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which before held every TeamRun chat with Claude to that size, and a reply that still gets less than was chosen ends with a note naming what caps it (#565).
+- **Quit and start:** TeamRun now needs Noldova Desktop 0.0.36, which ends TeamRun's runtime and its child processes at quit even when a reply or a command hangs, and ends a hung runtime at the next start instead of failing with "A runtime held the data directory but was not reachable within 60 s"; on Windows, a runtime started from Git Bash finds `SystemRoot` again, so it finds Windows PowerShell and no longer logs "SystemRoot is not set" on every program start (#533).
+- **Background tasks with Claude:** a task that ends just as its teammate's reply finishes, after the reply's last step, now wakes the teammate with its result, and tasks that end together wake it once with all their results; before, no reply started for it (#523).
+- **Organization chats:** a new chat opened for a teammate from the Organization view has that teammate answer, rather than the default provider (#569).
+- **Narrow Organization view:** the chat's composer stays whole inside the view; when the view is too short, the chat's recipients and history give up height first, then the chart (#563).
+- **Composer bar:** the bar makes room for Stop as soon as a reply starts, and a folded label stays inside its picker rather than widening the chat (#555).
+- **Long chats:** the newest reply keeps its place, and its plan's Approve plan, when the rows above it in a long chat load out of order (#440).
+
+## 0.0.15
+
+### Changed
+
+- **Replies a background task started:** the note at their top names the task by its short description, such as "Started when the background task Run the probes ended.", stays on one line, and shows the whole command in a tooltip (#513).
+- **Edited files:** a reply's list of the files it changed folds under its summary line, such as "Edited 11 files", closed until you open it with the chevron; the Changes panel still lists them open (#511).
+- **Provider updates:** Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm shows a newer version from the npm registry with Update to it, OpenCode's within its major version 1, which runs npm's global install in the same place; any other provider's heading says how the copy you have is updated, with Homebrew, winget, npm or its own update command, or that it updates on its own only where it really does, and refreshing Your providers checks for newer versions too (#508).
+- **Antigravity:** TeamRun installs and updates Antigravity's latest server, 1.3.0 or newer, taking its version and checksum from the ACP registry and the build only from Google's own release folder; when the registry can't be reached, the installed server keeps working and its heading says the check failed (#509).
+- **Documentation site:** its header and footer marks, its favicon and touch icon come from `@noldova/brand`, as the app's icons do, in both themes, and its share image is drawn with them (#506).
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.33, whose build takes TeamRun's icons straight from `@noldova/brand` 0.0.3 (#502):
   - on macOS, a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows;
   - Escape on a control of a view's toolbar band gives the focus back in one press, even while its tooltip shows;
   - closing a tab puts the focus in the page of the tab that becomes active, where it last was.
+- **Checkpoints and Git:** TeamRun ships checkpoints 0.0.14 and Git 0.0.25, which takes any checkpoints and terminal release in its range (#539):
+  - a reply's capture of an unchanged folder walks only what changed since the last one, so in a large folder it takes a fraction of the time;
+  - a file over 10 MiB that no reply touched no longer shows as "Changed while this reply ran, but not by its tools" under every reply;
+  - checkpoints now follow the folder's `.gitignore` files by default, so ignored build output such as `node_modules` stays out of checkpoints and out of the 1 GiB limit; anyone who had Follow .gitignore files off and wants it off should turn it off again.
 - **Terminal and Git:** TeamRun ships terminal 0.0.16 and Git 0.0.24 (#488):
   - Ctrl+V pastes in every shell on Windows, Git Bash and Command Prompt included, as in Windows Terminal;
   - Esc in a terminal restores its maximized dock while no full-screen program runs;
   - the first terminal on Windows starts sooner, and the Choose a shell button shows once the shells arrive;
   - the completion list lists again after Backspace shortens the word, and Enter goes to the shell while none of its choices fits.
+
+### Fixed
+
+- **Claude chats that compact:** a reply whose start compacts the chat's context no longer opens an empty second reply that stays Running and holds the next message; a reply that Claude Code leaves unanswered ends with a note saying so, and Stop ends it at once while Claude Code is idle (#531).
 
 ## 0.0.14
 

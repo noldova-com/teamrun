@@ -71,6 +71,7 @@ export class SummaryTurnTests {
     const refused = await Assert.throwsAsync(() => turn.onApprovalRequested(new ApprovalAsk("r-2", ApprovalKind.Command, "shell", "Run the tests", null, [allow])), ApprovalNotDeniableException);
     await turn.onStartedAsync();
     turn.onThinking();
+    turn.onCompacting();
     await turn.onQuestionsPostedAsync();
     await turn.onObservedAsync();
     await turn.onUsageAsync();

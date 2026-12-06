@@ -7,7 +7,7 @@
  */
 
 import { ChangeOperation } from "@noldova/context.data";
-import { MigrationBuilder, SqlQuery } from "@noldova/context.data.sql";
+import { MigrationBuilder, type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -105,17 +105,17 @@ export class ChatNamesMigrationTests {
     {
       const before = MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof ChatNamesMigration));
       await using legacy = await LegacyDatabaseContext.openAsync(directory.path, before);
-      const execute = async (statement: string, parameters: readonly (string | number)[]): Promise<number> => legacy.database.connection.executeAsync(new SqlQuery(statement, parameters));
-      await execute("INSERT INTO projects (id, rootPath, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')", [project.id, project.rootPath, JSON.stringify(project.toJson())]);
-      await execute("INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')", [teammate.id, "alice", JSON.stringify(teammate.toJson())]);
-      await execute("INSERT INTO conversations (id, projectId, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')", [chat.id, project.id, JSON.stringify(chat.toJson())]);
+      const legacyConnection = legacy.database.connection;
+      await ChatNamesMigrationTests.executeAsync(legacyConnection, "INSERT INTO projects (id, rootPath, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')", [project.id, project.rootPath, JSON.stringify(project.toJson())]);
+      await ChatNamesMigrationTests.executeAsync(legacyConnection, "INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')", [teammate.id, "alice", JSON.stringify(teammate.toJson())]);
+      await ChatNamesMigrationTests.executeAsync(legacyConnection, "INSERT INTO conversations (id, projectId, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')", [chat.id, project.id, JSON.stringify(chat.toJson())]);
       for (const message of [sent, reply])
-        await execute("INSERT INTO messages (id, conversationId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, 't', 't')",
+        await ChatNamesMigrationTests.executeAsync(legacyConnection, "INSERT INTO messages (id, conversationId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, 't', 't')",
           [message.id, chat.id, message.sequence, message.status, JSON.stringify(ChatNamesMigrationTests.oldMessage(message))]);
-      await execute("INSERT INTO conversationTeammates (conversationId, teammateId, json, joinedAt) VALUES (?, ?, ?, 't')",
+      await ChatNamesMigrationTests.executeAsync(legacyConnection, "INSERT INTO conversationTeammates (conversationId, teammateId, json, joinedAt) VALUES (?, ?, ?, 't')",
         [chat.id, teammate.id, JSON.stringify(ChatNamesMigrationTests.old(member))]);
-      await execute("INSERT INTO drafts (conversationId, json, revision, updatedAt) VALUES (?, ?, 3, 't')", [chat.id, JSON.stringify(ChatNamesMigrationTests.old(draft))]);
-      await execute("INSERT INTO readingPositions (conversationId, json, updatedAt) VALUES (?, ?, 't')", [chat.id, JSON.stringify(ChatNamesMigrationTests.old(position))]);
+      await ChatNamesMigrationTests.executeAsync(legacyConnection, "INSERT INTO drafts (conversationId, json, revision, updatedAt) VALUES (?, ?, 3, 't')", [chat.id, JSON.stringify(ChatNamesMigrationTests.old(draft))]);
+      await ChatNamesMigrationTests.executeAsync(legacyConnection, "INSERT INTO readingPositions (conversationId, json, updatedAt) VALUES (?, ?, 't')", [chat.id, JSON.stringify(ChatNamesMigrationTests.old(position))]);
       await legacy.database.changeFeed.appendAsync("Conversation", chat.id, ChangeOperation.Insert, JSON.stringify(chat.toJson()));
       await legacy.database.changeFeed.appendAsync("ConversationMember", "c1:t1", ChangeOperation.Insert, JSON.stringify(ChatNamesMigrationTests.old(member)));
       await legacy.database.changeFeed.appendAsync("Message", sent.id, ChangeOperation.Update, JSON.stringify(ChatNamesMigrationTests.oldMessage(sent)));
@@ -123,27 +123,25 @@ export class ChatNamesMigrationTests {
     }
     await using current = await TestDatabase.openAsync(directory.path);
     const connection = current.database.connection;
-    const names = async (statement: string): Promise<string> => (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("name")).join(",");
-    const json = async (statement: string): Promise<string> => (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("json")).join("\n");
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
-    Assert.areEqual("chatTeammates,chatWakes,chats", await names("SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
+    Assert.areEqual("chatTeammates,chatWakes,chats", await ChatNamesMigrationTests.namesAsync(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
     Assert.areEqual("chatId,chatId,chatId,chatId", (await Promise.all(["messages", "drafts", "readingPositions", "chatTeammates"]
-      .map(t => names(`SELECT name FROM pragma_table_info('${t}') WHERE name IN ('chatId', 'conversationId')`)))).join(","));
-    Assert.areEqual("IX_backgroundTasks_chatId,IX_chatTeammates_teammateId,IX_chatWakes_state,IX_chats_projectId,IX_messages_chatId_status,IX_runOutputs_chatId,IX_sustainAttempts_chatId,IX_waitingMessages_chatId",
-      await names("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_%' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
+      .map(t => ChatNamesMigrationTests.namesAsync(connection, `SELECT name FROM pragma_table_info('${t}') WHERE name IN ('chatId', 'conversationId')`)))).join(","));
+    Assert.areEqual("IX_backgroundTasks_chatId,IX_chatTeammates_teammateId,IX_chatWakes_state,IX_chats_projectId,IX_clearedPlans_chatId,IX_messages_chatId_status,IX_runOutputs_chatId,IX_sustainAttempts_chatId,IX_waitingMessages_chatId",
+      await ChatNamesMigrationTests.namesAsync(connection, "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_%' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
     Assert.areEqual("CREATE UNIQUE INDEX \"UX_messages_chatId_sequence\" ON \"messages\" (\"chatId\", \"sequence\")",
       (await connection.queryAsync(new SqlQuery("SELECT sql FROM sqlite_master WHERE name = 'UX_messages_chatId_sequence'")))[0]?.readString("sql"));
     Assert.areEqual(0, (await connection.queryAsync(new SqlQuery("PRAGMA foreign_key_check"))).length);
     await Assert.throwsAsync(() => connection.executeAsync(new SqlQuery("INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES ('missing', '{}', 1, 't')")), Error);
-    Assert.areEqual(JSON.stringify(chat.toJson()), ChatNamesMigrationTests.read(await json("SELECT json FROM chats"), Chat));
+    Assert.areEqual(JSON.stringify(chat.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM chats"), Chat));
     Assert.areEqual([sent, reply].map(t => JSON.stringify(t.toJson())).join("\n"),
-      (await json("SELECT json FROM messages ORDER BY sequence")).split("\n").map(t => ChatNamesMigrationTests.read(t, Message)).join("\n"));
+      (await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM messages ORDER BY sequence")).split("\n").map(t => ChatNamesMigrationTests.read(t, Message)).join("\n"));
     Assert.areEqual(JSON.stringify(ChatNamesMigrationTests.toolPayload),
-      JSON.stringify(JsonReader.parse(await json("SELECT json FROM messages WHERE id = 'm2'")).readObjectArray("details")[0]?.readValue("payload")));
-    Assert.areEqual(JSON.stringify(member.toJson()), ChatNamesMigrationTests.read(await json("SELECT json FROM chatTeammates"), ChatMember));
-    Assert.areEqual(JSON.stringify(draft.toJson()), ChatNamesMigrationTests.read(await json("SELECT json FROM drafts"), Draft));
-    Assert.areEqual(JSON.stringify(position.toJson()), ChatNamesMigrationTests.read(await json("SELECT json FROM readingPositions"), ChatPosition));
+      JSON.stringify(JsonReader.parse(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM messages WHERE id = 'm2'")).readObjectArray("details")[0]?.readValue("payload")));
+    Assert.areEqual(JSON.stringify(member.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM chatTeammates"), ChatMember));
+    Assert.areEqual(JSON.stringify(draft.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM drafts"), Draft));
+    Assert.areEqual(JSON.stringify(position.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM readingPositions"), ChatPosition));
     Assert.areEqual("Plans", (await new ConversationsService(current).findAsync(chat.id))?.title);
     Assert.areEqual(JSON.stringify([position.toJson()]), JSON.stringify((await new ReadingPositionsService(current).listAsync()).map(t => t.toJson())));
     const changes = await current.database.changeFeed.readAfterAsync(0);
@@ -168,6 +166,18 @@ export class ChatNamesMigrationTests {
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
     Assert.areEqual("UX_messages_chatId_sequence", indexes.map(t => t.readString("name")).join(","));
+  }
+
+  private static async executeAsync(connection: SqlConnection, statement: string, parameters: readonly (string | number)[]): Promise<number> {
+    return connection.executeAsync(new SqlQuery(statement, parameters));
+  }
+
+  private static async namesAsync(connection: SqlConnection, statement: string): Promise<string> {
+    return (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("name")).join(",");
+  }
+
+  private static async jsonAsync(connection: SqlConnection, statement: string): Promise<string> {
+    return (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("json")).join("\n");
   }
 
   private static read(json: string, model: IStoredModelType): string {

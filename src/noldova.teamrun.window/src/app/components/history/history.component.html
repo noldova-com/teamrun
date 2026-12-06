@@ -24,10 +24,10 @@ LICENSE file in the root directory of this source tree.
       } @else if (wakeOf(item); as received) {
         <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" />
       } @else {
-        <nol-teamrun-history-message [message]="item" [labelId]="labelId" [flashStart]="item.id === flashRowId() ? flashStart() : null"
+        <nol-teamrun-history-message [message]="shownOf(item)" [groups]="groups()" [labelId]="labelId" [flashStart]="item.id === flashRowId() ? flashStart() : null"
           [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"
           [flashedSteerId]="item.id === flashRowId() && item.id !== flashId() ? flashId() : null"
-          [awaitsFlash]="item.id === flashRowId() && flashStart() === null" (flashReady)="startFlash()" />
+          [awaitsFlash]="item.id === flashRowId() && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" (flashReady)="startFlash()" />
       }
     </ng-template>
   </nol-virtual-list>

@@ -10,9 +10,9 @@ import { Component, DestroyRef, type InputSignal, type Signal, type WritableSign
   from "@angular/core";
 
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
-import { NameOrder, type Teammate } from "@noldova/teamrun.protocol";
-import { IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
+import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { NameOrder, ProviderAbility, type Teammate } from "@noldova/teamrun.protocol";
+import { IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { CatalogReads } from "../../models/catalog-reads";
@@ -30,7 +30,7 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
 
 @Component({
   selector: "nol-teamrun-conversation-members",
-  imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TeammateAvatarComponent, TooltipDirective],
+  imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, TeammateAvatarComponent, TooltipDirective],
   providers: [ComposerDefaultService.provider],
   templateUrl: "./conversation-members.component.html",
   styleUrl: "./conversation-members.component.css",
@@ -46,12 +46,22 @@ export class ConversationMembersComponent {
   private readonly defaults: ComposerDefaultService = inject(ComposerDefaultService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
+  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
 
   public readonly conversationId: InputSignal<string> = input.required<string>();
 
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.store.conversation(this.conversationId())?.attachedFolder ?? null);
+  protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? []);
+  protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
+  protected readonly extraFoldersLabel: Signal<string> = computed(() => this.extraFolders().length === 0 ? Resources.addFolderLabel
+    : Resources.formatExtraFoldersLabel(this.extraFolders().length, this.extraFolders().filter(t => this.isMissing(t)).length));
+  protected readonly extraFoldersTooltip: Signal<string> = computed(() => {
+    const names = this.extraFolders().map(t => Resources.formatExtraFolderLine(this.folderNameOf(t), this.isMissing(t)));
+    return [names.length === 0 ? this.extraFoldersLabel() : Resources.formatExtraFoldersTooltip(this.extraFoldersLabel(), names), ...this.refusals()]
+      .join(Resources.titleSeparator);
+  });
   protected readonly others: Signal<readonly Teammate[]> = computed(() => this.store.teammates().filter(t => !this.members().includes(t)));
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
   private readonly catalogReads: CatalogReads = new CatalogReads();
@@ -70,9 +80,29 @@ export class ConversationMembersComponent {
       .join(Resources.titleSeparator);
   });
 
+  protected readonly refusals: Signal<readonly string[]> = computed(() => {
+    const kinds = new Set([this.defaultKind(), ...this.members().map(t => this.store.providers().find(u => u.id === t.providerId)?.kind ?? null)]);
+    return this.store.kinds().filter(t => kinds.has(t.id)).flatMap(t => {
+      const reason = t.reasonAgainst(ProviderAbility.ExtraFolders);
+      return Object.isNull(reason) ? [] : [Resources.formatExtraFoldersRefused(t.displayName, reason)];
+    });
+  });
+
   public constructor() {
     const resynced: WritableSignal<number> = signal(0);
-    inject(DestroyRef).onDestroy(EngineResync.on(inject(WindowPartTokens.context), () => resynced.update(t => t + 1)));
+    inject(DestroyRef).onDestroy(EngineResync.on(this.context, () => resynced.update(t => t + 1)));
+    effect(() => {
+      resynced();
+      const conversationId = this.conversationId();
+      const folders = this.extraFolders();
+      untracked(() => this.missingFolders.set([]));
+      if (folders.length === 0)
+        return;
+      void this.store.missingFoldersAsync(conversationId).then(missing => {
+        if (conversationId === this.conversationId() && folders === this.extraFolders())
+          this.missingFolders.set(missing);
+      }, () => undefined);
+    });
     effect(() => {
       resynced();
       const kind = this.defaultKind();
@@ -88,6 +118,16 @@ export class ConversationMembersComponent {
         }
       });
     });
+  }
+
+  protected isMissing(folder: string): boolean {
+    return this.missingFolders().includes(folder);
+  }
+
+  protected async addFolder(): Promise<void> {
+    const folder = await this.context.chooseFolderAsync();
+    if (!Object.isNull(folder))
+      await this.store.addFolder(this.conversationId(), folder);
   }
 
   protected folderNameOf(folder: string): string {

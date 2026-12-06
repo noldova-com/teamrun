@@ -7,6 +7,7 @@
  */
 
 import { Resources as CoreResources } from "@noldova/teamrun.core";
+import { EventName } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 export class Resources {
@@ -115,8 +116,24 @@ export class Resources {
   public static readonly crashPipeVariable: string = "CHROME_CRASHPAD_PIPE_NAME";
   public static readonly errorField: string = "error";
   public static readonly argumentsField: string = "arguments";
+  public static readonly wireIdField: string = "id";
+  public static readonly wireChatIdField: string = "chatId";
+  public static readonly wireSequenceField: string = "sequence";
+  public static readonly wireAuthorField: string = "author";
+  public static readonly wireKindField: string = "kind";
+  public static readonly wireTextField: string = "text";
+  public static readonly wireDetailsField: string = "details";
+  public static readonly wireDetailField: string = "detail";
+  public static readonly wireMessageIdField: string = "messageId";
+  public static readonly wireMessagesField: string = "messages";
+  public static readonly wireHasEarlierField: string = "hasEarlier";
+  public static readonly wireHasLaterField: string = "hasLater";
+  public static readonly firstHighSurrogate: number = 0xd800;
+  public static readonly lastHighSurrogate: number = 0xdbff;
+  public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
+  public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ConversationDeleted]);
   public static readonly replyFailedNotice: string = "replyFailed";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
@@ -273,7 +290,8 @@ export class Resources {
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
   public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, and how much of its plan is used where the provider reports it.";
   public static readonly checkProviderDescription: string = "Checks a provider's sign-in and gives its status.";
-  public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, provider, model, effort, chats, usage, and its department and manager in each organization.";
+  public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, provider, model, effort, context window (null for the provider's own) and its model's bounds, "
+    + "chats, usage, and its department and manager in each organization.";
   public static readonly projectIdDescription: string = "The id of the project whose chats to list; every project's and the chats without one when left out.";
   public static readonly chatIdDescription: string = "The id of the chat.";
   public static readonly beforeDescription: string = "Lists only the messages before this sequence number.";
@@ -304,6 +322,20 @@ export class Resources {
   public static readonly deleteTeammateTool: string = "teamrun_delete_teammate";
   public static readonly organizationPlaceTool: string = "teamrun_organization_place";
   public static readonly messageReportTool: string = "teamrun_message_report";
+  public static readonly readOrganizationTool: string = "teamrun_read_organization";
+  public static readonly createOrganizationTool: string = "teamrun_create_organization";
+  public static readonly renameOrganizationTool: string = "teamrun_rename_organization";
+  public static readonly moveOrganizationTool: string = "teamrun_move_organization";
+  public static readonly deleteOrganizationTool: string = "teamrun_delete_organization";
+  public static readonly createUnitTypeTool: string = "teamrun_create_unit_type";
+  public static readonly renameUnitTypeTool: string = "teamrun_rename_unit_type";
+  public static readonly deleteUnitTypeTool: string = "teamrun_delete_unit_type";
+  public static readonly createUnitTool: string = "teamrun_create_unit";
+  public static readonly updateUnitTool: string = "teamrun_update_unit";
+  public static readonly moveUnitTool: string = "teamrun_move_unit";
+  public static readonly deleteUnitTool: string = "teamrun_delete_unit";
+  public static readonly placeTeammateTool: string = "teamrun_place_teammate";
+  public static readonly removeTeammateFromOrganizationTool: string = "teamrun_remove_teammate_from_organization";
   public static readonly openProjectTitle: string = "Open a project";
   public static readonly forgetProjectTitle: string = "Forget a project";
   public static readonly createChatTitle: string = "Create a chat";
@@ -319,6 +351,20 @@ export class Resources {
   public static readonly deleteTeammateTitle: string = "Delete a teammate";
   public static readonly organizationPlaceTitle: string = "See your place in your organizations";
   public static readonly messageReportTitle: string = "Message a report";
+  public static readonly readOrganizationTitle: string = "Read your organizations";
+  public static readonly createOrganizationTitle: string = "Create an organization";
+  public static readonly renameOrganizationTitle: string = "Rename an organization";
+  public static readonly moveOrganizationTitle: string = "Move an organization";
+  public static readonly deleteOrganizationTitle: string = "Delete an organization";
+  public static readonly createUnitTypeTitle: string = "Create a unit type";
+  public static readonly renameUnitTypeTitle: string = "Rename a unit type";
+  public static readonly deleteUnitTypeTitle: string = "Delete a unit type";
+  public static readonly createUnitTitle: string = "Create a unit";
+  public static readonly updateUnitTitle: string = "Change a unit";
+  public static readonly moveUnitTitle: string = "Move a unit";
+  public static readonly deleteUnitTitle: string = "Delete a unit";
+  public static readonly placeTeammateTitle: string = "Place a teammate in an organization";
+  public static readonly removeTeammateFromOrganizationTitle: string = "Remove a teammate from an organization";
   public static readonly openProjectDescription: string = "Opens a folder as a TeamRun project and gives the project.";
   public static readonly forgetProjectDescription: string = "Forgets a project and deletes its chats, after the person allows it; the folder's files stay.";
   public static readonly createChatDescription: string = "Starts an empty chat in a project, or without one in a folder of its own, and gives the chat; "
@@ -339,8 +385,40 @@ export class Resources {
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
   public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
-  public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model or effort, after the person allows it; what is left out stays.";
+  public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
+    + "what is left out stays.";
   public static readonly deleteTeammateDescription: string = "Deletes a teammate, after the person allows it.";
+  public static readonly readOrganizationDescription: string = "Gives the whole of each organization you belong to, or of organization_id: "
+    + "its unit types, its units with their type, parent and lead, and its teammates with their unit and whom they report to, in the order the "
+    + "left menu shows them, with the ids the organization tools take.";
+  public static readonly createOrganizationDescription: string = "Creates an organization, last in the left menu, after the person allows it, "
+    + "places you at its top so you can build it, and gives it; if placing you fails, it still gives the organization and says why.";
+  public static readonly createUnitTypeDescription: string = "Adds a unit type, such as Team or Department, to an organization you belong to, "
+    + "after the person allows it, and gives it; every unit has one.";
+  public static readonly renameUnitTypeDescription: string = "Renames a unit type of an organization you belong to, after the person allows it.";
+  public static readonly deleteUnitTypeDescription: string = "Deletes a unit type of an organization you belong to that no unit has, after the person allows it.";
+  public static readonly renameOrganizationDescription: string = "Renames an organization you belong to, after the person allows it.";
+  public static readonly moveOrganizationDescription: string = "Moves an organization you belong to to a new place among the organizations, "
+    + "as dragging it in the left menu does, after the person allows it.";
+  public static readonly deleteOrganizationDescription: string = "Deletes an organization you belong to, with its units and its teammates' places, "
+    + "after the person allows it; the teammates themselves stay, and its chats lose their place in it and their link to it.";
+  public static readonly createUnitDescription: string = "Adds a unit to an organization you belong to, last among its siblings, after the person allows it: "
+    + "at the top, or under under_unit_id or under_teammate_id; lead_id names the teammate who leads it, who moves into the unit "
+    + "and stops leading any other unit.";
+  public static readonly updateUnitDescription: string = "Renames a unit of an organization you belong to, changes its type, or sets who leads it, "
+    + "after the person allows it; what is left out stays, and a new lead moves into the unit and stops leading any other unit.";
+  public static readonly moveUnitDescription: string = "Moves a unit of an organization you belong to, after the person allows it: under another unit "
+    + "with under_unit_id, under a teammate with under_teammate_id, or to the top with under_unit_id null, and to a place among its siblings with order, "
+    + "as dragging it in the left menu does; left out, it stays under its parent, and keeps its place there or goes last under a new one.";
+  public static readonly deleteUnitDescription: string = "Deletes a unit of an organization you belong to, after the person allows it; "
+    + "its units and teammates move up to its parent.";
+  public static readonly placeTeammateDescription: string = "Adds a teammate to an organization you belong to, or moves it there, after the person allows it: "
+    + "into a unit with under_unit_id, reporting to another teammate with under_teammate_id, or to the top with under_unit_id null, and to a place "
+    + "among its siblings with order, as dragging it in the left menu does; left out, it stays under its parent, or goes to the top when new, "
+    + "and keeps its place there or goes last under a new one.";
+  public static readonly removeTeammateFromOrganizationDescription: string = "Removes a teammate's place in an organization you belong to, "
+    + "after the person allows it; the teammate itself stays, the units and teammates under it move up to its parent, "
+    + "it stops leading any unit, and the chats placed under it lose their place.";
   public static readonly folderArgument: string = "folder";
   public static readonly titleArgument: string = "title";
   public static readonly teammateIdArgument: string = "teammate_id";
@@ -353,6 +431,11 @@ export class Resources {
   public static readonly effortArgument: string = "effort";
   public static readonly wakeWhenDoneArgument: string = "wake_when_done";
   public static readonly contextWindowArgument: string = "context_window";
+  public static readonly orderArgument: string = "order";
+  public static readonly typeIdArgument: string = "type_id";
+  public static readonly leadIdArgument: string = "lead_id";
+  public static readonly underUnitIdArgument: string = "under_unit_id";
+  public static readonly underTeammateIdArgument: string = "under_teammate_id";
   public static readonly folderDescription: string = "The project's folder, as a full path.";
   public static readonly changedProjectIdDescription: string = "The id of the project.";
   public static readonly targetProjectIdDescription: string = "The id of the project to move the chat to.";
@@ -364,6 +447,19 @@ export class Resources {
   public static readonly newChatUnitIdDescription: string = "The id of the unit in that organization to place the chat under.";
   public static readonly newChatTeammateIdDescription: string = "The id of the teammate in that organization to place the chat under.";
   public static readonly reportIdDescription: string = "The id of your direct report.";
+  public static readonly organizationIdDescription: string = "The id of one of your organizations.";
+  public static readonly readOrganizationIdDescription: string = "The id of one of your organizations; all of them when left out.";
+  public static readonly organizationNameDescription: string = "The organization's name.";
+  public static readonly unitIdDescription: string = "The id of the unit in that organization.";
+  public static readonly unitNameDescription: string = "The unit's name.";
+  public static readonly typeIdDescription: string = "The id of the unit type in that organization.";
+  public static readonly unitTypeNameDescription: string = "The unit type's name.";
+  public static readonly unitTypeDescription: string = "The id of one of the organization's unit types; its first type when a new unit leaves it out.";
+  public static readonly leadIdDescription: string = "The id of the teammate who leads the unit, or null for none.";
+  public static readonly underUnitIdDescription: string = "The id of the unit to go under, or null for the top of the organization.";
+  public static readonly underTeammateIdDescription: string = "The id of the teammate to go under, who is then the manager.";
+  public static readonly orderDescription: string = "The place among the new siblings, 0 first.";
+  public static readonly placedTeammateIdDescription: string = "The id of the teammate to place.";
   public static readonly reportOrganizationIdDescription: string = "The id of the organization, when the teammate reports to you in more than one; "
     + "the first such organization when left out.";
   public static readonly messageTextDescription: string = "The message, which may mention teammates as @<name>.";
@@ -385,6 +481,20 @@ export class Resources {
   public static readonly departmentIdField: string = "departmentId";
   public static readonly placeTeammateIdField: string = "placeTeammateId";
   public static readonly placeField: string = "place";
+  public static readonly parentField: string = "parent";
+  public static readonly folderField: string = "folder";
+  public static readonly orderField: string = "order";
+  public static readonly typeIdField: string = "typeId";
+  public static readonly leaderIdField: string = "leaderId";
+  public static readonly underUnitIdField: string = "underUnitId";
+  public static readonly underTeammateIdField: string = "underTeammateId";
+  public static readonly idField: string = "id";
+  public static readonly leadIdField: string = "leadId";
+  public static readonly unitIdField: string = "unitId";
+  public static readonly reportsToIdField: string = "reportsToId";
+  public static readonly unitTypesField: string = "unitTypes";
+  public static readonly unitsField: string = "units";
+  public static readonly teammatesField: string = "teammates";
   public static readonly reportIdField: string = "reportId";
   public static readonly sentField: string = "sent";
   public static readonly titleField: string = "title";
@@ -411,6 +521,19 @@ export class Resources {
   public static readonly modelLabel: string = "Model";
   public static readonly effortLabel: string = "Effort";
   public static readonly contextWindowLabel: string = "Context window";
+  public static readonly organizationLabel: string = "Organization";
+  public static readonly unitLabel: string = "Unit";
+  public static readonly unitsLabel: string = "Units";
+  public static readonly teammatesLabel: string = "Teammates";
+  public static readonly typeLabel: string = "Type";
+  public static readonly unitTypeLabel: string = "Unit type";
+  public static readonly leadLabel: string = "Lead";
+  public static readonly underLabel: string = "Under";
+  public static readonly reportsToLabel: string = "Reports to";
+  public static readonly positionLabel: string = "Position";
+  public static readonly topValue: string = "Top of the organization";
+  public static readonly atTopLabel: string = "At its top";
+  public static readonly noLeadValue: string = "None";
   public static readonly noProviderValue: string = "No provider";
   public static readonly changedBeforeAllowed: string = "What the person allowed changed before TeamRun acted, so nothing changed.";
   public static readonly ownChatRefused: string = "A teammate can't delete the chat it is answering in, since its reply couldn't record the result.";
@@ -422,9 +545,14 @@ export class Resources {
   public static readonly chatFilesNotCounted: string = "Couldn't count the chat's files, so nothing changed.";
   public static readonly chatFilesMoveRefused: string = "A teammate can't move a chat without a project whose folder holds files; the person moves it with Move to project… in TeamRun's window, which asks first.";
   public static readonly noRunningTurn: string = "This call's turn has ended, so it can't send as its teammate.";
+  public static readonly organizationSubjectMissing: string = "The organization, unit, unit type or teammate this change names doesn't exist, so nothing changed.";
+  public static readonly unscopedCallRefused: string = "The call names no chat and teammate, so nothing changed.";
   public static readonly teammateOnlyRefused: string = "Only a teammate can use this; the default teammate has no place in an organization.";
   public static readonly placeIncomplete: string = "Name organization_id with exactly one of unit_id or teammate_id to place a chat.";
   public static readonly placeOutsideRefused: string = "A chat can be placed only in an organization you belong to.";
+  public static readonly organizationOutsideRefused: string = "A teammate can change only an organization it belongs to.";
+  public static readonly organizationReadOutsideRefused: string = "A teammate can read only an organization it belongs to.";
+  public static readonly underIncomplete: string = "Name at most one of under_unit_id or under_teammate_id.";
   public static readonly subAgentNoRunningTurn: string = "This call's turn has ended, so it has no sub-agents to start, wait for or stop.";
   public static readonly startSubAgentTool: string = "teamrun_start_sub_agent";
   public static readonly waitSubAgentsTool: string = "teamrun_wait_sub_agents";
@@ -478,6 +606,14 @@ export class Resources {
   public static readonly permissionExpired: string = "Nobody answered in time, so nothing changed.";
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
+
+  public static formatReplyTooLarge(method: string, length: number, limit: number): string {
+    return `The reply to ${method} is ${length} characters, over the frame limit of ${limit}, so it was not sent.`;
+  }
+
+  public static formatEventTooLarge(name: string, length: number, limit: number): string {
+    return `The event ${name} is ${length} characters, over the frame limit of ${limit}, so it was not sent.`;
+  }
 
   public static formatSharedMcpAccountInactive(account: string): string {
     return `The ${account} module isn't on, so TeamRun can't use its sign-in.`;
@@ -564,6 +700,63 @@ export class Resources {
 
   public static formatDeleteTeammateRequest(name: string): string {
     return `Delete the teammate ${name}`;
+  }
+
+  public static formatCreateOrganizationRequest(name: string): string {
+    return `Create the organization "${name}"`;
+  }
+
+  public static formatCreatorNotPlaced(organizationId: string, reason: string): string {
+    return `The organization ${organizationId} was created, but placing you at its top failed: ${reason} The organization tools refuse you there until the person `
+      + "places you in it; don't create it again.";
+  }
+
+  public static formatRenameOrganizationRequest(name: string): string {
+    return `Rename the organization "${name}"`;
+  }
+
+  public static formatMoveOrganizationRequest(name: string): string {
+    return `Move the organization "${name}"`;
+  }
+
+  public static formatDeleteOrganizationRequest(name: string): string {
+    return `Delete the organization "${name}"`;
+  }
+
+  public static formatCreateUnitTypeRequest(name: string, organization: string): string {
+    return `Add the unit type "${name}" to "${organization}"`;
+  }
+
+  public static formatRenameUnitTypeRequest(name: string): string {
+    return `Rename the unit type "${name}"`;
+  }
+
+  public static formatDeleteUnitTypeRequest(name: string): string {
+    return `Delete the unit type "${name}"`;
+  }
+
+  public static formatCreateUnitRequest(name: string, organization: string): string {
+    return `Add the unit "${name}" to "${organization}"`;
+  }
+
+  public static formatUpdateUnitRequest(name: string): string {
+    return `Change the unit "${name}"`;
+  }
+
+  public static formatMoveUnitRequest(name: string): string {
+    return `Move the unit "${name}"`;
+  }
+
+  public static formatDeleteUnitRequest(name: string): string {
+    return `Delete the unit "${name}"`;
+  }
+
+  public static formatPlaceTeammateRequest(name: string, organization: string): string {
+    return `Place ${name} in "${organization}"`;
+  }
+
+  public static formatRemoveTeammateFromOrganizationRequest(name: string, organization: string): string {
+    return `Remove ${name} from "${organization}"`;
   }
 
   public static formatCommand(productSlug: string, moduleId: string): string {
@@ -654,5 +847,13 @@ export class Resources {
 
   public static formatSharedMcpRefreshFailed(reason: string): string {
     return `TeamRun couldn't renew its sign-in. ${reason}`;
+  }
+
+  public static formatLastingWorkUnread(reason: string): string {
+    return `TeamRun couldn't read the work that runs apart from a reply, so a restart may not ask about it: ${reason}`;
+  }
+
+  public static formatLastingWorkNotStopped(description: string, reason: string): string {
+    return `TeamRun couldn't stop the work "${description}" when asked to: ${reason}`;
   }
 }

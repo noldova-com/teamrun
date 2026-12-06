@@ -19,9 +19,9 @@ export class OrganizationMessagesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<IOrganizationMessageRow>(Resources.organizationMessagesTable,
       table => {
-        table.addColumn(t => t.id, "TEXT");
-        table.addColumn(Resources.jsonColumn, "TEXT");
-        table.addColumn(t => t.createdAt, "TEXT");
+        table.addColumn(t => t.id, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.createdAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id));
   }

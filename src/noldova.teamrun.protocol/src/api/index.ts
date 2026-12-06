@@ -40,6 +40,7 @@ export { BackgroundTaskListParams } from "../models/methods/background-task-list
 export { BackgroundTaskPage } from "../models/methods/background-task-page.js";
 export { BackgroundTaskOutputPayload } from "../models/events/background-task-output-payload.js";
 export { BackgroundTasksClearedPayload } from "../models/events/background-tasks-cleared-payload.js";
+export { PlansClearedPayload } from "../models/events/plans-cleared-payload.js";
 export { MessageSendAbandonedPayload } from "../models/events/message-send-abandoned-payload.js";
 export { MessageSendingPayload } from "../models/events/message-sending-payload.js";
 export { WaitingMessagesPayload } from "../models/events/waiting-messages-payload.js";
@@ -73,6 +74,7 @@ export { ChatSearchResult, ChatSearchResult as ConversationSearchResult } from "
 export { ChatFindHit } from "../models/methods/chat-find-hit.js";
 export { ChatFindParams } from "../models/methods/chat-find-params.js";
 export { ChatFolderAttachParams } from "../models/methods/chat-folder-attach-params.js";
+export { ChatMissingFolders } from "../models/chat-missing-folders.js";
 export { ChatFindResult } from "../models/methods/chat-find-result.js";
 export { MessageSearchHit } from "../models/methods/message-search-hit.js";
 export { MessageSearchResult } from "../models/methods/message-search-result.js";
@@ -122,6 +124,9 @@ export { CanvasGuide } from "../models/pages/canvas-guide.js";
 export { CanvasManifest } from "../models/pages/canvas-manifest.js";
 export { MessageDetail } from "../models/message-detail.js";
 export { MessageDetailsAfterParams } from "../models/methods/message-details-after-params.js";
+export { MessageContentReadParams } from "../models/methods/message-content-read-params.js";
+export { ContentClip } from "../models/content-clip.js";
+export { ContentRange } from "../models/content-range.js";
 export { MessageIdParams } from "../models/methods/message-id-params.js";
 export { MessageListParams } from "../models/methods/message-list-params.js";
 export { MessagePage } from "../models/methods/message-page.js";
@@ -213,6 +218,7 @@ export { OrganizationLayoutSaveParams } from "../models/methods/organization-lay
 export { OrganizationIdParams } from "../models/methods/organization-id-params.js";
 export { OrganizationCreateParams } from "../models/methods/organization-create-params.js";
 export { OrganizationUpdateParams } from "../models/methods/organization-update-params.js";
+export { OrganizationMoveParams } from "../models/methods/organization-move-params.js";
 export { OrganizationNodeKind } from "../enums/organization-node-kind.js";
 export { OrganizationTargetKind } from "../enums/organization-target-kind.js";
 export { OrganizationParent } from "../models/organization-parent.js";

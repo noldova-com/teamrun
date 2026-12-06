@@ -55,6 +55,7 @@ export interface IAcpAgent {
   readonly sharedServerTransports: readonly SharedMcpTransport[];
   readonly sharedServerRefusal: SharedMcpRefusal | null;
   readonly titleSessionArguments?: readonly string[];
+  readonly extraFolderOption?: string;
   readonly titleSessionNotice?: RegExp;
   readonly isolatedMode?: string | undefined;
   hasNoIsolatedAsk?(provider: Provider | null): boolean;

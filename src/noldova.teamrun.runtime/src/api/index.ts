@@ -27,6 +27,7 @@ export { DispatchedMethod } from "../services/dispatched-method.js";
 export { ChatPagesRemover } from "../services/chat-pages-remover.js";
 export { ChatTerminalsCloser } from "../services/chat-terminals-closer.js";
 export { EventForwarder } from "../services/event-forwarder.js";
+export { WireContent } from "../services/wire-content.js";
 export { FileShareMethod } from "../services/file-share-method.js";
 export { GrantedAttachmentMethod } from "../services/granted-attachment-method.js";
 export { HopLimitSetting } from "../services/hop-limit-setting.js";
@@ -49,6 +50,7 @@ export { RuntimeAppDescriptions } from "../services/runtime-app-descriptions.js"
 export { RuntimeRememberedAppGrants } from "../services/runtime-remembered-app-grants.js";
 export { ProviderKindRegistryFactory } from "../services/provider-kind-registry-factory.js";
 export { ReplyFailureNotices } from "../services/reply-failure-notices.js";
+export { LastingWorkReport } from "../services/lasting-work-report.js";
 export { ReplyWork } from "../services/reply-work.js";
 export { RequestedModeMethod } from "../services/requested-mode-method.js";
 export { RuntimePart } from "../services/runtime-part.js";
@@ -61,6 +63,7 @@ export { OutsideConnectionMethod } from "../services/outside-connection-method.j
 export { OutsideSessions } from "../services/outside-sessions.js";
 export { RuntimeToolSessions } from "../services/runtime-tool-sessions.js";
 export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
+export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";
 export { SendTool } from "../services/send-tool.js";
 export { ServedCalls } from "../services/served-calls.js";

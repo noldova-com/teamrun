@@ -14,9 +14,9 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Conversation, ConversationListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessageSender, MessageSendingPayload, MessageStatus,
-  MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Teammate,
-  TeammateIdParams, TeammateLastReply, TeammatePlacement, TeammateWork
+  Conversation, ConversationListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
+  MessageSendingPayload, MessageStatus, MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage,
+  PlanWindow, PlanWindowName, Teammate, TeammateIdParams, TeammateLastReply, TeammatePlacement, TeammateWork
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, SelectComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -25,6 +25,7 @@ import { page, userEvent } from "vitest/browser";
 import { OrganizationViewComponent } from "../../../../src/app/components/organization-view/organization-view.component";
 import { FlowFrame } from "../../../../src/app/models/flow-frame";
 import { FlowPoint } from "../../../../src/app/models/flow-point";
+import { OrganizationLayout } from "../../../../src/app/models/organization-layout";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { OrganizationFlowService } from "../../../../src/app/services/organization-flow.service";
@@ -37,6 +38,8 @@ import { DialogBackdrop } from "../../../fixtures/dialog-backdrop.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { NarrowChatHeights } from "../../../fixtures/narrow-chat-heights.fixture";
+import { NarrowedViewCase } from "../../../fixtures/narrowed-view-case.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -106,7 +109,6 @@ describe("OrganizationViewComponent", () => {
   };
   const openMenu = async (trigger: HTMLElement): Promise<void> => {
     trigger.click();
-    await settle();
     await Wait.until(() => expect(menuItems().length).toBeGreaterThan(0));
   };
   const closeMenu = async (): Promise<void> => {
@@ -123,10 +125,24 @@ describe("OrganizationViewComponent", () => {
   const checks = (): CheckedLabel[] => menuItems().map(t => new CheckedLabel(t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? null, t.getAttribute("aria-checked")));
   const tree = (): unknown[] => unitsOf(one(".chart .tree")).map(shape);
   const reports = (): string[] => reportsOf(one(".chart .tree"));
-  const settle = async (): Promise<void> => {
-    await fixture.whenStable();
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    await fixture.whenStable();
+  const measuredAsync = async (): Promise<void> => {
+    await Wait.until(() => {
+      const canvas = one(".chart > nol-canvas");
+      const zoom = new DOMMatrixReadOnly(getComputedStyle(one(".chart .nol-canvas-plane")).transform).a;
+      const view = one(".chart .nol-canvas-map-view");
+      AppearanceFixture.expectPixels(Number(view.getAttribute("width")) * zoom, canvas.clientWidth);
+      AppearanceFixture.expectPixels(Number(view.getAttribute("height")) * zoom, canvas.clientHeight);
+    });
+  };
+  const fittedAsync = async (): Promise<void> => {
+    await Wait.until(() => expect(new DOMMatrixReadOnly(getComputedStyle(one(".chart .nol-canvas-plane")).transform).e).toBeGreaterThan(0));
+  };
+  const actualSize = async (): Promise<void> => {
+    await Wait.until(async () => {
+      one(".chart .nol-canvas-actual").click();
+      await fixture.whenStable();
+      expect(texts(".chart .nol-canvas-zoom")).toEqual(["100%"]);
+    });
   };
   const create = async (configure: (context: FakeWindowPartContext) => void = () => undefined, showsDepartments: boolean = true): Promise<void> => {
     organization = sample;
@@ -156,7 +172,6 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => expect(context.count(MethodName.OrganizationList)).toBe(1));
     if (showsDepartments)
       await Wait.until(() => expect(context.count(MethodName.OrganizationLayoutRead)).toBe(1));
-    await settle();
   };
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
@@ -172,12 +187,10 @@ describe("OrganizationViewComponent", () => {
   const flow = async (...messages: readonly Message[]): Promise<void> => {
     for (const message of messages)
       context.emit(EventName.MessageUpdated, message.toJson());
-    await settle();
   };
   const routes = (): string[] => all(".nol-teamrun-flow-overlay path").map(t => t.getAttribute("class") ?? "");
   const end = async (selector: string): Promise<void> => {
     one(`.nol-teamrun-flow-overlay ${selector}`).dispatchEvent(new AnimationEvent("animationend"));
-    await settle();
   };
   const holdFlows = (): void => {
     TestBed.overrideProvider(ClockService, { useValue: new FakeClock(Date.parse("2026-09-10T08:05:00.000Z")) });
@@ -214,30 +227,31 @@ describe("OrganizationViewComponent", () => {
     ChatStoreService.release(context);
   });
 
-  it("shows you at the root, then each department in order with its count, leader, members in name order and the departments nested in it", async () => {
+  it("shows you at the root, then each department in order with its count, leader, members in placement order and the departments nested in it", async () => {
     await create();
 
-    expect([texts(".top .title"), texts(".top .headcount"), texts(".owner .name"), texts(".owner .role"), one(".chart > nol-canvas").getAttribute("aria-label"),
-      all(".chart [nolCanvasItem]").filter(t => t.matches(".owner, .department, nol-teamrun-organization-card")).length])
-      .toEqual([["My organization"], ["4 teammates · 3 units"], ["You"], ["Owner · 1 direct report"], "Organization structure", 8]);
-    expect(tree()).toEqual([
-      ["Design", "2", "2 idle", ["Alice"], ["Bob"], [["UI", "1", "1 idle", ["Code Reviewer"], [], [], []]], []],
-      ["Build", "1", "1 stopped", [], ["Offline"], [], []]
-    ]);
-    expect(texts(".role", department("Design"))).toEqual(["Review"]);
+    await Wait.until(() => {
+      expect([texts(".top .title"), texts(".top .headcount"), texts(".owner .name"), texts(".owner .role"), one(".chart > nol-canvas").getAttribute("aria-label"),
+        all(".chart [nolCanvasItem]").filter(t => t.matches(".owner, .department, nol-teamrun-organization-card")).length])
+        .toEqual([["My organization"], ["4 teammates · 3 units"], ["You"], ["Owner · 1 direct report"], "Organization structure", 8]);
+      expect(tree()).toEqual([
+        ["Design", "2", "2 idle", ["Alice"], ["Bob"], [["UI", "1", "1 idle", ["Code Reviewer"], [], [], []]], []],
+        ["Build", "1", "1 stopped", [], ["Offline"], [], []]
+      ]);
+      expect(texts(".role", department("Design"))).toEqual(["Review"]);
+    });
   });
 
   it("names the organization its document instance names in its title, and follows a rename", async () => {
     const second = new Organization("o2", "Second", null, 1, "c", "u", [SampleData.departmentType], [], []);
     await create(context => context.answer(MethodName.OrganizationList, () => [organization.toJson(), second.toJson()]));
-    const mine = texts(".top .title");
+    await Wait.until(() => expect(texts(".top .title")).toEqual(["My organization"]));
 
     fixture.componentRef.setInput("instance", "o2");
     await Wait.until(() => expect(texts(".top .title")).toEqual(["Second"]));
     context.emit(EventName.OrganizationChanged, new Organization("o2", "Studio", null, 1, "c", "u2", [SampleData.departmentType], [], []).toJson());
-    await settle();
 
-    expect([mine, texts(".top .title")]).toEqual([["My organization"], ["Studio"]]);
+    await Wait.until(() => expect(texts(".top .title")).toEqual(["Studio"]));
   });
 
   it("names its document after the organization once it is read and after each rename, and never after one it doesn't show", async () => {
@@ -254,12 +268,12 @@ describe("OrganizationViewComponent", () => {
     one(".failure button").click();
     await Wait.until(() => expect(context.updates).toHaveLength(1));
     context.emit(EventName.OrganizationChanged, new Organization("o2", "Other", null, 1, "c", "u", [SampleData.departmentType], [], []).toJson());
-    await settle();
+    await fixture.whenStable();
     const other = context.updates.length;
     context.emit(EventName.OrganizationChanged, new Organization("my-organization", "Studio", null, 0, SampleData.timestamp, "u2", [SampleData.departmentType],
       sample.departments, sample.placements).toJson());
-    await settle();
 
+    await Wait.until(() => expect(context.updates).toHaveLength(2));
     expect([unread, other, context.updates]).toEqual([0, 1, [new UpdatedDocument(Resources.organizationDocumentName, "my-organization", { title: "My organization" }),
       new UpdatedDocument(Resources.organizationDocumentName, "my-organization", { title: "Studio" })]]);
   });
@@ -267,26 +281,24 @@ describe("OrganizationViewComponent", () => {
   it("marks its organization in view while its document is the active one or is touched, and gives up only its own mark when another is active or it closes", async () => {
     await create();
     const store = ChatStoreService.of(context);
-    const marks: (string | null)[] = [store.organizationInView()];
+    await Wait.until(() => expect(store.organizationInView()).toBe("my-organization"));
 
     active.set(false);
-    await settle();
-    marks.push(store.organizationInView());
+    await Wait.until(() => expect(store.organizationInView()).toBeNull());
     element().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    marks.push(store.organizationInView());
+    const touched = store.organizationInView();
     store.showOrganization("o2", true);
     active.set(true);
-    await settle();
-    marks.push(store.organizationInView());
+    await Wait.until(() => expect(store.organizationInView()).toBe("my-organization"));
     store.showOrganization("o2", true);
     active.set(false);
-    await settle();
-    marks.push(store.organizationInView());
+    await fixture.whenStable();
+    const other = store.organizationInView();
     one(".top .edit").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-    marks.push(store.organizationInView());
+    const focused = store.organizationInView();
     fixture.destroy();
 
-    expect([...marks, store.organizationInView()]).toEqual(["my-organization", null, "my-organization", "my-organization", "o2", "my-organization", null]);
+    expect([touched, other, focused, store.organizationInView()]).toEqual(["my-organization", "o2", "my-organization", null]);
   });
 
   it("shows the organization its document instance names, with its own layout, and only that organization's changes", async () => {
@@ -294,16 +306,16 @@ describe("OrganizationViewComponent", () => {
       [new TeammatePlacement("alice", OrganizationParent.department("ops"), 0)]);
     const names = (): (string | undefined)[] => all(".chart .tree > .kids > nol-teamrun-organization-department").map(t => texts(":scope > .department .department-name", t)[0]);
     await create(context => context.answer(MethodName.OrganizationList, () => [organization.toJson(), second.toJson()]));
-    const mine = names();
+    await Wait.until(() => expect(names()).toEqual(["Design", "Build"]));
 
     fixture.componentRef.setInput("instance", "o2");
     await Wait.until(() => expect(names()).toContain("Ops"));
     await Wait.until(() => expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.OrganizationLayoutRead)).map(t => t.parameters))
       .toEqual([{ organizationId: "my-organization" }, { organizationId: "o2" }]));
     context.emit(EventName.OrganizationChanged, SampleData.organizationOf([], []).toJson());
-    await settle();
+    await fixture.whenStable();
 
-    expect([mine, names()]).toEqual([["Design", "Build"], ["Ops"]]);
+    expect(names()).toEqual(["Ops"]);
   });
 
   it("follows each change to the organization as it comes, the teammates placed under you as your direct reports, and none once no one is placed", async () => {
@@ -311,21 +323,18 @@ describe("OrganizationViewComponent", () => {
     const underYou = (ids: readonly string[]): TeammatePlacement[] => ids.map((t, i) => new TeammatePlacement(t, OrganizationParent.person, i));
     context.emit(EventName.OrganizationChanged, SampleData.organizationOf([new Department("build", "Build", "department", OrganizationParent.person, "offline", 0, "c", "u")],
       [new TeammatePlacement("offline", OrganizationParent.department("build"), 0), ...underYou(["alice", "bob", "reviewer"])]).toJson());
-    await settle();
 
-    expect([tree(), reports(), texts(".owner .role")]).toEqual([[["Build", "1", "1 stopped", ["Offline"], [], [], []]], ["Alice", "Bob", "Code Reviewer"],
-      ["Owner · 4 direct reports"]]);
+    await Wait.until(() => expect([tree(), reports(), texts(".owner .role")]).toEqual([[["Build", "1", "1 stopped", ["Offline"], [], [], []]], ["Alice", "Bob", "Code Reviewer"],
+      ["Owner · 4 direct reports"]]));
 
     context.emit(EventName.OrganizationChanged, SampleData.organizationOf([new Department("build", "Build", "department", OrganizationParent.person, "offline", 0, "c", "u"),
       new Department("lab", "Lab", "department", OrganizationParent.teammate("bob"), "reviewer", 0, "c", "u")], [new TeammatePlacement("offline", OrganizationParent.department("build"), 0),
       ...underYou(["bob"]), new TeammatePlacement("reviewer", OrganizationParent.department("lab"), 0)]).toJson());
-    await settle();
-    const nested = texts(".owner .role");
+    await Wait.until(() => expect(texts(".owner .role")).toEqual(["Owner · 2 direct reports"]));
     context.emit(EventName.OrganizationChanged, SampleData.organizationOf([], []).toJson());
-    await settle();
 
-    expect([nested, tree(), reports(), texts(".top .headcount"), texts(".owner .role")]).toEqual([["Owner · 2 direct reports"], [], [], ["0 teammates · 0 units"],
-      ["Owner · 0 direct reports"]]);
+    await Wait.until(() => expect([tree(), reports(), texts(".top .headcount"), texts(".owner .role")]).toEqual([[], [], ["0 teammates · 0 units"],
+      ["Owner · 0 direct reports"]]));
   });
 
   it("leaves a teammate with no placement out of the organization: no card, no direct report and no place in the headcount", async () => {
@@ -335,8 +344,8 @@ describe("OrganizationViewComponent", () => {
           new TeammatePlacement("reviewer", OrganizationParent.person, 0)]);
     });
 
-    expect([texts(".top .headcount"), reports(), texts(".chart nol-teamrun-organization-card .name").includes("Offline"), texts(".owner .role")])
-      .toEqual([["3 teammates · 1 unit"], ["Code Reviewer"], false, ["Owner · 2 direct reports"]]);
+    await Wait.until(() => expect([texts(".top .headcount"), reports(), texts(".chart nol-teamrun-organization-card .name").includes("Offline"), texts(".owner .role")])
+      .toEqual([["3 teammates · 1 unit"], ["Code Reviewer"], false, ["Owner · 2 direct reports"]]));
   });
 
   it("shows the teammates placed in no department under you as your direct reports, first, with no group of their own, and no teammate the organization doesn't hold, so the headcount and the To choices count what the tree shows", async () => {
@@ -347,67 +356,62 @@ describe("OrganizationViewComponent", () => {
           new TeammatePlacement("reviewer", OrganizationParent.person, 0)]);
     });
 
-    expect([texts(".top .headcount"), reports(), tree(), all(".chart nol-teamrun-organization-card").length, texts(".owner .role"),
+    await Wait.until(() => expect([texts(".top .headcount"), reports(), tree(), all(".chart nol-teamrun-organization-card").length, texts(".owner .role"),
       all(".chart *").filter(t => t.children.length === 0 && t.textContent?.includes("No department")).length]).toEqual([
       ["3 teammates · 2 units"], ["Code Reviewer"],
       [["Design", "2", "2 idle", ["Alice"], ["Bob"], [], []], ["Build", "0", undefined, [], [], [], []]],
       3, ["Owner · 2 direct reports"], 0
-    ]);
+    ]));
     await userEvent.click(one("aside.messages .to-choice .nol-select-button"));
     await Wait.until(() => expect(document.querySelectorAll(".nol-select-option").length).toBeGreaterThan(0));
     const offered = [...document.querySelectorAll<HTMLElement>(".nol-select-option")].map(t => t.textContent?.trim() ?? "");
     await userEvent.keyboard("{Escape}");
-    await settle();
+    await Wait.until(() => expect(document.querySelectorAll(".nol-select-option")).toHaveLength(0));
     expect(offered).toEqual(expect.arrayContaining(["Code Reviewer"]));
     expect([offered.some(t => t.includes("No department")), offered.includes("Offline")]).toEqual([false, false]);
 
     one(".top .edit").click();
-    await settle();
 
-    expect([all(".chart .tree > .kids > .kid > .self").length, [all(".move-choice", card("Code Reviewer")).length, all(".remove", card("Code Reviewer")).length]])
-      .toEqual([1, [1, 0]]);
+    await Wait.until(() => expect([all(".chart .tree > .kids > .kid > .self").length, [all(".move-choice", card("Code Reviewer")).length,
+      all(".remove", card("Code Reviewer")).length]]).toEqual([1, [1, 0]]));
   });
 
   it("collapses a department to a count of the leader, members and nested departments' people it hides, keeps that on the server, and opens it again", async () => {
     await create();
     const toggle = (): HTMLElement => one(":scope > .department .department-toggle", department("Design"));
 
-    expect([toggle().getAttribute("aria-expanded"), toggle().getAttribute("aria-label")]).toEqual(["true", "Hide Design's members"]);
+    await Wait.until(() => expect([toggle().getAttribute("aria-expanded"), toggle().getAttribute("aria-label")]).toEqual(["true", "Hide Design's members"]));
 
     toggle().click();
     await Wait.until(() => expect(saves).toHaveLength(1));
-    await settle();
 
-    expect([toggle().getAttribute("aria-expanded"), toggle().getAttribute("aria-label"), shape(department("Design"))])
-      .toEqual(["false", "Show Design's members", ["Design", "2", "2 idle", [], [], [], ["3 members hidden"]]]);
+    await Wait.until(() => expect([toggle().getAttribute("aria-expanded"), toggle().getAttribute("aria-label"), shape(department("Design"))])
+      .toEqual(["false", "Show Design's members", ["Design", "2", "2 idle", [], [], [], ["3 members hidden"]]]));
     expect(saves[0]).toEqual(expect.objectContaining({ collapsedDepartments: ["design"] }));
 
     toggle().click();
     await Wait.until(() => expect(saves).toHaveLength(2));
-    await settle();
 
-    expect([shape(department("Design"))[3], shape(department("Design"))[4]]).toEqual([["Alice"], ["Bob"]]);
+    await Wait.until(() => expect([shape(department("Design"))[3], shape(department("Design"))[4]]).toEqual([["Alice"], ["Bob"]]));
   });
 
   it("says how many a collapsed department hides: its leader, its members or its nested departments' people, and nothing when no one is there", async () => {
     await create(context => context.answer(MethodName.OrganizationLayoutRead, () => ({ collapsedDepartments: ["ui", "build", "top"] })));
 
-    expect([shape(department("UI")), shape(department("Build"))])
-      .toEqual([["UI", "1", "1 idle", [], [], [], ["1 member hidden"]], ["Build", "1", "1 stopped", [], [], [], ["1 member hidden"]]]);
+    await Wait.until(() => expect([shape(department("UI")), shape(department("Build"))])
+      .toEqual([["UI", "1", "1 idle", [], [], [], ["1 member hidden"]], ["Build", "1", "1 stopped", [], [], [], ["1 member hidden"]]]));
 
     organization = SampleData.organizationOf([new Department("top", "Top", "department", OrganizationParent.person, null, 0, "c", "u"),
       new Department("ui", "UI", "department", OrganizationParent.department("top"), "reviewer", 0, "c", "u")],
       [new TeammatePlacement("reviewer", OrganizationParent.department("ui"), 0)]);
     context.emit(EventName.OrganizationChanged, organization.toJson());
-    await settle();
 
-    expect(shape(department("Top"))).toEqual(["Top", "0", undefined, [], [], [], ["1 member hidden"]]);
+    await Wait.until(() => expect(shape(department("Top"))).toEqual(["Top", "0", undefined, [], [], [], ["1 member hidden"]]));
 
     organization = SampleData.organizationOf([new Department("ui", "UI", "department", OrganizationParent.person, null, 0, "c", "u")], []);
     context.emit(EventName.OrganizationChanged, organization.toJson());
-    await settle();
 
-    expect(shape(department("UI"))).toEqual(["UI", "0", undefined, [], [], [], []]);
+    await Wait.until(() => expect(shape(department("UI"))).toEqual(["UI", "0", undefined, [], [], [], []]));
   });
 
   it("says when the organization can't be read, and reads it again on Retry", async () => {
@@ -424,16 +428,15 @@ describe("OrganizationViewComponent", () => {
     fails = false;
     one(".failure button").click();
     await Wait.until(() => expect(texts(".failure .error")).toEqual([]));
-    await settle();
 
-    expect(tree()).toHaveLength(2);
+    await Wait.until(() => expect(tree()).toHaveLength(2));
   });
 
   it("switches what every card shows from Cards show, and keeps it on the server", async () => {
     await create(context => context.answer(MethodName.PlanUsageList, () =>
       [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 40, null)], "2026-10-22T09:00:00.000Z").toJson()]));
 
-    expect([shows("Alice"), shows("Bob")]).toEqual([["Idle"], ["Idle"]]);
+    await Wait.until(() => expect([shows("Alice"), shows("Bob")]).toEqual([["Idle"], ["Idle"]]));
 
     await openMenu(one(".top .cards-show"));
     expect(checks()).toEqual([new CheckedLabel("Status", "true"), new CheckedLabel("Current activity", "true"), new CheckedLabel("Usage today", "false"),
@@ -443,14 +446,12 @@ describe("OrganizationViewComponent", () => {
     expect(menuItem("Clear every card's own choice").getAttribute("aria-disabled")).toBe("true");
     menuItem("Usage today").click();
     await Wait.until(() => expect(saves).toHaveLength(1));
-    await settle();
     await closeMenu();
     await openMenu(one(".top .cards-show"));
     menuItem("Model and effort").click();
     await Wait.until(() => expect(saves).toHaveLength(2));
-    await settle();
 
-    expect([shows("Alice"), shows("Bob")]).toEqual([["Idle", "40%", "gpt-5 · high"], ["Idle", "40%"]]);
+    await Wait.until(() => expect([shows("Alice"), shows("Bob")]).toEqual([["Idle", "40%", "gpt-5 · high"], ["Idle", "40%"]]));
     expect([one(".usage", card("Alice")).getAttribute("role"), one(".usage", card("Alice")).getAttribute("aria-valuenow")]).toEqual(["meter", "0.4"]);
     expect(saves[1]).toEqual(expect.objectContaining({ cardsShow: { Status: true, Now: true, Usage: true, Last: false, Model: true, Git: false, PullRequests: false, Documents: false,
       Artifacts: false } }));
@@ -458,6 +459,7 @@ describe("OrganizationViewComponent", () => {
 
   it("shows a teammate's work on its card only while a work field is on, and reads it only then", async () => {
     await create();
+    await Wait.until(() => expect(all("nol-teamrun-organization-card")).toHaveLength(4));
 
     expect([all("nol-teamrun-teammate-work"), context.count(MethodName.TeammateWorkRead)]).toEqual([[], 0]);
 
@@ -465,7 +467,6 @@ describe("OrganizationViewComponent", () => {
     await openMenu(one(".top .cards-show"));
     menuItem("Git branch").click();
     await Wait.until(() => expect(saves).toHaveLength(1));
-    await settle();
 
     await Wait.until(() => expect(texts("[data-field=Git] .work-muted", card("Alice"))).toEqual(["The Git module isn't installed"]));
     const cards = all("nol-teamrun-organization-card").length;
@@ -479,8 +480,8 @@ describe("OrganizationViewComponent", () => {
 
     await openMenu(one(".top .cards-show"));
     menuItem("Usage today").click();
-    await Wait.until(() => expect(saves).toHaveLength(1));
-    await settle();
+    await Wait.until(() => expect([saves.length, ChatStoreService.of(context).planUsageOf("codex", "a1")?.windows.length]).toEqual([1, 1]));
+    await fixture.whenStable();
 
     expect([shows("Alice"), shows("Bob"), all(".usage")]).toEqual([["Idle"], ["Idle"], []]);
   });
@@ -493,33 +494,25 @@ describe("OrganizationViewComponent", () => {
         status === MessageStatus.Running ? null : started, [], "alice", "alice");
     const now = (name: string): string[] => [...texts(".now-icon", card(name)), ...texts(".now-text", card(name)), ...texts(".now-for", card(name))];
     await create();
-    const idle = [now("Alice"), now("Offline"), clock.running];
+    await Wait.until(() => expect([now("Alice"), now("Offline"), clock.running]).toEqual([["pause_circle", "Nothing running"], ["pause_circle", "Stopped"], 0]));
     context.emit(EventName.MessageCreated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Running).toJson());
-    await settle();
-    const single = now("Alice");
+    await Wait.until(() => expect(now("Alice")).toEqual(["progress_activity", "Replying", "30 s"]));
     context.emit(EventName.MessageCreated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.Running).toJson());
-    await settle();
-    const two = now("Alice");
+    await Wait.until(() => expect(now("Alice")).toEqual(["progress_activity", "First", "40 s +1"]));
     clock.advance(Resources.clockIntervalMilliseconds);
-    await settle();
-    const ticked = [now("Alice"), clock.intervals];
+    await Wait.until(() => expect([now("Alice"), clock.intervals]).toEqual([["progress_activity", "First", "41 s +1"], [Resources.clockIntervalMilliseconds]]));
     context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Completed).toJson());
     context.emit(EventName.MessageUpdated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.Completed).toJson());
-    await settle();
 
-    expect(idle).toEqual([["pause_circle", "Nothing running"], ["pause_circle", "Stopped"], 0]);
-    expect([single, two, ticked]).toEqual([["progress_activity", "Replying", "30 s"], ["progress_activity", "First", "40 s +1"],
-      [["progress_activity", "First", "41 s +1"], [Resources.clockIntervalMilliseconds]]]);
-    expect([now("Alice"), clock.running]).toEqual([["pause_circle", "Nothing running"], 0]);
+    await Wait.until(() => expect([now("Alice"), clock.running]).toEqual([["pause_circle", "Nothing running"], 0]));
     expect(card("Alice").querySelector(".now-icon")?.getAttribute("aria-hidden")).toBe("true");
 
     context.emit(EventName.MessageCreated, reply("r3", "c1", "2026-09-10T08:04:00.000Z", MessageStatus.Running).toJson());
     await openMenu(one(".tune", card("Alice")));
     menuItem("Current activity").click();
     await Wait.until(() => expect(saves).toHaveLength(1));
-    await settle();
 
-    expect([all(".now", card("Alice")), now("Bob"), clock.running]).toEqual([[], ["pause_circle", "Nothing running"], 0]);
+    await Wait.until(() => expect([all(".now", card("Alice")), now("Bob"), clock.running]).toEqual([[], ["pause_circle", "Nothing running"], 0]));
   });
 
   it("says on a card the last thing its teammate said, in at most two lines, and follows each reply it finishes", async () => {
@@ -533,37 +526,36 @@ describe("OrganizationViewComponent", () => {
     context.emit(EventName.MessageUpdated, new Message("r1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Completed,
       [SampleData.detail(0, DetailKind.Text, "Done: the header.")], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [],
       "bob", "bob").toJson());
-    await settle();
-    const last = one(".last", card("Alice"));
     const height = AppearanceFixture.measureLook("line-label");
 
-    expect([before, texts(".last", card("Bob"))]).toEqual([[], ["Done: the header."]]);
-    AppearanceFixture.expectPixels(last.getBoundingClientRect().height, 2 * height);
-    expect([getComputedStyle(last).webkitLineClamp, last.scrollHeight > last.clientHeight]).toEqual(["2", true]);
+    await Wait.until(() => expect([before, texts(".last", card("Bob"))]).toEqual([[], ["Done: the header."]]));
+    await Wait.until(() => {
+      const last = one(".last", card("Alice"));
+      AppearanceFixture.expectPixels(last.getBoundingClientRect().height, 2 * height);
+      expect([getComputedStyle(last).webkitLineClamp, last.scrollHeight > last.clientHeight]).toEqual(["2", true]);
+    });
   });
 
   it("lets a card choose its own fields over every card's, until it or every card's choice is cleared", async () => {
     await create(context => context.answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow: { Model: true } })));
     const tune = (name: string): HTMLElement => one(".tune", card(name));
 
-    expect([shows("Alice"), tune("Alice").getAttribute("aria-label")]).toEqual([["gpt-5 · high"], "Choose what Alice's card shows and where Alice works"]);
+    await Wait.until(() => expect([shows("Alice"), tune("Alice").getAttribute("aria-label")]).toEqual([["gpt-5 · high"], "Choose what Alice's card shows and where Alice works"]));
 
     await openMenu(tune("Alice"));
     expect(menuItem("Use what every card shows").getAttribute("aria-disabled")).toBe("true");
     menuItem("Model and effort").click();
     await Wait.until(() => expect(saves).toHaveLength(1));
-    await settle();
     await closeMenu();
 
-    expect([shows("Alice"), shows("Code Reviewer")]).toEqual([[], []]);
+    await Wait.until(() => expect([shows("Alice"), shows("Code Reviewer")]).toEqual([[], []]));
 
     await openMenu(tune("Alice"));
     menuItem("Use what every card shows").click();
     await Wait.until(() => expect(saves).toHaveLength(2));
-    await settle();
     await closeMenu();
 
-    expect(shows("Alice")).toEqual(["gpt-5 · high"]);
+    await Wait.until(() => expect(shows("Alice")).toEqual(["gpt-5 · high"]));
 
     await openMenu(tune("Alice"));
     menuItem("Model and effort").click();
@@ -572,46 +564,42 @@ describe("OrganizationViewComponent", () => {
     await openMenu(one(".top .cards-show"));
     menuItem("Clear every card's own choice").click();
     await Wait.until(() => expect(saves).toHaveLength(4));
-    await settle();
 
-    expect([shows("Alice"), saves[3]]).toEqual([["gpt-5 · high"], expect.objectContaining({ cards: {} })]);
+    await Wait.until(() => expect([shows("Alice"), saves[3]]).toEqual([["gpt-5 · high"], expect.objectContaining({ cards: {} })]));
   });
 
   it("switches the structure into editing and back from the header, without keeping it on the server", async () => {
     await create();
     const edit = (): HTMLElement => one(".top .edit");
     const looks = (): unknown[] => [edit().textContent?.trim(), edit().classList.contains("nol-button-secondary"), edit().getAttribute("aria-pressed")];
-    const before = looks();
+    await Wait.until(() => expect(looks()).toEqual(["account_treeEdit structure", true, "false"]));
 
     edit().click();
-    await settle();
-    const editing = looks();
+    await Wait.until(() => expect(looks()).toEqual(["account_treeDone editing", false, "true"]));
     edit().click();
-    await settle();
 
-    expect([before, editing, looks(), saves]).toEqual([["account_treeEdit structure", true, "false"], ["account_treeDone editing", false, "true"],
-      ["account_treeEdit structure", true, "false"], []]);
+    await Wait.until(() => expect(looks()).toEqual(["account_treeEdit structure", true, "false"]));
+    await fixture.whenStable();
+    expect(saves).toEqual([]);
   });
 
   it("draws a message on the Tree while it is written, a pulse once sent, then a glow on its receiver, and fades an answer that stops", async () => {
     holdFlows();
     await create();
     await flow(asked, answer("r0", asked, "nobody", MessageStatus.Pending), answer("r1", asked, "bob", MessageStatus.Pending));
-    const writing = routes();
+    await Wait.until(() => expect(routes()).toEqual(["route writing"]));
     const faint = getComputedStyle(one(".nol-teamrun-flow-overlay path"));
-    const look = [Number.parseFloat(faint.opacity) < 1, faint.strokeLinecap, faint.animationIterationCount];
+    expect([Number.parseFloat(faint.opacity) < 1, faint.strokeLinecap, faint.animationIterationCount]).toEqual([true, "round", "infinite"]);
     await flow(answer("r1", asked, "bob", MessageStatus.Running));
-    const sent = [routes(), all(".nol-teamrun-flow-overlay .pulse").length];
+    await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay .pulse").length]).toEqual([["route sent", "route writing"], 1]));
     await end(".pulse");
-    const arrived = [routes(), all(".nol-teamrun-flow-overlay .glow").length];
+    await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay .glow").length]).toEqual([["route writing"], 1]));
     await end(".glow");
     await flow(answer("r1", asked, "bob", MessageStatus.Failed));
-    const faded = routes();
+    await Wait.until(() => expect(routes()).toEqual(["route abandoned"]));
     await end("path.abandoned");
 
-    expect([writing, sent, arrived, faded]).toEqual([["route writing"], [["route sent", "route writing"], 1], [["route writing"], 1], ["route abandoned"]]);
-    expect(look).toEqual([true, "round", "infinite"]);
-    expect([routes(), all(".nol-teamrun-flow-overlay span")]).toEqual([[], []]);
+    await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay span")]).toEqual([[], []]));
   });
 
   it("draws a message to a unit's people in the unit type's colour, and one to a unit whose type has none in the accent colour", async () => {
@@ -619,8 +607,8 @@ describe("OrganizationViewComponent", () => {
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending), answer("r2", asked, "alice", MessageStatus.Pending),
       answer("r3", asked, "offline", MessageStatus.Pending));
 
-    expect(all(".nol-teamrun-flow-overlay path").map(t => getComputedStyle(t).stroke))
-      .toEqual([teal, teal, AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent")]);
+    await Wait.until(() => expect(all(".nol-teamrun-flow-overlay path").map(t => getComputedStyle(t).stroke))
+      .toEqual([teal, teal, AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent")]));
     expect(teal).not.toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent"));
   });
 
@@ -629,14 +617,15 @@ describe("OrganizationViewComponent", () => {
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Running), answer("r2", asked, "alice", MessageStatus.Running),
       answer("r3", asked, "offline", MessageStatus.Running));
 
-    expect(all(".nol-teamrun-flow-overlay path.writing").map(t => getComputedStyle(t).stroke))
-      .toEqual([teal, teal, AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent")]);
+    await Wait.until(() => expect(all(".nol-teamrun-flow-overlay path.writing").map(t => getComputedStyle(t).stroke))
+      .toEqual([teal, teal, AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent")]));
   });
 
   it.each([ThemeMode.Light, ThemeMode.Dark])("draws a message being written in the default theme's %s mode at 3:1 or more against the Tree's background", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     await create();
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending));
+    await Wait.until(() => expect(routes()).toEqual(["route writing"]));
     const dots = getComputedStyle(one(".nol-teamrun-flow-overlay .writing"));
     const opaque = (view: Element | null): string => {
       const paint = Object.isNull(view) ? "rgb(0, 0, 0)" : getComputedStyle(view).backgroundColor;
@@ -660,27 +649,29 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("plain")).not.toBeNull());
     const sending = async (sendId: string, toChatId: string): Promise<void> => {
       context.emit(EventName.MessageSending, new MessageSendingPayload(sendId, "c7", "bob", toChatId).toJson());
-      await settle();
+      await fixture.whenStable();
     };
     await sending("s1", "plain");
     await sending("s2", "nowhere");
     const none = routes();
     await sending("s3", "org-alice");
-    const tree = one(".tree");
-    const area = tree.getBoundingClientRect();
-    const scale = area.width / FlowFrame.layoutWidthOf(tree);
-    const local = (box: DOMRect): DOMRect => new DOMRect((box.left - area.left) / scale, (box.top - area.top) / scale, box.width / scale, box.height / scale);
-    const bob = local(one("[data-flow-node=bob]").getBoundingClientRect());
-    const alice = local(one("[data-flow-node=alice]").getBoundingClientRect());
-    const points = (one(".nol-teamrun-flow-overlay path").getAttribute("d") ?? "").split(/[ML]/u).map(t => t.trim()).filter(t => !String.isNullOrEmpty(t))
-      .map(t => t.split(" ").map(Number));
-    const start = points.at(0) ?? [];
-    const end = points.at(-1) ?? [];
     const round = (value: number): number => Math.round(value * 100) / 100;
 
-    expect([none, routes(), start.join(" "), end.join(" "), bob.top - alice.bottom > 0])
-      .toEqual([[], ["route writing"], `${round(bob.left + bob.width / 2)} ${round(bob.top)}`,
-        `${round(alice.left + alice.width / 2)} ${round(alice.bottom)}`, true]);
+    expect(none).toEqual([]);
+    await Wait.until(() => {
+      const tree = one(".tree");
+      const area = tree.getBoundingClientRect();
+      const scale = area.width / FlowFrame.layoutWidthOf(tree);
+      const local = (box: DOMRect): DOMRect => new DOMRect((box.left - area.left) / scale, (box.top - area.top) / scale, box.width / scale, box.height / scale);
+      const bob = local(one("[data-flow-node=bob]").getBoundingClientRect());
+      const alice = local(one("[data-flow-node=alice]").getBoundingClientRect());
+      const points = (one(".nol-teamrun-flow-overlay path").getAttribute("d") ?? "").split(/[ML]/u).map(t => t.trim()).filter(t => !String.isNullOrEmpty(t))
+        .map(t => t.split(" ").map(Number));
+      const start = points.at(0) ?? [];
+      const end = points.at(-1) ?? [];
+      expect([routes(), start.join(" "), end.join(" "), bob.top - alice.bottom > 0])
+        .toEqual([["route writing"], `${round(bob.left + bob.width / 2)} ${round(bob.top)}`, `${round(alice.left + alice.width / 2)} ${round(alice.bottom)}`, true]);
+    });
   });
 
   it("draws a send from a card that renders after it starts, and draws it again from where the card moves while the tree keeps its size", async () => {
@@ -697,7 +688,9 @@ describe("OrganizationViewComponent", () => {
       new TeammatePlacement("reviewer", OrganizationParent.department("ui"), 0), ...bob ? [new TeammatePlacement("bob", OrganizationParent.department("design"), 1)] : []]);
     const change = async (next: Organization): Promise<void> => {
       context.emit(EventName.OrganizationChanged, next.toJson());
-      await settle();
+      await Wait.until(() => expect(texts(".chart .tree > .kids > nol-teamrun-organization-department > .department .department-name"))
+        .toEqual(next.departmentsUnder(OrganizationParent.person).map(t => t.name)));
+      await Wait.until(() => expect(all("nol-teamrun-organization-card").length).toBe(next.placements.length));
     };
     const round = (value: number): number => Math.round(value * 100) / 100;
     const fromBob = (): boolean => {
@@ -710,36 +703,43 @@ describe("OrganizationViewComponent", () => {
     };
     await change(placed(false, 0));
     context.emit(EventName.MessageSending, new MessageSendingPayload("s1", "c7", "bob", "org-reviewer").toJson());
-    await settle();
+    await fixture.whenStable();
     const before = routes();
     await change(placed(true, 0));
-    const rendered = [routes(), fromBob()];
+    await Wait.until(() => expect([routes(), fromBob()]).toEqual([["route writing"], true]));
     const size = one(".tree").getBoundingClientRect();
     await change(placed(true, 1));
-    const moved = one(".tree").getBoundingClientRect();
 
-    expect([before, rendered, [moved.width, moved.height], fromBob()]).toEqual([[], [["route writing"], true], [size.width, size.height], true]);
+    expect(before).toEqual([]);
+    await Wait.until(() => {
+      const moved = one(".tree").getBoundingClientRect();
+      expect([[moved.width, moved.height], fromBob()]).toEqual([[size.width, size.height], true]);
+    });
   });
 
   it("draws no message in the Tree while its setting is off or motion is reduced", async () => {
     const drawn = async (id: string): Promise<string[]> => {
       await flow(asked, answer(id, asked, "alice", MessageStatus.Pending));
+      await fixture.whenStable();
       return routes();
     };
     await create(t => t.changeSetting(Resources.organizationMessageFlowSetting, false));
     const off = await drawn("r1");
     context.changeSetting(Resources.organizationMessageFlowSetting, true);
-    const on = await drawn("r2");
+    await flow(asked, answer("r2", asked, "alice", MessageStatus.Pending));
+    await Wait.until(() => expect(routes()).toEqual(["route writing"]));
     let reduced: string[] = [];
     try {
       await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
-      reduced = await drawn("r3");
+      await flow(asked, answer("r3", asked, "alice", MessageStatus.Pending));
+      await Wait.until(() => expect(routes()).toEqual([]));
+      reduced = await drawn("r4");
     }
     finally {
       await EmulatedMediaFixture.resetAsync();
     }
 
-    expect([off, on, reduced]).toEqual([[], ["route writing"], []]);
+    expect([off, reduced]).toEqual([[], []]);
   });
 
   it("ends the messages it can't draw, sent to a collapsed department's member, so the Tree shows none of them once it opens", async () => {
@@ -750,21 +750,24 @@ describe("OrganizationViewComponent", () => {
     const drawn = (): number => all(".nol-teamrun-flow-overlay path, .nol-teamrun-flow-overlay span").length;
     const sendAndEnd = async (id: string): Promise<number[]> => {
       await flow(asked, answer(id, asked, "bob", MessageStatus.Running), answer(id, asked, "bob", MessageStatus.Completed));
+      await Wait.until(() => expect(flows.flows()).toHaveLength(2));
+      await fixture.whenStable();
       const shown = [drawn(), flows.flows().length];
       clock.advance(Resources.organizationFlowPulseDuration + Resources.organizationFlowGlowDuration);
-      await settle();
+      await Wait.until(() => expect(flows.flows()).toHaveLength(0));
       return [...shown, flows.flows().length];
     };
     const toggle = (): HTMLElement => one(":scope > .department .department-toggle", department("Design"));
     toggle().click();
     await Wait.until(() => expect(saves).toHaveLength(1));
-    await settle();
+    await Wait.until(() => expect(toggle().getAttribute("aria-expanded")).toBe("false"));
     const collapsed = await sendAndEnd("r3");
     toggle().click();
     await Wait.until(() => expect(toggle().getAttribute("aria-expanded")).toBe("true"));
-    await settle();
+    await Wait.until(() => expect(card("Bob").isConnected).toBe(true));
+    await fixture.whenStable();
 
-    expect([collapsed, card("Bob").isConnected, drawn()]).toEqual([[0, 2, 0], true, 0]);
+    expect([collapsed, drawn()]).toEqual([[0, 2, 0], 0]);
   });
 
   describe("with its messages beside the tree", () => {
@@ -782,7 +785,7 @@ describe("OrganizationViewComponent", () => {
       if (Object.isUndefined(option))
         throw new PartReadError(`No option reads ${label}.`);
       await userEvent.click(option);
-      await settle();
+      await Wait.until(() => expect(optionTexts()).toEqual([]));
       return shown;
     };
     const chosenLabel = (): string => one(".nol-select-value", select()).textContent?.trim() ?? "";
@@ -792,10 +795,10 @@ describe("OrganizationViewComponent", () => {
       await create(context => context.answer(MethodName.OrganizationChatOpen, () => Promise.reject(new Error("The runtime is busy."))));
 
       await userEvent.fill(one("aside.messages nol-teamrun-composer textarea"), "Status?");
-      await settle();
+      await Wait.until(() => expect(element().querySelector<HTMLButtonElement>("aside.messages .nol-teamrun-composer-send")?.disabled).toBe(false));
       await userEvent.click(one("aside.messages .nol-teamrun-composer-send"));
       await Wait.until(() => expect(texts("aside.messages nol-teamrun-organization-chat [role=alert]")).toEqual(["The runtime is busy."]));
-      await settle();
+      await fixture.whenStable();
 
       expect([texts("[role=alert]"), texts(".action-error")]).toEqual([["The runtime is busy."], []]);
     });
@@ -803,88 +806,88 @@ describe("OrganizationViewComponent", () => {
     it("talks to the first department until a teammate's or a unit's name is chosen, but not by the rest of a card, Enter on it or its own buttons, and keeps that through editing", async () => {
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       await create();
-      const first = [one("aside.messages").getAttribute("aria-label"), heading()];
-      const names = ["Alice", "Bob"].map(t => [one(".name", card(t)).tagName, one(".name", card(t)).getAttribute("aria-label")]);
+      await Wait.until(() => expect([one("aside.messages").getAttribute("aria-label"), heading()]).toEqual(["Messages", ["Chat with Design"]]));
+      expect(["Alice", "Bob"].map(t => [one(".name", card(t)).tagName, one(".name", card(t)).getAttribute("aria-label")]))
+        .toEqual([["BUTTON", "Message Alice"], ["BUTTON", "Message Bob"]]);
 
       await userEvent.click(one(".name", card("Bob")));
-      await settle();
-      const clicked = heading();
+      await Wait.until(() => expect(heading()).toEqual(["Chat with Bob"]));
       one(".status", card("Alice")).click();
       card("Alice").focus();
       await userEvent.keyboard("{Enter}");
-      await settle();
+      await fixture.whenStable();
       const rest = heading();
       one(".name", card("Alice")).focus();
       await userEvent.keyboard("{Enter}");
-      await settle();
-      const entered = heading();
+      await Wait.until(() => expect(heading()).toEqual(["Chat with Alice"]));
       const unitName = [one(":scope > .department .department-name", department("Build")).tagName, all(":scope > .department button", department("Build")).length];
       await userEvent.click(one(":scope > .department .department-name", department("Build")));
-      await settle();
-      const build = [one(":scope > .department .department-name", department("Build")).getAttribute("aria-label"), heading()];
+      await Wait.until(() => expect([one(":scope > .department .department-name", department("Build")).getAttribute("aria-label"), heading()])
+        .toEqual(["Message Build", ["Chat with Build"]]));
       await userEvent.keyboard("{Escape}");
       one(".tune", card("Bob")).click();
-      await settle();
+      await Wait.until(() => expect(menuItems().length).toBeGreaterThan(0));
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(menuItems()).toEqual([]));
       const tuned = heading();
       one(".top .edit").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("true"));
       card("Code Reviewer").click();
       await userEvent.click(one(":scope > .department .department-name", department("UI")));
-      await settle();
-      const editing = [heading(), all(".message").length, all("button.name").length, one(":scope > .department .department-name", department("UI")).tagName];
+      await Wait.until(() => expect([heading(), all(".message").length, all("button.name").length, one(":scope > .department .department-name", department("UI")).tagName])
+        .toEqual([[], 0, 0, "SPAN"]));
       one(".top .edit").click();
-      await settle();
 
-      expect([first, names, unitName, clicked, rest, entered, build, tuned, editing, heading()]).toEqual([
-        ["Messages", ["Chat with Design"]], [["BUTTON", "Message Alice"], ["BUTTON", "Message Bob"]], ["BUTTON", 2], ["Chat with Bob"], ["Chat with Bob"], ["Chat with Alice"],
-        ["Message Build", ["Chat with Build"]], ["Chat with Build"], [[], 0, 0, "SPAN"], ["Chat with Build"]]);
+      await Wait.until(() => expect(heading()).toEqual(["Chat with Build"]));
+      expect([unitName, rest, tuned]).toEqual([["BUTTON", 2], ["Chat with Bob"], ["Chat with Build"]]);
     });
 
     it("chooses a teammate in a nested department too", async () => {
       await create();
 
       one(".name", card("Code Reviewer")).click();
-      await settle();
 
-      expect(heading()).toEqual(["Chat with Code Reviewer"]);
+      await Wait.until(() => expect(heading()).toEqual(["Chat with Code Reviewer"]));
     });
 
     it("pans the canvas when a card is dragged", async () => {
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       await create();
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
+      await Wait.until(() => expect(heading()).toEqual(["Chat with Design"]));
+      await fittedAsync();
       const before = box(card("Bob"));
       const from = box(one(".status", card("Bob")));
       const to = box(card("Offline"));
 
       await userEvent.dragAndDrop(one(".status", card("Bob")), card("Offline"));
-      await settle();
-      const after = box(card("Bob"));
 
-      AppearanceFixture.expectPixels(after.left - before.left, to.left + to.width / 2 - (from.left + from.width / 2));
-      AppearanceFixture.expectPixels(after.top - before.top, to.top + to.height / 2 - (from.top + from.height / 2));
+      await Wait.until(() => {
+        const after = box(card("Bob"));
+        AppearanceFixture.expectPixels(after.left - before.left, to.left + to.width / 2 - (from.left + from.width / 2));
+        AppearanceFixture.expectPixels(after.top - before.top, to.top + to.height / 2 - (from.top + from.height / 2));
+      });
       expect(heading()).toEqual(["Chat with Design"]);
     });
 
     it("offers whom to talk to under To: all leaders, everyone, then each department with its leader and members in the tree's order, and follows the choice", async () => {
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       await create();
-      const shown = [one("aside.messages .to-label").textContent?.trim(), select().querySelector(".nol-select-button")?.getAttribute("aria-label"), chosenLabel()];
+      await Wait.until(() => expect([one("aside.messages .to-label").textContent?.trim(), select().querySelector(".nol-select-button")?.getAttribute("aria-label"), chosenLabel()])
+        .toEqual(["To", "To, Design (Department)", "Design (Department)"]));
 
       const offered = await pickAsync("UI (Department)");
-      const ui = [heading(), chosenLabel()];
+      await Wait.until(() => expect([heading(), chosenLabel()]).toEqual([["Chat with UI"], "UI (Department)"]));
       await pickAsync("All leaders and your direct reports");
-      const leaders = [heading(), chosenLabel(), all("aside.messages .to-choice").length];
+      await Wait.until(() => expect([heading(), chosenLabel(), all("aside.messages .to-choice").length])
+        .toEqual([["Chat with all leaders and your direct reports"], "All leaders and your direct reports", 1]));
       await pickAsync("Everyone");
-      const everyone = [heading(), chosenLabel()];
+      await Wait.until(() => expect([heading(), chosenLabel()]).toEqual([["Chat with Everyone"], "Everyone"]));
       await userEvent.click(one(".name", card("Offline")));
-      await settle();
 
-      expect([shown, offered, ui, leaders, everyone, [heading(), chosenLabel()]]).toEqual([["To", "To, Design (Department)", "Design (Department)"],
-        ["All leaders and your direct reports", "Everyone", "Design (Department)", "Alice (leads Design)", "Bob", "UI (Department)", "Code Reviewer (leads UI)", "Build (Department)", "Offline"],
-        [["Chat with UI"], "UI (Department)"], [["Chat with all leaders and your direct reports"], "All leaders and your direct reports", 1], [["Chat with Everyone"], "Everyone"], [["Chat with Offline"], "Offline"]]);
+      await Wait.until(() => expect([heading(), chosenLabel()]).toEqual([["Chat with Offline"], "Offline"]));
+      expect(offered).toEqual(["All leaders and your direct reports", "Everyone", "Design (Department)", "Alice (leads Design)", "Bob", "UI (Department)",
+        "Code Reviewer (leads UI)", "Build (Department)", "Offline"]);
     });
 
     it("offers a teammate who reports to your direct report outside a department after your direct reports, at any depth", async () => {
@@ -893,24 +896,26 @@ describe("OrganizationViewComponent", () => {
           new TeammatePlacement("bob", OrganizationParent.teammate("alice"), 0), new TeammatePlacement("offline", OrganizationParent.teammate("bob"), 0)]);
       });
 
-      expect([await pickAsync("Offline"), heading()]).toEqual([["All leaders and your direct reports", "Everyone", "Alice", "Bob", "Offline"], ["Chat with Offline"]]);
+      expect(await pickAsync("Offline")).toEqual(["All leaders and your direct reports", "Everyone", "Alice", "Bob", "Offline"]);
+      await Wait.until(() => expect(heading()).toEqual(["Chat with Offline"]));
     });
 
-    it("offers your direct reports by name, then the teammates under them by name", async () => {
+    it("offers your direct reports in the chart's order, then the teammates under them", async () => {
       await create(() => {
         organization = SampleData.organizationOf([], [new TeammatePlacement("offline", OrganizationParent.person, 0),
           new TeammatePlacement("reviewer", OrganizationParent.person, 1), new TeammatePlacement("alice", OrganizationParent.teammate("reviewer"), 0)]);
       });
 
-      expect(await pickAsync("Alice")).toEqual(["All leaders and your direct reports", "Everyone", "Code Reviewer", "Offline", "Alice"]);
+      expect(await pickAsync("Alice")).toEqual(["All leaders and your direct reports", "Everyone", "Offline", "Code Reviewer", "Alice"]);
     });
 
     it("keeps whom it talks to when To answers with a choice no longer offered", async () => {
       await create();
       await pickAsync("Bob");
+      await Wait.until(() => expect([heading(), chosenLabel()]).toEqual([["Chat with Bob"], "Bob"]));
 
       fixture.debugElement.query(By.directive(SelectComponent)).injector.get(SelectComponent).valueChange.emit("teammate:gone");
-      await settle();
+      await fixture.whenStable();
 
       expect([heading(), chosenLabel()]).toEqual([["Chat with Bob"], "Bob"]);
     });
@@ -918,7 +923,7 @@ describe("OrganizationViewComponent", () => {
     it("asks whom to message while there is no department to talk to", async () => {
       await create(context => context.answer(MethodName.OrganizationList, () => [SampleData.organizationOf([], []).toJson()]), false);
 
-      expect([heading(), texts("aside.messages .nol-teamrun-organization-empty")]).toEqual([[], ["Choose whom to message."]]);
+      await Wait.until(() => expect([heading(), texts("aside.messages .nol-teamrun-organization-empty")]).toEqual([[], ["Choose whom to message."]]));
     });
 
     it("sets the messages against the canvas behind a 1px line, as wide as their basis while the canvas takes the rest, and under it in a narrow view", async () => {
@@ -929,32 +934,35 @@ describe("OrganizationViewComponent", () => {
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
       element().style.width = "80rem";
       element().style.height = "50rem";
-      await settle();
       const chart = one(".chart");
       const messages = one("aside.messages");
       const body = one(".body");
-      const free = box(body).width - 57 * rem;
-      const wideChart = box(chart);
-      const wideMessages = box(messages);
-      const wideBody = box(body);
-      const wide = [getComputedStyle(messages).borderLeftWidth, getComputedStyle(messages).borderTopWidth];
-      element().style.width = "40rem";
-      await settle();
-      const narrowChart = box(chart);
-      const narrowMessages = box(messages);
 
-      AppearanceFixture.expectPixels(wideMessages.left, wideChart.right);
-      AppearanceFixture.expectPixels(wideMessages.width, 22 * rem + free / 1000);
-      AppearanceFixture.expectPixels(wideMessages.right, wideBody.right);
-      AppearanceFixture.expectPixels(wideMessages.top, wideChart.top);
-      AppearanceFixture.expectPixels(wideMessages.bottom, wideBody.bottom);
-      AppearanceFixture.expectPixels(narrowChart.height, 32 * rem);
-      AppearanceFixture.expectPixels(narrowMessages.height, 30 * rem);
-      AppearanceFixture.expectPixels(narrowMessages.top, narrowChart.bottom);
-      AppearanceFixture.expectPixels(narrowMessages.left, narrowChart.left);
-      AppearanceFixture.expectPixels(narrowMessages.width, narrowChart.width);
-      expect([getComputedStyle(body).overflowY, getComputedStyle(messages).borderLeftWidth, getComputedStyle(messages).borderTopWidth]).toEqual(["auto", "0px", "1px"]);
-      expect(wide).toEqual(["1px", "0px"]);
+      await Wait.until(() => {
+        const free = box(body).width - 57 * rem;
+        const wideChart = box(chart);
+        const wideMessages = box(messages);
+        const wideBody = box(body);
+        AppearanceFixture.expectPixels(wideMessages.left, wideChart.right);
+        AppearanceFixture.expectPixels(wideMessages.width, 22 * rem + free / 1000);
+        AppearanceFixture.expectPixels(wideMessages.right, wideBody.right);
+        AppearanceFixture.expectPixels(wideMessages.top, wideChart.top);
+        AppearanceFixture.expectPixels(wideMessages.bottom, wideBody.bottom);
+        expect([getComputedStyle(messages).borderLeftWidth, getComputedStyle(messages).borderTopWidth]).toEqual(["1px", "0px"]);
+      });
+      element().style.width = "40rem";
+      await Wait.until(() => {
+        const narrowChart = box(chart);
+        const narrowMessages = box(messages);
+        const narrowBody = box(body);
+        AppearanceFixture.expectPixels(narrowChart.top, narrowBody.top);
+        AppearanceFixture.expectPixels(narrowMessages.top, narrowChart.bottom);
+        AppearanceFixture.expectPixels(narrowMessages.bottom, narrowBody.bottom);
+        AppearanceFixture.expectPixels(narrowMessages.left, narrowChart.left);
+        AppearanceFixture.expectPixels(narrowMessages.width, narrowChart.width);
+        expect([getComputedStyle(body).overflowY, getComputedStyle(messages).borderLeftWidth, getComputedStyle(messages).borderTopWidth]).toEqual(["auto", "0px", "1px"]);
+        expect([body.scrollHeight === body.clientHeight, narrowChart.height < 32 * rem + 0.5]).toEqual([true, true]);
+      });
     });
   });
 
@@ -975,11 +983,13 @@ describe("OrganizationViewComponent", () => {
       element().style.width = "72rem";
       element().style.height = "60rem";
       one(".top .edit").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("true"));
+      await measuredAsync();
+      const map = one(".chart .nol-canvas-map-toggle").getAttribute("aria-pressed");
       one(".chart .nol-canvas-map-toggle").click();
-      await settle();
+      await Wait.until(() => expect(one(".chart .nol-canvas-map-toggle").getAttribute("aria-pressed")).not.toBe(map));
       one(".chart .nol-canvas-fit").click();
-      await settle();
+      await fixture.whenStable();
     };
     const inDialog = (selector: string): HTMLElement => {
       const found = document.querySelector<HTMLElement>(`nol-dialog ${selector}`);
@@ -999,7 +1009,6 @@ describe("OrganizationViewComponent", () => {
       inDialog(selector).click();
       await Wait.until(() => expect(document.querySelector("nol-dialog")).toBeNull());
       await fadedAsync();
-      await settle();
     };
     const optionsAsync = async (select: HTMLElement): Promise<string[]> => {
       await userEvent.click(one(".nol-select-button", select));
@@ -1016,12 +1025,12 @@ describe("OrganizationViewComponent", () => {
       if (Object.isUndefined(option))
         throw new PartReadError(`No option reads ${label}.`);
       await userEvent.click(option);
-      await settle();
+      await Wait.until(() => expect(document.querySelector(".nol-select-option")).toBeNull());
     };
     const editor = (): HTMLElement => one("aside.messages.editor nol-teamrun-organization-unit-editor");
     const editUnitAsync = async (name: string): Promise<HTMLElement> => {
       one(":scope > .department .edit-unit", department(name)).click();
-      await settle();
+      await Wait.until(() => expect(texts(".title", editor())).toEqual([name]));
       return editor();
     };
     const field = (): HTMLInputElement => {
@@ -1033,7 +1042,7 @@ describe("OrganizationViewComponent", () => {
     const rename = async (value: string): Promise<void> => {
       field().value = value;
       field().dispatchEvent(new Event("change"));
-      await settle();
+      await fixture.whenStable();
     };
 
     beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light));
@@ -1048,28 +1057,27 @@ describe("OrganizationViewComponent", () => {
         one(":scope > .department .edit-unit", department("Build")).getAttribute("aria-label"), pressed("Build")];
 
       await editUnitAsync("Build");
-      const build = [texts(".title", editor()), pressed("Build"), pressed("Design"), outlined(), texts("aside.messages.editor .nol-teamrun-organization-empty")];
+      await Wait.until(() => expect([texts(".title", editor()), pressed("Build"), pressed("Design"), outlined(), texts("aside.messages.editor .nol-teamrun-organization-empty")])
+        .toEqual([["Build"], "true", "false", ["Build"], []]));
       const look = getComputedStyle(one(":scope > .department", department("Build")));
       const outline = [look.outlineStyle, look.outlineColor, look.borderTopColor];
       one(":scope > .department .department-summary", department("Design")).click();
-      await settle();
-      const design = [texts(".title", editor()), outlined()];
+      await Wait.until(() => expect([texts(".title", editor()), outlined()]).toEqual([["Design"], ["Design"]]));
       one(":scope > .department .department-toggle", department("UI")).click();
       await Wait.until(() => expect(saves).toHaveLength(1));
-      await settle();
+      await Wait.until(() => expect(one(":scope > .department .department-toggle", department("UI")).getAttribute("aria-expanded")).toBe("false"));
       const toggled = texts(".title", editor());
       one(".close", editor()).click();
-      await settle();
-      const closed = [all("nol-teamrun-organization-unit-editor").length, outlined(), texts("aside.messages.editor .nol-teamrun-organization-empty")];
+      await Wait.until(() => expect([all("nol-teamrun-organization-unit-editor").length, outlined(), texts("aside.messages.editor .nol-teamrun-organization-empty")])
+        .toEqual([0, [], ["Select a unit to change its name, type, leader or who it reports to."]]));
       await editUnitAsync("UI");
       one(".top .edit").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("false"));
       one(".top .edit").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("true"));
 
       expect(asking).toEqual(["Edit unit", ["Select a unit to change its name, type, leader or who it reports to."], 0, 0, "Edit Build", "false"]);
-      expect([build, design, toggled, closed, all("nol-teamrun-organization-unit-editor").length, outlined()]).toEqual([
-        [["Build"], "true", "false", ["Build"], []], [["Design"], ["Design"]], ["Design"], [0, [], ["Select a unit to change its name, type, leader or who it reports to."]], 0, []]);
+      expect([toggled, all("nol-teamrun-organization-unit-editor").length, outlined()]).toEqual([["Design"], 0, []]);
       expect(outline).toEqual(["solid", AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent"),
         AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent")]);
     });
@@ -1080,15 +1088,15 @@ describe("OrganizationViewComponent", () => {
       const shown = [field().value, field().getAttribute("aria-label")];
 
       await rename("  ");
-      const blank = field().value;
+      await Wait.until(() => expect(field().value).toBe("Design"));
       await rename("Design");
       await rename(" Craft ");
       context.emit(EventName.OrganizationChanged, SampleData.organizationOf(sample.departments.map(t => t.id === "design"
         ? new Department("design", "Craft", "department", OrganizationParent.person, "alice", 0, "c", "u") : t), sample.placements).toJson());
-      await settle();
 
-      expect([shown, blank, texts(".title", editor()), field().value, asked]).toEqual([["Design", "Name"], "Design", ["Craft"], "Craft",
-        [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "design", name: "Craft" })]]);
+      await Wait.until(() => expect([texts(".title", editor()), field().value, asked]).toEqual([["Craft"], "Craft",
+        [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "design", name: "Craft" })]]));
+      expect(shown).toEqual(["Design", "Name"]);
     });
 
     it("asks for a unit again once the unit open in the editor leaves the organization", async () => {
@@ -1097,10 +1105,9 @@ describe("OrganizationViewComponent", () => {
       const opened = texts(".title", editor());
       context.emit(EventName.OrganizationChanged, SampleData.organizationOf(sample.departments.filter(t => t.id !== "build"),
         sample.placements.filter(t => t.teammateId !== "offline")).toJson());
-      await settle();
 
-      expect([opened, all("nol-teamrun-organization-unit-editor").length, texts("aside.messages.editor .nol-teamrun-organization-empty")])
-        .toEqual([["Build"], 0, ["Select a unit to change its name, type, leader or who it reports to."]]);
+      await Wait.until(() => expect([opened, all("nol-teamrun-organization-unit-editor").length, texts("aside.messages.editor .nol-teamrun-organization-empty")])
+        .toEqual([["Build"], 0, ["Select a unit to change its name, type, leader or who it reports to."]]));
     });
 
     it("chooses a unit's leader in the editor among its people in name order, then any other teammate, who joins it, or none", async () => {
@@ -1114,11 +1121,11 @@ describe("OrganizationViewComponent", () => {
       await chooseAsync(leader(), "Offline");
       await chooseAsync(leader(), "No leader");
 
-      expect([options, asked]).toEqual([["No leader", "Alice", "Bob", "Code Reviewer", "Offline"], [
+      await Wait.until(() => expect([options, asked]).toEqual([["No leader", "Alice", "Bob", "Code Reviewer", "Offline"], [
         new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "design", leaderId: "bob" }),
         new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "design", leaderId: "offline" }),
         new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "design", leaderId: null })
-      ]]);
+      ]]));
     });
 
     it("deletes a unit from the editor only once you confirm, saying where what it held goes", async () => {
@@ -1131,7 +1138,7 @@ describe("OrganizationViewComponent", () => {
       const cancelled = asked.length;
       context.emit(EventName.OrganizationChanged, SampleData.organizationOf([...organization.departments,
         new Department("lab", "Lab", "department", OrganizationParent.teammate("offline"), null, 0, "c", "u")], organization.placements).toJson());
-      await settle();
+      await Wait.until(() => expect(department("Lab").isConnected).toBe(true));
       (await remove("Lab")).click();
       const underTeammate = await dialogAsync();
       await answerAsync(".nol-teamrun-cancel");
@@ -1141,6 +1148,7 @@ describe("OrganizationViewComponent", () => {
       const top = await dialogAsync();
       await answerAsync(".nol-teamrun-confirm");
 
+      await Wait.until(() => expect(asked).toHaveLength(1));
       expect([label, nested, cancelled, underTeammate, top, asked]).toEqual(["deleteDelete Department",
         ["Delete Department", "Delete UI? Its units and members move to Design.", "Delete"], 0,
         ["Delete Department", "Delete Lab? Its units and members move to Offline.", "Delete"],
@@ -1163,8 +1171,9 @@ describe("OrganizationViewComponent", () => {
       await chooseAsync(one(".move-choice", card("Bob")), "Build (Department)");
       const label = one(".remove", card("Bob")).getAttribute("aria-label");
       one(".top .edit").click();
-      await settle();
 
+      await Wait.until(() => expect(all(".remove, .move", card("Bob"))).toHaveLength(0));
+      await Wait.until(() => expect(asked).toHaveLength(2));
       expect(all(".remove, .move", card("Alice"))).toEqual([]);
       expect([cancelled, asking, label, departments, all(".remove, .move", card("Bob")).length]).toEqual([0,
         ["Move out of unit", "Move Bob out of Design? Bob will report to you.", "Move out"], "Move Bob out of Design",
@@ -1183,9 +1192,9 @@ describe("OrganizationViewComponent", () => {
       organization = SampleData.organizationOf(sample.departments,
         sample.placements.map(t => t.teammateId === "bob" ? new TeammatePlacement("bob", OrganizationParent.person, 0) : t));
       context.emit(EventName.OrganizationChanged, organization.toJson());
-      await settle();
+      await Wait.until(() => expect(reports()).toEqual(["Bob"]));
       one(".top .edit").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("false"));
 
       expect([before, asking[1], reports()]).toEqual([[], "Move Bob out of Design? Bob will report to you.", ["Bob"]]);
       expect(asked).toEqual([new RecordedRequest(MethodName.DepartmentMemberSet, { organizationId: "my-organization", teammateId: "bob", departmentId: null })]);
@@ -1198,7 +1207,7 @@ describe("OrganizationViewComponent", () => {
         new Department("kit", "Kit", "department", OrganizationParent.teammate("reviewer"), null, 0, "c", "u")], [new TeammatePlacement("alice", OrganizationParent.department("design"), 0),
         new TeammatePlacement("bob", OrganizationParent.department("design"), 1), new TeammatePlacement("offline", OrganizationParent.person, 0),
         new TeammatePlacement("reviewer", OrganizationParent.teammate("alice"), 0)]).toJson());
-      await settle();
+      await Wait.until(() => expect([department("Lab").isConnected, department("Kit").isConnected]).toEqual([true, true]));
       const removeAsync = async (name: string, answer: string): Promise<string[]> => {
         one(".remove-from-organization", card(name)).click();
         const asking = await dialogAsync();
@@ -1221,31 +1230,31 @@ describe("OrganizationViewComponent", () => {
         "Remove Alice from My organization? Alice keeps its chats and can be added back. The teammates and units under Alice will report to Design.",
         "Remove Offline from My organization? Offline keeps its chats and can be added back. The teammates and units under Offline will report to you.",
         "Remove Code Reviewer from My organization? Code Reviewer keeps its chats and can be added back. The teammates and units under Code Reviewer will report to Alice."]);
-      expect(asked).toEqual([placed("bob"), placed("alice"), placed("offline"), placed("reviewer")]);
+      await Wait.until(() => expect(asked).toEqual([placed("bob"), placed("alice"), placed("offline"), placed("reviewer")]));
     });
 
     it("leaves a teammate taken out of the organization off the Tree and the To choices, and adds it back from Add teammate", async () => {
       await editAsync();
       context.emit(EventName.OrganizationChanged, SampleData.organizationOf(sample.departments,
         sample.placements.filter(t => t.teammateId !== "bob")).toJson());
-      await settle();
       const names = (): string[] => texts("nol-teamrun-organization-card .name");
+      await Wait.until(() => expect(names()).not.toContain("Bob"));
       const tree = names();
       one(".top .edit").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("false"));
       await userEvent.click(one("aside.messages .to-choice .nol-select-button"));
       await Wait.until(() => expect(document.querySelectorAll(".nol-select-option").length).toBeGreaterThan(0));
       const offered = [...document.querySelectorAll<HTMLElement>(".nol-select-option")].map(t => t.textContent?.trim() ?? "");
       await userEvent.keyboard("{Escape}");
-      await settle();
+      await Wait.until(() => expect(document.querySelectorAll(".nol-select-option")).toHaveLength(0));
       one(".top .edit").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("true"));
       const adding = await openAddAsync(one(":scope > .adds > .add-member", department("Build")));
       await addAsync("Bob");
       await addClosedAsync();
 
       expect([tree.includes("Bob"), offered.some(t => t.includes("Bob")), adding.includes("Bob"), tree.includes("Alice")]).toEqual([false, false, true, true]);
-      expect(asked).toEqual([new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "bob", parent: { kind: "Department", id: "build" }, order: Resources.organizationLastOrder })]);
+      await Wait.until(() => expect(asked).toEqual([new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "bob", parent: { kind: "Department", id: "build" }, order: Resources.organizationLastOrder })]));
     });
 
     it("shows each teammate's name on its card as text, in no field, where it shows outside editing, and renames no teammate", async () => {
@@ -1261,14 +1270,15 @@ describe("OrganizationViewComponent", () => {
       const alice = at("Alice");
       const bob = at("Bob");
       one(".top .edit").click();
-      await settle();
 
       expect([named.includes("Alice"), named.includes("Bob"), fields, editingOnly.every(t => t > 0)]).toEqual([true, true, 0, true]);
-      expect([all("nol-teamrun-organization-card .name.plain").length, all(".move-choice").length]).toEqual([0, 0]);
-      AppearanceFixture.expectPixels(alice.x, at("Alice").x);
-      AppearanceFixture.expectPixels(alice.y, at("Alice").y);
-      AppearanceFixture.expectPixels(bob.x, at("Bob").x);
-      AppearanceFixture.expectPixels(bob.y, at("Bob").y);
+      await Wait.until(() => {
+        expect([all("nol-teamrun-organization-card .name.plain").length, all(".move-choice").length]).toEqual([0, 0]);
+        AppearanceFixture.expectPixels(alice.x, at("Alice").x);
+        AppearanceFixture.expectPixels(alice.y, at("Alice").y);
+        AppearanceFixture.expectPixels(bob.x, at("Bob").x);
+        AppearanceFixture.expectPixels(bob.y, at("Bob").y);
+      });
       expect(context.count(MethodName.TeammateUpdate)).toBe(0);
     });
 
@@ -1283,7 +1293,6 @@ describe("OrganizationViewComponent", () => {
     const openAddAsync = async (trigger: HTMLElement): Promise<string[]> => {
       await userEvent.click(trigger);
       await Wait.until(() => expect(document.querySelector("nol-teamrun-organization-add-teammate-dialog .nol-teamrun-add-teammate-choice")).not.toBeNull());
-      await settle();
       const offered = await optionsAsync(teammateChoice());
       await closeOptionsAsync();
       return offered;
@@ -1291,12 +1300,10 @@ describe("OrganizationViewComponent", () => {
     const addAsync = async (name: string): Promise<void> => {
       await chooseAsync(teammateChoice(), name);
       one(".nol-teamrun-save", addDialog()).click();
-      await settle();
     };
     const addClosedAsync = async (): Promise<void> => {
       await Wait.until(() => expect(document.querySelector("nol-teamrun-organization-add-teammate-dialog")).toBeNull());
       await fadedAsync();
-      await settle();
     };
     const dragData = (key: string): DataTransfer => {
       const data = new DataTransfer();
@@ -1307,9 +1314,8 @@ describe("OrganizationViewComponent", () => {
       from.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: data }));
       const over = new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: data });
       to.dispatchEvent(over);
-      await settle();
+      await fixture.whenStable();
       to.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }));
-      await settle();
       return over.defaultPrevented;
     };
     const lastDialog = (): ParentNode => [...document.querySelectorAll("nol-dialog")].at(-1) ?? document;
@@ -1323,6 +1329,7 @@ describe("OrganizationViewComponent", () => {
       await addAsync("Alice");
       await addClosedAsync();
 
+      await Wait.until(() => expect(asked).toHaveLength(1));
       expect([offered, shown, asked]).toEqual([["Choose a teammate", "Alice", "Bob", "Code Reviewer", "Offline", "New teammate…"], ["Add teammate", "Choose a teammate", true],
         [new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "alice", parent: { kind: "Department", id: "build" }, order: Resources.organizationLastOrder })]]);
     });
@@ -1331,10 +1338,12 @@ describe("OrganizationViewComponent", () => {
       await editAsync();
       context.emit(EventName.OrganizationChanged, SampleData.organizationOf([], [new TeammatePlacement("alice", OrganizationParent.person, 0),
         new TeammatePlacement("bob", OrganizationParent.teammate("alice"), 0)]).toJson());
-      await settle();
+      await Wait.until(() => expect(nodeOf("Bob").isConnected).toBe(true));
+      await Wait.until(() => expect(tree()).toEqual([]));
 
       const offered = await openAddAsync(one(":scope > .adds > .add-member", nodeOf("Bob")));
       await addAsync("Alice");
+      await Wait.until(() => expect(texts("nol-teamrun-organization-add-teammate-dialog .nol-teamrun-dialog-error", document)).toHaveLength(1));
       const refused = [texts("nol-teamrun-organization-add-teammate-dialog .nol-teamrun-dialog-error", document), all("nol-teamrun-organization-add-teammate-dialog", document).length];
       one(".nol-teamrun-cancel", addDialog()).click();
       await addClosedAsync();
@@ -1342,6 +1351,7 @@ describe("OrganizationViewComponent", () => {
       await addAsync("Offline");
       await addClosedAsync();
 
+      await Wait.until(() => expect(asked).toHaveLength(1));
       expect([offered.includes("Bob"), refused, asked]).toEqual([false, [["A teammate or department can't be under itself."], 1],
         [new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "offline", parent: { kind: "Person", id: null }, order: Resources.organizationLastOrder })]]);
     });
@@ -1358,12 +1368,13 @@ describe("OrganizationViewComponent", () => {
       one("button[form='nol-teamrun-teammate-form']", document).click();
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-teammate-name")).toBeNull());
       await fadedAsync();
-      await settle();
+      await Wait.until(() => expect(one(".nol-select-value", teammateChoice()).textContent?.trim()).toBe("Dana"));
       const chosen = [one(".nol-select-value", teammateChoice()).textContent?.trim(), asked.length];
       one(".nol-teamrun-save", addDialog()).click();
       await addClosedAsync();
       const dana = Required.of(store.teammates().find(t => t.name === "Dana"));
 
+      await Wait.until(() => expect(asked).toHaveLength(1));
       expect([choosing, chosen, asked]).toEqual([[true, 0], ["Dana", 0], [new RecordedRequest(MethodName.TeammatePlace,
         { organizationId: "my-organization", teammateId: dana.id, parent: { kind: "Department", id: "build" }, order: Resources.organizationLastOrder })]]);
     });
@@ -1379,7 +1390,7 @@ describe("OrganizationViewComponent", () => {
       one(".nol-teamrun-cancel", lastDialog()).click();
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-teammate-name")).toBeNull());
       await fadedAsync();
-      await settle();
+      await Wait.until(() => expect(one(".nol-select-value", teammateChoice()).textContent?.trim()).toBe("Bob"));
       const kept = [one(".nol-select-value", teammateChoice()).textContent?.trim(), one(".nol-teamrun-save", addDialog()).hasAttribute("disabled")];
       await chooseAsync(teammateChoice(), "New teammate…");
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-teammate-name")).not.toBeNull());
@@ -1414,13 +1425,14 @@ describe("OrganizationViewComponent", () => {
       const leaders = await optionsAsync(inDialog(".nol-teamrun-department-leader"));
       await closeOptionsAsync();
       await userEvent.type(inDialog(".nol-teamrun-department-name"), "{Enter}");
-      await settle();
+      await fixture.whenStable();
       const blank = [asked.length, inDialog(".nol-teamrun-save").hasAttribute("disabled")];
       await userEvent.type(inDialog(".nol-teamrun-department-name"), "Craft");
       await chooseAsync(inDialog(".nol-teamrun-department-leader"), "Offline");
       inDialog(".nol-teamrun-save").click();
       await Wait.until(() => expect(document.querySelector("nol-dialog")).toBeNull());
 
+      await Wait.until(() => expect(asked).toHaveLength(1));
       expect([leaders, blank, asked]).toEqual([["No leader", "Alice", "Bob", "Code Reviewer", "Offline", "New teammate…"], [0, true],
         [new RecordedRequest(MethodName.DepartmentCreate, { organizationId: "my-organization", name: "Craft", typeId: "department", parent: { kind: "Teammate", id: "bob" }, leaderId: "offline" })]]);
     });
@@ -1428,7 +1440,7 @@ describe("OrganizationViewComponent", () => {
     it("leads a new department with a new teammate made from the dialog, keeps the leader chosen before when that is closed, and stays open when it fails", async () => {
       await editAsync();
       context.emit(EventName.OrganizationChanged, SampleData.organizationOf([], [new TeammatePlacement("alice", OrganizationParent.person, 0)]).toJson());
-      await settle();
+      await Wait.until(() => expect([tree(), reports()]).toEqual([[], ["Alice"]]));
 
       one(".chart .add-department").click();
       await Wait.until(() => expect(document.querySelector("nol-dialog .nol-teamrun-department-name")).not.toBeNull());
@@ -1438,7 +1450,7 @@ describe("OrganizationViewComponent", () => {
       one(".nol-teamrun-cancel", lastDialog()).click();
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-teammate-name")).toBeNull());
       await fadedAsync();
-      await settle();
+      await Wait.until(() => expect(inDialog(".nol-teamrun-department-leader .nol-select-value").textContent?.trim()).toBe("Bob"));
       const kept = inDialog(".nol-teamrun-department-leader .nol-select-value").textContent?.trim();
       await chooseAsync(inDialog(".nol-teamrun-department-leader"), "New teammate…");
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-teammate-name")).not.toBeNull());
@@ -1474,7 +1486,9 @@ describe("OrganizationViewComponent", () => {
     const changeTo = async (changed: Organization): Promise<void> => {
       organization = changed;
       context.emit(EventName.OrganizationChanged, changed.toJson());
-      await settle();
+      await Wait.until(() => expect(texts(".chart .tree > .kids > nol-teamrun-organization-department > .department .department-name"))
+        .toEqual(changed.departmentsUnder(OrganizationParent.person).map(t => t.name)));
+      await fixture.whenStable();
     };
     const makesType = (made: NodeType): JsonValue[] => {
       const sent: JsonValue[] = [];
@@ -1491,7 +1505,6 @@ describe("OrganizationViewComponent", () => {
       await userEvent.type(one("input.nol-teamrun-type-name", document), name);
       one(".nol-teamrun-save", lastDialog()).click();
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-type-name")).toBeNull());
-      await settle();
     };
     const addDepartmentAsync = async (): Promise<void> => {
       one(".chart .add-department").click();
@@ -1509,6 +1522,7 @@ describe("OrganizationViewComponent", () => {
       await closeOptionsAsync();
       await chooseAsync(inDialog(".nol-teamrun-department-type"), "New type…");
       await makeTypeAsync("Team");
+      await Wait.until(() => expect(typeShown()).toBe("Team"));
       const chosen = typeShown();
       await userEvent.type(inDialog(".nol-teamrun-department-name"), "Craft");
       inDialog(".nol-teamrun-save").click();
@@ -1529,7 +1543,7 @@ describe("OrganizationViewComponent", () => {
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-type-name")).not.toBeNull());
       one(".nol-teamrun-cancel", lastDialog()).click();
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-type-name")).toBeNull());
-      await settle();
+      await Wait.until(() => expect(typeShown()).toBe("Team"));
       const kept = typeShown();
       await userEvent.type(inDialog(".nol-teamrun-department-name"), "Craft");
       inDialog(".nol-teamrun-save").click();
@@ -1548,13 +1562,14 @@ describe("OrganizationViewComponent", () => {
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-type-name")).not.toBeNull());
       one(".nol-teamrun-cancel", lastDialog()).click();
       await Wait.until(() => expect(document.querySelector("input.nol-teamrun-type-name")).toBeNull());
-      await settle();
+      await Wait.until(() => expect(typeShown()).toBe("Choose a type"));
       const first = typeShown();
       await userEvent.type(inDialog(".nol-teamrun-department-name"), "Craft");
-      await settle();
+      await fixture.whenStable();
       const blocked = inDialog(".nol-teamrun-save").hasAttribute("disabled");
       await chooseAsync(inDialog(".nol-teamrun-department-type"), "New type…");
       await makeTypeAsync("Team");
+      await Wait.until(() => expect([typeShown(), inDialog(".nol-teamrun-save").hasAttribute("disabled")]).toEqual(["Team", false]));
       const ready = [typeShown(), inDialog(".nol-teamrun-save").hasAttribute("disabled")];
       inDialog(".nol-teamrun-save").click();
       await Wait.until(() => expect(asked).toHaveLength(1));
@@ -1568,6 +1583,7 @@ describe("OrganizationViewComponent", () => {
       await changeTo(typed([SampleData.departmentType, team]));
       await editUnitAsync("Build");
       const choice = (): HTMLElement => one(".type-field .type-choice", editor());
+      await Wait.until(() => AppearanceFixture.expectPixels(choice().getBoundingClientRect().width, one(".leader-field", editor()).getBoundingClientRect().width));
       const width = [choice().getBoundingClientRect().width, one(".leader-field", editor()).getBoundingClientRect().width];
 
       const offered = await optionsAsync(choice());
@@ -1576,6 +1592,7 @@ describe("OrganizationViewComponent", () => {
       await chooseAsync(choice(), "Team");
 
       AppearanceFixture.expectPixels(width[0] ?? Number.NaN, width[1] ?? Number.NaN);
+      await Wait.until(() => expect(asked).toHaveLength(1));
       expect([offered, shown, asked]).toEqual([["Department", "Team", "New type…"], "Department",
         [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "build", typeId: "team" })]]);
     });
@@ -1600,9 +1617,8 @@ describe("OrganizationViewComponent", () => {
       const listed = [inDialog(".nol-dialog-title").textContent?.trim(), texts("nol-teamrun-organization-types-dialog .type-name", document)];
       await answerAsync(".nol-teamrun-cancel");
       one(".top .edit").click();
-      await settle();
 
-      expect([listed, all(".top .types")]).toEqual([["Types", ["Department", "Team"]], []]);
+      await Wait.until(() => expect([listed, all(".top .types")]).toEqual([["Types", ["Department", "Team"]], []]));
     });
 
     it("moves a nested unit anywhere from the editor's Reports to choice, refusing one under itself in the server's words before it is sent", async () => {
@@ -1612,6 +1628,7 @@ describe("OrganizationViewComponent", () => {
       await closeOptionsAsync();
       await chooseAsync(one(".place-field", editor()), "Offline");
       await chooseAsync(one(".place-field", await editUnitAsync("Design")), "UI (Department)");
+      await Wait.until(() => expect(texts(".action-error")).toHaveLength(1));
       const refused = texts(".action-error");
 
       expect([offered, refused, asked]).toEqual([["You", "Design (Department)", "Alice", "Code Reviewer", "Bob", "Build (Department)", "Offline"],
@@ -1626,17 +1643,21 @@ describe("OrganizationViewComponent", () => {
       own.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
       const ownOver = new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dragData("Teammate:offline") });
       own.dispatchEvent(ownOver);
-      await settle();
+      await fixture.whenStable();
       const marks = [ownOver.defaultPrevented, own.classList.contains("nol-teamrun-organization-drop-over"),
         one(":scope > .department", department("Design")).classList.contains("nol-teamrun-organization-drop-over")];
       own.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dragData("Teammate:offline") }));
       own.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
-      await settle();
+      await fixture.whenStable();
       const self = [marks, texts(".action-error"), asked.length];
       const accepted = await dragAsync(card("Offline"), one(":scope > .department", department("Design")));
+      await Wait.until(() => expect(asked).toHaveLength(1));
       await dragAsync(one(":scope > .department", department("UI")), card("Offline"));
+      await Wait.until(() => expect(asked).toHaveLength(2));
       await dragAsync(card("Bob"), one(".owner"));
+      await Wait.until(() => expect(asked).toHaveLength(3));
       await dragAsync(one(":scope > .department", department("Design")), one(":scope > .department", department("UI")));
+      await Wait.until(() => expect(texts(".action-error")).toHaveLength(1));
       const refused = texts(".action-error");
       const foreign = new DataTransfer();
       foreign.setData("text/plain", "Offline");
@@ -1644,20 +1665,21 @@ describe("OrganizationViewComponent", () => {
       const owner = one(".owner").getAttribute("draggable");
       const target = one(":scope > .department", department("Build"));
       target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dragData("Teammate:bob") }));
-      await settle();
+      await Wait.until(() => expect(target.classList.contains("nol-teamrun-organization-drop-over")).toBe(true));
       const marked = target.classList.contains("nol-teamrun-organization-drop-over");
       target.dispatchEvent(new DragEvent("dragleave", { bubbles: true }));
       target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true }));
       target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true }));
       target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dragData("Teammate:") }));
       card("Bob").dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true }));
-      await settle();
+      await fixture.whenStable();
       const left = target.classList.contains("nol-teamrun-organization-drop-over");
       const sent = asked.length;
       one(".top .edit").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("false"));
       const draggable = card("Bob").getAttribute("draggable");
       await dragAsync(card("Bob"), one(":scope > .department", department("Build")), dragData("Teammate:bob"));
+      await fixture.whenStable();
 
       expect([self, accepted, refused, otherData, owner, marked, left, draggable, asked.length - sent]).toEqual([[[false, false, false], [], 0], true,
         ["A teammate or department can't be under itself."], false, null, true, false, null, 0]);
@@ -1672,7 +1694,9 @@ describe("OrganizationViewComponent", () => {
       await editAsync(() => asked.length === 1 ? held : null);
 
       await dragAsync(card("Offline"), one(":scope > .department", department("Design")));
+      await Wait.until(() => expect(asked).toHaveLength(1));
       await dragAsync(card("Bob"), one(":scope > .department", department("Design")));
+      await fixture.whenStable();
       const whileHeld = asked.length;
       release();
       await Wait.until(() => expect(asked.length).toBe(2));
@@ -1687,12 +1711,11 @@ describe("OrganizationViewComponent", () => {
 
       await chooseAsync(one(".move-choice", card("Bob")), "Build (Department)");
       await Wait.until(() => expect(texts(".action-error")).toEqual(["The runtime is busy."]));
-      await settle();
+      await fixture.whenStable();
       const alerts = all("[role=alert]").map(t => t.matches(".action-error"));
       one(".dismiss").click();
-      await settle();
 
-      expect([alerts, texts("[role=alert]")]).toEqual([[true], []]);
+      await Wait.until(() => expect([alerts, texts("[role=alert]")]).toEqual([[true], []]));
     });
   });
 
@@ -1709,131 +1732,126 @@ describe("OrganizationViewComponent", () => {
       await create();
       context.emit(EventName.MessageCreated, new Message("r1", "c9", 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance,
         SampleData.timestamp, SampleData.timestamp, null, [], "alice", "alice").toJson());
-      await settle();
-      const alice = card("Alice");
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const icon = one(".now-icon", alice);
-      const text = one(".now-text", alice);
-      const lasted = one(".now-for", alice);
-      const style = getComputedStyle(alice);
-      const inner = alice.getBoundingClientRect();
-      const left = inner.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth);
-      const right = inner.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth);
 
-      AppearanceFixture.expectPixels(icon.getBoundingClientRect().left, left);
-      AppearanceFixture.expectPixels(icon.getBoundingClientRect().width, AppearanceFixture.measureLook("icon"));
-      AppearanceFixture.expectPixels(text.getBoundingClientRect().left - icon.getBoundingClientRect().right,
-        AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("space-half"));
-      AppearanceFixture.expectPixels(lasted.getBoundingClientRect().right, right);
-      AppearanceFixture.expectPixels(icon.getBoundingClientRect().top - text.getBoundingClientRect().top, 0.0625 * rem);
-      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(text).fontSize), AppearanceFixture.measureLook("text-panel"));
-      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(lasted).fontSize), AppearanceFixture.measureLook("text-code"));
-      expect([getComputedStyle(lasted).whiteSpace, getComputedStyle(text).overflowWrap]).toEqual(["nowrap", "break-word"]);
+      await Wait.until(() => {
+        const alice = card("Alice");
+        const icon = one(".now-icon", alice);
+        const text = one(".now-text", alice);
+        const lasted = one(".now-for", alice);
+        const style = getComputedStyle(alice);
+        const inner = alice.getBoundingClientRect();
+        const left = inner.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth);
+        const right = inner.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth);
+        AppearanceFixture.expectPixels(icon.getBoundingClientRect().left, left);
+        AppearanceFixture.expectPixels(icon.getBoundingClientRect().width, AppearanceFixture.measureLook("icon"));
+        AppearanceFixture.expectPixels(text.getBoundingClientRect().left - icon.getBoundingClientRect().right,
+          AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("space-half"));
+        AppearanceFixture.expectPixels(lasted.getBoundingClientRect().right, right);
+        AppearanceFixture.expectPixels(icon.getBoundingClientRect().top - text.getBoundingClientRect().top, 0.0625 * rem);
+        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(text).fontSize), AppearanceFixture.measureLook("text-panel"));
+        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(lasted).fontSize), AppearanceFixture.measureLook("text-code"));
+        expect([getComputedStyle(lasted).whiteSpace, getComputedStyle(text).overflowWrap]).toEqual(["nowrap", "break-word"]);
+      });
     });
 
     it("sets To under the chat's head over a select as wide as the panel's padding allows, above the recipients and then the composer, a unit's name as plain text on its row, and a teammate's name as plain text", async () => {
       await create();
       const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
-      const aside = one("aside.messages");
-      const border = Number.parseFloat(getComputedStyle(aside).borderLeftWidth);
-      const head = one(".nol-teamrun-organization-chat-title", aside);
-      const label = one(".to-label", aside);
-      const choice = one(".to-choice", aside);
-      const recipients = one(".nol-teamrun-organization-recipients", aside);
-      const thread = one("nol-teamrun-composer", aside);
-      const design = one(":scope > .department", department("Design"));
-      const toggle = one(".department-toggle", design);
-      const message = one(".department-name", design);
-      const unitStyle = getComputedStyle(message);
-      const alice = card("Alice");
-      const name = one(".name", alice);
-      const role = one(".role", alice);
-      const labelStyle = getComputedStyle(label);
-      const nameStyle = getComputedStyle(name);
+      await Wait.until(() => {
+        const aside = one("aside.messages");
+        const border = Number.parseFloat(getComputedStyle(aside).borderLeftWidth);
+        const head = one(".nol-teamrun-organization-chat-title", aside);
+        const label = one(".to-label", aside);
+        const choice = one(".to-choice", aside);
+        const recipients = one(".nol-teamrun-organization-recipients", aside);
+        const thread = one("nol-teamrun-composer", aside);
+        const design = one(":scope > .department", department("Design"));
+        const toggle = one(".department-toggle", design);
+        const message = one(".department-name", design);
+        const unitStyle = getComputedStyle(message);
+        const alice = card("Alice");
+        const name = one(".name", alice);
+        const role = one(".role", alice);
+        const labelStyle = getComputedStyle(label);
+        const nameStyle = getComputedStyle(name);
 
-      AppearanceFixture.expectPixels(box(label).left, box(aside).left + border + space(3));
-      AppearanceFixture.expectPixels(box(head).top, box(aside).top + space(3));
-      AppearanceFixture.expectPixels(box(label).top - box(head).bottom, space(3));
-      AppearanceFixture.expectPixels(box(recipients).top - box(choice).bottom, space(3));
-      expect([box(thread).top >= box(recipients).bottom, recipients.nextElementSibling === thread]).toEqual([true, true]);
-      AppearanceFixture.expectPixels(box(choice).left, box(label).left);
-      AppearanceFixture.expectPixels(box(choice).right, box(aside).right - space(3));
-      AppearanceFixture.expectPixels(box(choice).top - box(label).bottom, space(3));
-      AppearanceFixture.expectPixels(Number.parseFloat(labelStyle.fontSize), AppearanceFixture.measureLook("text-small"));
-      AppearanceFixture.expectPixels(Number.parseFloat(labelStyle.lineHeight), AppearanceFixture.measureLook("line-label"));
-      expect(labelStyle.fontWeight).toBe(getComputedStyle(element()).getPropertyValue("--nol-weight-emphasis").trim());
-      expect(Math.abs(box(message).top + box(message).height / 2 - (box(toggle).top + box(toggle).height / 2))).toBeLessThanOrEqual(1);
-      expect([message.tagName, unitStyle.paddingLeft, unitStyle.paddingTop, unitStyle.borderTopWidth, unitStyle.backgroundColor, unitStyle.cursor, unitStyle.textAlign])
-        .toEqual(["BUTTON", "0px", "0px", "0px", expect.stringMatching(/^rgba\(.*, 0\)$/u), "pointer", "start"]);
-      AppearanceFixture.expectPixels(box(name).left, box(role).left);
-      AppearanceFixture.expectPixels(box(role).top, box(name).bottom);
-      expect([nameStyle.paddingLeft, nameStyle.paddingTop, nameStyle.borderTopWidth, nameStyle.fontWeight]).toEqual(["0px", "0px", "0px",
-        getComputedStyle(element()).getPropertyValue("--nol-weight-emphasis").trim()]);
+        AppearanceFixture.expectPixels(box(label).left, box(aside).left + border + space(3));
+        AppearanceFixture.expectPixels(box(head).top, box(aside).top + space(3));
+        AppearanceFixture.expectPixels(box(label).top - box(head).bottom, space(3));
+        AppearanceFixture.expectPixels(box(recipients).top - box(choice).bottom, space(3));
+        expect([box(thread).top >= box(recipients).bottom, recipients.nextElementSibling === thread]).toEqual([true, true]);
+        AppearanceFixture.expectPixels(box(choice).left, box(label).left);
+        AppearanceFixture.expectPixels(box(choice).right, box(aside).right - space(3));
+        AppearanceFixture.expectPixels(box(choice).top - box(label).bottom, space(3));
+        AppearanceFixture.expectPixels(Number.parseFloat(labelStyle.fontSize), AppearanceFixture.measureLook("text-small"));
+        AppearanceFixture.expectPixels(Number.parseFloat(labelStyle.lineHeight), AppearanceFixture.measureLook("line-label"));
+        expect(labelStyle.fontWeight).toBe(getComputedStyle(element()).getPropertyValue("--nol-weight-emphasis").trim());
+        expect(Math.abs(box(message).top + box(message).height / 2 - (box(toggle).top + box(toggle).height / 2))).toBeLessThanOrEqual(1);
+        expect([message.tagName, unitStyle.paddingLeft, unitStyle.paddingTop, unitStyle.borderTopWidth, unitStyle.backgroundColor, unitStyle.cursor, unitStyle.textAlign])
+          .toEqual(["BUTTON", "0px", "0px", "0px", expect.stringMatching(/^rgba\(.*, 0\)$/u), "pointer", "start"]);
+        AppearanceFixture.expectPixels(box(name).left, box(role).left);
+        AppearanceFixture.expectPixels(box(role).top, box(name).bottom);
+        expect([nameStyle.paddingLeft, nameStyle.paddingTop, nameStyle.borderTopWidth, nameStyle.fontWeight]).toEqual(["0px", "0px", "0px",
+          getComputedStyle(element()).getPropertyValue("--nol-weight-emphasis").trim()]);
+      });
     });
 
     it("sizes the cards, hangs each leader under its department, its members first in a row with its nested departments, as wide as a unit, and joins the departments to you through one bar", async () => {
       await create();
       element().style.width = "100rem";
       element().style.height = "76rem";
-      await settle();
-      await Wait.until(async () => {
-        one(".chart .nol-canvas-actual").click();
-        await settle();
-        await settle();
-        expect(texts(".chart .nol-canvas-zoom")).toEqual(["100%"]);
-      });
+      await actualSize();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
       const line = (view: Element, pseudo: string): CSSStyleDeclaration => getComputedStyle(view, pseudo);
-      const design = department("Design");
-      const build = department("Build");
-      const designCard = one(":scope > .department", design);
-      const leader = one(":scope > .leader", design);
-      const stem = one(":scope > .stem", design);
-      const members = one(":scope > .kids", design);
-      const report = Required.of(card("Bob").closest<HTMLElement>(".kid"));
-      const member = one(":scope > .self", report);
-      const ui = one(":scope > .department", department("UI"));
-      const owner = one(".owner");
-      const kids = one(".chart .tree > .kids");
+      await Wait.until(() => {
+        const design = department("Design");
+        const build = department("Build");
+        const designCard = one(":scope > .department", design);
+        const leader = one(":scope > .leader", design);
+        const stem = one(":scope > .stem", design);
+        const members = one(":scope > .kids", design);
+        const report = Required.of(card("Bob").closest<HTMLElement>(".kid"));
+        const member = one(":scope > .self", report);
+        const ui = one(":scope > .department", department("UI"));
+        const owner = one(".owner");
+        const kids = one(".chart .tree > .kids");
 
-      for (const view of [owner, designCard, leader, one(":scope > .department", build), ui])
-        AppearanceFixture.expectPixels(box(view).width, 15 * rem);
-      AppearanceFixture.expectPixels(box(member).width, 15 * rem);
-      AppearanceFixture.expectPixels(box(stem).height, space(3));
-      AppearanceFixture.expectPixels(box(stem).left + box(stem).width / 2, box(designCard).left + box(designCard).width / 2);
-      AppearanceFixture.expectPixels(box(leader).top - box(designCard).bottom, space(3));
-      AppearanceFixture.expectPixels(box(leader).left, box(designCard).left);
-      AppearanceFixture.expectPixels(box(members).left + box(members).width / 2, box(leader).left + box(leader).width / 2);
-      AppearanceFixture.expectPixels(box(member).top - box(leader).bottom, space(3) * 2);
-      AppearanceFixture.expectPixels(box(ui).top, box(member).top);
-      AppearanceFixture.expectPixels(box(ui).left - box(member).right, space(4));
-      expect([all(".reports", design).length, report.nextElementSibling, line(members, "::before").borderLeftStyle, line(report, "::after").borderLeftStyle,
-        line(report, "::before").borderTopStyle]).toEqual([0, department("UI"), "solid", "solid", "solid"]);
-      for (const length of [line(members, "::before").height, line(report, "::after").height])
-        AppearanceFixture.expectPixels(Number.parseFloat(length), space(3));
-      AppearanceFixture.expectPixels(Number.parseFloat(line(report, "::before").left), box(report).width / 2);
-      AppearanceFixture.expectPixels(box(kids).top - box(owner).bottom, 0);
-      AppearanceFixture.expectPixels(box(designCard).top - box(kids).top, space(3) * 2);
-      AppearanceFixture.expectPixels(box(owner).left + box(owner).width / 2, box(kids).left + box(kids).width / 2);
-      AppearanceFixture.expectPixels(box(build).left - box(design).right, 0);
-      AppearanceFixture.expectPixels(Number.parseFloat(line(design, "::before").left), box(design).width / 2);
-      AppearanceFixture.expectPixels(Number.parseFloat(line(build, "::before").right), box(build).width / 2);
-      AppearanceFixture.expectPixels(Number.parseFloat(line(design, "::after").height), space(3));
-      expect(getComputedStyle(one(":scope > .department .department-name", design)).fontWeight)
-        .toBe(getComputedStyle(element()).getPropertyValue("--nol-weight-emphasis").trim());
+        for (const view of [owner, designCard, leader, one(":scope > .department", build), ui])
+          AppearanceFixture.expectPixels(box(view).width, 15 * rem);
+        AppearanceFixture.expectPixels(box(member).width, 15 * rem);
+        AppearanceFixture.expectPixels(box(stem).height, space(3));
+        AppearanceFixture.expectPixels(box(stem).left + box(stem).width / 2, box(designCard).left + box(designCard).width / 2);
+        AppearanceFixture.expectPixels(box(leader).top - box(designCard).bottom, space(3));
+        AppearanceFixture.expectPixels(box(leader).left, box(designCard).left);
+        AppearanceFixture.expectPixels(box(members).left + box(members).width / 2, box(leader).left + box(leader).width / 2);
+        AppearanceFixture.expectPixels(box(member).top - box(leader).bottom, space(3) * 2);
+        AppearanceFixture.expectPixels(box(ui).top, box(member).top);
+        AppearanceFixture.expectPixels(box(ui).left - box(member).right, space(4));
+        expect([all(".reports", design).length, report.nextElementSibling, line(members, "::before").borderLeftStyle, line(report, "::after").borderLeftStyle,
+          line(report, "::before").borderTopStyle]).toEqual([0, department("UI"), "solid", "solid", "solid"]);
+        for (const length of [line(members, "::before").height, line(report, "::after").height])
+          AppearanceFixture.expectPixels(Number.parseFloat(length), space(3));
+        AppearanceFixture.expectPixels(Number.parseFloat(line(report, "::before").left), box(report).width / 2);
+        AppearanceFixture.expectPixels(box(kids).top - box(owner).bottom, 0);
+        AppearanceFixture.expectPixels(box(designCard).top - box(kids).top, space(3) * 2);
+        AppearanceFixture.expectPixels(box(owner).left + box(owner).width / 2, box(kids).left + box(kids).width / 2);
+        AppearanceFixture.expectPixels(box(build).left - box(design).right, 0);
+        AppearanceFixture.expectPixels(Number.parseFloat(line(design, "::before").left), box(design).width / 2);
+        AppearanceFixture.expectPixels(Number.parseFloat(line(build, "::before").right), box(build).width / 2);
+        AppearanceFixture.expectPixels(Number.parseFloat(line(design, "::after").height), space(3));
+        expect(getComputedStyle(one(":scope > .department .department-name", design)).fontWeight)
+          .toBe(getComputedStyle(element()).getPropertyValue("--nol-weight-emphasis").trim());
+      });
     });
 
     it("routes a message along the lines from you down the bar and a department's stem to a member beside its nested department, and from that department's leader to the member over the bar they share, with the pulse drawn over the cards", async () => {
       holdFlows();
       await create();
-      await Wait.until(async () => {
-        one(".chart .nol-canvas-actual").click();
-        await settle();
-        expect(texts(".chart .nol-canvas-zoom")).toEqual(["100%"]);
-      });
+      await actualSize();
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
       const tree = one(".chart .tree");
       const scale = box(tree).width / FlowFrame.layoutWidthOf(tree);
@@ -1871,9 +1889,15 @@ describe("OrganizationViewComponent", () => {
       };
       const toBob = [at(middle(members), box(members).top), at(middle(members), box(bobKid).top), at(middle(bob), box(bobKid).top), at(middle(bob), box(bob).top)];
 
+      const youRoute = (): FlowPoint[] => [at(middle(kids), box(kids).top), at(middle(kids), box(design).top), at(middle(design), box(design).top),
+        at(middle(design), box(one(":scope > .department", design)).top), at(middle(stem), box(stem).top), at(middle(stem), box(card("Alice")).top), ...toBob];
+      const reviewerRoute = (): FlowPoint[] => [at(middle(uiStem), box(card("Code Reviewer")).top), at(middle(uiStem), box(uiStem).top), at(middle(uiCard), box(uiCard).top),
+        at(middle(uiCard), box(ui).top), at(middle(members), box(ui).top), at(middle(bob), box(bobKid).top), at(middle(bob), box(bob).top)];
+
       await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending));
-      const fromYou = points();
+      await Wait.until(() => expectRoute(points(), youRoute()));
       await flow(forwarded, answer("r2", forwarded, "bob", MessageStatus.Pending));
+      await Wait.until(() => expectRoute(points(), reviewerRoute()));
       const fromReviewer = points();
       const pulse = one(".nol-teamrun-flow-overlay .pulse");
       const motion = pulse.getAnimations().at(0);
@@ -1889,11 +1913,7 @@ describe("OrganizationViewComponent", () => {
       await end(".pulse");
       const overlay = getComputedStyle(one(".nol-teamrun-flow-overlay"));
 
-      expectRoute(fromYou, [at(middle(kids), box(kids).top), at(middle(kids), box(design).top), at(middle(design), box(design).top),
-        at(middle(design), box(one(":scope > .department", design)).top), at(middle(stem), box(stem).top), at(middle(stem), box(card("Alice")).top), ...toBob]);
       expectRoute(pulseEnds, [fromReviewer.at(0) ?? at(Number.NaN, Number.NaN), fromReviewer.at(-1) ?? at(Number.NaN, Number.NaN)]);
-      expectRoute(fromReviewer, [at(middle(uiStem), box(card("Code Reviewer")).top), at(middle(uiStem), box(uiStem).top), at(middle(uiCard), box(uiCard).top),
-        at(middle(uiCard), box(ui).top), at(middle(members), box(ui).top), at(middle(bob), box(bobKid).top), at(middle(bob), box(bob).top)]);
       expect([box(ui).top, middle(bob) < middle(members), middle(members) < middle(uiCard)]).toEqual([box(bobKid).top, true, true]);
       expect(fromReviewer.slice(1).flatMap((point, i) => cards.filter(t => crosses(fromReviewer.at(i) ?? point, point, t)).map(t => (t.textContent ?? "").trim().slice(0, 12))))
         .toEqual([]);
@@ -1915,37 +1935,33 @@ describe("OrganizationViewComponent", () => {
             new TeammatePlacement("bob", OrganizationParent.department("design"), 1),
             new TeammatePlacement("reviewer", OrganizationParent.person, 0), new TeammatePlacement("offline", OrganizationParent.person, 1)]);
       });
-      await Wait.until(async () => {
-        one(".chart .nol-canvas-actual").click();
-        await settle();
-        await settle();
-        expect(texts(".chart .nol-canvas-zoom")).toEqual(["100%"]);
-      });
+      await actualSize();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
-      const owner = one(".owner");
-      const kids = one(".chart .tree > .kids");
-      const reviewer = card("Code Reviewer");
-      const offline = card("Offline");
-      const design = one(":scope > .department", department("Design"));
-      const named = all(":scope > .kid", kids).map(t => t.querySelector(":scope > .self .name, :scope > .department .department-name")?.textContent?.trim());
+      await Wait.until(() => {
+        const owner = one(".owner");
+        const kids = one(".chart .tree > .kids");
+        const reviewer = card("Code Reviewer");
+        const offline = card("Offline");
+        const design = one(":scope > .department", department("Design"));
+        const named = all(":scope > .kid", kids).map(t => t.querySelector(":scope > .self .name, :scope > .department .department-name")?.textContent?.trim());
 
-      expect([all(".chart .tree > .reports").length, named]).toEqual([0, ["Code Reviewer", "Offline", "Design", "Build"]]);
-      for (const view of [reviewer, offline, design])
-        AppearanceFixture.expectPixels(box(view).width, 15 * rem);
-      AppearanceFixture.expectPixels(box(kids).left + box(kids).width / 2, box(owner).left + box(owner).width / 2);
-      AppearanceFixture.expectPixels(box(reviewer).top - box(owner).bottom, space(3) * 2);
-      AppearanceFixture.expectPixels(box(offline).top, box(reviewer).top);
-      AppearanceFixture.expectPixels(box(design).top, box(reviewer).top);
-      AppearanceFixture.expectPixels(box(offline).left - box(reviewer).right, space(4));
-      AppearanceFixture.expectPixels(box(design).left - box(offline).right, space(4));
+        expect([all(".chart .tree > .reports").length, named]).toEqual([0, ["Code Reviewer", "Offline", "Design", "Build"]]);
+        for (const view of [reviewer, offline, design])
+          AppearanceFixture.expectPixels(box(view).width, 15 * rem);
+        AppearanceFixture.expectPixels(box(kids).left + box(kids).width / 2, box(owner).left + box(owner).width / 2);
+        AppearanceFixture.expectPixels(box(reviewer).top - box(owner).bottom, space(3) * 2);
+        AppearanceFixture.expectPixels(box(offline).top, box(reviewer).top);
+        AppearanceFixture.expectPixels(box(design).top, box(reviewer).top);
+        AppearanceFixture.expectPixels(box(offline).left - box(reviewer).right, space(4));
+        AppearanceFixture.expectPixels(box(design).left - box(offline).right, space(4));
+      });
     });
 
     it.each([24, 47.75, 48, 120])("lays the chat panel out across the messages in a %drem view, for a group and a teammate, its composer's card inset as far as the To choice", async width => {
       await create();
       element().style.width = `${width}rem`;
-      await settle();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
@@ -1979,61 +1995,281 @@ describe("OrganizationViewComponent", () => {
         return panel;
       };
 
-      const group = laidOut();
-      const icon = box(one(".nol-teamrun-organization-chat-icon", group));
-      const title = box(one(".nol-teamrun-organization-chat-title", group));
-      const choice = box(one(".to-choice", group));
-      const composerCard = box(one(".nol-teamrun-composer-card", group));
-      AppearanceFixture.expectPixels(icon.left, box(group).left + space(3));
-      AppearanceFixture.expectPixels(title.left, icon.right + space(2));
-      AppearanceFixture.expectPixels(choice.left, box(group).left + space(3));
-      AppearanceFixture.expectPixels(choice.right, box(group).right - space(3));
-      AppearanceFixture.expectPixels(composerCard.left, choice.left);
-      AppearanceFixture.expectPixels(composerCard.right, choice.right);
-      const rows = all(".nol-teamrun-organization-recipient", group);
-      for (const row of rows) {
-        AppearanceFixture.expectPixels(box(row).left, box(group).left + space(1));
-        AppearanceFixture.expectPixels(box(row).right, box(group).right - space(1));
-        AppearanceFixture.expectPixels(box(one(".nol-teamrun-organization-recipient-status", row)).right, box(row).right - space(2));
-      }
-      expect([rows.length > 0, box(Required.of(rows.at(-1))).bottom <= composerCard.top]).toEqual([true, true]);
+      await Wait.until(() => {
+        const group = laidOut();
+        const icon = box(one(".nol-teamrun-organization-chat-icon", group));
+        const title = box(one(".nol-teamrun-organization-chat-title", group));
+        const choice = box(one(".to-choice", group));
+        const composerCard = box(one(".nol-teamrun-composer-card", group));
+        AppearanceFixture.expectPixels(icon.left, box(group).left + space(3));
+        AppearanceFixture.expectPixels(title.left, icon.right + space(2));
+        AppearanceFixture.expectPixels(choice.left, box(group).left + space(3));
+        AppearanceFixture.expectPixels(choice.right, box(group).right - space(3));
+        AppearanceFixture.expectPixels(composerCard.left, choice.left);
+        AppearanceFixture.expectPixels(composerCard.right, choice.right);
+        const rows = all(".nol-teamrun-organization-recipient", group);
+        for (const row of rows) {
+          AppearanceFixture.expectPixels(box(row).left, box(group).left + space(1));
+          AppearanceFixture.expectPixels(box(row).right, box(group).right - space(1));
+          AppearanceFixture.expectPixels(box(one(".nol-teamrun-organization-recipient-status", row)).right, box(row).right - space(2));
+        }
+        expect([rows.length > 0, box(Required.of(rows.at(-1))).bottom <= composerCard.top]).toEqual([true, true]);
+      });
       one(".name", card("Alice")).click();
       await Wait.until(() => expect(texts("aside.messages .nol-teamrun-organization-chat-title")).toEqual(["Chat with Alice"]));
-      await settle();
-      const teammate = laidOut();
-      AppearanceFixture.expectPixels(box(one(".nol-teamrun-organization-chat-title", teammate)).left, box(teammate).left + space(3));
-      AppearanceFixture.expectPixels(box(one(".history", teammate)).bottom, box(one("nol-teamrun-composer", teammate)).top);
-      AppearanceFixture.expectPixels(box(one(".nol-teamrun-composer-card", teammate)).left, box(one(".to-choice", teammate)).left);
-      expect(getComputedStyle(one("aside.messages")).borderLeftWidth).toBe(width < 48 ? "0px" : "1px");
+      await Wait.until(() => {
+        const teammate = laidOut();
+        AppearanceFixture.expectPixels(box(one(".nol-teamrun-organization-chat-title", teammate)).left, box(teammate).left + space(3));
+        AppearanceFixture.expectPixels(box(one(".history", teammate)).bottom, box(one("nol-teamrun-composer", teammate)).top);
+        AppearanceFixture.expectPixels(box(one(".nol-teamrun-composer-card", teammate)).left, box(one(".to-choice", teammate)).left);
+        expect(getComputedStyle(one("aside.messages")).borderLeftWidth).toBe(width < 48 ? "0px" : "1px");
+      });
+    });
+
+    it.each([ThemeMode.Light, ThemeMode.Dark])("hides the chat from the header's Chat toggle, the chart taking the freed width at the same zoom and place, and shows it again with its recipient, draft and scroll, keeping the choice on the server, in %s", async mode => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      const aliceChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+        false, null, new OrganizationChat("my-organization", "alice"));
+      const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
+        MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
+      await create(context => context
+        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
+      const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
+      const toggle = (): HTMLElement => one(".top .chat-shown");
+      const looks = (): unknown[] => [toggle().textContent?.trim(), toggle().classList.contains("nol-button-secondary"), toggle().getAttribute("aria-pressed")];
+      const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
+      const draft = (): string | null => {
+        const field = one("aside.messages nol-teamrun-composer textarea");
+        return field instanceof HTMLTextAreaElement ? field.value : null;
+      };
+      const place = (): number[] => [box(".chart .tree").left - box(".chart").left, box(".chart .tree").top - box(".chart").top, box(".chart .tree").width];
+      const listShape = (): string => `${all("[data-nol-row]", viewport()).length} ${viewport().scrollHeight} ${viewport().scrollTop}`;
+      const rowsMeasuredAsync = (): Promise<void> => new Promise<void>(resolve => {
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          resolve();
+        });
+        for (const row of all("[data-nol-row]", viewport()))
+          observer.observe(row);
+      });
+      one(".name", card("Alice")).click();
+      await Wait.until(() => expect(viewport().scrollHeight).toBeGreaterThan(viewport().clientHeight * 2));
+      await userEvent.fill(one("aside.messages nol-teamrun-composer textarea"), "Status?");
+      viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+      viewport().scrollTop = viewport().scrollHeight / 3;
+      viewport().dispatchEvent(new Event("scroll"));
+      await Wait.until(async () => {
+        const before = listShape();
+        await rowsMeasuredAsync();
+        await fixture.whenStable();
+        const shown = viewport().getBoundingClientRect();
+        const rows = all("[data-nol-row]", viewport()).map(t => t.getBoundingClientRect());
+        expect([listShape(), viewport().scrollTop > 0, rows.some(t => t.top <= shown.top), rows.some(t => t.bottom >= shown.bottom)]).toEqual([before, true, true, true]);
+      }, { timeout: 5_000 });
+      const scrolled = viewport().scrollTop;
+      const bottom = viewport().scrollHeight - viewport().clientHeight;
+      const shownLooks = looks();
+      const shownChart = box(".chart");
+      const shownMessages = box("aside.messages");
+      const shownPlace = place();
+
+      toggle().click();
+      await Wait.until(() => {
+        expect([saves.length, looks()]).toEqual([1, ["forumChat", true, "false"]]);
+        AppearanceFixture.expectPixels(box(".chart").width, box(".body").width);
+      });
+      await measuredAsync();
+      for (const [index, value] of place().entries())
+        AppearanceFixture.expectPixels(value, shownPlace[index] ?? Number.NaN);
+      const hiddenLooks = looks();
+      const hiddenChart = box(".chart");
+      const hiddenBody = box(".body");
+      const hiddenMessages = all("aside.messages").map(t => [t.hidden, getComputedStyle(t).visibility]);
+      const hiddenPanel = box("aside.messages");
+      const hiddenPlace = place();
+      toggle().click();
+      await Wait.until(() => {
+        expect(saves).toHaveLength(2);
+        AppearanceFixture.expectPixels(viewport().scrollTop, scrolled);
+        AppearanceFixture.expectPixels(box(".chart").width, shownChart.width);
+        AppearanceFixture.expectPixels(box("aside.messages").left, shownMessages.left);
+        AppearanceFixture.expectPixels(box("aside.messages").width, shownMessages.width);
+      });
+
+      AppearanceFixture.expectPixels(hiddenChart.left, hiddenBody.left);
+      AppearanceFixture.expectPixels(hiddenChart.width, hiddenBody.width);
+      AppearanceFixture.expectPixels(hiddenChart.width, shownChart.width + shownMessages.width);
+      AppearanceFixture.expectPixels(hiddenPanel.width, shownMessages.width);
+      AppearanceFixture.expectPixels(hiddenPanel.height, shownMessages.height);
+      for (const [index, value] of hiddenPlace.entries())
+        AppearanceFixture.expectPixels(value, shownPlace[index] ?? Number.NaN);
+      expect([shownLooks, hiddenLooks, hiddenMessages, looks(), texts("aside.messages .nol-teamrun-organization-chat-title"), draft(), scrolled > 0 && scrolled < bottom])
+        .toEqual([["forumChat", false, "true"], ["forumChat", true, "false"], [[true, "hidden"]], ["forumChat", false, "true"], ["Chat with Alice"], "Status?", true]);
+      expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);
+    });
+
+    it("gives a narrow view's chart the body's whole height while the chat under it is hidden, keeping the hidden chat as wide as the body and as tall as shown, and puts the chat back under the chart when shown, the chart giving up height only once the chat is down to its own", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      await create();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
+      for (const height of ["76rem", "40rem"]) {
+        element().style.width = "40rem";
+        element().style.height = height;
+        const body = one(".body");
+        const inner = (): number => body.getBoundingClientRect().width - (body.offsetWidth - body.clientWidth);
+        await Wait.until(() => {
+          AppearanceFixture.expectPixels(box(".chart").height, Math.min(32 * rem, body.getBoundingClientRect().height - box("aside.messages").height));
+          AppearanceFixture.expectPixels(box("aside.messages").width, inner());
+        });
+        const shownChart = box(".chart");
+        const shownMessages = box("aside.messages");
+        const shownBodyWidth = inner();
+
+        one(".top .chat-shown").click();
+        await Wait.until(() => {
+          expect(one("aside.messages").hidden).toBe(true);
+          AppearanceFixture.expectPixels(box(".chart").top, body.getBoundingClientRect().top);
+          AppearanceFixture.expectPixels(box(".chart").bottom, body.getBoundingClientRect().bottom);
+        });
+        const hiddenChart = box(".chart");
+        const hiddenMessages = box("aside.messages");
+        const bodyBox = body.getBoundingClientRect();
+        const hiddenBodyWidth = inner();
+        one(".top .chat-shown").click();
+        await Wait.until(() => expect(one("aside.messages").hidden).toBe(false));
+
+        AppearanceFixture.expectPixels(shownChart.height, Math.min(32 * rem, bodyBox.height - shownMessages.height));
+        AppearanceFixture.expectPixels(hiddenChart.top, bodyBox.top);
+        AppearanceFixture.expectPixels(hiddenChart.bottom, bodyBox.bottom);
+        AppearanceFixture.expectPixels(hiddenChart.left, shownChart.left);
+        AppearanceFixture.expectPixels(hiddenChart.width, shownChart.width);
+        AppearanceFixture.expectPixels(shownMessages.width, shownBodyWidth);
+        AppearanceFixture.expectPixels(hiddenMessages.width, hiddenBodyWidth);
+        AppearanceFixture.expectPixels(hiddenMessages.height, shownMessages.height);
+        const sizes = (rect: DOMRect): number[] => [rect.left, rect.top, rect.width, rect.height];
+        await Wait.until(() => {
+          const again = [...sizes(box(".chart")), ...sizes(box("aside.messages"))];
+          for (const [index, value] of [...sizes(shownChart), ...sizes(shownMessages)].entries())
+            AppearanceFixture.expectPixels(again[index] ?? Number.NaN, value);
+        });
+      }
+    });
+
+    const expectComposerKeptAsync = async (yielding: string): Promise<void> => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
+      const measureAsync = async (height: string): Promise<NarrowChatHeights> => {
+        element().style.width = "40rem";
+        element().style.height = height;
+        const body = one(".body");
+        const measure = (): NarrowChatHeights => new NarrowChatHeights(box("aside.messages nol-teamrun-composer").bottom,
+          Math.min(element().getBoundingClientRect().bottom, box("aside.messages").bottom), box(".chart").height, box("aside.messages").height,
+          box(`aside.messages ${yielding}`).height, body.scrollHeight - body.clientHeight);
+        await Wait.until(() => expect([measure().isComposerInside, measure().scroll]).toEqual([true, 0]));
+        return measure();
+      };
+
+      const tall = await measureAsync("76rem");
+      const usual = await measureAsync("64rem");
+      const short = await measureAsync("44rem");
+
+      AppearanceFixture.expectPixels(tall.chart, 32 * rem);
+      AppearanceFixture.expectPixels(tall.panel, 30 * rem);
+      AppearanceFixture.expectPixels(usual.chart, 32 * rem);
+      expect([usual.isComposerInside, usual.panel < tall.panel, usual.yielding < tall.yielding, usual.scroll, short.isComposerInside, short.yielding < usual.yielding,
+        short.chart < usual.chart, short.chart >= 12 * rem - 0.5, short.scroll]).toEqual([true, true, true, 0, true, true, true, true, 0]);
+    };
+
+    it("keeps a narrow view's whole composer inside the chat panel and the view, the department chat's recipients giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
+      await create();
+
+      await expectComposerKeptAsync(".nol-teamrun-organization-recipients");
+    });
+
+    it("keeps a narrow view's whole composer inside the chat panel and the view with a teammate's chat open, its long history giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
+      const aliceChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+        false, null, new OrganizationChat("my-organization", "alice"));
+      const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
+        MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
+      await create(context => context
+        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
+      const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
+      one(".name", card("Alice")).click();
+      await Wait.until(() => expect(viewport().scrollHeight).toBeGreaterThan(viewport().clientHeight * 2));
+
+      await expectComposerKeptAsync(".history");
+    });
+
+    it.each([new NarrowedViewCase("40rem", "64rem"), new NarrowedViewCase("80rem", "48rem")])("keeps every card of the chart inside the canvas and clear of its map and zoom bar when a wide view narrows to $width by $height, with the chat shown, hidden and shown again", async ({ width, height }) => {
+      const meets = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const holds = (outer: DOMRect, inner: DOMRect): boolean => outer.left <= inner.left && inner.right <= outer.right && outer.top <= inner.top && inner.bottom <= outer.bottom;
+      const misplaced = (): string[] => {
+        const area = one("nol-canvas").getBoundingClientRect();
+        const controls = [one(".nol-canvas-map"), one(".nol-canvas-bar")].filter(t => getComputedStyle(t).visibility === "visible").map(t => t.getBoundingClientRect());
+        return all("nol-teamrun-organization-card").filter(t => !holds(area, t.getBoundingClientRect()) || controls.some(u => meets(t.getBoundingClientRect(), u)))
+          .map(t => t.querySelector(".name")?.textContent?.trim() ?? String.empty);
+      };
+      const expectPlacedAsync = async (): Promise<void> => {
+        await Wait.until(() => expect(misplaced()).toEqual([]));
+        expect(all("nol-teamrun-organization-card").length).toBe(4);
+      };
+      await create();
+      await fittedAsync();
+      await expectPlacedAsync();
+
+      element().style.width = width;
+      element().style.height = height;
+      await expectPlacedAsync();
+      one(".top .chat-shown").click();
+      await Wait.until(() => expect(one("aside.messages").hidden).toBe(true));
+      await expectPlacedAsync();
+      one(".top .chat-shown").click();
+      await Wait.until(() => expect(one("aside.messages").hidden).toBe(false));
+      await expectPlacedAsync();
+    });
+
+    it("opens with the chart across the whole width and the toggle off when its organization's layout keeps the chat hidden", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      await create(context => context.answer(MethodName.OrganizationLayoutRead, () => new OrganizationLayout().withChatShown(false).toJson()));
+      await Wait.until(() => {
+        expect(one(".top .chat-shown").getAttribute("aria-pressed")).toBe("false");
+        AppearanceFixture.expectPixels(one(".chart").getBoundingClientRect().width, one(".body").getBoundingClientRect().width);
+      });
+      expect([one("aside.messages").hidden, getComputedStyle(one("aside.messages")).visibility, saves]).toEqual([true, "hidden", []]);
     });
 
     it("fills the space under the header with the canvas and the messages beside it, 22rem wide as the chart takes the rest, fits the chart at 100% a step below its top, and floats the canvas's tools a step inside its bottom right", async () => {
       await create();
       element().style.width = "100rem";
       element().style.height = "76rem";
-      await settle();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
-      const host = element().getBoundingClientRect();
-      const top = box(".top");
-      const canvas = box(".chart > nol-canvas");
-      const messages = box("aside.messages");
-      const bar = box(".chart .nol-canvas-bar");
-      const tree = box(".chart .tree");
-      const space = AppearanceFixture.measureLook("space-3");
+      await fittedAsync();
+      await Wait.until(() => {
+        const host = element().getBoundingClientRect();
+        const top = box(".top");
+        const canvas = box(".chart > nol-canvas");
+        const messages = box("aside.messages");
+        const bar = box(".chart .nol-canvas-bar");
+        const tree = box(".chart .tree");
+        const space = AppearanceFixture.measureLook("space-3");
 
-      AppearanceFixture.expectPixels(canvas.top, top.bottom);
-      AppearanceFixture.expectPixels(canvas.left, host.left);
-      AppearanceFixture.expectPixels(canvas.right, messages.left);
-      AppearanceFixture.expectPixels(messages.right, host.right);
-      AppearanceFixture.expectPixels(canvas.bottom, host.bottom);
-      AppearanceFixture.expectPixels(messages.top, canvas.top);
-      AppearanceFixture.expectPixels(messages.bottom, canvas.bottom);
-      AppearanceFixture.expectPixels(messages.width, 22 * rem + (host.width - 57 * rem) / 1000);
-      AppearanceFixture.expectPixels(bar.right, canvas.right - space);
-      AppearanceFixture.expectPixels(bar.bottom, canvas.bottom - space);
-      expect([texts(".chart .nol-canvas-zoom"), tree.top >= canvas.top + space - 0.5, tree.top - canvas.top < box(".owner").height, all(".chart .nol-canvas-hint").map(u => getComputedStyle(u).display)])
-        .toEqual([["100%"], true, true, ["none"]]);
+        AppearanceFixture.expectPixels(canvas.top, top.bottom);
+        AppearanceFixture.expectPixels(canvas.left, host.left);
+        AppearanceFixture.expectPixels(canvas.right, messages.left);
+        AppearanceFixture.expectPixels(messages.right, host.right);
+        AppearanceFixture.expectPixels(canvas.bottom, host.bottom);
+        AppearanceFixture.expectPixels(messages.top, canvas.top);
+        AppearanceFixture.expectPixels(messages.bottom, canvas.bottom);
+        AppearanceFixture.expectPixels(messages.width, 22 * rem + (host.width - 57 * rem) / 1000);
+        AppearanceFixture.expectPixels(bar.right, canvas.right - space);
+        AppearanceFixture.expectPixels(bar.bottom, canvas.bottom - space);
+        expect([texts(".chart .nol-canvas-zoom"), tree.top >= canvas.top + space - 0.5, tree.top - canvas.top < box(".owner").height, all(".chart .nol-canvas-hint").map(u => getComputedStyle(u).display)])
+          .toEqual([["100%"], true, true, ["none"]]);
+      });
     });
 
     it("keeps the cards at their widths while editing, with a unit's Edit button and a card's choices and buttons inside the cards' padding", async () => {
@@ -2041,104 +2277,98 @@ describe("OrganizationViewComponent", () => {
       element().style.width = "72rem";
       element().style.height = "60rem";
       one(".top .edit").click();
-      await settle();
-      one(".chart .nol-canvas-actual").click();
-      await settle();
+      await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("true"));
+      await actualSize();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const inset = AppearanceFixture.measureLook("space-3") + 1;
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
-      const design = department("Design");
-      const unit = box(one(":scope > .department", design));
-      const toggle = box(one(":scope > .department .department-toggle", design));
-      const name = box(one(":scope > .department .department-name", design));
-      const edit = box(one(":scope > .department .edit-unit", design));
-      const bob = box(card("Bob"));
-      const move = box(one(".move", card("Bob")));
-      const drop = box(one(".remove", card("Bob")));
-      const tune = box(one(".tune", card("Bob")));
+      await Wait.until(() => {
+        const design = department("Design");
+        const unit = box(one(":scope > .department", design));
+        const toggle = box(one(":scope > .department .department-toggle", design));
+        const name = box(one(":scope > .department .department-name", design));
+        const edit = box(one(":scope > .department .edit-unit", design));
+        const bob = box(card("Bob"));
+        const move = box(one(".move", card("Bob")));
+        const drop = box(one(".remove", card("Bob")));
+        const tune = box(one(".tune", card("Bob")));
 
-      AppearanceFixture.expectPixels(unit.width, 15 * rem);
-      AppearanceFixture.expectPixels(bob.width, 15 * rem);
-      AppearanceFixture.expectPixels(toggle.left, unit.left + inset);
-      AppearanceFixture.expectPixels(edit.right, unit.right - inset);
-      AppearanceFixture.expectPixels(edit.top + edit.height / 2, name.top + name.height / 2);
-      AppearanceFixture.expectPixels(move.left, bob.left + inset);
-      AppearanceFixture.expectPixels(move.right, bob.right - inset);
-      AppearanceFixture.expectPixels(tune.right, bob.right - inset);
-      expect([name.right <= edit.left, drop.right <= tune.left, texts(".chart .nol-canvas-zoom")]).toEqual([true, true, ["100%"]]);
+        AppearanceFixture.expectPixels(unit.width, 15 * rem);
+        AppearanceFixture.expectPixels(bob.width, 15 * rem);
+        AppearanceFixture.expectPixels(toggle.left, unit.left + inset);
+        AppearanceFixture.expectPixels(edit.right, unit.right - inset);
+        AppearanceFixture.expectPixels(edit.top + edit.height / 2, name.top + name.height / 2);
+        AppearanceFixture.expectPixels(move.left, bob.left + inset);
+        AppearanceFixture.expectPixels(move.right, bob.right - inset);
+        AppearanceFixture.expectPixels(tune.right, bob.right - inset);
+        expect([name.right <= edit.left, drop.right <= tune.left, texts(".chart .nol-canvas-zoom")]).toEqual([true, true, ["100%"]]);
+      });
     });
 
-    it("wraps your direct reports after four columns, filling each row in name order before the next", async () => {
+    it("wraps your direct reports after four columns, filling each row in placement order before the next", async () => {
       const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
       const team = [named("fay", "Fay"), named("ada", "Ada"), named("eve", "Eve"), named("bea", "Bea"), named("dee", "Dee"), named("cy", "Cy")];
       await create(t => {
-        organization = SampleData.organizationOf([], team.map((u, i) => new TeammatePlacement(u.id, OrganizationParent.person, i)));
+        organization = SampleData.organizationOf([], team.map(u => new TeammatePlacement(u.id, OrganizationParent.person, ["ada", "bea", "cy", "dee", "eve", "fay"].indexOf(u.id))));
         t.answer(MethodName.TeammateList, () => team.map(u => u.toJson()));
       });
-      await Wait.until(async () => {
-        one(".chart .nol-canvas-actual").click();
-        await settle();
-        await settle();
-        expect(texts(".chart .nol-canvas-zoom")).toEqual(["100%"]);
-      });
+      await actualSize();
       const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
-      const reports = one(".chart .tree > .reports");
-      const ada = box(card("Ada"));
-      const bea = box(card("Bea"));
-      const dee = box(card("Dee"));
-      const eve = box(card("Eve"));
-      const fay = box(card("Fay"));
+      await Wait.until(() => {
+        const reports = one(".chart .tree > .reports");
+        const ada = box(card("Ada"));
+        const bea = box(card("Bea"));
+        const dee = box(card("Dee"));
+        const eve = box(card("Eve"));
+        const fay = box(card("Fay"));
 
-      expect(texts(":scope > .report > .self .name", reports)).toEqual(["Ada", "Bea", "Cy", "Dee", "Eve", "Fay"]);
-      AppearanceFixture.expectPixels(bea.top, ada.top);
-      AppearanceFixture.expectPixels(box(card("Cy")).top, ada.top);
-      AppearanceFixture.expectPixels(dee.top, ada.top);
-      AppearanceFixture.expectPixels(fay.top, eve.top);
-      AppearanceFixture.expectPixels(eve.left, ada.left);
-      AppearanceFixture.expectPixels(fay.left, bea.left);
-      AppearanceFixture.expectPixels(eve.top - ada.bottom, space(3));
-      AppearanceFixture.expectPixels(dee.right - ada.left, box(reports).width);
+        expect(texts(":scope > .report > .self .name", reports)).toEqual(["Ada", "Bea", "Cy", "Dee", "Eve", "Fay"]);
+        AppearanceFixture.expectPixels(bea.top, ada.top);
+        AppearanceFixture.expectPixels(box(card("Cy")).top, ada.top);
+        AppearanceFixture.expectPixels(dee.top, ada.top);
+        AppearanceFixture.expectPixels(fay.top, eve.top);
+        AppearanceFixture.expectPixels(eve.left, ada.left);
+        AppearanceFixture.expectPixels(fay.left, bea.left);
+        AppearanceFixture.expectPixels(eve.top - ada.bottom, space(3));
+        AppearanceFixture.expectPixels(dee.right - ada.left, box(reports).width);
+      });
     });
 
     it("routes a message to a report below the grid's first row along the bus and down the column gap beside it, a space-2 gap from the cards on either side", async () => {
       const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
       const team = [named("fay", "Fay"), named("ada", "Ada"), named("eve", "Eve"), named("bea", "Bea"), named("dee", "Dee"), named("cy", "Cy")];
       await create(t => {
-        organization = SampleData.organizationOf([], team.map((u, i) => new TeammatePlacement(u.id, OrganizationParent.person, i)));
+        organization = SampleData.organizationOf([], team.map(u => new TeammatePlacement(u.id, OrganizationParent.person, ["ada", "bea", "cy", "dee", "eve", "fay"].indexOf(u.id))));
         t.answer(MethodName.TeammateList, () => team.map(u => u.toJson()));
       });
-      await Wait.until(async () => {
-        one(".chart .nol-canvas-actual").click();
-        await settle();
-        await settle();
-        expect(texts(".chart .nol-canvas-zoom")).toEqual(["100%"]);
-      });
+      await actualSize();
+      await flow(asked, answer("r1", asked, "fay", MessageStatus.Pending));
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
       const tree = one(".chart .tree");
-      const scale = box(tree).width / FlowFrame.layoutWidthOf(tree);
-      const reports = one(".chart .tree > .reports");
-      const middle = box(reports).left + box(reports).width / 2;
-      const bus = box(reports).top + AppearanceFixture.measureLook("space-3") * scale;
-      const gap = AppearanceFixture.measureLook("space-2");
-      const eve = box(card("Eve"));
-      const fay = box(card("Fay"));
-      const bea = box(card("Bea"));
+      await Wait.until(() => {
+        const scale = box(tree).width / FlowFrame.layoutWidthOf(tree);
+        const reports = one(".chart .tree > .reports");
+        const middle = box(reports).left + box(reports).width / 2;
+        const bus = box(reports).top + AppearanceFixture.measureLook("space-3") * scale;
+        const gap = AppearanceFixture.measureLook("space-2");
+        const eve = box(card("Eve"));
+        const fay = box(card("Fay"));
+        const bea = box(card("Bea"));
+        const shown = (one(".nol-teamrun-flow-overlay path").getAttribute("d") ?? "").split(/[ML]/u).filter(t => t.trim().length > 0)
+          .map(t => t.trim().split(" ").map(u => Number.parseFloat(u)))
+          .map(t => new FlowPoint(box(tree).left + (t.at(0) ?? Number.NaN) * scale, box(tree).top + (t.at(1) ?? Number.NaN) * scale));
+        const expected = [new FlowPoint(middle, box(reports).top), new FlowPoint(middle, bus), new FlowPoint(bea.left - gap, bus),
+          new FlowPoint(bea.left - gap, fay.top + gap), new FlowPoint(fay.left + fay.width / 2, fay.top + gap)];
 
-      await flow(asked, answer("r1", asked, "fay", MessageStatus.Pending));
-      const shown = (one(".nol-teamrun-flow-overlay path").getAttribute("d") ?? "").split(/[ML]/u).filter(t => t.trim().length > 0)
-        .map(t => t.trim().split(" ").map(u => Number.parseFloat(u)))
-        .map(t => new FlowPoint(box(tree).left + (t.at(0) ?? Number.NaN) * scale, box(tree).top + (t.at(1) ?? Number.NaN) * scale));
-      const expected = [new FlowPoint(middle, box(reports).top), new FlowPoint(middle, bus), new FlowPoint(bea.left - gap, bus),
-        new FlowPoint(bea.left - gap, fay.top + gap), new FlowPoint(fay.left + fay.width / 2, fay.top + gap)];
-
-      expect(shown.length).toBe(expected.length);
-      expected.forEach((point, i) => {
-        AppearanceFixture.expectPixels(shown.at(i)?.x ?? Number.NaN, point.x);
-        AppearanceFixture.expectPixels(shown.at(i)?.y ?? Number.NaN, point.y);
+        expect(shown.length).toBe(expected.length);
+        expected.forEach((point, i) => {
+          AppearanceFixture.expectPixels(shown.at(i)?.x ?? Number.NaN, point.x);
+          AppearanceFixture.expectPixels(shown.at(i)?.y ?? Number.NaN, point.y);
+        });
+        AppearanceFixture.expectPixels(fay.left - (bea.left - gap), gap);
+        AppearanceFixture.expectPixels(bea.left - gap - eve.right, gap);
       });
-      AppearanceFixture.expectPixels(fay.left - (bea.left - gap), gap);
-      AppearanceFixture.expectPixels(bea.left - gap - eve.right, gap);
     });
 
     it("hangs a teammate's reports and departments under its card at any depth, each card centred over its own, its reports a member wide in a grid and as wide as a unit first in a row with its departments", async () => {
@@ -2147,39 +2377,36 @@ describe("OrganizationViewComponent", () => {
           [new TeammatePlacement("alice", OrganizationParent.person, 0), new TeammatePlacement("bob", OrganizationParent.teammate("alice"), 0),
             new TeammatePlacement("reviewer", OrganizationParent.teammate("alice"), 1), new TeammatePlacement("offline", OrganizationParent.teammate("bob"), 0)]);
       });
-      await Wait.until(async () => {
-        one(".chart .nol-canvas-actual").click();
-        await settle();
-        await settle();
-        expect(texts(".chart .nol-canvas-zoom")).toEqual(["100%"]);
-      });
+      await actualSize();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
       const box = (view: Element): DOMRect => view.getBoundingClientRect();
       const centre = (view: Element): number => box(view).left + box(view).width / 2;
-      const alice = card("Alice");
-      const bob = card("Bob");
-      const reviewer = card("Code Reviewer");
-      const offline = card("Offline");
-      const ui = one(":scope > .department", department("UI"));
-      const bobNode = one(":scope > .reports > .report:nth-child(1)", one(".chart .tree > .reports > .report"));
-      const reviewerNode = one(":scope > .reports > .report:nth-child(2)", one(".chart .tree > .reports > .report"));
+      await Wait.until(() => {
+        const alice = card("Alice");
+        const bob = card("Bob");
+        const reviewer = card("Code Reviewer");
+        const offline = card("Offline");
+        const ui = one(":scope > .department", department("UI"));
+        const bobNode = one(":scope > .reports > .report:nth-child(1)", one(".chart .tree > .reports > .report"));
+        const reviewerNode = one(":scope > .reports > .report:nth-child(2)", one(".chart .tree > .reports > .report"));
 
-      for (const view of [alice, bob, reviewer])
-        AppearanceFixture.expectPixels(box(view).width, 13.25 * rem);
-      AppearanceFixture.expectPixels(box(offline).width, 15 * rem);
-      AppearanceFixture.expectPixels(box(bob).top - box(alice).bottom, space(3) * 2);
-      AppearanceFixture.expectPixels(box(reviewer).top, box(bob).top);
-      AppearanceFixture.expectPixels(box(reviewerNode).left - box(bobNode).right, space(4));
-      AppearanceFixture.expectPixels((box(bobNode).left + box(reviewerNode).right) / 2, centre(alice));
-      AppearanceFixture.expectPixels(centre(bob), centre(bobNode));
-      AppearanceFixture.expectPixels(centre(reviewer), centre(reviewerNode));
-      const under = one(":scope > .kids", bobNode);
-      AppearanceFixture.expectPixels(box(offline).top - box(bob).bottom, space(3) * 2);
-      AppearanceFixture.expectPixels(centre(under), centre(bob));
-      AppearanceFixture.expectPixels(box(ui).top, box(offline).top);
-      AppearanceFixture.expectPixels(box(ui).left - box(offline).right, space(4));
-      expect([all(":scope > .reports", bobNode).length, box(ui).left >= box(bobNode).left, box(ui).right <= box(bobNode).right]).toEqual([0, true, true]);
+        for (const view of [alice, bob, reviewer])
+          AppearanceFixture.expectPixels(box(view).width, 13.25 * rem);
+        AppearanceFixture.expectPixels(box(offline).width, 15 * rem);
+        AppearanceFixture.expectPixels(box(bob).top - box(alice).bottom, space(3) * 2);
+        AppearanceFixture.expectPixels(box(reviewer).top, box(bob).top);
+        AppearanceFixture.expectPixels(box(reviewerNode).left - box(bobNode).right, space(4));
+        AppearanceFixture.expectPixels((box(bobNode).left + box(reviewerNode).right) / 2, centre(alice));
+        AppearanceFixture.expectPixels(centre(bob), centre(bobNode));
+        AppearanceFixture.expectPixels(centre(reviewer), centre(reviewerNode));
+        const under = one(":scope > .kids", bobNode);
+        AppearanceFixture.expectPixels(box(offline).top - box(bob).bottom, space(3) * 2);
+        AppearanceFixture.expectPixels(centre(under), centre(bob));
+        AppearanceFixture.expectPixels(box(ui).top, box(offline).top);
+        AppearanceFixture.expectPixels(box(ui).left - box(offline).right, space(4));
+        expect([all(":scope > .reports", bobNode).length, box(ui).left >= box(bobNode).left, box(ui).right <= box(bobNode).right]).toEqual([0, true, true]);
+      });
     });
 
     describe("while editing", () => {
@@ -2199,12 +2426,8 @@ describe("OrganizationViewComponent", () => {
         element().style.width = "72rem";
         element().style.height = "60rem";
         one(".top .edit").click();
-        await settle();
-        await Wait.until(async () => {
-          one(".chart .nol-canvas-actual").click();
-          await settle();
-          expect(texts(".chart .nol-canvas-zoom")).toEqual(["100%"]);
-        });
+        await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("true"));
+        await actualSize();
       };
       const expectAddsUnder = (owner: HTMLElement, adds: HTMLElement): void => {
         const member = one(":scope > .add-member", adds);
@@ -2226,21 +2449,25 @@ describe("OrganizationViewComponent", () => {
       it("puts each person's add row right under that person's card in a chain, the line from the card running through the row's middle to its reports", async () => {
         await editAsync(chain);
 
-        expect([all(".chart .adds").length, all(".chart .tree > .kids").length]).toEqual([4, 0]);
-        expectAddsUnder(one(".chart .tree > .owner"), one(".chart .tree > .adds"));
-        for (const name of ["Alice", "Bob", "Offline"])
-          expectAddsUnder(one(":scope > .self", nodeOf(name)), one(":scope > .adds", nodeOf(name)));
-        expect(box(one(":scope > .adds", nodeOf("Alice"))).bottom).toBeLessThanOrEqual(box(card("Bob")).top);
-        expect(box(one(":scope > .adds", nodeOf("Bob"))).bottom).toBeLessThanOrEqual(box(card("Offline")).top);
+        await Wait.until(() => {
+          expect([all(".chart .adds").length, all(".chart .tree > .kids").length]).toEqual([4, 0]);
+          expectAddsUnder(one(".chart .tree > .owner"), one(".chart .tree > .adds"));
+          for (const name of ["Alice", "Bob", "Offline"])
+            expectAddsUnder(one(":scope > .self", nodeOf(name)), one(":scope > .adds", nodeOf(name)));
+          expect(box(one(":scope > .adds", nodeOf("Alice"))).bottom).toBeLessThanOrEqual(box(card("Bob")).top);
+          expect(box(one(":scope > .adds", nodeOf("Bob"))).bottom).toBeLessThanOrEqual(box(card("Offline")).top);
+        });
       });
 
       it("draws a single report's connector straight down from the line above, with no bar", async () => {
         await editAsync(chain);
-        const reports = all(".chart .reports");
+        await Wait.until(() => {
+          const reports = all(".chart .reports");
 
-        expect(all(".chart .report").map(t => getComputedStyle(t, "::after").display)).toEqual(["none", "none", "none"]);
-        for (const view of reports)
-          AppearanceFixture.expectPixels(box(view).left + Number.parseFloat(getComputedStyle(view, "::before").left), centre(one(":scope > .report > .self", view)));
+          expect(all(".chart .report").map(t => getComputedStyle(t, "::after").display)).toEqual(["none", "none", "none"]);
+          for (const view of reports)
+            AppearanceFixture.expectPixels(box(view).left + Number.parseFloat(getComputedStyle(view, "::before").left), centre(one(":scope > .report > .self", view)));
+        });
       });
 
       const bar = (view: Element): CSSStyleDeclaration => getComputedStyle(view, "::after");
@@ -2250,54 +2477,62 @@ describe("OrganizationViewComponent", () => {
 
       it("draws a wide tree's bar from its first report's middle to its last's, each report drawing its own part without a break", async () => {
         await editAsync(wide);
-        const reports = one(":scope > .reports", nodeOf("Alice"));
-        const first = one(":scope > .report:first-child", reports);
-        const last = one(":scope > .report:last-child", reports);
+        await Wait.until(() => {
+          const reports = one(":scope > .reports", nodeOf("Alice"));
+          const first = one(":scope > .report:first-child", reports);
+          const last = one(":scope > .report:last-child", reports);
 
-        expect([first.classList.contains("row-start"), last.classList.contains("row-end"), bar(first).borderTopStyle]).toEqual([true, true, "solid"]);
-        AppearanceFixture.expectPixels(barStart(first), centre(card("Bob")));
-        AppearanceFixture.expectPixels(barStart(last), barEnd(first));
-        AppearanceFixture.expectPixels(barEnd(last), centre(card("Code Reviewer")));
-        AppearanceFixture.expectPixels(barTop(first), box(reports).top + AppearanceFixture.measureLook("space-3"));
-        AppearanceFixture.expectPixels(barTop(last), barTop(first));
-        expectAddsUnder(card("Alice"), one(":scope > .adds", nodeOf("Alice")));
+          expect([first.classList.contains("row-start"), last.classList.contains("row-end"), bar(first).borderTopStyle]).toEqual([true, true, "solid"]);
+          AppearanceFixture.expectPixels(barStart(first), centre(card("Bob")));
+          AppearanceFixture.expectPixels(barStart(last), barEnd(first));
+          AppearanceFixture.expectPixels(barEnd(last), centre(card("Code Reviewer")));
+          AppearanceFixture.expectPixels(barTop(first), box(reports).top + AppearanceFixture.measureLook("space-3"));
+          AppearanceFixture.expectPixels(barTop(last), barTop(first));
+          expectAddsUnder(card("Alice"), one(":scope > .adds", nodeOf("Alice")));
+        });
       });
 
       it("joins only a grid's first row to the bar, drawing no line from the reports below it into the row gap", async () => {
         const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
         const team = [named("ada", "Ada"), named("bea", "Bea"), named("cy", "Cy"), named("dee", "Dee"), named("eve", "Eve"), named("fay", "Fay")];
         await editAsync(SampleData.organizationOf([], team.map((t, i) => new TeammatePlacement(t.id, OrganizationParent.person, i))), team);
-        const reports = one(".chart .tree > .reports");
-        const shown = all(":scope > .report", reports);
-        const parts = shown.slice(0, 4);
-        const drawn = (line: CSSStyleDeclaration): boolean => line.display !== "none" && line.content !== "none";
+        await Wait.until(() => {
+          const reports = one(".chart .tree > .reports");
+          const shown = all(":scope > .report", reports);
+          const parts = shown.slice(0, 4);
+          const drawn = (line: CSSStyleDeclaration): boolean => line.display !== "none" && line.content !== "none";
 
-        expect(shown.map(t => `${drawn(getComputedStyle(t, "::before"))} ${drawn(bar(t))}`))
-          .toEqual(["true true", "true true", "true true", "true true", "false false", "false false"]);
-        expect(box(card("Eve")).top).toBeGreaterThan(box(card("Ada")).bottom);
-        AppearanceFixture.expectPixels(barStart(Required.of(parts.at(0))), centre(card("Ada")));
-        AppearanceFixture.expectPixels(barEnd(Required.of(parts.at(-1))), centre(card("Dee")));
-        parts.slice(1).forEach((view, i) => AppearanceFixture.expectPixels(barStart(view), barEnd(Required.of(parts.at(i)))));
+          expect(shown.map(t => `${drawn(getComputedStyle(t, "::before"))} ${drawn(bar(t))}`))
+            .toEqual(["true true", "true true", "true true", "true true", "false false", "false false"]);
+          expect(box(card("Eve")).top).toBeGreaterThan(box(card("Ada")).bottom);
+          AppearanceFixture.expectPixels(barStart(Required.of(parts.at(0))), centre(card("Ada")));
+          AppearanceFixture.expectPixels(barEnd(Required.of(parts.at(-1))), centre(card("Dee")));
+          parts.slice(1).forEach((view, i) => AppearanceFixture.expectPixels(barStart(view), barEnd(Required.of(parts.at(i)))));
+        });
       });
 
       it("puts a department's add row under its leader and yours above the departments, each joined to the line below", async () => {
         await editAsync(sample);
 
-        expectAddsUnder(one(".chart .tree > .owner"), one(".chart .tree > .adds"));
-        expectAddsUnder(one(":scope > .leader", department("Design")), one(":scope > .adds", department("Design")));
-        expectAddsUnder(one(":scope > .department", department("Build")), one(":scope > .adds", department("Build")));
-        expect(box(one(":scope > .adds", department("Design"))).bottom).toBeLessThanOrEqual(box(card("Bob")).top);
+        await Wait.until(() => {
+          expectAddsUnder(one(".chart .tree > .owner"), one(".chart .tree > .adds"));
+          expectAddsUnder(one(":scope > .leader", department("Design")), one(":scope > .adds", department("Design")));
+          expectAddsUnder(one(":scope > .department", department("Build")), one(":scope > .adds", department("Build")));
+          expect(box(one(":scope > .adds", department("Design"))).bottom).toBeLessThanOrEqual(box(card("Bob")).top);
+        });
       });
 
       it("keeps Reports to on one line on every card", async () => {
         await editAsync(wide);
-        const lines = all(".chart nol-teamrun-organization-card .move-label").map(t => {
-          const range = document.createRange();
-          range.selectNodeContents(t);
-          return new Set([...range.getClientRects()].map(u => Math.round(u.top))).size;
-        });
+        await Wait.until(() => {
+          const lines = all(".chart nol-teamrun-organization-card .move-label").map(t => {
+            const range = document.createRange();
+            range.selectNodeContents(t);
+            return new Set([...range.getClientRects()].map(u => Math.round(u.top))).size;
+          });
 
-        expect(lines).toEqual([1, 1, 1]);
+          expect(lines).toEqual([1, 1, 1]);
+        });
       });
     });
 
@@ -2306,51 +2541,49 @@ describe("OrganizationViewComponent", () => {
         await create();
         element().style.width = `${width}rem`;
         element().style.height = "40rem";
-        await Wait.until(() => {
-          const canvas = one(".chart > nol-canvas");
-          const zoom = new DOMMatrixReadOnly(getComputedStyle(one(".chart .nol-canvas-plane")).transform).a;
-          const view = one(".chart .nol-canvas-map-view");
-          AppearanceFixture.expectPixels(Number(view.getAttribute("width")) * zoom, canvas.clientWidth);
-          AppearanceFixture.expectPixels(Number(view.getAttribute("height")) * zoom, canvas.clientHeight);
-        });
+        await measuredAsync();
         one(".chart .nol-canvas-fit").click();
-        await settle();
+        await fixture.whenStable();
         const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
         const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
-        const top = box(".top");
-        const title = box(".top .title");
-        const headcount = box(".top .headcount");
-        const tools = box(".top .tools");
-        const key = box(".top .status-key");
-        const cards = box(".top .cards-show");
-        const edit = box(".top .edit");
-        const canvas = box(".chart > nol-canvas");
-        const bar = box(".chart .nol-canvas-bar");
-        const owner = box(".owner");
-        const heading = getComputedStyle(one(".top .title"));
+        await Wait.until(() => {
+          const top = box(".top");
+          const title = box(".top .title");
+          const headcount = box(".top .headcount");
+          const tools = box(".top .tools");
+          const key = box(".top .status-key");
+          const cards = box(".top .cards-show");
+          const chat = box(".top .chat-shown");
+          const edit = box(".top .edit");
+          const canvas = box(".chart > nol-canvas");
+          const bar = box(".chart .nol-canvas-bar");
+          const owner = box(".owner");
+          const heading = getComputedStyle(one(".top .title"));
 
-        expect([texts(".top .title"), one(".top .title").tagName, title.width, title.height, heading.position, heading.clipPath, heading.overflow])
-          .toEqual([["My organization"], "H1", 1, 1, "absolute", "inset(50%)", "hidden"]);
-        AppearanceFixture.expectPixels(key.left, top.left + space(4));
-        expect(tools.right).toBeLessThanOrEqual(top.right - space(4) + 0.5);
-        AppearanceFixture.expectPixels(canvas.top, top.bottom);
-        AppearanceFixture.expectPixels(canvas.left, top.left);
-        expect([owner.bottom <= bar.top || owner.right <= bar.left, owner.top >= canvas.top, owner.left >= canvas.left, all(".top .status-key nol-teamrun-teammate-status").length, texts(".top .tools .headcount")])
-          .toEqual([true, true, true, 4, ["4 teammates · 3 units"]]);
-        if (wraps) {
-          AppearanceFixture.expectPixels(tools.left, key.left);
-          AppearanceFixture.expectPixels(key.top - top.top, space(2));
-          expect(tools.top).toBeGreaterThanOrEqual(key.bottom);
-          return;
-        }
-        AppearanceFixture.expectPixels(edit.right, tools.right);
-        AppearanceFixture.expectPixels(cards.left - headcount.right, space(2));
-        AppearanceFixture.expectPixels(edit.left - cards.right, space(2));
-        AppearanceFixture.expectPixels(tools.right, top.right - space(4));
-        AppearanceFixture.expectPixels(Math.min(...[key, headcount, cards, edit].map(t => t.top)) - top.top, space(2));
-        for (const view of [key, headcount, cards, edit])
-          expect(Math.abs(view.top + view.height / 2 - (top.top + (top.height - 1) / 2))).toBeLessThanOrEqual(0.5);
-        expect(tools.left).toBeGreaterThan(key.right);
+          expect([texts(".top .title"), one(".top .title").tagName, title.width, title.height, heading.position, heading.clipPath, heading.overflow])
+            .toEqual([["My organization"], "H1", 1, 1, "absolute", "inset(50%)", "hidden"]);
+          AppearanceFixture.expectPixels(key.left, top.left + space(4));
+          expect(tools.right).toBeLessThanOrEqual(top.right - space(4) + 0.5);
+          AppearanceFixture.expectPixels(canvas.top, top.bottom);
+          AppearanceFixture.expectPixels(canvas.left, top.left);
+          expect([owner.bottom <= bar.top || owner.right <= bar.left, owner.top >= canvas.top, owner.left >= canvas.left, all(".top .status-key nol-teamrun-teammate-status").length, texts(".top .tools .headcount")])
+            .toEqual([true, true, true, 4, ["4 teammates · 3 units"]]);
+          if (wraps) {
+            AppearanceFixture.expectPixels(tools.left, key.left);
+            AppearanceFixture.expectPixels(key.top - top.top, space(2));
+            expect(tools.top).toBeGreaterThanOrEqual(key.bottom);
+            return;
+          }
+          AppearanceFixture.expectPixels(edit.right, tools.right);
+          AppearanceFixture.expectPixels(cards.left - headcount.right, space(2));
+          AppearanceFixture.expectPixels(chat.left - cards.right, space(2));
+          AppearanceFixture.expectPixels(edit.left - chat.right, space(2));
+          AppearanceFixture.expectPixels(tools.right, top.right - space(4));
+          AppearanceFixture.expectPixels(Math.min(...[key, headcount, cards, chat, edit].map(t => t.top)) - top.top, space(2));
+          for (const view of [key, headcount, cards, chat, edit])
+            expect(Math.abs(view.top + view.height / 2 - (top.top + (top.height - 1) / 2))).toBeLessThanOrEqual(0.5);
+          expect(tools.left).toBeGreaterThan(key.right);
+        });
       });
     });
   });
@@ -2362,45 +2595,49 @@ describe("OrganizationViewComponent", () => {
 
     it("draws the view, its borderless canvas and its messages on the panel's colour, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
       await create();
-      const messages = one("aside.messages");
-      const probe = document.createElement("span");
-      element().append(probe);
-      const colour = (name: string): string => {
-        probe.style.color = `var(--nol-${name})`;
-        return getComputedStyle(probe).color;
-      };
-      const expected = [colour("panel"), colour("border")];
-      const dot = colour("menu-border");
-      probe.remove();
-      const style = getComputedStyle(messages);
-      const canvas = getComputedStyle(one(".chart > nol-canvas"));
-      const rem = getComputedStyle(document.documentElement).fontSize;
+      await Wait.until(() => {
+        const messages = one("aside.messages");
+        const probe = document.createElement("span");
+        element().append(probe);
+        const colour = (name: string): string => {
+          probe.style.color = `var(--nol-${name})`;
+          return getComputedStyle(probe).color;
+        };
+        const expected = [colour("panel"), colour("border")];
+        const dot = colour("menu-border");
+        probe.remove();
+        const style = getComputedStyle(messages);
+        const canvas = getComputedStyle(one(".chart > nol-canvas"));
+        const rem = getComputedStyle(document.documentElement).fontSize;
 
-      expect([getComputedStyle(element()).backgroundColor, getComputedStyle(one(".chart > nol-canvas")).backgroundColor, style.borderLeftColor, style.borderLeftStyle,
-        style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual([...expected.slice(0, 1), ...expected, "solid", "1px", "0px", "0px", "0px"]);
-      expect([canvas.backgroundImage, canvas.backgroundSize, canvas.borderTopWidth, canvas.borderLeftWidth, canvas.borderTopLeftRadius])
-        .toEqual([`radial-gradient(${dot} 0.5px, rgba(0, 0, 0, 0) 0.5px)`, `${rem} ${rem}`, "0px", "0px", "0px"]);
+        expect([getComputedStyle(element()).backgroundColor, getComputedStyle(one(".chart > nol-canvas")).backgroundColor, style.borderLeftColor, style.borderLeftStyle,
+          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual([...expected.slice(0, 1), ...expected, "solid", "1px", "0px", "0px", "0px"]);
+        expect([canvas.backgroundImage, canvas.backgroundSize, canvas.borderTopWidth, canvas.borderLeftWidth, canvas.borderTopLeftRadius])
+          .toEqual([`radial-gradient(${dot} 0.5px, rgba(0, 0, 0, 0) 0.5px)`, `${rem} ${rem}`, "0px", "0px", "0px"]);
+      });
     });
 
     it("draws the cards, departments and you on the panel's colour in light and the raised colour in dark, off the canvas's, a department's count on a filled badge, and a status's word in its colour", async () => {
       await create();
-      const colour = (name: string): string => {
-        const probe = document.createElement("span");
-        probe.style.color = `var(--nol-${name})`;
-        element().append(probe);
-        const value = getComputedStyle(probe).color;
-        probe.remove();
-        return value;
-      };
-      const count = one(":scope > .department .department-count", department("Design"));
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      await Wait.until(() => {
+        const colour = (name: string): string => {
+          const probe = document.createElement("span");
+          probe.style.color = `var(--nol-${name})`;
+          element().append(probe);
+          const value = getComputedStyle(probe).color;
+          probe.remove();
+          return value;
+        };
+        const count = one(":scope > .department .department-count", department("Design"));
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-      expect([one(".owner"), one(":scope > .department", department("Design")), card("Alice")].map(t => getComputedStyle(t).backgroundColor))
-        .toEqual(Array.from({ length: 3 }, () => colour(surface)));
-      expect([getComputedStyle(count).backgroundColor, getComputedStyle(count).color]).toEqual([colour("badge"), colour("badge-text")]);
-      AppearanceFixture.expectPixels(count.getBoundingClientRect().height, 1.25 * rem);
-      expect(all(".top .status-key nol-teamrun-teammate-status").map(t => [t.textContent?.trim(), getComputedStyle(t).color])).toEqual([
-        ["Working", colour("text")], ["Waiting for you", colour("warning")], ["Idle", colour("text")], ["Stopped", colour("status-failed")]]);
+        expect([one(".owner"), one(":scope > .department", department("Design")), card("Alice")].map(t => getComputedStyle(t).backgroundColor))
+          .toEqual(Array.from({ length: 3 }, () => colour(surface)));
+        expect([getComputedStyle(count).backgroundColor, getComputedStyle(count).color]).toEqual([colour("badge"), colour("badge-text")]);
+        AppearanceFixture.expectPixels(count.getBoundingClientRect().height, 1.25 * rem);
+        expect(all(".top .status-key nol-teamrun-teammate-status").map(t => [t.textContent?.trim(), getComputedStyle(t).color])).toEqual([
+          ["Working", colour("text")], ["Waiting for you", colour("warning")], ["Idle", colour("text")], ["Stopped", colour("status-failed")]]);
+      });
     });
 
     it("draws a department's type icon a step after its toggle and before its name, centred on the name's line in the type's swatch colour, and none for a type without one", async () => {
@@ -2409,52 +2646,56 @@ describe("OrganizationViewComponent", () => {
           [SampleData.departmentType, new NodeType("team", "Team", "groups", "teal", SampleData.timestamp, SampleData.timestamp)],
           sample.departments.map(t => t.id === "build" ? new Department("build", "Build", "team", OrganizationParent.person, null, 1, "c", "u") : t), sample.placements);
       });
-      const colour = (name: string): string => {
-        const probe = document.createElement("span");
-        probe.style.color = `var(--nol-${name})`;
-        element().append(probe);
-        const value = getComputedStyle(probe).color;
-        probe.remove();
-        return value;
-      };
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const head = (name: string): HTMLElement => one(":scope > .department .department-row", department(name));
-      const box = (view: Element): DOMRect => view.getBoundingClientRect();
-      const [toggle, icon, name] = [one(".department-toggle", head("Build")), one("nol-teamrun-organization-type-icon .material-symbols-rounded", head("Build")),
-        one(".department-name", head("Build"))];
+      await Wait.until(() => {
+        const colour = (name: string): string => {
+          const probe = document.createElement("span");
+          probe.style.color = `var(--nol-${name})`;
+          element().append(probe);
+          const value = getComputedStyle(probe).color;
+          probe.remove();
+          return value;
+        };
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const head = (name: string): HTMLElement => one(":scope > .department .department-row", department(name));
+        const box = (view: Element): DOMRect => view.getBoundingClientRect();
+        const [toggle, icon, name] = [one(".department-toggle", head("Build")), one("nol-teamrun-organization-type-icon .material-symbols-rounded", head("Build")),
+          one(".department-name", head("Build"))];
 
-      AppearanceFixture.expectPixels(box(icon).left - box(toggle).right, AppearanceFixture.measureLook("space-1"));
-      AppearanceFixture.expectPixels(box(name).left - box(icon).right, AppearanceFixture.measureLook("space-1"));
-      AppearanceFixture.expectPixels(box(icon).width, 1.25 * rem);
-      AppearanceFixture.expectPixels(box(icon).height, 1.25 * rem);
-      expect(Math.abs((box(icon).top + box(icon).bottom) / 2 - (box(name).top + box(name).bottom) / 2)).toBeLessThanOrEqual(1);
-      expect([icon.textContent?.trim(), getComputedStyle(icon).color, all("nol-teamrun-organization-type-icon .material-symbols-rounded", head("Design"))])
-        .toEqual(["groups", colour("swatch-teal"), []]);
-      expect(colour("swatch-teal")).not.toBe(getComputedStyle(name).color);
+        AppearanceFixture.expectPixels(box(icon).left - box(toggle).right, AppearanceFixture.measureLook("space-1"));
+        AppearanceFixture.expectPixels(box(name).left - box(icon).right, AppearanceFixture.measureLook("space-1"));
+        AppearanceFixture.expectPixels(box(icon).width, 1.25 * rem);
+        AppearanceFixture.expectPixels(box(icon).height, 1.25 * rem);
+        expect(Math.abs((box(icon).top + box(icon).bottom) / 2 - (box(name).top + box(name).bottom) / 2)).toBeLessThanOrEqual(1);
+        expect([icon.textContent?.trim(), getComputedStyle(icon).color, all("nol-teamrun-organization-type-icon .material-symbols-rounded", head("Design"))])
+          .toEqual(["groups", colour("swatch-teal"), []]);
+        expect(colour("swatch-teal")).not.toBe(getComputedStyle(name).color);
+      });
     });
 
     it.each([new UsageFillCase(79, "text-muted"), new UsageFillCase(80, "warning")])("draws a card's usage at $used% used as a bar across the card a step high, filled in $fill, half a step before its figure", async ({ used, fill }) => {
       await create(context => context
         .answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow: { Usage: true } }))
         .answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, used, null)], "2026-10-22T09:00:00.000Z").toJson()]));
-      const probe = document.createElement("span");
-      probe.style.color = `var(--nol-${fill})`;
-      element().append(probe);
-      const expected = getComputedStyle(probe).color;
-      probe.remove();
-      const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
-      const meter = one(".usage", card("Alice"));
-      const box = card("Alice").getBoundingClientRect();
-      const track = one(".nol-meter-track", meter).getBoundingClientRect();
-      const text = one(".nol-meter-text", meter).getBoundingClientRect();
-      const inset = Number.parseFloat(getComputedStyle(card("Alice")).borderLeftWidth) + space(3);
+      await Wait.until(() => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(--nol-${fill})`;
+        element().append(probe);
+        const expected = getComputedStyle(probe).color;
+        probe.remove();
+        const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
+        const meter = one(".usage", card("Alice"));
+        const box = card("Alice").getBoundingClientRect();
+        const track = one(".nol-meter-track", meter).getBoundingClientRect();
+        const text = one(".nol-meter-text", meter).getBoundingClientRect();
+        const inset = Number.parseFloat(getComputedStyle(card("Alice")).borderLeftWidth) + space(3);
 
-      expect([meter.textContent?.trim(), getComputedStyle(one(".nol-meter-fill", meter)).backgroundColor]).toEqual([`${used}%`, expected]);
-      AppearanceFixture.expectPixels(track.left, box.left + inset);
-      AppearanceFixture.expectPixels(track.height, space(1));
-      AppearanceFixture.expectPixels(text.left - track.right, space(2));
-      expect(text.right).toBeLessThanOrEqual(box.right - inset + 0.5);
-      expect(track.width).toBeGreaterThan(box.width - 2 * inset - 2 * space(6));
+        expect([meter.textContent?.trim(), getComputedStyle(one(".nol-meter-fill", meter)).backgroundColor]).toEqual([`${used}%`, expected]);
+        AppearanceFixture.expectPixels(track.left, box.left + inset);
+        AppearanceFixture.expectPixels(track.height, space(1));
+        AppearanceFixture.expectPixels(text.left - track.right, space(2));
+        expect(text.right).toBeLessThanOrEqual(box.right - inset + 0.5);
+        expect(track.width).toBeGreaterThan(box.width - 2 * inset - 2 * space(6));
+      });
     });
   });
 });

@@ -19,19 +19,19 @@ export class DepartmentsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<Department>(Resources.departmentsTable,
       table => {
-        table.addColumn(t => t.id, "TEXT");
-        table.addColumn(t => t.parentId, "TEXT").makeNullable();
-        table.addColumn(Resources.jsonColumn, "TEXT");
-        table.addColumn(t => t.createdAt, "TEXT");
-        table.addColumn(t => t.updatedAt, "TEXT");
+        table.addColumn(t => t.id, Resources.textColumnType);
+        table.addColumn(t => t.parentId, Resources.textColumnType).makeNullable();
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.createdAt, Resources.textColumnType);
+        table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id)
         .addForeignKey<Department>(t => t.parentId, Resources.departmentsTable, t => t.id));
     builder.createIndex<Department>(Resources.departmentsTable, t => t.parentId);
     builder.createTable<DepartmentMember>(Resources.departmentMembersTable,
       table => {
-        table.addColumn(t => t.teammateId, "TEXT");
-        table.addColumn(t => t.departmentId, "TEXT");
+        table.addColumn(t => t.teammateId, Resources.textColumnType);
+        table.addColumn(t => t.departmentId, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.teammateId)
         .addForeignKey<Teammate>(t => t.teammateId, Resources.teammatesTable, t => t.id)

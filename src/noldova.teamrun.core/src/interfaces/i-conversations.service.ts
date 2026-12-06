@@ -13,6 +13,7 @@ import type {
   ChatFolderAttachParams,
   ChatMemberModeParams,
   ChatMemberSettingsParams,
+  ChatMissingFolders,
   ChatPlanFirstParams,
   Conversation,
   ConversationMember,
@@ -68,6 +69,9 @@ export interface IConversationsService {
   deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
   countFolderFilesAsync(params: ConversationIdParams): Promise<number>;
   attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+  addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+  removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+  checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
   detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
   removeFromAsync(conversationId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]>;
   listRunOutputsAsync(params: ConversationIdParams): Promise<readonly RunOutput[]>;

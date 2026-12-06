@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.14",
+  "version": "0.0.17",
   "workspaces": [
     "src/noldova.teamrun.window.app"
   ],
@@ -50,7 +50,10 @@
         "linux": "noldova/teamrun"
       },
       "dataDirectoryVariable": "TEAMRUN_DATA_DIR",
-      "icons": { "package": "@noldova/brand", "app": "teamrun" },
+      "icons": {
+        "package": "@noldova/brand",
+        "app": "teamrun"
+      },
       "releaseRepository": "noldova-com/downloads",
       "updateFeed": "https://updates.teamrun.noldova.com/",
       "about": {
@@ -61,6 +64,18 @@
         "endpoint": "https://wus3.codesigning.azure.net/",
         "account": "noldova-signing",
         "profile": "noldova"
+      },
+      "layout": {
+        "views": {
+          "git.view": {
+            "side": "left",
+            "group": 0,
+            "order": 20
+          }
+        },
+        "collapsedDocks": [
+          "bottom"
+        ]
       }
     },
     "supportedTargets": [
@@ -119,29 +134,29 @@
   },
   "dependencies": {
     "@noldova/browser": "0.0.8",
-    "@noldova/checkpoints": "0.0.12",
+    "@noldova/checkpoints": "0.0.15",
     "@noldova/computer-use": "0.0.3",
-    "@noldova/context.collections": "0.0.19",
-    "@noldova/context.core": "0.0.19",
-    "@noldova/context.data": "0.0.19",
-    "@noldova/context.data.sql": "0.0.19",
-    "@noldova/context.data.sql.sqlite": "0.0.19",
-    "@noldova/context.exceptions": "0.0.19",
-    "@noldova/context.json": "0.0.19",
-    "@noldova/context.processes": "0.0.19",
-    "@noldova/context.text": "0.0.19",
-    "@noldova/desktop.cli": "0.0.34",
-    "@noldova/desktop.electron": "0.0.34",
-    "@noldova/desktop.protocol": "0.0.34",
-    "@noldova/desktop.runtime": "0.0.34",
-    "@noldova/git": "0.0.24",
-    "@noldova/git.github": "0.0.24",
-    "@noldova/teamrun": "0.0.14",
-    "@noldova/terminal": "0.0.16"
+    "@noldova/context.collections": "0.0.20",
+    "@noldova/context.core": "0.0.20",
+    "@noldova/context.data": "0.0.20",
+    "@noldova/context.data.sql": "0.0.20",
+    "@noldova/context.data.sql.sqlite": "0.0.20",
+    "@noldova/context.exceptions": "0.0.20",
+    "@noldova/context.json": "0.0.20",
+    "@noldova/context.processes": "0.0.20",
+    "@noldova/context.text": "0.0.20",
+    "@noldova/desktop.cli": "0.0.38",
+    "@noldova/desktop.electron": "0.0.38",
+    "@noldova/desktop.protocol": "0.0.38",
+    "@noldova/desktop.runtime": "0.0.38",
+    "@noldova/git": "0.0.31",
+    "@noldova/git.github": "0.0.31",
+    "@noldova/teamrun": "0.0.17",
+    "@noldova/terminal": "0.0.19"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.3",
-    "@noldova/desktop.build": "0.0.34",
+    "@noldova/desktop.build": "0.0.38",
     "electron": "44.9.1"
   },
   "overrides": {

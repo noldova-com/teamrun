@@ -13,7 +13,7 @@ import { Resources } from "../../resources";
 export class AbilityGroup {
   public static readonly all: readonly AbilityGroup[] = [
     new AbilityGroup(Resources.abilityGroupChats, [ProviderAbility.RunTurn, ProviderAbility.Resume, ProviderAbility.Fork, ProviderAbility.Compact,
-      ProviderAbility.Images, ProviderAbility.Files, ProviderAbility.SteerTurn, ProviderAbility.ChatTitle]),
+      ProviderAbility.Images, ProviderAbility.Files, ProviderAbility.ExtraFolders, ProviderAbility.SteerTurn, ProviderAbility.ChatTitle]),
     new AbilityGroup(Resources.abilityGroupChoices, [ProviderAbility.ChooseModel, ProviderAbility.ChooseEffort, ProviderAbility.ChooseSpeed, ProviderAbility.ChooseContext]),
     new AbilityGroup(Resources.abilityGroupModes, [ProviderAbility.PlanMode, ProviderAbility.ReadOnlyMode, ProviderAbility.UnrestrictedMode,
       ProviderAbility.PermissionCards, ProviderAbility.ApprovedTools, ProviderAbility.Questions]),

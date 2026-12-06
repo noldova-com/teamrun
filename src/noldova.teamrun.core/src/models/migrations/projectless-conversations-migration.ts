@@ -22,11 +22,11 @@ export class ProjectlessConversationsMigration extends SqlMigration {
     builder.executeSql(Resources.dropConversations);
     builder.createTable<{ readonly id: string; readonly projectId: string | null; readonly createdAt: string }>(Resources.legacyConversationsTable,
       table => {
-        table.addColumn(t => t.id, "TEXT");
-        table.addColumn(t => t.projectId, "TEXT").makeNullable();
-        table.addColumn(Resources.jsonColumn, "TEXT");
-        table.addColumn(t => t.createdAt, "TEXT");
-        table.addColumn(Resources.updatedAtColumn, "TEXT");
+        table.addColumn(t => t.id, Resources.textColumnType);
+        table.addColumn(t => t.projectId, Resources.textColumnType).makeNullable();
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.createdAt, Resources.textColumnType);
+        table.addColumn(Resources.updatedAtColumn, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id).addForeignKey<Project>(t => t.projectId, Resources.projectsTable, t => t.id));
     builder.createIndex<{ readonly projectId: string | null }>(Resources.legacyConversationsTable, t => t.projectId);

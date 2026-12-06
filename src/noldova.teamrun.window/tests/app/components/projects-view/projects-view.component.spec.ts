@@ -27,6 +27,7 @@ import {
   ConversationMoveParams,
   ConversationRenameParams,
   Department,
+  DepartmentMoveParams,
   ErrorCode,
   EventName,
   Harness,
@@ -40,6 +41,7 @@ import {
   OrganizationChat,
   OrganizationCreateParams,
   OrganizationIdParams,
+  OrganizationMoveParams,
   OrganizationParent,
   OrganizationUpdateParams,
   Project,
@@ -50,6 +52,7 @@ import {
   QuestionOption,
   Resources as ProtocolResources,
   Teammate,
+  TeammatePlaceParams,
   TeammatePlacement
 } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -62,6 +65,7 @@ import { ProjectsViewComponent } from "../../../../src/app/components/projects-v
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ProjectsGroup } from "../../../../src/app/enums/projects-group";
 import { TeammateStatus } from "../../../../src/app/enums/teammate-status";
+import { OrganizationNode } from "../../../../src/app/models/organization.node";
 import { BrowserAvailability } from "../../../../src/app/services/browser-availability";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
@@ -129,7 +133,47 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(element().querySelector(".nol-teamrun-teammate-row")).not.toBeNull());
     await settle();
   };
+  const answerMoves = (moves: OrganizationMoveParams[]) => (t: FakeWindowPartContext): void => {
+    let listed: readonly Organization[] = [organization, labs];
+    t.answer(MethodName.OrganizationList, () => listed.map(u => u.toJson()))
+      .answer(MethodName.OrganizationMove, parameters => {
+        const move = OrganizationMoveParams.fromJson(parameters);
+        moves.push(move);
+        const placed = listed.filter(u => u.id !== move.organizationId);
+        placed.splice(move.order, 0, ...listed.filter(u => u.id === move.organizationId));
+        listed = placed.map((u, i) => new Organization(u.id, u.name, u.folder, i, u.createdAt, u.updatedAt, u.nodeTypes, u.departments, u.placements));
+        return listed.find(u => u.id === move.organizationId)?.toJson() ?? null;
+      });
+  };
+  const answerArrangements = (sent: string[], tree: Organization = organization) => (t: FakeWindowPartContext): void => {
+    let listed = tree;
+    const ordered = (ids: readonly string[], id: string, order: number): string[] => {
+      const placed = ids.filter(u => u !== id);
+      placed.splice(order, 0, id);
+      return placed;
+    };
+    t.answer(MethodName.OrganizationList, () => [listed.toJson(), labs.toJson()])
+      .answer(MethodName.TeammatePlace, parameters => {
+        const place = TeammatePlaceParams.fromJson(parameters);
+        const parent = place.parent ?? OrganizationParent.person;
+        const ids = ordered(listed.placementsUnder(parent).map(u => u.teammateId), place.teammateId, place.order);
+        sent.push(`${place.teammateId}@${place.order}`);
+        listed = listed.withTree(listed.departments, listed.placements.map(u => u.parent.equals(parent) ? new TeammatePlacement(u.teammateId, u.parent, ids.indexOf(u.teammateId)) : u));
+        return null;
+      })
+      .answer(MethodName.DepartmentMove, parameters => {
+        const move = DepartmentMoveParams.fromJson(parameters);
+        const ids = ordered(listed.departmentsUnder(move.parent).map(u => u.id), move.departmentId, move.order);
+        sent.push(`${move.departmentId}@${move.order}`);
+        listed = listed.withTree(listed.departments.map(u => u.parent.equals(move.parent)
+          ? new Department(u.id, u.name, u.typeId, u.parent, u.leaderId, ids.indexOf(u.id), u.createdAt, u.updatedAt) : u), listed.placements);
+        return null;
+      });
+  };
+  const nestedOrganization = SampleData.organizationOf([], [placementOf("grok", null, 0), placementOf("opus", null, 1),
+    new TeammatePlacement("zed", OrganizationParent.teammate("grok"), 0)]);
   const names = (): string[] => texts(".nol-teamrun-organization-name, .nol-teamrun-teammate-name");
+  const topOrganizations = (): string[] => texts(".nol-teamrun-organization-list > .nol-teamrun-drag-item > .nol-teamrun-organization-row .nol-teamrun-organization-name");
   const organizationRow = (name: string): HTMLElement => find<HTMLElement>(".nol-teamrun-organization-row", name);
   const teammateRow = (name: string): HTMLElement => find<HTMLElement>(".nol-teamrun-teammate-row", name);
   const opened = (): string[] => context.openedDocuments.map(t => `${t.name} ${t.instance}`);
@@ -767,14 +811,34 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBeNull());
 
     expect(inProject.filter(t => [Resources.attachFolderLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel].includes(t))).toEqual([]);
-    expect(own.slice(-3)).toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.deleteConversationLabel]);
+    expect(own.slice(-4)).toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
+    expect(inProject.slice(-2)).toEqual([Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
     expect(unchosen).toEqual([1, 0]);
-    expect(withFolder.slice(-4)).toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.deleteConversationLabel]);
+    expect(withFolder.slice(-5)).toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.addExtraFolderLabel,
+      Resources.deleteConversationLabel]);
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
     expect(attached()).toEqual(["D:/site", "E:/other"]);
     expect(ConversationIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).conversationId).toBe("c5");
     expect(await rowMenu(scratch.title)).toEqual(own);
+  });
+
+  it("adds the folder the person chooses beside a chat's folder from its row menu, in a project and without one", async () => {
+    conversations = [SampleData.conversation, scratch];
+    await create(t => t.answer(MethodName.ChatFolderAdd, u => {
+      const params = ChatFolderAttachParams.fromJson(u);
+      return (params.chatId === scratch.id ? scratch : SampleData.conversation).withExtraFolders([params.folder], SampleData.timestamp).toJson();
+    }));
+
+    context.chosenFolder = "D:/api";
+    await choose(conversationRow(scratch.title), Resources.addExtraFolderLabel);
+    context.chosenFolder = "D:/docs";
+    await choose(conversationRow(SampleData.conversation.title), Resources.addExtraFolderLabel);
+    await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["D:/docs"]));
+
+    expect(store.conversation(scratch.id)?.extraFolders).toEqual(["D:/api"]);
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatFolderAdd))
+      .map(t => ChatFolderAttachParams.fromJson(t.parameters)).map(t => `${t.chatId} ${t.folder}`)).toEqual([`${scratch.id} D:/api`, `${SampleData.conversation.id} D:/docs`]);
   });
 
   it("says that the attached folder and its files stay when deleting a chat with one, with or without files of its own", async () => {
@@ -1906,7 +1970,7 @@ describe("ProjectsViewComponent", () => {
       await focusOn(conversationRow(second.title));
 
       await press("ContextMenu");
-      expect([menuItems().length, document.activeElement]).toEqual([4, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
+      expect([menuItems().length, document.activeElement]).toEqual([5, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(document.activeElement).toBe(conversationRow(second.title)));
       await focusOn(projectRow(SampleData.project.name));
@@ -1971,6 +2035,52 @@ describe("ProjectsViewComponent", () => {
       expect([layout.layout().conversationOrderOf("p1"), context.count(MethodName.ConversationMove)]).toEqual([["c1", "c2"], 0]);
       expect(announce.mock.calls).toEqual([other.title, SampleData.otherProject.name, SampleData.conversation.title].map((t, i) =>
         [Resources.formatRowMoved(t, itemAt([2, 1, 1], i), 2), AnnouncementPoliteness.Polite, { group: Resources.treeMoveGroup }]));
+    });
+
+    it("moves an organization among the organizations with Move row up and down, saving its place, keeping the focus on it and saying where it went", async () => {
+      const moves: OrganizationMoveParams[] = [];
+      await createOrganization(answerMoves(moves));
+      const announce = vi.spyOn(TestBed.inject(Announcer), "announce");
+
+      await focusOn(organizationRow(labs.name));
+      expect(await up()).toBe(true);
+      await Wait.until(() => expect(topOrganizations()).toEqual([labs.name, organization.name]));
+      const moved = [document.activeElement, organizationRow(labs.name).getAttribute("aria-keyshortcuts")];
+      expect(await up()).toBe(true);
+      await focusOn(organizationRow(organization.name));
+      expect(await down()).toBe(true);
+      await settle();
+
+      expect(moved).toEqual([organizationRow(labs.name), navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macTreeMoveShortcuts : Resources.treeMoveShortcuts]);
+      expect([topOrganizations(), moves.map(t => [t.organizationId, t.order])]).toEqual([[labs.name, organization.name], [[labs.id, 0]]]);
+      expect(said(announce)).toEqual([Resources.formatRowMoved(labs.name, 1, 2), Resources.formatRowMoveRefused(labs.name, true),
+        Resources.formatRowMoveRefused(organization.name, false)]);
+    });
+
+    it("moves a teammate among the teammates under its own parent and a department among its sibling departments with Move row up and down, saying where each went or why not", async () => {
+      const sent: string[] = [];
+      await createOrganization(answerArrangements(sent, SampleData.organizationOf(organization.departments, [...nestedOrganization.placements,
+        placementOf("sol", "devops", 0), placementOf("agy", "devops", 1)])));
+      const announce = vi.spyOn(TestBed.inject(Announcer), "announce");
+
+      await focusOn(teammateRow("Opus 1"));
+      expect(await up()).toBe(true);
+      await Wait.until(() => expect(sent).toEqual(["opus@0"]));
+      const moved = [names().slice(0, 4), document.activeElement === teammateRow("Opus 1")];
+      await focusOn(teammateRow("Zed"));
+      await up();
+      await focusOn(organizationRow("Marketing"));
+      await down();
+      await Wait.until(() => expect(sent).toEqual(["opus@0", "marketing@1"]));
+      await focusOn(organizationRow(infra));
+      await down();
+      await settle();
+
+      expect(moved).toEqual([[organization.name, "Opus 1", "Grok", "Zed"], true]);
+      expect(names().slice(4, 10)).toEqual(["DevOps", "Sol", "Agy", infra, "Marketing", "Labs"]);
+      expect(sent).toEqual(["opus@0", "marketing@1"]);
+      expect(said(announce)).toEqual([Resources.formatRowMoved("Opus 1", 1, 2), Resources.formatRowMoveRefused("Zed", true), Resources.formatRowMoved("Marketing", 2, 2),
+        Resources.formatRowMoveRefused(infra, false)]);
     });
 
     it("refuses a move past a list's first or last row, under Chats too, saying why", async () => {
@@ -2701,6 +2811,100 @@ describe("ProjectsViewComponent", () => {
   });
 
   describe("the Organizations group", () => {
+    it("orders the organizations as the person drops them, each with its own rows, saving the place with OrganizationMove, and the order stays after a reload", async () => {
+      const moves: OrganizationMoveParams[] = [];
+      await createOrganization(answerMoves(moves));
+      const before = [organizationRow(organization.name).getBoundingClientRect().top, organizationRow(labs.name).getBoundingClientRect().top];
+
+      await dragAsync(organizationRow(labs.name), organizationRow(organization.name));
+      await Wait.until(() => expect(topOrganizations()).toEqual([labs.name, organization.name]));
+      await dropFinished();
+      await OrganizationCatalog.of(context).reload();
+      await settle();
+      const after = [organizationRow(labs.name).getBoundingClientRect().top, organizationRow(organization.name).getBoundingClientRect().top];
+
+      expect(names()).toEqual(["Labs", "Research", "Nova", organization.name, "Grok", "Opus 1", "Marketing", "DevOps", "Sol", "Agy", "Builder", infra, "Mia"]);
+      expect(moves.map(t => [t.organizationId, t.order])).toEqual([[labs.id, 0]]);
+      expect(itemAt(after, 0)).toBeCloseTo(itemAt(before, 0), 1);
+      expect(itemAt(before, 1)).toBeGreaterThan(itemAt(before, 0));
+      expect(itemAt(after, 1)).toBeGreaterThanOrEqual(teammateRow("Nova").getBoundingClientRect().bottom);
+      expect(teammateRow("Nova").getBoundingClientRect().top).toBeGreaterThan(itemAt(after, 0));
+    });
+
+    it("orders a department's teammates and its sibling departments as the person drops them, and the chart's model shows the menu's order", async () => {
+      const sent: string[] = [];
+      await createOrganization(answerArrangements(sent));
+      const top = (name: string): number => teammateRow(name).getBoundingClientRect().top;
+      const before = [top("Sol"), top("Agy"), top("Builder")];
+
+      await dragAsync(teammateRow("Builder"), teammateRow("Sol"));
+      await Wait.until(() => expect(sent).toEqual(["builder@0"]));
+      await dropFinished();
+      await settle();
+      const after = [top("Builder"), top("Sol"), top("Agy")];
+      await dragAsync(organizationRow("DevOps"), organizationRow("Marketing"));
+      await Wait.until(() => expect(sent).toEqual(["builder@0", "devops@0"]));
+      await dropFinished();
+      await settle();
+      const shown = OrganizationCatalog.of(context).organizations().find(t => t.id === organization.id);
+      const devops = Object.isUndefined(shown) ? undefined : OrganizationNode.walk(OrganizationNode.treeOf(shown, store.teammates())).find(t => t.department?.id === "devops");
+
+      expect(after.map((t, i) => Math.round(t - itemAt(before, i)))).toEqual([0, 0, 0]);
+      expect(names()).toEqual([organization.name, "Grok", "Opus 1", "DevOps", "Builder", "Sol", "Agy", infra, "Mia", "Marketing", "Labs", "Research", "Nova"]);
+      expect([devops?.leader?.name, devops?.members.map(t => t.name)]).toEqual(["Sol", ["Builder", "Agy"]]);
+    });
+
+    it("lists a teammate placed under another teammate right after it and lets a drag place a teammate only among the teammates under its own parent", async () => {
+      const sent: string[] = [];
+      await createOrganization(answerArrangements(sent, nestedOrganization));
+      const listed = names().slice(0, 4);
+      const zed = teammateRow("Zed").getBoundingClientRect().top;
+
+      const release = await holdDragAsync(teammateRow("Opus 1"), teammateRow("Zed"), 0.5);
+      const held = Math.round(teammateRow("Zed").getBoundingClientRect().top - zed);
+      await release();
+      await dropFinished();
+      await settle();
+      await dragAsync(teammateRow("Opus 1"), teammateRow("Grok"));
+      await Wait.until(() => expect(sent).toEqual(["opus@0"]));
+      await settle();
+
+      expect([listed, held, context.count(MethodName.TeammatePlace)]).toEqual([[organization.name, "Grok", "Zed", "Opus 1"], 0, 1]);
+      expect(names().slice(0, 4)).toEqual([organization.name, "Opus 1", "Grok", "Zed"]);
+    });
+
+    it("saves nothing for a teammate or a department released where it started", async () => {
+      const sent: string[] = [];
+      await createOrganization(answerArrangements(sent));
+
+      for (const handle of [teammateRow("Agy"), organizationRow("DevOps")]) {
+        const release = await holdDragAsync(handle, handle);
+        expect(document.querySelector(".cdk-drag-preview")).not.toBeNull();
+        await release();
+        await dropFinished();
+      }
+
+      expect([sent, context.count(MethodName.TeammatePlace), context.count(MethodName.DepartmentMove)]).toEqual([[], 0, 0]);
+    });
+
+    it("saves no order for an organization released where it started, and puts the order back when the move fails", async () => {
+      await createOrganization(t => t.fail(MethodName.OrganizationMove, "Gone."));
+      const handle = organizationRow(organization.name);
+
+      const release = await holdDragAsync(handle, handle);
+      expect(document.querySelector(".cdk-drag-preview")).not.toBeNull();
+      await release();
+      await dropFinished();
+      const kept = [topOrganizations(), context.count(MethodName.OrganizationMove)];
+      await dragAsync(organizationRow(labs.name), organizationRow(organization.name));
+      await dropFinished();
+      await Wait.until(() => expect(context.lines).toContain(Resources.formatOrganizationActionFailed("RuntimeRequestException: Gone.")));
+      await settle();
+
+      expect(kept).toEqual([[organization.name, labs.name], 0]);
+      expect([topOrganizations(), context.count(MethodName.OrganizationMove)]).toEqual([[organization.name, labs.name], 1]);
+    });
+
     it("lists Pinned, then Organizations, then Projects, then Chats, in the view, in Tab order and in the order a screen reader reads the groups", async () => {
       conversations = [SampleData.conversation, scratch, second];
       await createOrganization();
@@ -2716,13 +2920,13 @@ describe("ProjectsViewComponent", () => {
       expect([...element().querySelectorAll("[role='tree']")].map(t => t.getAttribute("aria-label"))).toEqual(order);
     });
 
-    it("lists each organization with its own teammates in no department first, with no group for them, then each department by its path with its teammates by name, and keeps Organization chats out of Chats", async () => {
+    it("lists each organization with its own teammates in no department first, with no group for them, then each department by its path with its teammates in placement order, and keeps Organization chats out of Chats", async () => {
       conversations = [SampleData.conversation, scratch, grokChat];
       await createOrganization();
       const levels = [...element().querySelectorAll(".nol-teamrun-organization-list [role='treeitem']")].map(t => t.getAttribute("aria-level"));
 
       expect(headers()).toEqual([Resources.organizationsTitle, Resources.projectsViewTitle, Resources.chatsTitle]);
-      expect(names()).toEqual([organization.name, "Grok", "Opus 1", "Marketing", "DevOps", "Agy", "Builder", "Sol", "DevOps \u203a Infra", "Mia", "Labs", "Research", "Nova"]);
+      expect(names()).toEqual([organization.name, "Grok", "Opus 1", "Marketing", "DevOps", "Sol", "Agy", "Builder", "DevOps \u203a Infra", "Mia", "Labs", "Research", "Nova"]);
       expect(levels).toEqual(["1", "2", "2", "2", "2", "3", "3", "3", "2", "3", "1", "2", "3"]);
       expect(chats()).toEqual([scratch.title]);
       expect(/no department/iu.test(element().querySelector(".nol-teamrun-organization-list")?.textContent ?? "")).toBe(false);
@@ -2921,7 +3125,7 @@ describe("ProjectsViewComponent", () => {
       await Wait.until(() => expect(names()).toContain(empty.name));
       const levels = [...element().querySelectorAll(".nol-teamrun-organization-list [role='treeitem']")].map(t => t.getAttribute("aria-level"));
 
-      expect(names()).toEqual([team.name, "Grok", "Zed", "Ops", "Mia", "Opus 1", "Design", "Builder", empty.name]);
+      expect(names()).toEqual([team.name, "Grok", "Zed", "Ops", "Opus 1", "Mia", "Design", "Builder", empty.name]);
       expect(levels).toEqual(["1", "2", "2", "2", "3", "3", "2", "3", "1"]);
     });
 

@@ -12,11 +12,14 @@ import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, ReplyPanel, ReplyPage,
-  ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+import { type Chat, ContentClip, ContentRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageContentReadParams, type MessageListParams,
+  MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary, ReplyUsage,
+  TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import { ClearedPlan } from "../../models/cleared-plan.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
@@ -65,6 +68,56 @@ export class MessagesService implements IMessagesService {
 
   public async findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null> {
     return this.findOneAsync(Resources.selectMessageById, messageId, transaction);
+  }
+
+  public async readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange> {
+    const isEscaped = params.path.includes(ProtocolResources.contentPathEscape);
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageContent, [isEscaped ? 1 : params.offset + 1,
+      isEscaped ? Number.MAX_SAFE_INTEGER : ProtocolResources.contentRangeLength,
+      Resources.formatDetailContentPath(params.sequence, isEscaped ? ProtocolResources.contentPathRoot : params.path), Resources.formatDetailSequencePath(params.sequence),
+      params.messageId, params.sequence]));
+    const value = Object.isUndefined(record) || !isEscaped ? null : MessagesService.valueAt(JSON.parse(record.readString(Resources.textColumn)),
+      new ContentClip(params.path, 0).segments());
+    if (Object.isUndefined(record) || (isEscaped && !Object.isString(value)))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatContentNotFound(params.messageId, params.sequence, params.path), [params.messageId]);
+    const text = Object.isString(value) ? value : null;
+    const length = Object.isNull(text) ? record.readInteger(Resources.lengthColumn) : text.length;
+    const next = Math.min(length, params.offset + ProtocolResources.contentRangeLength);
+    return new ContentRange(Object.isNull(text) ? record.readString(Resources.textColumn) : text.slice(params.offset, next), next, next >= length);
+  }
+
+  private static valueAt(item: unknown, segments: readonly (string | number)[]): unknown {
+    let current = item;
+    for (const segment of segments)
+      current = Array.isArray(current) ? Object.isNumber(segment) ? current[segment] : undefined
+        : typeof current === "object" && current !== null && Object.isString(segment) ? Object.entries(current).find(([key]) => key === segment)?.[1] : undefined;
+    return current;
+  }
+
+  public async findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null> {
+    const message = await this.findAsync(messageId, transaction);
+    if (Object.isNull(message))
+      return null;
+    const connection = transaction ?? this.context.database.connection;
+    const cleared = (await connection.queryAsync(new SqlQuery(Resources.selectClearedPlanSequence, [messageId])))[0];
+    const superseded = ReplyPlan.ofDetails(message.details)?.isUnfinished === true
+      && (await connection.queryAsync(new SqlQuery(Resources.selectLaterPlanReply, [message.chatId, message.sequence, message.teammateId,
+        message.provenance?.providerId ?? null]))).length > 0;
+    return ReplySummary.fromMessage(message, !Object.isUndefined(cleared) && cleared.readInteger(Resources.planSequenceColumn) >= MessagesService.planSequenceOf(message),
+      superseded);
+  }
+
+  public async clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.clearFinishedPlansAsync(chat, t));
+    const clearedAt = new Date().toISOString();
+    const last = await this.nextSequenceAsync(chat.id, transaction) - 1;
+    const finished = (await transaction.queryAsync(new SqlQuery(Resources.selectPlanReplies, [chat.id]))).map(t => MessagesService.read(t))
+      .filter(t => ReplyPlan.ofDetails(t.details)?.approved === true
+        || (!MessagesService.openStatuses.includes(t.status) && !(t.sequence === last && t.awaitsPlanApproval(chat))));
+    for (const cleared of finished.map(t => new ClearedPlan(t.id, chat.id, MessagesService.planSequenceOf(t), clearedAt)))
+      await transaction.executeAsync(new SqlQuery(Resources.upsertClearedPlan, [cleared.messageId, cleared.chatId, cleared.planSequence, cleared.clearedAt]));
+    return new PlansClearedPayload(chat.id, clearedAt, finished.map(t => t.id));
   }
 
   public async replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage> {
@@ -222,5 +275,9 @@ export class MessagesService implements IMessagesService {
 
   private static read(record: DataRecord): Message {
     return Message.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+  }
+
+  private static planSequenceOf(message: Message): number {
+    return Math.max(-1, ...message.details.filter(t => t.kind === DetailKind.Plan && !t.isNested).map(t => t.sequence));
   }
 }

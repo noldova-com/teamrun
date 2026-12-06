@@ -9,8 +9,8 @@
 import { constants } from "node:fs";
 
 import "@noldova/context.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, MessageAuthor, MessageStatus, ReplyPanel,
-  Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, MessageAuthor, MessageStatus, PlanStepStatus,
+  ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -314,6 +314,7 @@ export class Resources {
   public static readonly parentPathPattern: RegExp = /^\.\.(?:[/\\]|$)/;
   public static readonly gitDirectoryName: string = ".git";
   public static readonly chatsDirectoryName: string = "chats";
+  public static readonly scratchDirectoryName: string = "scratch";
   public static readonly gitHeadFileName: string = "HEAD";
   public static readonly gitConfigFileName: string = "config";
   public static readonly gitObjectsDirectoryName: string = "objects";
@@ -333,7 +334,16 @@ export class Resources {
   public static readonly iconParameterName: string = "icon";
   public static readonly scopeParameterName: string = "scope";
   public static readonly taskIdParameterName: string = "taskId";
+  public static readonly keyParameterName: string = "key";
+  public static readonly descriptionParameterName: string = "description";
+  public static readonly lastingTaskKey: string = "task:";
+  public static readonly lastingSubAgentKey: string = "subAgent:";
+  public static readonly lastingWakeKey: string = "wake:";
+  public static readonly lastingHeldWakeKey: string = "heldWake:";
+  public static readonly someTeammate: string = "A teammate";
   public static readonly commandParameterName: string = "command";
+  public static readonly scratchDirectoryParameterName: string = "scratchDirectory";
+  public static readonly extraDirectoriesParameterName: string = "extraDirectories";
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
   public static readonly taskKeySeparator: string = "\n";
@@ -538,6 +548,23 @@ export class Resources {
   public static readonly dropOrganizationMessages: string = "DROP TABLE organizationMessages";
   public static readonly uniqueIndexNamesMigrationId: string = "20261125090000_UniqueIndexNames";
   public static readonly nodeTypesMigrationId: string = "20261126090000_NodeTypes";
+  public static readonly clearedPlansMigrationId: string = "20261205090000_ClearedPlans";
+  public static readonly placementNameOrderMigrationId: string = "20261205130000_PlacementNameOrder";
+  public static readonly numberPlacementsByName: readonly string[] = [
+    "UPDATE teammatePlacements SET json = json_set(json, '$.order', (SELECT ranked.place FROM (SELECT p.organizationId, p.teammateId, ROW_NUMBER() OVER ("
+      + "PARTITION BY p.organizationId, json_extract(p.json, '$.parent.kind'), json_extract(p.json, '$.parent.id') ORDER BY t.name COLLATE NOCASE, t.name) - 1 AS place "
+      + "FROM teammatePlacements p JOIN teammates t ON t.id = p.teammateId) ranked "
+      + "WHERE ranked.organizationId = teammatePlacements.organizationId AND ranked.teammateId = teammatePlacements.teammateId))",
+    "UPDATE __changes SET payload = json_set(payload, '$.order', (SELECT json_extract(p.json, '$.order') FROM teammatePlacements p "
+      + "WHERE p.organizationId || '/' || p.teammateId = __changes.entityId AND json_extract(p.json, '$.parent') = json_extract(__changes.payload, '$.parent'))) "
+      + "WHERE entity = 'TeammatePlacement' AND EXISTS (SELECT 1 FROM teammatePlacements p "
+      + "WHERE p.organizationId || '/' || p.teammateId = __changes.entityId AND json_extract(p.json, '$.parent') = json_extract(__changes.payload, '$.parent'))"];
+  public static readonly clearedPlansTable: string = "clearedPlans";
+  public static readonly planSequenceColumn: string = "planSequence";
+  public static readonly upsertClearedPlan: string = "INSERT INTO clearedPlans (messageId, chatId, planSequence, clearedAt) VALUES (?, ?, ?, ?) "
+    + "ON CONFLICT (messageId) DO UPDATE SET planSequence = excluded.planSequence, clearedAt = excluded.clearedAt";
+  public static readonly selectClearedPlanSequence: string = "SELECT planSequence FROM clearedPlans WHERE messageId = ?";
+  public static readonly deleteClearedPlans: string = "DELETE FROM clearedPlans WHERE chatId = ?";
   public static readonly addDefaultNodeTypes: readonly string[] = [
     "UPDATE organizations SET json = json_set(json, '$.nodeTypes', json(CASE WHEN EXISTS (SELECT 1 FROM departments WHERE departments.organizationId = organizations.id) "
       + "THEN json_array(json_object('id', 'department', 'name', 'Department', 'icon', NULL, 'color', NULL, 'createdAt', createdAt, 'updatedAt', createdAt)) "
@@ -643,10 +670,12 @@ export class Resources {
   public static readonly folderColumn: string = "folder";
   public static readonly endedAtColumn: string = "endedAt";
   public static readonly idColumn: string = "id";
+  public static readonly integerColumnType: string = "INTEGER";
   public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
   public static readonly selectTotalChanges: string = "SELECT total_changes() AS count";
   public static readonly mergeStepLimit: number = 4096;
   public static readonly jsonColumn: string = "json";
+  public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";
   public static readonly outputColumn: string = "output";
   public static readonly revisionColumn: string = "revision";
@@ -704,6 +733,9 @@ export class Resources {
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
+  public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
+    + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
+  public static readonly lengthColumn: string = "length";
   public static readonly selectMessagesByConversation: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByConversation: string =
     "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
@@ -860,6 +892,9 @@ export class Resources {
   public static readonly signInTimeout: number = 300_000;
   public static readonly percentScale: number = 100;
   public static readonly versionSeparator: string = ".";
+  public static readonly versionPreReleaseSeparator: string = "-";
+  public static readonly versionBuildSeparator: string = "+";
+  public static readonly versionNumericPart: RegExp = /^\d+$/u;
   public static readonly installFailed: string = "The install failed without saying why. Nothing was installed.";
   public static readonly abortEvent: string = "abort";
   public static readonly answerOptionId: string = "answer";
@@ -1029,10 +1064,16 @@ export class Resources {
     `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
-  private static readonly planReplyPredicate: string =
-    `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
-    + "AND json_type(d.value, '$.parentSequence') IS NULL AND (json_array_length(d.value, '$.payload.steps') > 0 "
-    + "OR (json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0)))";
+  private static readonly planReplyPredicate: string = Resources.formatHasPlan("m")
+    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
+      "json_extract(m.json, '$.provenance.providerId')")}))`
+    + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
+    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`;
+
+  public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
+
+  public static readonly selectPlanReplies: string = `SELECT m.json AS json FROM messages m WHERE chatId = ? AND json_extract(m.json, '$.author') = '${MessageAuthor.Provider}' AND `
+    + Resources.planReplyPredicate + " ORDER BY sequence";
 
   public static formatRewindNotSavedAfterRestore(reason: string): string {
     return `The files were restored to before that reply, but the chat still shows its messages. Rewind again to remove them. They couldn't be removed: ${reason}`;
@@ -1390,6 +1431,18 @@ export class Resources {
     return `The message "${messageId}" does not exist.`;
   }
 
+  public static formatDetailContentPath(sequence: number, path: string): string {
+    return `$."details"[${sequence}]${path.slice(1)}`;
+  }
+
+  public static formatDetailSequencePath(sequence: number): string {
+    return `$."details"[${sequence}]."sequence"`;
+  }
+
+  public static formatContentNotFound(messageId: string, sequence: number, path: string): string {
+    return `The message "${messageId}" has no value at ${path} in its detail ${sequence}.`;
+  }
+
   public static formatApprovalWithdrawn(approvalId: string): string {
     return `The approval "${approvalId}" was withdrawn by its provider.`;
   }
@@ -1553,6 +1606,14 @@ export class Resources {
     return `The restore of the chat ${conversationId} that outlived its deadline ended: ${outcome}.`;
   }
 
+  public static formatScratchFoldersNotSwept(reason: string): string {
+    return `The chats' scratch folders weren't checked for gone chats: ${reason}.`;
+  }
+
+  public static formatScratchFolderKept(conversationId: string, reason: string): string {
+    return `The scratch folder of the chat ${conversationId} was kept: ${reason}.`;
+  }
+
   public static formatChatFolderKept(conversationId: string, reason: string): string {
     return `The folder of the chat ${conversationId} was kept: ${reason}.`;
   }
@@ -1675,8 +1736,13 @@ export class Resources {
     return `${conversationId}${Resources.toolScopeSeparator}${teammateId ?? Resources.defaultToolScope}`;
   }
 
-  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null): string {
+  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
+    scratch: string | null = null, extraFolders: readonly string[] = []): string {
     const lines = [Resources.planToolInstructions];
+    if (!Object.isNull(scratch))
+      lines.push(Resources.formatScratchNote(scratch));
+    if (extraFolders.length > 0)
+      lines.push(Resources.formatExtraFoldersNote(extraFolders));
     if (!Object.isNull(subAgentsNote))
       lines.push(subAgentsNote);
     if (hasTools)
@@ -1687,8 +1753,23 @@ export class Resources {
     return Object.isNull(role) ? note : `${role}\n\n${note}`;
   }
 
-  public static formatSubAgentInstructions(role: string | null): string {
-    return Object.isNull(role) ? Resources.subAgentInstructions : `${role}\n\n${Resources.subAgentInstructions}`;
+  public static formatSubAgentInstructions(role: string | null, scratch: string | null = null, extraFolders: readonly string[] = []): string {
+    const lines = [Resources.subAgentInstructions];
+    if (!Object.isNull(scratch))
+      lines.push(Resources.formatScratchNote(scratch));
+    if (extraFolders.length > 0)
+      lines.push(Resources.formatExtraFoldersNote(extraFolders));
+    const note = lines.join("\n");
+    return Object.isNull(role) ? note : `${role}\n\n${note}`;
+  }
+
+  public static formatExtraFoldersNote(extraFolders: readonly string[]): string {
+    return `This chat also has these folders beside the working folder, which you can read and edit as you do the working folder: ${extraFolders.join(", ")}.`;
+  }
+
+  public static formatScratchNote(scratch: string): string {
+    return `Your scratch folder is ${scratch}: keep the scripts, notes, probes and outputs you make for yourself there, never in the working folder, `
+      + "and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder.";
   }
 
   public static formatSubAgentUnavailable(agent: string): string {
@@ -1709,6 +1790,34 @@ export class Resources {
     return `This reply already runs ${limit} sub-agents; wait for one to end first.`;
   }
 
+  public static formatLastingTask(teammate: string, command: string): string {
+    return `${teammate}'s background task ${command} is running.`;
+  }
+
+  public static formatLastingSubAgent(teammate: string, name: string): string {
+    return `${teammate}'s sub-agent ${name} is running.`;
+  }
+
+  public static formatLastingWake(teammate: string, watched: string): string {
+    return `${teammate} is waiting for ${watched} to wake it.`;
+  }
+
+  public static formatLastingHeldWake(teammate: string, folder: string): string {
+    return `${teammate}'s wake is waiting for ${folder} to be free.`;
+  }
+
+  public static formatWatchedCommand(name: string): string {
+    return `the command ${name}`;
+  }
+
+  public static formatWatchedSubAgent(name: string): string {
+    return `the sub-agent ${name}`;
+  }
+
+  public static formatWatchedReplies(chat: string): string {
+    return `the replies in the chat ${chat}`;
+  }
+
   public static formatSubAgentNotFound(subAgentId: string): string {
     return `This reply started no sub-agent ${subAgentId}.`;
   }
@@ -1725,8 +1834,17 @@ export class Resources {
     return `\n\n[${left} more characters cut]`;
   }
 
-  public static formatWakeNote(command: string | null): string {
-    return Object.isNull(command) ? "Started when a background task ended." : `Started when the background task \`${command}\` ended.`;
+  public static formatWakeNote(description: string | null, command: string | null): string {
+    if (!Object.isNull(description) && !String.isNullOrWhitespace(description))
+      return `Started when the background task ${Resources.firstLineOf(description)} ended.`;
+    if (Object.isNull(command) || String.isNullOrWhitespace(command))
+      return "Started when a background task ended.";
+    const shown = Resources.firstLineOf(command);
+    return `Started when the background task \`${shown === command.trim() ? shown : `${shown}${Resources.ellipsis}`}\` ended.`;
+  }
+
+  private static firstLineOf(text: string): string {
+    return text.trim().split(Resources.lineSeparator, 1).join().trim();
   }
 
   public static formatWakeReceived(title: string | null): string {
@@ -1999,6 +2117,10 @@ export class Resources {
 
   public static formatFolderNotAttached(path: string): string {
     return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't attached.`;
+  }
+
+  public static formatFolderNotAdded(path: string): string {
+    return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't added.`;
   }
 
   public static formatFolderNotAbsolute(path: string): string {
@@ -2342,6 +2464,30 @@ export class Resources {
 
   public static memberEntityId(conversationId: string, teammateId: string): string {
     return JSON.stringify([conversationId, teammateId]);
+  }
+
+  private static formatHasPlan(alias: string): string {
+    return `EXISTS (SELECT 1 FROM json_each(${alias}.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
+      + "AND json_type(d.value, '$.parentSequence') IS NULL AND (json_array_length(d.value, '$.payload.steps') > 0 "
+      + "OR (json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0)))";
+  }
+
+  private static formatUnfinishedPlan(alias: string): string {
+    const plans = `FROM json_each(${alias}.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL`;
+    const checklist = `${plans} AND json_array_length(d.value, '$.payload.steps') > 0`;
+    const text = `${plans} AND json_type(d.value, '$.payload.text') = 'text' AND length(trim(json_extract(d.value, '$.payload.text'))) > 0`;
+    return `(CASE WHEN EXISTS (SELECT 1 ${checklist}) `
+      + `THEN EXISTS (SELECT 1 FROM json_each((SELECT d.value ${checklist} ORDER BY json_extract(d.value, '$.sequence') DESC LIMIT 1), '$.payload.steps') s `
+      + `WHERE json_extract(s.value, '$.status') IS NOT '${PlanStepStatus.Completed}') `
+      + `ELSE coalesce((SELECT coalesce(json_extract(d.value, '$.payload.approved'), 0) = 1 OR coalesce(json_extract(d.value, '$.payload.rejected'), 0) = 1 `
+      + `${text} ORDER BY json_extract(d.value, '$.sequence') DESC LIMIT 1), 0) = 0 END)`;
+  }
+
+  private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string, providerId: string): string {
+    return `SELECT 1 FROM messages n WHERE n.chatId = ${chatId} AND n.sequence > ${sequence} AND json_extract(n.json, '$.author') = '${MessageAuthor.Provider}' `
+      + `AND json_extract(n.json, '$.teammateId') IS ${teammateId} `
+      + `AND (json_extract(n.json, '$.teammateId') IS NOT NULL OR json_extract(n.json, '$.provenance.providerId') IS ${providerId}) `
+      + `AND ${Resources.formatHasPlan("n")} LIMIT 1`;
   }
 
   private static otherChatsMessagesNote(): string {

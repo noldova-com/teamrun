@@ -20,11 +20,13 @@ LICENSE file in the root directory of this source tree.
         </button>
         @if (isOpen(step) && step.body !== null) {
           @if (step.isThought) {
-            <p class="step-thought">{{ step.body }}</p>
+            <nol-markdown-view class="step-thought" [text]="linked(step.body)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+              (linkOpen)="linkOpen.emit($event)"
+              (fileActivate)="fileActivate.emit($event)" />
           } @else {
-            <pre class="step-body" [class.failed]="step.isFailed">{{ shownBody(step, step.body) }}</pre>
+            <pre class="step-body" [class.failed]="step.isFailed">{{ shownBody(step.sequence, step.body) }}</pre>
             @if (hasMore(step.body)) {
-              <button type="button" nol-button class="step-more" data-nol-resizes-row [variant]="text" [attr.aria-expanded]="showsAll(step)" (click)="toggleAll(step)">{{ showsAll(step) ? resources.showLessLabel : resources.showMoreLabel }}</button>
+              <button type="button" nol-button class="step-more" data-nol-resizes-row [variant]="text" [attr.aria-expanded]="showsAll(step.sequence)" (click)="toggleAll(step.sequence)">{{ showsAll(step.sequence) ? resources.showLessLabel : resources.showMoreLabel }}</button>
             }
           }
         }
@@ -36,13 +38,19 @@ LICENSE file in the root directory of this source tree.
     @for (row of rows(); track row.key) {
       <li [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)">
         @if (row.call; as call) {
-          <nol-tool-call [call]="call" [views]="viewsOf(call)" [childrenStep]="resources.activityChildrenStep" [shownTitles]="shownTitles()" [titleTooltip]="null" (viewsChange)="remember(call, $event)">
+          <nol-tool-call [call]="call" [views]="viewsOf(call)" [childrenStep]="resources.activityChildrenStep" [shownTitles]="shownTitles()" [titleTooltip]="null" (viewsChange)="remember(call, $event)"
+            (outputRequest)="loadOutput($event)">
             <ng-template nolToolCallOutput let-shown>
               @if (plans().get(shown.id); as plan) {
                 <nol-plan class="sub-agent-plan" [plan]="plan" />
               }
               @if (shown.output; as output) {
-                <pre class="step-body sub-agent-output">{{ output }}</pre>
+                <nol-markdown-view class="sub-agent-output" [text]="linked(shownBody(sequenceOf(shown.id), output))" [mentions]="mentions()" [fileLinks]="true"
+                  [linkSchemes]="chatLinkSchemes" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+                @if (hasMore(output)) {
+                  <button type="button" nol-button class="step-more" data-nol-resizes-row [variant]="text" [attr.aria-expanded]="showsAll(sequenceOf(shown.id))"
+                    (click)="toggleAll(sequenceOf(shown.id))">{{ showsAll(sequenceOf(shown.id)) ? resources.showLessLabel : resources.showMoreLabel }}</button>
+                }
               }
               @if (pages().get(shown.id); as page) {
                 <button type="button" nol-button class="step-page" [variant]="text" [attr.aria-label]="resources.formatBrowserShowPage(page)" (click)="pageActivate.emit()">{{ page }}</button>

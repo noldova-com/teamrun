@@ -87,7 +87,7 @@ describe("OrganizationLayoutState", () => {
     expect([layout.layout().collapsedDepartments, context.count(MethodName.OrganizationLayoutRead)]).toEqual([["d1", "d2", "d3"], 2]);
   });
 
-  it("saves each change in turn, each card's own choice, every card's and their clearing", async () => {
+  it("saves each change in turn, each card's own choice, every card's, their clearing and the chat's hiding", async () => {
     const layout = await open();
     layout.toggleDepartment("d1");
     layout.showOnEveryCard(OrganizationCardField.Usage, true);
@@ -95,11 +95,13 @@ describe("OrganizationLayoutState", () => {
     layout.clearCard("t1");
     layout.showOnCard("t2", OrganizationCardField.Model, true);
     layout.clearEveryCard();
+    layout.showChat(false);
 
-    await Wait.until(() => expect(saves).toHaveLength(6));
-    expect(saves.map(t => OrganizationLayout.fromJson(t)).map(t => [t.collapsedDepartments, t.cardsShow.has(OrganizationCardField.Usage), [...t.cards.keys()]]))
-      .toEqual([[["d1"], false, []], [["d1"], true, []], [["d1"], true, ["t1"]], [["d1"], true, []], [["d1"], true, ["t2"]], [["d1"], true, []]]);
-    expect([layout.layout().collapsedDepartments, layout.layout().cards.size]).toEqual([["d1"], 0]);
+    await Wait.until(() => expect(saves).toHaveLength(7));
+    expect(saves.map(t => OrganizationLayout.fromJson(t)).map(t => [t.collapsedDepartments, t.cardsShow.has(OrganizationCardField.Usage), [...t.cards.keys()], t.isChatShown]))
+      .toEqual([[["d1"], false, [], true], [["d1"], true, [], true], [["d1"], true, ["t1"], true], [["d1"], true, [], true], [["d1"], true, ["t2"], true],
+        [["d1"], true, [], true], [["d1"], true, [], false]]);
+    expect([layout.layout().collapsedDepartments, layout.layout().cards.size, layout.layout().isChatShown]).toEqual([["d1"], 0, false]);
   });
 
   it("holds changes made before the layout is read and saves them over the layout kept", async () => {

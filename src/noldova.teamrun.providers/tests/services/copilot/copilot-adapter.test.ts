@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ForkRequest, McpEndpoint, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
@@ -22,6 +23,7 @@ import { ControlledProcessTerminator } from "../../fixtures/controlled-process-t
 import { CopilotTestHost } from "../../fixtures/copilot-test-host.fixture.js";
 import { CountingManualTimer } from "../../fixtures/counting-manual-timer.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { LaunchSeen } from "../../fixtures/launch-seen.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -999,6 +1001,62 @@ export class CopilotAdapterTests {
   }
 
   @TestMethod
+  @TestData("{\"list\":{},\"additionalDirectories\":{}}", true)
+  @TestData("{\"list\":{}}", false)
+  @TestData("{\"list\":{},\"additionalDirectories\":null}", false)
+  public async givesTheChatsExtraFoldersOnlyToAnAgentThatOffersAdditionalDirectories(capabilities: string, offered: boolean): Promise<void> {
+    await using host = new CopilotTestHost();
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_SESSION_CAPABILITIES: capabilities, TEAMRUN_FAKE_ACP_OPTIONS: CopilotAdapterTests.modelOptions });
+    const api = host.directory.resolve("api");
+    const plain = host.request("hello", null, null, null, host.provider);
+    const request = (extras: readonly string[]): TurnRequest => new TurnRequest(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, [],
+      null, null, {}, false, null, [], null, undefined, SharedMcpValues.none, null, false, null, false, null, extras);
+
+    await adapter.runTurn(request([api]), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(request([]), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(`session/new ${offered ? JSON.stringify([api]) : "null"}|session/new null`,
+      readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").join("|"));
+  }
+
+  @TestMethod
+  public async startsTheChatsAgentWithEachExtraFolderAsAddDirAndStartsItAgainWhenTheFoldersChange(): Promise<void> {
+    await using host = new CopilotTestHost();
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_OPTIONS: CopilotAdapterTests.modelOptions }, host.command, null, host.timings, host.terminator, host.timer,
+      host.idleTimer);
+    const api = host.directory.resolve("api");
+    const docs = host.directory.resolve("docs");
+    const plain = host.request("launch", null, null, null, host.provider);
+    const argsOf = async (extras: readonly string[], resume: string | null): Promise<LaunchSeen> => {
+      const listener = new RecordingTurnListener();
+      const result = await adapter.runTurn(new TurnRequest(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, resume, [], null, null, {}, false, null,
+        [], null, undefined, SharedMcpValues.none, null, false, null, false, null, extras), listener, new AbortController().signal);
+      const text = listener.texts.find(t => t.startsWith("{"));
+      if (Object.isUndefined(text))
+        throw new Error("The agent echoed no launch.");
+      return new LaunchSeen(JsonReader.parse(text).readStringArray("args"), result.nativeSessionId);
+    };
+    const added = (args: readonly string[]): string[] => args.flatMap((t, index) => t === Resources.addDirOption ? [args[index + 1] ?? String.empty] : []);
+
+    const first = await argsOf([api, docs], null);
+    const kept = await argsOf([api, docs], first.session);
+    const keptStarts = host.programs.started.length;
+    const changed = await argsOf([docs], first.session);
+
+    Assert.areEqual(`${api},${docs}`, added(first.args).join(","));
+    Assert.areEqual(`${api},${docs}`, added(kept.args).join(","));
+    Assert.areEqual(docs, added(changed.args).join(","));
+    Assert.isTrue(readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").every(t => t.endsWith(" null")));
+    const calls = readFileSync(host.directory.resolve("work", "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" "));
+    const started = calls[0]?.[2];
+    Assert.isNotNull(first.session);
+    Assert.areEqual(first.session, changed.session);
+    Assert.areEqual(keptStarts + 1, host.programs.started.length);
+    Assert.areEqual(`session/new - first|session/load ${first.session} again`,
+      calls.map(([method, id, pid]) => `${method} ${id} ${pid === started ? "first" : "again"}`).join("|"));
+  }
+
+  @TestMethod
   public async streamsATurnLaunchedWithTheRequestedEffortAndTheProfileAsItsHome(): Promise<void> {
     await using host = new CopilotTestHost();
     const adapter = host.createAdapter({ COPILOT_HOME: host.directory.resolve("elsewhere"), COPILOT_ALLOW_ALL: "true" });
@@ -1035,6 +1093,22 @@ export class CopilotAdapterTests {
     Assert.areEqual(JSON.stringify(["Before", "GitHub Copilot compacted its context.", "After", "GitHub Copilot compacted its context."]),
       JSON.stringify(listener.texts.filter(t => t === "Before" || t === "After" || t.includes("compacted"))));
     Assert.isTrue(listener.details.filter(t => t.text.includes("compacted")).every(t => JSON.stringify(t.payload) === JSON.stringify(Resources.compactionPayload)));
+    Assert.isTrue(listener.timeline.indexOf("compacting") > listener.timeline.indexOf("Before"));
+    Assert.isTrue(listener.timeline.lastIndexOf("compacted") > listener.timeline.lastIndexOf("compacting"));
+  }
+
+  @TestMethod
+  @TestData("failed")
+  @TestData("cancelled")
+  public async endsACompactionThatFailedOrWasCancelledWithoutSayingItCompacted(status: string): Promise<void> {
+    await using host = new CopilotTestHost();
+    const listener = new RecordingTurnListener();
+
+    const result = await host.createAdapter().runTurn(host.request(`compact ${status}`), listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("true,false", listener.compactions.join(","));
+    Assert.isFalse(listener.texts.some(t => t.includes("compacted")));
   }
 
   @TestMethod
@@ -1594,6 +1668,7 @@ export class CopilotAdapterTests {
       new RequestedSettings("copilot", null, null), resume, attachments), host.directory.path);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
+      [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
       ...AbilityChecks.surface(adapter, host.provider, () => adapter.listModels(host.provider)),
       [ProviderAbility.ChooseSpeed]: AbilityChecks.listsModel(() => adapter.listModels(host.provider), "claude-opus-4.8-fast"),
       ...turns.probes({ [ProviderAbility.Questions]: TurnAbilityProbes.plain, [ProviderAbility.PlanChecklist]: "todos", [ProviderAbility.ReplyUsage]: "usage",

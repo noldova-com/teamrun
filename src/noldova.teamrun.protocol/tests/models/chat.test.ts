@@ -114,6 +114,26 @@ export class ChatTests {
   }
 
   @TestMethod
+  public keepsTheExtraFoldersThroughEveryCopyAndJsonAndAMoveIntoAProject(): void {
+    const own = Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "D:/data/chats/conv-1" });
+    const extra = own.withExtraFolders(["E:/api", "E:/docs"], "t3").withPlanFirst(true);
+    const copies = [extra.withTitle("Renamed", "t4"), extra.withFolder("E:/site"), extra.withAttachedFolder("E:/site", "t4"), extra.withSessionReset(true, "t4"),
+      extra.withForkedSession(null, "t4"), extra.withResponder(new ChatResponder("bob")), extra.asEdited(), extra.withChosenTitle("Chosen", "t4"),
+      extra.withPlanApproved("bob"), extra.withPlanApproved(null).withPlanReopened(null), extra.withPlanFirst(false), extra.withProjectId("prj-2", "t4"),
+      extra.withoutOrganizationChat(), extra.withPlace(null, "t4")];
+
+    Assert.areEqual(0, own.extraFolders.length);
+    Assert.isFalse(Object.hasOwn(own.toJson(), "extraFolders"));
+    Assert.areEqual("t3", extra.updatedAt);
+    Assert.areEqual(JSON.stringify(["E:/api", "E:/docs"]), JSON.stringify(extra.toJson()["extraFolders"]));
+    Assert.areEqual("E:/api,E:/docs", Chat.fromJson(extra.toJson()).extraFolders.join(","));
+    Assert.areEqual(JSON.stringify(copies.map(() => "E:/api,E:/docs")), JSON.stringify(copies.map(t => t.extraFolders.join(","))));
+    Assert.areEqual(0, extra.withExtraFolders([], "t5").extraFolders.length);
+    Assert.throws(() => own.withExtraFolders([" "], "t3"), ArgumentException);
+    Assert.areEqual("$.extraFolders", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, extraFolders: "E:/api" }), JsonException).path);
+  }
+
+  @TestMethod
   public movesToAnotherProject(): void {
     const chat = Chat.fromJson(ChatTests.json);
 

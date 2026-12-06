@@ -272,8 +272,9 @@ describe("ChatStoreService", () => {
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.composerDefaultUpdated", "teamrun.conversationDeleted", "teamrun.conversationRewound", "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.messageCreated", "teamrun.messageSendAbandoned",
       "teamrun.messageSending", "teamrun.messageUpdated",
-      "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.planUsageUpdated", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
-      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyThinking", "teamrun.signInLink",
+      "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
+      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
+      "teamrun.replyCompactionStarted", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
@@ -1576,6 +1577,41 @@ describe("ChatStoreService", () => {
     expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
   });
 
+  it("fills a block of rows the list reads from pages the runtime cut by size, and opens the chat at its end from the first page alone", async () => {
+    context.answer(MethodName.MessagePage, t => {
+      const page = pageOf(numbered, t);
+      const newest = page.messages.at(-1);
+      const cut = Object.isUndefined(newest) ? [] : [newest];
+      return new MessagePage(cut, page.hasEarlier || page.messages.length > 1, page.hasLater, page.count).toJson();
+    });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const opened = context.count(MethodName.MessagePage);
+
+    expect(ids()).toEqual(["m4"]);
+    expect((await store.history()?.readAsync(0, 3))?.map(t => t.id)).toEqual(["m0", "m1", "m2"]);
+    expect(context.count(MethodName.MessagePage) - opened).toBe(3);
+    expect(context.requests.slice(-3).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3).toJson(),
+      new MessagePageParams("c1", 2, null, 2).toJson(), new MessagePageParams("c1", 1, null, 1).toJson()]);
+  });
+
+  it("stops filling a block of rows when a page the runtime says has earlier messages comes back empty, and fails the read", async () => {
+    context.answer(MethodName.MessagePage, t => {
+      const before = MessagePageParams.fromJson(t).beforeSequence;
+      const newest = pageOf(numbered, t).messages.at(-1);
+      const kept = Object.isUndefined(newest) || (!Object.isNull(before) && before !== 3) ? [] : [newest];
+      return new MessagePage(kept, true, false, numbered.length).toJson();
+    });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const opened = context.count(MethodName.MessagePage);
+
+    await expect(store.history()?.readAsync(0, 3)).rejects.toThrow("The messages from 0 to 2 did not come back in order.");
+
+    expect(context.count(MethodName.MessagePage) - opened).toBe(2);
+    expect(context.requests.slice(-2).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3).toJson(), new MessagePageParams("c1", 2, null, 2).toJson()]);
+  });
+
   it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one or one of a chat whose history isn't open doesn't", async () => {
     const planned = new Message("m4", "c1", 4, MessageAuthor.Provider, "m3", MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
@@ -1699,6 +1735,19 @@ describe("ChatStoreService", () => {
 
     expect(context.noticeText()).toBeNull();
     expect(ids()).toEqual(["m3", "m4"]);
+  });
+
+  it("starts a new message index range for a block above once the read of the rows between it and the range has failed", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    context.fail(MethodName.MessagePage, "The runtime part is away.");
+    await expect(store.history()?.readAsync(2, 3)).rejects.toThrow("The runtime part is away.");
+
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.history()?.readAsync(0, 2);
+
+    expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1"]);
   });
 
   it("ignores a catalog that answers after the store is disposed", async () => {
@@ -2023,24 +2072,57 @@ describe("ChatStoreService", () => {
     expect(seen).toEqual([["m2"], ["m2"], [], [], [], ["true"], [], []]);
   });
 
-  it("keeps a running reply saving its checkpoint through a catalog read that isn't a resync, and drops it once a read finds the reply ended", async () => {
+  it("marks a running reply as compacting until the compaction ends, a detail comes, a resync or the reply ends, and ignores replies that are not running", async () => {
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
+    await store.initialize();
+    const emit = (name: EventName, messageId: string): void => context.emit(name, new MessageIdParams(messageId).toJson());
+    const compacting = (): string[] => [...store.compactingReplies()];
+    const seen: string[][] = [];
+
+    emit(EventName.ReplyCompactionStarted, "unknown");
+    emit(EventName.ReplyCompactionStarted, "m2");
+    seen.push(compacting());
+    emit(EventName.ReplyCompactionEnded, "unknown");
+    seen.push(compacting());
+    emit(EventName.ReplyCompactionEnded, "m2");
+    seen.push(compacting());
+    for (const name of [EventName.DetailAppended, EventName.DetailUpdated]) {
+      emit(EventName.ReplyCompactionStarted, "m2");
+      context.emit(name, new DetailEventPayload("m2", SampleData.detail(0, DetailKind.Note, "Claude Code compacted its context.")).toJson());
+      seen.push(compacting());
+    }
+    emit(EventName.ReplyCompactionStarted, "m2");
+    await expect(store.resync()).resolves.toBe(true);
+    seen.push([String(store.isWorking("c1")), ...compacting()]);
+    emit(EventName.ReplyCompactionStarted, "m2");
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+    seen.push(compacting());
+    emit(EventName.ReplyCompactionStarted, "m2");
+    seen.push(compacting());
+
+    expect(seen).toEqual([["m2"], ["m2"], [], [], [], ["true"], [], []]);
+  });
+
+  it("keeps a running reply saving its checkpoint or compacting through a catalog read that isn't a resync, and drops it once a read finds the reply ended", async () => {
     let open = [SampleData.reply];
     context.answer(MethodName.MessageListOpen, () => open.map(t => t.toJson()));
     await store.initialize();
     const saving = (): string[] => [...store.savingCheckpointReplies()];
+    const compacting = (): string[] => [...store.compactingReplies()];
     const read = async (): Promise<void> => {
       const reads = context.count(MethodName.PlanUsageList);
       context.emit(EventName.StateInvalidated, null);
       await Wait.until(() => expect(context.count(MethodName.PlanUsageList)).toBe(reads + 1));
     };
     context.emit(EventName.ReplyCheckpointStarted, new MessageIdParams("m2").toJson());
+    context.emit(EventName.ReplyCompactionStarted, new MessageIdParams("m2").toJson());
 
     await read();
-    const kept = saving();
+    const kept = [saving(), compacting()];
     open = [];
     await read();
 
-    expect([kept, saving()]).toEqual([["m2"], []]);
+    expect([kept, saving(), compacting()]).toEqual([[["m2"], ["m2"]], [], []]);
   });
 
   it("keeps a checkpoint that starts while a first load or a resync reads, and applies the reply's latest checkpoint event after the read", async () => {
@@ -5558,6 +5640,9 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.ChatFolderAttach, async t => expect(await t.attachFolder("c1", "D:/site")).toBe(false),
         t => expect(t.conversation("c1")?.attachedFolder).toBeNull()),
       new FailureCase(MethodName.ChatFolderDetach, async t => expect(await t.detachFolder("c1")).toBe(false), t => expect(t.conversation("c1")?.folder).toBeNull()),
+      new FailureCase(MethodName.ChatFolderAdd, async t => expect(await t.addFolder("c1", "D:/api")).toBe(false), t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
+      new FailureCase(MethodName.ChatFolderRemove, async t => expect(await t.removeFolder("c1", "D:/api")).toBe(false),
+        t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
       new FailureCase(MethodName.ConversationResponderSet, t => t.setResponder("c1", new ConversationResponder("bob")), t => expect(t.conversation("c1")?.responder).toBeNull()),
       new FailureCase(MethodName.ConversationDelete, t => t.deleteConversation("c1"), t => expect(t.selectedConversationId()).toBe("c1")),
       new FailureCase(MethodName.ConversationAddMember, t => t.addMember("c1", "bob"), t => expect(t.membersOf("c1")).toEqual([])),

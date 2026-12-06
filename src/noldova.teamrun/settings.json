@@ -34,6 +34,39 @@
       "group": "Chats"
     },
     {
+      "name": "teamrun.showLiveStep",
+      "title": "Live step",
+      "description": "Shows, under a running reply's Working for line, what the teammate does now, such as the command it runs or the file it edits. Off, the reply still shows its steps when you open them.",
+      "type": { "kind": "Boolean" },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
+      "name": "teamrun.showWakeReason",
+      "title": "Why a reply started",
+      "description": "Opens a reply that you didn't ask for with the line that says what started it: a background task that ended, or the compaction of a session left idle.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
+      "name": "teamrun.showTokenCounts",
+      "title": "Token counts",
+      "description": "Shows the tokens in and out in a reply's footer. Off, the footer keeps a button that shows the reply's stats, tokens included.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.sendKey",
       "title": "Send a message with",
       "description": "The key that sends what you type in the composer. With Enter, Shift+Enter starts a new line; with Ctrl+Enter, or Cmd+Enter on macOS, Enter starts a new line.",

@@ -29,9 +29,11 @@ import { AbilitySettingsRows } from "./services/ability-settings-rows";
 import { BackgroundTaskStoreService } from "./services/background-task-store.service";
 import { OrganizationCatalog } from "./services/organization-catalog";
 import { OrganizationFlowService } from "./services/organization-flow.service";
+import { OrganizationLayoutState } from "./services/organization-layout-state";
 import { OrganizationLayoutService } from "./services/organization-layout.service";
 import { OrganizationStoreService } from "./services/organization-store.service";
 import { BrowserAvailability } from "./services/browser-availability";
+import { ChatDetails } from "./services/chat-details";
 import { ChatPageAction } from "./services/chat-page-action";
 import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
@@ -76,6 +78,7 @@ export class TeamRunWindowPart implements IWindowPart {
     ComputerUseBorder.register(context);
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
+    ChatDetails.register(context);
     GitHubReferenceSource.register(context);
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
     this.releaseGitFolder = GitFolder.provide(context, computed(() => TeamRunWindowPart.startFolderOf(store)));
@@ -121,6 +124,10 @@ export class TeamRunWindowPart implements IWindowPart {
       Resources.computerUseGrantsViewIcon, Resources.computerUseGrantsDocumentName, Resources.computerUseGrantsDocumentInstance, Resources.computerUseGrantsTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showOutsideSessionsCommand, Resources.showOutsideSessionsTitle,
       Resources.outsideViewIcon, Resources.outsideDocumentName, Resources.outsideDocumentInstance, Resources.outsideTitle));
+    context.registerCommand(TeamRunWindowPart.organizationChat(context, store, Resources.showOrganizationChatCommand, Resources.showOrganizationChatTitle,
+      true));
+    context.registerCommand(TeamRunWindowPart.organizationChat(context, store, Resources.hideOrganizationChatCommand, Resources.hideOrganizationChatTitle,
+      false));
     for (const command of TeamRunCommands.of(context))
       context.registerCommand(command);
     context.registerCommand(terminals.command());
@@ -182,6 +189,7 @@ export class TeamRunWindowPart implements IWindowPart {
       ComputerUseBorder.release(this.activeContext);
       BrowserAvailability.release(this.activeContext);
       TimeFormatService.release(this.activeContext);
+      ChatDetails.release(this.activeContext);
       GitHubReferenceSource.release(this.activeContext);
       ImageViewerService.release(this.activeContext);
       PlanUsageStatus.release(this.activeContext);
@@ -210,6 +218,20 @@ export class TeamRunWindowPart implements IWindowPart {
     return new CommandContribution(name, title, icon, null, () => {
       context.openDocument(document, instance, documentTitle);
       return Promise.resolve(null);
+    });
+  }
+
+  private static organizationChat(context: IWindowPartContext, store: ChatStoreService, name: string, title: string, shown: boolean): CommandContribution {
+    const state = (): OrganizationLayoutState | null => {
+      const organizationId = store.organizationInView();
+      return Object.isNull(organizationId) ? null : OrganizationLayoutState.of(context, organizationId);
+    };
+    return new CommandContribution(name, title, Resources.organizationChatIcon, null, () => {
+      state()?.showChat(shown);
+      return Promise.resolve(null);
+    }, () => !Object.isNull(state()), null, () => {
+      const found = state();
+      return !Object.isNull(found) && found.layout().isChatShown !== shown;
     });
   }
 }

@@ -39,6 +39,7 @@ import type {
   ConversationIdParams,
   ConversationListParams,
   ConversationMember,
+  Chat,
   ChatMemberModeParams,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
@@ -86,6 +87,7 @@ import type {
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
+  PlansClearedPayload,
   Project,
   ProjectIdParams,
   ProjectOpenParams,
@@ -129,6 +131,9 @@ import type {
   ReplyPage,
   ReplyUsage,
   ReplyPanel,
+  ReplySummary,
+  ContentRange,
+  MessageContentReadParams,
   Request,
   RequestedSettings,
   Response,
@@ -158,6 +163,7 @@ import type {
   DepartmentMemberSetParams,
   TeammatePlaceParams,
   DepartmentMoveParams,
+  OrganizationMoveParams,
   DepartmentUpdateParams,
   NodeType,
   NodeTypeCreateParams,
@@ -167,6 +173,7 @@ import type {
   OrganizationChat,
   OrganizationCreateParams,
   OrganizationReportParams,
+  ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
   OrganizationIdParams,
@@ -480,9 +487,10 @@ export interface IProviderAdapter {
   readonly descriptor: ProviderKind;
 
   /**
-   * How TeamRun installs the provider's program, for a provider TeamRun installs; absent for one the person installs.
+   * How TeamRun installs the provider's program, for a provider TeamRun installs; absent for one the person installs, or `undefined` while a provider
+   * TeamRun updates only from npm, such as OpenCode, isn't a global npm install, read afresh at each listing.
    */
-  readonly installation?: IProviderKindInstallation;
+  readonly installation?: IProviderKindInstallation | undefined;
 
   /**
    * Where TeamRun looks for this kind's profile folders on this computer, and the entry names that make a folder one; absent for a
@@ -933,6 +941,13 @@ export interface ITurnListener {
    * Called as often as the provider reports progress; the listener decides what to show.
    */
   onThinking(): void;
+
+  /**
+   * Reports that the provider started or ended compacting its context. A provider that reports only the end sends the
+   * compaction's note instead, and may send that note in place of the end.
+   * @param compacting Whether the compaction started rather than ended.
+   */
+  onCompacting(compacting: boolean): void;
 
   /**
    * Asks for the user's decision on a request the provider made and resolves with the chosen
@@ -1474,6 +1489,33 @@ export interface IConversationsService {
   detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
 
   /**
+   * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
+   * @param params The chat id and the folder, an absolute path.
+   * @param check Checks the folder, as the projects service checks a project's folder.
+   * @returns The chat, unchanged when the folder is already among its extra folders.
+   * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present, and
+   * `ErrorCode.NotFound` for an unknown chat.
+   */
+  addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+
+  /**
+   * Removes a folder from a chat's extra folders, leaving its files as they are.
+   * @param params The chat id and the folder.
+   * @returns The chat, unchanged when the folder isn't among its extra folders.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+
+  /**
+   * Checks a chat's extra folders.
+   * @param params The chat id.
+   * @param check Checks a folder, as the projects service checks a project's folder.
+   * @returns The extra folders that are missing, can't be read or didn't answer in time, in the chat's order.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
+
+  /**
    * Removes a conversation's messages from a sequence on, with their approvals.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
@@ -1588,6 +1630,32 @@ export interface IMessagesService {
    * @returns The message, or `null` when it does not exist.
    */
   findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null>;
+  /**
+   * Reads one message as a reply summary, marked `planCleared` when `clearFinishedPlansAsync` cleared its plan and the reply has no newer
+   * top-level plan detail since.
+   * @param messageId The message id.
+   * @param transaction The transaction to read in, or none.
+   * @returns The summary, or `null` when the message does not exist.
+   */
+  findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+  /**
+   * Reads one range of a detail's value, at most `Resources.contentRangeLength` characters from the offset, straight from the stored
+   * row, so a clipped value is read whole in ranges without loading the message.
+   * @param params The message id, the detail's sequence, the value's path in the detail and the offset.
+   * @param transaction The transaction to read in, or the connection.
+   * @returns The range, where the next one starts, and whether it reaches the end.
+   * @throws ServiceException with `NotFound` when the message, the detail or the value does not exist.
+   */
+  readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
+  /**
+   * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
+   * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
+   * latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
+   * @param chat The chat, which decides whether its last reply waits for approval.
+   * @param transaction The transaction to write in, or a new one.
+   * @returns The chat, the time of the clear and the cleared replies' ids, possibly none.
+   */
+  clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
 
   /**
    * Finds the conversation's reply that is pending, running, or awaiting approval.
@@ -1779,6 +1847,12 @@ export interface IBackgroundTasksService {
    * `ErrorCode.ProviderError` and the provider's reason when it refuses the stop.
    */
   stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
+
+  /**
+   * The tasks still running, in every chat the service has loaded.
+   * @returns The running tasks.
+   */
+  listRunning(): readonly BackgroundTask[];
 
   /**
    * Forgets a conversation's finished tasks, keeping its running ones, and publishes
@@ -2410,7 +2484,8 @@ export interface IConversationEngine {
   setResponderAsync(params: ConversationResponderParams): Promise<Conversation>;
 
   /**
-   * Drops the modes, the noted shared MCP server failures and the stopped commands kept for deleted chats.
+   * Drops the modes, the noted shared MCP server failures and the stopped commands kept for deleted chats, and removes their scratch
+   * folders; a scratch folder the system refuses to remove is logged and kept for the next `sweepFoldersAsync`.
    * @param conversationIds The deleted chats' ids.
    */
   forgetAsync(conversationIds: readonly string[]): Promise<void>;
@@ -2526,7 +2601,8 @@ export interface IConversationEngine {
 
   /**
    * Releases, as `releaseFolderAsync` does, every own folder in the data folder whose conversation is gone or now has a project; the
-   * runtime runs it at its start. It releases no further folder once the signal aborts. Never rejects.
+   * runtime runs it at its start, then removes every scratch folder whose conversation is gone. It releases no further folder once the
+   * signal aborts. Never rejects.
    * @param signal Aborts when the sweep should stop, such as when the runtime part deactivates.
    */
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
@@ -2741,6 +2817,14 @@ export declare class Resources {
   public static readonly titleLabelPattern: RegExp;
   /** Marks and punctuation around a title a model answered with. */
   public static readonly titleWrappingPattern: RegExp;
+  /**
+   * The message for a content read that finds no value at its path.
+   * @param messageId The message's id.
+   * @param sequence The detail's sequence.
+   * @param path The value's content path in the detail.
+   * @returns The message.
+   */
+  public static formatContentNotFound(messageId: string, sequence: number, path: string): string;
   /**
    * The log line when asking a provider for a title failed, without the provider's error text.
    * @param kind The provider's kind.
@@ -3219,6 +3303,27 @@ export declare class Resources {
   public static readonly defaultOrganizationName: string;
   /** The node types migration's fixed id: `20261126090000_NodeTypes`. */
   public static readonly nodeTypesMigrationId: string;
+  /** The cleared plans migration's fixed id: `20261205090000_ClearedPlans`. */
+  public static readonly clearedPlansMigrationId: string;
+  /** The placement name order migration's fixed id: `20261205130000_PlacementNameOrder`. */
+  public static readonly placementNameOrderMigrationId: string;
+  /**
+   * Numbers each organization's teammate placements under each parent from 0 by the teammate's name, case ignored for ASCII letters, and gives each change-feed entry
+   * of a placement still under that parent its new order, so a list drawn in placement order first shows the name order lists had before.
+   */
+  public static readonly numberPlacementsByName: readonly string[];
+  /** The table of replies whose plans a chat's Plan panel no longer shows: `clearedPlans`. */
+  public static readonly clearedPlansTable: string;
+  /** The column holding the sequence of a cleared reply's latest top-level plan detail: `planSequence`. */
+  public static readonly planSequenceColumn: string;
+  /** Stores a reply's plan as cleared, or moves its stored sequence and time to the newer clear. */
+  public static readonly upsertClearedPlan: string;
+  /** Reads the plan sequence a reply was cleared at. */
+  public static readonly selectClearedPlanSequence: string;
+  /** Forgets a chat's cleared plans, when the chat is deleted. */
+  public static readonly deleteClearedPlans: string;
+  /** Lists a chat's provider replies that the Plan panel shows, oldest first, with their details. */
+  public static readonly selectPlanReplies: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
   /** Inserts "My organization", with no folder, first in the list, only when the database already has departments or placements, so a database with neither gets no organization. */
@@ -3593,6 +3698,10 @@ export declare class Resources {
    * The data directory's folder that holds the chats' own folders: `chats`.
    */
   public static readonly chatsDirectoryName: string;
+  /**
+   * The data directory's folder that holds the chats' scratch folders: `scratch`.
+   */
+  public static readonly scratchDirectoryName: string;
   public static readonly gitHeadFileName: string;
   public static readonly gitConfigFileName: string;
   public static readonly gitObjectsDirectoryName: string;
@@ -3690,9 +3799,42 @@ export declare class Resources {
    */
   public static readonly taskIdParameterName: string;
   /**
+   * Parameter name of a lasting work's key.
+   */
+  public static readonly keyParameterName: string;
+  /**
+   * Parameter name of a lasting work's description.
+   */
+  public static readonly descriptionParameterName: string;
+  /**
+   * The start of a running background task's `LastingWork.key`, before the task's id.
+   */
+  public static readonly lastingTaskKey: string;
+  /**
+   * The start of a running sub-agent's `LastingWork.key`, before the sub-agent's id.
+   */
+  public static readonly lastingSubAgentKey: string;
+  /**
+   * The start of a waiting chat wake's `LastingWork.key`, before the wake's id.
+   */
+  public static readonly lastingWakeKey: string;
+  /**
+   * The start of the `LastingWork.key` of a wake held until its folder is free.
+   */
+  public static readonly lastingHeldWakeKey: string;
+  /**
+   * The teammate a lasting work names when its reply can't be found.
+   */
+  public static readonly someTeammate: string;
+  /**
    * Parameter name of a background task's command line.
    */
   public static readonly commandParameterName: string;
+  /**
+   * Parameter name of a turn's scratch folder.
+   */
+  public static readonly scratchDirectoryParameterName: string;
+  public static readonly extraDirectoriesParameterName: string;
   /**
    * Parameter name of a background task's status.
    */
@@ -3838,6 +3980,10 @@ export declare class Resources {
    */
   public static readonly countColumn: string;
   /**
+   * SQLite's type name for an integer column.
+   */
+  public static readonly integerColumnType: string;
+  /**
    * One bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it merges
    * every segment into one in steps, dropping the entries of deleted messages.
    */
@@ -3850,6 +3996,10 @@ export declare class Resources {
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
   public static readonly jsonColumn: string;
+  /**
+   * SQLite's type name for a text column, which also holds JSON documents and ISO 8601 timestamps.
+   */
+  public static readonly textColumnType: string;
   /**
    * Name of the messages' sequence column, as a statement returns it.
    */
@@ -4855,8 +5005,12 @@ export declare class Resources {
    * @param command The app's command and the module's, such as `teamrun teamrun`, that the note's commands begin with, or `null` when the app has none, which leaves the note out of a turn without the tools.
    * @param hasTools Whether the turn has TeamRun's tools, which then replace the commands, and whose note says a read-only mode answers in the reply, since it refuses `teamrun_send_message`; `false` by default.
    * @param subAgentsNote The adapter's `backgroundSubAgentsNote`, or `null`, the default, which leaves it out.
+   * @param scratch The chat's scratch folder, which `formatScratchNote` names after the plan note, or `null`, the default, which leaves it out.
+   * @param extraFolders The chat's extra folders that are present, which `formatExtraFoldersNote` names after the scratch note; none by default,
+   * which leaves it out.
    */
-  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null): string;
+  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
+    scratch?: string | null, extraFolders?: readonly string[]): string;
 
   /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
@@ -4879,10 +5033,12 @@ export declare class Resources {
   public static formatHandOffStopped(names: readonly string[]): string;
 
   /**
-   * The note at the top of a reply the provider started on its own: the background task whose end started it, or that a task's end did.
+   * The note at the top of a reply the provider started on its own: the background task whose end started it, by its description's first line, else by
+   * its command's first line in backticks, with an ellipsis when the command goes on, or that a task's end did.
+   * @param description The task's short description, or `null` when the provider gave none.
    * @param command The task's command, or `null` when the provider named none.
    */
-  public static formatWakeNote(command: string | null): string;
+  public static formatWakeNote(description: string | null, command: string | null): string;
 
   /**
    * The note at the top of a reply that a chat's wake started: the chat the work went to, with no ID.
@@ -4951,10 +5107,27 @@ export declare class Resources {
   public static formatCommandWakeLost(commandId: string): string;
 
   /**
-   * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`.
+   * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`, then the scratch folder's note when it has
+   * one, then the extra folders' note when there are any.
    * @param role The teammate's role, or `null`.
+   * @param scratch The chat's scratch folder, or `null`, the default, which leaves its note out.
+   * @param extraFolders The chat's extra folders that are present; none by default, which leaves their note out.
    */
-  public static formatSubAgentInstructions(role: string | null): string;
+  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[]): string;
+
+  /**
+   * The note that names a chat's extra folders in a teammate's instructions, which it can read and edit as it does the working folder.
+   * @param extraFolders The extra folders' paths.
+   */
+  public static formatExtraFoldersNote(extraFolders: readonly string[]): string;
+
+  /**
+   * The note that names a chat's scratch folder in a teammate's instructions: the place for the scripts, notes, probes and outputs the
+   * teammate makes for itself, which it writes freely and TeamRun removes with the chat, while anything the person should keep goes in
+   * the working folder.
+   * @param scratch The scratch folder's path.
+   */
+  public static formatScratchNote(scratch: string): string;
 
   /**
    * The refusal of a sub-agent start that names an agent TeamRun can't run, which names the ones it can.
@@ -4980,6 +5153,59 @@ export declare class Resources {
    * @param limit How many one reply runs at once.
    */
   public static formatSubAgentLimitReached(limit: number): string;
+
+  /**
+   * The description of a background task still running, such as "Claude's background task npm test is running.".
+   * @param teammate The teammate whose reply started it.
+   * @param command Its command line.
+   * @returns The text.
+   */
+  public static formatLastingTask(teammate: string, command: string): string;
+
+  /**
+   * The description of a sub-agent still running after its reply ended.
+   * @param teammate The teammate whose reply started it.
+   * @param name Its description.
+   * @returns The text.
+   */
+  public static formatLastingSubAgent(teammate: string, name: string): string;
+
+  /**
+   * The description of a chat wake waiting for what it watches.
+   * @param teammate The teammate it will wake.
+   * @param watched What it waits for, as `formatWatchedCommand`, `formatWatchedSubAgent` or `formatWatchedReplies` gives it.
+   * @returns The text.
+   */
+  public static formatLastingWake(teammate: string, watched: string): string;
+
+  /**
+   * The description of a wake held while another reply or a rewind holds its chat's folder.
+   * @param teammate The teammate it will wake.
+   * @param folder The folder's name.
+   * @returns The text.
+   */
+  public static formatLastingHeldWake(teammate: string, folder: string): string;
+
+  /**
+   * What a command's wake waits for.
+   * @param name The command's description.
+   * @returns The text.
+   */
+  public static formatWatchedCommand(name: string): string;
+
+  /**
+   * What a sub-agent's wake waits for.
+   * @param name The sub-agent's description.
+   * @returns The text.
+   */
+  public static formatWatchedSubAgent(name: string): string;
+
+  /**
+   * What a wake for another chat's replies waits for.
+   * @param chat The chat's title.
+   * @returns The text.
+   */
+  public static formatWatchedReplies(chat: string): string;
 
   /**
    * The refusal of a wait or stop that names a sub-agent the turn's reply didn't start.
@@ -5726,6 +5952,11 @@ export declare class Resources {
   public static formatFolderNotAttached(path: string): string;
 
   /**
+   * Composes the refusal of a folder to add that is missing, can't be read or didn't answer in time.
+   */
+  public static formatFolderNotAdded(path: string): string;
+
+  /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
    */
   public static formatFolderNotAbsolute(path: string): string;
@@ -5784,6 +6015,9 @@ export declare class Resources {
    * What splits a version into the numbers `ProviderKindVersions` compares: `.`.
    */
   public static readonly versionSeparator: string;
+  public static readonly versionPreReleaseSeparator: string;
+  public static readonly versionBuildSeparator: string;
+  public static readonly versionNumericPart: RegExp;
 
   /**
    * Composes the argument message for registering a provider twice.
@@ -5949,6 +6183,14 @@ export declare class Resources {
   public static formatChatFolderKept(conversationId: string, reason: string): string;
 
   /**
+   * The log line of a chat's scratch folder that couldn't be removed.
+   * @param conversationId The conversation id.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchFolderKept(conversationId: string, reason: string): string;
+
+  /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
    * @param conversationId The conversation id.
    * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
@@ -5970,6 +6212,13 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatChatFoldersNotSwept(reason: string): string;
+
+  /**
+   * The log line of a start whose chats' scratch folders couldn't be listed, so none was removed.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchFoldersNotSwept(reason: string): string;
 
   /**
    * The log line of a start whose shared images couldn't be cleaned, so the start went on without it.
@@ -6407,11 +6656,54 @@ export declare class ProviderKindVersions {
   public constructor(installed: string | null, latest: string | null, notice?: string | null);
 
   /**
-   * `latest` when both are known and it is newer than `installed`, comparing their dot-separated numbers in order, each missing one as 0 and each
-   * number's own suffix ignored, or when `installed` can't be read, so an install a quit cut short can be repaired; otherwise `null`, so an
+   * `latest` when both are known and it is newer than `installed` by semantic versioning's precedence: their dot-separated release numbers in order, each
+   * missing one as 0, then a version without a pre-release (after `-`) above the same release with one, pre-release parts compared in order, numbers by
+   * value and below words, words by their characters, and more parts above fewer; build metadata after `+` is ignored; or when `installed` can't be read, so an install a quit cut short can be repaired; otherwise `null`, so an
    * installed version newer than `latest` offers no downgrade.
    */
   public get update(): string | null;
+}
+
+/**
+ * A version's release and pre-release, read as semantic versioning reads them.
+ */
+export declare class SemanticVersion {
+  /**
+   * The dot-separated release numbers, such as `1.19.6`.
+   */
+  public readonly release: string;
+  /**
+   * The pre-release after the first `-`, such as `beta.1`, or `null` when there is none.
+   */
+  public readonly preRelease: string | null;
+
+  /**
+   * Initializes the version.
+   * @param release The release numbers.
+   * @param preRelease The pre-release, or `null`.
+   */
+  public constructor(release: string, preRelease: string | null);
+
+  /**
+   * The release's first number, as written.
+   */
+  public get major(): string;
+
+  /**
+   * Reads a version, leaving out its build metadata after `+`.
+   * @param version The version, such as `2.1.211-beta.1+build.7`.
+   * @returns The version's release and pre-release.
+   */
+  public static parse(version: string): SemanticVersion;
+
+  /**
+   * Compares this version with another by semantic versioning's precedence: their release numbers in order, each missing one as 0, then a version
+   * without a pre-release above the same release with one, pre-release parts compared in order, numbers by value and below words, words by their
+   * characters, and more parts above fewer.
+   * @param other The other version.
+   * @returns 1 when this version is newer, -1 when it is older, and 0 when they have the same precedence.
+   */
+  public compareTo(other: SemanticVersion): number;
 }
 
 /**
@@ -6776,6 +7068,16 @@ export declare class TurnRequest {
    * `false` by default. An adapter without such a cache ignores it.
    */
   public readonly compactsWhenIdle: boolean;
+  /**
+   * The chat's scratch folder, outside its working folder, where the provider lets the teammate write without asking, or `null` for a
+   * turn without one, such as a title's or a handover summary's.
+   */
+  public readonly scratchDirectory: string | null;
+  /**
+   * The chat's extra folders that are present, beside the working folder, which the provider lets the teammate read and edit as it does
+   * the working folder; none for a turn without them.
+   */
+  public readonly extraDirectories: readonly string[];
 
   /**
    * Initializes the request.
@@ -6798,6 +7100,7 @@ export declare class TurnRequest {
    * @param isolated Whether the turn is a background session with no tools, kept out of the provider's own list where it allows; `false` by default.
    * @param command The message as a `/` command, or `null`, the default; a non-null command must not be blank.
    * @param compactsWhenIdle Whether the provider may compact the chat's live session while it is idle; `false` by default.
+   * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -6819,7 +7122,9 @@ export declare class TurnRequest {
     instructionsWithoutTools?: string | null,
     isolated?: boolean,
     command?: string | null,
-    compactsWhenIdle?: boolean);
+    compactsWhenIdle?: boolean,
+    scratchDirectory?: string | null,
+    extraDirectories?: readonly string[]);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -7174,8 +7479,12 @@ export declare class TurnWake {
    * Whether the provider asks to compact an idle chat's live session before its prompt cache expires, rather than reporting a turn it began.
    */
   public readonly compaction: boolean;
+  /**
+   * The task's short description, such as `Run the probes`, or `null` when the provider gave none.
+   */
+  public readonly description: string | null;
 
-  public constructor(taskId: string | null, command: string | null, compaction?: boolean);
+  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null);
 }
 
 /**
@@ -7273,6 +7582,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onThinking(): void;
   /** @inheritdoc */
+  public onCompacting(compacting: boolean): void;
+  /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
 
   /**
@@ -7369,6 +7680,82 @@ export declare class TaskStart {
 }
 
 /**
+ * A wake waiting for its chat's folder to be free, while another reply or a rewind holds it.
+ */
+export declare class HeldWake {
+  /**
+   * The id of the reply whose teammate it wakes.
+   */
+  public readonly messageId: string;
+  /**
+   * The id of its chat.
+   */
+  public readonly chatId: string;
+  /**
+   * The folder it waits for.
+   */
+  public readonly folder: string;
+
+  /**
+   * Initializes the held wake.
+   * @param messageId The id of the reply whose teammate it wakes.
+   * @param chatId The id of its chat.
+   * @param folder The folder it waits for.
+   */
+  public constructor(messageId: string, chatId: string, folder: string);
+
+  /**
+   * The folder's name, or its whole path for a root, such as `/` or `D:\`, which has none.
+   */
+  public get folderName(): string;
+}
+
+/**
+ * Reads the work that runs apart from a running reply and says when it changes.
+ */
+export interface ILastingWorkSource {
+  /**
+   * Reads the work that runs now.
+   * @returns A promise of the work.
+   */
+  readLastingWorkAsync(): Promise<readonly LastingWork[]>;
+
+  /**
+   * Calls a listener when the work may have changed.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  onLastingWorkChanged(listener: () => void): () => void;
+}
+
+/**
+ * Work that runs apart from a running reply, reported to Noldova Desktop so a restart or a quit asks first.
+ */
+export declare class LastingWork {
+  /**
+   * Its key, unique among the work read together and the same while it runs.
+   */
+  public readonly key: string;
+  /**
+   * What the person is told, naming the teammate.
+   */
+  public readonly description: string;
+  /**
+   * Stops the work, or `null` for work with nothing of its own to stop.
+   */
+  public readonly stop: (() => Promise<void>) | null;
+
+  /**
+   * Initializes the work.
+   * @param key Its key.
+   * @param description Its description.
+   * @param stop How to stop it, or `null`; `null` by default.
+   * @throws ArgumentException when `key` or `description` is blank.
+   */
+  public constructor(key: string, description: string, stop?: (() => Promise<void>) | null);
+}
+
+/**
  * How a background command ended: its exit code, or the signal that ended it, or why it couldn't run.
  */
 export declare class CommandExit {
@@ -7446,6 +7833,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The own folders of the conversations without a project, under the data directory.
    */
   public readonly chatFolders: ChatFolders;
+  /**
+   * The chats' scratch folders, under the data directory.
+   */
+  public readonly chatScratch: ChatScratchFolders;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
 
@@ -7573,6 +7964,44 @@ export declare class ChatFolders {
    * Deletes the folder with what it holds; nothing when it is missing.
    * @param conversationId The conversation id.
    * @throws {Error} When the system refuses, after retrying a few times.
+   */
+  public remove(conversationId: string): void;
+}
+
+/**
+ * The chats' scratch folders, `<data directory>/scratch/<conversation id>`, beside the chats' own folders and never inside a working
+ * folder, so no checkpoint covers them. A teammate keeps the scripts, notes, probes and outputs it makes for itself there, and every
+ * provider writes there without asking; a chat's scratch folder goes when the chat does.
+ */
+export declare class ChatScratchFolders {
+  /**
+   * @param dataDirectory The data directory.
+   */
+  public constructor(dataDirectory: string);
+
+  /**
+   * @param conversationId The conversation id.
+   * @returns The folder's path, whether or not it exists.
+   */
+  public pathOf(conversationId: string): string;
+
+  /**
+   * Makes the folder when it is missing, keeping what it holds.
+   * @param conversationId The conversation id.
+   * @returns The folder's path.
+   * @throws {Error} When the system refuses to make it.
+   */
+  public prepare(conversationId: string): string;
+
+  /**
+   * @returns The ids of the folders under the data directory's `scratch` folder, in no set order.
+   */
+  public list(): readonly string[];
+
+  /**
+   * Removes the folder and what it holds, if it exists.
+   * @param conversationId The conversation id.
+   * @throws {Error} When the system refuses to remove it.
    */
   public remove(conversationId: string): void;
 }
@@ -8015,6 +8444,21 @@ export declare class ConversationsService implements IConversationsService {
   public detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
 
   /**
+   * @inheritdoc
+   */
+  public addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
+
+  /**
    * Removes a conversation's messages from a sequence on, with their approvals, logging every deletion.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
@@ -8122,6 +8566,21 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
+
+  /**
+   * @inheritdoc
+   */
+  public clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
 
   /**
    * @inheritdoc
@@ -8323,6 +8782,11 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
    * @inheritdoc
    */
   public stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
+
+  /**
+   * @inheritdoc
+   */
+  public listRunning(): readonly BackgroundTask[];
 
   /**
    * @inheritdoc
@@ -9593,8 +10057,12 @@ export declare class CommandTargets {
    * The folders where the step may write files it doesn't name.
    */
   public readonly unnamedIn: readonly string[];
+  /**
+   * The files the step names as targets of its own output, through a redirect or `tee`, at absolute paths.
+   */
+  public readonly outputs: readonly string[];
 
-  public constructor(files: readonly string[], unnamedIn: readonly string[]);
+  public constructor(files: readonly string[], unnamedIn: readonly string[], outputs?: readonly string[]);
 }
 
 /**
@@ -9602,6 +10070,11 @@ export declare class CommandTargets {
  * turn, for the reply's working-tree evidence of them.
  */
 export declare class CommandWrites {
+  /**
+   * The chat's folder.
+   */
+  public readonly root: string;
+
   /**
    * Initializes the reads for one turn.
    * @param root The chat's folder.
@@ -9630,7 +10103,7 @@ export declare class CommandWrites {
    * Reads a command step's targets: the files it names, at absolute paths, and the folders where it may write files it doesn't name. A step
    * whose provider gave no targets may write anywhere in the folder it ran in. A path from the home folder resolves there, and on Windows a
    * path rooted without a drive counts as unnamed in its own folder as written, such as `/tmp`, since a POSIX shell and PowerShell read it
-   * differently.
+   * differently. The files it sends its own output to are among its files, and listed again as its outputs.
    * @param payload The command step's payload.
    * @param root The chat's folder, which the step's `cwd` and the targets resolve against.
    * @param platform The platform the command ran on, as `process.platform` names it, which it is by default.
@@ -9958,6 +10431,11 @@ export declare class ReplyRun implements ITurnListener {
   public onThinking(): void;
 
   /**
+   * @inheritdoc
+   */
+  public onCompacting(compacting: boolean): void;
+
+  /**
    * Queues what a tool call kept for its step, to add it to the step, which keeps it when the provider reports the step again; a record whose step
    * hasn't come yet waits for it, and a record after the reply ended is dropped. Its image is stored as a step's image is. Records are stored one
    * at a time, in the order they come, and the turn waits for them before it reports its outcome; a record that fails to store is logged as
@@ -10081,7 +10559,7 @@ export declare class ReplyRun implements ITurnListener {
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
  */
-export declare class ConversationEngine implements IConversationEngine, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
+export declare class ConversationEngine implements IConversationEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
   /**
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.
@@ -10147,6 +10625,24 @@ export declare class ConversationEngine implements IConversationEngine, IOutside
    * The number of active sends, including their queued replies and finalization.
    */
   public get activeRunCount(): number;
+
+  /**
+   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its folder,
+   * or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  public onLastingWorkChanged(listener: () => void): () => void;
+
+  /**
+   * Reads the work that runs apart from a running reply: each running background task, TeamRun's own commands
+   * included; each sub-agent still running after its reply ended; each chat wake waiting for a command, a sub-agent or
+   * another chat's replies; and each wake held while another reply or a rewind holds its chat's folder, dropped once its chat is
+   * deleted. A task's and a sub-agent's work
+   * stop it; a wake's has no stop, and a restart delivers it as lost.
+   * @returns The work, each with a description that names its teammate.
+   */
+  public readLastingWorkAsync(): Promise<readonly LastingWork[]>;
 
   /**
    * @inheritdoc
@@ -10826,6 +11322,14 @@ export interface IOrganizationService {
   updateOrganizationAsync(params: OrganizationUpdateParams): Promise<Organization>;
 
   /**
+   * Moves an organization to another place in the list, an order past the last placing it last, and renumbers the others from 0,
+   * in one transaction, recording each one whose place changed in the change feed.
+   * @returns The ids of the organizations whose place changed; none when it was already there.
+   * @throws ServiceException `NotFound` for an unknown organization.
+   */
+  moveOrganizationAsync(params: OrganizationMoveParams): Promise<readonly string[]>;
+
+  /**
    * Deletes an organization with its departments, placements and layout, in one transaction; its teammates and their chats stay.
    * The last one too, which leaves none.
    * @throws ServiceException `NotFound` for an unknown organization.
@@ -10933,6 +11437,9 @@ export declare class OrganizationService implements IOrganizationService {
 
   /** See {@link IOrganizationService.updateOrganizationAsync}. */
   public updateOrganizationAsync(params: OrganizationUpdateParams): Promise<Organization>;
+
+  /** See {@link IOrganizationService.moveOrganizationAsync}. */
+  public moveOrganizationAsync(params: OrganizationMoveParams): Promise<readonly string[]>;
 
   /** See {@link IOrganizationService.deleteOrganizationAsync}. */
   public deleteOrganizationAsync(params: OrganizationIdParams): Promise<void>;
@@ -12141,6 +12648,24 @@ export declare class UniqueIndexNamesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the `clearedPlans` table: each reply whose plan a chat's Plan panel no longer shows, keyed by the reply, with its chat, the sequence of the plan detail it was cleared at, and when. */
+export declare class ClearedPlansMigration extends SqlMigration {
+  /** Uses the fixed cleared plans migration id. */
+  public constructor();
+
+  /** Creates the table, keyed by `messageId`, with `chatId` referencing `chats` and indexed. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Numbers the teammates under each parent by name once, in the table and the change feed, as the lists that sorted them by name showed them. */
+export declare class PlacementNameOrderMigration extends SqlMigration {
+  /** Uses the fixed placement name order migration id. */
+  public constructor();
+
+  /** Runs `Resources.numberPlacementsByName`. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Gives each organization with departments the Department node type, each other one no types, and each department that type, in the tables and the change feed. */
 export declare class NodeTypesMigration extends SqlMigration {
   /** Uses the fixed node types migration id. */
@@ -12193,6 +12718,8 @@ export declare class TitleTurn implements ITurnListener {
   public onDetailAsync(detail: TurnDetail): Promise<void>;
   /** @inheritdoc */
   public onThinking(): void;
+  /** @inheritdoc */
+  public onCompacting(): void;
   /**
    * Refuses the approval.
    * @param ask What the provider asks.
@@ -12244,6 +12771,7 @@ export declare class SummaryTurn implements ITurnListener {
   public onStartedAsync(): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
   public onThinking(): void;
+  public onCompacting(): void;
 
   /**
    * Denies the approval with its denying option.

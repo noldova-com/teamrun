@@ -13,22 +13,30 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { ServiceException } from "@noldova/teamrun.services";
 import { ChangeEntity, FolderState, Resources } from "@noldova/teamrun.core";
 import {
   ChatFolderAttachParams,
+  ChatPlanFirstParams,
+  ConversationIdParams,
   ContextUsage,
   ConversationCreateParams,
   ConversationMemberParams,
+  ContentClip,
   DetailKind,
+  ErrorCode,
   Harness,
   Message,
   MessageAttachment,
   MessageAuthor,
+  MessageContentReadParams,
   MessageDetail,
   MessageListParams,
   MessagePageParams,
+  Resources as ProtocolResources,
   MessageStatus,
   ObservedSettings,
+  PlanStepStatus,
   Provenance,
   RequestedSettings,
   type ReplyPage,
@@ -39,6 +47,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { PlanReplies } from "../../fixtures/plan-replies.fixture.js";
 
 @TestClass
 export class MessagesServiceTests {
@@ -159,7 +168,7 @@ export class MessagesServiceTests {
       [plan(0, { steps: [], explanation: null, text: 5 })],
       [plan(0, checklist), new MessageDetail(1, DetailKind.Command, "> ls", null, "t")]];
     for (const [i, details] of replies.entries())
-      await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, i + 1, MessageStatus.Running).withDetails(details));
+      await host.messages.insertAsync(MessagesServiceTests.said(conversation.id, i + 1, `teammate-${i + 1}`, MessageStatus.Running, null, details));
     await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 6, "text"));
     const ids = async (panel: ReplyPanel): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 50), panel)).replies.map(t => t.preview.id).join(",");
 
@@ -167,6 +176,102 @@ export class MessagesServiceTests {
     Assert.areEqual("reply-5", await ids(ReplyPanel.Activity));
     Assert.areEqual("Move the cache", ReplyPlan.ofDetails((await host.messages.replyPageAsync(new MessagePageParams(conversation.id, 3, null, 1), ReplyPanel.Plan))
       .replies[0]!.preview.details)?.title);
+  }
+
+  @TestMethod
+  public async clearsAChatsFinishedPlansFromThePlanPanelOnlyKeepingOnesThatRunOrWaitAndShowsAReplyThatPlansAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.setPlanFirstAsync(new ChatPlanFirstParams((await host.createConversationAsync()).id, true));
+    const other = await host.createConversationAsync();
+    const plans = new PlanReplies(host);
+    const done = PlanReplies.reply(chat.id, 1, MessageStatus.Completed, [PlanReplies.plan(0, "# Done")]);
+    await host.messages.insertAsync(done);
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 2, MessageStatus.Running, [PlanReplies.plan(0, "# Still writing")]));
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 3, MessageStatus.Running, [PlanReplies.plan(0, "# Approved", true)]));
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 4, MessageStatus.Cancelled, [PlanReplies.plan(0, "# Stopped")]));
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 5, MessageStatus.Completed, [PlanReplies.plan(0, "# Waits")]));
+    await host.messages.insertAsync(PlanReplies.reply(other.id, 9, MessageStatus.Completed, [PlanReplies.plan(0, "# Elsewhere")]));
+
+    const first = await host.messages.clearFinishedPlansAsync(chat);
+    const again = await host.messages.clearFinishedPlansAsync(chat);
+
+    Assert.areEqual(`${chat.id}:reply-1,reply-3,reply-4`, `${first.chatId}:${first.messageIds.join(",")}`);
+    Assert.areEqual(0, again.messageIds.length);
+    Assert.areEqual("reply-5,reply-2", await plans.idsAsync(chat.id));
+    Assert.areEqual("reply-9", await plans.idsAsync(other.id));
+    Assert.areEqual("true,false,true,true,false,null", (await Promise.all(["reply-1", "reply-2", "reply-3", "reply-4", "reply-5", "missing"].map(async t => plans.clearedAsync(t)))).map(t => String(t)).join(","));
+    Assert.areEqual("# Done|# Approved|# Stopped", (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => [1, 3, 4].includes(t.sequence))
+      .map(t => ReplyPlan.ofDetails(t.details)?.text).join("|"));
+
+    await host.messages.updateAsync(done.withDetails([...done.details, PlanReplies.plan(1, "# Done, then planned again")]));
+
+    Assert.areEqual("reply-5,reply-2,reply-1", await plans.idsAsync(chat.id));
+    Assert.isFalse(await plans.clearedAsync("reply-1") ?? true);
+    Assert.areEqual("reply-1", (await host.messages.clearFinishedPlansAsync(chat)).messageIds.join(","));
+    Assert.areEqual("reply-5,reply-2", await plans.idsAsync(chat.id));
+  }
+
+  @TestMethod
+  public async showsOnlyATeammatesNewerPlanInThePlanPanelOnceItReplacesAnUnfinishedOneAndKeepsFinishedPlansAndOtherTeammates(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const plans = new PlanReplies(host);
+    const { Completed, InProgress, Pending } = PlanStepStatus;
+    const said = [
+      PlanReplies.reply(chat.id, 1, MessageStatus.Completed, [PlanReplies.checklist(0, [Completed, Completed])], "ada"),
+      PlanReplies.reply(chat.id, 2, MessageStatus.Completed, [PlanReplies.plan(0, "# Approved", true)], "ada"),
+      PlanReplies.reply(chat.id, 3, MessageStatus.Completed, [PlanReplies.plan(0, "# Never answered")], "ada"),
+      PlanReplies.reply(chat.id, 4, MessageStatus.Cancelled, [PlanReplies.checklist(0, [Completed, Pending, Pending]),
+        PlanReplies.checklist(1, [InProgress, Pending, Pending])], "ada"),
+      PlanReplies.reply(chat.id, 5, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress, Pending])], "bo"),
+      PlanReplies.reply(chat.id, 6, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress])], null),
+      PlanReplies.reply(chat.id, 7, MessageStatus.Completed, [], "ada")];
+    for (const reply of said)
+      await host.messages.insertAsync(reply);
+    const before = await plans.idsAsync(chat.id);
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 8, MessageStatus.Running, [PlanReplies.checklist(0, [Completed, InProgress, Pending])], "ada"));
+
+    Assert.areEqual("reply-6,reply-5,reply-4,reply-2,reply-1", before);
+    Assert.areEqual("reply-8,reply-6,reply-5,reply-2,reply-1", await plans.idsAsync(chat.id));
+    Assert.areEqual("false,false,true,true,false,false,false,null", (await Promise.all(["reply-1", "reply-2", "reply-3", "reply-4", "reply-5", "reply-6", "reply-8", "missing"]
+      .map(async t => plans.supersededAsync(t)))).map(t => String(t)).join(","));
+    Assert.areEqual("reply-1,reply-2,reply-5,reply-6", (await host.messages.clearFinishedPlansAsync(chat)).messageIds.join(","));
+    Assert.areEqual("reply-8", await plans.idsAsync(chat.id));
+  }
+
+  @TestMethod
+  public async showsOnlyAProvidersNewerPlanWithNoTeammateInThePlanPanelOnceItReplacesAnUnfinishedOneAndKeepsAnotherProviders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const plans = new PlanReplies(host);
+    const { InProgress, Pending } = PlanStepStatus;
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 1, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress, Pending])], null, "codex"));
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 2, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress, Pending])], null, "claude"));
+    const before = await plans.idsAsync(chat.id);
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 3, MessageStatus.Running, [PlanReplies.checklist(0, [InProgress, Pending])], null, "codex"));
+
+    Assert.areEqual("reply-2,reply-1", before);
+    Assert.areEqual("reply-3,reply-2", await plans.idsAsync(chat.id));
+    Assert.areEqual("true,false,false", (await Promise.all(["reply-1", "reply-2", "reply-3"].map(async t => plans.supersededAsync(t)))).map(t => String(t)).join(","));
+  }
+
+  @TestMethod
+  public async forgetsAChatsClearedPlansWhenTheChatIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const kept = await host.createConversationAsync();
+    const plans = new PlanReplies(host);
+    for (const [i, id] of [chat.id, kept.id].entries()) {
+      await host.messages.insertAsync(MessagesServiceTests.said(id, i + 1, null, MessageStatus.Completed, "t2",
+        [new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Done" }, "t")]));
+      await host.messages.clearFinishedPlansAsync(kept.id === id ? kept : chat);
+    }
+    const before = await plans.clearedChatsAsync(kept.id);
+
+    await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+
+    Assert.areEqual(2, before.split(",").length);
+    Assert.areEqual("kept", await plans.clearedChatsAsync(kept.id));
   }
 
   @TestMethod
@@ -573,6 +678,85 @@ export class MessagesServiceTests {
   private static userMessage(conversationId: string, sequence: number, text: string): Message {
     const detail = new MessageDetail(0, DetailKind.Text, text, null, "t");
     return new Message(`msg-${sequence}`, conversationId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [detail], null, "t", null, "t");
+  }
+
+  @TestMethod
+  public async readsAStoredValueInRangesUpToTheRangeLength(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 4);
+    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+      new MessageDetail(0, DetailKind.Text, "answer", null, "t"),
+      new MessageDetail(1, DetailKind.Command, "$ run", { output: ["first", output] }, "t")]));
+    const parts: string[] = [];
+    const nexts: number[] = [];
+    let offset = 0;
+    for (;;) {
+      const range = await host.messages.readContentAsync(new MessageContentReadParams("reply-1", 1, "$.\"payload\".\"output\"[1]", offset));
+      parts.push(range.text);
+      nexts.push(range.next);
+      if (range.isEnd)
+        break;
+      offset = range.next;
+    }
+
+    Assert.areEqual(output.length, parts.join(String.empty).length);
+    Assert.isTrue(parts.join(String.empty) === output);
+    Assert.areEqual(JSON.stringify([1, 2, 3].map(t => Math.min(output.length, t * ProtocolResources.contentRangeLength))), JSON.stringify(nexts));
+    Assert.isTrue(parts.every(t => t.length <= ProtocolResources.contentRangeLength));
+    Assert.areEqual("answer", (await host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, "$.\"text\"", 0))).text);
+  }
+
+  @TestMethod
+  public async readsAValueUnderAKeyWithAQuoteOrABackslashInRanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 8);
+    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+      new MessageDetail(0, DetailKind.Command, "$ run", { ["a\"b\\c"]: output }, "t")]));
+    const path = ContentClip.pathOf(["payload", "a\"b\\c"]);
+    const first = await host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, path, 0));
+    const second = await host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, path, first.next));
+    const missing = ContentClip.pathOf(["payload", "a\"b"]);
+
+    Assert.areEqual(JSON.stringify([ProtocolResources.contentRangeLength, false, output.length, true]), JSON.stringify([first.next, first.isEnd, second.next, second.isEnd]));
+    Assert.isTrue(first.text + second.text === output);
+    await Assert.throwsAsync(() => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, missing, 0)), ServiceException);
+  }
+
+  @TestMethod
+  public async walksAnEscapedPathThroughArraysAndObjectsAndRefusesOneThatLeavesThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+      new MessageDetail(0, DetailKind.Command, "$ run", { ["a\"b"]: [{ c: "x" }, null], ["q\""]: "s" }, "t")]));
+    const misses = [["payload", "a\"b", "c"], ["payload", "a\"b", 1, "c"], ["payload", 0, "a\"b"], ["payload", "q\"", 0], ["payload", "a\"b"]];
+
+    const found = await host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(["payload", "a\"b", 0, "c"]), 0));
+
+    Assert.areEqual("x", found.text);
+    for (const segments of misses)
+      await Assert.throwsAsync(() => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(segments), 0)), ServiceException);
+  }
+
+  @TestMethod
+  public async refusesAContentReadThatFindsNoValue(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+      new MessageDetail(0, DetailKind.Command, "$ run", { output: "x" }, "t")]));
+    const cases: readonly MessageContentReadParams[] = [
+      new MessageContentReadParams("missing", 0, "$.\"payload\".\"output\"", 0),
+      new MessageContentReadParams("reply-1", 1, "$.\"payload\".\"output\"", 0),
+      new MessageContentReadParams("reply-1", 0, "$.\"payload\".\"other\"", 0)
+    ];
+
+    for (const params of cases) {
+      const failure = await Assert.throwsAsync(() => host.messages.readContentAsync(params), ServiceException);
+
+      Assert.areEqual(ErrorCode.NotFound, failure.info.name, params.path);
+      Assert.areEqual(Resources.formatContentNotFound(params.messageId, params.sequence, params.path), failure.message);
+    }
   }
 
   private static reply(conversationId: string, sequence: number, status: MessageStatus): Message {

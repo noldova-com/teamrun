@@ -24,14 +24,14 @@ describe("OrganizationLayoutService", () => {
     OrganizationLayoutService.release(context);
   });
 
-  it("shows and changes the layout of the organization its scope names, and follows the scope to another", async () => {
+  it("shows and changes the layout of the organization its scope names, the chat's hiding with it, and follows the scope to another", async () => {
     const saves: string[] = [];
     context = new FakeWindowPartContext()
       .answer(MethodName.OrganizationLayoutRead, t => new OrganizationLayout([OrganizationIdParams.fromJson(t).organizationId === "o2" ? "d2" : "d0"]).toJson())
       .answer(MethodName.OrganizationLayoutSave, t => {
         const params = OrganizationLayoutSaveParams.fromJson(t);
         const layout = OrganizationLayout.fromJson(params.layout);
-        saves.push(`${params.organizationId} ${layout.collapsedDepartments.join("+")} ${String(layout.cardsShow.has(OrganizationCardField.Usage))} ${[...layout.cards.keys()].join("+")}`);
+        saves.push(`${params.organizationId} ${layout.collapsedDepartments.join("+")} ${String(layout.cardsShow.has(OrganizationCardField.Usage))} ${[...layout.cards.keys()].join("+")} ${String(layout.isChatShown)}`);
         return params.layout;
       });
     const instance = signal("my-organization");
@@ -47,12 +47,14 @@ describe("OrganizationLayoutService", () => {
     layout.clearCard("t1");
     layout.showOnCard("t2", OrganizationCardField.Model, true);
     layout.clearEveryCard();
-    await Wait.until(() => expect(saves).toHaveLength(6));
+    layout.showChat(false);
+    await Wait.until(() => expect(saves).toHaveLength(7));
+    const hidden = layout.layout().isChatShown;
     instance.set("o2");
 
     await Wait.until(() => expect(layout.layout().collapsedDepartments).toEqual(["d2"]));
-    expect(before).toEqual([]);
-    expect(saves).toEqual(["my-organization d0+d1 false ", "my-organization d0+d1 true ", "my-organization d0+d1 true t1", "my-organization d0+d1 true ",
-      "my-organization d0+d1 true t2", "my-organization d0+d1 true "]);
+    expect([before, hidden, layout.layout().isChatShown]).toEqual([[], false, true]);
+    expect(saves).toEqual(["my-organization d0+d1 false  true", "my-organization d0+d1 true  true", "my-organization d0+d1 true t1 true", "my-organization d0+d1 true  true",
+      "my-organization d0+d1 true t2 true", "my-organization d0+d1 true  true", "my-organization d0+d1 true  false"]);
   });
 });

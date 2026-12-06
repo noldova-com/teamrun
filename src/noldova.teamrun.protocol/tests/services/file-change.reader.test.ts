@@ -31,6 +31,23 @@ export class FileChangeReaderTests {
   }
 
   @TestMethod
+  public leavesOutEachEditInsideItsDetailsScratchFolderAndKeepsTheRest(): void {
+    const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([
+      { scratchRoot: "/data/scratch/c1", changes: [{ path: "/data/scratch/c1/probe.js", kind: "add", diff: "+x" }, { path: "/repo/a.ts", diff: "+a" },
+        { path: "/data/scratch/c1", kind: "add" }, { path: "/data/scratch/c10/kept.js", diff: "+k" }] },
+      { scratchRoot: "/data/scratch/c1", tool: "Write", input: { file_path: "/data/scratch/c1/deep/notes.md", content: "n" } },
+      { scratchRoot: "C:\\Data\\Scratch\\c1", tool: "Write", input: { file_path: "c:/data/scratch/C1/run.ps1", content: "w" } },
+      { scratchRoot: "C:\\Data\\Scratch\\c1", tool: "Write", input: { file_path: "C:\\Data\\b.ts", content: "b" } },
+      { scratchRoot: 5, changes: [{ path: "/data/scratch/c1/other.js", diff: "+o" }] },
+      { scratchRoot: "", tool: "Write", input: { file_path: "/data/scratch/c1/blank.js", content: "b" } },
+      { changes: [{ path: "/data/scratch/c1/unmarked.js", diff: "+u" }] }
+    ]));
+
+    Assert.areEqual("/repo/a.ts,/data/scratch/c10/kept.js,C:\\Data\\b.ts,/data/scratch/c1/other.js,/data/scratch/c1/blank.js,/data/scratch/c1/unmarked.js",
+      edits.map(t => t.path).join(","));
+  }
+
+  @TestMethod
   public keepsTheNewPathOfAMoveWhoseLaterChangesMergeIntoIt(): void {
     const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([
       { changes: [{ path: "plan.md", kind: "{\"type\":\"update\",\"move_path\":\"docs/plan.md\"}", diff: "-a" }] },
@@ -121,6 +138,26 @@ export class FileChangeReaderTests {
     Assert.areEqual("Meta,Context,Removed,Added,Context", edits[0]?.lines.map(t => t.kind).join(","));
     Assert.areEqual("@@ -1,3 +1,3 @@|export function toMiles(km) {|  return km * KM_PER_MILE;|  return km / KM_PER_MILE;|}", edits[0]?.lines.map(t => t.text).join("|"));
     Assert.areEqual("@@ -1 +1 @@|zero|one|@@ -2,0 +2 @@|two", edits[1]?.lines.map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public leavesOutOfTheCardTheFilesTheRepliesCommandsSentTheirOutputToAndKeepsThemAmongItsEdits(): void {
+    const message = FileChangeReaderTests.message([
+      { tool: "Edit", input: { file_path: "/repo/log.txt", old_string: "a", new_string: "b" }, toolUseId: "t1" },
+      { files: ["/repo/build.log", "/repo/src.ts"], status: "completed", source: "workingTree", changes: [
+        { path: "/repo/build.log", kind: "add", diff: "@@ -0,0 +1 @@\n+ok\n", commandOutput: true },
+        { path: "/repo/src.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n", commandOutput: false },
+        { path: "/repo/log.txt", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n", commandOutput: true }
+      ] },
+      { files: ["/tmp/test.log"], status: "completed", source: "workingTree",
+        changes: [{ path: "/tmp/test.log", kind: "add", diff: String.empty, commandOutput: true }] }
+    ]);
+
+    Assert.areEqual("/repo/log.txt:update|/repo/build.log:add|/repo/src.ts:update|/tmp/test.log:add",
+      new FileChangeReader().editsOf(message).map(t => `${t.path}:${t.kind}`).join("|"));
+    Assert.areEqual("/repo/log.txt:update:1:1|/repo/src.ts:update:1:1",
+      new FileChangeReader().editedFilesOf(message).map(t => `${t.path}:${t.kind}:${t.additions}:${t.deletions}`).join("|"));
+    Assert.areEqual("/repo/build.log:add|/tmp/test.log:add", new FileChangeReader().commandOutputsOf(message).map(t => `${t.path}:${t.kind}`).join("|"));
   }
 
   @TestMethod

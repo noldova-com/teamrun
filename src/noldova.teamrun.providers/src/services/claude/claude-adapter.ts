@@ -38,6 +38,7 @@ import { AcpCommands } from "../acp/acp-commands.js";
 import type { ExecutableVersionReader } from "../executables/executable-version.reader.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { JsonlTail } from "../jsonl-tail.js";
+import { ScratchFolder } from "../scratch-folder.js";
 import { SessionFileCarry } from "../session-file-carry.js";
 import { TerminalSignIn } from "../terminal-sign-in.js";
 import { UsualFolder } from "../usual-folder.js";
@@ -458,7 +459,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     try {
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
-        request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow);
+        request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
+        this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
+          ?? Resources.claudeDisplayName);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
@@ -780,7 +783,13 @@ export class ClaudeAdapter implements IProviderAdapter {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
     return JSON.stringify([command.executable, request.provider?.id ?? null, profileDir, request.workingDirectory, request.instructions, request.requested.model,
       effort, request.requested.speed, request.requested.mode, request.requested.planFirst, request.requested.contextWindow, environment,
-      request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools]);
+      request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
+      request.extraDirectories]);
+  }
+
+  private static writesScratch(scratch: string | null, toolName: string, input: Record<string, unknown>): boolean {
+    const key = Resources.claudeFileToolPathKeys.get(toolName);
+    return !Object.isNullOrUndefined(key) && ScratchFolder.holds(scratch, input[key]);
   }
 
   private createOptions(
@@ -810,8 +819,10 @@ export class ClaudeAdapter implements IProviderAdapter {
         const server = ClaudeAdapter.mcpServerOf(toolName);
         if (server === ProtocolResources.mcpServerName && !Object.isNull(request.tools) && await ClaudeAdapter.runsWithoutAskingAsync(request.tools, toolName, permission.signal))
           return { behavior: Resources.allowBehavior, updatedInput: input };
-        return server !== ProtocolResources.mcpServerName && !ownServers && !Object.isNull(server) && !request.sharedServers.some(t => t.name === server)
-          ? { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied }
+        if (server !== ProtocolResources.mcpServerName && !ownServers && !Object.isNull(server) && !request.sharedServers.some(t => t.name === server))
+          return { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied };
+        return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
+          ? { behavior: Resources.allowBehavior, updatedInput: input }
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID);
       },
       permissionMode: ClaudeAdapter.startModeOf(request),
@@ -823,6 +834,9 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.model = request.requested.model;
     if (!Object.isNull(effort))
       options.effort = effort;
+    const directories = [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories];
+    if (directories.length > 0)
+      options.additionalDirectories = directories;
     if (request.isolated) {
       options.env = { ...environment, [Resources.claudeAutoMemoryOffVariable]: Resources.enabledValue };
       options.tools = [];
@@ -831,7 +845,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.systemPrompt = String.empty;
     }
     const window = request.requested.contextWindow;
-    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window } };
+    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed,
+      ...Object.isNull(window) ? {} : { autoCompactWindow: window, env: { [Resources.claudeAutoCompactWindowVariable]: String(window) } } };
     if (!Object.isNull(resume))
       options.resume = resume;
     if (!Object.isNull(resume) && !Object.isNull(request.resumeAt)) {

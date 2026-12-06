@@ -20,6 +20,7 @@ import {
   LinkedPaths,
   Approval,
   type ApprovalDecideParams,
+  BackgroundTaskIdParams,
   BackgroundTaskStatus,
   type Conversation,
   ConversationCreateParams,
@@ -55,6 +56,7 @@ import {
   OrganizationNodeKind,
   type OrganizationReportParams,
   OrganizationParent,
+  ProfileFolderPath,
   Provenance,
   type ProviderMode,
   type McpToolCallParams,
@@ -94,6 +96,7 @@ import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import type { IConversationEngine } from "../../interfaces/i-conversation-engine.js";
+import type { ILastingWorkSource } from "../../interfaces/i-lasting-work-source.js";
 import type { IOpenedFile } from "../../interfaces/i-opened-file.js";
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -145,6 +148,8 @@ import { ConversationTitle } from "../../models/conversation-title.js";
 import { CarriedSession } from "../../models/carried-session.js";
 import { HandOffResult } from "../../models/hand-off-result.js";
 import { JsonObjects } from "../../models/json-objects.js";
+import { HeldWake } from "../../models/held-wake.js";
+import { LastingWork } from "../../models/lasting-work.js";
 import { LostWake } from "../../models/lost-wake.js";
 import { MovedSettings } from "../../models/moved-settings.js";
 import type { ReplyMode } from "../../models/reply-mode.js";
@@ -185,7 +190,7 @@ import { CommandRun } from "./command-run.js";
 import { StoppedCommands } from "./stopped-commands.js";
 import { SubAgentRun } from "./sub-agent-run.js";
 
-export class ConversationEngine implements IConversationEngine, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
+export class ConversationEngine implements IConversationEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
   private readonly adoptedSenders: Map<ReplyWork, string> = new Map();
   private readonly teammates: ITeammatesService;
   private readonly sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures();
@@ -236,6 +241,8 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
   private readonly sustain: SustainRouter;
   private readonly chosenModes: Map<string, Map<string, ProviderMode | null>> = new Map();
   private readonly sendingChats: Set<string> = new Set();
+  private readonly heldWakes: Map<string, HeldWake> = new Map();
+  private readonly workListeners: Set<() => void> = new Set();
   private readonly refusedSends: Set<string> = new Set();
   private readonly background: Set<Promise<void>> = new Set();
 
@@ -273,7 +280,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     this.teammates = teammates;
     this.registry = registry;
     this.events = events;
-    this.wakes = new ChatWakes(context, log);
+    this.wakes = new ChatWakes(context, log, () => this.changeWork());
     this.attachments = attachments ?? new AttachmentStore(context.dataDirectory);
     this.sharedImages = sharedImages ?? new SharedImages(join(context.dataDirectory, Resources.sharedImagesDirectoryName), undefined, undefined, undefined, log);
     this.readHopLimit = readHopLimit;
@@ -335,6 +342,31 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
 
   public get activeRunCount(): number {
     return this.state.groups.size;
+  }
+
+  public onLastingWorkChanged(listener: () => void): () => void {
+    this.workListeners.add(listener);
+    return () => this.workListeners.delete(listener);
+  }
+
+  public async readLastingWorkAsync(): Promise<readonly LastingWork[]> {
+    const tasks = this.tasks;
+    const work: LastingWork[] = [];
+    for (const task of tasks?.listRunning() ?? [])
+      work.push(new LastingWork(Resources.lastingTaskKey + task.id, Resources.formatLastingTask(await this.workerOfAsync(task.messageId), task.command),
+        async () => { await tasks?.stop(new BackgroundTaskIdParams(task.id)); }));
+    const replying = new Set([...this.state.replyRuns.keys()].map(t => t.message.id));
+    for (const run of [...this.subAgents.values()].filter(t => t.current.isRunning && !replying.has(t.messageId)))
+      work.push(new LastingWork(Resources.lastingSubAgentKey + run.id, Resources.formatLastingSubAgent(await this.workerOfAsync(run.messageId), run.current.description),
+        () => this.stopSubAgentAsync(run)));
+    for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
+      work.push(new LastingWork(Resources.lastingWakeKey + wake.id, Resources.formatLastingWake(await this.workerOfAsync(wake.sourceMessageId), await this.watchedOfAsync(wake))));
+    for (const [key, held] of this.heldWakes)
+      if (Object.isNull(await this.conversations.findAsync(held.chatId)))
+        this.heldWakes.delete(key);
+      else
+        work.push(new LastingWork(Resources.lastingHeldWakeKey + key, Resources.formatLastingHeldWake(await this.workerOfAsync(held.messageId), held.folderName)));
+    return work;
   }
 
   public prepareAttachment(input: AttachmentInput): MessageAttachment {
@@ -582,8 +614,10 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       if (Object.isNull(await this.organization.findAsync(chat.organizationId, transaction)))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatOrganizationNotFound(chat.organizationId), [chat.organizationId]);
       const known = await this.conversations.findOrganizationChatAsync(chat, transaction);
-      return Object.isNull(known) ? new OrganizationChatOpening(await this.conversations.createAsync(new ConversationCreateParams(null,
-        Resources.formatOrganizationChatTitle(teammate.name), teammate.id), transaction, chat), true) : new OrganizationChatOpening(known, false);
+      if (!Object.isNull(known))
+        return new OrganizationChatOpening(known, false);
+      const made = await this.conversations.createAsync(new ConversationCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id), transaction, chat);
+      return new OrganizationChatOpening(await this.conversations.setResponderAsync(new ConversationResponderParams(made.id, new ChatResponder(teammate.id)), transaction), true);
     });
     if (opening.made)
       this.events.publish(new Event(EventName.StateInvalidated, null));
@@ -977,6 +1011,11 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     }
     this.sharedFailures.forget(conversationIds);
     this.stoppedCommands.forget(conversationIds);
+    const held = [...this.heldWakes].filter(([, t]) => conversationIds.includes(t.chatId));
+    for (const [key] of held)
+      this.heldWakes.delete(key);
+    if (held.length > 0)
+      this.changeWork();
     for (const wake of (await this.wakes.listAsync(ChatWakeState.Waiting)).filter(t => conversationIds.includes(t.watchedChatId)))
       await this.settleSafelyAsync(wake.chatId, async () => {
         const text = Resources.formatWakeChatDeleted(wake.watchedChatId);
@@ -1048,7 +1087,8 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     const started = await this.startedRequestedAsync(turn.message);
     const adapter = this.registry.get(started.kind);
     const requested = isExplorer ? ConversationEngine.explorerRequested(started, adapter) : started;
-    const folder = await this.requireWorkFolderAsync(await this.requireConversationAsync(turn.message.conversationId), true);
+    const conversation = await this.requireConversationAsync(turn.message.conversationId);
+    const folder = await this.requireWorkFolderAsync(conversation, true);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     if (this.subAgentsOf(turn, []).filter(t => t.current.isRunning).length >= Resources.subAgentLimit)
@@ -1056,8 +1096,10 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     const root = ProjectActivity.rootOf(folder.path);
     const request = async (): Promise<TurnRequest> => {
       const shared = isExplorer ? SharedMcpSelection.none : await this.sharedOfAsync(turn.provider, turn.message.teammateId, folder.path);
-      return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values);
+      const scratch = this.context.chatScratch.prepare(turn.message.conversationId);
+      const extras = await this.extraFoldersOfAsync(conversation, folder.path);
+      return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras);
     };
     const child = new SubAgentRun(Guid.createVersion7().toString(), isExplorer ? Resources.explorerType : Resources.helperType, params.description,
       requested.model, turn.message.id, parent, isExplorer);
@@ -1640,6 +1682,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       await this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.SubAgent, turn.message.conversationId, turn.message.id,
         turn.message.conversationId, [child.id], ChatWakeState.Waiting, null, null, new Date().toISOString(),
         ConversationEngine.taskViewOf(ProtocolResources.wakeSubAgentTask, child.current.description, null, null)));
+      void child.ended.then(() => this.changeWork());
       if (!child.current.isRunning)
         await this.wakeForSubAgentAsync(turn, child);
     }
@@ -1729,8 +1772,10 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
             else {
               const adapter = this.registry.get(requested.kind);
               const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
+              const scratch = this.context.chatScratch.prepare(reply.conversationId);
+              const extras = await this.extraFoldersOfAsync(conversation, folder.path);
               const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-                adapter.backgroundSubAgentsNote ?? null);
+                adapter.backgroundSubAgentsNote ?? null, scratch, extras);
               const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.conversationId, reply.teammateId);
               const awaited = !compacts && await this.isAwaitedAsync(reply);
               const told = (text: string): string => {
@@ -1740,7 +1785,7 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
               await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
                 item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
                 useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-                this.readIdleCompaction()), shared.notes, moved, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
+                this.readIdleCompaction(), scratch, extras), shared.notes, moved, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
                 early);
               if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
                 this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);
@@ -2155,9 +2200,11 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
       source: Resources.wakeSource,
       ...wake.compaction ? { [Resources.idleCompactionField]: true } : {},
       ...Object.isNull(wake.taskId) ? {} : { [ProtocolResources.taskIdField]: wake.taskId },
-      ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command }
+      ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command },
+      ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description }
     };
-    const note = new MessageDetail(0, DetailKind.Note, wake.compaction ? Resources.idleCompactionNote : Resources.formatWakeNote(wake.command), payload, now);
+    const text = wake.compaction ? Resources.idleCompactionNote : Resources.formatWakeNote(wake.description, wake.command);
+    const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
     const turn = new WakeTurn(SenderEnvironment.of(token), await this.plansFirstAsync(source.conversationId, requested.kind, source.teammateId),
@@ -2168,7 +2215,13 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     const activity = this.context.projectActivity;
     const lease = activity.tryEnterTurn(folder.path);
     if (Object.isNull(lease)) {
-      await activity.whenReleasedAsync();
+      const release = this.holdWake(source.id, source.conversationId, folder.path);
+      try {
+        await activity.whenReleasedAsync();
+      }
+      finally {
+        release();
+      }
       return this.startWakeAsync(source, wake, ahead);
     }
     const reply = await this.context.database.connection.runInTransactionAsync(async transaction => {
@@ -2245,6 +2298,12 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
 
   private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string): Promise<SharedMcpSelection> {
     return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory) ?? Promise.resolve(SharedMcpSelection.none);
+  }
+
+  private async extraFoldersOfAsync(conversation: Conversation, main: string): Promise<readonly string[]> {
+    const folders = conversation.extraFolders.filter(t => !ProfileFolderPath.isSame(t, main));
+    const states = await Promise.all(folders.map(t => this.projects.checkFolderAsync(t, null)));
+    return folders.filter((_, index) => states[index] === FolderState.Present);
   }
 
   private async requireWorkFolderAsync(conversation: Conversation, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder> {
@@ -2567,7 +2626,11 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
     const activity = this.context.projectActivity;
     const lease = startsTurn ? activity.tryEnterTurn(folder.path) : null;
     if (startsTurn && Object.isNull(lease)) {
-      void activity.whenReleasedAsync().then(() => this.settleSafelyAsync(conversation.id, () => this.sendWakesAsync(conversation.id)));
+      const release = this.holdWake(wake.sourceMessageId, wake.chatId, folder.path);
+      void activity.whenReleasedAsync().then(() => {
+        release();
+        return this.settleSafelyAsync(conversation.id, () => this.sendWakesAsync(conversation.id));
+      });
       return true;
     }
     const leave = (): void => {
@@ -2728,6 +2791,36 @@ export class ConversationEngine implements IConversationEngine, IOutsideMessages
 
   private static taskViewOf(kind: string, name: string, ending: string | null, text: string | null): JsonObject {
     return { [ProtocolResources.kindField]: kind, [ProtocolResources.nameField]: name, [ProtocolResources.endingField]: ending, [ProtocolResources.textField]: text };
+  }
+
+  private async workerOfAsync(messageId: string): Promise<string> {
+    const reply = await this.messages.findAsync(messageId);
+    return Object.isNull(reply) ? Resources.someTeammate : this.nameOf(reply);
+  }
+
+  private async watchedOfAsync(wake: ChatWake): Promise<string> {
+    const name = wake.view?.[ProtocolResources.nameField];
+    const named = Object.isString(name) ? name : wake.firstWatchedId;
+    if (wake.kind === ChatWakeKind.Command)
+      return Resources.formatWatchedCommand(named);
+    if (wake.kind === ChatWakeKind.SubAgent)
+      return Resources.formatWatchedSubAgent(named);
+    return Resources.formatWatchedReplies((await this.conversations.findAsync(wake.watchedChatId))?.title ?? wake.watchedChatId);
+  }
+
+  private changeWork(): void {
+    for (const listener of [...this.workListeners])
+      listener();
+  }
+
+  private holdWake(messageId: string, chatId: string, folder: string): () => void {
+    const key = Guid.createVersion7().toString();
+    this.heldWakes.set(key, new HeldWake(messageId, chatId, folder));
+    this.changeWork();
+    return () => {
+      if (this.heldWakes.delete(key))
+        this.changeWork();
+    };
   }
 
   private nameOf(reply: Message): string {

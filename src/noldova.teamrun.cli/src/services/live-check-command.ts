@@ -51,10 +51,10 @@ export class LiveCheckCommand extends TeamRunCommand {
   private async checkAsync(provider: Provider, prompt: string, chatId: string, startedAt: number, signal: AbortSignal): Promise<CliCommandResult> {
     const params = new MessageSendParams(chatId, prompt, new RequestedSettings(provider.kind, null, null), provider.id);
     const sent = MessageSendResult.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
-    const replyId = sent.replies[0]?.id;
-    if (Object.isUndefined(replyId))
+    const started = sent.replies[0];
+    if (Object.isUndefined(started))
       throw new CliCommandException(Resources.liveCheckFailedCode, Resources.liveCheckNoReply);
-    const reply = await this.settledAsync(chatId, replyId, signal);
+    const reply = await this.settledAsync(chatId, started, signal);
     if (reply.status === MessageStatus.AwaitingApproval)
       await this.client.requestAsync(MethodName.ConversationCancel, new ConversationIdParams(chatId).toJson(), signal);
     return LiveCheckCommand.resultOf(provider, prompt, reply, Date.now() - startedAt);
@@ -70,10 +70,11 @@ export class LiveCheckCommand extends TeamRunCommand {
     }
   }
 
-  private async settledAsync(chatId: string, replyId: string, signal: AbortSignal): Promise<Message> {
+  private async settledAsync(chatId: string, started: Message, signal: AbortSignal): Promise<Message> {
+    const params = new MessageListParams(chatId, started.sequence > 0 ? started.sequence - 1 : null);
     for (;;) {
-      const messages = await this.client.listAsync(MethodName.MessageList, new MessageListParams(chatId, null).toJson(), signal, t => Message.fromJson(t));
-      const reply = messages.find(t => t.id === replyId);
+      const messages = await this.client.listAsync(MethodName.MessageList, params.toJson(), signal, t => Message.fromJson(t));
+      const reply = messages.find(t => t.id === started.id);
       if (Object.isUndefined(reply))
         throw new CliCommandException(Resources.liveCheckFailedCode, Resources.liveCheckReplyGone);
       if (Resources.liveCheckEndStatuses.includes(reply.status))

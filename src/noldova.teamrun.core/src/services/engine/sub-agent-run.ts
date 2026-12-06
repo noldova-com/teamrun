@@ -127,6 +127,8 @@ export class SubAgentRun implements ITurnListener {
 
   public onThinking(): void { }
 
+  public onCompacting(): void { }
+
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     if (this.readOnly)
       return await this.denyAsync(ask);

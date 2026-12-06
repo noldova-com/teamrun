@@ -572,6 +572,12 @@ export declare enum MethodName {
    */
   OrganizationUpdate = "OrganizationUpdate",
   /**
+   * Moves an organization to another place in the list, renumbering the others, and publishes `OrganizationChanged` for each
+   * organization whose place changed. An order past the last places it last. Parameters: `OrganizationMoveParams`.
+   * Result: `Organization`; an organization that doesn't exist fails with `NotFound`.
+   */
+  OrganizationMove = "OrganizationMove",
+  /**
    * Deletes an organization with its departments, placements and layout, and publishes `OrganizationRemoved`; its teammates
    * and their chats stay; the last one too, which leaves none. Parameters: `OrganizationIdParams`.
    * Result: `null`.
@@ -776,6 +782,11 @@ export declare enum MethodName {
    * MessageDetailsAfterParams; null after deletion.
    */
   MessageDetailsAfter = "MessageDetailsAfter",
+  /**
+   * Reads at most 1 MB of one clipped value of a message's detail, from an offset, using MessageContentReadParams; the payload is a
+   * ContentRange.
+   */
+  MessageContentRead = "MessageContentRead",
 
   /**
    * Lists all currently open provider replies; the payload is null.
@@ -1026,6 +1037,23 @@ export declare enum MethodName {
    */
   ChatFolderDetach = "ChatFolderDetach",
   /**
+   * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn;
+   * the main folder stays the starting folder. A folder already among them leaves the chat as it is. Refused with `NotFound` for an
+   * unknown chat, and `InvalidParameters` when the folder isn't an absolute path to a folder TeamRun can read.
+   * Parameters: `ChatFolderAttachParams`. Result: the `Chat`.
+   */
+  ChatFolderAdd = "ChatFolderAdd",
+  /**
+   * Removes a folder from a chat's extra folders, leaving its files as they are; a folder not among them leaves the chat as it is.
+   * Refused with `NotFound` for an unknown chat. Parameters: `ChatFolderAttachParams`. Result: the `Chat`.
+   */
+  ChatFolderRemove = "ChatFolderRemove",
+  /**
+   * Checks a chat's extra folders, so the window can show the missing ones. Refused with `NotFound` for an unknown chat.
+   * Parameters: `ChatIdParams`. Result: `ChatMissingFolders`.
+   */
+  ChatFolderCheck = "ChatFolderCheck",
+  /**
    * Removes a message and everything after it, marks the chat so that its next reply starts a fresh provider
    * session fed with the kept transcript, and optionally restores the project's files to the snapshot taken before the
    * removed reply started (with or without Git). Parameters: `ChatRewindParams`. Result:
@@ -1136,6 +1164,13 @@ export declare enum MethodName {
    * `BackgroundTasksCleared`. Parameters: `ChatIdParams`. Result: `BackgroundTasksClearedPayload`.
    */
   BackgroundTaskClearFinished = "BackgroundTaskClearFinished",
+  /**
+   * Hides a chat's finished plans from its Plan panel: every reply whose plan is approved or whose
+   * reply has ended, keeping a plan still running or waiting for approval, and the replies themselves.
+   * A hidden reply's plan shows again once the reply has a newer plan. Publishes `PlansCleared`.
+   * Parameters: `ChatIdParams`. Result: `PlansClearedPayload`.
+   */
+  PlanClearFinished = "PlanClearFinished",
   /**
    * Starts a sub-agent for the running turn whose sender token it carries: a fresh turn of that turn's provider, model and mode,
    * in the chat's folder, with the brief as its prompt and none of TeamRun's tools; it shows as a running `SubAgent` row in the
@@ -1335,6 +1370,16 @@ export declare enum EventName {
    */
   ReplyCheckpointEnded = "ReplyCheckpointEnded",
   /**
+   * A running reply's provider started compacting its context. Never stored, so a reloaded window does not see it. Payload:
+   * `MessageIdParams`.
+   */
+  ReplyCompactionStarted = "ReplyCompactionStarted",
+  /**
+   * A running reply's provider ended compacting its context, compacted or not; the compaction's note, a detail, may come
+   * instead. Never stored. Payload: `MessageIdParams`.
+   */
+  ReplyCompactionEnded = "ReplyCompactionEnded",
+  /**
    * A provider asked for permission. Payload: `Approval`.
    */
   ApprovalCreated = "ApprovalCreated",
@@ -1402,6 +1447,10 @@ export declare enum EventName {
    * A chat's finished background tasks were forgotten. Payload: `BackgroundTasksClearedPayload`.
    */
   BackgroundTasksCleared = "BackgroundTasksCleared",
+  /**
+   * A chat's finished plans were hidden from its Plan panel. Payload: `PlansClearedPayload`.
+   */
+  PlansCleared = "PlansCleared",
   /**
    * A teammate's tool asked one window to open or close a panel; only that window acts, and answers with `PanelAnswered`.
    * Payload: `PanelRequestedPayload`.
@@ -1710,6 +1759,8 @@ export declare class Resources {
   public static readonly titleChosenField: string;
   /** Name of a chat's field for the existing folder a person attached to it: `attachedFolder`. */
   public static readonly attachedFolderField: string;
+  /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
+  public static readonly extraFoldersField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
   public static readonly organizationChatField: string;
   /** Name of a chat's field for the unit or teammate it is placed under: `place`. */
@@ -1919,6 +1970,11 @@ export declare class Resources {
    */
   public static readonly changesNoteField: string;
   /**
+   * The scratchRootField protocol value: the payload field of a reply's file change detail that names its chat's scratch folder, the folder for the
+   * teammate's own temporary files, whose files the reply's files card and the Changes panel leave out.
+   */
+  public static readonly scratchRootField: string;
+  /**
    * The writesField protocol value: the payload field of a command step that lists the files its command names as written, as the command
    * gives them, relative to the folder it ran in or absolute.
    */
@@ -1928,6 +1984,16 @@ export declare class Resources {
    * ran in or absolute, where it ran something that may write files it doesn't name.
    */
   public static readonly unnamedWritesField: string;
+  /**
+   * The outputWritesField protocol value: the payload field of a command step that lists the files, given like its writes, that the command
+   * sends its own output to, through a redirect or `tee`, rather than changing them some other way.
+   */
+  public static readonly outputWritesField: string;
+  /**
+   * The commandOutputField protocol value: the field, `true`, of a working-tree change whose file a command of the reply sent its own
+   * output to, which the reply's edited-files card leaves out and the Changes panel still lists.
+   */
+  public static readonly commandOutputField: string;
   /**
    * The texts of the notes that replies stored before TeamRun stopped writing them say when they were cancelled; a cancelled reply's note
    * with one of these texts is its status, not a step.
@@ -2063,6 +2129,112 @@ export declare class Resources {
   public static readonly toolField: string;
   public static readonly servedToolField: string;
   public static readonly servedInputField: string;
+  /**
+   * The shellCommandField protocol value: the payload field of a command step that holds the command it runs, as the person reads it.
+   */
+  public static readonly shellCommandField: string;
+  /**
+   * The shellLanguageField protocol value: the payload field of a command step that names its command's language for coloring, `bash`, `powershell` or `bat`.
+   */
+  public static readonly shellLanguageField: string;
+  /**
+   * The shellOutputField protocol value: the payload field of a command step whose output comes in its own text, holding that output alone.
+   */
+  public static readonly shellOutputField: string;
+  /**
+   * The shellOutputLanguageField protocol value: the payload field of a command step that only prints one file or a range of it, naming the file's extension, such as `ts`, for coloring its output.
+   */
+  public static readonly shellOutputLanguageField: string;
+  /**
+   * The readOutputLanguageField protocol value: the payload field of a file-read tool's step, naming the read file's extension, such as `ts`, for coloring its output.
+   */
+  public static readonly readOutputLanguageField: string;
+  /**
+   * The readOutputNumberedField protocol value: the payload field of a file-read tool's step, true when its output starts each line with the line's number.
+   */
+  public static readonly readOutputNumberedField: string;
+  /**
+   * The clipsField protocol value: a detail's field listing its values cut to a preview.
+   */
+  public static readonly clipsField: string;
+  /**
+   * The longest value, in characters of its JSON text, that crosses a frame whole; a longer one crosses as a preview and a `ContentClip`.
+   */
+  public static readonly contentClipLength: number;
+  /**
+   * The length of a clipped value's preview.
+   */
+  public static readonly contentPreviewLength: number;
+  /**
+   * The most characters one `MessageContentRead` range carries.
+   */
+  public static readonly contentRangeLength: number;
+  /**
+   * The most characters of JSON text one message page carries, beside its count limit; one message is always sent.
+   */
+  public static readonly messagePageLength: number;
+  /**
+   * The protocol's frame cap, in characters.
+   */
+  public static readonly frameLength: number;
+  /**
+   * The lengthField protocol value: a clipped value's full length.
+   */
+  public static readonly lengthField: string;
+  /**
+   * The offsetField protocol value: where a ranged read starts.
+   */
+  public static readonly offsetField: string;
+  /**
+   * The isEndField protocol value: whether a range ends its value.
+   */
+  public static readonly isEndField: string;
+  /**
+   * The nextField protocol value: where the next range starts.
+   */
+  public static readonly nextField: string;
+  /**
+   * The root of a content path, `$`.
+   */
+  public static readonly contentPathRoot: string;
+  /**
+   * The escape before a quote or a backslash in a content path's key.
+   */
+  public static readonly contentPathEscape: string;
+  /**
+   * The characters of a key that a content path escapes: a quote and a backslash.
+   */
+  public static readonly contentPathSpecialPattern: RegExp;
+  /**
+   * An escaped character of a content path's key, with the character in its group.
+   */
+  public static readonly contentPathEscapedPattern: RegExp;
+  /**
+   * A whole content path: `$` and then quoted keys and indexes, such as `$."payload"."output"[2]`, with a quote or a backslash in a key escaped by a backslash.
+   */
+  public static readonly contentPathPattern: RegExp;
+  /**
+   * One key or index of a content path, with the key, still escaped, in the first group and the index in the second.
+   */
+  public static readonly contentPathSegmentPattern: RegExp;
+  /**
+   * The message for a content path that isn't one.
+   */
+  public static readonly invalidContentPath: string;
+  /**
+   * Formats one key of a content path, such as `."output"`.
+   *
+   * @param key The key, without a quote or an escape.
+   * @returns The key's part of the path.
+   */
+  public static formatContentPathKey(key: string): string;
+  /**
+   * Formats one index of a content path, such as `[2]`.
+   *
+   * @param index The index.
+   * @returns The index's part of the path.
+   */
+  public static formatContentPathIndex(index: number): string;
   /**
    * The diffField protocol value.
    */
@@ -2385,6 +2557,10 @@ export declare class Resources {
    * Name of a kind installation's path of a program found outside TeamRun's own install: `foundPath`.
    */
   public static readonly foundPathField: string;
+  /**
+   * Name of a tool's line on how its found copy updates: `updateHint`.
+   */
+  public static readonly updateHintField: string;
   /**
    * Name of a kind installation's notice about how TeamRun runs it: `notice`.
    */
@@ -2946,6 +3122,18 @@ export declare class Resources {
    */
   public static readonly clearedAtField: string;
   /**
+   * Name of the field listing the replies whose plans a chat's Plan panel stopped showing: `messageIds`.
+   */
+  public static readonly messageIdsField: string;
+  /**
+   * Name of the field marking a reply summary whose plan was cleared from the Plan panel: `planCleared`.
+   */
+  public static readonly planClearedField: string;
+  /**
+   * Name of the field marking a reply summary whose unfinished plan a later plan of the same teammate superseded in the Plan panel: `planSuperseded`.
+   */
+  public static readonly planSupersededField: string;
+  /**
    * Name of the field carrying a background task's command line: `command`.
    */
   public static readonly commandField: string;
@@ -3135,6 +3323,7 @@ export declare class Resources {
   public static readonly abilityImagesName: string;
   /** An ability's name, as the table and the Settings page show it: `Files in a message`. */
   public static readonly abilityFilesName: string;
+  public static readonly abilityExtraFoldersName: string;
   /** An ability's name, as the table and the Settings page show it: `Steer a message into a running turn`. */
   public static readonly abilitySteerTurnName: string;
   /** An ability's name, as the table and the Settings page show it: `Chat title written by the model`. */
@@ -4654,6 +4843,11 @@ export declare class Chat {
    * The unit or teammate of an organization the chat is placed under, or `null` for a chat in Chats. Written only when set.
    */
   public readonly place: ChatPlace | null;
+  /**
+   * The existing folders a person added to the chat, which its teammates can read and edit beside its main folder, as absolute paths in
+   * the order added; a folder that went missing stays listed. Written only when there are any.
+   */
+  public readonly extraFolders: readonly string[];
 
   /**
    * Initializes the chat.
@@ -4675,8 +4869,9 @@ export declare class Chat {
    * @param attachedFolder The folder a person attached, or `null` (the default).
    * @param organizationChat The organization and teammate whose Organization chat this is, or `null` (the default).
    * @param place The unit or teammate the chat is placed under, or `null` (the default).
-   * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder or an
-   * approved teammate is blank.
+   * @param extraFolders The folders a person added beside the main folder; none by default.
+   * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, an extra
+   * folder or an approved teammate is blank.
    */
   public constructor(
     id: string,
@@ -4695,7 +4890,8 @@ export declare class Chat {
     titleChosen?: boolean,
     attachedFolder?: string | null,
     organizationChat?: OrganizationChat | null,
-    place?: ChatPlace | null);
+    place?: ChatPlace | null,
+    extraFolders?: readonly string[]);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -4800,6 +4996,15 @@ export declare class Chat {
    * @throws ArgumentException when the attached folder or the timestamp is blank.
    */
   public withAttachedFolder(attachedFolder: string | null, updatedAt: string): Chat;
+
+  /**
+   * A copy with the given extra folders, keeping everything else.
+   * @param extraFolders The folders a person added beside the main folder.
+   * @param updatedAt ISO 8601 timestamp of the change.
+   * @returns The copy.
+   * @throws ArgumentException when an extra folder or the timestamp is blank.
+   */
+  public withExtraFolders(extraFolders: readonly string[], updatedAt: string): Chat;
 
   /**
    * A copy that is no longer an organization's chat, keeping everything else, for a chat whose organization is deleted.
@@ -5127,6 +5332,11 @@ export declare class MessageDetail {
    * The sequence of the `SubAgent` detail whose sub-agent this detail belongs to, or `null` for a detail of the reply itself.
    */
   public readonly parentSequence: number | null;
+  /**
+   * The values cut to a preview on the way to a window, each with its path in the detail and its full length; empty when nothing
+   * was cut.
+   */
+  public readonly clips: readonly ContentClip[];
 
   /**
    * Initializes the detail.
@@ -5138,10 +5348,12 @@ export declare class MessageDetail {
    * @param createdAt ISO 8601 timestamp of creation.
    * @param parentSequence The sequence of the `SubAgent` detail it belongs to, earlier than its own; `null`, the default, for a
    * detail of the reply itself.
+   * @param clips The values cut to a preview, none by default.
    * @throws ArgumentException when the creation timestamp is blank, or a `Text` detail names a parent; `ArgumentOutOfRangeException`
    * when the sequence is negative or not an integer, or the parent's sequence isn't a non-negative integer below it.
    */
-  public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence?: number | null);
+  public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence?: number | null,
+    clips?: readonly ContentClip[]);
 
   /**
    * Whether the detail belongs to a sub-agent rather than to the reply itself.
@@ -5627,6 +5839,12 @@ export declare class ReplyPlan {
   public get isEmpty(): boolean;
 
   /**
+   * Whether the plan is still open: a step of its checklist isn't completed, or, without a checklist, its text is neither approved nor rejected.
+   * A newer plan from the same teammate in the same chat takes an unfinished plan's place in the Plans pane.
+   */
+  public get isUnfinished(): boolean;
+
+  /**
    * Merges a reply's plan details into the plan the reply shows: the last plan text, with whether it was refused, and the last checklist with steps.
    * Details that aren't plans, plans of another sub-agent or of the reply itself, and plan payloads that don't read, are skipped.
    * @param details The reply's details, in order.
@@ -5826,6 +6044,42 @@ export declare class ProjectListing {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `project` and `folderMissing`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A chat's extra folders that are missing, can't be read or didn't answer in time. The result of `ChatFolderCheck`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatMissingFolders {
+  /**
+   * The chat's identifier.
+   */
+  public readonly chatId: string;
+  /**
+   * The missing extra folders, in the chat's order.
+   */
+  public readonly missing: readonly string[];
+
+  /**
+   * @param chatId The chat's identifier.
+   * @param missing The missing extra folders.
+   * @throws ArgumentException when the chat id or a folder is blank.
+   */
+  public constructor(chatId: string, missing: readonly string[]);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId` and `missing`.
+   * @param path Path to report for the value; the root path `$` by default.
+   */
+  public static fromJson(value: unknown, path?: string): ChatMissingFolders;
+
+  /**
+   * Renders the canonical wire shape.
    */
   public toJson(): JsonObject;
 }
@@ -6445,6 +6699,8 @@ export declare enum ProviderAbility {
   Images = "Images",
   /** Take files in a message. */
   Files = "Files",
+  /** Take a chat's extra folders beside its main folder. */
+  ExtraFolders = "ExtraFolders",
   /** Take a person's message into a running turn. */
   SteerTurn = "SteerTurn",
   /** Title a chat by the model. */
@@ -10025,6 +10281,176 @@ export declare class MessageDetailsAfterParams {
 }
 
 /**
+ * One value of an item cut to a preview so that no frame carries more than `Resources.contentClipLength` characters of it.
+ * @remarks
+ * Instances are immutable. The path is a JSON path from the item's root, each key quoted and each index in brackets, such as
+ * `$."payload"."output"`; the full value is read in ranges with `MessageContentRead`.
+ */
+export declare class ContentClip {
+  /**
+   * The value's JSON path from the item's root, such as `$."payload"."output"`.
+   */
+  public readonly path: string;
+
+  /**
+   * The full value's length in UTF-16 code units.
+   */
+  public readonly length: number;
+
+  /**
+   * Initializes the clip.
+   * @param path The value's JSON path from the item's root.
+   * @param length The full value's length.
+   * @throws ArgumentException when the path isn't a JSON path of quoted keys and indexes; ArgumentOutOfRangeException when the
+   * length isn't a non-negative integer.
+   */
+  public constructor(path: string, length: number);
+
+  /**
+   * Reads a clip from untrusted JSON.
+   * @param value The untrusted value, expected to carry `path` and `length`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The clip.
+   * @throws JsonException when a field is missing or of the wrong type.
+   */
+  public static fromJson(value: unknown, path?: string): ContentClip;
+
+  /**
+   * Writes the path of a value from its keys and indexes.
+   * @param segments The keys and indexes from the item's root.
+   * @returns The path, with a quote or a backslash in a key escaped by a backslash.
+   */
+  public static pathOf(segments: readonly (string | number)[]): string;
+
+  /**
+   * Tells whether a text is a content path.
+   * @param path The text.
+   * @returns `true` for a JSON path of quoted keys and indexes from `$`.
+   */
+  public static isPath(path: string): boolean;
+
+  /**
+   * Reads the path's keys and indexes.
+   * @returns The keys and indexes from the item's root.
+   */
+  public segments(): readonly (string | number)[];
+
+  /**
+   * Puts a value at the clip's path in an item, such as the full value read with `MessageContentRead`.
+   * @param item The item, such as a detail's JSON.
+   * @param value The value to put.
+   * @returns A copy of the item with the value at the path, or the item itself when the path is not in it.
+   */
+  public filled(item: JsonValue, value: string): JsonValue;
+
+  /**
+   * Renders the clip as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A range of a clipped value: its text, where the next range starts, and whether it is the last.
+ * @remarks
+ * Instances are immutable; offsets count in the runtime's own units, so a reader passes `next` back as it is.
+ */
+export declare class ContentRange {
+  /**
+   * The range's text, at most `Resources.contentRangeLength` characters.
+   */
+  public readonly text: string;
+
+  /**
+   * The offset to read the next range from.
+   */
+  public readonly next: number;
+
+  /**
+   * `true` when the range reaches the value's end.
+   */
+  public readonly isEnd: boolean;
+
+  /**
+   * Initializes the range.
+   * @param text The range's text.
+   * @param next The offset of the next range.
+   * @param isEnd Whether the range reaches the end.
+   * @throws ArgumentOutOfRangeException when `next` isn't a non-negative integer.
+   */
+  public constructor(text: string, next: number, isEnd: boolean);
+
+  /**
+   * Reads a range from untrusted JSON.
+   * @param value The untrusted value, expected to carry `text`, `next` and `isEnd`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The range.
+   * @throws JsonException when a field is missing or of the wrong type.
+   */
+  public static fromJson(value: unknown, path?: string): ContentRange;
+
+  /**
+   * Renders the range as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `MessageContentRead`: one clipped value of a message's detail, read from an offset.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessageContentReadParams {
+  /**
+   * The `Message` id.
+   */
+  public readonly messageId: string;
+
+  /**
+   * The detail's sequence.
+   */
+  public readonly sequence: number;
+
+  /**
+   * The value's path in the detail, as its `ContentClip` names it.
+   */
+  public readonly path: string;
+
+  /**
+   * Where to start, `0` or a range's `next`.
+   */
+  public readonly offset: number;
+
+  /**
+   * Initializes the parameters.
+   * @param messageId The `Message` id.
+   * @param sequence The detail's sequence.
+   * @param path The value's path in the detail.
+   * @param offset Where to start.
+   * @throws ArgumentException when `messageId` is blank or the path isn't a content path; ArgumentOutOfRangeException when the
+   * sequence or offset isn't a non-negative integer.
+   */
+  public constructor(messageId: string, sequence: number, path: string, offset: number);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `messageId`, `sequence`, `path` and `offset`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or of the wrong type.
+   */
+  public static fromJson(value: unknown, path?: string): MessageContentReadParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of the methods that address one message: `MessageCancel`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -10063,6 +10489,8 @@ export declare class MessageIdParams {
 /**
  * Parameters of `MessageList`.
  * @remarks
+ * A reply that leaves the runtime keeps messages from the oldest end only up to `Resources.messagePageLength` characters, at least one,
+ * so a caller reads on after the last sequence it got until a reply is empty.
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
  */
@@ -10755,7 +11183,7 @@ export declare class ProviderKindInstallation {
   public readonly missingTool: string | null;
   /**
    * The path of the program a provider of the kind runs while `Installed` by a compatible copy found outside TeamRun's own install, such as one on
-   * `PATH` or a path the person chose; `null` otherwise. Such a copy updates on its own, not through TeamRun.
+   * `PATH` or a path the person chose; `null` otherwise. TeamRun updates such a copy only when it is a global npm install, and `update` then names npm's latest version.
    */
   public readonly foundPath: string | null;
   /**
@@ -10847,15 +11275,22 @@ export declare class ProviderTool {
    * The provider's own page for a subscription, opened in the external browser; `null` when there is none.
    */
   public readonly subscribeUrl: string | null;
+  /**
+   * How the copy found updates, for its row while it shows no update, such as `update with brew upgrade` or `updates on its own`; `null` when
+   * TeamRun checks it itself or it isn't found.
+   */
+  public readonly updateHint: string | null;
 
   /**
    * Initializes the tool.
-   * @throws ArgumentException when `kind` is blank, or `version`, `installCommand` or `subscribeUrl` is given blank.
+   * @throws ArgumentException when `kind` is blank, or `version`, `installCommand`, `subscribeUrl` or `updateHint` is given blank.
    */
-  public constructor(kind: string, found: boolean, version?: string | null, installCommand?: string | null, subscribeUrl?: string | null);
+  public constructor(kind: string, found: boolean, version?: string | null, installCommand?: string | null, subscribeUrl?: string | null,
+    updateHint?: string | null);
 
   /**
-   * Reads the tool from untrusted JSON carrying `kind`, `found`, and the nullable `version`, `installCommand` and `subscribeUrl`.
+   * Reads the tool from untrusted JSON carrying `kind`, `found`, and the nullable `version`, `installCommand`, `subscribeUrl` and `updateHint`;
+   * a missing `updateHint`, as from a sender before it, reads as `null`.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
    */
   public static fromJson(value: unknown, path?: string): ProviderTool;
@@ -11116,22 +11551,29 @@ export declare class FileChangeSummary {
    */
   public readonly hasDiff: boolean;
   /**
+   * Whether the reply's commands only sent their own output to the file, such as a log a redirect or `tee` wrote; the Activity panel
+   * leaves such a file out and the Changes panel keeps it. A value without the field reads as false.
+   */
+  public readonly commandOutput: boolean;
+  /**
    * Creates a file summary.
    * @param path Nonblank path.
    * @param kind Change kind.
    * @param additions Nonnegative integer count.
    * @param deletions Nonnegative integer count.
    * @param hasDiff Whether diff content exists.
+   * @param commandOutput Whether the file is only a command's own output; false by default.
    * @throws ArgumentException When path is blank.
    * @throws ArgumentOutOfRangeException When a count is invalid.
    */
-  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean);
+  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean, commandOutput?: boolean);
   /**
    * Summarizes a parsed change without retaining its lines.
    * @param edit The parsed change.
+   * @param commandOutput Whether the file is only a command's own output; false by default.
    * @returns The summary.
    */
-  public static fromEdit(edit: FileEdit): FileChangeSummary;
+  public static fromEdit(edit: FileEdit, commandOutput?: boolean): FileChangeSummary;
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.
@@ -11143,6 +11585,53 @@ export declare class FileChangeSummary {
   /**
    * Serializes this value.
    * @returns A new plain JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The payload of `PlansCleared` and the result of `PlanClearFinished`: the replies whose plans a
+ * chat's Plan panel stopped showing. The replies and their plans stay in the chat.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PlansClearedPayload {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * When the clear ran, as an ISO 8601 time.
+   */
+  public readonly clearedAt: string;
+  /**
+   * The ids of the replies whose plans the Plan panel no longer shows, possibly none.
+   */
+  public readonly messageIds: readonly string[];
+
+  /**
+   * Initializes the payload.
+   * @param chatId The `Chat` id.
+   * @param clearedAt When the clear ran.
+   * @param messageIds The cleared replies' ids, copied on construction.
+   * @throws ArgumentException when `chatId`, `clearedAt` or one of `messageIds` is blank.
+   */
+  public constructor(chatId: string, clearedAt: string, messageIds: readonly string[]);
+
+  /**
+   * Reads the payload from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `clearedAt`, `messageIds`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The payload.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): PlansClearedPayload;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, `clearedAt`, `messageIds`.
    */
   public toJson(): JsonObject;
 }
@@ -11160,14 +11649,26 @@ export declare class ReplySummary {
    */
   public readonly files: readonly FileChangeSummary[];
   /**
+   * Whether the reply's plan was cleared from the Plan panel by `PlanClearFinished` and the reply has
+   * no newer plan since; the reply and its plan still show in the chat.
+   */
+  public readonly planCleared: boolean;
+  /**
+   * Whether the reply's plan is unfinished, as `ReplyPlan.isUnfinished` says, and a later reply of the same teammate in the same chat has a plan,
+   * which takes its place in the Plan panel; the reply and its plan still show in the chat.
+   */
+  public readonly planSuperseded: boolean;
+  /**
    * Creates a summary from already projected fields.
    * @param preview The title-only message projection.
    * @param files File summaries, copied on construction.
+   * @param planCleared Whether the reply's plan was cleared from the Plan panel; false by default.
+   * @param planSuperseded Whether a later plan of the same teammate took the reply's unfinished plan's place in the Plan panel; false by default.
    */
-  public constructor(preview: Message, files: readonly FileChangeSummary[]);
+  public constructor(preview: Message, files: readonly FileChangeSummary[], planCleared?: boolean, planSuperseded?: boolean);
   /**
    * Tests whether this reply has content for a panel. A plan isn't activity, and neither is a cancelled reply's note with one of `Resources.cancelledReplyNotes`;
-   * a reply belongs in the Plan panel when `ReplyPlan.ofDetails` finds a plan in it, and in the SubAgents panel when one of its own details is a sub-agent.
+   * a reply belongs in the Plan panel when `ReplyPlan.ofDetails` finds a plan in it and its plan is neither cleared nor superseded, and in the SubAgents panel when one of its own details is a sub-agent.
    * @param panel The requested panel.
    * @returns Whether the reply belongs in that panel.
    */
@@ -11176,9 +11677,11 @@ export declare class ReplySummary {
    * Projects one message without retaining its output or diff bodies; a plan or sub-agent detail is kept whole, so the Plan and SubAgents panels show it without another request.
    * A sub-agent's own details are left out of the preview, so they count in no panel but Changes, which counts every file change of the reply.
    * @param message The complete source message.
+   * @param planCleared Whether the reply's plan was cleared from the Plan panel; false by default.
+   * @param planSuperseded Whether a later plan of the same teammate took the reply's unfinished plan's place in the Plan panel; false by default.
    * @returns A lightweight summary.
    */
-  public static fromMessage(message: Message): ReplySummary;
+  public static fromMessage(message: Message, planCleared?: boolean, planSuperseded?: boolean): ReplySummary;
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.
@@ -11346,6 +11849,19 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[];
+  /**
+   * Parses and merges the changes a reply's edited-files card lists: its edits, leaving out the working-tree changes of files its commands
+   * only sent their own output to, such as a log a redirect or `tee` wrote.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
+   */
+  public editedFilesOf(message: Message): readonly FileEdit[];
+  /**
+   * Parses and merges the changes of the files a reply's commands only sent their own output to, the ones `editedFilesOf` leaves out.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
+   */
+  public commandOutputsOf(message: Message): readonly FileEdit[];
 }
 
 /**
@@ -12421,6 +12937,11 @@ export declare class Organization {
    */
   public static readName(reader: JsonReader): string;
   /**
+   * Checks an organization's place in the list.
+   * @throws ArgumentException when it isn't a whole number from 0.
+   */
+  public static validateOrder(order: number): void;
+  /**
    * Checks a default folder.
    * @throws ArgumentException when it is blank.
    */
@@ -12911,6 +13432,20 @@ export declare class OrganizationIdParams {
   public constructor(organizationId: string);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): OrganizationIdParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters for moving an organization to another place in the list. */
+export declare class OrganizationMoveParams {
+  /** The organization's id. */
+  public readonly organizationId: string;
+  /** Its new place in the list, from 0; a place past the last means last. */
+  public readonly order: number;
+  /** Creates a validated immutable value. */
+  public constructor(organizationId: string, order: number);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): OrganizationMoveParams;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }

@@ -37,6 +37,8 @@ export class Resources {
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
+  public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
   public static readonly searchDelayMilliseconds: number = 150;
   public static readonly messageSearchCap: number = 1000;
@@ -74,10 +76,11 @@ export class Resources {
   public static readonly responderTeammateIdField: string = "responderTeammateId";
   public static readonly titleSeparator: string = " · ";
   public static readonly subscriptionSeparator: string = " ·\u00a0";
-  public static readonly replyProviderMark: string = "·\u00a0";
   public static readonly teamRunLabel: string = "TeamRun";
   public static readonly thisComputerLabel: string = "This computer";
   public static readonly binaryMediaType: string = "application/octet-stream";
+  public static readonly pastedTextMediaType: string = "text/plain";
+  public static readonly pastedTextName: string = "pasted.txt";
   public static readonly dataUrlSeparator: string = ",";
   public static readonly enterKey: string = "Enter";
   public static readonly expandedAttribute: string = "aria-expanded";
@@ -164,6 +167,12 @@ export class Resources {
   public static readonly noChatPlaceholderName: string = "teamrun.noChat";
   public static readonly imageOpenModeSetting: string = "teamrun.imageOpenMode";
   public static readonly organizationMessageFlowSetting: string = "teamrun.organizationMessageFlow";
+  public static readonly showLiveStepSetting: string = "teamrun.showLiveStep";
+  public static readonly showWakeReasonSetting: string = "teamrun.showWakeReason";
+  public static readonly showTokenCountsSetting: string = "teamrun.showTokenCounts";
+  public static readonly defaultShowLiveStep: boolean = true;
+  public static readonly defaultShowWakeReason: boolean = false;
+  public static readonly defaultShowTokenCounts: boolean = false;
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
   public static readonly defaultTimeFormat: string = "h:mm a";
@@ -198,6 +207,7 @@ export class Resources {
   public static readonly gitHubPullSegment: string = "pull";
   public static readonly gitHubFilesSegment: string = "files";
   public static readonly gitHubAppsSegment: string = "apps";
+  public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
   public static readonly gitHubOwnerPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
   public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
@@ -360,6 +370,7 @@ export class Resources {
   public static readonly collapsedDepartmentsField: string = "collapsedDepartments";
   public static readonly organizationCardsShowField: string = "cardsShow";
   public static readonly organizationCardsField: string = "cards";
+  public static readonly organizationChatShownField: string = "chatShown";
   public static readonly teammateGitIcon: IconName = "call_split";
   public static readonly teammatePullRequestsIcon: IconName = "merge";
   public static readonly teammateDocumentsIcon: IconName = "description";
@@ -478,6 +489,9 @@ export class Resources {
   public static readonly detachFolderLabel: string = "Detach the folder";
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
+  public static readonly addFolderLabel: string = "Add a folder…";
+  public static readonly addExtraFolderLabel: string = "Add an extra folder…";
+  public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
   public static readonly forgetTitle: string = "Forget project";
@@ -578,6 +592,7 @@ export class Resources {
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly attachedImagesSlot: string = "attachedImages";
   public static readonly wakeNoteSlot: string = "wakeNote";
+  public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly sustainNoteSlot: string = "sustainNote";
@@ -702,6 +717,7 @@ export class Resources {
   public static readonly wakeTaskLostLabel: string = "Why it didn't end";
   public static readonly thinkingLabel: string = "Thinking…";
   public static readonly savingCheckpointLabel: string = "Saving a checkpoint…";
+  public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
@@ -865,6 +881,7 @@ export class Resources {
   public static readonly usageStoppedGlyph: IconName = "info";
   public static readonly steeredIntoField: string = "steeredInto";
   public static readonly wakeSource: string = "wake";
+  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly resumeSource: string = "resume";
   public static readonly sustainSource: string = "sustain";
   public static readonly sustainStoppedField: string = "stopped";
@@ -968,6 +985,8 @@ export class Resources {
   public static readonly showMoreTasksLabel: string = "Show more";
   public static readonly clearFinishedTasksLabel: string = "Clear finished tasks";
   public static readonly clearFinishedTasksIcon: IconName = "clear_all";
+  public static readonly clearFinishedPlansLabel: string = "Clear finished plans";
+  public static readonly plansHeadingLevel: number = 3;
   public static readonly taskToggleSelector: string = ".nol-tool-call-toggle";
   public static readonly subAgentsViewName: string = "teamrun.subAgents";
   public static readonly subAgentsTitle: string = "Sub-agents";
@@ -1025,6 +1044,10 @@ export class Resources {
   public static readonly showTeammatesTitle: string = "Manage teammates";
   public static readonly showOrganizationCommand: string = "teamrun.showOrganization";
   public static readonly showOrganizationTitle: string = "Show organization";
+  public static readonly showOrganizationChatCommand: string = "teamrun.showOrganizationChat";
+  public static readonly showOrganizationChatTitle: string = "Show organization chat";
+  public static readonly hideOrganizationChatCommand: string = "teamrun.hideOrganizationChat";
+  public static readonly hideOrganizationChatTitle: string = "Hide organization chat";
   public static readonly chooseDefaultTeammateCommand: string = "teamrun.chooseDefaultTeammate";
   public static readonly chooseDefaultTeammateTitle: string = "Choose default teammate";
   public static readonly showProvidersCommand: string = "teamrun.showProviders";
@@ -1160,6 +1183,8 @@ export class Resources {
     [ChatAction.MoveChat]: "Couldn't move the chat",
     [ChatAction.AttachFolder]: "Couldn't attach the folder to the chat",
     [ChatAction.DetachFolder]: "Couldn't detach the folder from the chat",
+    [ChatAction.AddFolder]: "Couldn't add the folder to the chat",
+    [ChatAction.RemoveFolder]: "Couldn't remove the folder from the chat",
     [ChatAction.RenameChat]: "Couldn't rename the chat",
     [ChatAction.SetResponder]: "Couldn't change who answers in the chat",
     [ChatAction.DeleteChat]: "Couldn't delete the chat",
@@ -1222,6 +1247,7 @@ export class Resources {
   public static readonly sendKeySetting: string = "teamrun.sendKey";
   public static readonly whileReplyingSetting: string = "teamrun.whileReplying";
   public static readonly escapeKey: string = "Escape";
+  public static readonly terminalEscape: string = "\u001b";
   public static readonly arrowUpKey: string = "ArrowUp";
   public static readonly ctrlModifierKey: string = "Ctrl";
   public static readonly macModifierKey: string = "Cmd";
@@ -1262,6 +1288,8 @@ export class Resources {
   public static readonly organizationEditStructure: string = "Edit structure";
   public static readonly organizationDoneEditing: string = "Done editing";
   public static readonly organizationEditIcon: IconName = "account_tree";
+  public static readonly organizationChatButton: string = "Chat";
+  public static readonly organizationChatIcon: IconName = "forum";
   public static readonly organizationStatusKeyLabel: string = "Status key";
   public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.Idle,
     TeammateStatus.Stopped];
@@ -1389,9 +1417,10 @@ export class Resources {
   public static readonly checkAllLabel: string = "Check every provider again";
   public static readonly checkUpdatesLabel: string = "Check for updates";
   public static readonly toolUpdateChecksNote: string = "TeamRun looks for newer versions of Claude Code at downloads.claude.ai, of Codex at releases.openai.com "
-    + "and api.github.com, of GitHub Copilot at api.github.com, and of agents added from the ACP registry at cdn.agentclientprotocol.com, when "
+    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, and of "
+    + "Antigravity's server and of agents added from the ACP registry at cdn.agentclientprotocol.com, when "
     + "Noldova Desktop's Check for updates setting allows it, once after TeamRun starts with Only at start, and whenever you choose Check for "
-    + "updates. At those times, and when you install or update Codex here, it also downloads the app server Codex publishes for your Codex version "
+    + "updates or Check every provider again. At those times, and when you install or update Codex here, it also downloads the app server Codex publishes for your Codex version "
     + "from api.github.com and github.com, so TeamRun's Codex chats stay out of the Codex app's recent chats. Until Noldova Desktop tells it this "
     + "device's choice, it counts the choice as Automatic, so with Only at start or Only when I ask it may still look before your choice arrives: "
     + "github.com/noldova-com/desktop/issues/96.";
@@ -1412,7 +1441,6 @@ export class Resources {
   public static readonly kindInstalledNote: string = "Installed";
   public static readonly kindInstallingNote: string = "Installing…";
   public static readonly kindOwnInstallNote: string = "Not installed · TeamRun installs it";
-  public static readonly kindUpdatesItselfNote: string = "updates on its own";
   public static readonly providerChecksAtOnce: number = 3;
   public static readonly kindToolInstallNote: string = "Not installed · you install it";
   public static readonly kindMissingNote: string = "Not installed";
@@ -2144,6 +2172,18 @@ export class Resources {
     return `${messageId}:${outbound ? "out" : "in"}`;
   }
 
+  public static formatClippedDetailKey(messageId: string, sequence: number): string {
+    return `${messageId}:${sequence}`;
+  }
+
+  public static formatOutputShown(shown: number, length: number): string {
+    return `Showing the first ${shown.toLocaleString("en-US")} of ${length.toLocaleString("en-US")} characters.`;
+  }
+
+  public static formatContentReadStalled(path: string, offset: number): string {
+    return `Reading ${path} stopped advancing at ${offset}.`;
+  }
+
   public static formatQualifiedName(name: string): string {
     return `${Resources.moduleId}${Resources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;
   }
@@ -2293,10 +2333,6 @@ export class Resources {
     return `${label}${Resources.titleSeparator}${Resources.thisComputerLabel}`;
   }
 
-  public static formatReplyProvider(provider: string): string {
-    return `${Resources.replyProviderMark}${provider}`;
-  }
-
   public static formatMention(name: string): string {
     return `${ProtocolResources.mentionMarker}${name}`;
   }
@@ -2438,6 +2474,31 @@ export class Resources {
 
   public static formatReplaceFolderText(attached: string, chosen: string): string {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
+  }
+
+  public static formatRemoveFolderLabel(name: string, missing: boolean): string {
+    return missing ? `Remove ${name} (missing)` : `Remove ${name}`;
+  }
+
+  public static formatExtraFoldersLabel(count: number, missing: number): string {
+    const folders = count === 1 ? "1 extra folder" : `${count} extra folders`;
+    return missing === 0 ? folders : `${folders}, ${missing} missing`;
+  }
+
+  public static formatExtraFoldersShort(count: number): string {
+    return `+${count}`;
+  }
+
+  public static formatExtraFoldersTooltip(label: string, names: readonly string[]): string {
+    return `${label}: ${names.join(", ")}`;
+  }
+
+  public static formatExtraFolderLine(folder: string, missing: boolean): string {
+    return missing ? `${folder} (missing)` : folder;
+  }
+
+  public static formatExtraFoldersRefused(provider: string, reason: string): string {
+    return `${provider} doesn't get extra folders: ${reason}.`;
   }
 
   public static formatAttachedFolderNote(folder: string): string {
@@ -2634,6 +2695,10 @@ export class Resources {
 
   public static formatSavingCheckpointFor(duration: string): string {
     return `${Resources.savingCheckpointLabel} ${duration}`;
+  }
+
+  public static formatCompactingFor(duration: string): string {
+    return `${Resources.compactingLabel} ${duration}`;
   }
 
   public static formatCommandCount(count: number): string {

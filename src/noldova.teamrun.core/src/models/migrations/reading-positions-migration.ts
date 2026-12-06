@@ -18,9 +18,9 @@ export class ReadingPositionsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<{ readonly conversationId: string; readonly updatedAt: string }>(Resources.readingPositionsTable,
       table => {
-        table.addColumn(t => t.conversationId, "TEXT");
-        table.addColumn(Resources.jsonColumn, "TEXT");
-        table.addColumn(t => t.updatedAt, "TEXT");
+        table.addColumn(t => t.conversationId, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.conversationId)
         .addForeignKey<{ readonly id: string }>(t => t.conversationId, Resources.legacyConversationsTable, t => t.id));

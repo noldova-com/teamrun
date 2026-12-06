@@ -28,6 +28,7 @@ import {
   ChatMemberModeParams,
   ChatMemberSettings,
   ChatMemberSettingsParams,
+  ChatMissingFolders,
   ChatPlanFirstParams,
   ComputerUseGrant,
   ComputerUseGrantIdParams,
@@ -185,7 +186,8 @@ export class ChatStoreService {
   };
 
   private static readonly ACTIVE_STATUSES: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
-  private static readonly REPLY_MARK_EVENTS: readonly string[] = [EventName.ReplyThinking, EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded];
+  private static readonly REPLY_MARK_EVENTS: readonly string[] = [EventName.ReplyThinking, EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded,
+    EventName.ReplyCompactionStarted, EventName.ReplyCompactionEnded];
   private static readonly stores: WeakMap<IWindowPartContext, ChatStoreService> = new WeakMap();
   private static readonly sustainFields: readonly string[] = [ProtocolResources.sustainField, ProtocolResources.fallbacksField, ProtocolResources.resetsSoonestFirstField];
 
@@ -280,6 +282,7 @@ export class ChatStoreService {
   private readonly workingTabs: Map<string, () => void> = new Map();
   private readonly thinkingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly savingCheckpointSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly compactingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly busySignal: WritableSignal<number> = signal(0);
   private readonly reloadsSignal: WritableSignal<number> = signal(0);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
@@ -387,6 +390,7 @@ export class ChatStoreService {
   public readonly workingReplies: Signal<readonly Message[]> = computed(() => [...this.workingSignal().values()]);
   public readonly thinkingReplies: Signal<ReadonlySet<string>> = this.thinkingSignal.asReadonly();
   public readonly savingCheckpointReplies: Signal<ReadonlySet<string>> = this.savingCheckpointSignal.asReadonly();
+  public readonly compactingReplies: Signal<ReadonlySet<string>> = this.compactingSignal.asReadonly();
   public readonly runningReply: Signal<Message | null> = computed(() => this.runningReplyOf(this.screenConversationId()));
 
   public constructor(context: IWindowPartContext, terminals: ITerminalLauncher = TerminalLauncher) {
@@ -1301,6 +1305,24 @@ export class ChatStoreService {
     }, this.actionFailed(ChatAction.AttachFolder, conversationId, conversationId));
   }
 
+  public addFolder(conversationId: string, folder: string): Promise<boolean> {
+    return this.perform(async () => {
+      const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderAdd, new ChatFolderAttachParams(conversationId, folder).toJson()));
+      this.storeConversation(conversation);
+    }, this.actionFailed(ChatAction.AddFolder, conversationId, conversationId));
+  }
+
+  public removeFolder(conversationId: string, folder: string): Promise<boolean> {
+    return this.perform(async () => {
+      const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderRemove, new ChatFolderAttachParams(conversationId, folder).toJson()));
+      this.storeConversation(conversation);
+    }, this.actionFailed(ChatAction.RemoveFolder, conversationId, conversationId));
+  }
+
+  public async missingFoldersAsync(conversationId: string): Promise<readonly string[]> {
+    return ChatMissingFolders.fromJson(await this.request(MethodName.ChatFolderCheck, new ConversationIdParams(conversationId).toJson())).missing;
+  }
+
   public detachFolder(conversationId: string): Promise<boolean> {
     return this.perform(async () => {
       const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderDetach, new ConversationIdParams(conversationId).toJson()));
@@ -2174,9 +2196,12 @@ export class ChatStoreService {
         this.captureEvent(event, JSON.stringify([EventName.DetailUpdated, payload.messageId, payload.detail.sequence]));
         this.captureEvent(new Event(EventName.ReplyCheckpointEnded, new MessageIdParams(payload.messageId).toJson()),
           JSON.stringify([EventName.ReplyCheckpointStarted, payload.messageId]));
+        this.captureEvent(new Event(EventName.ReplyCompactionEnded, new MessageIdParams(payload.messageId).toJson()),
+          JSON.stringify([EventName.ReplyCompactionStarted, payload.messageId]));
         this.forgetEvent(JSON.stringify([EventName.ReplyThinking, payload.messageId]));
         this.stopThinking(payload.messageId);
         this.stopSavingCheckpoint(payload.messageId);
+        this.stopCompacting(payload.messageId);
         this.applyDetail(payload);
         break;
       }
@@ -2198,6 +2223,19 @@ export class ChatStoreService {
         const messageId = MessageIdParams.fromJson(event.payload).messageId;
         this.captureEvent(event, JSON.stringify([EventName.ReplyCheckpointStarted, messageId]));
         this.stopSavingCheckpoint(messageId);
+        break;
+      }
+      case EventName.ReplyCompactionStarted: {
+        const messageId = MessageIdParams.fromJson(event.payload).messageId;
+        this.captureEvent(event, JSON.stringify([EventName.ReplyCompactionStarted, messageId]));
+        if (this.workingSignal().has(messageId))
+          this.compactingSignal.update(t => new Set(t).add(messageId));
+        break;
+      }
+      case EventName.ReplyCompactionEnded: {
+        const messageId = MessageIdParams.fromJson(event.payload).messageId;
+        this.captureEvent(event, JSON.stringify([EventName.ReplyCompactionStarted, messageId]));
+        this.stopCompacting(messageId);
         break;
       }
       case EventName.WaitingMessagesChanged: {
@@ -2478,6 +2516,7 @@ export class ChatStoreService {
       this.replaceWorking(open, ChatStoreService.messagesOf(events));
       this.thinkingSignal.update(t => new Set([...t].filter(u => this.workingSignal().has(u))));
       this.savingCheckpointSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
+      this.compactingSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending));
       for (const approval of approvals)
         this.upsertApproval(approval);
@@ -2581,11 +2620,22 @@ export class ChatStoreService {
     });
   }
 
+  private stopCompacting(messageId: string): void {
+    if (!this.compactingSignal().has(messageId))
+      return;
+    this.compactingSignal.update(t => {
+      const next = new Set(t);
+      next.delete(messageId);
+      return next;
+    });
+  }
+
   private trackWorking(message: Message): void {
     const active = ChatStoreService.ACTIVE_STATUSES.includes(message.status);
     if (!active) {
       this.stopThinking(message.id);
       this.stopSavingCheckpoint(message.id);
+      this.stopCompacting(message.id);
     }
     if (!active && !this.workingSignal().has(message.id))
       return;
@@ -2881,14 +2931,23 @@ export class ChatStoreService {
   }
 
   private async fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
-    limit: number = Resources.messagePageSize): Promise<MessagePage> {
-    const params = new MessagePageParams(conversationId, beforeSequence, afterSequence, limit);
-    const page = MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
+    limit: number = Resources.messagePageSize, fillsLimit: boolean = false): Promise<MessagePage> {
+    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit));
+    for (let first = page.messages[0]; fillsLimit && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first); first = page.messages[0]) {
+      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length));
+      if (next.messages.length === 0)
+        break;
+      page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
+    }
     this.chatContextsSignal.update(t => page.messages.reduce((all, message) => ChatContext.merge(all, ChatContext.ofMessage(message)), t));
     this.chatSpeedsSignal.update(t => page.messages.reduce((all, message) => ChatSpeed.merge(all, ChatSpeed.ofMessage(message)), t));
     this.chatThreadsSignal.update(t => page.messages.reduce((all, message) => ChatThread.merge(all, ChatThread.ofMessage(message)), t));
     this.rememberSteers(page.messages);
     return page;
+  }
+
+  private async readPage(params: MessagePageParams): Promise<MessagePage> {
+    return MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
   }
 
   private async fetchAround(conversationId: string, sequence: number): Promise<MessagePage> {
@@ -2913,10 +2972,18 @@ export class ChatStoreService {
 
   private async readHistoryAsync(window: ConversationWindow, source: ConversationHistorySource, start: number,
     end: number): Promise<readonly Message[]> {
-    const page = await this.fetchPage(window.conversationId, end, null, end - start);
+    const index = this.indexFor(window.conversationId);
+    index.beginRead(start, end);
+    let page: MessagePage;
+    try {
+      page = await this.fetchPage(window.conversationId, end, null, end - start, true);
+    }
+    finally {
+      index.endRead(start, end);
+    }
     const kept = page.messages.filter(t => t.sequence < source.length() && (source.heldAt(t.sequence)?.id ?? t.id) === t.id);
     if (this.isHeld(window) && kept.length > 0)
-      this.rememberPage(window, new MessagePage(kept, page.hasEarlier, page.hasLater, page.count));
+      this.rememberBlock(window, new MessagePage(kept, page.hasEarlier, page.hasLater, page.count));
     return page.messages;
   }
 
@@ -3028,6 +3095,12 @@ export class ChatStoreService {
   private rememberPage(window: ConversationWindow, page: MessagePage): void {
     const index = this.indexFor(window.conversationId);
     index.rememberPage(page);
+    window.index.set(index.entries);
+  }
+
+  private rememberBlock(window: ConversationWindow, page: MessagePage): void {
+    const index = this.indexFor(window.conversationId);
+    index.rememberBlock(page);
     window.index.set(index.entries);
   }
 

@@ -17,7 +17,7 @@ describe("OrganizationNode", () => {
   const shape = (nodes: readonly OrganizationNode[]): unknown[] =>
     nodes.map(t => [t.id, t.leader?.id ?? null, t.members.map(u => u.id), t.headcount, t.total, t.hidden, shape(t.departments)]);
 
-  it("nests departments in their order, each with its leader apart from its members in name order, and counts what collapsing it hides, its leader and its nested departments' people too", () => {
+  it("nests departments in their order, each with its leader apart from its members in placement order, and counts what collapsing it hides, its leader and its nested departments' people too", () => {
     const organization = SampleData.organizationOf([
       new Department("design", "Design", "department", OrganizationParent.person, "dee", 1, "c", "u"),
       new Department("build", "Build", "department", OrganizationParent.person, null, 0, "c", "u"),
@@ -26,7 +26,7 @@ describe("OrganizationNode", () => {
       new TeammatePlacement("ada", OrganizationParent.department("design"), 2), new TeammatePlacement("bea", OrganizationParent.department("ui"), 0)]);
 
     expect(shape(OrganizationNode.treeOf(organization, [ada, bea, cy, dee]).departments))
-      .toEqual([["build", null, [], 0, 0, 0, []], ["design", "dee", ["ada", "cy"], 3, 4, 4, [["ui", "bea", [], 1, 1, 1, []]]]]);
+      .toEqual([["build", null, [], 0, 0, 0, []], ["design", "dee", ["cy", "ada"], 3, 4, 4, [["ui", "bea", [], 1, 1, 1, []]]]]);
   });
 
   it("counts a nested department's leader and members once each in what collapsing its parent hides", () => {
@@ -60,14 +60,14 @@ describe("OrganizationNode", () => {
     expect(shape(OrganizationNode.treeOf(organization, [ada]).departments)).toEqual([["design", null, ["ada"], 1, 1, 1, []]]);
   });
 
-  it("puts the placed teammates in no department under the person as its direct reports in name order, a teammate's own reports under it, and leaves a teammate outside the organization out", () => {
+  it("puts the placed teammates in no department under the person as its direct reports in placement order, a teammate's own reports under it and after it among the members, and leaves a teammate outside the organization out", () => {
     const organization = SampleData.organizationOf([new Department("design", "Design", "department", OrganizationParent.person, "ada", 0, "c", "u"), new Department("ui", "UI", "department", OrganizationParent.department("design"), null, 0, "c", "u")],
       [new TeammatePlacement("ada", OrganizationParent.department("design"), 1), new TeammatePlacement("bea", OrganizationParent.department("ui"), 0),
         new TeammatePlacement("fay", OrganizationParent.person, 0), new TeammatePlacement("cy", OrganizationParent.teammate("fay"), 0)]);
     const root = OrganizationNode.treeOf(organization, [fay, ada, dee, bea, cy]);
 
     expect([shape(root.departments), root.directReports.map(t => t.id), root.members.map(t => t.id), root.reports.map(t => t.directReports.map(u => u.id))]).toEqual([
-      [["design", "ada", [], 1, 2, 2, [["ui", null, ["bea"], 1, 1, 1, []]]]], ["fay"], ["cy", "fay"], [["cy"]]
+      [["design", "ada", [], 1, 2, 2, [["ui", null, ["bea"], 1, 1, 1, []]]]], ["fay"], ["fay", "cy"], [["cy"]]
     ]);
     expect(OrganizationNode.treeOf(organization, [ada, bea]).directReports).toEqual([]);
     expect([shape(OrganizationNode.treeOf(SampleData.organizationOf([], []), [bea, ada]).departments), OrganizationNode.treeOf(SampleData.organizationOf([], []), [bea, ada]).directReports.map(t => t.id)])

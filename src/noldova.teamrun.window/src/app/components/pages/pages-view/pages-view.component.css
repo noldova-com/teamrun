@@ -31,7 +31,7 @@
   border-radius: var(--nol-radius-medium);
 }
 
-.row:is(:hover, :focus-within) {
+.row:not(.open):is(:hover, :has(.row-open:is(:focus-visible, [data-nol-state="Focus"]))) {
   background-color: var(--nol-hover);
 }
 
@@ -101,11 +101,12 @@
 
 .row-more {
   position: absolute;
+  inset-block-start: calc(var(--nol-space-2) + (var(--nol-line-panel) - var(--nol-icon-button-target)) / 2);
   inset-inline-end: var(--nol-space-1);
   opacity: 0;
 }
 
-.row:is(:hover, :focus-within) .row-more,
+.row:is(:hover, :has(.row-open:is(:focus-visible, [data-nol-state="Focus"]))) .row-more,
 .row-more[aria-pressed="true"] {
   opacity: 1;
 }

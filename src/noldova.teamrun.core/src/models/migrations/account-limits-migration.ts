@@ -18,9 +18,9 @@ export class AccountLimitsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<{ readonly providerId: string; readonly seenAt: string; readonly resetsAt: string }>(Resources.accountLimitsTable,
       table => {
-        table.addColumn(t => t.providerId, "TEXT");
-        table.addColumn(t => t.seenAt, "TEXT");
-        table.addColumn(t => t.resetsAt, "TEXT").makeNullable();
+        table.addColumn(t => t.providerId, Resources.textColumnType);
+        table.addColumn(t => t.seenAt, Resources.textColumnType);
+        table.addColumn(t => t.resetsAt, Resources.textColumnType).makeNullable();
       },
       constraints => constraints.addPrimaryKey(t => t.providerId));
   }

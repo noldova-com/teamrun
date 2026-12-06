@@ -24,6 +24,7 @@ import { AcpLaunch } from "../../models/acp-launch.js";
 import { AcpMcpTool } from "../../models/acp-mcp-tool.js";
 import { AcpModelMember } from "../../models/acp-model-member.js";
 import type { AcpPermissionSwitch } from "../../models/acp-permission-switch.js";
+import { AntigravityRelease } from "../../models/antigravity-release.js";
 import type { AntigravityServer } from "../../models/antigravity-server.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import { Resources } from "../../resources.js";
@@ -97,6 +98,7 @@ export class AntigravityAgent implements IAcpAgent {
     this.turnModels = new AntigravityModelStore(defaultProfileDirectory, tempRoot);
   }
 
+
   public launch(provider: Provider | null, _requested: RequestedSettings | null = null, _workingDirectory: string | null = null,
     _approvedTools: readonly string[] | null = null, environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
     const chosen = provider?.binaryPath ?? null;
@@ -159,7 +161,7 @@ export class AntigravityAgent implements IAcpAgent {
   }
 
   public formatUnsupported(version: string | null): string | null {
-    return !Object.isNull(version) && Resources.antigravityAcceptedVersionPattern.test(version) ? null : Resources.formatAntigravityUnsupported(version);
+    return AntigravityRelease.accepts(version) ? null : Resources.formatAntigravityUnsupported(version);
   }
 
   public formatSignIn(provider: Provider | null): string {

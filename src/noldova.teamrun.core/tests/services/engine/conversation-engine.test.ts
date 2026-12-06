@@ -40,6 +40,7 @@ import {
   DetailEventPayload,
   DetailKind,
   ErrorCode,
+  FileChangeReader,
   EventName,
   Harness,
   Message,
@@ -1548,6 +1549,57 @@ export class ConversationEngineTests {
   }
 
   @TestMethod
+  public async marksEachFileChangeWithTheChatsScratchFolderAndLeavesCommandsRunInItOutOfTheOutsideNote(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), {});
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const scratch = host.context.chatScratch.pathOf(conversation.id);
+    const outside = parse(folder).root;
+    host.adapter.extraDetails = [
+      new TurnDetail(DetailKind.Command, "probe", { command: "node probe.js > out.log", cwd: join(scratch, "probes") }, null),
+      new TurnDetail(DetailKind.Command, "scratch", { command: "node probe.js", cwd: scratch }, null),
+      new TurnDetail(DetailKind.Command, "ls", { command: "ls", cwd: outside }, null),
+      new TurnDetail(DetailKind.FileChange, "Write", { files: [join(scratch, "probe.js")], changes: [] }, null),
+      new TurnDetail(DetailKind.FileChange, "Edits", ["a.txt"], null)];
+
+    const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Probe it"));
+    await host.engine.waitForIdle();
+    const details = (await host.messages.findAsync(result.replies[0]?.id ?? String.empty))?.details ?? [];
+
+    Assert.areEqual(Resources.formatCommandsOutsideFolders(outside), details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(JSON.stringify([{ files: [join(scratch, "probe.js")], changes: [], scratchRoot: scratch }, ["a.txt"]]),
+      JSON.stringify(details.filter(t => t.kind === DetailKind.FileChange).map(t => t.payload)));
+  }
+
+  @TestMethod
+  public async marksTheFilesACommandSentItsOutputToInsideAndOutsideTheChatsFolderSoTheCardLeavesThemOutAndKeepsItsOtherChanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), { "src.ts": "let a\n" });
+    const outside = ConversationEngineTests.folder(join(host.directory.path, "out"), {});
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const outsideLog = join(outside, "test.log");
+    host.adapter.writeFiles = { "src.ts": "let a;\n", "logs/build.log": String.empty, "notes.txt": "x\n" };
+    host.adapter.extraDetails = [
+      new TurnDetail(DetailKind.Command, "prettier", { command: "npx prettier -w src.ts > logs/build.log 2>&1", cwd: folder,
+        writes: ["src.ts", "logs/build.log"], unnamedWrites: ["."], outputWrites: ["logs/build.log"] }, null),
+      new TurnDetail(DetailKind.Command, "test", { command: `npm test | tee ${outsideLog}`, cwd: folder, writes: [outsideLog], unnamedWrites: ["."],
+        outputWrites: [outsideLog, 3] }, null),
+      new TurnDetail(DetailKind.Command, "cat", { command: "cat < notes.txt", cwd: folder, writes: [], unnamedWrites: ["."] }, null)];
+    host.adapter.afterDetails = (): void => writeFileSync(outsideLog, String.empty);
+
+    const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Format and test"));
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync(result.replies[0]?.id ?? String.empty);
+    const names = (edits: readonly { readonly path: string }[]): string => edits.map(t => parse(t.path).base).sort().join("|");
+
+    Assert.isNotNull(reply);
+    if (Object.isNull(reply))
+      return;
+    Assert.areEqual("build.log|notes.txt|src.ts|test.log", names(new FileChangeReader().editsOf(reply)));
+    Assert.areEqual("notes.txt|src.ts", names(new FileChangeReader().editedFilesOf(reply)));
+  }
+
+  @TestMethod
   public async listsTheFilesACommandNamedOutsideTheChatsFolderWithTheirDiffsAndNoNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
     ConversationEngineTests.folder(join(host.directory.path, "repo"), {});
@@ -1574,7 +1626,7 @@ export class ConversationEngineTests {
       files: [greet, notes], status: Resources.completedStatus, changes: [
         { path: greet, kind: Resources.addKind, diff: `--- /dev/null\n+++ ${greet}\n@@ -0,0 +1,1 @@\n+echo hi` },
         { path: notes, kind: Resources.updateKind, diff: `--- ${notes}\n+++ ${notes}\n@@ -1,2 +1,3 @@\n one\n two\n+three` }
-      ], source: Resources.workingTreeSource
+      ], source: Resources.workingTreeSource, scratchRoot: host.context.chatScratch.pathOf(conversation.id)
     }), JSON.stringify(listed?.payload));
     Assert.isFalse(details.some(t => t.kind === DetailKind.Note));
   }

@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { join, resolve } from "node:path";
+
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, ContextUsage, DetailKind, QuestionAnswer } from "@noldova/teamrun.protocol";
-import { DeltaStream, InvalidOperationException, PiTurn, Resources } from "@noldova/teamrun.providers";
+import { DeltaStream, InvalidOperationException, PiTurn, Resources, UsageValues } from "@noldova/teamrun.providers";
 
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -29,6 +31,24 @@ export class PiTurnTests {
     Assert.areEqual(JSON.stringify([{ type: "extension_ui_response", id: "a1", confirmed: false }]), JSON.stringify(replies));
     Assert.isTrue(listener.texts[0]!.startsWith(Resources.formatPiApprovalFailed("")));
     Assert.areEqual(0, listener.asks.length);
+  }
+
+  @TestMethod
+  public async confirmsAFileToolInsideTheChatsScratchFolderWithoutAskingAndAsksForEveryOtherTool(): Promise<void> {
+    const scratch = resolve("/data/scratch/c1");
+    const listener = new RecordingTurnListener();
+    const replies: JsonObject[] = [];
+    const turn = new PiTurn(listener, new DeltaStream(listener, 1000), message => replies.push(message), [], scratch);
+    const confirm = (id: string, toolName: string, input: JsonObject): JsonObject =>
+      ({ type: "extension_ui_request", id, method: "confirm", title: Resources.piApprovalTitle, message: JSON.stringify({ toolName, input }) });
+
+    PiTurnTests.feed(turn, confirm("w1", "write", { path: join(scratch, "probe.js"), content: "x" }), confirm("e1", "edit", { path: join(scratch, "deep", "notes.md") }),
+      confirm("o1", "write", { path: resolve("/repo/a.ts") }), confirm("x1", "edit", { path: join(scratch, "..", "c2", "x.js") }), confirm("r1", "write", { path: "probe.js" }),
+      confirm("b1", "bash", { command: `rm -rf ${scratch}`, path: scratch }));
+    await Wait.until(() => replies.length === 6, "Pi did not get the six answers.");
+
+    Assert.areEqual("w1:true,e1:true,o1:false,x1:false,r1:false,b1:false", replies.map(t => `${String(t["id"])}:${String(t["confirmed"])}`).join(","));
+    Assert.areEqual("o1,x1,r1,b1", listener.asks.map(t => t.providerRequestId).join(","));
   }
 
   @TestMethod
@@ -83,7 +103,7 @@ export class PiTurnTests {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);
 
-    PiTurnTests.feed(turn, { type: "compaction_end", reason: "manual", result: { summary: "S" }, aborted: false },
+    PiTurnTests.feed(turn, { type: "compaction_start", reason: "manual" }, { type: "compaction_end", reason: "manual", result: { summary: "S" }, aborted: false },
       { type: "compaction_end", reason: "manual", aborted: true },
       { type: "compaction_end", reason: "threshold", aborted: true },
       { type: "compaction_end", reason: "manual", aborted: false, errorMessage: "Nothing to compact" },
@@ -91,6 +111,7 @@ export class PiTurnTests {
     await turn.drainAsync();
 
     Assert.areEqual(JSON.stringify([Resources.piCompacted, Resources.formatPiCompactionFailed("too large")]), JSON.stringify(listener.details.map(t => t.text)));
+    Assert.areEqual("true,false,false,false,false,false", listener.compactions.join(","));
   }
 
   @TestMethod
@@ -204,6 +225,57 @@ export class PiTurnTests {
     Assert.areEqual(JSON.stringify(["c1", "c2"]), JSON.stringify(listener.details.map(t => t.providerItemId)));
     Assert.areEqual(JSON.stringify(["c1", "c2"]), JSON.stringify(listener.finishedDetails.map(t => t.providerItemId)));
     Assert.areEqual(TurnOutcome.Completed, turn.outcome);
+  }
+
+  @TestMethod
+  public async givesACommandToolItsShellCommandAndTheToolsLanguage(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "npm test" } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "powershell", args: { command: "Get-ChildItem" } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "bash", args: {} },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "write", args: { path: "a.ts", command: "x" } });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([["npm test", "bash"], ["Get-ChildItem", "powershell"], [null, null], [null, null]]),
+      JSON.stringify(listener.details.map(t => ["shellCommand", "shellLanguage"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+  }
+
+  @TestMethod
+  public async namesTheLanguageOfTheFileItsReadToolReadsAsUnnumberedOutput(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "read", args: { path: "src/a.py", offset: 3 } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "read", args: { path: "README" } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "read", args: {} },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "write", args: { path: "a.ts" } });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([["py", null], [null, null], [null, null], [null, null]]),
+      JSON.stringify(listener.details.map(t => ["readOutputLanguage", "readOutputNumbered"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+  }
+
+  @TestMethod
+  public async namesTheFilesItsCommandsWriteAndSendTheirOutputToInEachShell(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "npx prettier -w a.ts > logs/fmt.log 2>&1" } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "powershell", args: { command: "npm test | Tee-Object -FilePath 'test out.log'" } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "bash", args: { command: "sort < in.txt" } },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "bash", args: { command: "echo 'x" } },
+      { type: "tool_execution_start", toolCallId: "c5", toolName: "bash" });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([
+      [["logs/fmt.log"], ["."], ["logs/fmt.log"]],
+      [["test out.log"], ["."], ["test out.log"]],
+      [[], [], []],
+      [null, null, null],
+      [null, null, null]
+    ]), JSON.stringify(listener.details.map(t => ["writes", "unnamedWrites", "outputWrites"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
   }
 
   @TestMethod

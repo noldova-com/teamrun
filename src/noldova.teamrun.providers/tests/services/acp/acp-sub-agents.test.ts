@@ -9,8 +9,9 @@
 import { BackgroundTasksService, TurnOutcome, TurnRequest, TurnTools, WakeTurn } from "@noldova/teamrun.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalKind, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider, RequestedSettings, SenderEnvironment, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
-import { AcpSubAgents, AcpTurn, NodeProcessStarter, Resources } from "@noldova/teamrun.providers";
+import { ApprovalKind, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider, RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SubAgent,
+  SubAgentStatus } from "@noldova/teamrun.protocol";
+import { AcpSubAgents, AcpTurn, NodeProcessStarter, Resources, UsageValues } from "@noldova/teamrun.providers";
 import { AntigravitySubAgentRecording } from "../../fixtures/antigravity-sub-agent.recording.js";
 import { CopilotSubAgentEndsRecording } from "../../fixtures/copilot-sub-agent-ends.recording.js";
 import { CopilotSubAgentRecording } from "../../fixtures/copilot-sub-agent.recording.js";
@@ -380,6 +381,21 @@ export class AcpSubAgentsTests {
     Assert.areEqual(JSON.stringify(new SubAgent("tool-1", "general-purpose", "Sleep 120 then report", "grok-4.7", SubAgentStatus.Stopped, true, 0, 0, 15016,
       "Subagent was cancelled").toJson()), JSON.stringify(AcpSubAgentsTests.rows(listener).at(-1)));
     Assert.areEqual(10150, AcpSubAgentsTests.rows(listener).findLast(t => t[Resources.statusField] === SubAgentStatus.Running)?.["durationMs"]);
+  }
+
+  @TestMethod
+  @TestData("Grok", "allow-once", "txt|true")
+  @TestData("Copilot", "allow", "txt|null")
+  @TestData("Antigravity", "allow", "txt|null")
+  public async namesTheLanguageOfTheFileARecordedReadCallReadsAndMarksGroksNumberedOutput(provider: string, decision: string, expected: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(decision, decision, decision);
+
+    await AcpSubAgentsTests.play(AcpSubAgentsTests.readRecordingOf(provider), listener, false, provider);
+
+    const read = listener.details.findLast(t => UsageValues.fieldOf(t.payload, Resources.toolField) === Resources.acpReadKind)?.payload;
+    Assert.areEqual(expected, `${String(UsageValues.fieldOf(read, ProtocolResources.readOutputLanguageField) ?? null)}|${
+      String(UsageValues.fieldOf(read, ProtocolResources.readOutputNumberedField) ?? null)}`);
   }
 
   @TestMethod
@@ -857,6 +873,10 @@ export class AcpSubAgentsTests {
   private static antigravityStart(toolCallId: string, status: string, output: string): [JsonObject, JsonObject] {
     return [{ method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId, title: "Running start_subagent", kind: "other", status: "in_progress",
       rawInput: {} } } }, { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId, status, rawOutput: output } } }];
+  }
+
+  private static readRecordingOf(provider: string): readonly JsonObject[] {
+    return provider === "Grok" ? GrokSubAgentRecording.completed : provider === "Copilot" ? CopilotSubAgentRecording.completed : AntigravitySubAgentRecording.ended;
   }
 
   private static updateOf(message: JsonObject): JsonObject | undefined {

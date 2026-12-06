@@ -8,20 +8,23 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { AttachmentContent, DetailKind, FileChangeSummary, type Message, MessageDetail, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, SubAgent,
-  SubAgentStatus } from "@noldova/teamrun.protocol";
+import { AttachmentContent, ContentClip, ContentRange, DetailKind, FileChangeSummary, type Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName,
+  PlanStep, PlanStepStatus, ReplyPlan, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { Announcer, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
-import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
+import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
-import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
+import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
@@ -241,6 +244,23 @@ describe("ActivityBlockComponent", () => {
     expect(summary()).toBe("Ran 1 command, added 1 file, edited 2 files, read 1 file");
   });
 
+  it("loads the output the runtime clipped from an open step's card when the card asks for it", async () => {
+    const clip = new ContentClip("$.\"text\"", 300_000);
+    const clipped: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp, null, [clip])
+    ]);
+    const context = SampleData.createContext().answer(MethodName.MessageContentRead, () => new ContentRange("> ls\nfile.txt\nmore.txt", 300_000, true).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([0]));
+
+    render(expansion, clipped);
+
+    await Wait.until(() => expect(context.count(MethodName.MessageContentRead)).toBe(1));
+    const read = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead)).map(t => MessageContentReadParams.fromJson(t.parameters));
+    expect(read.map(t => [t.messageId, t.sequence, t.path, t.offset])).toEqual([[clipped.id, 0, clip.path, 0]]);
+  });
+
   it("remembers in the reply's expansion which steps are open and which show all their lines", async () => {
     const expansion = new ReplyExpansion();
     const fixture = render(expansion);
@@ -257,6 +277,37 @@ describe("ActivityBlockComponent", () => {
     await click(fixture, element.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
     expect([...expansion.activity()]).toEqual([]);
     expect(element.querySelector(".nol-tool-call-output")).toBeNull();
+  });
+
+  it("highlights a command as shell and a printed .ts file as TypeScript, shows a command's ANSI colors without their escapes, and leaves other output plain", async () => {
+    TestBed.configureTestingModule({ providers: [provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki] });
+    const source = "const a: number = 1;\nexport { a };";
+    const colored = "\u001b[32mok\u001b[0m 3 tests";
+    const commands: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, "$ sed -n '1,2p' a.ts\n", { command: "sed -n '1,2p' a.ts", exitCode: 0, shellCommand: "sed -n '1,2p' a.ts",
+        shellLanguage: "bash", shellOutputLanguage: "ts", shellOutput: source }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Command, "$ npm test\n", { command: "npm test", exitCode: 0, shellCommand: "npm test", shellLanguage: "bash",
+        shellOutput: colored }, SampleData.timestamp),
+      new MessageDetail(2, DetailKind.Command, "$ ls\n", { command: "ls", exitCode: 0, shellCommand: "ls", shellLanguage: "bash", shellOutput: "a.ts\nb.ts" },
+        SampleData.timestamp)
+    ]);
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([0, 1, 2]));
+    const fixture = render(expansion, commands);
+    const cards = new ToolCallCards(fixture.nativeElement as HTMLElement);
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(ToolCallCards.tokensOf(cards.outputOf(0))).toBeGreaterThan(0);
+      expect(cards.coloredInputs()).toEqual([true, true, true]);
+    }, MarkdownWait.coldImport);
+    const read = cards.outputOf(0);
+    const test = cards.outputOf(1);
+    const list = cards.outputOf(2);
+
+    expect(read?.textContent).toBe(source);
+    expect(test?.textContent).toBe("ok 3 tests");
+    expect(test?.querySelector("span[style*='color']")?.textContent).toBe("ok");
+    expect([list?.textContent, list?.querySelectorAll("span").length, ToolCallCards.tokensOf(list)]).toEqual(["a.ts\nb.ts", 0, 0]);
   });
 
   it("folds a sub-agent into one row that opens onto its plan, its usage and its own steps, and remembers which of them are open and how many show", async () => {
@@ -371,6 +422,76 @@ describe("ActivityBlockComponent", () => {
     expect(failedToggle(fixture)?.textContent).toContain("make");
     expect([untouched, closed, isKept, drawnAgain, failedToggle(again)?.getAttribute("aria-expanded")]).toEqual(["true", "false", true, "false", "true"]);
     expect([[...expansion.activity()], [...expansion.activityClosed()]]).toEqual([[3], []]);
+  });
+
+  it("renders a thought's Markdown as a reply's text is rendered, with no raw marks", async () => {
+    TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Reasoning, "Weighing the parser.\n**Then** the `build`.", null, SampleData.timestamp)
+    ]);
+    const thought = render(new ReplyExpansion(), thinking, true);
+    const root = thought.nativeElement as HTMLElement;
+    await click(thought, root.querySelector<HTMLButtonElement>("button.step"));
+    await Wait.until(() => expect(root.querySelector(".step-thought strong")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect([PartReads.texts(root, ".step-thought strong"), PartReads.texts(root, ".step-thought code"), PartReads.texts(root, ".step-thought").some(t => t.includes("**"))])
+      .toEqual([["Then"], ["build"], false]);
+  });
+
+  it("links a bare chat id in a thought by the chat's title, as a reply's text, and hands the link on to open", async () => {
+    TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Reasoning, "Weighing the release.\nAstra asked from chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f first.", null, SampleData.timestamp)
+    ]);
+    const thought = render(new ReplyExpansion(), thinking, true);
+    thought.componentRef.setInput("chatTitleOf", (chatId: string): string | null => chatId === "0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f" ? "Release plan" : null);
+    const opened: string[] = [];
+    thought.componentInstance.linkOpen.subscribe(t => void opened.push(t.url));
+    const root = thought.nativeElement as HTMLElement;
+    await click(thought, root.querySelector<HTMLButtonElement>("button.step"));
+    await Wait.until(() => expect(root.querySelector(".step-thought a")).not.toBeNull(), MarkdownWait.coldImport);
+
+    PartReads.one(root, ".step-thought a").click();
+
+    expect([PartReads.text(root, ".step-thought"), opened]).toEqual(["Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
+  });
+
+  it("renders a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks and a chat id it has no title for as written", async () => {
+    TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    const exploring = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+        new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, "Found **it** in `parser.ts` from chat 0192e4f0-7c1a-7b2e-9d3f-000000000000.", { toolUseId: "ta" }, SampleData.timestamp)
+    ]);
+    const agent = render(new ReplyExpansion(), exploring);
+    const root = agent.nativeElement as HTMLElement;
+    await click(agent, root.querySelector<HTMLButtonElement>(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+    await Wait.until(() => expect(root.querySelector(".sub-agent-output strong")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect([PartReads.texts(root, ".sub-agent-output p"), PartReads.texts(root, ".sub-agent-output code"), PartReads.texts(root, ".sub-agent-output").some(t => t.includes("**"))])
+      .toEqual([["claude-haiku-5 · 3 tool uses · 1,200 tokens", "Found it in parser.ts from chat 0192e4f0-7c1a-7b2e-9d3f-000000000000."], ["parser.ts"], false]);
+  });
+
+  it("cuts a long sub-agent result to the step bodies' first lines, and shows the rest from Show more", async () => {
+    TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    const items = Array.from({ length: 9 }, (_, i) => `- item ${i + 1}`).join("\n");
+    const exploring = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+        new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, items, { toolUseId: "ta" }, SampleData.timestamp)
+    ]);
+    const agent = render(new ReplyExpansion(), exploring);
+    const root = agent.nativeElement as HTMLElement;
+    await click(agent, root.querySelector<HTMLButtonElement>(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+    await Wait.until(() => expect(root.querySelector(".sub-agent-output li")).not.toBeNull(), MarkdownWait.coldImport);
+    const more = PartReads.buttonOf(root.querySelector(".nol-tool-call-result .step-more"));
+    const cut = [PartReads.texts(root, ".sub-agent-output li"), more.textContent?.trim(), more.getAttribute("aria-expanded")];
+
+    await click(agent, more);
+    await Wait.until(() => expect(root.querySelectorAll(".sub-agent-output li")).toHaveLength(9));
+
+    expect([cut, more.textContent?.trim(), more.getAttribute("aria-expanded")]).toEqual([[["item 1", "item 2", "item 3", "item 4"], "Show more", "false"],
+      "Show less", "true"]);
   });
 
   it("shows the Activity panel's steps as compact rows with each kind's glyph and a thought glyph for reasoning, and opens each body below its row", async () => {
@@ -683,8 +804,7 @@ describe("ActivityBlockComponent", () => {
       AppearanceFixture.expectPixels(box(usage).right, box(section).right);
       AppearanceFixture.expectPixels(box(plan).top - box(row.querySelector(".nol-tool-call-result .nol-tool-call-section-header")!).bottom, space(1));
       AppearanceFixture.expectPixels(box(usage).top - box(plan).bottom, space(1));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(usage).fontSize), AppearanceFixture.measureLook("text-code"));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(usage).borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
+      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(usage).fontSize), AppearanceFixture.measureLook("text-message"));
       expect(box(children).top).toBeGreaterThanOrEqual(box(usage).bottom);
       expect(box(first.querySelector(".nol-tool-call-title")!).left).toBeGreaterThan(box(title).left);
       expect(box(first).right).toBeLessThanOrEqual(box(row).right);

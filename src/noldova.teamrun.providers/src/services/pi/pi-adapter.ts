@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, ProfileSearch, SharedMcpRefusal, SignInCheck,
+import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, ProfileSearch, SharedMcpRefusal, SignInCheck, type IProviderKindInstallation,
   SharedMcpFailure, SharedMcpFailureKind, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, type TurnSteer, type TurnTools } from "@noldova/teamrun.core";
 import { AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderProfile,
   type ProviderSignInCommand, ReplyAction, type RequestedSettings, Resources as ProtocolResources, SenderEnvironment, type SharedMcpServerDefinition }
@@ -37,6 +37,7 @@ import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
 import type { ExecutableVersionReader } from "../executables/executable-version.reader.js";
 import { FailureDescriber } from "../failure-describer.js";
+import type { NpmFoundInstallation } from "../installs/npm-found-installation.js";
 import { ServedToolNames } from "../mcp/served-tool-names.js";
 import { SharedMcpLaunch } from "../mcp/shared-mcp-launch.js";
 import { OwnMcpServersFile } from "../own-mcp-servers-file.js";
@@ -71,6 +72,7 @@ export class PiAdapter implements IProviderAdapter {
   private readonly versionReader: ExecutableVersionReader;
   private readonly promptTimeout: number;
   private readonly idleTimer: ITimer;
+  private readonly npm: NpmFoundInstallation | null;
   private readonly clients: Set<PiRpcClient> = new Set();
   private readonly running: Set<string> = new Set();
   private readonly closing: Set<string> = new Set();
@@ -85,7 +87,7 @@ export class PiAdapter implements IProviderAdapter {
 
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter,
     runner: CommandRunner, timings: ProviderTimings, versionReader: ExecutableVersionReader, locate: () => ProcessCommand | null = CommandSource.none,
-    promptTimeout: number = Resources.piCompactTimeout, idleTimer: ITimer = new NodeTimer()) {
+    promptTimeout: number = Resources.piCompactTimeout, idleTimer: ITimer = new NodeTimer(), npm: NpmFoundInstallation | null = null) {
     this.usualFolder = UsualFolder.of(environment, Resources.piAgentDirectoryVariable, Resources.piAgentDirectoryName);
     this.descriptor = new ProviderKind(Resources.piKindId, Resources.piDisplayName, true, false, null,
       new ProviderProfile(Resources.piAgentDirectoryVariable, Resources.piSignInCommand, this.usualFolder, Resources.piSignInCommand),
@@ -99,6 +101,11 @@ export class PiAdapter implements IProviderAdapter {
     this.versionReader = versionReader;
     this.promptTimeout = promptTimeout;
     this.idleTimer = idleTimer;
+    this.npm = npm;
+  }
+
+  public get installation(): IProviderKindInstallation | undefined {
+    return this.npm?.isNpmInstall === true ? this.npm : undefined;
   }
 
   public async readSignInCommand(_provider: Provider): Promise<ProviderSignInCommand | null> {
@@ -201,7 +208,8 @@ export class PiAdapter implements IProviderAdapter {
         throw error;
       }
       const current = client;
-      const turn = new PiTurn(listener, stream, message => current.send(message), request.tools?.approvedTools ?? []);
+      const turn = new PiTurn(listener, stream, message => current.send(message), request.tools?.approvedTools ?? [],
+        request.scratchDirectory);
       const stop = (): void => {
         turn.settle(TurnOutcome.Interrupted);
         current.request(Resources.piAbortCommand, {}, this.timings.interruptTimeout).catch(() => undefined);

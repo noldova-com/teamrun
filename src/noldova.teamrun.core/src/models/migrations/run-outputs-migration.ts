@@ -20,12 +20,12 @@ export class RunOutputsMigration extends SqlMigration {
     builder.createTable<{ readonly chatId: string; readonly messageId: string; readonly site: string; readonly block: number; readonly updatedAt: string }>(
       Resources.runOutputsTable,
       table => {
-        table.addColumn(t => t.chatId, "TEXT");
-        table.addColumn(t => t.messageId, "TEXT");
-        table.addColumn(t => t.site, "TEXT");
-        table.addColumn(t => t.block, "INTEGER");
-        table.addColumn(Resources.jsonColumn, "TEXT");
-        table.addColumn(t => t.updatedAt, "TEXT");
+        table.addColumn(t => t.chatId, Resources.textColumnType);
+        table.addColumn(t => t.messageId, Resources.textColumnType);
+        table.addColumn(t => t.site, Resources.textColumnType);
+        table.addColumn(t => t.block, Resources.integerColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+        table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.messageId, t => t.site, t => t.block)
         .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));

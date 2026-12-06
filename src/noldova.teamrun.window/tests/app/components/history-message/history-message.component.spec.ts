@@ -70,7 +70,7 @@ import {
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 import { TerminalRunBusy, TerminalRunEnd, TerminalRunNotTypedException, TerminalRunOutcome, TerminalShellKind } from "@noldova/terminal.window";
-import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, MessageComponent, ShellRun, ThemeMode } from "@noldova/ui.components.angular";
+import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -83,6 +83,8 @@ import { AuthorLook } from "../../../fixtures/author-look.fixture";
 import { AvatarLook } from "../../../fixtures/avatar-look.fixture";
 import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
+import { ChatDetailCase } from "../../../fixtures/chat-detail-case.fixture";
+import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
 import { ChipLookCase } from "../../../fixtures/chip-look-case.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
@@ -106,6 +108,7 @@ import { PlanFirstCase } from "../../../fixtures/plan-first-case.fixture";
 import { PlanStepShown } from "../../../fixtures/plan-step-shown.fixture";
 import { PlanTitleCase } from "../../../fixtures/plan-title-case.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
+import { ReplyHeader } from "../../../fixtures/reply-header.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -129,9 +132,11 @@ import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
@@ -266,6 +271,9 @@ describe("HistoryMessageComponent", () => {
   beforeEach(() => {
     AppearanceFixture.apply();
     context = SampleData.createContext();
+    context.changeSetting(Resources.showWakeReasonSetting, true);
+    context.changeSetting(Resources.showTokenCountsSetting, true);
+    ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp) + 12_000);
     shown = signal(true);
     TestBed.configureTestingModule({
@@ -283,6 +291,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   afterEach(() => {
+    ChatDetails.release(context);
     ImageViewerService.release(context);
     ChatPages.release(context);
     ChatStoreService.release(context);
@@ -486,6 +495,8 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     expect(element().textContent).toContain("Done.");
     expect(element().textContent).not.toContain("Generated image");
+    expect([textOf("nol-teamrun-edited-files .header .chevron"), element().querySelector("nol-teamrun-edited-files .path")]).toEqual(["chevron_right", null]);
+    await click(element().querySelector("nol-teamrun-edited-files button.header"));
     expect(textOf("nol-teamrun-edited-files .path")).toBe("D:\\other\\a.ts");
     expect(element().querySelector(".nol-message-status, .nol-chip")).toBeNull();
 
@@ -503,6 +514,236 @@ describe("HistoryMessageComponent", () => {
 
     await click(toggle);
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
+  });
+
+  it("leaves out of a finished reply's files card, its rows and its counts, the files its commands sent their output to, and shows no card when they are all it changed", async () => {
+    const changed = (changes: readonly Record<string, string | boolean>[]): MessageDetail[] => [
+      detail(0, DetailKind.Command, "> npx prettier -w src.ts > build.log", { tool: "Bash", writes: ["src.ts", "build.log"], unnamedWrites: ["."],
+        outputWrites: ["build.log"] }),
+      detail(1, DetailKind.FileChange, "Changed files", { files: changes.map(t => t["path"]), status: "completed", source: "workingTree", changes }),
+      detail(2, DetailKind.Text, "Done.")
+    ];
+    const source = { path: "D:\\repo\\src.ts", kind: "update", diff: "@@ -1 +1 @@\n-let a\n+let a;\n" };
+    const log = { path: "D:\\repo\\build.log", kind: "add", diff: "@@ -0,0 +1,2 @@\n+checked\n+done\n", commandOutput: true };
+    const card = async (): Promise<unknown[]> => {
+      await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
+      if (textOf("nol-teamrun-edited-files .header .chevron") === "chevron_right")
+        await click(element().querySelector("nol-teamrun-edited-files button.header"));
+      return [[...element().querySelectorAll("nol-teamrun-edited-files .header > span:not(.chevron)")].map(t => t.textContent?.trim()),
+        [...element().querySelectorAll("nol-teamrun-edited-files .path")].map(t => t.textContent?.trim())];
+    };
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([source])));
+    const alone = await card();
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([source, log])));
+    const withLog = await card();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([{ ...source, commandOutput: false }, log])));
+    const markedFalse = await card();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([log])));
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
+
+    const title = Resources.formatActivitySummary(TestBed.inject(FormatterService).fileChangeParts(["update"]));
+    expect(alone).toEqual([[Resources.editedFilesGlyph, title, "+1-1"], ["src.ts"]]);
+    expect([withLog, markedFalse]).toEqual([alone, alone]);
+    expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
+  });
+
+  describe("the text a working reply writes between its steps", () => {
+    const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" });
+    const narration = detail(1, DetailKind.Text, "Now the edit.");
+    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
+    const running = (...details: MessageDetail[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
+    const shownTexts = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
+      .map(t => Required.of(t.textContent).trim());
+    const blockTexts = (): string[] => [...element().querySelectorAll("nol-teamrun-activity-block .step-text")].map(t => Required.of(t.textContent).trim());
+
+    it("keeps its newest text in view under the open block until its next step starts, then folds it into the block in order, and shows its answer under the block", async () => {
+      render(running(ls, narration));
+      await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
+      await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+      const before = box("nol-teamrun-activity-block");
+      const shownBefore = Required.of([...element().querySelectorAll<HTMLElement>(".nol-markdown-view")].find(t => Object.isNull(t.closest("nol-teamrun-activity-block"))))
+        .getBoundingClientRect();
+
+      expect(blockTexts()).toEqual([]);
+      expect(shownBefore.top).toBeGreaterThanOrEqual(before.bottom);
+
+      await show(running(ls, narration, edit));
+      await Wait.until(() => expect(blockTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
+      await frames(() => element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")[1]?.textContent === "Edit: D:\\other\\a.ts");
+      const after = box("nol-teamrun-activity-block");
+
+      expect(shownTexts()).toEqual([]);
+      expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls", "Edit: D:\\other\\a.ts"]);
+      const order = [...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title, nol-teamrun-activity-block .step-text")].map(t => Required.of(t.textContent).trim());
+      expect(order).toEqual(["> ls", "Now the edit.", "Edit: D:\\other\\a.ts"]);
+      expect(after.top).toBe(before.top);
+      expect(after.height).toBeGreaterThan(before.height);
+
+      await show(running(ls, narration, edit, detail(3, DetailKind.Text, "Done.")));
+      await Wait.until(() => expect(shownTexts()).toEqual(["Done."]), MarkdownWait.coldImport);
+      const answer = Required.of([...element().querySelectorAll<HTMLElement>(".nol-markdown-view")].find(t => Object.isNull(t.closest("nol-teamrun-activity-block"))))
+        .getBoundingClientRect();
+
+      expect(blockTexts()).toEqual(["Now the edit."]);
+      expect(answer.top).toBeGreaterThanOrEqual(box("nol-teamrun-activity-block").bottom);
+    });
+
+    it("holds its folds while the reader is away from the feed's end, through its next step and its end, folds once they are back, and starts another reply folded", async () => {
+      render(running(ls, narration));
+      fixture.componentRef.setInput("isReaderAtEnd", false);
+      await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
+
+      await show(running(ls, narration, edit));
+      expect(shownTexts()).toEqual(["Now the edit."]);
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
+      await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit.", "Done."]), MarkdownWait.coldImport);
+
+      fixture.componentRef.setInput("isReaderAtEnd", true);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(shownTexts()).toEqual(["Done."]);
+
+      fixture.componentRef.setInput("isReaderAtEnd", false);
+      await show(new Message("m9", "c1", 3, MessageAuthor.Provider, "m1", MessageStatus.Completed, [ls, detail(1, DetailKind.Text, "Then this."), edit,
+        detail(3, DetailKind.Text, "Over.")], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp));
+      await Wait.until(() => expect(shownTexts()).toEqual(["Over."]), MarkdownWait.coldImport);
+    });
+
+    it("shows all the text of a working reply that has called no tool yet, as a finished one does", async () => {
+      render(running(detail(0, DetailKind.Text, "Reading the issue."), detail(1, DetailKind.Text, "It asks for one change.")));
+
+      await Wait.until(() => expect(shownTexts()).toEqual(["Reading the issue.", "It asks for one change."]), MarkdownWait.coldImport);
+      expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
+    });
+  });
+
+  describe("the Chat details settings", () => {
+    const wake = detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" });
+    const compaction = detail(0, DetailKind.Note, "Compacted the session after it sat idle.", { source: "wake", idleCompaction: true });
+    const step = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" });
+    const reply = (status: MessageStatus, note: MessageDetail = wake): Message =>
+      new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [note, step, detail(2, DetailKind.Text, "The tests passed.")],
+        new Provenance("a1", new RequestedSettings("codex", "gpt-5", "high"), new ObservedSettings("codex", "gpt-5", null, "1.0"), "s1", false, null, null, everyFigure),
+        SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
+    const lines = (): (string | null)[] => [textOf(".wake-note"), textOf(".activity-step-title"), statsButton()?.textContent?.trim() ?? null];
+    const expectSameBox = (actual: DOMRect, expected: DOMRect): void => {
+      AppearanceFixture.expectPixels(actual.left, expected.left);
+      AppearanceFixture.expectPixels(actual.top, expected.top);
+      AppearanceFixture.expectPixels(actual.width, expected.width);
+      AppearanceFixture.expectPixels(actual.height, expected.height);
+    };
+
+    it("shows a running reply's live step and hides why a reply started and its token counts by default, keeping the stats button as an icon", async () => {
+      ChatDetails.release(context);
+      const fresh = SampleData.createContext();
+      ChatDetails.register(fresh);
+      render(reply(MessageStatus.Running));
+      const running = lines();
+
+      await show(reply(MessageStatus.Completed));
+
+      expect([running, lines(), statsButton()?.getAttribute("aria-label")]).toEqual([[null, "> npm test", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
+      ChatDetails.release(fresh);
+    });
+
+    it.each([
+      new ChatDetailCase("why a reply started", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, wake),
+      new ChatDetailCase("why an idle compaction started a reply", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, compaction),
+      new ChatDetailCase("the live step", Resources.showLiveStepSetting, ".activity-step", MessageStatus.Running, wake)
+    ])("drops only $line with its switch off, at once, and moves what follows up by its height and gap, at the same text start", async ({ setting, selector, status, note }) => {
+      render(reply(status, note));
+      await fixture.whenStable();
+      const line = box(selector);
+      const next = Required.of(one(selector).parentElement?.nextElementSibling ?? one(selector).nextElementSibling);
+      const before = next.getBoundingClientRect();
+      const header = box(".nol-message-header");
+      const others = [selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
+
+      context.changeSetting(setting, false);
+      fixture.detectChanges();
+      const after = next.getBoundingClientRect();
+      const gap = before.top - line.bottom;
+
+      expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
+        .toEqual([null, ...others]);
+      AppearanceFixture.expectPixels(after.top, before.top - line.height - gap);
+      AppearanceFixture.expectPixels(after.left, before.left);
+      expectSameBox(box(".nol-message-header"), header);
+
+      context.changeSetting(setting, true);
+      fixture.detectChanges();
+      expectSameBox(box(selector), line);
+    });
+
+    it.each([
+      new ChatDetailProviderCase("claude", "claude-opus-5", "> npm test", { tool: "Bash", input: { command: "npm test" }, toolUseId: "t1" }, true, true),
+      new ChatDetailProviderCase("codex", "gpt-5", "> npm test", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" }, true, true),
+      new ChatDetailProviderCase("pi", "model-1", "> npm test", { tool: "bash", input: { command: "npm test" }, toolUseId: "call-1" }, true, false),
+      new ChatDetailProviderCase("copilot", "gpt-5", "Run the tests", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "Run the tests",
+        rawInput: { command: "npm test", description: "Run the tests", initial_wait: 30, mode: "sync" }, files: [], tool: "execute" }, true, false),
+      new ChatDetailProviderCase("cursor", "auto", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { command: "npm test" }, files: [], tool: "execute" }, false, false),
+      new ChatDetailProviderCase("grok", "grok-4", "Execute `npm test`", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "Execute `npm test`",
+        rawInput: { variant: "run", command: "npm test", description: "Run the tests", is_background: false, block_until_ms: 30_000 }, files: [], tool: "execute",
+        _meta: { "x.ai/tool": { kind: "run_terminal_command" } } }, true, true),
+      new ChatDetailProviderCase("opencode", "big-pickle", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { command: "npm test", description: "Run the tests" }, files: [], tool: "execute" }, false, false),
+      new ChatDetailProviderCase("antigravity", "gemini-3-pro", "npm test", { toolCallId: "call-1", kind: "execute", status: "in_progress", title: "npm test",
+        rawInput: { CommandLine: "npm test", Cwd: "D:\\repo", NotificationTimeoutSeconds: 0, WaitMsBeforeAsync: 0 }, files: [], tool: "execute" }, false, false),
+      ...["muse", "my-agent"].map(provider => new ChatDetailProviderCase(provider, "model-1", "Run npm test", { toolCallId: "call-1", kind: "execute",
+        status: "in_progress", title: "Run npm test", rawInput: { command: "npm test" }, files: [], tool: "execute" }, true, false))
+    ])("shows $provider's live step from its own step, its token counts where it reports them and why it started where it can wake, each only while its switch is on",
+      async ({ provider, model, text, step, reportsTokens, wakes }) => {
+        const usage = reportsTokens ? everyFigure : new ReplyUsage(null, null, 0.0213, new ContextUsage(84_000, 200_000, null));
+        const made = (status: MessageStatus, details: MessageDetail[]): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
+          new Provenance("a1", new RequestedSettings(provider, model, null), new ObservedSettings(provider, model, null, "1.0"), "s1", false, null, null, usage),
+          SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
+        const notes = wakes ? [wake] : [];
+        render(made(MessageStatus.Running, [...notes, detail(1, DetailKind.Command, text, step)]));
+        await fixture.whenStable();
+        const shown = textOf(".activity-step-title");
+        context.changeSetting(Resources.showLiveStepSetting, false);
+        fixture.detectChanges();
+        const hidden = element().querySelector(".activity-step");
+        context.changeSetting(Resources.showLiveStepSetting, true);
+        fixture.detectChanges();
+        await click(element().querySelector(".activity-toggle"));
+        await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")).not.toBeNull());
+        const listed = textOf("nol-teamrun-activity-block .nol-tool-call-title");
+
+        await show(made(MessageStatus.Completed, [...notes, detail(1, DetailKind.Command, text, step), detail(2, DetailKind.Text, "The tests passed.")]));
+        const finished = [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
+        context.changeSetting(Resources.showWakeReasonSetting, false);
+        context.changeSetting(Resources.showTokenCountsSetting, false);
+        fixture.detectChanges();
+
+        expect([shown !== null && shown.length > 0, shown, hidden]).toEqual([true, listed, null]);
+        expect([finished, [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null]]).toEqual([
+          [wakes ? "Started when the background task npm test ended." : null, reportsTokens ? "260K in · 1.5K out" : "42% context"],
+          [null, reportsTokens ? Resources.statsGlyph : "42% context"]
+        ]);
+      });
+
+    it("turns the footer's token counts into the stats icon with their switch off, at once, at the same footer height and start, and the panel keeps the tokens", async () => {
+      render(reply(MessageStatus.Completed));
+      await fixture.whenStable();
+      const footer = box(".nol-message-footer");
+      const start = Required.of(statsButton()).getBoundingClientRect().left;
+      const time = box(".nol-message-time");
+
+      context.changeSetting(Resources.showTokenCountsSetting, false);
+      fixture.detectChanges();
+      const button = Required.of(statsButton());
+
+      expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")]).toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
+      expectSameBox(box(".nol-message-footer"), footer);
+      AppearanceFixture.expectPixels(button.getBoundingClientRect().left, start);
+      expectSameBox(box(".nol-message-time"), time);
+      await click(button);
+      await Wait.until(() => expect(panel()?.textContent).toContain(Resources.tokensInLabel));
+      expect(panel()?.textContent).toContain(Resources.tokensOutLabel);
+    });
   });
 
   describe("the latest step under a collapsed Working line", () => {
@@ -872,8 +1113,8 @@ describe("HistoryMessageComponent", () => {
     const emptied = await measure([...ends.slice(0, 1), ...calls.slice(0, 1), detail(2, DetailKind.Text, ""), ...calls.slice(1), ...ends.slice(1)]);
     const without = await measure([...ends.slice(0, 1), ...calls, ...ends.slice(1)]);
 
-    expect(emptied).toHaveLength(3);
-    expect(without).toHaveLength(3);
+    expect(emptied).toHaveLength(2);
+    expect(without).toHaveLength(2);
     for (let index = 0; index < emptied.length; index++)
       expect(Math.abs(Required.of(emptied[index]) - (without[index] ?? Number.NaN))).toBeLessThan(0.5);
   });
@@ -960,26 +1201,27 @@ describe("HistoryMessageComponent", () => {
     }
   });
 
-  it("keeps in view the text a reply had written when it was stopped, interrupted or failed, with the steps after it still in Worked for", async () => {
+  it("folds the text a reply had written before its last step when it was stopped, interrupted or failed, showing the text after it and its error below the block", async () => {
     const cut = [detail(0, DetailKind.Reasoning, "Weighing the answer."), detail(1, DetailKind.Text, "Here is half an answer"),
-      detail(2, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" })];
+      detail(2, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" }), detail(3, DetailKind.Text, "Then the rest")];
 
-    const failure = detail(3, DetailKind.Error, "The provider stopped answering.");
+    const failure = detail(4, DetailKind.Error, "The provider stopped answering.");
     const cases: readonly CutReplyCase[] =
       [new CutReplyCase(MessageStatus.Cancelled, cut), new CutReplyCase(MessageStatus.Interrupted, cut), new CutReplyCase(MessageStatus.Failed, [...cut, failure])];
+    const shown = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
+      .map(t => Required.of(t.textContent).trim());
     for (const cutCase of cases) {
       render(SampleData.withStatus(SampleData.reply, cutCase.status, cutCase.details));
-      await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe("Here is half an answer"), MarkdownWait.coldImport);
+      await Wait.until(() => expect(shown()).toEqual(["Then the rest"]), MarkdownWait.coldImport);
       const toggle = element().querySelector<HTMLButtonElement>(".activity-toggle");
-      const text = box(".nol-markdown-view");
 
       expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-      expect(text.height).toBeGreaterThan(0);
-      expect(text.top).toBeGreaterThanOrEqual(box(".activity-toggle").bottom);
-      expect(one(".nol-markdown-view").classList.contains("nol-message-interim")).toBe(false);
+      expect(box(".nol-markdown-view").top).toBeGreaterThanOrEqual(box(".activity-toggle").bottom);
+      expect(element().textContent).not.toContain("half an answer");
+      expect(Required.of(element().textContent).includes("The provider stopped answering.")).toBe(cutCase.status === MessageStatus.Failed);
       await click(toggle);
-      expect(textOf("nol-teamrun-activity-block")).not.toContain("half an answer");
-      expect(element().textContent).toContain("Here is half an answer");
+      await Wait.until(() => expect(textOf("nol-teamrun-activity-block")).toContain("Here is half an answer"), MarkdownWait.coldImport);
+      expect(shown()).toEqual(["Then the rest"]);
     }
   });
 
@@ -1033,6 +1275,34 @@ describe("HistoryMessageComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       return running;
     };
+
+    it("rings a woken reply's note that the keyboard reached in the accent, or Highlight in forced colors, inside its edge", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" })
+      ]));
+      const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
+      const probe = document.createElement("span");
+      probe.style.color = forcedColors === "active" ? "Highlight" : "var(--nol-accent)";
+      element().append(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
+      document.body.tabIndex = -1;
+      try {
+        document.body.focus();
+        for (let step = 0; step < 10 && document.activeElement !== note; step++)
+          await userEvent.tab();
+        const style = getComputedStyle(note);
+        const width = AppearanceFixture.measureLook("border-width") * 2;
+
+        expect(document.activeElement).toBe(note);
+        expect([style.outlineStyle, style.outlineColor]).toEqual(["solid", accent]);
+        AppearanceFixture.expectPixels(Number.parseFloat(style.outlineWidth), width);
+        AppearanceFixture.expectPixels(Number.parseFloat(style.outlineOffset), -width);
+      } finally {
+        document.body.removeAttribute("tabindex");
+      }
+    });
 
     it("says a reply is stopping from the first Enter on its Stop, which keeps its focus, box and place, asks once, and drops the word when the stop fails", async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
@@ -1400,6 +1670,55 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.expectPixels(savingBox.top, before.top);
   });
 
+  it("says a working reply is compacting its context, timed from its start, in its activity's place over thinking, until the compaction ends", async () => {
+    const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1));
+    context.answer(MethodName.MessageListOpen, () => [running.toJson()]);
+    render(running);
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    fixture.detectChanges();
+    const before = box(".activity-text");
+
+    context.emit(EventName.ReplyThinking, new MessageIdParams(running.id).toJson());
+    context.emit(EventName.ReplyCompactionStarted, new MessageIdParams(running.id).toJson());
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compactingText = textOf(".activity-text");
+    const compactingBox = box(".activity-text");
+    clock.advance(2_000);
+    context.emit(EventName.ReplyCompactionEnded, new MessageIdParams(running.id).toJson());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect([compactingText, textOf(".activity-text")]).toEqual(["Compacting context… 12s", "Thinking… 14s"]);
+    AppearanceFixture.expectPixels(compactingBox.left, before.left);
+    AppearanceFixture.expectPixels(compactingBox.top, before.top);
+  });
+
+  it("says a compacting reply is stopping at once from its Stop, in the compaction's place", async () => {
+    const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1));
+    const held = new DeferredResponse();
+    context.answer(MethodName.MessageListOpen, () => [running.toJson()]);
+    context.answer(MethodName.MessageCancel, () => held.promise);
+    render(running);
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    fixture.detectChanges();
+    context.emit(EventName.ReplyCompactionStarted, new MessageIdParams(running.id).toJson());
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compactingText = textOf(".activity-text");
+    const compactingBox = box(".activity-text");
+
+    await userEvent.click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect([compactingText, textOf(".activity-text")]).toEqual(["Compacting context… 12s", "Stopping…"]);
+    const stoppingBox = box(".activity-text");
+    AppearanceFixture.expectPixels(stoppingBox.left, compactingBox.left);
+    AppearanceFixture.expectPixels(stoppingBox.top, compactingBox.top);
+    held.resolve(null);
+  });
+
   it("shows a working reply's newest thought as its latest line, and its step title once a step or text follows it", async () => {
     const thought = detail(0, DetailKind.Reasoning, "Weighing a temporary project. Then the build.\n\nChecking the build first. Then the tests.");
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought]));
@@ -1428,13 +1747,16 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelectorAll("nol-teamrun-plan-card")).toHaveLength(1);
     expect([textOf("nol-teamrun-plan-card .title"), textOf("nol-teamrun-plan-card .progress"), header()?.getAttribute("aria-expanded")]).toEqual(["Plan", "0 of 3", "false"]);
     expect(element().querySelector("nol-plan")).toBeNull();
-    expect([follows(paragraph("Here's my plan."), card), follows(card, paragraph("Done."))]).toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
+    expect(follows(card, paragraph("Done."))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(paragraph("Here's my plan.")).toBeUndefined();
 
     await show(planReply(planned(PlanStepStatus.Completed, PlanStepStatus.InProgress, PlanStepStatus.Pending)));
     expect(element().querySelector("nol-teamrun-plan-card")).toBe(card);
     expect(textOf("nol-teamrun-plan-card .progress")).toBe("1 of 3");
     await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
     expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls"]);
+    await Wait.until(() => expect([...element().querySelectorAll("nol-teamrun-activity-block .step-text")].map(t => t.textContent?.trim())).toEqual(["Here's my plan."]),
+      MarkdownWait.coldImport);
   });
 
   it("offers Approve plan under the plan of the chat's last reply while its plan-first turn waits for approval, approves it once, and then says Approved", async () => {
@@ -1783,6 +2105,54 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".wake-note")).toBeNull();
   });
 
+  it("keeps a woken reply's note on one line for a long command, cut at its end, and shows the whole command in a tooltip, taking focus for it", async () => {
+    const command = `node scripts/probe.ts ${"--target noldova-test-linux ".repeat(20)}\nnode scripts/report.ts`;
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Note, `Started when the background task \`${command}\` ended.`, { source: "wake", taskId: "t1", command }),
+      detail(1, DetailKind.Text, "The probes ran.")
+    ]));
+    const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
+    const line = parseFloat(getComputedStyle(note).lineHeight);
+
+    expect(note.getBoundingClientRect().height).toBeLessThan(line * 1.5);
+    expect(note.scrollWidth).toBeGreaterThan(note.clientWidth);
+    expect([getComputedStyle(note).whiteSpace, getComputedStyle(note).textOverflow, note.tabIndex]).toEqual(["nowrap", "ellipsis", 0]);
+    try {
+      await userEvent.hover(note);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(command));
+    } finally {
+      await userEvent.unhover(note);
+    }
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Note, "Started when the background task Run the probes ended.",
+        { source: "wake", taskId: "t1", command, description: "Run the probes" })
+    ]));
+    expect([textOf(".wake-note"), element().querySelector(".wake-note code")]).toEqual(["Started when the background task Run the probes ended.", null]);
+    const plain = detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" });
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [plain]));
+    expect(element().querySelector<HTMLElement>(".wake-note")?.tabIndex).toBe(-1);
+  });
+
+  it("shows a woken reply's note as plain text when it names the task by a description that holds code spans", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Note, "Started when the background task Run `a` and `b` ended.",
+        { source: "wake", taskId: "t1", command: "npm run a && npm run b", description: "Run `a` and `b`" })
+    ]));
+
+    expect([textOf(".wake-note"), element().querySelector(".wake-note code")]).toEqual(["Started when the background task Run `a` and `b` ended.", null]);
+  });
+
+  it("keeps a woken reply's note out of the focus order, with no tooltip, when its command is blank", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake", taskId: "t1", command: " " })
+    ]));
+    const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
+
+    expect([note.tabIndex, note.hasAttribute("tabindex")]).toEqual([-1, false]);
+    expect(fixture.debugElement.query(By.css(".wake-note")).injector.get(TooltipDirective, null, { self: true })).toBeNull();
+  });
+
   it("opens a reply that a chat's wake started with a closed row that names the chat and opens it, shows its replies opened, and shows no ID", async () => {
     const replies = [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, { name: "Carol", status: MessageStatus.Failed, text: null }];
     const woken = (chatId: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -1990,7 +2360,7 @@ describe("HistoryMessageComponent", () => {
     expect(statRows(await openStats())[0]).toEqual(new StatRow("row", "Tokens in", "260,000"));
   });
 
-  it("names a reply's default model in its author's tooltip as its provider does", async () => {
+  it("names a reply's provider and default model in its author's tooltip as its provider does", async () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
     context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), copilot.toJson()]);
     await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["codex", "copilot"]));
@@ -2000,10 +2370,10 @@ describe("HistoryMessageComponent", () => {
     const description = (): string | null => messageView().authorDescription();
 
     render(reply("copilot"));
-    expect(description()).toBe("Auto · medium");
+    expect(description()).toBe("GitHub Copilot · Auto · medium");
 
     render(reply("codex"));
-    expect(description()).toBe("medium");
+    expect(description()).toBe("Codex · medium");
   });
 
   it("names a reply's model in its author's tooltip and its stats by the display name of its provider's model list once that list is loaded", async () => {
@@ -2015,11 +2385,11 @@ describe("HistoryMessageComponent", () => {
 
     await store().modelCatalogs.load("codex", "a1");
 
-    await Wait.until(() => expect(description()).toBe("GPT-5 · high"));
-    expect(before).toBe("gpt-5 · high");
+    await Wait.until(() => expect(description()).toBe("Codex · GPT-5 · high"));
+    expect(before).toBe("Codex · gpt-5 · high");
   });
 
-  it("puts a reply's state in its header after its author, its model and effort in the tooltip of its author's name and avatar, and greys an unavailable teammate", async () => {
+  it("puts a reply's state in its header after its author, its provider, model and effort in the tooltip of its author's name and avatar, and greys an unavailable teammate", async () => {
     const teammates = new TeammateFixture(context);
     const reply = (teammate: Teammate): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Cancelled, [], SampleData.provenance,
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammate.id, teammate.name);
@@ -2027,8 +2397,8 @@ describe("HistoryMessageComponent", () => {
     render(reply(teammates.alice));
     const avatar = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-message-avatar");
 
-    expect([...one(".nol-message-header").children].map(t => t.textContent?.trim())).toEqual(["A", "Alice", "·\u00a0Codex", "Cancelled"]);
-    expect(messageView().authorDescription()).toBe("gpt-5 · high");
+    expect([...one(".nol-message-header").children].map(t => t.textContent?.trim())).toEqual(["A", "Alice", "Cancelled"]);
+    expect(messageView().authorDescription()).toBe("Codex · gpt-5 · high");
     expect(box(".nol-message-author").left).toBeGreaterThan(box(".nol-message-avatar").right);
     expect(Math.abs(middleOf(box(".nol-message-header .nol-chip")) - middleOf(box(".nol-message-author")))).toBeLessThanOrEqual(1);
     expect(element().querySelector(".nol-avatar-unavailable, .nol-message-author-unavailable")).toBeNull();
@@ -2039,46 +2409,47 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-author-unavailable")).not.toBeNull();
   });
 
-  it.each([ThemeMode.Light, ThemeMode.Dark])("names a teammate's reply's provider a space-1 gap after its name, smaller and centred on it, in a header as tall as an unnamed reply's, and cuts the provider first in a narrow chat, in %s", async mode => {
+  it.each([ThemeMode.Light, ThemeMode.Dark])("shows only a teammate's name in its reply's header for every provider, once when it is the provider's name, its state chip a header gap after it, in a header as tall as an unnamed reply's, in %s", async mode => {
     AppearanceFixture.apply(FixtureTheme.theme, mode);
+    const kinds = [new ProviderKind("codex", "Codex", true), new ProviderKind("claude", "Claude Code", true), new ProviderKind("copilot", "GitHub Copilot", true),
+      new ProviderKind("cursor", "Cursor", true), new ProviderKind("grok", "Grok", true), new ProviderKind("opencode", "OpenCode", true),
+      new ProviderKind("antigravity", "Antigravity", true), new ProviderKind("pi", "Pi", true), new ProviderKind("muse", "Muse Code", true), new ProviderKind("acp-kiro", "Kiro", true)];
     const teammates = new TeammateFixture(context);
-    await Wait.until(() => expect(store().teammates()).toHaveLength(3));
-    const reply = (teammateId: string | null, teammateName: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Cancelled,
-      [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
-    const size = (selector: string): number => parseFloat(getComputedStyle(one(selector)).fontSize);
-    render(reply(null, null));
-    const unnamed = box(".nol-message-header").height;
-    expect([textOf(".nol-message-author"), element().querySelector(".reply-provider")]).toEqual(["Codex · Work", null]);
+    context.answer(MethodName.ProviderKindList, () => kinds.map(t => t.toJson()));
+    await Wait.until(() => expect([store().kinds().length, store().teammates().length]).toEqual([kinds.length, 3]));
+    render(ReplyHeader.providerReply("codex", null, null));
+    const header = new ReplyHeader(element());
+    const unnamed = header.height();
+    const unnamedHeader = header.texts();
+    const shown: string[][] = [];
+    const described: (string | null)[] = [];
+    for (const kind of kinds) {
+      await show(ReplyHeader.providerReply(kind.id, teammates.alice.id, teammates.alice.name));
+      shown.push(header.texts());
+      described.push(messageView().authorDescription());
+      AppearanceFixture.expectPixels(header.height(), unnamed);
+      header.expectChipGap();
+    }
+    await show(ReplyHeader.providerReply("codex", teammates.alice.id, "Codex"));
 
-    await show(reply(teammates.alice.id, teammates.alice.name));
-    const name = box(".nol-message-author");
-    const provider = box(".reply-provider");
-    const header = box(".nol-message-header");
-    expect([textOf(".nol-message-author"), textOf(".reply-provider"), size(".reply-provider") < size(".nol-message-author")]).toEqual(["Alice", "·\u00a0Codex", true]);
-    AppearanceFixture.expectPixels(provider.left - name.right, AppearanceFixture.measureLook("space-1"));
-    AppearanceFixture.expectPixels(middleOf(provider), middleOf(name));
-    AppearanceFixture.expectPixels(header.height, unnamed);
-
-    const free = header.right - Math.max(...[...one(".nol-message-header").children].map(t => t.getBoundingClientRect().right));
-    element().style.setProperty("width", `${element().getBoundingClientRect().width - free - provider.width / 2}px`);
-    const cut = one(".reply-provider");
-    expect([cut.scrollWidth > cut.clientWidth, cut.clientWidth > 0, getComputedStyle(cut).textOverflow, one(".nol-message-author").scrollWidth <= one(".nol-message-author").clientWidth])
-      .toEqual([true, true, "ellipsis", true]);
-    AppearanceFixture.expectPixels(box(".nol-message-header").height, unnamed);
-    expect(box(".nol-message-header .nol-chip").right).toBeLessThanOrEqual(box(".nol-message-header").right + 0.5);
+    expect(unnamedHeader.slice(1)).toEqual(["Codex", "Cancelled"]);
+    expect(shown).toEqual(kinds.map(() => ["A", "Alice", "Cancelled"]));
+    expect(described).toEqual(kinds.map(t => `${t.displayName} · gpt-5 · high`));
+    expect([header.texts().slice(1), header.text()?.split("Codex").length]).toEqual([["Codex", "Cancelled"], 2]);
+    header.expectChipGap();
   });
 
-  it("names the provider a reply ran on, after its provider is removed or its teammate moves to another", async () => {
+  it("names the provider a reply ran on in its author's tooltip, after its provider is removed or its teammate moves to another", async () => {
     const teammates = new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates()).toHaveLength(3));
     render(new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
       new Provenance("removed", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, "1.0"), "s1", false),
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammates.alice.id, teammates.alice.name));
 
-    expect([textOf(".nol-message-author"), textOf(".reply-provider")]).toEqual(["Alice", "·\u00a0Claude Code"]);
+    expect([textOf(".nol-message-author"), messageView().authorDescription()]).toEqual(["Alice", "Claude Code"]);
   });
 
-  it("shows a reply's model and effort under its teammate's name in the kit's tooltip, a space-2 gap above the name or the avatar and centred on it, on hover over either and on the name's focus, its state chip a header gap after its provider", async () => {
+  it("shows a reply's model and effort under its teammate's name in the kit's tooltip, a space-2 gap above the name or the avatar and centred on it, on hover over either and on the name's focus, its state chip a header gap after its name", async () => {
     const teammates = new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates()).toHaveLength(3));
     render(new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Cancelled, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
@@ -2119,9 +2490,10 @@ describe("HistoryMessageComponent", () => {
     TestBed.inject(FocusMonitor).focusVia(name, "keyboard");
     const focused = await tooltipAsync(name);
 
-    expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, element().querySelector(".nol-message-header")?.textContent?.includes("gpt-5")])
-      .toEqual([["Alice", "gpt-5 · high"], ["Alice", "gpt-5 · high"], ["Alice", "gpt-5 · high"], true, 0, false]);
-    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".reply-provider").right - (box(".nol-message-author").left - box(".nol-message-avatar").right)))
+    const headerText = element().querySelector(".nol-message-header")?.textContent ?? String.empty;
+    expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, headerText.includes("gpt-5"), headerText.includes("Codex")])
+      .toEqual([["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], true, 0, false, false]);
+    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right - (box(".nol-message-author").left - box(".nol-message-avatar").right)))
       .toBeLessThanOrEqual(1);
   });
 
@@ -2196,9 +2568,12 @@ describe("HistoryMessageComponent", () => {
       { command: "npm test", cwd: "D:\\repo", exitCode: 0, status: "completed" }),
     new StepTextCase("grok", "grok-4", { toolCallId: "call-1", status: "completed", files: [], tool: "execute" },
       { toolCallId: "call-3", status: "completed", files: [], tool: "execute" }),
-    new StepTextCase("copilot", "claude-sonnet-4.5", { toolCallId: "toolu_1", kind: "execute", status: "completed", rawInput: { command: "ls" }, files: [], tool: "execute" },
-      { toolCallId: "toolu_3", kind: "execute", status: "completed", rawInput: { command: "npm test" }, files: [], tool: "execute" })
-  ])("shows $provider's text before its last step at the answer's edge with no bar while it works, and among its steps in its order once it ends or is reopened", async ({ provider, model, look, check }) => {
+    new StepTextCase("pi", "model-1", { tool: "bash", input: { command: "ls" }, toolUseId: "call-1", output: "file.txt", isError: false },
+      { tool: "bash", input: { command: "npm test" }, toolUseId: "call-3", output: "passed", isError: false }),
+    ...["copilot", "cursor", "opencode", "antigravity", "muse", "my-agent"].map(provider => new StepTextCase(provider, "model-1",
+      { toolCallId: "call-1", kind: "execute", status: "completed", rawInput: { command: "ls" }, files: [], tool: "execute" },
+      { toolCallId: "call-3", kind: "execute", status: "completed", rawInput: { command: "npm test" }, files: [], tool: "execute" }))
+  ])("folds $provider's text before its last step among its steps in its order while it works, once it ends and when it is reopened", async ({ provider, model, look, check }) => {
     const reply = (status: MessageStatus, id: string = "m2"): Message => SampleData.withStatus(new Message(id, "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running, [
       detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", look), detail(2, DetailKind.Text, "Then a check."),
       detail(3, DetailKind.Command, "> npm test", check), detail(4, DetailKind.Text, "Done.")
@@ -2243,16 +2618,10 @@ describe("HistoryMessageComponent", () => {
     };
     render(reply(MessageStatus.Running));
 
-    await Wait.until(() => expect(replyTexts()).toHaveLength(3), MarkdownWait.coldImport);
-    expect(replyTexts().map(t => [t.textContent?.trim(), t.classList.contains("nol-message-interim")])).toEqual([
-      ["First a look.", false], ["Then a check.", false], ["Done.", false]
-    ]);
-    expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
-    for (const text of replyTexts().slice(0, 2)) {
-      expect(parseFloat(getComputedStyle(text).borderInlineStartWidth)).toBe(0);
-      AppearanceFixture.expectPixels(text.getBoundingClientRect().left, Required.of(replyTexts()[2]).getBoundingClientRect().left);
-    }
-    expect(Required.of(replyTexts()[1]).getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(replyTexts()[0]).getBoundingClientRect().bottom);
+    await Wait.until(() => expect(replyTexts().map(t => t.textContent?.trim())).toEqual(["Done."]), MarkdownWait.coldImport);
+    expect(Required.of(replyTexts()[0]).classList.contains("nol-message-interim")).toBe(false);
+    await frames(() => textOf(".activity-step-title") === "> npm test");
+    expect(textOf(".activity-step-title")).toBe("> npm test");
 
     await show(reply(MessageStatus.Completed));
     await expectFolded();
@@ -2261,7 +2630,7 @@ describe("HistoryMessageComponent", () => {
     await expectFolded();
   });
 
-  it("keeps a working reply's text at one left edge with no bar from its first word, before and after a work row arrives below it", async () => {
+  it("keeps a working reply's newest text at one left edge with no bar from its first word, and folds it under the Working line once a step follows it", async () => {
     const text = detail(0, DetailKind.Text, "First a look.");
     const running = (...details: MessageDetail[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     const start = (): number => {
@@ -2275,38 +2644,39 @@ describe("HistoryMessageComponent", () => {
     const before = start();
     expect(bar()).toBe(0);
 
-    await show(running(text, detail(1, DetailKind.Command, "> ls", { tool: "Bash" })));
-    expect(element().querySelector(".activity-step")).not.toBeNull();
-    expect(one(".nol-markdown-view").classList.contains("nol-message-interim")).toBe(false);
+    await show(running(text, detail(1, DetailKind.Text, "Then a check.")));
     expect(bar()).toBe(0);
     AppearanceFixture.expectPixels(start(), before);
+
+    await show(running(text, detail(1, DetailKind.Command, "> ls", { tool: "Bash" })));
+    await frames(() => textOf(".activity-step-title") === "> ls");
+    expect(textOf(".activity-step-title")).toBe("> ls");
+    expect([...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))).toEqual([]);
   });
 
   it.each([MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])(
-    "keeps a reply's text before its last step as it showed while working once the reply ends as %s: the same left edge and colour, with no bar", async status => {
-      const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" })];
-      const view = (): HTMLElement => one(".nol-markdown-view");
-      const start = (): number => {
-        const range = document.createRange();
-        range.selectNodeContents(view());
-        return range.getBoundingClientRect().left;
-      };
-      const look = (): readonly string[] => [getComputedStyle(view()).borderInlineStartWidth, getComputedStyle(view()).color,
-        String(view().classList.contains("nol-message-interim"))];
+    "keeps a working reply's folded narration folded once it ends as %s, with the text after its last step moved up only by the live step line that ends with it", async status => {
+      const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Then the rest.")];
+      const shown = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
+        .map(t => Required.of(t.textContent).trim());
+      const gap = (): number => box(".nol-markdown-view").top - box(".activity-toggle").bottom;
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
-      await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe("First a look."), MarkdownWait.coldImport);
-      const edge = start();
-      const working = look();
+      await Wait.until(() => expect(shown()).toEqual(["Then the rest."]), MarkdownWait.coldImport);
+      await frames(() => textOf(".activity-step-title") === "> ls");
+      const working = box(".nol-markdown-view").top - box(".activity-step").bottom;
 
-      await show(SampleData.withStatus(SampleData.reply, status, status === MessageStatus.Failed ? [...details, detail(2, DetailKind.Error, "The provider failed.")] : details));
+      await show(SampleData.withStatus(SampleData.reply, status, status === MessageStatus.Failed ? [...details, detail(3, DetailKind.Error, "The provider failed.")] : details));
+      await Wait.until(() => expect(textOf(".activity-text")).toMatch(/^Worked for/u));
 
-      expect(textOf(".nol-markdown-view")).toBe("First a look.");
-      expect(look()).toEqual(working);
-      expect(working).toEqual(["0px", working[1], "false"]);
-      AppearanceFixture.expectPixels(start(), edge);
+      expect(shown()).toEqual(["Then the rest."]);
+      expect(element().textContent).not.toContain("First a look.");
+      AppearanceFixture.expectPixels(gap(), working);
+      expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
+      await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
+      await Wait.until(() => expect(textOf("nol-teamrun-activity-block .step-text")).toBe("First a look."), MarkdownWait.coldImport);
     });
 
-  it("copies a reply's narration, errors and answer in order as markdown under Copy message, and a person's message as the kit does", async () => {
+  it("copies a reply's errors and shown answer in order as markdown under Copy message, without the narration folded with its steps, and a person's message as the kit does", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Text, "Building **first**."),
       detail(1, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "t1" }),
@@ -2321,7 +2691,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(copy().getAttribute("aria-label")).toBe("Copy message");
     await click(copy());
-    await Wait.until(() => expect(writer.texts).toEqual(["Building **first**.\n\nThe build failed: `a.ts`.\n\nFixed:\n\n- `a.ts`"]));
+    await Wait.until(() => expect(writer.texts).toEqual(["The build failed: `a.ts`.\n\nFixed:\n\n- `a.ts`"]));
 
     render(SampleData.userMessage);
     await fixture.whenStable();
@@ -2565,6 +2935,18 @@ describe("HistoryMessageComponent", () => {
       await show(replyWith(MessageStatus.Completed, `from chat ${id}`));
       await frames(() => textOf(".nol-markdown-view") === "from chat Release plan");
       expect(textOf(".nol-markdown-view")).toBe("from chat Release plan");
+    });
+
+    it("links a known chat's id in a finished sub-agent's result by the chat's title, and leaves an unknown one as written", async () => {
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.SubAgent, "Explore the parser", new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson()),
+        detail(1, DetailKind.Note, `Asked from chat ${id}, not ${unknown}.`, { toolUseId: "ta" })
+      ]));
+      await click(element().querySelector(".activity-toggle"));
+      await click(element().querySelector(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+      await Wait.until(() => expect(element().querySelector(".sub-agent-output a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+      expect(textOf(".sub-agent-output p:last-child")).toBe(`Asked from chat Release plan, not ${unknown}.`);
     });
 
     it("follows the chat's rename after the reply shows, and shows the raw id once the chat is deleted", async () => {
@@ -4237,6 +4619,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(approvals.left, content.left);
       AppearanceFixture.expectPixels(approvals.width, content.width);
       AppearanceFixture.expectPixels(Required.of(cards()[0]).getBoundingClientRect().width, approvals.width);
+      await click(element().querySelector("nol-teamrun-edited-files button.header"));
       for (const row of [box("nol-teamrun-edited-files .header"), box("nol-teamrun-edited-files .file")]) {
         AppearanceFixture.expectPixels(row.left, files.left + AppearanceFixture.measureLook("border-width"));
         AppearanceFixture.expectPixels(row.right, files.right - AppearanceFixture.measureLook("border-width"));

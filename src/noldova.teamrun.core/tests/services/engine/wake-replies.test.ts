@@ -12,7 +12,7 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { CaptureOutcome } from "@noldova/checkpoints.protocol";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ApprovalAsk, Resources, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake } from "@noldova/teamrun.core";
 import {
@@ -56,6 +56,33 @@ import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fix
 @TestClass
 export class WakeRepliesTests {
   @TestMethod
+  @TestData("claude-sub-agents.test.ts followsABackgroundClaudeSubAgentPastItsReplyToItsEndAndWakeFromTheLiveCapture", "a947d08ffc092c15f", "Run sleep 20", null)
+  @TestData("codex-sub-agents.test.ts wakesTheChatOnTheParentThreadWhenASubAgentEndsAfterTheRepliesTurn", "call-spawn", "Read notes.txt.", null)
+  @TestData("acp-tasks.test.ts followsTheRecordedTaskShowsTheTurnGrokStartsWhenItEndsInItsOwnReplyAndThenClosesGrok", "TASK",
+    "Write-Output 'background wait started'; Start-Sleep -Seconds 60; Write-Output 'background wait done'", null)
+  public async storesTheWakeAProvidersRecordedTaskEndAsksForAsAReplyToTheWokenReplyWithItsNote(mirrors: string, taskId: string, command: string,
+    description: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const alice = await WakeRepliesTests.teammateAsync(host, "Alice");
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice run it in the background", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync(sent.replies[0]?.id ?? "");
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(reply);
+    Assert.isNotNull(listener);
+
+    const wake = await listener.onWakeAsync(new TurnWake(taskId, command, false, description));
+    Assert.isNotNull(wake);
+    wake.end(new TurnResult(TurnOutcome.Completed, "native-1", new ObservedSettings("fake", "fake-small", null, null), null));
+    await host.engine.waitForIdle();
+    const woken = await WakeRepliesTests.findAllAsync(host, await WakeRepliesTests.afterAsync(host, conversation.id, reply.sequence));
+
+    Assert.areEqual(JSON.stringify([[reply.id, alice.id, DetailKind.Note, Resources.formatWakeNote(description, command), { source: "wake", taskId, command }]]),
+      JSON.stringify(woken.map(t => [t?.inReplyTo, t?.teammateId, t?.details[0]?.kind, t?.details[0]?.text, t?.details[0]?.payload])), mirrors);
+  }
+
+  @TestMethod
   public async showsATurnTheProviderStartsItselfAsANewReplyFromTheSameTeammateMarkedByTheTaskThatEnded(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
@@ -86,6 +113,31 @@ export class WakeRepliesTests {
       [DetailKind.Note, "Started when the background task `npm run dev` ended.", { source: "wake", taskId: "item-1", command: "npm run dev" }],
       [DetailKind.Text, "The server stopped, so I restarted it.", null]
     ]), JSON.stringify(shown.details.map(t => [t.kind, t.text, t.payload])));
+  }
+
+  @TestMethod
+  public async marksAWakeByItsTasksDescriptionAndKeepsTheCommandInTheNotesPayload(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const alice = await WakeRepliesTests.teammateAsync(host, "Alice");
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice run the probes", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync(sent.replies[0]?.id ?? String.empty);
+    Assert.isNotNull(reply);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+
+    const wake = await listener.onWakeAsync(new TurnWake("task-1", "node probe.ts --all\nnode report.ts", false, "Run the probes"));
+    Assert.isNotNull(wake);
+    wake.end(new TurnResult(TurnOutcome.Completed, "native-1", new ObservedSettings("fake", "fake-small", null, null), null));
+    await host.engine.waitForIdle();
+
+    const woken = await WakeRepliesTests.afterAsync(host, conversation.id, reply.sequence);
+    const shown = await host.messages.findAsync(woken[0]?.id ?? String.empty);
+    const note = shown?.details[0];
+    Assert.areEqual(JSON.stringify([DetailKind.Note, "Started when the background task Run the probes ended.",
+      { source: "wake", taskId: "task-1", command: "node probe.ts --all\nnode report.ts", description: "Run the probes" }]),
+    JSON.stringify([note?.kind, note?.text, note?.payload]));
   }
 
   @TestMethod

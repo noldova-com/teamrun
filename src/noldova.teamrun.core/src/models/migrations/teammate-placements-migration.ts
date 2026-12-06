@@ -19,8 +19,8 @@ export class TeammatePlacementsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable<TeammatePlacement>(Resources.teammatePlacementsTable,
       table => {
-        table.addColumn(t => t.teammateId, "TEXT");
-        table.addColumn(Resources.jsonColumn, "TEXT");
+        table.addColumn(t => t.teammateId, Resources.textColumnType);
+        table.addColumn(Resources.jsonColumn, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.teammateId)
         .addForeignKey<Teammate>(t => t.teammateId, Resources.teammatesTable, t => t.id));

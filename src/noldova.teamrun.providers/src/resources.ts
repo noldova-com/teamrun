@@ -14,7 +14,6 @@ import { BackgroundTaskStatus, PlanStepStatus, Resources as ProtocolResources, S
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
 import { WriteKind } from "./enums/write-kind.js";
-import { AntigravityReleaseTarget } from "./models/antigravity-release-target.js";
 import { CmdletParameters } from "./models/cmdlet-parameters.js";
 import { CodexChildAnswer } from "./models/codex-child-answer.js";
 import { CommandFlags } from "./models/command-flags.js";
@@ -124,6 +123,7 @@ export class Resources {
   public static readonly copilotEnabledPluginsField: string = "enabledPlugins";
   public static readonly copilotCommentLine: RegExp = /^[ \t]*\/\/.*$/gm;
   public static readonly missingFileCode: string = "ENOENT";
+  public static readonly scratchFileSystemErrorCodes: readonly string[] = ["ENOENT", "ELOOP", "ENOTDIR", "EACCES", "EPERM", "ENAMETOOLONG"];
   public static readonly copilotDisableBuiltinMcpsArgument: string = "--disable-builtin-mcps";
   public static readonly copilotDisableMcpServerArgument: string = "--disable-mcp-server";
   public static readonly copilotSharedStdioRefused: string = "GitHub Copilot refuses a stdio MCP server TeamRun passes it, and takes only HTTP ones.";
@@ -245,6 +245,10 @@ export class Resources {
     "}",
     ""].join("\n");
   public static readonly piCommandTools: readonly string[] = ["bash", "powershell"];
+  public static readonly piPowerShellTool: string = "powershell";
+  public static readonly piReadTool: string = "read";
+  public static readonly piReadPathField: string = "path";
+  public static readonly shellLanguages: Readonly<Record<ShellDialect, string>> = { Posix: "bash", PowerShell: "powershell", Cmd: "bat" };
   public static readonly piFileTools: readonly string[] = ["edit", "write"];
   public static readonly piThinkingLevels: readonly string[] = ["off", "minimal", "low", "medium", "high"];
   public static readonly piExtendedThinkingLevels: readonly string[] = ["xhigh", "max"];
@@ -281,6 +285,7 @@ export class Resources {
   public static readonly piMessageEndEvent: string = "message_end";
   public static readonly piToolStartEvent: string = "tool_execution_start";
   public static readonly piToolEndEvent: string = "tool_execution_end";
+  public static readonly piCompactionStartEvent: string = "compaction_start";
   public static readonly piCompactionEndEvent: string = "compaction_end";
   public static readonly piRetryStartEvent: string = "auto_retry_start";
   public static readonly piExtensionErrorEvent: string = "extension_error";
@@ -401,6 +406,7 @@ export class Resources {
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
   public static readonly acpResumeCapabilityField: string = "resume";
   public static readonly acpCloseCapabilityField: string = "close";
+  public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
   public static readonly profileDirectoryParameter: string = "profileDirectory";
   public static readonly acpModelsField: string = "models";
@@ -464,9 +470,12 @@ export class Resources {
   public static readonly acpCommandPrefix: string = "/";
   public static readonly acpCommandPrefixPattern: RegExp = /^\//u;
   public static readonly acpCommandNameEndPattern: RegExp = /\s/u;
+  public static readonly acpCompactionInProgress: string = "in_progress";
   public static readonly acpCompactionCompleted: string = "completed";
+  public static readonly acpCompactionStops: readonly string[] = ["failed", "cancelled"];
   public static readonly acpCompactionIdField: string = "compactionId";
   public static readonly xaiSessionNotificationMethods: readonly string[] = ["_x.ai/session_notification", "x.ai/session_notification"];
+  public static readonly xaiAutoCompactStarted: string = "auto_compact_started";
   public static readonly xaiAutoCompactCompleted: string = "auto_compact_completed";
   public static readonly xaiRetryState: string = "retry_state";
   public static readonly xaiRetryFailed: string = "failed";
@@ -652,6 +661,8 @@ export class Resources {
   public static readonly acpOtherKind: string = "other";
   public static readonly acpExecuteKind: string = "execute";
   public static readonly acpEditKind: string = "edit";
+  public static readonly acpReadKind: string = "read";
+  public static readonly acpNumberedReadKindIds: readonly string[] = [Resources.grokKindId];
   public static readonly acpPendingStatus: string = "pending";
   public static readonly acpCompletedStatus: string = "completed";
   public static readonly acpDiffType: string = "diff";
@@ -804,8 +815,9 @@ export class Resources {
   public static readonly antigravityKindId: string = "antigravity";
   public static readonly antigravityDisplayName: string = "Antigravity";
   public static readonly antigravityToolTitle: string = "Antigravity tool";
-  public static readonly antigravityVersion: string = "1.3.0";
-  public static readonly antigravityAcceptedVersionPattern: RegExp = /^1\.3\.\d+$/u;
+  public static readonly antigravityVersionPattern: RegExp = /^\d+\.\d+\.\d+$/u;
+  public static readonly antigravityMinimumVersion: string = "1.3.0";
+  public static readonly antigravityRegistryId: string = "antigravity-acp";
   public static readonly antigravityAuthMethod: string = "oauth-personal";
   public static readonly antigravityExecutableName: string = "agy_acp_server.par";
   public static readonly antigravityWindowsExecutableName: string = "agy_acp_server.exe";
@@ -844,15 +856,8 @@ export class Resources {
   public static readonly savedSecretsFromEnvironmentOnlyShort: string = "reads values only from its environment";
   public static readonly sharedMcpUnconfirmedShort: string = "not confirmed yet";
   public static readonly antigravityExcludedEnvironment: RegExp = /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)|^(?:GEMINI|GOOGLE|GCLOUD|CLOUDSDK|AGY|ANTIGRAVITY)_|^(?:BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TEMP|TMP|TMPDIR)$/i;
-  public static readonly antigravityReleases: readonly AntigravityReleaseTarget[] = [
-    new AntigravityReleaseTarget("darwin-arm64", "macos/agy-acp-server-1.3.0-darwin-arm64.zip", "7cd97045f7b4fe81175a107cdf16f9c51484e3c78a5162cae415338bb6aa5b88", 111_456_962, 278_535_456, 118_611_392),
-    new AntigravityReleaseTarget("darwin-x64", "macos/agy-acp-server-1.3.0-darwin-x86_64.zip", "bb23956b89984bf5d354af2c3725e6c57f0cc1b7228e77a0e91c9c2bc1d47646", 117_245_544, 282_840_688, 124_175_392),
-    new AntigravityReleaseTarget("linux-x64", "linux/agy-acp-server-1.3.0-linux-x86_64.zip", "9fb60956af0a9d76220a4db91ca9ac88e2a2372ad68f985ab5fceace6b825b96", 333_727_150, 926_533_965, 130_388_040),
-    new AntigravityReleaseTarget("linux-arm64", "linux/agy-acp-server-1.3.0-linux-arm64.zip", "500b0bc0fb858e88f4df404d4cedf80bf9298c178291e39e383d6c50b111cbdf", 321_690_363, 930_848_992, 123_224_968),
-    new AntigravityReleaseTarget("win32-x64", "windows/agy-acp-server-1.3.0-windows-x86_64.zip", "65215e0688681fa3116e048a9eab27ef53af1bbd6f3da3f1c52bd4911d8b17f9", 124_509_787, 81_437_336, 145_548_952),
-    new AntigravityReleaseTarget("win32-arm64", "windows/agy-acp-server-1.3.0-windows-arm64.zip", "4a0f469720e9beb9438a979f543fdbfad5022ebe0992c052c590bd78b3144ca3", 124_654_803, 85_893_472, 135_640_216)
-  ];
-  public static readonly antigravityDownloadBase: string = "https://dl.google.com/agy-extensions/releases/";
+  public static readonly antigravityDownloadOrigin: string = "https://dl.google.com/";
+  public static readonly antigravityDownloadPath: string = "/agy-extensions/releases/";
   public static readonly antigravityNoRelease: string = "Antigravity's ACP server has no build for this computer.";
   public static readonly antigravityNoUnzip: string = "Installing Antigravity needs unzip, which this computer does not have.";
   public static readonly stagingPrefix: string = ".teamrun-staging-";
@@ -870,6 +875,8 @@ export class Resources {
   public static readonly executableMode: number = 0o755;
   public static readonly removeRetries: number = 5;
   public static readonly releaseDownloadLimit: number = 1024 * 1024 * 1024;
+  public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]> = "follow";
+  public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]> = "manual";
   public static readonly unwritableErrorCodes: readonly string[] = ["EACCES", "EPERM", "EROFS"];
   public static readonly renameRetryCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly renameRetryFirstDelay: number = 50;
@@ -1106,6 +1113,37 @@ export class Resources {
   public static readonly acpNpmBinPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
   public static readonly npmExecutableName: string = "npm";
   public static readonly npmWindowsExecutableName: string = "npm.cmd";
+  public static readonly npmRegistryAddress: string = "https://registry.npmjs.org/";
+  public static readonly npmLatestSuffix: string = "/latest";
+  public static readonly npmVersionField: string = "version";
+  public static readonly npmDistTagsPrefix: string = "-/package/";
+  public static readonly npmDistTagsSuffix: string = "/dist-tags";
+  public static readonly npmLatestTag: string = "latest";
+  public static readonly npmVersionsField: string = "versions";
+  public static readonly npmAbbreviatedContentType: string = "application/vnd.npm.install-v1+json";
+  public static readonly opencodeNpmMajor: string = "1";
+  public static readonly npmGlobalModulesSegments: readonly string[] = ["lib", "node_modules"];
+  public static readonly npmGlobalInstallArguments: readonly string[] = ["install", "--global", "--no-audit", "--no-fund", "--loglevel=error"];
+  public static readonly npmUpdateTimeout: number = 600_000;
+  public static readonly codexNpmPackage: string = "@openai/codex";
+  public static readonly claudeNpmPackage: string = "@anthropic-ai/claude-code";
+  public static readonly copilotNpmPackage: string = "@github/copilot";
+  public static readonly opencodeNpmPackage: string = "opencode-ai";
+  public static readonly piNpmPackage: string = "@earendil-works/pi-coding-agent";
+  public static readonly homebrewFolderPattern: RegExp = /[\\/](?:Cellar|Caskroom)[\\/]/u;
+  public static readonly wingetFolderPattern: RegExp = /[\\/]Microsoft[\\/]WinGet[\\/](?:Packages|Links)[\\/]/iu;
+  public static readonly homebrewUpgradeCommand: string = "brew upgrade";
+  public static readonly wingetUpgradeCommand: string = "winget upgrade";
+  public static readonly claudeSelfUpdateCommand: string = "claude update";
+  public static readonly copilotSelfUpdateCommand: string = "copilot update";
+  public static readonly cursorSelfUpdateCommand: string = "cursor-agent update";
+  public static readonly grokSelfUpdateCommand: string = "grok update";
+  public static readonly opencodeSelfUpdateCommand: string = "opencode upgrade";
+  public static readonly piSelfUpdateCommand: string = "pi update";
+  public static readonly fxSetupAgainCommand: string = "curl -fsSL https://fx.sh/setup.sh | bash";
+  public static readonly updatesItselfHint: string = "updates on its own";
+  public static readonly updateAsInstalledHint: string = "update it the way you installed it";
+  public static readonly comesWithTeamRunHint: string = "newer versions come with TeamRun's updates";
   public static readonly acpAgentUnpackedName: string = "unpacked";
   public static readonly acpAgentDownloadName: string = "download";
   public static readonly acpAgentUnpackTimeout: number = 300_000;
@@ -1599,6 +1637,17 @@ export class Resources {
   public static readonly endParameters: readonly string[] = ["-tail", "-last"];
   public static readonly partValueFlags: readonly string[] = ["-n", "-c"];
   public static readonly partFlagPattern: RegExp = /^(?:-[0-9]+|-[nc][0-9]+|--(?:lines|bytes)=[0-9]+)$/u;
+  public static readonly sedName: string = "sed";
+  public static readonly sedQuietFlag: string = "-n";
+  public static readonly sedPrintRangePattern: RegExp = /^[0-9]+(?:,(?:[0-9]+|\$))?p$/u;
+  public static readonly extensionMark: string = ".";
+  public static readonly pathFolderPattern: RegExp = /^.*[\\/]/su;
+  public static readonly pathWildcards: Readonly<Record<ShellDialect, string>> = {
+    [ShellDialect.Posix]: "*?[",
+    [ShellDialect.PowerShell]: "*?[",
+    [ShellDialect.Cmd]: "*?"
+  };
+  public static readonly literalPathParameter: string = "-literalpath";
   public static readonly listLetters: string = "laAhtrS1FGp";
   public static readonly recurseLetter: string = "R";
   public static readonly listNames: readonly string[] = ["--all", "--almost-all", "--human-readable", "--classify", "--color"];
@@ -1646,6 +1695,17 @@ export class Resources {
     [ShellDialect.Cmd]: /^\d+$/u
   };
   public static readonly writingRedirects: readonly string[] = ["&>>", "&>", "<>", ">>", ">|", ">&", ">"];
+  public static readonly readWriteRedirect: string = "<>";
+  public static readonly outputCommands: readonly string[] = ["tee", "tee-object", "out-file"];
+  public static readonly textCommands: Readonly<Record<ShellDialect, readonly string[]>> = {
+    [ShellDialect.Posix]: ["echo", "printf"],
+    [ShellDialect.PowerShell]: ["echo", "write-output", "write"],
+    [ShellDialect.Cmd]: ["echo"]
+  };
+  public static readonly textInputCommand: string = "cat";
+  public static readonly textInputRedirects: readonly string[] = ["<<", "<<-", "<<<"];
+  public static readonly pipeSeparators: readonly string[] = ["|", "|&"];
+  public static readonly inputObjectParameter: string = "-inputobject";
   public static readonly hereDocumentRedirects: readonly string[] = ["<<", "<<-"];
   public static readonly tabStrippingRedirect: string = "<<-";
   public static readonly duplicateRedirect: string = ">&";
@@ -1789,6 +1849,7 @@ export class Resources {
   public static readonly parameterValueSeparator: string = ":";
   public static readonly cmdSwitchPattern: RegExp = /^\/[A-Za-z?-]+$/u;
   public static readonly acpRawInputField: string = "rawInput";
+  public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly useToolNameField: string = "tool_name";
   public static readonly useToolInputField: string = "tool_input";
   public static readonly useToolFileField: string = "tool_input_file";
@@ -1927,6 +1988,7 @@ export class Resources {
   public static readonly chatGptAccountType: string = "chatgpt";
   public static readonly codexUnknownPlan: string = "unknown";
   public static readonly workspaceWriteSandbox: string = "workspace-write";
+  public static readonly codexWorkspaceWriteSetting: string = "sandbox_workspace_write";
   public static readonly readOnlySandbox: string = "read-only";
   public static readonly dangerFullAccessSandbox: string = "danger-full-access";
   public static readonly onRequestApprovalPolicy: string = "on-request";
@@ -2242,7 +2304,10 @@ export class Resources {
   public static readonly claudeDenyDecision: string = "deny";
   public static readonly claudeCommandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly claudePowerShellTool: string = "PowerShell";
+  public static readonly claudeReadTool: string = "Read";
+  public static readonly claudeReadPathField: string = "file_path";
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
+  public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string> = new Map([["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"]]);
   public static readonly claudeMcpToolPattern: string = "mcp__*";
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";
@@ -2266,6 +2331,21 @@ export class Resources {
   public static readonly terminalStatusKey: string = "status";
   public static readonly terminalExitCodeKey: string = "exit_code";
   public static readonly terminalOutputKey: string = "output";
+  public static readonly terminalShellKey: string = "shell";
+  public static readonly terminalWslShell: string = "wsl";
+  public static readonly terminalShellDialects: ReadonlyMap<string, ShellDialect> = new Map([
+    ["bash", ShellDialect.Posix],
+    ["git-bash", ShellDialect.Posix],
+    ["sh", ShellDialect.Posix],
+    ["zsh", ShellDialect.Posix],
+    [Resources.terminalWslShell, ShellDialect.Posix],
+    ["pwsh", ShellDialect.PowerShell],
+    ["powershell", ShellDialect.PowerShell],
+    ["cmd", ShellDialect.Cmd]
+  ]);
+  public static readonly terminalWslShellPrefix: string = "wsl-";
+  public static readonly terminalVsShellPrefix: string = "vs-";
+  public static readonly terminalVsShellSeparator: string = "-";
   public static readonly killedTerminalStatus: string = "Killed";
   public static readonly runningTerminalStatuses: readonly string[] = ["Running", "AwaitingInput"];
   public static readonly terminalStillRunning: string = "(still running in the terminal)";
@@ -2362,6 +2442,7 @@ export class Resources {
   public static readonly claudeResetsAtField: string = "resets_at";
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
   public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
+  public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
   public static readonly claudeContextWindowPresets: readonly number[] = [200_000, 400_000, 1_000_000];
   public static readonly claudeContextDetail: "summary" = "summary";
   public static readonly claudeUsageTimeout: number = 10000;
@@ -2460,6 +2541,8 @@ export class Resources {
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";
   public static readonly compactBoundarySubtype: "compact_boundary" = "compact_boundary";
+  public static readonly statusSubtype: "status" = "status";
+  public static readonly compactingStatus: "compacting" = "compacting";
   public static readonly taskStartedSubtype: "task_started" = "task_started";
   public static readonly taskUpdatedSubtype: "task_updated" = "task_updated";
   public static readonly taskNotificationSubtype: "task_notification" = "task_notification";
@@ -2595,6 +2678,9 @@ export class Resources {
   public static readonly acpClientNotStarted: string = "The ACP turn has no agent client yet, so it can't answer its agent.";
   public static readonly claudeMessageWithoutId: string = "A message sent to Claude Code needs an id, which its turn's replies are matched by.";
   public static readonly claudeAnsweredInOwnTurn: string = "Claude Code answered this message inside a turn of its own, the one it started when a background task ended.";
+  public static readonly claudeWakeRanNoTurn: string = "Claude Code didn't answer this: its reply went to the message that was waiting.";
+  public static readonly claudeWakeWentIdle: string = "Nothing more answered this: Claude Code stopped without finishing it.";
+  public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
   public static readonly turnNotSettled: string = "The turn has not ended yet, so it has no result.";
   public static readonly claudeDenied: string = "Denied by the TeamRun user.";
   public static readonly claudeSubAgentUnasked: string =
@@ -2661,6 +2747,17 @@ export class Resources {
   public static readonly opencodeImagesAbility: string = "offered";
   public static readonly claudeFilesAbility: string = "path in the prompt";
   public static readonly opencodeFilesAbility: string = "path and resource link";
+  public static readonly claudeExtraFoldersAbility: string = "additionalDirectories, as --add-dir";
+  public static readonly codexExtraFoldersAbility: string = "writable roots of the workspace-write sandbox";
+  public static readonly opencodeExtraFoldersAbility: string = "OpenCode offers no option for extra folders and asks before each use of a folder outside the working folder";
+  public static readonly cursorExtraFoldersAbility: string = "Cursor starts with --add-dir, but no live turn has shown the folder reaching it, so it gets none yet";
+  public static readonly piExtraFoldersAbility: string = "its tools reach any folder, and the instructions name them";
+  public static readonly addDirExtraFoldersAbility: string = "--add-dir when the chat's agent starts, which starts again when they change";
+  public static readonly addDirOption: string = "--add-dir";
+  public static readonly antigravityExtraFoldersAbility: string = "Antigravity's server documents no option for extra folders, and no live check has shown one, so it gets none";
+  public static readonly grokExtraFoldersAbility: string = "Grok takes extra folders only in its sandbox settings, not for a chat";
+  public static readonly museExtraFoldersAbility: string = "Muse Code's sandbox writes only in the working folder and its temporary folder";
+  public static readonly offeredExtraFoldersAbility: string = "TeamRun gives them only to an agent that says it takes extra folders, which none has said yet";
   public static readonly opencodeChatTitleAbility: string = "TeamRun doesn't ask it for a title, since a title chat would run in your own setup and start your own servers and plugins";
   public static readonly piChatTitleAbility: string = "a Pi of its own with --no-tools, --no-extensions and --no-session";
   public static readonly museChatTitleAbility: string = "TeamRun doesn't ask it for a title, since its modes are approval levels and none only reads";
@@ -3063,6 +3160,22 @@ export class Resources {
     return `Claude's chat on session ${sessionId} closed, but TeamRun couldn't finish ending its turn, wake, sub-agents or tasks: ${reason}`;
   }
 
+  public static formatClaudeTaskEndedPrompt(shown: string, status: string, outputFile: string): string {
+    return `The background task ${shown} ${status} after your last turn's last request, so you haven't seen its result. Its output is in ${outputFile}.`;
+  }
+
+  public static formatClaudeUnreadTaskWake(sessionId: string | null, taskIds: string): string {
+    return `Claude's chat on session ${sessionId} asks for a wake for background tasks ${taskIds}, which ended after its turn's last request.`;
+  }
+
+  public static formatClaudeUnreadTaskWakeFailed(sessionId: string | null, reason: string): string {
+    return `Claude's chat on session ${sessionId} didn't wake for background tasks that ended after its turn's last request: ${reason}`;
+  }
+
+  public static formatClaudeWakeNoteFailed(sessionId: string | null, reason: string): string {
+    return `Claude's chat on session ${sessionId} ended a wake without its note, which couldn't be written: ${reason}`;
+  }
+
   public static formatClaudeCompactionWakeFailed(sessionId: string | null, reason: string): string {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
   }
@@ -3313,6 +3426,14 @@ export class Resources {
 
   public static formatCodexReviewStarted(hint: string): string {
     return `Codex reviews ${hint}.`;
+  }
+
+  public static formatClaudeModelWindowNote(model: string, window: string, chosen: string): string {
+    return `${model} has a ${window} context window, below the ${chosen} chosen.`;
+  }
+
+  public static formatClaudeWindowCappedNote(window: string, chosen: string): string {
+    return `Claude Code's managed settings cap the context window at ${window}, below the ${chosen} chosen.`;
   }
 
   public static formatContextCompacted(kind: string): string {
@@ -3680,7 +3801,8 @@ export class Resources {
   }
 
   public static formatAntigravityPathUnsupported(path: string, version: string | null): string {
-    return `Antigravity's ACP server on PATH, ${path}, is ${version ?? "of an unknown version"}; TeamRun works with 1.3. Install 1.3.0 from TeamRun's providers.`;
+    return `Antigravity's ACP server on PATH, ${path}, is ${version ?? "of an unknown version"}; TeamRun works with ${Resources.antigravityMinimumVersion} or newer. `
+      + "Install the latest from TeamRun's providers.";
   }
 
   public static formatAntigravityChosenNotFound(path: string): string {
@@ -3688,7 +3810,29 @@ export class Resources {
   }
 
   public static formatAntigravityUnsupported(version: string | null): string {
-    return `TeamRun works with Antigravity's ACP server 1.3; this one is ${version ?? "of an unknown version"}. Install 1.3.0 from TeamRun's providers.`;
+    return `TeamRun works with Antigravity's ACP server ${Resources.antigravityMinimumVersion} or newer; this one is ${version ?? "of an unknown version"}. `
+      + "Install the latest from TeamRun's providers.";
+  }
+
+  public static formatAntigravityRegistryFailed(reason: string): string {
+    return `TeamRun couldn't read Antigravity's latest server from the ACP registry: ${reason}. Nothing was installed.`;
+  }
+
+  public static formatAntigravityRegistryUnusable(version: string | null): string {
+    return `The ACP registry lists ${Object.isNull(version) ? "no Antigravity server" : `Antigravity's server as ${version}, which TeamRun can't use`}. Nothing was installed.`;
+  }
+
+  public static formatAntigravityRegistryNoBuild(version: string): string {
+    return `The ACP registry lists no build of Antigravity's server ${version} with a SHA-256 for this computer. Nothing was installed.`;
+  }
+
+  public static formatAntigravityAddressRefused(version: string, address: string): string {
+    return `The ACP registry points Antigravity's server ${version} at ${address}, which isn't Google's ${Resources.antigravityDownloadOrigin.slice(0, -1)}`
+      + `${Resources.antigravityDownloadPath}. Nothing was installed.`;
+  }
+
+  public static formatAntigravityCheckFailed(reason: string): string {
+    return `The check for a newer server failed: ${reason}`;
   }
 
   public static formatAntigravityIncomplete(directory: string): string {
@@ -3868,6 +4012,27 @@ export class Resources {
 
   public static formatReleaseChannelFailed(name: string, status: number): string {
     return `Reading the latest ${name} version failed with HTTP status ${status}. Nothing was installed.`;
+  }
+
+  public static formatInstallLeftToPerson(name: string): string {
+    return `TeamRun doesn't install ${name}; install it with its own install command.`;
+  }
+
+  public static formatUpdateWith(command: string): string {
+    return `update with ${command}`;
+  }
+
+  public static formatNpmUpdateNoNpm(name: string): string {
+    return `This ${name} was installed with npm, and npm isn't on this computer's PATH. Install Node.js, then try again.`;
+  }
+
+  public static formatNpmUpdateFailed(name: string, version: string, exitCode: number | null, output: string): string {
+    const failure = Object.isNull(exitCode) ? `npm took too long to update ${name} to ${version}.` : `npm couldn't update ${name} to ${version}: exit code ${exitCode}.`;
+    return `${failure}${output.length === 0 ? String.empty : ` ${output}`}`;
+  }
+
+  public static formatNpmUpdateNotTaken(name: string, version: string, prefix: string, now: string | null): string {
+    return `npm finished, but ${name} in ${prefix} is ${Object.isNull(now) ? "unreadable" : now}, not ${version}.`;
   }
 
   public static formatReleaseChannelUnreadable(name: string): string {

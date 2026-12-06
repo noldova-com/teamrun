@@ -41,6 +41,7 @@ import {
   OrganizationCreateParams,
   OrganizationIdParams,
   OrganizationUpdateParams,
+  OrganizationMoveParams,
   OrganizationChat,
   OrganizationReportParams,
   ChatPlaceParams,
@@ -78,6 +79,7 @@ import {
   Event,
   EventName,
   LinkedPaths,
+  MessageContentReadParams,
   MessageDetailsAfterParams,
   MessageIdParams,
   MessageListParams,
@@ -104,7 +106,6 @@ import {
   type Request,
   Response,
   ReplyPanel,
-  ReplySummary,
   TeammateFallback,
   WindowFocusedParams,
   WindowIdParams
@@ -138,6 +139,7 @@ export class RequestDispatcher {
     MethodName.ConversationSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ConversationCreate, MethodName.ConversationRename, MethodName.ConversationTouch,
     MethodName.ConversationResponderSet, MethodName.ConversationMove, MethodName.ConversationPlace, MethodName.ConversationDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
+    MethodName.ChatFolderAdd, MethodName.ChatFolderRemove,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
@@ -266,6 +268,7 @@ export class RequestDispatcher {
       case MethodName.OrganizationList:
       case MethodName.OrganizationCreate:
       case MethodName.OrganizationUpdate:
+      case MethodName.OrganizationMove:
       case MethodName.OrganizationDelete:
       case MethodName.DepartmentCreate:
       case MethodName.DepartmentUpdate:
@@ -491,6 +494,12 @@ export class RequestDispatcher {
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
         return (await this.conversations.attachFolderAsync(params, t => this.projects.checkFolderAsync(t, null))).toJson();
       }
+      case MethodName.ChatFolderAdd:
+        return (await this.conversations.addFolderAsync(ChatFolderAttachParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
+      case MethodName.ChatFolderRemove:
+        return (await this.conversations.removeFolderAsync(ChatFolderAttachParams.fromJson(payload))).toJson();
+      case MethodName.ChatFolderCheck:
+        return (await this.conversations.checkFoldersAsync(ConversationIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderDetach: {
         const params = ConversationIdParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.conversationId, Resources.chatDetachChange);
@@ -520,14 +529,14 @@ export class RequestDispatcher {
         return (await this.messages.replyPageAsync(MessagePageParams.fromJson(payload), ReplyPanel.Plan)).toJson();
       case MethodName.MessageSubAgentsPage:
         return (await this.messages.replyPageAsync(MessagePageParams.fromJson(payload), ReplyPanel.SubAgents)).toJson();
-      case MethodName.MessageSummary: {
-        const message = await this.messages.findAsync(MessageIdParams.fromJson(payload).messageId);
-        return Object.isNull(message) ? null : ReplySummary.fromMessage(message).toJson();
-      }
+      case MethodName.MessageSummary:
+        return (await this.messages.findSummaryAsync(MessageIdParams.fromJson(payload).messageId))?.toJson() ?? null;
       case MethodName.MessageDetails: {
         const message = await this.messages.findAsync(MessageIdParams.fromJson(payload).messageId);
         return Object.isNull(message) ? null : message.withDetails(message.details.filter(t => t.kind !== DetailKind.Text)).toJson();
       }
+      case MethodName.MessageContentRead:
+        return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
       case MethodName.MessageDetailsAfter: {
         const params = MessageDetailsAfterParams.fromJson(payload);
         const message = await this.messages.findAsync(params.messageId);
@@ -578,6 +587,16 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.tasks, method).stop(BackgroundTaskIdParams.fromJson(payload))).toJson();
       case MethodName.BackgroundTaskClearFinished:
         return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(ConversationIdParams.fromJson(payload))).toJson();
+      case MethodName.PlanClearFinished: {
+        const conversationId = ConversationIdParams.fromJson(payload).conversationId;
+        const chat = await this.conversations.findAsync(conversationId);
+        if (Object.isNull(chat))
+          throw new ServiceException(ErrorCode.NotFound, Resources.formatConversationNotFound(conversationId), [conversationId]);
+        const cleared = await this.messages.clearFinishedPlansAsync(chat);
+        if (cleared.messageIds.length > 0)
+          this.publish(new Event(EventName.PlansCleared, cleared.toJson()));
+        return cleared.toJson();
+      }
       case MethodName.SubAgentStart:
         return (await this.engine.startSubAgentAsync(SubAgentStartParams.fromJson(payload))).toJson();
       case MethodName.SubAgentWait:
@@ -671,6 +690,12 @@ export class RequestDispatcher {
         const params = OrganizationUpdateParams.fromJson(payload);
         await organization.updateOrganizationAsync(params);
         return await this.publishOrganizationAsync(organization, params.organizationId);
+      }
+      case MethodName.OrganizationMove: {
+        const params = OrganizationMoveParams.fromJson(payload);
+        for (const organizationId of await organization.moveOrganizationAsync(params))
+          await this.publishOrganizationAsync(organization, organizationId);
+        return (await organization.findAsync(params.organizationId))?.toJson() ?? null;
       }
       case MethodName.OrganizationDelete: {
         const params = OrganizationIdParams.fromJson(payload);

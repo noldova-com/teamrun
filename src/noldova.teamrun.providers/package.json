@@ -33,15 +33,17 @@
     "@noldova/teamrun.protocol": "__VERSION__"
   },
   "peerDependencies": {
-    "@noldova/context.collections": ">=0.0.18 <0.1.0",
-    "@noldova/context.core": ">=0.0.18 <0.1.0",
-    "@noldova/context.exceptions": ">=0.0.18 <0.1.0",
-    "@noldova/context.json": ">=0.0.18 <0.1.0",
-    "@noldova/context.processes": ">=0.0.18 <0.1.0"
+    "@noldova/context.collections": ">=0.0.20 <0.1.0",
+    "@noldova/context.core": ">=0.0.20 <0.1.0",
+    "@noldova/context.exceptions": ">=0.0.20 <0.1.0",
+    "@noldova/context.json": ">=0.0.20 <0.1.0",
+    "@noldova/context.processes": ">=0.0.20 <0.1.0"
   },
   "noldova": {
     "isolatedTests": [
-      "services/grok/grok-adapter.test.ts"
+      "services/grok/grok-adapter.test.ts",
+      "services/pi/pi-turn-scratch-errors.test.ts",
+      "services/scratch-folder-errors.test.ts"
     ]
   }
 }

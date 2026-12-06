@@ -86,6 +86,7 @@
 }
 
 .body {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   align-items: stretch;
@@ -111,22 +112,54 @@
   border-left: 1px solid var(--nol-border);
 }
 
+.messages[hidden] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(calc(22rem + (100% - 57rem) / 1000), calc(100% * 22 / 57));
+  visibility: hidden;
+}
+
 @container (width < 48rem) {
   .body {
-    flex-wrap: wrap;
+    flex-direction: column;
     overflow-y: auto;
   }
 
+  .chat-hidden > .chart {
+    flex-grow: 1;
+  }
+
+  .messages[hidden] {
+    bottom: auto;
+    width: 100%;
+    height: min(30rem, 100% - 32rem);
+  }
+
   .chart {
-    flex: 1 1 100%;
-    height: 32rem;
+    flex: 0 1 32rem;
+    min-height: 12rem;
+  }
+
+  .body:has(> .editor) > .chart {
+    flex-shrink: 0;
   }
 
   .messages {
-    flex: 1 1 100%;
-    height: 30rem;
+    flex: 0 1000000 30rem;
+    min-height: min-content;
     border-top: 1px solid var(--nol-border);
     border-left: none;
+  }
+
+  .messages.editor {
+    flex-shrink: 0;
+    min-height: 0;
+  }
+
+  .messages .thread {
+    min-height: min-content;
   }
 }
 

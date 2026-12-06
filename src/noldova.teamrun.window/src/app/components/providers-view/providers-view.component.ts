@@ -221,7 +221,7 @@ export class ProvidersViewComponent {
       for (let id = left.shift(); !Object.isUndefined(id); id = left.shift())
         await this.store.checkProvider(id, this.report);
     };
-    await Promise.all(Array.from({ length: Resources.providerChecksAtOnce }, checkNext));
+    await Promise.all([this.store.checkInstallations(this.report), ...Array.from({ length: Resources.providerChecksAtOnce }, checkNext)]);
     this.now.set(this.clock.now());
     this.checking.set(false);
   }
@@ -332,15 +332,11 @@ export class ProvidersViewComponent {
   }
 
   private noteOf(kind: string, installation: ProviderKindInstallation | null): string | null {
-    if (Object.isNull(installation))
-      return this.store.tools().get(kind)?.found === true ? Resources.kindUpdatesItselfNote : null;
-    if (installation.state === ProviderKindInstallState.Installing)
+    if (!Object.isNull(installation) && installation.state === ProviderKindInstallState.Installing)
       return Resources.formatInstalling(installation);
-    if (installation.state !== ProviderKindInstallState.Installed)
-      return null;
-    if (!Object.isNull(installation.foundPath))
-      return Resources.kindUpdatesItselfNote;
-    return Object.isNull(installation.update) ? null : Resources.formatKindUpdate(installation.update);
+    if (!Object.isNull(installation) && installation.state === ProviderKindInstallState.Installed && !Object.isNull(installation.update))
+      return Resources.formatKindUpdate(installation.update);
+    return this.store.tools().get(kind)?.updateHint ?? null;
   }
 
   private agoOf(at: number): string {

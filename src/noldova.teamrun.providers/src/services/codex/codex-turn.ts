@@ -205,6 +205,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       this.toolCalls.set(item.readNonBlankString(Resources.idField), item.readString(Resources.serverField));
     if (type === Resources.reasoningItemType)
       this.listener.onThinking();
+    else if (type === Resources.contextCompactionItemType)
+      this.listener.onCompacting(true);
     else
       await this.reportAsync(this.itemReader.readStarted(item));
   }
