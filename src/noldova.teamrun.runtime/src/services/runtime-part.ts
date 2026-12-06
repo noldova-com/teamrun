@@ -63,6 +63,7 @@ import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 import type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind-registry-factory.js";
 import { Resources } from "../resources.js";
+import { AfterFirstAnswerMethod } from "./after-first-answer-method.js";
 import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
@@ -238,7 +239,7 @@ export class RuntimePart implements IRuntimePart {
       context.log);
     this.registry = registry;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
-    const database = DatabaseContext.attach(options, context.moduleFolder);
+    const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
     this.database = database;
     const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
@@ -316,7 +317,8 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideTokenReset), new OutsideConnectionMethod(() => outside.resetAsync()));
     for (const method of Object.values(MethodName).filter(t => !RuntimePart.OUTSIDE.has(t))) {
       const name = Resources.formatQualifiedName(context.moduleId, method);
-      const handler = this.handlerOf(context, engine, providers, method, method === MethodName.WindowFocused ? clients : new DispatchedMethod(method, dispatcher));
+      const handler = this.handlerOf(context, engine, providers, database, method,
+        method === MethodName.WindowFocused ? clients : new DispatchedMethod(method, dispatcher));
       context.registerMethod(name, handler);
       methods.set(name, handler);
     }
@@ -406,9 +408,10 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
-  private handlerOf(context: IRuntimePartContext, engine: ConversationEngine, providers: ProvidersService, method: MethodName,
-    dispatched: IMethodHandler): IMethodHandler {
+  private handlerOf(context: IRuntimePartContext, engine: ConversationEngine, providers: ProvidersService, database: DatabaseContext,
+    method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
+      : method === MethodName.ProviderKindInstallationList ? new AfterFirstAnswerMethod(dispatched, () => database.reclaimOwedSpace())
       : method === MethodName.ProviderCreate ? new ProviderCreateMethod(dispatched)
       : method === MethodName.ProviderUpdate ? new ProviderUpdateMethod(new MainProcessMethod(dispatched, Resources.binaryPathField), providers)
       : RuntimePart.MODE_SETTING.has(method) ? new MainProcessMethod(dispatched, Resources.modeField)

@@ -26,6 +26,7 @@ import { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { EngineServices } from "./engine-services.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
@@ -41,13 +42,14 @@ export class KeptSessions {
   private readonly log: ILog | null;
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly attachments: AttachmentStore;
+  private readonly summaries: HandoverSummaries;
   private readonly nativeSessions: Map<string, Map<string, Set<string>>> = new Map();
   private readonly forgotten: Set<string> = new Set();
   private readonly requireConversationAsync: IEngineCallbacks["requireConversationAsync"];
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly requireWorkFolderAsync: IEngineCallbacks["requireWorkFolderAsync"];
 
-  public constructor(services: EngineServices, callbacks: IEngineCallbacks) {
+  public constructor(services: EngineServices, callbacks: IEngineCallbacks, summaries: HandoverSummaries) {
     this.context = services.context;
     this.conversations = services.conversations;
     this.messages = services.messages;
@@ -57,6 +59,7 @@ export class KeptSessions {
     this.log = services.log;
     this.checkpoints = services.checkpoints;
     this.attachments = services.attachments;
+    this.summaries = summaries;
     this.requireConversationAsync = callbacks.requireConversationAsync;
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.requireWorkFolderAsync = callbacks.requireWorkFolderAsync;
@@ -79,7 +82,9 @@ export class KeptSessions {
           : new ServiceException(ErrorCode.Internal,
             Resources.formatRewindNotSavedAfterRestore(error instanceof Error ? error.message : String(error)), [], { cause: error });
       });
+      this.summaries.forgetFrom(conversation.id, target.sequence);
       this.removeSentFiles(conversation.id, rewound.removed.filter(t => t.id !== target.id || t.author !== MessageAuthor.User));
+      this.context.reclaimSpace();
       this.events.publish(new Event(EventName.ConversationRewound, new ConversationRewoundPayload(conversation.id, target.sequence).toJson()));
       this.events.publish(new Event(EventName.StateInvalidated, null));
 

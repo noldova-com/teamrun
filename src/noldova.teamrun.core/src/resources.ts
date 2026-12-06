@@ -391,7 +391,7 @@ export class Resources {
   public static readonly legacyConversationsTable: string = "conversations";
   public static readonly messagesTable: string = "messages";
   public static readonly approvalsTable: string = "approvals";
-  public static readonly selectAllPendingApprovals: string = `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Pending}' ORDER BY id`;
+  public static readonly selectAllPendingApprovals: string = `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Pending}' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid`;
   public static readonly selectUnsentAnswers: string =
     `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Approved}' AND json_extract(json, '$.payload.answerUnsent') = 1 ORDER BY id`;
   public static readonly providersTable: string = "providers";
@@ -609,6 +609,7 @@ export class Resources {
   public static readonly upsertHandoverSummary: string = "INSERT INTO handoverSummaries (chatId, teammateId, through, text, kind) VALUES (?, ?, ?, ?, ?) "
     + "ON CONFLICT (chatId, teammateId) DO UPDATE SET through = excluded.through, text = excluded.text, kind = excluded.kind";
   public static readonly deleteHandoverSummaries: string = "DELETE FROM handoverSummaries WHERE chatId = ?";
+  public static readonly deleteHandoverSummariesFromSequence: string = "DELETE FROM handoverSummaries WHERE chatId = ? AND through >= ?";
   public static readonly textColumn: string = "text";
   public static readonly summarySessionsDirectoryName: string = "summary-sessions";
   public static readonly ownSummaryTimeout: number = 240_000;
@@ -689,6 +690,13 @@ export class Resources {
   public static readonly endedAtColumn: string = "endedAt";
   public static readonly idColumn: string = "id";
   public static readonly integerColumnType: string = "INTEGER";
+  public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
+  public static readonly selectTotalChanges: string = "SELECT total_changes() AS count";
+  public static readonly mergeStepLimit: number = 4096;
+  public static readonly reclaimOwedFileName: string = "reclaim-owed";
+  public static readonly selectFreePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count()";
+  public static readonly vacuumStepPages: number = 1024;
+  public static readonly vacuumStep: string = `PRAGMA incremental_vacuum(${Resources.vacuumStepPages})`;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";
@@ -820,7 +828,7 @@ export class Resources {
     "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
   public static readonly selectListedApprovalsByConversation: string =
     `SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND (a.status = '${ApprovalStatus.Pending}' `
-    + `OR json_extract(a.json, '$.kind') = '${ApprovalKind.Question}') ORDER BY a.id`;
+    + `OR json_extract(a.json, '$.kind') = '${ApprovalKind.Question}') AND a.rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY a.rowid`;
   public static readonly selectPendingApprovalsByMessage: string = `SELECT json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
   public static readonly updateApproval: string = "UPDATE approvals SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
@@ -1366,6 +1374,14 @@ export class Resources {
 
   public static formatEventListenerFailed(eventName: string, reason: string): string {
     return `A listener of the event "${eventName}" failed: ${reason}.`;
+  }
+
+  public static formatCountUnread(statement: string): string {
+    return `SQLite gave no row for ${statement}.`;
+  }
+
+  public static formatSpaceNotReclaimed(reason: string): string {
+    return `The space a delete freed wasn't given back to the disk: ${reason}; the next delete or start tries again.`;
   }
 
   public static formatDeleteCleanupFailed(reason: string): string {

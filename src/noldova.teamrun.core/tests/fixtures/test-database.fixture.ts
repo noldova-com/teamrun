@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { DataSource, DbContextOptionsBuilder, type DbContextOptions } from "@noldova/context.data";
 import type { SqlConnection, SqlMigration } from "@noldova/context.data.sql";
-import { DatabaseContext, Resources } from "@noldova/teamrun.core";
+import { DatabaseContext, type ILog, Resources } from "@noldova/teamrun.core";
 
 import { NormalSQLiteProvider } from "./normal-sqlite-provider.fixture.js";
 
@@ -21,8 +21,8 @@ export class TestDatabase {
     return new DbContextOptionsBuilder().use(new NormalSQLiteProvider(), new DataSource("teamrun", location));
   }
 
-  public static async openAsync(directory: string): Promise<DatabaseContext> {
-    const context = DatabaseContext.attach(TestDatabase.options(join(directory, TestDatabase.FILE_NAME)), directory);
+  public static async openAsync(directory: string, log: ILog | null = null): Promise<DatabaseContext> {
+    const context = DatabaseContext.attach(TestDatabase.options(join(directory, TestDatabase.FILE_NAME)), directory, log);
     try {
       await context.database.migrateAsync();
 

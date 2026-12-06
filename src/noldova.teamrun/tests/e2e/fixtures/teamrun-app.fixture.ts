@@ -15,6 +15,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
+import { WindowsElevation } from "@noldova/desktop.runtime";
 import type { Size } from "electron";
 import { type ElectronApplication, type Locator, type Page, type TestInfo, _electron, test as base, expect } from "playwright/test";
 
@@ -91,10 +92,12 @@ export class TeamRunApp {
   private static readonly UNWRITTEN_CODES: readonly string[] = ["ENOENT", "EBUSY", "EPERM"];
   private static readonly UNREAD_LOG_CODES: readonly string[] = ["ENOENT", "EISDIR"];
   private static readonly PROCESSES_BUFFER: number = 64 * 1024 * 1024;
+  private static readonly ELEVATED_SUFFIX: string = "-elevated";
 
   public readonly work: string;
   public readonly home: string;
   private readonly data: string;
+  private readonly appData: string;
   private readonly device: string;
   private readonly bin: string;
   private readonly failures: string[] = [];
@@ -113,6 +116,7 @@ export class TeamRunApp {
     this.work = TeamRunApp.makeWork(process.platform === "win32" ? tmpdir() : "/tmp", work => TeamRunApp.prepareWork(process.platform, work));
     this.home = path.join(this.work, "home");
     this.data = path.join(this.work, "data");
+    this.appData = (WindowsElevation.create()?.isElevated() ?? false) ? `${this.data}${TeamRunApp.ELEVATED_SUFFIX}` : this.data;
     this.device = path.join(this.work, "device");
     this.bin = path.join(this.work, "bin");
   }
@@ -146,7 +150,7 @@ export class TeamRunApp {
   }
 
   public get dataFolder(): string {
-    return this.data;
+    return this.appData;
   }
 
   public get unexpectedFailures(): readonly string[] {
@@ -496,7 +500,7 @@ export class TeamRunApp {
   }
 
   public editStoredLayout(edit: (layout: unknown) => unknown): unknown {
-    const database = new DatabaseSync(path.join(this.data, TeamRunApp.SHELL_DATABASE));
+    const database = new DatabaseSync(path.join(this.appData, TeamRunApp.SHELL_DATABASE));
     try {
       const rows = database.prepare("SELECT device, window, layout FROM window_states WHERE layout IS NOT NULL").all();
       const [row, ...others] = rows;
@@ -590,7 +594,7 @@ export class TeamRunApp {
     }
     await testInfo.attach("main-output.txt", { body: this.output.join(""), contentType: "text/plain" });
     await testInfo.attach("console.txt", { body: this.console.join("\n"), contentType: "text/plain" });
-    const logs = path.join(this.data, "logs");
+    const logs = path.join(this.appData, "logs");
     const listed = existsSync(logs) ? readdirSync(logs).sort().map(t => path.join(logs, t)) : [];
     for (const [file, body] of TeamRunApp.readLogs([this.codexLog, this.registryLog, ...listed])) {
       await testInfo.attach(path.basename(file), { body, contentType: "text/plain" });
@@ -643,7 +647,7 @@ export class TeamRunApp {
   }
 
   private cliArgumentsOf(args: readonly string[]): string[] {
-    return [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`];
+    return [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.appData}`];
   }
 
   private async startQuitAsync(): Promise<string> {
@@ -738,13 +742,13 @@ export class TeamRunApp {
   private isRuntime(status: ProcessStatus): boolean {
     if (process.platform === "win32") {
       const command = status.command.replaceAll("\\", "/").toLowerCase();
-      return command.includes(TeamRunApp.RUNTIME_ENTRY) && command.includes(TeamRunApp.DATA_ARGUMENT) && command.includes(this.data.replaceAll("\\", "/").toLowerCase());
+      return command.includes(TeamRunApp.RUNTIME_ENTRY) && command.includes(TeamRunApp.DATA_ARGUMENT) && command.includes(this.appData.replaceAll("\\", "/").toLowerCase());
     }
     if (process.platform === "darwin")
-      return status.command.includes(TeamRunApp.RUNTIME_ENTRY) && ["=", " "].some(t => `${status.command} `.includes(` ${TeamRunApp.DATA_ARGUMENT}${t}${this.data} `));
+      return status.command.includes(TeamRunApp.RUNTIME_ENTRY) && ["=", " "].some(t => `${status.command} `.includes(` ${TeamRunApp.DATA_ARGUMENT}${t}${this.appData} `));
     const args = TeamRunApp.argumentsOf(status.pid);
     return args.some(t => t.endsWith(TeamRunApp.RUNTIME_ENTRY))
-      && args.some((t, index) => t === `${TeamRunApp.DATA_ARGUMENT}=${this.data}` || (t === this.data && args[index - 1] === TeamRunApp.DATA_ARGUMENT));
+      && args.some((t, index) => t === `${TeamRunApp.DATA_ARGUMENT}=${this.appData}` || (t === this.appData && args[index - 1] === TeamRunApp.DATA_ARGUMENT));
   }
 
   private stopStartedPrograms(): void {

@@ -11,7 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, AuthStatus, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, AuthStatus, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, ConversationRewindParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
@@ -1178,6 +1178,42 @@ export class SustainTurnsTests {
     const failed = Resources.formatOwnSummaryFailed(spare.id, Resources.formatFailureKind(refused));
     Assert.areEqual(`${work.id}|1|1`, `${back?.provider?.id}|${host.adapter.requests.filter(t => t.isolated).length}|${host.log.lines.filter(t => t === failed).length}`);
     Assert.isTrue((back?.prompt ?? String.empty).includes("compacting-ask"));
+  }
+
+  @TestMethod
+  public async asksTheSummaryAgainFromAFailedPointThatARewindRemovedOnceTheChatReachesItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, spare, bob } = await SustainTurnsTests.arrangeAsync(host, true);
+    const refused = new TypeError("refused");
+    const failed = Resources.formatOwnSummaryFailed(spare.id, Resources.formatFailureKind(refused));
+    const compaction = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    host.adapter.readCompaction = (): Promise<string | null> => Promise.resolve(null);
+    host.adapter.holdTurn = (request): Promise<void> => request.isolated ? Promise.reject(refused) : Promise.resolve();
+    await SustainTurnsTests.ask(host, conversation, bob, "first-ask");
+    host.adapter.runsIsolated();
+    host.adapter.extraDetails = compaction;
+    await SustainTurnsTests.ask(host, conversation, bob, "compacting-ask");
+    host.adapter.extraDetails = [];
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour).toISOString()));
+    await SustainTurnsTests.ask(host, conversation, bob, "limit-ask");
+    const failedBefore = host.log.lines.filter(t => t === failed).length;
+    const rewound = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).find(t => t.sequence === 2);
+    Assert.isDefined(rewound);
+    host.adapter.limits.delete(work.id);
+    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, rewound.id, false));
+    host.timer.jump(SustainTurnsTests.hour + 1);
+    host.adapter.extraDetails = compaction;
+    await SustainTurnsTests.ask(host, conversation, bob, "compacting-again");
+    host.adapter.extraDetails = [];
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(SustainTurnsTests.hour * 3).toISOString()));
+
+    await SustainTurnsTests.ask(host, conversation, bob, "limit-again");
+
+    const asked = host.adapter.requests.filter(t => t.isolated);
+    const again = host.adapter.requests.find(t => t.prompt.includes("compacting-again") && !t.isolated);
+    Assert.areEqual(`1|2|2|${work.id}`, `${failedBefore}|${asked.length}|${host.log.lines.filter(t => t === failed).length}|${again?.provider?.id}`);
+    Assert.isTrue((asked.at(-1)?.prompt ?? String.empty).includes("compacting-again"));
+    Assert.isFalse((asked.at(-1)?.prompt ?? String.empty).includes("compacting-ask"));
   }
 
   @TestMethod

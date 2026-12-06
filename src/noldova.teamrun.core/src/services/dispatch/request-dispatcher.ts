@@ -54,10 +54,13 @@ import {
   WaitingMessageAddParams,
   WaitingMessageEditParams,
   WaitingMessageIdParams,
+  WaitingListParams,
   DefaultTeammateSetParams,
   ComposerDefaultSaveParams,
   MessageAttachment,
   ApprovalDecideParams,
+  ApprovalListParams,
+  ApprovalPendingParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   SubAgentStartParams,
@@ -82,6 +85,7 @@ import {
   LinkedPaths,
   MessageContentReadParams,
   MessageDetailsAfterParams,
+  MessageDetailsPageParams,
   MessageIdParams,
   MessageListParams,
   MessagePageParams,
@@ -542,6 +546,11 @@ export class RequestDispatcher {
       }
       case MethodName.MessageContentRead:
         return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
+      case MethodName.MessageDetailsPage: {
+        const params = MessageDetailsPageParams.fromJson(payload);
+        const message = await this.messages.findAsync(params.messageId);
+        return Object.isNull(message) ? null : message.withDetails(message.details.filter(t => Object.isNull(params.afterSequence) || t.sequence > params.afterSequence)).toJson();
+      }
       case MethodName.MessageDetailsAfter: {
         const params = MessageDetailsAfterParams.fromJson(payload);
         const message = await this.messages.findAsync(params.messageId);
@@ -559,8 +568,10 @@ export class RequestDispatcher {
         return (await this.engine.cancelConversationAsync(ConversationIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
         return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
-      case MethodName.WaitingMessageList:
-        return (await this.engine.listWaitingAsync(ConversationIdParams.fromJson(payload))).toJson();
+      case MethodName.WaitingMessageList: {
+        const params = WaitingListParams.fromJson(payload);
+        return (await this.engine.listWaitingAsync(new ConversationIdParams(params.chatId))).after(params.afterId).toJson();
+      }
       case MethodName.WaitingMessageEdit:
         return (await this.engine.editWaitingAsync(WaitingMessageEditParams.fromJson(payload))).toJson();
       case MethodName.WaitingMessageRemove:
@@ -568,10 +579,12 @@ export class RequestDispatcher {
         return null;
       case MethodName.WaitingMessageSendNow:
         return (await this.engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(payload))).toJson();
-      case MethodName.ApprovalList:
-        return (await this.approvals.listAsync(ConversationIdParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.ApprovalList: {
+        const params = ApprovalListParams.fromJson(payload);
+        return (await this.approvals.listAsync(new ConversationIdParams(params.chatId), params.afterId)).map(t => t.toJson());
+      }
       case MethodName.ApprovalListPending:
-        return (await this.approvals.listPendingAllAsync()).map(t => t.toJson());
+        return (await this.approvals.listPendingAllAsync(undefined, ApprovalPendingParams.fromJson(payload).afterId)).map(t => t.toJson());
       case MethodName.ApprovalDecide:
         return (await this.engine.decideAsync(ApprovalDecideParams.fromJson(payload))).toJson();
       case MethodName.PlanUsageList:

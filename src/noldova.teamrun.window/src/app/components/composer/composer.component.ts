@@ -798,7 +798,8 @@ export class ComposerComponent {
 
   private editLastWaiting(event: KeyboardEvent): void {
     const last = this.store.waitingOf(this.conversationId()).at(-1);
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || this.text().length > 0 || this.attachments().length > 0 || Object.isUndefined(last))
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || this.text().length > 0 || this.attachments().length > 0 || Object.isUndefined(last)
+      || last.clips.length > 0)
       return;
     event.preventDefault();
     this.editWaiting(last);

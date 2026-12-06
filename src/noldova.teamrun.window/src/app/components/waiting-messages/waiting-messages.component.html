@@ -29,7 +29,7 @@ LICENSE file in the root directory of this source tree.
             [nolMenuTriggerFor]="waitingMenu" [nolMenuAlignment]="end"></button>
           <ng-template #waitingMenu>
             <nol-menu [attr.aria-label]="resources.formatWaitingMenu(line)">
-              <button nol-menu-item class="nol-teamrun-waiting-edit" [icon]="resources.editIcon" [label]="resources.editWaitingLabel" [disabled]="!editable()" (triggered)="edit.emit(waiting)"></button>
+              <button nol-menu-item class="nol-teamrun-waiting-edit" [icon]="resources.editIcon" [label]="resources.editWaitingLabel" [disabled]="!editable() || waiting.clips.length > 0" (triggered)="edit.emit(waiting)"></button>
               <button nol-menu-item class="nol-teamrun-waiting-send-now" [icon]="resources.sendGlyph" [label]="resources.sendWaitingNowLabel"
                 (triggered)="sendNow(waiting)"></button>
               <nol-menu-separator />

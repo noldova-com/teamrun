@@ -1517,7 +1517,7 @@ export interface IConversationsService {
   checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
 
   /**
-   * Removes a conversation's messages from a sequence on, with their approvals.
+   * Removes a conversation's messages from a sequence on, with their approvals and every handover summary that covers one of them.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
    * @param transaction The transaction to work in, or none for its own.
@@ -1956,11 +1956,13 @@ export interface IWindowsService {
  */
 export interface IApprovalsService {
   /**
-   * Lists pending approvals across every conversation, ordered by identifier.
+   * Lists pending approvals across every conversation in the order they were stored, after an approval when one is given.
    * @param transaction The transaction to read in; the connection when left out.
+   * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
+   * since deleted to list from the first.
    * @returns The pending approvals.
    */
-  listPendingAllAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
+  listPendingAllAsync(transaction?: SqlTransaction, afterId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * Lists the answered cards of posted questions whose answer the engine hasn't sent yet, ordered by identifier.
@@ -1970,11 +1972,13 @@ export interface IApprovalsService {
   listUnsentAnswersAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
 
   /**
-   * Lists a conversation's pending approvals and its `Question` approvals of any status, oldest first.
+   * Lists a conversation's pending approvals and its `Question` approvals of any status in the order they were stored, after an approval when one is given.
    * @param params The conversation id.
+   * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
+   * since deleted to list from the first.
    * @returns The approvals.
    */
-  listAsync(params: ConversationIdParams): Promise<readonly Approval[]>;
+  listAsync(params: ConversationIdParams, afterId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * Finds an approval by id.
@@ -3391,6 +3395,7 @@ export declare class Resources {
   public static readonly selectHandoverSummary: string;
   public static readonly upsertHandoverSummary: string;
   public static readonly deleteHandoverSummaries: string;
+  public static readonly deleteHandoverSummariesFromSequence: string;
   public static readonly textColumn: string;
   public static readonly summarySessionsDirectoryName: string;
   public static readonly ownSummaryTimeout: number;
@@ -3997,6 +4002,27 @@ export declare class Resources {
    * SQLite's type name for an integer column.
    */
   public static readonly integerColumnType: string;
+  /**
+   * One bounded step of merging the `messageText` search index: FTS5's `merge` command with a budget of 16 pages, negative so that it merges
+   * every segment into one in steps, dropping the entries of deleted messages.
+   */
+  public static readonly mergeMessageTextStep: string;
+  /** Reads the connection's count of changed rows, which tells whether a merge step did any work. */
+  public static readonly selectTotalChanges: string;
+  /** The most merge steps one reclaim runs; a reclaim that reaches it stays owed. */
+  public static readonly mergeStepLimit: number;
+  /**
+   * The name of the empty file in the data directory that marks a reclaim as owed: a reclaim writes it as it starts and removes it once
+   * the index merge, the vacuum and the reclaim of free pages all finished, so a reclaim that failed, was stopped or reached the step limit
+   * stays owed.
+   */
+  public static readonly reclaimOwedFileName: string;
+  /** Reads the database's count of free pages, which a reclaim gives back to the disk in steps. */
+  public static readonly selectFreePages: string;
+  /** The most free pages one step of a reclaim's vacuum gives back, as Noldova Desktop's own reclaim does. */
+  public static readonly vacuumStepPages: number;
+  /** One bounded step of a reclaim's vacuum: SQLite's `incremental_vacuum` for `vacuumStepPages` pages. */
+  public static readonly vacuumStep: string;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -5812,6 +5838,19 @@ export declare class Resources {
    * Composes the log line for a cleanup step after a chat's deletion that failed; the deletion stands and the next step runs.
    */
   public static formatDeleteCleanupFailed(reason: string): string;
+
+  /**
+   * Composes why a reclaim failed when a count it reads gave no row.
+   * @param statement The statement that read the count.
+   * @returns The message.
+   */
+  public static formatCountUnread(statement: string): string;
+
+  /**
+   * Composes the log line for a reclaim of the space deletes freed that failed; the delete stands, and the next delete or the runtime's next
+   * start tries again.
+   */
+  public static formatSpaceNotReclaimed(reason: string): string;
 
   /**
    * Composes the log line for a draft the start-up sweep could not read, naming the conversation by its id's last
@@ -7847,27 +7886,70 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly chatScratch: ChatScratchFolders;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string);
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
    * directory and file when absent, and applies pending migrations, each in its own transaction.
    * @param dataDirectory The data directory; must not be blank.
+   * @param log Where a reclaim that fails is logged; none by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
    * @param options The database's provider and data source.
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
+   * @param log Where a reclaim that fails is logged; none by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string): DatabaseContext;
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null): DatabaseContext;
+
+  /**
+   * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
+   * appends one `Delete` change whose payload carries the id only, `{"id": entityId}`.
+   * @param entity The entity's change-feed name, a `ChangeEntity` value.
+   * @param entityId The entity's id.
+   * @param transaction The transaction the entity's rows are deleted in.
+   * @returns A promise that resolves once the change is appended.
+   */
+  public recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Gives the space deletes freed back to the disk, in the background, off the caller's path: once the event loop turned, merges the
+   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does
+   * no work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back
+   * in steps of `Resources.vacuumStep`, yielding between them too, and ends with the connection's `SqlConnection.reclaimSpaceAsync`, whose
+   * vacuum then finds nothing left and whose checkpoint empties the write-ahead log. A call while a reclaim runs runs one more after it. Call it once a delete's transaction
+   * ended and its files are removed. Until a reclaim finishes, the file `Resources.reclaimOwedFileName` in the data directory marks it as
+   * owed. A reclaim that fails, as when another connection keeps the database, is logged with `Resources.formatSpaceNotReclaimed` and
+   * leaves the delete as it is; the next call finishes it, and so does `reclaimOwedSpace` at the runtime's next start.
+   */
+  public reclaimSpace(): void;
+
+  /**
+   * Starts a reclaim, as `reclaimSpace` does, only when one is owed: when an earlier reclaim failed, was stopped by disposing the
+   * context, or reached `Resources.mergeStepLimit`. The runtime calls it once a start's first window has read its catalog, so a start
+   * after a finished reclaim merges nothing, and an owed one doesn't hold the first window's loads.
+   */
+  public reclaimOwedSpace(): void;
+
+  /**
+   * Waits for the reclaim that runs, and the one requested after it, to end.
+   * @returns A promise that resolves once no reclaim runs; it never rejects.
+   */
+  public whenReclaimedAsync(): Promise<void>;
+
+  /**
+   * Stops a running reclaim after its current step, waits for it, then closes the connection.
+   * @returns A promise that resolves once the connection is closed.
+   */
+  public override [Symbol.asyncDispose](): Promise<void>;
 }
 
 /**
@@ -8434,7 +8516,7 @@ export declare class ConversationsService implements IConversationsService {
   public checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
 
   /**
-   * Removes a conversation's messages from a sequence on, with their approvals, logging every deletion.
+   * Removes a conversation's messages from a sequence on, with their approvals and every handover summary that covers one of them, logging every deletion.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
    * @param transaction The transaction to work in, or none for its own.
@@ -8666,11 +8748,13 @@ export declare class ApprovalsService implements IApprovalsService {
   public constructor(context: DatabaseContext);
 
   /**
-   * Lists pending approvals across every conversation, ordered by identifier.
+   * Lists pending approvals across every conversation in the order they were stored, after an approval when one is given.
    * @param transaction The transaction to read in; the connection when left out.
+   * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
+   * since deleted to list from the first.
    * @returns The pending approvals.
    */
-  public listPendingAllAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
+  public listPendingAllAsync(transaction?: SqlTransaction, afterId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * @inheritdoc
@@ -8680,7 +8764,7 @@ export declare class ApprovalsService implements IApprovalsService {
   /**
    * @inheritdoc
    */
-  public listAsync(params: ConversationIdParams): Promise<readonly Approval[]>;
+  public listAsync(params: ConversationIdParams, afterId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * @inheritdoc
