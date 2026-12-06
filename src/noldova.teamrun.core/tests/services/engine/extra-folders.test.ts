@@ -23,7 +23,10 @@ import {
   MessageStatus,
   MethodName,
   Request,
-  RequestedSettings
+  RequestedSettings,
+  SenderEnvironment,
+  SubAgentStartParams,
+  SubAgentWaitParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -54,6 +57,32 @@ export class ExtraFoldersTests {
     Assert.areEqual(`${api},${docs}`, host.adapter.requests.at(0)?.extraDirectories.join(","));
     Assert.isTrue(host.adapter.requests.at(0)?.instructions?.includes(Resources.formatExtraFoldersNote([api, docs])) === true);
     Assert.areEqual(MessageStatus.Completed, reply?.status);
+  }
+
+  @TestMethod
+  public async givesASubAgentsTurnOnlyThePresentExtraFoldersAndNamesThemInItsBrief(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createConversationAsync(project);
+    const api = ExtraFoldersTests.folder(join(host.directory.path, "api"));
+    const gone = ExtraFoldersTests.folder(join(host.directory.path, "gone"));
+    await ExtraFoldersTests.changeAsync(host, MethodName.ChatFolderAdd, chat.id, api);
+    await ExtraFoldersTests.changeAsync(host, MethodName.ChatFolderAdd, chat.id, gone);
+    rmSync(gone, { recursive: true });
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the tests", "Run the tests."));
+      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+    };
+
+    await host.engine.sendAsync(await ExtraFoldersTests.paramsAsync(host, chat.id, "Check"));
+    await host.engine.waitForIdle();
+    const child = host.adapter.requests.at(1);
+
+    Assert.areEqual(`2 ${api}`, `${host.adapter.requests.length} ${child?.extraDirectories.join(",")}`);
+    Assert.isTrue(child?.instructions?.includes(Resources.formatExtraFoldersNote([api])) === true);
   }
 
   @TestMethod
