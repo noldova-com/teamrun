@@ -9,6 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Folder too large to checkpoint:** the note that no checkpoint was taken names its reason in plain words and shows once per chat until the reason changes; a folder too large to checkpoint shows it as a card you can dismiss, with a link to turn on Follow .gitignore files while that setting is off (#512).
 - **Deleting:** deleting a chat, messages, a project or an organization, or rewinding a chat, now removes their content from TeamRun's database, its change log and its search index, and gives the space back to the disk in the background, so the delete doesn't wait on it; before, deleted content stayed in the file and the file never shrank (#494).
 - **Listing a long chat:** listing a chat's messages through `teamrun.messageList` no longer fails on a chat too large for one frame: the list keeps messages from the oldest up to 1 MiB, at least one, and the caller reads on after the last one it got (#632).
 - **Many large images:** a chat whose shown rows load more than 64 MiB of long texts and images, such as about 25 large screenshots, no longer loads them again and again without end; each loads once and stays while its row shows (#637).
