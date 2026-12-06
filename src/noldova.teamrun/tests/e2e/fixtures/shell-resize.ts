@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { type Locator } from "playwright/test";
 
+import { ScreenSize } from "./screen-size.ts";
 import { TerminalScreen } from "./terminal-screen.ts";
 
 export class ShellResize {
@@ -16,13 +17,13 @@ export class ShellResize {
   private readonly rows: Locator;
   private readonly screen: Locator;
   private readonly marked: number;
-  private readonly width: number;
+  private readonly size: ScreenSize | null;
 
-  private constructor(rows: Locator, screen: Locator, marked: number, width: number) {
+  private constructor(rows: Locator, screen: Locator, marked: number, size: ScreenSize | null) {
     this.rows = rows;
     this.screen = screen;
     this.marked = marked;
-    this.width = width;
+    this.size = size;
   }
 
   public static profileOf(prompt: string): string {
@@ -31,19 +32,19 @@ export class ShellResize {
 
   public static async watchAsync(rows: Locator, screen: Locator): Promise<ShellResize> {
     const [marked, size] = await Promise.all([ShellResize.marksOfAsync(rows), ShellResize.sizeOfAsync(screen)]);
-    return new ShellResize(rows, screen, marked, size[0] ?? Number.NaN);
+    return new ShellResize(rows, screen, marked, size);
   }
 
   public async isNarrowedAsync(): Promise<boolean> {
-    const [width] = await ShellResize.sizeOfAsync(this.screen);
-    return (width ?? Number.NaN) < this.width;
+    const size = await ShellResize.sizeOfAsync(this.screen);
+    return !Object.isNull(size) && !Object.isNull(this.size) && size.width < this.size.width;
   }
 
   public async marksAsync(): Promise<number> {
     return await ShellResize.marksOfAsync(this.rows) - this.marked;
   }
 
-  public sizeAsync(): Promise<readonly number[]> {
+  public sizeAsync(): Promise<ScreenSize | null> {
     return ShellResize.sizeOfAsync(this.screen);
   }
 
@@ -51,8 +52,8 @@ export class ShellResize {
     return (await TerminalScreen.rowsAsync(rows)).join(String.empty).split(ShellResize.MARK).length - 1;
   }
 
-  private static async sizeOfAsync(screen: Locator): Promise<readonly number[]> {
+  private static async sizeOfAsync(screen: Locator): Promise<ScreenSize | null> {
     const box = await screen.boundingBox();
-    return Object.isNull(box) ? [] : [box.width, box.height];
+    return Object.isNull(box) ? null : new ScreenSize(box.width, box.height);
   }
 }
