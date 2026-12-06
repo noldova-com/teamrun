@@ -247,6 +247,7 @@ export class TeammatesServiceTests {
       findAsync: (id, t) => organization.findAsync(id, t),
       createOrganizationAsync: t => organization.createOrganizationAsync(t),
       updateOrganizationAsync: t => organization.updateOrganizationAsync(t),
+      moveOrganizationAsync: t => organization.moveOrganizationAsync(t),
       deleteOrganizationAsync: t => organization.deleteOrganizationAsync(t),
       createAsync: t => organization.createAsync(t),
       updateAsync: t => organization.updateAsync(t),

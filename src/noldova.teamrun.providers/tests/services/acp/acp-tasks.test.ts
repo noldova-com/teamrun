@@ -314,7 +314,7 @@ export class AcpTasksTests {
     Assert.areEqual(JSON.stringify(["background wait started", "\r\n", "background wait done", "\r\n"]), JSON.stringify(listener.taskOutputs.map(t => t.text)));
     Assert.isTrue(listener.taskOutputs.every(t => t.taskId === "TASK"));
     Assert.areEqual(JSON.stringify([["TASK", BackgroundTaskStatus.Completed, 0]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
-    Assert.areEqual(JSON.stringify([["TASK", command]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.command])));
+    Assert.areEqual(JSON.stringify([["TASK", command, null]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.command, t.description])));
     Assert.areEqual(TurnOutcome.Completed, wake.outcome);
     Assert.areEqual("grok-session", wake.nativeSessionId);
     Assert.isTrue(reply.starts[0]?.resumedNativeSession ?? false);

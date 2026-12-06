@@ -21,15 +21,19 @@ import {
   EventName,
   Message,
   MessageAuthor,
+  MessageDelivery,
   MessageDetail,
   MessagePageParams,
+  MessageSendParams,
   MessageStatus,
   MethodName,
   PlanStep,
   PlanStepStatus,
   ReplyPlan,
   SubAgent,
-  SubAgentStatus
+  SubAgentStatus,
+  WaitingMessage,
+  WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { AnnouncementPoliteness, Announcer, ThemeMode } from "@noldova/ui.components.angular";
@@ -40,6 +44,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { ConversationComponent } from "../../../../src/app/components/conversation/conversation.component";
@@ -349,6 +354,28 @@ describe("ConversationComponent", () => {
         AppearanceFixture.expectPixels(card?.width ?? Number.NaN, column);
       else
         expect(card?.width).toBeLessThan(column);
+    });
+
+    it.each([1_400, 600])("lines the waiting list's title, chips and menus up with the reply text's edges, %d px wide", async width => {
+      element().style.width = `${width}px`;
+      shown.set(true);
+      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
+      context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
+        new WaitingMessage("w1", MessageDelivery.Steer, new MessageSendParams("c1", "look again", SampleData.provenance.requested, "a1"), SampleData.timestamp),
+        new WaitingMessage("w2", MessageDelivery.Queue, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp)
+      ]).toJson());
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(2));
+      await settle();
+      const start = WaitingListEdges.replyTextStartOf(element());
+      const end = WaitingListEdges.replyColumnEndOf(element());
+      const starts = [...WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-title"), ...WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-delivery")];
+      const ends = WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-menu");
+
+      for (const edge of starts)
+        AppearanceFixture.expectPixels(edge, start);
+      for (const edge of ends)
+        AppearanceFixture.expectPixels(edge, end);
+      expect([starts.length, ends.length]).toEqual([3, 2]);
     });
   });
 

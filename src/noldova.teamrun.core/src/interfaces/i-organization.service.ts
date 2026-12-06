@@ -10,7 +10,8 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
   Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, NodeType, NodeTypeCreateParams,
-  NodeTypeIdParams, NodeTypeUpdateParams, Organization, OrganizationCreateParams, OrganizationIdParams, OrganizationLayoutSaveParams, OrganizationUpdateParams, TeammatePlaceParams
+  NodeTypeIdParams, NodeTypeUpdateParams, Organization, OrganizationCreateParams, OrganizationIdParams, OrganizationLayoutSaveParams, OrganizationMoveParams,
+  OrganizationUpdateParams, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
 
 export interface IOrganizationService {
@@ -18,6 +19,7 @@ export interface IOrganizationService {
   findAsync(organizationId: string, transaction?: SqlTransaction): Promise<Organization | null>;
   createOrganizationAsync(params: OrganizationCreateParams): Promise<Organization>;
   updateOrganizationAsync(params: OrganizationUpdateParams): Promise<Organization>;
+  moveOrganizationAsync(params: OrganizationMoveParams): Promise<readonly string[]>;
   deleteOrganizationAsync(params: OrganizationIdParams): Promise<void>;
   createAsync(params: DepartmentCreateParams): Promise<Department>;
   updateAsync(params: DepartmentUpdateParams): Promise<Department>;

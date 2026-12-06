@@ -16,7 +16,6 @@
   max-width: 55rem;
   margin-inline: auto;
   margin-block-end: var(--nol-space-2);
-  padding-inline: var(--nol-space-3);
   color: var(--nol-text);
 }
 
@@ -45,6 +44,17 @@
   min-width: 0;
 }
 
+.nol-teamrun-waiting-note {
+  display: inline-flex;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
 .nol-teamrun-waiting-text {
   font-size: var(--nol-text-message);
   line-height: var(--nol-line-message);
@@ -59,13 +69,4 @@
 
 .nol-teamrun-waiting-menu {
   grid-column: 4;
-}
-
-.nol-teamrun-waiting-note {
-  grid-column: 2 / -1;
-  margin: 0;
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-label);
-  line-height: var(--nol-line-label);
-  overflow-wrap: anywhere;
 }

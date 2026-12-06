@@ -18,8 +18,10 @@ describe("OrganizationActions", () => {
     await OrganizationActions.rename(context, " ", "Studio");
     await OrganizationActions.setFolder(context, " ", null);
     await OrganizationActions.remove(context, " ");
+    await OrganizationActions.move(context, " ", 0);
+    await OrganizationActions.move(context, "labs", -1);
 
     expect(context.requests).toEqual([]);
-    expect(context.lines.map(t => t.startsWith(Resources.formatOrganizationActionFailed("")))).toEqual([true, true, true, true]);
+    expect(context.lines.map(t => t.startsWith(Resources.formatOrganizationActionFailed("")))).toEqual([true, true, true, true, true, true]);
   });
 });

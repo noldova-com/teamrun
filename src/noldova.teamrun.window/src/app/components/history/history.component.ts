@@ -21,6 +21,7 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { ConversationHistorySource } from "../../models/conversation-history-source";
 import type { MessageFocus } from "../../models/message-focus";
 import { ReadingPosition } from "../../models/reading-position";
+import { ReplyGroups } from "../../models/reply-groups";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
@@ -29,6 +30,7 @@ import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
+import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
@@ -37,7 +39,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
 @Component({
   selector: "nol-teamrun-history",
   imports: [ButtonComponent, HistoryMessageComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, WakeLineComponent],
-  providers: [BackgroundTaskStoreService.provider, { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
+  providers: [BackgroundTaskStoreService.provider, GroupActivityService, { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   templateUrl: "./history.component.html",
   styleUrl: "./history.component.css"
 })
@@ -74,6 +76,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly wakeOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null =>
     item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
   protected readonly usageHandOffOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.usageHandOffOf(item);
+  protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
   protected readonly isEmpty: Signal<boolean> = computed(() => this.source()?.length() === 0);
   protected readonly isBusy: Signal<boolean> = computed(() => this.store.isWorking(this.chatId()));
   protected readonly offersFolder: Signal<boolean> = computed(() => this.store.loaded() && this.store.projects().length === 0
@@ -189,6 +192,8 @@ export class HistoryComponent implements IRowReveal {
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
+    this.groups.set(new ReplyGroups(t => source.heldAt(t), source.revision, this.isHidden,
+      t => Object.isNull(Resources.messageStatusLabels[t.status]) && this.tasks.runningCountOf(t.conversationId, t.id) === 0));
     this.source.set(source);
   }
 }
