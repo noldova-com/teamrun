@@ -10,8 +10,12 @@ import "@noldova/context.core";
 
 import { CommandKind } from "../enums/command-kind.js";
 import { ShellDialect } from "../enums/shell-dialect.js";
+import { CmdletArguments } from "../models/cmdlet-arguments.js";
 import type { CmdletParameters } from "../models/cmdlet-parameters.js";
 import type { CommandFlags } from "../models/command-flags.js";
+import { ContentRead } from "../models/content-read.js";
+import { ListedPath } from "../models/listed-path.js";
+import { SearchedPattern } from "../models/searched-pattern.js";
 import { Resources } from "../resources.js";
 import { ShellCommandReader } from "./shell-command.reader.js";
 
@@ -23,18 +27,16 @@ export class CommandTitleReader {
   }
 
   public static titleOf(command: string, dialect: ShellDialect): string | null {
-    const words = CommandTitleReader.wordsOf(command, dialect);
-    if (Object.isNull(words) || words.length === 0 || CommandTitleReader.isRelativePath(words[0] as string))
+    const [first, ...args] = CommandTitleReader.wordsOf(command, dialect) ?? [];
+    if (Object.isUndefined(first) || CommandTitleReader.isRelativePath(first))
       return null;
 
-    const base = (words[0] as string).split(Resources.pathSeparatorPattern).at(-1) as string;
-    const name = (dialect === ShellDialect.Posix ? base : base.toLowerCase()).replace(Resources.executableSuffixPattern, String.empty);
-    const args = words.slice(1);
+    const name = CommandTitleReader.nameOf(first, dialect);
     switch (Resources.commandKinds[dialect].get(name)) {
       case CommandKind.Search:
         return CommandTitleReader.searchOf(name, args);
       case CommandKind.Read:
-        return dialect === ShellDialect.PowerShell ? CommandTitleReader.contentOf(args) : CommandTitleReader.filesOf(args);
+        return dialect === ShellDialect.PowerShell ? CommandTitleReader.contentOf(args) : CommandTitleReader.filesOf(args, dialect);
       case CommandKind.ReadStart:
         return CommandTitleReader.partOf(args, Resources.formatReadStartTitle);
       case CommandKind.ReadEnd:
@@ -48,6 +50,44 @@ export class CommandTitleReader {
       default:
         return null;
     }
+  }
+
+  public static readFileOf(command: string, dialect: ShellDialect): string | null {
+    const [first, ...args] = CommandTitleReader.wordsOf(command, dialect) ?? [];
+    if (Object.isUndefined(first) || CommandTitleReader.isRelativePath(first))
+      return null;
+
+    const name = CommandTitleReader.nameOf(first, dialect);
+    const kind = Resources.commandKinds[dialect].get(name);
+    if (dialect === ShellDialect.PowerShell && kind === CommandKind.Read) {
+      const read = CommandTitleReader.contentReadOf(args);
+      return Object.isNull(read) || (!read.isLiteral && CommandTitleReader.hasWildcard(read.path, dialect)) ? null : read.path;
+    }
+    const file = dialect === ShellDialect.Posix && name === Resources.sedName ? CommandTitleReader.sedFileOf(args)
+      : kind === CommandKind.Read ? CommandTitleReader.onlyFileOf(CommandTitleReader.readFilesOf(args, dialect))
+      : kind === CommandKind.ReadStart || kind === CommandKind.ReadEnd ? CommandTitleReader.partFileOf(args) : null;
+    return Object.isNull(file) || CommandTitleReader.hasWildcard(file, dialect) ? null : file;
+  }
+
+  public static languageOf(path: string): string | null {
+    const base = path.replace(Resources.pathFolderPattern, String.empty);
+    const mark = base.lastIndexOf(Resources.extensionMark);
+    return mark > 0 && mark < base.length - 1 ? base.slice(mark + 1).toLowerCase() : null;
+  }
+
+  private static nameOf(word: string, dialect: ShellDialect): string {
+    const base = word.replace(Resources.pathFolderPattern, String.empty);
+    return (dialect === ShellDialect.Posix ? base : base.toLowerCase()).replace(Resources.executableSuffixPattern, String.empty);
+  }
+
+  private static hasWildcard(path: string, dialect: ShellDialect): boolean {
+    return [...Resources.pathWildcards[dialect]].some(t => path.includes(t));
+  }
+
+  private static sedFileOf(args: readonly string[]): string | null {
+    const [flag, script, file] = args;
+    const isPrint = args.length === 3 && flag === Resources.sedQuietFlag && !Object.isUndefined(script) && Resources.sedPrintRangePattern.test(script);
+    return isPrint && !Object.isUndefined(file) && !file.startsWith(Resources.flagPrefix) ? file : null;
   }
 
   private static wordsOf(command: string, dialect: ShellDialect): string[] | null {
@@ -122,7 +162,7 @@ export class CommandTitleReader {
     return Object.isNull(search) ? null : Resources.formatSearchedTitle(search.pattern, search.paths);
   }
 
-  private static flaggedSearchOf(args: readonly string[], flags: CommandFlags): { pattern: string; paths: readonly string[] } | null {
+  private static flaggedSearchOf(args: readonly string[], flags: CommandFlags): SearchedPattern | null {
     let pattern: string | null = null;
     const paths: string[] = [];
     let isEnded = false;
@@ -175,10 +215,10 @@ export class CommandTitleReader {
       }
     }
 
-    return Object.isNull(pattern) ? null : { pattern, paths };
+    return Object.isNull(pattern) ? null : new SearchedPattern(pattern, paths);
   }
 
-  private static findstrOf(args: readonly string[]): { pattern: string; paths: readonly string[] } | null {
+  private static findstrOf(args: readonly string[]): SearchedPattern | null {
     let literal: string | null = null;
     const positional: string[] = [];
     for (const arg of args) {
@@ -196,10 +236,10 @@ export class CommandTitleReader {
     const pattern = literal ?? positional.shift();
     if (Object.isUndefined(pattern) || pattern.length === 0 || (Object.isNull(literal) && Resources.shellSpacePattern.test(pattern)))
       return null;
-    return { pattern, paths: positional };
+    return new SearchedPattern(pattern, positional);
   }
 
-  private static selectStringOf(args: readonly string[]): { pattern: string; paths: readonly string[] } | null {
+  private static selectStringOf(args: readonly string[]): SearchedPattern | null {
     const call = CommandTitleReader.cmdletOf(args, Resources.selectStringParameters);
     if (Object.isNull(call))
       return null;
@@ -208,16 +248,29 @@ export class CommandTitleReader {
     const path = CommandTitleReader.pathOf(call.named) ?? positional.shift();
     if (Object.isUndefined(pattern) || positional.length > 0)
       return null;
-    return { pattern, paths: Object.isUndefined(path) ? [] : [path] };
+    return new SearchedPattern(pattern, Object.isUndefined(path) ? [] : [path]);
   }
 
-  private static filesOf(args: readonly string[]): string | null {
-    if (args.length === 0 || args.some(t => t.startsWith(Resources.flagPrefix) || t.startsWith(Resources.switchPrefix)))
-      return null;
-    return Resources.formatReadTitle(args);
+  private static filesOf(args: readonly string[], dialect: ShellDialect): string | null {
+    const files = CommandTitleReader.readFilesOf(args, dialect);
+    return Object.isNull(files) ? null : Resources.formatReadTitle(files);
+  }
+
+  private static readFilesOf(args: readonly string[], dialect: ShellDialect): readonly string[] | null {
+    return args.length === 0 || args.some(t => t.startsWith(Resources.flagPrefix) || (dialect === ShellDialect.Cmd && t.startsWith(Resources.switchPrefix)))
+      ? null : args;
   }
 
   private static contentOf(args: readonly string[]): string | null {
+    const read = CommandTitleReader.contentReadOf(args);
+    if (Object.isNull(read))
+      return null;
+    if (read.isStart)
+      return Resources.formatReadStartTitle(read.path);
+    return read.isEnd ? Resources.formatReadEndTitle(read.path) : Resources.formatReadTitle([read.path]);
+  }
+
+  private static contentReadOf(args: readonly string[]): ContentRead | null {
     const call = CommandTitleReader.cmdletOf(args, Resources.getContentParameters);
     if (Object.isNull(call))
       return null;
@@ -225,14 +278,16 @@ export class CommandTitleReader {
     const path = CommandTitleReader.pathOf(call.named) ?? positional.shift();
     const isStart = Resources.startParameters.some(t => call.named.has(t));
     const isEnd = Resources.endParameters.some(t => call.named.has(t));
-    if (Object.isUndefined(path) || positional.length > 0 || (isStart && isEnd))
-      return null;
-    if (isStart)
-      return Resources.formatReadStartTitle(path);
-    return isEnd ? Resources.formatReadEndTitle(path) : Resources.formatReadTitle([path]);
+    const isLiteral = path === call.named.get(Resources.literalPathParameter);
+    return Object.isUndefined(path) || positional.length > 0 || (isStart && isEnd) ? null : new ContentRead(path, isLiteral, isStart, isEnd);
   }
 
   private static partOf(args: readonly string[], format: (file: string) => string): string | null {
+    const file = CommandTitleReader.partFileOf(args);
+    return Object.isNull(file) ? null : format(file);
+  }
+
+  private static partFileOf(args: readonly string[]): string | null {
     const files: string[] = [];
     for (let index = 0; index < args.length; index++) {
       const arg = args[index] as string;
@@ -244,7 +299,11 @@ export class CommandTitleReader {
         files.push(arg);
     }
 
-    return files.length === 1 ? format(files[0] as string) : null;
+    return CommandTitleReader.onlyFileOf(files);
+  }
+
+  private static onlyFileOf(files: readonly string[] | null): string | null {
+    return files?.length === 1 ? files.join(String.empty) : null;
   }
 
   private static listOf(args: readonly string[], dialect: ShellDialect): string | null {
@@ -257,7 +316,7 @@ export class CommandTitleReader {
     return listing.isRecursive ? Resources.formatListedTreeTitle(listing.path) : Resources.formatListedTitle(listing.path);
   }
 
-  private static lsOf(args: readonly string[]): { path: string | null; isRecursive: boolean } | null {
+  private static lsOf(args: readonly string[]): ListedPath | null {
     const paths: string[] = [];
     let isRecursive = false;
     for (const arg of args) {
@@ -276,10 +335,10 @@ export class CommandTitleReader {
         paths.push(arg);
     }
 
-    return paths.length > 1 ? null : { path: paths[0] ?? null, isRecursive };
+    return paths.length > 1 ? null : new ListedPath(paths[0] ?? null, isRecursive);
   }
 
-  private static dirOf(args: readonly string[]): { path: string | null; isRecursive: boolean } | null {
+  private static dirOf(args: readonly string[]): ListedPath | null {
     const paths: string[] = [];
     let isRecursive = false;
     for (const arg of args) {
@@ -294,10 +353,10 @@ export class CommandTitleReader {
         paths.push(arg);
     }
 
-    return paths.length > 1 ? null : { path: paths[0] ?? null, isRecursive };
+    return paths.length > 1 ? null : new ListedPath(paths[0] ?? null, isRecursive);
   }
 
-  private static childItemsOf(args: readonly string[]): { path: string | null; isRecursive: boolean } | null {
+  private static childItemsOf(args: readonly string[]): ListedPath | null {
     const call = CommandTitleReader.cmdletOf(args, Resources.getChildItemParameters);
     if (Object.isNull(call))
       return null;
@@ -305,7 +364,7 @@ export class CommandTitleReader {
     const path = CommandTitleReader.pathOf(call.named) ?? positional.shift() ?? null;
     if (positional.length > 0)
       return null;
-    return { path, isRecursive: call.switches.includes(Resources.recurseParameter) || call.named.has(Resources.depthParameter) };
+    return new ListedPath(path, call.switches.includes(Resources.recurseParameter) || call.named.has(Resources.depthParameter));
   }
 
   private static folderOf(args: readonly string[], dialect: ShellDialect): string | null {
@@ -334,8 +393,7 @@ export class CommandTitleReader {
     return title;
   }
 
-  private static cmdletOf(args: readonly string[], parameters: CmdletParameters)
-    : { named: ReadonlyMap<string, string>; switches: readonly string[]; positional: readonly string[] } | null {
+  private static cmdletOf(args: readonly string[], parameters: CmdletParameters): CmdletArguments | null {
     const named = new Map<string, string>();
     const switches: string[] = [];
     const positional: string[] = [];
@@ -357,7 +415,7 @@ export class CommandTitleReader {
         return null;
     }
 
-    return { named, switches, positional };
+    return new CmdletArguments(named, switches, positional);
   }
 
   private static pathOf(named: ReadonlyMap<string, string>): string | undefined {

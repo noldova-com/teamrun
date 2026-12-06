@@ -28,6 +28,7 @@ export class CommandTitleReaderTests {
   @TestData("grep -niE \"a|b\" .", "Searched for a|b in .")
   @TestData("/usr/bin/grep foo", "Searched for foo")
   @TestData("cat a.ts b.ts", "Read a.ts, b.ts")
+  @TestData("cat /src/a.ts", "Read /src/a.ts")
   @TestData("cat 'a b' \"c d\"", "Read a b, c d")
   @TestData("head -n 20 a.ts", "Read the start of a.ts")
   @TestData("head -20 a.ts", "Read the start of a.ts")
@@ -202,5 +203,68 @@ export class CommandTitleReaderTests {
   @TestData("cmd /c 'type a#b | more'")
   public leavesACallItCannotTitleUntitled(command: string): void {
     Assert.isNull(CommandTitleReader.titleOfCall(command));
+  }
+
+  @TestMethod
+  @TestData("cat src/a.ts", ShellDialect.Posix, "src/a.ts")
+  @TestData("cat /src/a.ts", ShellDialect.Posix, "/src/a.ts")
+  @TestData("head -n 20 'my dir/a.json'", ShellDialect.Posix, "my dir/a.json")
+  @TestData("tail -5 log.txt", ShellDialect.Posix, "log.txt")
+  @TestData("sed -n '315,345p' resources.ts", ShellDialect.Posix, "resources.ts")
+  @TestData("sed -n 10p a.py", ShellDialect.Posix, "a.py")
+  @TestData("sed -n '5,$p' a.md", ShellDialect.Posix, "a.md")
+  @TestData("Get-Content -Path src\\a.ts -TotalCount 40", ShellDialect.PowerShell, "src\\a.ts")
+  @TestData("gc a.ps1", ShellDialect.PowerShell, "a.ps1")
+  @TestData("Get-Content -LiteralPath a[1].ts", ShellDialect.PowerShell, "a[1].ts")
+  @TestData("type a.bat", ShellDialect.Cmd, "a.bat")
+  public findsTheOneFileACommandPrints(command: string, dialect: ShellDialect, expected: string): void {
+    Assert.areEqual(expected, CommandTitleReader.readFileOf(command, dialect));
+  }
+
+  @TestMethod
+  @TestData("cat a.ts b.ts", ShellDialect.Posix)
+  @TestData("cat *.ts", ShellDialect.Posix)
+  @TestData("cat a?.ts", ShellDialect.Posix)
+  @TestData("cat [ab].ts", ShellDialect.Posix)
+  @TestData("head -n 5 src/*.ts", ShellDialect.Posix)
+  @TestData("sed -n '1,5p' *.ts", ShellDialect.Posix)
+  @TestData("cat -n a.ts", ShellDialect.Posix)
+  @TestData("cat a.ts | head", ShellDialect.Posix)
+  @TestData("head a.ts b.ts", ShellDialect.Posix)
+  @TestData("sed -n '1,5p' a.ts b.ts", ShellDialect.Posix)
+  @TestData("sed -i 's/a/b/' a.ts", ShellDialect.Posix)
+  @TestData("sed -n '/x/p' a.ts", ShellDialect.Posix)
+  @TestData("sed -n 1p -", ShellDialect.Posix)
+  @TestData("sed -n 1p", ShellDialect.Posix)
+  @TestData("rg foo a.ts", ShellDialect.Posix)
+  @TestData("./cat a.ts", ShellDialect.Posix)
+  @TestData("", ShellDialect.Posix)
+  @TestData("Get-Content a.ts b.ts", ShellDialect.PowerShell)
+  @TestData("Get-Content src/*.json", ShellDialect.PowerShell)
+  @TestData("Get-Content -Path a[1].ts", ShellDialect.PowerShell)
+  @TestData("type *.bat", ShellDialect.Cmd)
+  @TestData("type a?.bat", ShellDialect.Cmd)
+  @TestData("Get-Content a.ts -Head 1 -Tail 1", ShellDialect.PowerShell)
+  @TestData("type /q a.bat", ShellDialect.Cmd)
+  @TestData("sed -n 1p a.ts", ShellDialect.Cmd)
+  public findsNoFileForACommandThatPrintsAnythingElse(command: string, dialect: ShellDialect): void {
+    Assert.isNull(CommandTitleReader.readFileOf(command, dialect));
+  }
+
+  @TestMethod
+  @TestData("src/a.ts", "ts")
+  @TestData("C:\\src\\Main.CS", "cs")
+  @TestData("a.test.json", "json")
+  public namesAFileLanguageByItsExtension(path: string, expected: string): void {
+    Assert.areEqual(expected, CommandTitleReader.languageOf(path));
+  }
+
+  @TestMethod
+  @TestData("Makefile")
+  @TestData(".gitignore")
+  @TestData("notes.")
+  @TestData("src.d/README")
+  public namesNoLanguageForAFileWithoutAnExtension(path: string): void {
+    Assert.isNull(CommandTitleReader.languageOf(path));
   }
 }
