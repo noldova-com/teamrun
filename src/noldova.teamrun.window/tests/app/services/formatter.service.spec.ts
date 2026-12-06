@@ -473,21 +473,25 @@ describe("FormatterService", () => {
     ]);
   });
 
-  it("colors a command step's output in the language of the one file it prints, and leaves any other output to its own colors", () => {
+  it("colors a command step's output in the language of the one file it prints, unless the print failed or its output carries ANSI escapes, and leaves any other output to its own colors", () => {
     const message = reply([
       detail(0, DetailKind.Command, "$ sed -n '1,2p' a.ts\n", { command: "sed -n '1,2p' a.ts", shellCommand: "sed -n '1,2p' a.ts", shellLanguage: "bash",
         shellOutputLanguage: "ts", shellOutput: "const a = 1;\nconst b = 2;" }),
       detail(1, DetailKind.Command, "$ npm test\n", { command: "npm test", shellCommand: "npm test", shellOutputLanguage: " ", shellOutput: "\u001b[32mok\u001b[0m" }),
       detail(2, DetailKind.Command, "$ ls\n", { command: "ls", shellCommand: "ls", shellOutput: "a.ts" }),
-      detail(3, DetailKind.Note, "Read a.ts", { toolCallId: "c1", tool: "read", status: "completed", shellOutputLanguage: "ts" })
+      detail(3, DetailKind.Note, "Read a.ts", { toolCallId: "c1", tool: "read", status: "completed", shellOutputLanguage: "ts" }),
+      detail(4, DetailKind.Command, "$ cat missing.ts\n", { command: "cat missing.ts", shellCommand: "cat missing.ts", shellOutputLanguage: "ts",
+        shellOutput: "cat: missing.ts: No such file or directory", exitCode: 1 }),
+      detail(5, DetailKind.Command, "$ tail -n 50 build.log\n", { command: "tail -n 50 build.log", shellCommand: "tail -n 50 build.log",
+        shellOutputLanguage: "log", shellOutput: "\u001b[32mok\u001b[0m 3 tests" })
     ]);
     const calls = formatter().callsOf(message, formatter().activity(message), null);
 
-    expect(calls.map(t => t.outputLanguage)).toEqual(["ts", null, null, null]);
+    expect(calls.map(t => t.outputLanguage)).toEqual(["ts", null, null, null, null, null]);
     expect(calls.slice(0, 3).map(t => t.output)).toEqual(["const a = 1;\nconst b = 2;", "\u001b[32mok\u001b[0m", "a.ts"]);
   });
 
-  it("colors a file read's output in the read file's language, numbered when its lines start with their numbers, and leaves other steps' output plain", () => {
+  it("colors a file read's output in the read file's language, numbered when its lines start with their numbers, unless the read failed or its output carries ANSI escapes, and leaves other steps' output plain", () => {
     const numbered = "     1→const a = 1;\n     2→export { a };";
     const message = reply([
       detail(0, DetailKind.Note, "Read: a.ts", { tool: "Read", toolUseId: "t1", readOutputLanguage: "ts", readOutputNumbered: true }),
@@ -496,11 +500,17 @@ describe("FormatterService", () => {
       detail(3, DetailKind.Note, "print(1)", { toolUseId: "t2", isError: false }),
       detail(4, DetailKind.Note, "Read: Makefile", { tool: "Read", toolUseId: "t3", readOutputNumbered: true }),
       detail(5, DetailKind.Note, "     1→all:", { toolUseId: "t3", isError: false }),
-      detail(6, DetailKind.Command, "$ ls\n", { command: "ls", shellCommand: "ls", shellOutput: "a.ts", readOutputLanguage: "ts", readOutputNumbered: true })
+      detail(6, DetailKind.Command, "$ ls\n", { command: "ls", shellCommand: "ls", shellOutput: "a.ts", readOutputLanguage: "ts", readOutputNumbered: true }),
+      detail(7, DetailKind.Note, "Read: b.ts", { tool: "Read", toolUseId: "t4", readOutputLanguage: "ts", readOutputNumbered: true }),
+      detail(8, DetailKind.Note, "File does not exist.", { toolUseId: "t4", isError: true }),
+      detail(9, DetailKind.Note, "read: c.py", { tool: "read", toolUseId: "t5", readOutputLanguage: "py", output: "ENOENT: c.py", isError: true }),
+      detail(10, DetailKind.Note, "Read: d.log", { tool: "Read", toolUseId: "t6", readOutputLanguage: "log" }),
+      detail(11, DetailKind.Note, "\u001b[31mfail\u001b[0m", { toolUseId: "t6", isError: false })
     ]);
     const calls = formatter().callsOf(message, formatter().activity(message), null);
 
-    expect(calls.map(t => [t.outputLanguage, t.isOutputNumbered])).toEqual([["ts", true], ["py", false], [null, true], [null, false]]);
+    expect(calls.map(t => [t.outputLanguage, t.isOutputNumbered])).toEqual([["ts", true], ["py", false], [null, true], [null, false], [null, true], [null, false],
+      [null, false]]);
     expect(calls[0]?.output).toBe(numbered);
   });
 

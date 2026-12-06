@@ -24,6 +24,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
+import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
@@ -276,23 +277,20 @@ describe("ActivityBlockComponent", () => {
     const expansion = new ReplyExpansion();
     expansion.activity.set(new Set([0, 1, 2]));
     const fixture = render(expansion, commands);
-    const element = fixture.nativeElement as HTMLElement;
-    const calls = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>("nol-tool-call")];
-    const tokensOf = (part: Element | null | undefined): number => part?.querySelectorAll(".nol-code-line > [class^='nol-code-']").length ?? 0;
+    const cards = new ToolCallCards(fixture.nativeElement as HTMLElement);
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(tokensOf(calls()[0]?.querySelector(".nol-tool-call-output"))).toBeGreaterThan(0);
-      expect(calls().map(t => tokensOf(t.querySelector(".nol-tool-call-input")) > 0)).toEqual([true, true, true]);
-    });
-    const outputOf = (index: number): HTMLElement | null | undefined => calls()[index]?.querySelector<HTMLElement>(".nol-tool-call-output");
-    const read = outputOf(0);
-    const test = outputOf(1);
-    const list = outputOf(2);
+      expect(ToolCallCards.tokensOf(cards.outputOf(0))).toBeGreaterThan(0);
+      expect(cards.coloredInputs()).toEqual([true, true, true]);
+    }, MarkdownWait.coldImport);
+    const read = cards.outputOf(0);
+    const test = cards.outputOf(1);
+    const list = cards.outputOf(2);
 
     expect(read?.textContent).toBe(source);
     expect(test?.textContent).toBe("ok 3 tests");
     expect(test?.querySelector("span[style*='color']")?.textContent).toBe("ok");
-    expect([list?.textContent, list?.querySelectorAll("span").length, tokensOf(list)]).toEqual(["a.ts\nb.ts", 0, 0]);
+    expect([list?.textContent, list?.querySelectorAll("span").length, ToolCallCards.tokensOf(list)]).toEqual(["a.ts\nb.ts", 0, 0]);
   });
 
   it("folds a sub-agent into one row that opens onto its plan, its usage and its own steps, and remembers which of them are open and how many show", async () => {

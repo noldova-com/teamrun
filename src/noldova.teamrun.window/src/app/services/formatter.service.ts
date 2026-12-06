@@ -418,11 +418,12 @@ export class FormatterService {
     const payload = FormatterService.payloadOf(detail);
     const shell = FormatterService.shellOf(payload);
     const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
-    const outputLanguage = FormatterService.outputLanguageOf(payload, Object.isNull(shell) ? ProtocolResources.readOutputLanguageField
-      : ProtocolResources.shellOutputLanguageField);
-    const isOutputNumbered = Object.isNull(shell) && payload?.[ProtocolResources.readOutputNumberedField] === true;
     const exitCode = this.exitCodeOf(detail);
     const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail);
+    const isColored = !isFailed && !this.isErrorResult(detail) && body?.includes(Resources.terminalEscape) !== true;
+    const outputLanguage = isColored ? FormatterService.outputLanguageOf(payload, Object.isNull(shell) ? ProtocolResources.readOutputLanguageField
+      : ProtocolResources.shellOutputLanguageField) : null;
+    const isOutputNumbered = Object.isNull(shell) && payload?.[ProtocolResources.readOutputNumberedField] === true;
     const isDeclined = this.stepStatusOf(detail) === Resources.declinedStepStatus;
     const status = isDenied ? ToolCallStatus.Denied : isFailed ? ToolCallStatus.Failed
       : isAwaiting ? isAsking ? ToolCallStatus.AwaitingAnswer : ToolCallStatus.AwaitingPermission
