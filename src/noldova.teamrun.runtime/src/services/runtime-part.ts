@@ -411,7 +411,7 @@ export class RuntimePart implements IRuntimePart {
   private handlerOf(context: IRuntimePartContext, engine: ConversationEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
-      : method === MethodName.ApprovalListPending ? new AfterFirstAnswerMethod(dispatched, () => database.reclaimOwedSpace())
+      : method === MethodName.ProviderKindInstallationList ? new AfterFirstAnswerMethod(dispatched, () => database.reclaimOwedSpace())
       : method === MethodName.ProviderCreate ? new ProviderCreateMethod(dispatched)
       : method === MethodName.ProviderUpdate ? new ProviderUpdateMethod(new MainProcessMethod(dispatched, Resources.binaryPathField), providers)
       : RuntimePart.MODE_SETTING.has(method) ? new MainProcessMethod(dispatched, Resources.modeField)
