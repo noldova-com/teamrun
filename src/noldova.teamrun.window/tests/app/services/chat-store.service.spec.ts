@@ -707,21 +707,23 @@ describe("ChatStoreService", () => {
     expect([CutContent.sequencesOf(store.runningReplyOf("c1")), CutContent.sequencesOf(store.runningReplyOf("c2")), CutContent.sequencesOf(store.runningReplyOf("c3")), CutContent.sequencesOf(store.runningReplyOf("c5"))]).toEqual(["false [0]", "true [0,1]", "undefined undefined", "false []"]);
   });
 
-  it("keeps the details of a cut update that comes while the read of an earlier one runs, and adds only the later ones it read", async () => {
-    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+  it("keeps the details of a cut update that comes while the read of an earlier one runs, adds only the later ones it read, and reads on from what it holds", async () => {
+    const details = [0, 1, 2, 3].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const finished = SampleData.detail(0, DetailKind.Text, "part 0, finished");
     const read = new DeferredResponse();
-    context.answer(MethodName.MessageDetailsPage, () => read.promise);
+    context.answer(MethodName.MessageDetailsPage, t => MessageDetailsPageParams.fromJson(t).afterSequence === 0 ? read.promise : CutContent.reply(1, details.slice(3)).toJson());
     await store.initialize();
     context.emit(EventName.MessageCreated, CutContent.reply(1, details.slice(0, 1)).toJson());
     context.emit(EventName.MessageUpdated, CutContent.reply(1, details.slice(0, 1)).withDetails(details.slice(0, 1), true).toJson());
 
-    context.emit(EventName.MessageUpdated, CutContent.reply(1, [finished]).withDetails([finished], true).toJson());
+    context.emit(EventName.MessageUpdated, CutContent.reply(1, [finished, ...details.slice(1, 3)]).withDetails([finished, ...details.slice(1, 3)], true).toJson());
     expect(context.count(MethodName.MessageDetailsPage)).toBe(1);
-    read.resolve(CutContent.reply(1, details.slice(1)).toJson());
+    read.resolve(CutContent.reply(1, details.slice(1, 2)).toJson());
 
-    await Wait.until(() => expect(CutContent.sequencesOf(store.runningReplyOf("c1"))).toBe("false [0,1]"));
-    expect(store.runningReplyOf("c1")?.details.map(t => t.text)).toEqual(["part 0, finished", "part 1"]);
+    await Wait.until(() => expect(CutContent.sequencesOf(store.runningReplyOf("c1"))).toBe("false [0,1,2,3]"));
+    expect(store.runningReplyOf("c1")?.details.map(t => t.text)).toEqual(["part 0, finished", "part 1", "part 2", "part 3"]);
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageDetailsPage))
+      .map(t => MessageDetailsPageParams.fromJson(t.parameters).afterSequence)).toEqual([0, 2]);
   });
 
   it("reads the rest of a waiting list the runtime cut, after the last message it holds, keeps a newer list over the read, and shows what it holds when a read fails", async () => {

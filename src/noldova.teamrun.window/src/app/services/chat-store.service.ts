@@ -278,6 +278,7 @@ export class ChatStoreService {
   private readonly replyTeammatesSignal: WritableSignal<ReadonlyMap<string, string | null>> = signal(new Map());
   private readonly resolvingChats: Set<string> = new Set();
   private readonly completingMessages: Set<string> = new Set();
+  private readonly recompletingMessages: Set<string> = new Set();
   private readonly waitingReads: Map<string, number> = new Map();
   private readonly arrivedMessages: Map<string, string> = new Map();
   private readonly waitingReplies: Signal<readonly string[]> = computed(() => {
@@ -2999,20 +3000,29 @@ export class ChatStoreService {
   }
 
   private completeLater(message: Message): void {
-    if (!message.hasLaterDetails || this.completingMessages.has(message.id) || Object.isNull(this.heldMessage(message)))
+    const start = message.hasLaterDetails ? this.heldMessage(message) : null;
+    if (Object.isNull(start))
       return;
+    if (this.completingMessages.has(message.id)) {
+      this.recompletingMessages.add(message.id);
+      return;
+    }
     this.completingMessages.add(message.id);
-    void this.readRestAsync(message)
+    void this.readRestAsync(start)
       .then(read => {
         const held = this.heldMessage(read);
         if (Object.isNull(held) || !held.hasLaterDetails)
           return;
         const last = held.details.at(-1)?.sequence ?? -1;
-        const whole = held.withDetails([...held.details, ...read.details.filter(t => t.sequence > last)]);
+        const whole = held.withDetails([...held.details, ...read.details.filter(t => t.sequence > last)], this.recompletingMessages.has(message.id));
         this.trackWorking(whole);
         this.upsertMessage(whole);
       }, (error: unknown) => ChatStoreService.rethrowUnlessRead(error))
-      .finally(() => this.completingMessages.delete(message.id));
+      .finally(() => {
+        this.completingMessages.delete(message.id);
+        if (this.recompletingMessages.delete(message.id))
+          this.completeLater(message);
+      });
   }
 
   private async readPage(params: MessagePageParams): Promise<MessagePage> {

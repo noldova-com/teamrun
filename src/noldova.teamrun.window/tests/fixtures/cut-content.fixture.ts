@@ -26,7 +26,7 @@ export class CutContent {
     return `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
   }
 
-  public static idsOf(items: readonly { readonly id: string }[]): string {
+  public static idsOf(items: readonly (Approval | WaitingMessage)[]): string {
     return items.map(t => t.id).join(",");
   }
 
