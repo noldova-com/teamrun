@@ -163,9 +163,9 @@ describe("WakeLineComponent", () => {
       .toEqual([["@Bob", false], ["@Offline", true]]);
   });
 
-  it("links a bare chat id in a reply by the chat's title, and opens that chat from it", async () => {
+  it("links a bare chat id in a reply by the chat's title, leaves an unknown one as written, and opens that chat from it", async () => {
     const release = new Conversation("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
-    part = await WakeLinePart.createPreparedAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Moved it to chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f.")], null, null),
+    part = await WakeLinePart.createPreparedAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Moved it to chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f, not 0192e4f0-7c1a-7b2e-9d3f-000000000000.")], null, null),
       t => void t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]));
     await part.toggleAsync();
     await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
@@ -174,7 +174,7 @@ describe("WakeLineComponent", () => {
     PartReads.one(part.root, ".wake-replies a.nol-markdown-link").click();
 
     await Wait.until(() => expect(part.context.openedDocuments.length).toBe(opened + 1));
-    expect([PartReads.text(part.root, ".wake-replies .wake-reply-markdown"), part.context.links]).toEqual(["Moved it to chat Release plan.", []]);
+    expect([PartReads.text(part.root, ".wake-replies .wake-reply-markdown"), part.context.links]).toEqual(["Moved it to chat Release plan, not 0192e4f0-7c1a-7b2e-9d3f-000000000000.", []]);
   });
 
   it("opens and closes on the state its row hands it, and leaves the store's remembered state alone", async () => {

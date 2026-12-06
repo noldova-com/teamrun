@@ -133,7 +133,7 @@ describe("QuestionCardComponent", () => {
   it("links a bare chat id by the chat's title, marks a teammate's mention and hands a file link on to open, as a reply's text", async () => {
     const release = new Conversation("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
-    const scope = new ApprovalQuestion("scope", "Scope", "Like chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f, @Bob? Read [the notes](src/notes.md).",
+    const scope = new ApprovalQuestion("scope", "Scope", "Like chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f, not 0192e4f0-7c1a-7b2e-9d3f-000000000000, @Bob? Read [the notes](src/notes.md).",
       [new QuestionOption("Yes", "Keep them")], false, true, false);
     await render(asking([scope]));
     fixture.componentRef.setInput("mentions", [new MentionCandidate("bob", "Bob")]);
@@ -146,7 +146,7 @@ describe("QuestionCardComponent", () => {
     PartReads.one(root(), ".nol-teamrun-question-text a.nol-markdown-file-link").click();
 
     expect([PartReads.labelsOf(root(), ".nol-teamrun-question-text")[0], texts(".nol-teamrun-question-text .nol-markdown-mention"), opened])
-      .toEqual(["Like chat Release plan, @Bob? Read the notes.", ["@Bob"], ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", "src/notes.md"]]);
+      .toEqual(["Like chat Release plan, not 0192e4f0-7c1a-7b2e-9d3f-000000000000, @Bob? Read the notes.", ["@Bob"], ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", "src/notes.md"]]);
   });
 
   it("shows the teammate's questions with their headers, choices, Pick any and Other field, and keeps Answer off until each has an answer", async () => {

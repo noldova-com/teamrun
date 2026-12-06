@@ -406,12 +406,12 @@ describe("ActivityBlockComponent", () => {
     expect([PartReads.text(root, ".step-thought"), opened]).toEqual(["Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
   });
 
-  it("renders a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks", async () => {
+  it("renders a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks and a chat id it has no title for as written", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     const exploring = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
         new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp),
-      new MessageDetail(1, DetailKind.Note, "Found **it** in `parser.ts`.", { toolUseId: "ta" }, SampleData.timestamp)
+      new MessageDetail(1, DetailKind.Note, "Found **it** in `parser.ts` from chat 0192e4f0-7c1a-7b2e-9d3f-000000000000.", { toolUseId: "ta" }, SampleData.timestamp)
     ]);
     const agent = render(new ReplyExpansion(), exploring);
     const root = agent.nativeElement as HTMLElement;
@@ -419,7 +419,7 @@ describe("ActivityBlockComponent", () => {
     await Wait.until(() => expect(root.querySelector(".sub-agent-output strong")).not.toBeNull(), MarkdownWait.coldImport);
 
     expect([PartReads.texts(root, ".sub-agent-output p"), PartReads.texts(root, ".sub-agent-output code"), PartReads.texts(root, ".sub-agent-output").some(t => t.includes("**"))])
-      .toEqual([["claude-haiku-5 · 3 tool uses · 1,200 tokens", "Found it in parser.ts."], ["parser.ts"], false]);
+      .toEqual([["claude-haiku-5 · 3 tool uses · 1,200 tokens", "Found it in parser.ts from chat 0192e4f0-7c1a-7b2e-9d3f-000000000000."], ["parser.ts"], false]);
   });
 
   it("cuts a long sub-agent result to the step bodies' first lines, and shows the rest from Show more", async () => {
