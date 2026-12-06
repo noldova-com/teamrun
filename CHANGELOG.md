@@ -7,6 +7,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+## 0.0.16
+
 ### Added
 
 - **Compaction status:** while a teammate's provider compacts its context, automatically, through `/compact` or while idle, its reply says "Compacting context…" with its time, where it says "Thinking…", until the compaction ends, fails or is stopped; then the "compacted its context" step shows as before (#534).
