@@ -16,6 +16,8 @@ import { Resources } from "../resources.js";
 
 export class WireContent {
   private static readonly LISTS: readonly string[] = [MethodName.MessageList, MethodName.ApprovalList, MethodName.ApprovalListPending];
+  private static readonly REPLY_PAGES: readonly string[] = [MethodName.MessageActivityPage, MethodName.MessageChangesPage, MethodName.MessagePlanPage,
+    MethodName.MessageSubAgentsPage];
 
   public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue {
     const clipped = WireContent.clippedOf(result);
@@ -27,8 +29,12 @@ export class WireContent {
         return WireContent.isObject(t) && WireContent.isArray(details)
           ? WireContent.withKept(t, details, WireContent.keptOf(t, details, Math.floor((ProtocolResources.messagePageLength - clipped.length - 1) / clipped.length), 0)) : t;
       });
-    return method === MethodName.MessagePage && WireContent.isObject(clipped)
-      ? WireContent.pageOf(clipped, Object.isNull(MessagePageParams.fromJson(payload).afterSequence)) : clipped;
+    if (!WireContent.isObject(clipped) || (method !== MethodName.MessagePage && !WireContent.REPLY_PAGES.includes(method)))
+      return clipped;
+    const isBackward = Object.isNull(MessagePageParams.fromJson(payload).afterSequence);
+    const flag = isBackward ? Resources.wireHasEarlierField : Resources.wireHasLaterField;
+    return method === MethodName.MessagePage
+      ? WireContent.pageOf(clipped, Resources.wireMessagesField, isBackward, flag) : WireContent.pageOf(clipped, Resources.wireRepliesField, !isBackward, flag);
   }
 
   public static eventOf(payload: JsonValue): JsonValue {
@@ -53,26 +59,24 @@ export class WireContent {
       return WireContent.itemOf(value, WireContent.lengthOf(value), WireContent.isApproval(value) ? 0 : ProtocolResources.contentClipLength);
     const listed = value[Resources.wireMessagesField];
     const waiting = WireContent.isArray(listed) ? listed.filter((t): t is JsonObject => WireContent.isObject(t) && WireContent.isWaiting(t)) : [];
-    if (WireContent.isArray(listed) && waiting.length === listed.length)
-      return { ...value, [Resources.wireMessagesField]: WireContent.itemsOf(waiting, WireContent.lengthOf(value), ProtocolResources.contentClipLength) };
+    if (WireContent.isArray(listed) && waiting.length === listed.length) {
+      const items = WireContent.itemsOf(waiting, WireContent.lengthOf(value), ProtocolResources.contentClipLength);
+      const shown = WireContent.fittedOf(items);
+      return shown.length === items.length ? { ...value, [Resources.wireMessagesField]: items }
+        : { ...value, [Resources.wireMessagesField]: shown, [Resources.wireHasLaterField]: true };
+    }
     const detail = value[Resources.wireDetailField];
     if (!Object.isString(value[Resources.wireMessageIdField]) || !WireContent.isDetail(detail))
       return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, WireContent.clippedOf(entry)]));
     return { ...value, [Resources.wireDetailField]: WireContent.itemOf(detail, WireContent.lengthOf(value), ProtocolResources.contentClipLength) };
   }
 
-  private static pageOf(page: JsonObject, isBackward: boolean): JsonObject {
-    const messages = page[Resources.wireMessagesField];
-    if (!WireContent.isArray(messages))
+  private static pageOf(page: JsonObject, field: string, fromEnd: boolean, flag: string): JsonObject {
+    const items = page[field];
+    if (!WireContent.isArray(items))
       return page;
-    const shown = WireContent.fittedOf(isBackward ? messages.toReversed() : messages);
-    if (shown.length === messages.length)
-      return page;
-    return {
-      ...page,
-      [Resources.wireMessagesField]: isBackward ? shown.toReversed() : shown,
-      ...(isBackward ? { [Resources.wireHasEarlierField]: true } : { [Resources.wireHasLaterField]: true })
-    };
+    const shown = WireContent.fittedOf(fromEnd ? items.toReversed() : items);
+    return shown.length === items.length ? page : { ...page, [field]: fromEnd ? shown.toReversed() : shown, [flag]: true };
   }
 
   private static fittedOf(messages: readonly JsonValue[]): JsonValue[] {

@@ -30,6 +30,8 @@ import {
   MethodName,
   ObservedSettings,
   Provenance,
+  ReplyPage,
+  ReplySummary,
   RequestedSettings,
   Resources as ProtocolResources,
   WaitingMessagesPayload
@@ -161,6 +163,43 @@ export class WireContentTests {
     Assert.areEqual("[1]", JSON.stringify(cut.messages.map(t => t.sequence)));
     Assert.isTrue(cut.hasLater);
     Assert.areEqual(JSON.stringify(small.toJson()), JSON.stringify(WireContent.replyOf(MethodName.MessagePage, forward, small.toJson())));
+  }
+
+  @TestMethod
+  public cutsAReplyPanelPageFromTheEndItReadsAndSaysMoreFollow(): void {
+    const page = new ReplyPage(Array.from({ length: 50 }, (_, index) => new ReplySummary(WireContentTests.large(50 - index), [])), false, false);
+    const small = new ReplyPage([new ReplySummary(WireContentTests.message(1, []), [])], false, false);
+    const backward = new MessagePageParams("c1", null, null, 50).toJson();
+    const forward = new MessagePageParams("c1", null, 0, 50).toJson();
+
+    const earlier = WireContent.replyOf(MethodName.MessageActivityPage, backward, page.toJson());
+    const later = WireContent.replyOf(MethodName.MessageSubAgentsPage, forward, page.toJson());
+    const newest = ReplyPage.fromJson(earlier);
+    const oldest = ReplyPage.fromJson(later);
+
+    Assert.isTrue(WireContent.lengthOf(page.toJson()) > ProtocolResources.frameLength);
+    Assert.isTrue(WireContent.lengthOf(earlier) <= ProtocolResources.messagePageLength);
+    Assert.areEqual("[50,49] true false", `${JSON.stringify(newest.replies.map(t => t.preview.sequence))} ${String(newest.hasEarlier)} ${String(newest.hasLater)}`);
+    Assert.areEqual("[2,1] false true", `${JSON.stringify(oldest.replies.map(t => t.preview.sequence))} ${String(oldest.hasEarlier)} ${String(oldest.hasLater)}`);
+    Assert.areEqual(JSON.stringify(earlier), JSON.stringify(WireContent.replyOf(MethodName.MessageChangesPage, backward, page.toJson())));
+    Assert.areEqual(JSON.stringify(earlier), JSON.stringify(WireContent.replyOf(MethodName.MessagePlanPage, backward, page.toJson())));
+    Assert.areEqual(JSON.stringify(small.toJson()), JSON.stringify(WireContent.replyOf(MethodName.MessageActivityPage, backward, small.toJson())));
+  }
+
+  @TestMethod
+  public cutsAWaitingListOfManyShortMessagesAtThePageLengthAndSaysMoreFollow(): void {
+    const listed = new WaitingMessagesPayload("c1", Array.from({ length: 5_000 }, (_, index) => WireContentTests.waiting(`w${String(index)}`,
+      "s".repeat(ProtocolResources.contentPreviewLength))));
+
+    const event = WireContent.eventOf(listed.toJson());
+    const reply = WireContent.replyOf(MethodName.WaitingMessageList, null, listed.toJson());
+    const cut = WaitingMessagesPayload.fromJson(event);
+
+    Assert.isTrue(WireContent.lengthOf(listed.toJson()) > ProtocolResources.frameLength);
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.isTrue(cut.hasLater && cut.messages.length > 0);
+    Assert.areEqual(JSON.stringify(listed.messages.slice(0, cut.messages.length).map(t => t.toJson())), JSON.stringify(cut.messages.map(t => t.toJson())));
+    Assert.areEqual(JSON.stringify(event), JSON.stringify(reply));
   }
 
   @TestMethod

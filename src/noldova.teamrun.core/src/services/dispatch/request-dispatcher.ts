@@ -53,6 +53,7 @@ import {
   WaitingMessageAddParams,
   WaitingMessageEditParams,
   WaitingMessageIdParams,
+  WaitingListParams,
   DefaultTeammateSetParams,
   ComposerDefaultSaveParams,
   MessageAttachment,
@@ -562,8 +563,10 @@ export class RequestDispatcher {
         return (await this.engine.cancelConversationAsync(ConversationIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
         return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
-      case MethodName.WaitingMessageList:
-        return (await this.engine.listWaitingAsync(ConversationIdParams.fromJson(payload))).toJson();
+      case MethodName.WaitingMessageList: {
+        const params = WaitingListParams.fromJson(payload);
+        return (await this.engine.listWaitingAsync(new ConversationIdParams(params.chatId))).after(params.afterId).toJson();
+      }
       case MethodName.WaitingMessageEdit:
         return (await this.engine.editWaitingAsync(WaitingMessageEditParams.fromJson(payload))).toJson();
       case MethodName.WaitingMessageRemove:

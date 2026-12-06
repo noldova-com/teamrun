@@ -113,6 +113,7 @@ import {
   TeammateCreateParams,
   TeammateUpdateParams,
   TeammateUsage,
+  WaitingListParams,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -142,6 +143,7 @@ import { TeammateModelSettings } from "../../../src/app/models/teammate-model-se
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { Resources } from "../../../src/resources";
 import { CodedError } from "../../fixtures/coded-error.fixture";
+import { CutContent } from "../../fixtures/cut-content.fixture";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { DocumentMark } from "../../fixtures/document-mark.fixture";
 import { FailureCase } from "../../fixtures/failure-case.fixture";
@@ -154,6 +156,7 @@ import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
+import { WaitingMessagesFixture } from "../../fixtures/waiting-messages.fixture";
 
 @Component({ selector: "nol-teamrun-store-view", template: "", providers: [ChatStoreService.provider] })
 class StoreViewComponent {
@@ -656,7 +659,6 @@ describe("ChatStoreService", () => {
   it("reads the rest of a message cut by its details before the history shows it, and completes a cut update or open reply in place", async () => {
     const details = [0, 1, 2].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
-    const sequences = (message: Message | null | undefined): string => `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
     context.answer(MethodName.MessageListOpen, () => [whole.withDetails([], true).toJson()])
       .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, whole.withDetails(details.slice(0, 1), true)], false, false).toJson())
       .answer(MethodName.MessageDetailsPage, t => {
@@ -664,27 +666,21 @@ describe("ChatStoreService", () => {
         return whole.withDetails(details.filter(u => u.sequence === after + 1), after + 1 < 2).toJson();
       });
     await store.initialize();
-    await Wait.until(() => expect(sequences(store.runningReplyOf("c1"))).toBe("false [0,1,2]"));
+    await Wait.until(() => expect(CutContent.sequencesOf(store.runningReplyOf("c1"))).toBe("false [0,1,2]"));
     await store.selectConversation("c1");
     await Wait.until(() => expect(store.isBusy()).toBe(false));
 
-    expect(sequences(messages().at(-1))).toBe("false [0,1,2]");
+    expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2]");
     const read = context.count(MethodName.MessageDetailsPage);
     context.emit(EventName.MessageUpdated, whole.withDetails(details.slice(0, 1), true).toJson());
-    expect(sequences(messages().at(-1))).toBe("true [0,1,2]");
-    await Wait.until(() => expect(sequences(messages().at(-1))).toBe("false [0,1,2]"));
+    expect(CutContent.sequencesOf(messages().at(-1))).toBe("true [0,1,2]");
+    await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2]"));
     expect(context.count(MethodName.MessageDetailsPage)).toBe(read + 1);
-    expect(sequences(store.runningReply())).toBe("false [0,1,2]");
+    expect(CutContent.sequencesOf(store.runningReply())).toBe("false [0,1,2]");
   });
 
   it("leaves a cut reply's read-on unapplied once the reply is whole, its read failed or no one holds it", async () => {
     const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
-    const reply = (index: number): Message => new Message(`r${String(index)}`, `c${String(index)}`, 1, MessageAuthor.Provider, null, MessageStatus.Running, details,
-      SampleData.reply.provenance, SampleData.timestamp, SampleData.timestamp, null);
-    const shown = (index: number): string => {
-      const message = store.runningReplyOf(`c${String(index)}`);
-      return `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
-    };
     const reads = new Map<string, DeferredResponse>();
     context.answer(MethodName.MessageDetailsPage, t => {
       const read = new DeferredResponse();
@@ -693,37 +689,77 @@ describe("ChatStoreService", () => {
     });
     await store.initialize();
     for (const index of [1, 2, 3, 4]) {
-      context.emit(EventName.MessageCreated, reply(index).toJson());
-      context.emit(EventName.MessageUpdated, reply(index).withDetails(details.slice(0, 1), true).toJson());
+      context.emit(EventName.MessageCreated, CutContent.reply(index, details).toJson());
+      context.emit(EventName.MessageUpdated, CutContent.reply(index, details).withDetails(details.slice(0, 1), true).toJson());
     }
-    context.emit(EventName.MessageCreated, reply(5).withDetails([], true).toJson());
+    context.emit(EventName.MessageCreated, CutContent.reply(5, details).withDetails([], true).toJson());
     expect([...reads.keys()]).toEqual(["r1", "r2", "r3", "r4", "r5"]);
 
-    context.emit(EventName.MessageUpdated, reply(1).withDetails(details.slice(0, 1)).toJson());
-    context.emit(EventName.MessageUpdated, SampleData.withStatus(reply(3), MessageStatus.Completed).toJson());
-    reads.get("r1")?.resolve(reply(1).withDetails([]).toJson());
+    context.emit(EventName.MessageUpdated, CutContent.reply(1, details).withDetails(details.slice(0, 1)).toJson());
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(CutContent.reply(3, details), MessageStatus.Completed).toJson());
+    reads.get("r1")?.resolve(CutContent.reply(1, details).withDetails([]).toJson());
     reads.get("r2")?.reject(new RuntimeRequestException(FailureCode.Internal, "Busy"));
-    reads.get("r3")?.resolve(reply(3).withDetails([]).toJson());
-    reads.get("r5")?.resolve(reply(5).withDetails([]).toJson());
-    reads.get("r4")?.resolve(reply(4).withDetails([]).toJson());
-    await Wait.until(() => expect(shown(4)).toBe("false [0,1]"));
+    reads.get("r3")?.resolve(CutContent.reply(3, details).withDetails([]).toJson());
+    reads.get("r5")?.resolve(CutContent.reply(5, details).withDetails([]).toJson());
+    reads.get("r4")?.resolve(CutContent.reply(4, details).withDetails([]).toJson());
+    await Wait.until(() => expect(CutContent.sequencesOf(store.runningReplyOf("c4"))).toBe("false [0,1]"));
 
-    expect([shown(1), shown(2), shown(3), shown(5)]).toEqual(["false [0]", "true [0,1]", "undefined undefined", "false []"]);
+    expect([CutContent.sequencesOf(store.runningReplyOf("c1")), CutContent.sequencesOf(store.runningReplyOf("c2")), CutContent.sequencesOf(store.runningReplyOf("c3")), CutContent.sequencesOf(store.runningReplyOf("c5"))]).toEqual(["false [0]", "true [0,1]", "undefined undefined", "false []"]);
+  });
+
+  it("keeps the details of a cut update that comes while the read of an earlier one runs, and adds only the later ones it read", async () => {
+    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const finished = SampleData.detail(0, DetailKind.Text, "part 0, finished");
+    const read = new DeferredResponse();
+    context.answer(MethodName.MessageDetailsPage, () => read.promise);
+    await store.initialize();
+    context.emit(EventName.MessageCreated, CutContent.reply(1, details.slice(0, 1)).toJson());
+    context.emit(EventName.MessageUpdated, CutContent.reply(1, details.slice(0, 1)).withDetails(details.slice(0, 1), true).toJson());
+
+    context.emit(EventName.MessageUpdated, CutContent.reply(1, [finished]).withDetails([finished], true).toJson());
+    expect(context.count(MethodName.MessageDetailsPage)).toBe(1);
+    read.resolve(CutContent.reply(1, details.slice(1)).toJson());
+
+    await Wait.until(() => expect(CutContent.sequencesOf(store.runningReplyOf("c1"))).toBe("false [0,1]"));
+    expect(store.runningReplyOf("c1")?.details.map(t => t.text)).toEqual(["part 0, finished", "part 1"]);
+  });
+
+  it("reads the rest of a waiting list the runtime cut, after the last message it holds, keeps a newer list over the read, and shows what it holds when a read fails", async () => {
+    const waiting = ["w1", "w2", "w3"].map(t => WaitingMessagesFixture.waiting(t, t));
+    const later = new DeferredResponse();
+    context.answer(MethodName.WaitingMessageList, t => CutContent.waitingAfter(waiting, WaitingListParams.fromJson(t).afterId));
+    await store.initialize();
+
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", waiting.slice(0, 1), true).toJson());
+    await Wait.until(() => expect(CutContent.idsOf(store.waitingOf("c1"))).toBe("w1,w2,w3"));
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [], true).toJson());
+    await Wait.until(() => expect(CutContent.idsOf(store.waitingOf("c1"))).toBe("w1,w2,w3"));
+    context.answer(MethodName.WaitingMessageList, () => new WaitingMessagesPayload("c1", waiting.slice(0, 1), true).toJson());
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", waiting.slice(0, 1), true).toJson());
+    await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBe(6));
+    context.answer(MethodName.WaitingMessageList, () => later.promise);
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", waiting.slice(0, 1), true).toJson());
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", waiting.slice(2)).toJson());
+    later.resolve(new WaitingMessagesPayload("c1", waiting.slice(1)).toJson());
+
+    await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBe(7));
+    expect(CutContent.idsOf(store.waitingOf("c1"))).toBe("w3");
+    context.fail(MethodName.WaitingMessageList, "Busy");
+    context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", waiting.slice(0, 1), true).toJson());
+    await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBe(8));
+    expect(CutContent.idsOf(store.waitingOf("c1"))).toBe("w1");
   });
 
   it("reads every approval of a list the runtime cut, after the last one it has, until a page brings no new one", async () => {
-    const approval = (id: string): Approval => new Approval(id, SampleData.approval.messageId, SampleData.approval.kind, SampleData.approval.nativeKind,
-      SampleData.approval.summary, null, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
-    const approvalsAfter = (ids: readonly string[], afterId: string | null): JsonValue => ids.filter(t => Object.isNull(afterId) || t > afterId).slice(0, 2).map(t => approval(t).toJson());
     const asked: string[] = [];
     context.answer(MethodName.ApprovalListPending, t => {
       const afterId = ApprovalPendingParams.fromJson(t).afterId;
       asked.push(String(afterId));
-      return approvalsAfter(["p1", "p2", "p3"], afterId);
+      return CutContent.approvalsAfter(["p1", "p2", "p3"], afterId);
     }).answer(MethodName.ApprovalList, t => {
       const afterId = ApprovalListParams.fromJson(t).afterId;
       asked.push(String(afterId));
-      return approvalsAfter(["l1", "l2", "l3"], afterId);
+      return CutContent.approvalsAfter(["l1", "l2", "l3"], afterId);
     });
 
     await store.initialize();
@@ -738,13 +774,12 @@ describe("ChatStoreService", () => {
     const added = SampleData.detail(1, DetailKind.Text, "part 1");
     const details = [SampleData.detail(0, DetailKind.Text, "part 0"), added];
     const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, details);
-    const sequences = (message: Message | undefined): string => `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
     context.answer(MethodName.MessagePage, () => SampleData.page([whole.withDetails(details.slice(0, 1), true)], false, false).toJson())
       .answer(MethodName.MessageDetailsPage, () => null);
     await store.initialize();
     await store.selectConversation("c1");
     await Wait.until(() => expect(store.isBusy()).toBe(false));
-    expect(sequences(messages()[0])).toBe("false [0]");
+    expect(CutContent.sequencesOf(messages()[0])).toBe("false [0]");
     const read = context.count(MethodName.MessageDetailsPage);
     context.answer(MethodName.MessageDetailsPage, () => new DeferredResponse().promise);
 
@@ -753,7 +788,7 @@ describe("ChatStoreService", () => {
     context.emit(EventName.MessageCreated, new Message("elsewhere", "c2", 0, MessageAuthor.Provider, null, MessageStatus.Completed, details.slice(0, 1),
       whole.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], null, null, [], null, true).toJson());
 
-    expect(sequences(messages()[0])).toBe("true [0,1]");
+    expect(CutContent.sequencesOf(messages()[0])).toBe("true [0,1]");
     expect(context.count(MethodName.MessageDetailsPage)).toBe(read + 1);
   });
 

@@ -108,6 +108,21 @@ export class WaitingMessageTests {
   }
 
   @TestMethod
+  public saysWhetherLaterMessagesFollowAndGivesThoseAfterAnId(): void {
+    const messages = ["w1", "w2", "w3"].map(t => new WaitingMessage(t, MessageDelivery.Queue, WaitingMessageTests.send, "2026-11-02T20:00:00.000Z"));
+    const cut = WaitingMessagesPayload.fromJson(new WaitingMessagesPayload("chat-1", messages.slice(0, 1), true).toJson());
+    const whole = new WaitingMessagesPayload("chat-1", messages);
+
+    Assert.isTrue(cut.hasLater);
+    Assert.isFalse(WaitingMessagesPayload.fromJson(whole.toJson()).hasLater);
+    Assert.isFalse(Object.hasOwn(whole.toJson(), "hasLater"));
+    Assert.areEqual("w2,w3", whole.after("w1").messages.map(t => t.id).join(","));
+    Assert.areEqual("w1,w2,w3", whole.after(null).messages.map(t => t.id).join(","));
+    Assert.areEqual("w1,w2,w3", whole.after("gone").messages.map(t => t.id).join(","));
+    Assert.areEqual(0, whole.after("w3").messages.length);
+  }
+
+  @TestMethod
   public readsTheAddEditAndIdParameters(): void {
     const add = WaitingMessageAddParams.fromJson(new WaitingMessageAddParams(WaitingMessageTests.send, MessageDelivery.Steer).toJson());
     const edit = WaitingMessageEditParams.fromJson(new WaitingMessageEditParams("waiting-1", WaitingMessageTests.send).toJson());

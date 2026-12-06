@@ -23,7 +23,7 @@ import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, 
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { PlansClearedPayload } from "@noldova/teamrun.protocol";
-import { MessageDelivery, WaitingMessage, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams, WaitingMessagesPayload }
+import { MessageDelivery, WaitingListParams, WaitingMessage, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams, WaitingMessagesPayload }
   from "@noldova/teamrun.protocol";
 import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ConversationMember, ConversationMemberParams, EventName, Harness,
   Teammate, TeammateCreateParams, TeammateUpdateParams, TeammateIdParams, DefaultTeammate, DefaultTeammateSetParams, ProjectsLayoutSaveParams,
@@ -902,14 +902,10 @@ export class RequestDispatcherTests {
     const details = [DetailKind.Text, DetailKind.Command, DetailKind.Text].map((t, index) => new MessageDetail(index, t, `step ${index}`, null, "t"));
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
     await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, details, provenance, "t", "t", null));
-    const read = async (afterSequence: number | null): Promise<string> => {
-      const message = Message.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsPage, new MessageDetailsPageParams("reply", afterSequence).toJson()));
-      return `${message.id} ${String(message.hasLaterDetails)} [${message.details.map(t => t.sequence).join(",")}]`;
-    };
 
-    Assert.areEqual("reply false [0,1,2]", await read(null));
-    Assert.areEqual("reply false [1,2]", await read(0));
-    Assert.areEqual("reply false []", await read(2));
+    Assert.areEqual("reply false [0,1,2]", await RequestDispatcherTests.detailsPageOf(host, null));
+    Assert.areEqual("reply false [1,2]", await RequestDispatcherTests.detailsPageOf(host, 0));
+    Assert.areEqual("reply false []", await RequestDispatcherTests.detailsPageOf(host, 2));
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsPage, new MessageDetailsPageParams("missing", null).toJson()));
     const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageDetailsPage, { messageId: "reply", afterSequence: -1 }));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
@@ -1191,6 +1187,8 @@ export class RequestDispatcherTests {
     await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageAdd, new WaitingMessageAddParams(send("Never"), MessageDelivery.Queue).toJson());
     const listed = WaitingMessagesPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageList,
       new ConversationIdParams(chat.id).toJson()));
+    const after = WaitingMessagesPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageList,
+      new WaitingListParams(chat.id, added.id).toJson()));
     const edited = WaitingMessage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageEdit,
       new WaitingMessageEditParams(added.id, send("Sooner")).toJson()));
     const never = listed.messages[1];
@@ -1201,6 +1199,7 @@ export class RequestDispatcherTests {
     await host.engine.shutdown();
 
     Assert.areEqual("Later,Never", listed.messages.map(t => t.message.text).join(","));
+    Assert.areEqual("Never", after.messages.map(t => t.message.text).join(","));
     Assert.areEqual(`Sooner|true|${MessageDelivery.StopAndSend}`, [edited.message.text, Object.isNull(removed), now.delivery].join("|"));
     const runningReply = running.replies[0];
     Assert.isDefined(runningReply);
@@ -2208,6 +2207,11 @@ export class RequestDispatcherTests {
   private static cleaningDispatcher(host: CoreHost, engine: RecordingEngine, log: RecordingLog): RequestDispatcher {
     return new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages, host.approvals, engine, host.teammates,
       host.events, null, null, host.tasks, null, null, null, null, host.computerUseGrants, null, null, log);
+  }
+
+  private static async detailsPageOf(host: CoreHost, afterSequence: number | null): Promise<string> {
+    const message = Message.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsPage, new MessageDetailsPageParams("reply", afterSequence).toJson()));
+    return `${message.id} ${String(message.hasLaterDetails)} [${message.details.map(t => t.sequence).join(",")}]`;
   }
 
   private static async succeed(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {

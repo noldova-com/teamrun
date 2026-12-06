@@ -138,6 +138,7 @@ export { MessageSendParams } from "../models/methods/message-send-params.js";
 export { WaitingMessageAddParams } from "../models/methods/waiting-message-add-params.js";
 export { WaitingMessageEditParams } from "../models/methods/waiting-message-edit-params.js";
 export { WaitingMessageIdParams } from "../models/methods/waiting-message-id-params.js";
+export { WaitingListParams } from "../models/methods/waiting-list-params.js";
 export { MessageSendResult } from "../models/methods/message-send-result.js";
 export { ObservedSettings } from "../models/observed-settings.js";
 export { Project } from "../models/project.js";

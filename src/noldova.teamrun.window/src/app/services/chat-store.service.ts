@@ -133,6 +133,7 @@ import {
   TeammateIdParams,
   TeammateUpdateParams,
   TeammateUsage,
+  WaitingListParams,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -277,6 +278,7 @@ export class ChatStoreService {
   private readonly replyTeammatesSignal: WritableSignal<ReadonlyMap<string, string | null>> = signal(new Map());
   private readonly resolvingChats: Set<string> = new Set();
   private readonly completingMessages: Set<string> = new Set();
+  private readonly waitingReads: Map<string, number> = new Map();
   private readonly arrivedMessages: Map<string, string> = new Map();
   private readonly waitingReplies: Signal<readonly string[]> = computed(() => {
     const working = this.workingSignal();
@@ -2173,11 +2175,10 @@ export class ChatStoreService {
     return this.context.requestAsync(Resources.formatQualifiedName(method), parameters);
   }
 
-  private async readApprovals(method: MethodName, paramsOf: (afterId: string | null) => JsonValue, afterId: string | null): Promise<readonly Approval[]> {
-    const listed = ChatStoreService.readArray(await this.request(method, paramsOf(afterId)), Approval.fromJson);
-    const page = listed.filter(t => Object.isNull(afterId) || t.id > afterId);
-    const last = page.at(-1);
-    return Object.isUndefined(last) ? page : [...page, ...await this.readApprovals(method, paramsOf, last.id)];
+  private async readApprovals(method: MethodName, paramsOf: (afterId: string | null) => JsonValue, held: readonly Approval[]): Promise<readonly Approval[]> {
+    const listed = ChatStoreService.readArray(await this.request(method, paramsOf(held.at(-1)?.id ?? null)), Approval.fromJson);
+    const page = listed.filter(t => !held.some(u => u.id === t.id));
+    return page.length === 0 ? held : this.readApprovals(method, paramsOf, [...held, ...page]);
   }
 
   private apply(event: Event): void {
@@ -2394,7 +2395,21 @@ export class ChatStoreService {
   }
 
   private setWaiting(payload: WaitingMessagesPayload): void {
+    const ticket = (this.waitingReads.get(payload.chatId) ?? 0) + 1;
+    this.waitingReads.set(payload.chatId, ticket);
     this.waitingSignal.update(t => new Map(t).set(payload.chatId, payload.messages));
+    if (payload.hasLater)
+      void this.readWaitingAsync(payload.chatId, payload.messages, ticket).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
+  }
+
+  private async readWaitingAsync(chatId: string, held: readonly WaitingMessage[], ticket: number): Promise<void> {
+    const params = new WaitingListParams(chatId, held.at(-1)?.id ?? null);
+    const read = WaitingMessagesPayload.fromJson(await this.request(MethodName.WaitingMessageList, params.toJson()));
+    const messages = [...held, ...read.messages.filter(t => !held.some(u => u.id === t.id))];
+    if (read.hasLater && messages.length > held.length)
+      await this.readWaitingAsync(chatId, messages, ticket);
+    else if (this.waitingReads.get(chatId) === ticket)
+      this.waitingSignal.update(t => new Map(t).set(chatId, messages));
   }
 
   private async loadMembers(conversationId: string): Promise<void> {
@@ -2506,7 +2521,7 @@ export class ChatStoreService {
         conversations.set(t, ChatStoreService.readArray(listed, Conversation.fromJson).filter(u => u.projectId === t));
       }));
       const open = ChatStoreService.readArray(await this.request(MethodName.MessageListOpen, null), Message.fromJson);
-      const approvals = await this.readApprovals(MethodName.ApprovalListPending, t => new ApprovalPendingParams(t).toJson(), null);
+      const approvals = await this.readApprovals(MethodName.ApprovalListPending, t => new ApprovalPendingParams(t).toJson(), []);
       const resyncing = !this.loadedSignal() || this.resyncRequested;
       const installations = resyncing
         ? ChatStoreService.readArray(await this.request(MethodName.ProviderKindInstallationList, null), ProviderKindInstallation.fromJson) : null;
@@ -2889,7 +2904,7 @@ export class ChatStoreService {
       const page = Object.isUndefined(position) || position.isFollowing ? await this.fetchPage(conversationId, null, null) : await this.fetchAround(conversationId, position.sequence);
       if (!this.isCurrent(window, generation))
         return false;
-      const listed = await this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), null);
+      const listed = await this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), []);
       if (!this.isCurrent(window, generation))
         return false;
       const found = !Object.isUndefined(position) && page.messages.some(t => t.id === position.messageId);
@@ -2992,8 +3007,8 @@ export class ChatStoreService {
         const held = this.heldMessage(read);
         if (Object.isNull(held) || !held.hasLaterDetails)
           return;
-        const last = read.details.at(-1)?.sequence ?? -1;
-        const whole = held.withDetails([...read.details, ...held.details.filter(t => t.sequence > last)]);
+        const last = held.details.at(-1)?.sequence ?? -1;
+        const whole = held.withDetails([...held.details, ...read.details.filter(t => t.sequence > last)]);
         this.trackWorking(whole);
         this.upsertMessage(whole);
       }, (error: unknown) => ChatStoreService.rethrowUnlessRead(error))

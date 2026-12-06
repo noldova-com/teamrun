@@ -1950,9 +1950,10 @@ export interface IWindowsService {
  */
 export interface IApprovalsService {
   /**
-   * Lists pending approvals across every conversation, ordered by identifier, after an id when one is given.
+   * Lists pending approvals across every conversation in the order they were stored, after an approval when one is given.
    * @param transaction The transaction to read in; the connection when left out.
-   * @param afterId The last id a reader got, whose later approvals are listed; `null` or left out to list from the first.
+   * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
+   * since deleted to list from the first.
    * @returns The pending approvals.
    */
   listPendingAllAsync(transaction?: SqlTransaction, afterId?: string | null): Promise<readonly Approval[]>;
@@ -1965,9 +1966,10 @@ export interface IApprovalsService {
   listUnsentAnswersAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
 
   /**
-   * Lists a conversation's pending approvals and its `Question` approvals of any status, oldest first, after an id when one is given.
+   * Lists a conversation's pending approvals and its `Question` approvals of any status in the order they were stored, after an approval when one is given.
    * @param params The conversation id.
-   * @param afterId The last id a reader got, whose later approvals are listed; `null` or left out to list from the first.
+   * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
+   * since deleted to list from the first.
    * @returns The approvals.
    */
   listAsync(params: ConversationIdParams, afterId?: string | null): Promise<readonly Approval[]>;
@@ -8634,9 +8636,10 @@ export declare class ApprovalsService implements IApprovalsService {
   public constructor(context: DatabaseContext);
 
   /**
-   * Lists pending approvals across every conversation, ordered by identifier, after an id when one is given.
+   * Lists pending approvals across every conversation in the order they were stored, after an approval when one is given.
    * @param transaction The transaction to read in; the connection when left out.
-   * @param afterId The last id a reader got, whose later approvals are listed; `null` or left out to list from the first.
+   * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
+   * since deleted to list from the first.
    * @returns The pending approvals.
    */
   public listPendingAllAsync(transaction?: SqlTransaction, afterId?: string | null): Promise<readonly Approval[]>;

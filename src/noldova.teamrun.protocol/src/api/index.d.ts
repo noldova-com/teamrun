@@ -799,8 +799,8 @@ export declare enum MethodName {
    */
   MessageListOpen = "MessageListOpen",
   /**
-   * Lists the currently pending approvals by id, with `ApprovalPendingParams` or null to list from the first; a reply over 1 MB keeps
-   * them in id order from the first, at least one, so a reader asks again after the last id it got until a reply comes back empty.
+   * Lists the currently pending approvals in the order they were stored, with `ApprovalPendingParams` or null to list from the first; a reply over 1 MB keeps
+   * them from the first, at least one, so a reader asks again after the last approval it got until a reply brings no new one.
    */
   ApprovalListPending = "ApprovalListPending",
   /**
@@ -1122,7 +1122,7 @@ export declare enum MethodName {
   /**
    * Lists a chat's pending approvals and its `Question` approvals of any status, so an
    * answered question stays in the reply. Parameters: `ApprovalListParams`, whose `afterId` reads on after the last id a reader got,
-   * since a reply over 1 MB keeps them in id order from the first, at least one; a reader asks again until a reply comes back empty. Result: an
+   * since a reply over 1 MB keeps them from the first, at least one; a reader asks again until a reply brings no new one. Result: an
    * array of `Approval`.
    */
   ApprovalList = "ApprovalList",
@@ -1294,8 +1294,9 @@ export declare enum MethodName {
    */
   WaitingMessageAdd = "WaitingMessageAdd",
   /**
-   * Lists a chat's waiting messages in the order they go. Parameters: `ChatIdParams`. Result: `WaitingMessagesPayload`; an unknown
-   * chat is `NotFound`.
+   * Lists a chat's waiting messages in the order they go, after `afterId` when one is given. Parameters: `WaitingListParams`, or
+   * `ChatIdParams` to list from the first. Result: `WaitingMessagesPayload`, whose `hasLater` says a reply over 1 MB kept only the
+   * first ones; an unknown chat is `NotFound`.
    */
   WaitingMessageList = "WaitingMessageList",
   /**
@@ -10296,6 +10297,44 @@ export declare class ApprovalListParams {
 }
 
 /**
+ * Parameters of `WaitingMessageList`: a chat, and the last waiting message id a reader got, after which it reads on.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape. A payload of `ChatIdParams`, with no `afterId`, reads from the first.
+ */
+export declare class WaitingListParams {
+  /** The `Chat` id. */
+  public readonly chatId: string;
+
+  /** The last waiting message id the reader got, or `null` to read from the first. */
+  public readonly afterId: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param afterId The last waiting message id the reader got; `null` by default.
+   * @throws ArgumentException when `chatId`, or a given `afterId`, is blank.
+   */
+  public constructor(chatId: string, afterId?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, with `chatId` and an optional `afterId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or of the wrong type.
+   * @throws ArgumentException when a value is blank.
+   */
+  public static fromJson(value: unknown, path?: string): WaitingListParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId` and `afterId`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `ApprovalListPending`: the last approval id a reader got, after which it reads on.
  * @remarks
  * Instances are immutable; a null payload reads from the first.
@@ -14457,13 +14496,24 @@ export declare class WaitingMessagesPayload {
   /** The waiting messages, possibly none. */
   public readonly messages: readonly WaitingMessage[];
   /**
+   * Whether more waiting messages follow the last one, since the runtime cut the list to fit one frame; a reader reads on
+   * with `WaitingMessageList` and `WaitingListParams` after the last id it holds.
+   */
+  public readonly hasLater: boolean;
+  /**
    * Initializes the payload.
+   * @param hasLater Whether more waiting messages follow; `false` by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
-  public constructor(chatId: string, messages: readonly WaitingMessage[]);
-  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId` and `messages`. */
+  /**
+   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with no later ones.
+   * @param id The last id a reader holds, or `null`.
+   */
+  public after(id: string | null): WaitingMessagesPayload;
+  /** Returns the wire representation, with `chatId`, `messages` and `hasLater` when it is true. */
   public toJson(): JsonObject;
 }
 
