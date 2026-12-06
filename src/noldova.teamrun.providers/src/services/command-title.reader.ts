@@ -62,8 +62,7 @@ export class CommandTitleReader {
       case CommandKind.Read: {
         if (dialect === ShellDialect.PowerShell)
           return CommandTitleReader.contentReadOf(args)?.path ?? null;
-        const files = CommandTitleReader.readFilesOf(args);
-        return files?.length === 1 ? files[0] ?? null : null;
+        return CommandTitleReader.onlyFileOf(CommandTitleReader.readFilesOf(args));
       }
       case CommandKind.ReadStart:
       case CommandKind.ReadEnd:
@@ -74,7 +73,7 @@ export class CommandTitleReader {
   }
 
   public static languageOf(path: string): string | null {
-    const base = path.split(Resources.pathSeparatorPattern).at(-1) ?? path;
+    const base = path.replace(Resources.pathFolderPattern, String.empty);
     const mark = base.lastIndexOf(Resources.extensionMark);
     return mark > 0 && mark < base.length - 1 ? base.slice(mark + 1).toLowerCase() : null;
   }
@@ -297,7 +296,12 @@ export class CommandTitleReader {
         files.push(arg);
     }
 
-    return files.length === 1 ? files[0] ?? null : null;
+    return CommandTitleReader.onlyFileOf(files);
+  }
+
+  // The one file in the list, or null for none or several; a list of one joins to its file.
+  private static onlyFileOf(files: readonly string[] | null): string | null {
+    return files?.length === 1 ? files.join(String.empty) : null;
   }
 
   private static listOf(args: readonly string[], dialect: ShellDialect): string | null {
