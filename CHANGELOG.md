@@ -7,6 +7,16 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+## 0.0.17
+
+### Added
+
+- **Large pastes:** a paste over 256 KB is attached to the message as a text file, `pasted.txt`, instead of filling the composer (#631).
+
+### Fixed
+
+- **Long chats:** every chat opens however large; a reply or event over the size Noldova Desktop carries shows a preview of each very long value, loads the rest in ranges, shows a long tool output up to 4 MB with a line saying how much of it is shown, and an event too large to send reloads the chat instead of vanishing (#631).
+
 ## 0.0.16
 
 ### Added

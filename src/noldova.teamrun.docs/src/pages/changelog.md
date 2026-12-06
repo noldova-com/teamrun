@@ -5,6 +5,17 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.17
+
+*December 6, 2026*
+
+Long chats open again, and large pastes become files.
+
+- **Long chats open.**
+  Every chat opens however large: very long values show a preview and load the rest as you need it, and a long tool output shows its first 4 MB with a line saying how much of it is shown.
+- **Large pastes become files.**
+  A paste over 256 KB is attached to your message as a text file instead of filling the composer.
+
 ## 0.0.16
 
 *December 6, 2026*
