@@ -246,7 +246,7 @@ export class PiTurn {
     const tool = PiTurn.text(call, Resources.piToolNameField);
     const input = PiTurn.field(call, Resources.inputField);
     if (this.approvedTools.some(t => Resources.formatPiMcpToolName(ProtocolResources.mcpServerName, t) === tool)
-      || (PiTurn.classify(tool) === ApprovalKind.FileChange && ScratchFolder.holds(this.scratch, UsageValues.fieldOf(input, Resources.pathField)))) {
+      || (PiTurn.classify(tool) === ApprovalKind.FileChange && this.writesScratch(UsageValues.fieldOf(input, Resources.pathField)))) {
       this.reply({ type: Resources.piExtensionResponseType, id, confirmed: true });
       return;
     }
@@ -255,6 +255,15 @@ export class PiTurn {
       this.reply({ type: Resources.piExtensionResponseType, id, confirmed: false });
       return this.queueNoteAsync(Resources.formatPiApprovalFailed(FailureDescriber.describe(error)));
     }).catch(() => undefined);
+  }
+
+  private writesScratch(path: unknown): boolean {
+    try {
+      return ScratchFolder.holds(this.scratch, path);
+    }
+    catch {
+      return false;
+    }
   }
 
   private async ask(id: string, call: JsonReader): Promise<void> {
