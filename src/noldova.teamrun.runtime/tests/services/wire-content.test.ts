@@ -328,11 +328,9 @@ export class WireContentTests {
   @TestMethod
   public cutsTheArraysOfAPayloadOfTinyFieldsFromTheEndAndNamesThem(): void {
     const tiny = { cells: Array.from({ length: 200_000 }, (_, index) => index), labels: ["a", "b"] };
-    const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
     const approval = WireContentTests.approval(tiny);
 
     const event = WireContent.eventOf(approval.toJson());
-    const keyed = WireContent.eventOf(WireContentTests.approval(keys).toJson());
     const payload = Approval.fromJson(event).payload;
 
     Assert.isTrue(WireContent.lengthOf(approval.toJson()) > ProtocolResources.messagePageLength);
@@ -341,7 +339,35 @@ export class WireContentTests {
       JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
     const cells = WireContentTests.fieldOf(payload, "cells");
     Assert.isTrue(Array.isArray(cells) && cells.length < 200_000 && JSON.stringify(WireContentTests.fieldOf(payload, "labels")) === "[\"a\",\"b\"]");
-    Assert.areEqual(JSON.stringify(WireContentTests.approval(keys).toJson()), JSON.stringify(keyed));
+  }
+
+  @TestMethod
+  public cutsTheFieldsOfAPayloadOfTinyFieldsWithNoArraysFromTheEndAndNamesThem(): void {
+    const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
+    const approval = WireContentTests.approval(keys);
+
+    const event = WireContent.eventOf(approval.toJson());
+    const payload = Approval.fromJson(event).payload;
+    const kept = WireContentTests.isObject(payload) ? Object.keys(payload) : [];
+
+    Assert.isTrue(WireContent.lengthOf(approval.toJson()) > ProtocolResources.messagePageLength);
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify([{ path: "$.\"payload\"", length: 100_000 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.isTrue(kept.length > 0 && kept.length < 100_000);
+    Assert.areEqual(JSON.stringify(Object.keys(keys).slice(0, kept.length)), JSON.stringify(kept));
+  }
+
+  @TestMethod
+  public cutsAPayloadsArraysBeforeItsFieldsWhenBothAreTooLong(): void {
+    const both = { cells: Array.from({ length: 200_000 }, (_, index) => index),
+      ...Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index])) };
+
+    const event = WireContent.eventOf(WireContentTests.approval(both).toJson());
+
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify([{ path: "$.\"payload\".\"cells\"", length: 200_000 }, { path: "$.\"payload\"", length: 100_001 }]),
+      JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.areEqual("[]", JSON.stringify(WireContentTests.fieldOf(Approval.fromJson(event).payload, "cells")));
   }
 
   @TestMethod

@@ -6,15 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { ContentClip } from "@noldova/teamrun.protocol";
 
-export class ArrayCut {
+export class ContentCut {
   public readonly clip: ContentClip;
-  public readonly array: readonly JsonValue[];
+  public readonly value: readonly JsonValue[] | JsonObject;
 
-  public constructor(clip: ContentClip, array: readonly JsonValue[]) {
+  public constructor(clip: ContentClip, value: readonly JsonValue[] | JsonObject) {
     this.clip = clip;
-    this.array = array;
+    this.value = value;
   }
 }
