@@ -1082,8 +1082,9 @@ export declare enum MethodName {
   ChatFind = "ChatFind",
   /**
    * Lists the folders of the files a chat's replies changed, each once, in the order the replies changed them, with a relative
-   * path resolved against the chat's folder. A file in the chat's scratch folder isn't listed. Parameters: `ChatIdParams`.
-   * Result: `ChatWrittenFolders`. A chat with no message lists none.
+   * path resolved against the chat's folder. A file in the chat's scratch folder isn't listed. With a `messageId`, lists only
+   * that reply's folders. Parameters: `ChatWrittenFoldersParams`. Result: `ChatWrittenFolders`. A chat with no message, or a
+   * reply that isn't the chat's, lists none.
    */
   ChatWrittenFolders = "ChatWrittenFolders",
   /**
@@ -9706,6 +9707,48 @@ export declare class ChatRewindScope {
   /**
    * Renders the scope.
    * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatWrittenFolders`: the chat whose replies' folders to list, and the one reply to read, or `null` for every
+ * reply.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatWrittenFoldersParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The one reply to read, or `null` for every reply of the chat.
+   */
+  public readonly messageId: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param messageId The one reply to read, or `null` for every reply of the chat.
+   * @throws ArgumentException when `chatId` or a given `messageId` is blank.
+   */
+  public constructor(chatId: string, messageId: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId` and the nullable `messageId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatWrittenFoldersParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId` and `messageId`.
    */
   public toJson(): JsonObject;
 }

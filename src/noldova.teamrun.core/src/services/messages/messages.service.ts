@@ -208,9 +208,10 @@ export class MessagesService implements IMessagesService {
     return new TeammateWork(teammateId, ordered[0] ?? null, ordered, [...documents.values()].slice(0, Resources.teammateDocumentLimit));
   }
 
-  public async listWrittenFoldersAsync(chatId: string): Promise<ChatWrittenFolders> {
+  public async listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders> {
+    const query = Object.isNull(messageId) ? new SqlQuery(Resources.selectChatWrittenReplies, [chatId]) : new SqlQuery(Resources.selectChatWrittenReply, [chatId, messageId]);
     const folders = new Set<string>();
-    for (const record of await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectChatWrittenReplies, [chatId])))
+    for (const record of await this.context.database.connection.queryAsync(query))
       for (const file of MessagesService.filesLeftBy(MessagesService.fileChanges.editsOf(MessagesService.read(record)), this.folderOf(record)).keys())
         folders.add(path.dirname(file));
     return new ChatWrittenFolders([...folders]);

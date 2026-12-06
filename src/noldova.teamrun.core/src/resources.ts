@@ -783,6 +783,10 @@ export class Resources {
     + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId "
     + "WHERE m.chatId = ? AND (instr(m.json, '\"changes\"') > 0 OR instr(m.json, '\"file_path\"') > 0 OR instr(m.json, '\"notebook_path\"') > 0) "
     + "ORDER BY m.sequence";
+  public static readonly selectChatWrittenReply: string =
+    "SELECT m.chatId, m.json, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId "
+    + "WHERE m.chatId = ? AND m.id = ?";
   public static readonly teammateDocumentPattern: RegExp = /\.(?:md|markdown|txt)$/i;
   public static readonly teammateDocumentLimit: number = 20;
   public static readonly deletedFileKind: string = "delete";

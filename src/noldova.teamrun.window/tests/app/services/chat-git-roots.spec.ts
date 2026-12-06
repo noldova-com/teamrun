@@ -8,8 +8,9 @@
 import { signal, type Signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
-import { ChatIdParams, ChatWrittenFolders, Conversation, ConversationListParams, ConversationRewoundPayload, DetailEventPayload, DetailKind, EventName,
+import { ChatFolderAttachParams, ChatWrittenFolders, ChatWrittenFoldersParams, Conversation, ConversationListParams, ConversationRewoundPayload, DetailEventPayload, DetailKind, EventName,
   MessageDetail, MethodName } from "@noldova/teamrun.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,13 +32,16 @@ describe("ChatGitRoots", () => {
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
   let folders: Map<string, readonly string[]>;
+  let replies: Map<string, readonly string[]>;
   let held: DeferredResponse | null;
   let release: (() => void) | null;
   let roots: Signal<readonly string[]>;
   let chosen: WritableSignal<string | null>;
   let released: number;
 
-  const asks = (): number => context.requests.filter(t => t.method === Resources.formatQualifiedName(MethodName.ChatWrittenFolders)).length;
+  const asked = (): readonly (string | null)[] => context.requests.filter(t => t.method === Resources.formatQualifiedName(MethodName.ChatWrittenFolders))
+    .map(t => ChatWrittenFoldersParams.fromJson(t.parameters).messageId);
+  const asks = (): number => asked().length;
   const kept = (): string | null => localStorage.getItem(Resources.chatGitRepositoriesStorageKey);
   const create = async (shown: string | null = "c1"): Promise<void> => {
     context = SampleData.createContext()
@@ -47,7 +51,8 @@ describe("ChatGitRoots", () => {
         const answer: Promise<JsonValue> | undefined = held?.promise;
         if (!Object.isUndefined(answer))
           return answer;
-        return new ChatWrittenFolders(folders.get(ChatIdParams.fromJson(t).chatId) ?? []).toJson();
+        const params = ChatWrittenFoldersParams.fromJson(t);
+        return new ChatWrittenFolders((Object.isNull(params.messageId) ? folders.get(params.chatId) : replies.get(params.messageId)) ?? []).toJson();
       });
     store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
@@ -65,6 +70,7 @@ describe("ChatGitRoots", () => {
   beforeEach(() => {
     localStorage.removeItem(Resources.chatGitRepositoriesStorageKey);
     folders = new Map([["c1", ["D:\\repo\\src", "D:\\repo", "D:\\elsewhere"]], ["c2", []], ["c3", ["D:\\api"]]]);
+    replies = new Map([[SampleData.reply.id, ["D:\\api", "D:\\repo\\src"]]]);
     held = null;
     release = null;
     roots = signal([]);
@@ -106,23 +112,60 @@ describe("ChatGitRoots", () => {
     expect(asks()).toBe(1);
   });
 
-  it("asks again when the shown chat's running reply changes a file, and not for a detail that changes none or another reply's", async () => {
+  it("shows, through Git's own roots, the repository of an extra folder when the chat's folder holds none, whether the chat is shown with it or it is added while shown", async () => {
+    vi.mocked(GitFolder.provideRoots).mockRestore();
+    folders.set("c1", []);
+    folders.set("c2", []);
+    await create("c2");
+    context.answerModule(GitNames.scanRepositoriesMethod, t => {
+      const folder = GitFolderParams.fromJson(t).folder;
+      return (folder === SampleData.project.rootPath ? new GitRepositoryScan(ScanEnd.Complete, []) : new GitRepositoryScan(ScanEnd.Repository, [folder])).toJson();
+    }).answer(MethodName.ChatFolderAdd, u => {
+      const params = ChatFolderAttachParams.fromJson(u);
+      return (params.chatId === "c1" ? SampleData.conversation : second).withExtraFolders([params.folder], SampleData.timestamp).toJson();
+    });
+    await store.addFolder("c1", "D:\\clone");
+    provide();
+    await Wait.until(() => expect(GitFolder.folder()).toBe("D:\\repo"));
+
+    await store.addFolder("c2", "D:\\other");
+    await Wait.until(() => expect(GitFolder.folder()).toBe("D:\\other"));
+    await store.conversationInView("c1");
+
+    await Wait.until(() => expect([store.shownConversationId(), GitFolder.folder()]).toEqual(["c1", "D:\\clone"]));
+  });
+
+  it("drops an extra folder removed from the chat, and keeps a folder the chat's replies wrote inside it", async () => {
+    folders.set("c1", ["D:\\docs\\api"]);
+    await create();
+    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\docs"], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.withExtraFolders([], SampleData.timestamp).toJson());
+    provide();
+    await store.addFolder("c1", "D:\\docs");
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\docs", "D:\\docs\\api"]));
+
+    await store.removeFolder("c1", "D:\\docs");
+
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\docs\\api"]));
+    expect(asks()).toBe(1);
+  });
+
+  it("asks for only the running reply's folders when it changes a file, adds them to the chat's, and asks nothing for a detail that changes none or another reply's", async () => {
     await create();
     provide();
     await Wait.until(() => expect(asks()).toBe(1));
     await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
-    folders.set("c1", ["D:\\api"]);
 
     context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, said).toJson());
     context.emit(EventName.DetailAppended, new DetailEventPayload("r8", written).toJson());
     const quiet = asks();
     context.emit(EventName.DetailUpdated, new DetailEventPayload(SampleData.reply.id, written).toJson());
 
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\api"]));
-    expect([quiet, asks()]).toEqual([1, 2]);
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere", "D:\\api"]));
+    expect([quiet, asked()]).toEqual([1, [null, SampleData.reply.id]]);
   });
 
-  it("asks once more for changes made while it was asking, and keeps the folders it has when an answer fails", async () => {
+  it("asks once, for the running reply alone, for its changes made while it was asking, and gives that reply's folders when the chat's answer failed", async () => {
     await create();
     held = new DeferredResponse();
     provide();
@@ -135,8 +178,24 @@ describe("ChatGitRoots", () => {
 
     failed.reject(new Error("The runtime stopped."));
 
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\api", "D:\\repo\\src"]));
+    expect([waiting, asked()]).toEqual([1, [null, SampleData.reply.id]]);
+  });
+
+  it("asks for the whole chat once more when a resync comes after a running reply's change while it was asking", async () => {
+    await create();
+    held = new DeferredResponse();
+    provide();
+    await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
+    context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, written).toJson());
+    context.emit(EventName.StateResyncRequested, null);
+    const first = held;
+    held = null;
+
+    first.resolve(new ChatWrittenFolders([]).toJson());
+
     await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
-    expect([waiting, asks()]).toEqual([1, 2]);
+    expect(asked()).toEqual([null, null]);
   });
 
   it("asks again after a resync and after the shown chat is rewound, not after another chat is", async () => {

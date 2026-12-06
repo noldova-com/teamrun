@@ -672,11 +672,15 @@ export class MessagesServiceTests {
         changed([{ path: "src/main.ts", kind: { type: "update", move_path: "lib/main.ts" }, diff: null }])]));
     await host.messages.insertAsync(MessagesServiceTests.said(other.id, 3, "tm-ada", MessageStatus.Completed, "t2", [tool("Write", join(host.directory.path, "other", "x.ts"))]));
 
-    const folders = await host.messages.listWrittenFoldersAsync(chat.id);
-    const none = await host.messages.listWrittenFoldersAsync("chat-unknown");
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id, null);
+    const none = await host.messages.listWrittenFoldersAsync("chat-unknown", null);
+    const running = await host.messages.listWrittenFoldersAsync(chat.id, "reply-2");
+    const othersReply = await host.messages.listWrittenFoldersAsync(chat.id, "reply-3");
 
     Assert.areEqual([join(own, "src"), own, elsewhere, join(own, "lib")].join("|"), folders.folders.join("|"));
     Assert.areEqual(0, none.folders.length);
+    Assert.areEqual([elsewhere, join(own, "src"), join(own, "lib")].join("|"), running.folders.join("|"));
+    Assert.areEqual(0, othersReply.folders.length);
   }
 
   @TestMethod
@@ -690,7 +694,7 @@ export class MessagesServiceTests {
       new MessageDetail(1, DetailKind.FileChange, "Changed files", { changes: [{ path: join(scratch, "notes", "a.md"), kind: "add", diff: null },
         { path: "src/app.ts", kind: "update", diff: null }], scratchRoot: scratch }, "t")]));
 
-    const folders = await host.messages.listWrittenFoldersAsync(chat.id);
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id, null);
 
     Assert.areEqual(join(own, "src"), folders.folders.join("|"));
   }
@@ -703,6 +707,17 @@ export class MessagesServiceTests {
       .map(t => t.readString("detail"));
 
     Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX UX_messages_chatId_sequence (chatId=?)")), plan.join("; "));
+    Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
+  }
+
+  @TestMethod
+  public async readsOneReplysWrittenFoldersByItsIdWithoutScanningTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReply}`, ["chat-1", "reply-1"])))
+      .map(t => t.readString("detail"));
+
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING ") && t.includes("(id=?)")), plan.join("; "));
     Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
   }
 

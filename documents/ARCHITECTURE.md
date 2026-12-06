@@ -51,7 +51,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - It takes Angular, Noldova Desktop's window package and the kit as optional peer dependencies, at the versions Noldova Desktop's build gives, so the app's install adds no copy of its own: the one copy is the window workspace's, which npm hoists to the app's root `node_modules`, and only it loads.
 - It also takes Terminal's window package, `@noldova/terminal.window`, as an optional peer at the version the app's `@noldova/terminal` brings, which the app's window app, `app/src/noldova.teamrun.window.app`, pins as Noldova Desktop's build requires, so it shares that one copy with the terminal's own part.
 - It takes Git's window package, `@noldova/git.window`, as an optional peer the same way, at the version the app's `@noldova/git` brings, and while it is active gives the Git view the shown chat's folders as roots through `GitFolder.provideRoots` (`ChatGitRoots`): the chat's folder, then its extra folders, then the folder of each file its replies changed, from core's `ChatWrittenFolders`, which reads every reply of the chat and leaves out the chat's scratch folder as the files card does.
-  It asks again when the shown chat's running reply changes a file, after a rewind of that chat and after a resync.
+  It asks again for the whole chat after a rewind of that chat and after a resync.
+  When the shown chat's running reply changes a file, it asks for that reply's folders alone and adds them to the chat's, so a long chat isn't read again for each change.
   The Git view shows the repositories found in those roots, with its repository picker when there is more than one.
   The repository chosen there is kept per chat in the window's local storage when another chat is shown, when the window hides and when the part deactivates, so it holds across a restart.
   The provider is released when the part deactivates.

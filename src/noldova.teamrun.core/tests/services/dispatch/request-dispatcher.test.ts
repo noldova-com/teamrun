@@ -72,6 +72,7 @@ import {
   ChatFindParams,
   ChatFindResult,
   ChatWrittenFolders,
+  ChatWrittenFoldersParams,
   MessageSearchResult,
   ErrorCode,
   Message,
@@ -1875,7 +1876,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async listsTheFoldersAChatWroteInAndRefusesParamsWithoutAChat(): Promise<void> {
+  public async listsTheFoldersAChatOrOneOfItsRepliesWroteInAndRefusesParamsWithoutAChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const conversation = await host.createConversationAsync(project);
@@ -1884,10 +1885,13 @@ export class RequestDispatcherTests {
       [new MessageDetail(0, DetailKind.FileChange, "Changed files", { changes: [{ path: "src/app.ts", kind: "update", diff: null }] }, "t")], provenance, "t", "t",
       "2026-11-20T09:00:00.000Z", [], "tm-ada", "Ada"));
 
-    const folders = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ConversationIdParams(conversation.id).toJson()));
+    const folders = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(conversation.id, null).toJson()));
+    const reply = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(conversation.id, "reply").toJson()));
+    const other = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(conversation.id, "other").toJson()));
     const refused = await host.dispatcher.dispatch(new Request("r", MethodName.ChatWrittenFolders, {}));
 
-    Assert.areEqual(join(project.rootPath, "src"), folders.folders.join("|"));
+    Assert.areEqual([join(project.rootPath, "src"), join(project.rootPath, "src"), String.empty].join(":"),
+      [folders.folders.join("|"), reply.folders.join("|"), other.folders.join("|")].join(":"));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
   }
 

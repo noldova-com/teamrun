@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { GitFolder } from "@noldova/git.window";
-import { ChatWrittenFolders, ConversationIdParams, ConversationRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName }
+import { ChatWrittenFolders, ChatWrittenFoldersParams, ConversationRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName }
   from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -29,6 +29,7 @@ export class ChatGitRoots {
   private readonly hidden: () => void = () => this.keepShown();
   private loading: boolean = false;
   private again: boolean = false;
+  private againReply: string | null = null;
 
   private constructor(context: IWindowPartContext, store: ChatStoreService) {
     this.context = context;
@@ -43,13 +44,13 @@ export class ChatGitRoots {
       }
     });
     this.subscriptions = [
-      store.onShownConversationChanged(t => this.load(t)),
-      this.on(EventName.StateResyncRequested, () => this.load(store.shownConversationId())),
+      store.onShownConversationChanged(t => this.load(t, null)),
+      this.on(EventName.StateResyncRequested, () => this.load(store.shownConversationId(), null)),
       this.on(EventName.ConversationRewound, t => this.reloadIfShown(ConversationRewoundPayload.fromJson(t).conversationId)),
       ...[EventName.DetailAppended, EventName.DetailUpdated].map(t => this.on(t, u => this.note(DetailEventPayload.fromJson(u))))
     ];
     globalThis.addEventListener(Resources.pageHideEvent, this.hidden);
-    this.load(store.shownConversationId());
+    this.load(store.shownConversationId(), null);
   }
 
   public static provide(context: IWindowPartContext, store: ChatStoreService): () => void {
@@ -110,41 +111,42 @@ export class ChatGitRoots {
 
   private reloadIfShown(chatId: string): void {
     if (chatId === this.store.shownConversationId())
-      this.load(chatId);
+      this.load(chatId, null);
   }
 
   private note(payload: DetailEventPayload): void {
     const chatId = this.store.shownConversationId();
     if (this.store.runningReplyOf(chatId)?.id === payload.messageId && ChatGitRoots.fileChanges.editsIn([payload.detail]).length > 0)
-      this.load(chatId);
+      this.load(chatId, payload.messageId);
   }
 
-  private load(chatId: string | null): void {
+  private load(chatId: string | null, messageId: string | null): void {
     if (Object.isNull(chatId))
       return;
     if (this.loading) {
+      this.againReply = !this.again || this.againReply === messageId ? messageId : null;
       this.again = true;
       return;
     }
-    void this.loadAsync(chatId);
+    void this.loadAsync(chatId, messageId);
   }
 
-  private async loadAsync(chatId: string): Promise<void> {
+  private async loadAsync(chatId: string, messageId: string | null): Promise<void> {
     this.loading = true;
-    const folders = await this.readAsync(chatId);
+    const folders = await this.readAsync(chatId, messageId);
     this.loading = false;
     if (!Object.isNull(folders))
-      this.written.set(new Map(this.written()).set(chatId, folders));
+      this.written.set(new Map(this.written()).set(chatId, Object.isNull(messageId) ? folders : [...new Set([...this.written().get(chatId) ?? [], ...folders])]));
     if (this.again) {
       this.again = false;
-      this.load(this.store.shownConversationId());
+      this.load(this.store.shownConversationId(), this.againReply);
     }
   }
 
-  private async readAsync(chatId: string): Promise<readonly string[] | null> {
+  private async readAsync(chatId: string, messageId: string | null): Promise<readonly string[] | null> {
     try {
       return ChatWrittenFolders.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.ChatWrittenFolders),
-        new ConversationIdParams(chatId).toJson())).folders;
+        new ChatWrittenFoldersParams(chatId, messageId).toJson())).folders;
     }
     catch {
       return null;
