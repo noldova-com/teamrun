@@ -37,9 +37,10 @@ export class WireContent {
     if (WireContent.isMessage(value) && WireContent.isArray(details))
       return { ...value, [Resources.wireDetailsField]: WireContent.detailsOf(details, WireContent.lengthOf(value)) };
     const detail = value[Resources.wireDetailField];
-    if (Object.isString(value[Resources.wireMessageIdField]) && WireContent.isDetail(detail))
-      return { ...value, [Resources.wireDetailField]: WireContent.detailsOf([detail], WireContent.lengthOf(value))[0] ?? detail };
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, WireContent.clippedOf(entry)]));
+    if (!Object.isString(value[Resources.wireMessageIdField]) || !WireContent.isDetail(detail))
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, WireContent.clippedOf(entry)]));
+    const values = WireContent.clippedValuesOf([detail], WireContent.lengthOf(value));
+    return { ...value, [Resources.wireDetailField]: values.length === 0 ? detail : WireContent.withClips(detail, values) };
   }
 
   private static pageOf(page: JsonObject, isBackward: boolean): JsonObject {
@@ -63,6 +64,14 @@ export class WireContent {
   }
 
   private static detailsOf(details: readonly JsonValue[], length: number): JsonValue[] {
+    const clipped = WireContent.clippedValuesOf(details, length);
+    return details.map((t, index) => {
+      const own = clipped.filter(u => u.detail === index);
+      return WireContent.isObject(t) && own.length > 0 ? WireContent.withClips(t, own) : t;
+    });
+  }
+
+  private static clippedValuesOf(details: readonly JsonValue[], length: number): ClippedValue[] {
     const values = details.flatMap((t, index) => WireContent.isObject(t) ? WireContent.valuesOf(t, [], index) : [])
       .toSorted((a, b) => b.wireLength - a.wireLength);
     const clipped: ClippedValue[] = [];
@@ -74,19 +83,13 @@ export class WireContent {
       clipped.push(value);
       total -= value.wireLength - ProtocolResources.contentPreviewLength;
     }
-    return details.map((t, index) => {
-      const own = clipped.filter(u => u.detail === index);
-      return own.length === 0 || !WireContent.isObject(t) ? t : WireContent.withClips(t, own);
-    });
+    return clipped;
   }
 
-  private static withClips(detail: JsonObject, values: readonly ClippedValue[]): JsonObject {
-    const cut = values.reduce<JsonValue>((all, t) => t.clip.filled(all, WireContent.previewOf(t.value)), detail);
+  private static withClips(detail: JsonObject, values: readonly ClippedValue[]): JsonValue {
     const held = detail[ProtocolResources.clipsField];
-    return {
-      ...(WireContent.isObject(cut) ? cut : detail),
-      [ProtocolResources.clipsField]: [...(WireContent.isArray(held) ? held : []), ...values.map(t => t.clip.toJson())]
-    };
+    const marked = { ...detail, [ProtocolResources.clipsField]: [...(WireContent.isArray(held) ? held : []), ...values.map(t => t.clip.toJson())] };
+    return values.reduce<JsonValue>((all, t) => t.clip.filled(all, WireContent.previewOf(t.value)), marked);
   }
 
   private static valuesOf(value: JsonValue, segments: readonly (string | number)[], detail: number): ClippedValue[] {

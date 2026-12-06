@@ -49,9 +49,9 @@ export class ClippedContentService {
     return details.every((t, index) => t === message.details[index]) ? message : message.withDetails(details);
   }
 
-  public outputStateOf(messageId: string, sequences: readonly number[]): ToolCallOutputState {
+  public outputStateOf(messageId: string, sequences: readonly [number, ...number[]]): ToolCallOutputState {
     const keys = sequences.map(t => Resources.formatClippedDetailKey(messageId, t));
-    this.calls.set(Resources.formatClippedDetailKey(messageId, sequences[0] ?? -1), sequences);
+    this.calls.set(Resources.formatClippedDetailKey(messageId, sequences[0]), sequences);
     if (keys.some(t => this.loadingSignal().has(t)))
       return ToolCallOutputState.Loading;
     return keys.some(t => this.failedSignal().has(t)) ? ToolCallOutputState.Failed : ToolCallOutputState.Idle;
@@ -118,10 +118,13 @@ export class ClippedContentService {
   }
 
   private static kept(entries: readonly (readonly [string, LoadedDetail])[]): ReadonlyMap<string, LoadedDetail> {
-    let total = entries.reduce((sum, [, t]) => sum + t.length, 0);
+    const lengths = entries.map(([, t]) => t.length);
+    let total = lengths.reduce((sum, t) => sum + t, 0);
     let dropped = 0;
-    while (total > Resources.loadedContentLength && dropped < entries.length - 1) {
-      total -= entries[dropped]?.[1].length ?? 0;
+    for (const length of lengths.slice(0, -1)) {
+      if (total <= Resources.loadedContentLength)
+        break;
+      total -= length;
       dropped++;
     }
     return new Map(entries.slice(dropped));

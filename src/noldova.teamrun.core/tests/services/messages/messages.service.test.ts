@@ -725,6 +725,21 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async walksAnEscapedPathThroughArraysAndObjectsAndRefusesOneThatLeavesThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+      new MessageDetail(0, DetailKind.Command, "$ run", { ["a\"b"]: [{ c: "x" }, null], ["q\""]: "s" }, "t")]));
+    const misses = [["payload", "a\"b", "c"], ["payload", "a\"b", 1, "c"], ["payload", 0, "a\"b"], ["payload", "q\"", 0], ["payload", "a\"b"]];
+
+    const found = await host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(["payload", "a\"b", 0, "c"]), 0));
+
+    Assert.areEqual("x", found.text);
+    for (const segments of misses)
+      await Assert.throwsAsync(() => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(segments), 0)), ServiceException);
+  }
+
+  @TestMethod
   public async refusesAContentReadThatFindsNoValue(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
