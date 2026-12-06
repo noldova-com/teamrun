@@ -30,6 +30,7 @@ export class RootInstall {
   private static readonly FAILED_EXIT_CODE: number = 1;
   private static readonly ERROR_CODE_PATTERN: RegExp = /^\d+ error code (ETIMEDOUT|ECONNRESET)\r?$/m;
   private static readonly NETWORK_PATTERN: RegExp = /^\d+ error (syscall read|network aborted)\r?$/m;
+  private static readonly IDLE_PATTERN: RegExp = /^\d+ error code EIDLETIMEOUT\r?$/m;
   private static readonly REQUEST_PATTERN: RegExp = /^\d+ http fetch /;
   private static readonly LINE_PATTERN: RegExp = /\r?\n/;
   private static readonly REQUEST_LINES: number = 5;
@@ -55,7 +56,7 @@ export class RootInstall {
   }
 
   private static isNetworkFailure(log: string): boolean {
-    return RootInstall.ERROR_CODE_PATTERN.test(log) && RootInstall.NETWORK_PATTERN.test(log);
+    return (RootInstall.ERROR_CODE_PATTERN.test(log) && RootInstall.NETWORK_PATTERN.test(log)) || RootInstall.IDLE_PATTERN.test(log);
   }
 
   private static formatRetry(requests: readonly string[], pause: number): string {

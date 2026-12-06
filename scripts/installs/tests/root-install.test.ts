@@ -18,6 +18,7 @@ import { RootInstall } from "../root-install.ts";
 const REQUESTS: readonly string[] = Array.from({ length: 7 }, (_, t) => `${t + 1} http fetch GET 200 https://registry.npmjs.org/package-${t}/-/package-${t}-1.0.0.tgz 12ms (cache miss)`);
 const STALLED: readonly string[] = [...REQUESTS, "8 error code ETIMEDOUT", "9 error syscall read", "10 error errno -60"];
 const ABORTED: readonly string[] = [...REQUESTS, "8 error code ECONNRESET", "9 error network aborted"];
+const IDLE: readonly string[] = [...REQUESTS, "8 error code EIDLETIMEOUT", "9 error Idle timeout reached for host `registry.npmjs.org:443`"];
 const CONNECTING: readonly string[] = [...REQUESTS, "8 error code ETIMEDOUT", "9 error syscall connect", "10 error errno -60"];
 const OTHER: readonly string[] = [...REQUESTS, "8 error code EINTEGRITY", "9 error syscall read"];
 
@@ -244,6 +245,15 @@ describe("RootInstall", () => {
 
     assert.deepEqual([exitCode, text], [0, ""]);
     assert.deepEqual(NpmCall.readAll(record).map(t => t.values), [["ci", "--no-audit", "--no-fund"]]);
+  });
+
+  it("runs npm ci again after a pause when a connection went idle, which npm reports with no syscall, and passes when the second try does", async () => {
+    const { root, npm, record } = InstallRoot.create();
+
+    const { exitCode, text, waits } = await RootInstallOutcome.runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(1, IDLE), new PlannedRun(0)) });
+
+    assert.deepEqual([exitCode, NpmCall.readAll(record).length, waits], [0, 2, [5000]]);
+    assert.equal(text.includes("so it runs again in 5 seconds. Its last requests:"), true);
   });
 
   it("runs install:root's npm ci again after a pause when a connection was reset, with install scripts on both times", async () => {
