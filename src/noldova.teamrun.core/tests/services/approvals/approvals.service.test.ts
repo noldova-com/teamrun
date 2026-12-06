@@ -51,6 +51,10 @@ export class ApprovalsServiceTests {
     Assert.areEqual("a1", (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).map(t => t.id).join(","));
     Assert.areEqual("a3", (await host.approvals.listAsync(new ConversationIdParams(other.id))).map(t => t.id).join(","));
     Assert.areEqual("a1", (await host.approvals.listPendingAsync("m1")).map(t => t.id).join(","));
+    Assert.areEqual(0, (await host.approvals.listAsync(new ConversationIdParams(conversation.id), "a1")).length);
+    Assert.areEqual("a1,a3", (await host.approvals.listPendingAllAsync()).map(t => t.id).join(","));
+    Assert.areEqual("a3", (await host.approvals.listPendingAllAsync(undefined, "a1")).map(t => t.id).join(","));
+    Assert.areEqual("a1,a3", (await host.approvals.listPendingAllAsync(undefined, "gone")).map(t => t.id).join(","));
     Assert.areEqual(ApprovalStatus.Approved, (await host.approvals.findAsync("a2"))?.status);
     Assert.isNull(await host.approvals.findAsync("nope"));
     const changes = (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Approval);
@@ -75,6 +79,19 @@ export class ApprovalsServiceTests {
 
     Assert.areEqual("a1", (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).map(t => t.id).join(","));
     Assert.areEqual(0, (await host.approvals.listPendingAsync("m1")).length);
+  }
+
+  @TestMethod
+  public async listsAfterAnApprovalInTheOrderTheyWereStoredWhateverTheirIds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(conversation.id, "m1"));
+    for (const id of ["b2", "c3", "a1"])
+      await host.approvals.insertAsync(ApprovalsServiceTests.approval(id, "m1"));
+
+    Assert.areEqual("b2,c3,a1", (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).map(t => t.id).join(","));
+    Assert.areEqual("a1", (await host.approvals.listAsync(new ConversationIdParams(conversation.id), "c3")).map(t => t.id).join(","));
+    Assert.areEqual("c3,a1", (await host.approvals.listPendingAllAsync(undefined, "b2")).map(t => t.id).join(","));
   }
 
   private static message(conversationId: string, id: string): Message {

@@ -41,6 +41,7 @@ export class Message {
   public readonly teammateName: string | null;
   public readonly mentions: readonly TeammateMention[];
   public readonly sender: MessageSender | null;
+  public readonly hasLaterDetails: boolean;
 
   public constructor(
     id: string,
@@ -58,7 +59,8 @@ export class Message {
     teammateId: string | null = null,
     teammateName: string | null = null,
     mentions: readonly TeammateMention[] = [],
-    sender: MessageSender | null = null) {
+    sender: MessageSender | null = null,
+    hasLaterDetails: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (!Number.isInteger(sequence) || sequence < 0)
@@ -103,6 +105,7 @@ export class Message {
     this.teammateName = teammateName;
     this.mentions = [...mentions];
     this.sender = sender;
+    this.hasLaterDetails = hasLaterDetails;
   }
 
   public get conversationId(): string {
@@ -128,7 +131,8 @@ export class Message {
       reader.hasField(Resources.teammateIdField) ? reader.readNullableString(Resources.teammateIdField) : null,
       reader.hasField(Resources.teammateNameField) ? reader.readNullableString(Resources.teammateNameField) : null,
       reader.hasField(Resources.mentionsField) ? reader.readObjectArray(Resources.mentionsField).map(t => TeammateMention.fromJson(t.toJson(), t.path)) : [],
-      Message.senderFromJson(reader));
+      Message.senderFromJson(reader),
+      reader.hasField(Resources.hasLaterDetailsField) && reader.readBoolean(Resources.hasLaterDetailsField));
   }
 
   public toJson(): JsonObject {
@@ -147,38 +151,39 @@ export class Message {
       ...(Object.isNull(this.teammateId) ? {} : { [Resources.teammateIdField]: this.teammateId, [Resources.teammateNameField]: this.teammateName }),
       ...(this.mentions.length === 0 ? {} : { [Resources.mentionsField]: this.mentions.map(t => t.toJson()) }),
       ...(Object.isNull(this.sender) ? {} : { [Resources.senderField]: this.sender.toJson() }),
-      ...(this.attachments.length === 0 ? {} : { [Resources.attachmentsField]: this.attachments.map(t => t.toJson()) })
+      ...(this.attachments.length === 0 ? {} : { [Resources.attachmentsField]: this.attachments.map(t => t.toJson()) }),
+      ...(this.hasLaterDetails ? { [Resources.hasLaterDetailsField]: true } : {})
     };
   }
 
   public withStart(startedAt: string): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, MessageStatus.Running, this.details, this.provenance,
-      this.createdAt, startedAt, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender);
+      this.createdAt, startedAt, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasLaterDetails);
   }
 
   public withStatus(status: MessageStatus, endedAt: string | null): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, status, this.details, this.provenance, this.createdAt,
-      this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender);
+      this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasLaterDetails);
   }
 
-  public withDetails(details: readonly MessageDetail[]): Message {
+  public withDetails(details: readonly MessageDetail[], hasLaterDetails: boolean = false): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, details, this.provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, hasLaterDetails);
   }
 
   public withDetail(detail: MessageDetail): Message {
     const details = [...this.details, detail];
-    return this.withDetails(details);
+    return this.withDetails(details, this.hasLaterDetails);
   }
 
   public withProvenance(provenance: Provenance): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasLaterDetails);
   }
 
   public withMentions(mentions: readonly TeammateMention[]): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender, this.hasLaterDetails);
   }
 
   public awaitsPlanApproval(chat: Chat | null): boolean {

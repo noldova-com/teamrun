@@ -53,6 +53,17 @@ export class ContentClipTests {
   }
 
   @TestMethod
+  public fillsAnObjectKeepingItsTypeAndLeavesOneWithoutThePathOrWithAnIndexFirstAsItIs(): void {
+    const item = { text: "kept", payload: { lines: ["a", "b", "c"] } };
+
+    const filled = new ContentClip("$.\"payload\".\"lines\"", 3).filledIn(item, ["a"]);
+
+    Assert.areEqual(JSON.stringify({ text: "kept", payload: { lines: ["a"] } }), JSON.stringify(filled));
+    Assert.areEqual(item, new ContentClip("$.\"missing\"", 3).filledIn(item, "x"));
+    Assert.areEqual(item, new ContentClip("$[0]", 3).filledIn(item, "x"));
+  }
+
+  @TestMethod
   public leavesAnItemWithoutThePathUnchanged(): void {
     const clip = new ContentClip("$.\"payload\".\"missing\"", 9);
     const item = { payload: { output: "x" } };
