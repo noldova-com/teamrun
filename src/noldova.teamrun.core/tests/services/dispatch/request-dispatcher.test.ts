@@ -75,6 +75,7 @@ import {
   MessageSearchResult,
   ErrorCode,
   Message,
+  MessageContentReadParams,
   MessageDetailsAfterParams,
   MessageIdParams,
   MessageListParams,
@@ -886,6 +887,25 @@ export class RequestDispatcherTests {
     Assert.areEqual("reply Running [2]", await read(5, [2]));
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsAfter, new MessageDetailsAfterParams("missing", 0, []).toJson()));
     const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageDetailsAfter, { messageId: "reply", afterSequence: -1, sequences: [] }));
+    Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
+  }
+
+  @TestMethod
+  public async readsAClippedValueThroughItsMethod(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync(await host.openProjectAsync());
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running,
+      [new MessageDetail(0, DetailKind.Command, "$ run", { output: "full output" }, "t")], provenance, "t", "t", null));
+
+    const read = await RequestDispatcherTests.succeed(host, MethodName.MessageContentRead,
+      new MessageContentReadParams("reply", 0, "$.\"payload\".\"output\"", 5).toJson());
+    const missing = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageContentRead,
+      new MessageContentReadParams("reply", 0, "$.\"payload\".\"other\"", 0).toJson()));
+    const refused = await host.dispatcher.dispatch(new Request("r2", MethodName.MessageContentRead, { messageId: "reply", sequence: 0, path: "payload", offset: 0 }));
+
+    Assert.areEqual(JSON.stringify({ text: "output", next: 11, isEnd: true }), JSON.stringify(read));
+    Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
   }
 

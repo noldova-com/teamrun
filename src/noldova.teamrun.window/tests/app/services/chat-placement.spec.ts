@@ -33,7 +33,9 @@ describe("ChatPlacement", () => {
       .answer(MethodName.ConversationMove, t => SampleData.conversation.withProjectId(ConversationMoveParams.fromJson(t).projectId, SampleData.timestamp).toJson())
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson())
       .answer(MethodName.ChatFolderAttach, t => SampleData.conversation.withAttachedFolder(ChatFolderAttachParams.fromJson(t).folder, SampleData.timestamp).toJson())
-      .answer(MethodName.ChatFolderDetach, () => SampleData.conversation.toJson());
+      .answer(MethodName.ChatFolderDetach, () => SampleData.conversation.toJson())
+      .answer(MethodName.ChatFolderAdd, t => SampleData.conversation.withExtraFolders([ChatFolderAttachParams.fromJson(t).folder], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.toJson());
     TestBed.configureTestingModule({});
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
@@ -119,5 +121,16 @@ describe("ChatPlacement", () => {
 
     expect([context.count(MethodName.ChatFolderAttach), ConversationIdParams.fromJson(context.parametersOf(MethodName.ChatFolderDetach)).conversationId])
       .toEqual([0, "c1"]);
+  });
+
+  it("adds a chosen folder beside the chat's folder, adds nothing when none is chosen, and removes one", async () => {
+    await placement.addFolder(SampleData.conversation);
+    context.chosenFolder = "D:/api";
+    await placement.addFolder(SampleData.conversation);
+    await placement.removeFolder(SampleData.conversation, "D:/api");
+
+    expect([context.count(MethodName.ChatFolderAdd), ChatFolderAttachParams.fromJson(context.parametersOf(MethodName.ChatFolderAdd)),
+      ChatFolderAttachParams.fromJson(context.parametersOf(MethodName.ChatFolderRemove))])
+      .toEqual([1, new ChatFolderAttachParams("c1", "D:/api"), new ChatFolderAttachParams("c1", "D:/api")]);
   });
 });

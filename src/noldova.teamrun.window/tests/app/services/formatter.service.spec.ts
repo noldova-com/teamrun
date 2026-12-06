@@ -8,8 +8,10 @@
 
 import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   AuthStatus,
+  ContentClip,
   DetailKind,
   FileChangeSummary,
   Harness,
@@ -18,6 +20,7 @@ import {
   MessageDetail,
   MessageSender,
   MessageStatus,
+  MethodName,
   ObservedSettings,
   PermissionPayload,
   PermissionRisk,
@@ -35,6 +38,9 @@ import {
 } from "@noldova/teamrun.protocol";
 import { ToolCall, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
+import { ClippedContentService } from "../../../src/app/services/clipped-content.service";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../fixtures/sample-pages.fixture";
@@ -453,6 +459,33 @@ describe("FormatterService", () => {
     expect(formatter().bodyOf(new ActivityEntry(detail(9, DetailKind.Command, "> a\nout"), null))).toBe("out");
   });
 
+  it("leaves a step whose output or result the runtime clipped without output, for the card to load, and says while it loads", async () => {
+    const context = new FakeWindowPartContext();
+    const pending = new DeferredResponse();
+    context.answer(MethodName.MessageContentRead, () => pending.promise);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const clip = new ContentClip("$.\"text\"", 300_000);
+    const message = reply([
+      detail(0, DetailKind.Note, "Read: D:\\repo\\a.txt", { tool: "Read", toolUseId: "t1" }),
+      new MessageDetail(1, DetailKind.Note, "a".repeat(10), { toolUseId: "t1" }, SampleData.timestamp, null, [clip]),
+      new MessageDetail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t2" }, SampleData.timestamp, null, [clip]),
+      detail(3, DetailKind.Note, "done", { toolUseId: "t2" })
+    ]);
+    const clipped = TestBed.inject(ClippedContentService);
+    const activity = formatter().activity(message);
+
+    const idle = formatter().callsOf(message, activity, "D:\\repo", false, false, null, undefined, [], clipped);
+    const loading = clipped.loadCallAsync(message, "0");
+    const busy = formatter().callsOf(message, activity, "D:\\repo", false, false, null, undefined, [], clipped);
+    pending.reject(new Error("Gone."));
+    await loading;
+
+    expect(idle.map(t => [t.id, t.output, t.outputState])).toEqual([["0", null, ToolCallOutputState.Idle], ["2", null, ToolCallOutputState.Idle]]);
+    expect(busy.map(t => t.outputState)).toEqual([ToolCallOutputState.Loading, ToolCallOutputState.Idle]);
+    expect(formatter().callsOf(message, activity, "D:\\repo").map(t => t.outputState)).toEqual([ToolCallOutputState.Idle, ToolCallOutputState.Idle]);
+    expect(context.requests.map(t => t.method)).toEqual([FakeWindowPartContext.qualify(MethodName.MessageContentRead)]);
+  });
+
   it("shows a command step's shell command as its input, colored by its language, and only the command's output as its output", () => {
     const message = reply([
       detail(0, DetailKind.Command, "Bash: ls -la", { tool: "Bash", toolUseId: "t0", shellCommand: "ls -la", shellLanguage: "bash" }),
@@ -471,6 +504,50 @@ describe("FormatterService", () => {
       ["ls", null, "bin\r\nboot", ToolCallOutputState.Idle],
       ["pwd", null, null, ToolCallOutputState.None]
     ]);
+  });
+
+  it("colors a command step's output in the language of the one file it prints, unless the print failed or its output carries ANSI escapes, and leaves any other output to its own colors", () => {
+    const message = reply([
+      detail(0, DetailKind.Command, "$ sed -n '1,2p' a.ts\n", { command: "sed -n '1,2p' a.ts", shellCommand: "sed -n '1,2p' a.ts", shellLanguage: "bash",
+        shellOutputLanguage: "ts", shellOutput: "const a = 1;\nconst b = 2;" }),
+      detail(1, DetailKind.Command, "$ npm test\n", { command: "npm test", shellCommand: "npm test", shellOutputLanguage: " ", shellOutput: "\u001b[32mok\u001b[0m" }),
+      detail(2, DetailKind.Command, "$ ls\n", { command: "ls", shellCommand: "ls", shellOutput: "a.ts" }),
+      detail(3, DetailKind.Note, "Read a.ts", { toolCallId: "c1", tool: "read", status: "completed", shellOutputLanguage: "ts" }),
+      detail(4, DetailKind.Command, "$ cat missing.ts\n", { command: "cat missing.ts", shellCommand: "cat missing.ts", shellOutputLanguage: "ts",
+        shellOutput: "cat: missing.ts: No such file or directory", exitCode: 1 }),
+      detail(5, DetailKind.Command, "$ tail -n 50 build.log\n", { command: "tail -n 50 build.log", shellCommand: "tail -n 50 build.log",
+        shellOutputLanguage: "log", shellOutput: "\u001b[32mok\u001b[0m 3 tests" })
+    ]);
+    const calls = formatter().callsOf(message, formatter().activity(message), null);
+
+    expect(calls.map(t => t.outputLanguage)).toEqual(["ts", null, null, null, null, null]);
+    expect(calls.slice(0, 3).map(t => t.output)).toEqual(["const a = 1;\nconst b = 2;", "\u001b[32mok\u001b[0m", "a.ts"]);
+  });
+
+  it("colors a file read's output in the read file's language, numbered when its lines start with their numbers, unless the read failed or its output carries ANSI escapes, and leaves other steps' output plain", () => {
+    const numbered = "     1→const a = 1;\n     2→export { a };";
+    const message = reply([
+      detail(0, DetailKind.Note, "Read: a.ts", { tool: "Read", toolUseId: "t1", readOutputLanguage: "ts", readOutputNumbered: true }),
+      detail(1, DetailKind.Note, numbered, { toolUseId: "t1", isError: false }),
+      detail(2, DetailKind.Note, "read: a.py", { tool: "read", toolUseId: "t2", readOutputLanguage: "py" }),
+      detail(3, DetailKind.Note, "print(1)", { toolUseId: "t2", isError: false }),
+      detail(4, DetailKind.Note, "Read: Makefile", { tool: "Read", toolUseId: "t3", readOutputNumbered: true }),
+      detail(5, DetailKind.Note, "     1→all:", { toolUseId: "t3", isError: false }),
+      detail(6, DetailKind.Command, "$ ls\n", { command: "ls", shellCommand: "ls", shellOutput: "a.ts", readOutputLanguage: "ts", readOutputNumbered: true }),
+      detail(7, DetailKind.Note, "Read: b.ts", { tool: "Read", toolUseId: "t4", readOutputLanguage: "ts", readOutputNumbered: true }),
+      detail(8, DetailKind.Note, "File does not exist.", { toolUseId: "t4", isError: true }),
+      detail(9, DetailKind.Note, "read: c.py", { tool: "read", toolUseId: "t5", readOutputLanguage: "py", output: "ENOENT: c.py", isError: true }),
+      detail(10, DetailKind.Note, "Read: d.log", { tool: "Read", toolUseId: "t6", readOutputLanguage: "log" }),
+      detail(11, DetailKind.Note, "\u001b[31mfail\u001b[0m", { toolUseId: "t6", isError: false }),
+      detail(12, DetailKind.Note, "Read `a.ts`", { toolCallId: "c1", tool: "read", status: "completed", readOutputLanguage: "ts", readOutputNumbered: true }),
+      detail(13, DetailKind.Note, "Viewing a.py", { toolCallId: "c2", tool: "read", status: "completed", readOutputLanguage: "py" }),
+      detail(14, DetailKind.Note, "Read `b.ts`", { toolCallId: "c3", tool: "read", status: "failed", readOutputLanguage: "ts", readOutputNumbered: true })
+    ]);
+    const calls = formatter().callsOf(message, formatter().activity(message), null);
+
+    expect(calls.map(t => [t.outputLanguage, t.isOutputNumbered])).toEqual([["ts", true], ["py", false], [null, true], [null, false], [null, true], [null, false],
+      [null, false], ["ts", true], ["py", false], [null, true]]);
+    expect(calls[0]?.output).toBe(numbered);
   });
 
   it("counts and shows ACP read, search and fetch steps, and Codex web searches, as reads and searches", () => {
@@ -1171,7 +1248,7 @@ describe("FormatterService", () => {
 
       expect(formatter().segments(shown).map(t => [t.kind, t.entries.map(u => u.detail.sequence)])).toEqual([[SegmentKind.Activity, [0, 5]]]);
       expect([call.id, call.title, call.kind, call.status, call.output, call.hasOutputControl, call.startedAt?.getTime(), call.endedAt])
-        .toEqual(["0", "Explore · Explore the parser", ToolCallKind.Other, ToolCallStatus.Running, "claude-haiku-5 · 3 tool uses · 1,200 tokens\nReading parser.ts", true,
+        .toEqual(["0", "Explore · Explore the parser", ToolCallKind.Other, ToolCallStatus.Running, "claude-haiku-5 · 3 tool uses · 1,200 tokens\n\nReading parser.ts", true,
           Date.parse(SampleData.timestamp), null]);
       expect(call.children.map(t => [t.id, t.title, t.status, t.output])).toEqual([
         ["1", "Looking around", ToolCallStatus.Succeeded, null], ["2", "> ls", ToolCallStatus.Succeeded, "parser.ts"], ["6", "Grep: parse", ToolCallStatus.Running, null]]);
@@ -1216,10 +1293,10 @@ describe("FormatterService", () => {
       ], MessageStatus.Running));
       const done = ended(SubAgentStatus.Completed);
 
-      expect([done.status, done.duration, done.output, done.children.map(t => t.status)])
-        .toEqual([ToolCallStatus.Succeeded, 3000, "claude-haiku-5\nFound it in parser.ts", [ToolCallStatus.Cancelled]]);
+      expect([done.status, done.duration, done.output, done.hasOutputControl, done.children.map(t => t.status)])
+        .toEqual([ToolCallStatus.Succeeded, 3000, "claude-haiku-5\n\nFound it in parser.ts", true, [ToolCallStatus.Cancelled]]);
       expect([SubAgentStatus.Failed, SubAgentStatus.Stopped].map(t => ended(t).status)).toEqual([ToolCallStatus.Failed, ToolCallStatus.Cancelled]);
-      expect(ended(SubAgentStatus.Completed, true).output).toBe("claude-haiku-5\nFinished the scan");
+      expect(ended(SubAgentStatus.Completed, true).output).toBe("claude-haiku-5\n\nFinished the scan");
       expect(formatter().stepOf(Required.of(formatter().activity(reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Failed))]))[0]), null).isFailed).toBe(true);
     });
 

@@ -10,7 +10,7 @@ import { Component, type InputSignal, type OutputEmitterRef, type Signal, comput
 
 import "@noldova/context.core";
 import { ApprovalKind, ApprovalStatus, type Message, type QuestionAnswer } from "@noldova/teamrun.protocol";
-import { PermissionCardComponent } from "@noldova/ui.components.angular";
+import { type LinkOpenEvent, type MentionCandidate, PermissionCardComponent } from "@noldova/ui.components.angular";
 
 import { ApprovalPermission } from "../../models/approval-permission";
 import { MessageControlState } from "../../models/message-control-state";
@@ -57,11 +57,15 @@ export class ReplyApprovalsComponent {
     return steps.length === 0 ? null : Resources.formatLowRiskLine(this.requester(), steps);
   });
   protected readonly resources: typeof Resources = Resources;
+  protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
 
   public readonly reply: InputSignal<Message> = input.required<Message>();
   public readonly ids: InputSignal<readonly string[] | null> = input<readonly string[] | null>(null);
   public readonly controls: InputSignal<MessageControlState> = input<MessageControlState>(new MessageControlState());
   public readonly focused: OutputEmitterRef<string> = output<string>();
+  public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
+  public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
+  public readonly fileActivate: OutputEmitterRef<string> = output<string>();
 
   protected decide(approvalId: string, optionId: string): void {
     void this.store.decide(approvalId, optionId);

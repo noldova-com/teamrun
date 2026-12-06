@@ -627,6 +627,7 @@ export class AntigravityAdapterTests {
 
     try {
       await AbilityChecks.runAsync(adapter.descriptor, {
+        [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
         ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
         ...turns.probes({ [ProviderAbility.Questions]: "antigravity-question", [ProviderAbility.PlanChecklist]: TurnAbilityProbes.plain,
           [ProviderAbility.ReplyUsage]: "usage", [ProviderAbility.SubAgentRows]: "antigravity-sub-agent", [ProviderAbility.BackgroundCommands]: TurnAbilityProbes.plain,

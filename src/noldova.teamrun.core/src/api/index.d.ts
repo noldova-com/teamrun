@@ -133,6 +133,8 @@ import type {
   ReplyUsage,
   ReplyPanel,
   ReplySummary,
+  ContentRange,
+  MessageContentReadParams,
   Request,
   RequestedSettings,
   Response,
@@ -172,6 +174,7 @@ import type {
   OrganizationChat,
   OrganizationCreateParams,
   OrganizationReportParams,
+  ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
   OrganizationIdParams,
@@ -1487,6 +1490,33 @@ export interface IConversationsService {
   detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
 
   /**
+   * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
+   * @param params The chat id and the folder, an absolute path.
+   * @param check Checks the folder, as the projects service checks a project's folder.
+   * @returns The chat, unchanged when the folder is already among its extra folders.
+   * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present, and
+   * `ErrorCode.NotFound` for an unknown chat.
+   */
+  addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+
+  /**
+   * Removes a folder from a chat's extra folders, leaving its files as they are.
+   * @param params The chat id and the folder.
+   * @returns The chat, unchanged when the folder isn't among its extra folders.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+
+  /**
+   * Checks a chat's extra folders.
+   * @param params The chat id.
+   * @param check Checks a folder, as the projects service checks a project's folder.
+   * @returns The extra folders that are missing, can't be read or didn't answer in time, in the chat's order.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
+
+  /**
    * Removes a conversation's messages from a sequence on, with their approvals.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
@@ -1609,6 +1639,15 @@ export interface IMessagesService {
    * @returns The summary, or `null` when the message does not exist.
    */
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+  /**
+   * Reads one range of a detail's value, at most `Resources.contentRangeLength` characters from the offset, straight from the stored
+   * row, so a clipped value is read whole in ranges without loading the message.
+   * @param params The message id, the detail's sequence, the value's path in the detail and the offset.
+   * @param transaction The transaction to read in, or the connection.
+   * @returns The range, where the next one starts, and whether it reaches the end.
+   * @throws ServiceException with `NotFound` when the message, the detail or the value does not exist.
+   */
+  readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
   /**
    * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
    * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
@@ -2451,7 +2490,8 @@ export interface IConversationEngine {
   setResponderAsync(params: ConversationResponderParams): Promise<Conversation>;
 
   /**
-   * Drops the modes, the noted shared MCP server failures and the stopped commands kept for deleted chats.
+   * Drops the modes, the noted shared MCP server failures and the stopped commands kept for deleted chats, and removes their scratch
+   * folders; a scratch folder the system refuses to remove is logged and kept for the next `sweepFoldersAsync`.
    * @param conversationIds The deleted chats' ids.
    */
   forgetAsync(conversationIds: readonly string[]): Promise<void>;
@@ -2567,7 +2607,8 @@ export interface IConversationEngine {
 
   /**
    * Releases, as `releaseFolderAsync` does, every own folder in the data folder whose conversation is gone or now has a project; the
-   * runtime runs it at its start. It releases no further folder once the signal aborts. Never rejects.
+   * runtime runs it at its start, then removes every scratch folder whose conversation is gone. It releases no further folder once the
+   * signal aborts. Never rejects.
    * @param signal Aborts when the sweep should stop, such as when the runtime part deactivates.
    */
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
@@ -2782,6 +2823,14 @@ export declare class Resources {
   public static readonly titleLabelPattern: RegExp;
   /** Marks and punctuation around a title a model answered with. */
   public static readonly titleWrappingPattern: RegExp;
+  /**
+   * The message for a content read that finds no value at its path.
+   * @param messageId The message's id.
+   * @param sequence The detail's sequence.
+   * @param path The value's content path in the detail.
+   * @returns The message.
+   */
+  public static formatContentNotFound(messageId: string, sequence: number, path: string): string;
   /**
    * The log line when asking a provider for a title failed, without the provider's error text.
    * @param kind The provider's kind.
@@ -3655,6 +3704,10 @@ export declare class Resources {
    * The data directory's folder that holds the chats' own folders: `chats`.
    */
   public static readonly chatsDirectoryName: string;
+  /**
+   * The data directory's folder that holds the chats' scratch folders: `scratch`.
+   */
+  public static readonly scratchDirectoryName: string;
   public static readonly gitHeadFileName: string;
   public static readonly gitConfigFileName: string;
   public static readonly gitObjectsDirectoryName: string;
@@ -3783,6 +3836,11 @@ export declare class Resources {
    * Parameter name of a background task's command line.
    */
   public static readonly commandParameterName: string;
+  /**
+   * Parameter name of a turn's scratch folder.
+   */
+  public static readonly scratchDirectoryParameterName: string;
+  public static readonly extraDirectoriesParameterName: string;
   /**
    * Parameter name of a background task's status.
    */
@@ -4949,8 +5007,12 @@ export declare class Resources {
    * @param command The app's command and the module's, such as `teamrun teamrun`, that the note's commands begin with, or `null` when the app has none, which leaves the note out of a turn without the tools.
    * @param hasTools Whether the turn has TeamRun's tools, which then replace the commands, and whose note says a read-only mode answers in the reply, since it refuses `teamrun_send_message`; `false` by default.
    * @param subAgentsNote The adapter's `backgroundSubAgentsNote`, or `null`, the default, which leaves it out.
+   * @param scratch The chat's scratch folder, which `formatScratchNote` names after the plan note, or `null`, the default, which leaves it out.
+   * @param extraFolders The chat's extra folders that are present, which `formatExtraFoldersNote` names after the scratch note; none by default,
+   * which leaves it out.
    */
-  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null): string;
+  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
+    scratch?: string | null, extraFolders?: readonly string[]): string;
 
   /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
@@ -5047,10 +5109,27 @@ export declare class Resources {
   public static formatCommandWakeLost(commandId: string): string;
 
   /**
-   * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`.
+   * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`, then the scratch folder's note when it has
+   * one, then the extra folders' note when there are any.
    * @param role The teammate's role, or `null`.
+   * @param scratch The chat's scratch folder, or `null`, the default, which leaves its note out.
+   * @param extraFolders The chat's extra folders that are present; none by default, which leaves their note out.
    */
-  public static formatSubAgentInstructions(role: string | null): string;
+  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[]): string;
+
+  /**
+   * The note that names a chat's extra folders in a teammate's instructions, which it can read and edit as it does the working folder.
+   * @param extraFolders The extra folders' paths.
+   */
+  public static formatExtraFoldersNote(extraFolders: readonly string[]): string;
+
+  /**
+   * The note that names a chat's scratch folder in a teammate's instructions: the place for the scripts, notes, probes and outputs the
+   * teammate makes for itself, which it writes freely and TeamRun removes with the chat, while anything the person should keep goes in
+   * the working folder.
+   * @param scratch The scratch folder's path.
+   */
+  public static formatScratchNote(scratch: string): string;
 
   /**
    * The refusal of a sub-agent start that names an agent TeamRun can't run, which names the ones it can.
@@ -5869,6 +5948,11 @@ export declare class Resources {
   public static formatFolderNotAttached(path: string): string;
 
   /**
+   * Composes the refusal of a folder to add that is missing, can't be read or didn't answer in time.
+   */
+  public static formatFolderNotAdded(path: string): string;
+
+  /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
    */
   public static formatFolderNotAbsolute(path: string): string;
@@ -6095,6 +6179,14 @@ export declare class Resources {
   public static formatChatFolderKept(conversationId: string, reason: string): string;
 
   /**
+   * The log line of a chat's scratch folder that couldn't be removed.
+   * @param conversationId The conversation id.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchFolderKept(conversationId: string, reason: string): string;
+
+  /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
    * @param conversationId The conversation id.
    * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
@@ -6116,6 +6208,13 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatChatFoldersNotSwept(reason: string): string;
+
+  /**
+   * The log line of a start whose chats' scratch folders couldn't be listed, so none was removed.
+   * @param reason The failure's name.
+   * @returns The line.
+   */
+  public static formatScratchFoldersNotSwept(reason: string): string;
 
   /**
    * The log line of a start whose shared images couldn't be cleaned, so the start went on without it.
@@ -6965,6 +7064,16 @@ export declare class TurnRequest {
    * `false` by default. An adapter without such a cache ignores it.
    */
   public readonly compactsWhenIdle: boolean;
+  /**
+   * The chat's scratch folder, outside its working folder, where the provider lets the teammate write without asking, or `null` for a
+   * turn without one, such as a title's or a handover summary's.
+   */
+  public readonly scratchDirectory: string | null;
+  /**
+   * The chat's extra folders that are present, beside the working folder, which the provider lets the teammate read and edit as it does
+   * the working folder; none for a turn without them.
+   */
+  public readonly extraDirectories: readonly string[];
 
   /**
    * Initializes the request.
@@ -6987,6 +7096,7 @@ export declare class TurnRequest {
    * @param isolated Whether the turn is a background session with no tools, kept out of the provider's own list where it allows; `false` by default.
    * @param command The message as a `/` command, or `null`, the default; a non-null command must not be blank.
    * @param compactsWhenIdle Whether the provider may compact the chat's live session while it is idle; `false` by default.
+   * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -7008,7 +7118,9 @@ export declare class TurnRequest {
     instructionsWithoutTools?: string | null,
     isolated?: boolean,
     command?: string | null,
-    compactsWhenIdle?: boolean);
+    compactsWhenIdle?: boolean,
+    scratchDirectory?: string | null,
+    extraDirectories?: readonly string[]);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -7717,6 +7829,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The own folders of the conversations without a project, under the data directory.
    */
   public readonly chatFolders: ChatFolders;
+  /**
+   * The chats' scratch folders, under the data directory.
+   */
+  public readonly chatScratch: ChatScratchFolders;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string);
 
@@ -7810,6 +7926,44 @@ export declare class ChatFolders {
    * Deletes the folder with what it holds; nothing when it is missing.
    * @param conversationId The conversation id.
    * @throws {Error} When the system refuses, after retrying a few times.
+   */
+  public remove(conversationId: string): void;
+}
+
+/**
+ * The chats' scratch folders, `<data directory>/scratch/<conversation id>`, beside the chats' own folders and never inside a working
+ * folder, so no checkpoint covers them. A teammate keeps the scripts, notes, probes and outputs it makes for itself there, and every
+ * provider writes there without asking; a chat's scratch folder goes when the chat does.
+ */
+export declare class ChatScratchFolders {
+  /**
+   * @param dataDirectory The data directory.
+   */
+  public constructor(dataDirectory: string);
+
+  /**
+   * @param conversationId The conversation id.
+   * @returns The folder's path, whether or not it exists.
+   */
+  public pathOf(conversationId: string): string;
+
+  /**
+   * Makes the folder when it is missing, keeping what it holds.
+   * @param conversationId The conversation id.
+   * @returns The folder's path.
+   * @throws {Error} When the system refuses to make it.
+   */
+  public prepare(conversationId: string): string;
+
+  /**
+   * @returns The ids of the folders under the data directory's `scratch` folder, in no set order.
+   */
+  public list(): readonly string[];
+
+  /**
+   * Removes the folder and what it holds, if it exists.
+   * @param conversationId The conversation id.
+   * @throws {Error} When the system refuses to remove it.
    */
   public remove(conversationId: string): void;
 }
@@ -8252,6 +8406,21 @@ export declare class ConversationsService implements IConversationsService {
   public detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
 
   /**
+   * @inheritdoc
+   */
+  public addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
+
+  /**
    * Removes a conversation's messages from a sequence on, with their approvals, logging every deletion.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
@@ -8364,6 +8533,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
 
   /**
    * @inheritdoc

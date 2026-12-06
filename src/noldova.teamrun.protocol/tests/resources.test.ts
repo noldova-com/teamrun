@@ -109,11 +109,27 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public formatsContentPathPartsTheWayThePatternReadsThem(): void {
+    const path = `${Resources.contentPathRoot}${Resources.formatContentPathKey("payload")}${Resources.formatContentPathIndex(3)}`;
+
+    Assert.areEqual("$.\"payload\"[3]", path);
+    Assert.isTrue(Resources.contentPathPattern.test(path));
+    Assert.isFalse(Resources.contentPathPattern.test("$.payload[3]"));
+  }
+
+  @TestMethod
+  public keepsEveryClipUnderOneFrame(): void {
+    Assert.isTrue(Resources.contentPreviewLength < Resources.contentClipLength);
+    Assert.isTrue(Resources.contentRangeLength < Resources.frameLength);
+    Assert.isTrue(Resources.messagePageLength < Resources.frameLength);
+  }
+
+  @TestMethod
   public messagesAreSentences(): void {
     const messages = [
       Resources.versionTextInvalid, Resources.resumedWithoutSession, Resources.approvalDecisionMismatch,
       Resources.approvalWithoutOptions, Resources.decisionStatusMismatch, Resources.unknownDecision, Resources.decisionOutcomeMismatch,
-      Resources.provenanceMismatch, Resources.messageEndMismatch, Resources.nestedTextDetail
+      Resources.provenanceMismatch, Resources.messageEndMismatch, Resources.nestedTextDetail, Resources.invalidContentPath
     ];
 
     for (const message of messages)

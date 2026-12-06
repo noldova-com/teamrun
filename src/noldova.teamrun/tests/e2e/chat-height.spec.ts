@@ -85,24 +85,24 @@ function expectRem(actual: number, expected: number, what: string): void {
   expect(Math.abs(actual - expected), `${what}: ${actual} rem against ${expected} rem`).toBeLessThan(TOLERANCE_REM);
 }
 
-test("a chat keeps its members bar and composer at their size on Desktop's default 1280×800 window, and on a 905×616 window they give way so the history is the chat's largest part",
+test("a chat keeps its members bar and composer at their size on Desktop's default 1280×800 window, and on a 905×500 window they give way so the history is the chat's largest part",
   async ({ app }) => {
     const page = await app.openChatAsync();
 
     const wide = await measureAsync(page, 1280, 800);
-    const small = await measureAsync(page, 905, 616);
+    const small = await measureAsync(page, 905, 500);
 
-    expect([wide.chat >= 25, small.chat < 25], `the chat's ${wide.chat} rem at 1280×800 and ${small.chat} rem at 905×616: ${JSON.stringify([wide, small])}`)
+    expect([wide.chat >= 25, small.chat < 25], `the chat's ${wide.chat} rem at 1280×800 and ${small.chat} rem at 905×500: ${JSON.stringify([wide, small])}`)
       .toEqual([true, true]);
     expectRem(wide.members, wide.memberControl + 2 * wide.space2, "the members bar at 1280×800");
     expectRem(wide.composerEnd, wide.space6, "the composer's end padding at 1280×800");
     expectRem(wide.textMinimum, 2 * wide.line + wide.space3, "the message box's least height at 1280×800");
     expectRem(wide.textMaximum, 10 * wide.line + wide.space3, "the message box's greatest height at 1280×800");
-    expectRem(small.members, small.memberControl + 2 * small.space1, "the members bar at 905×616");
-    expectRem(small.composerEnd, small.space2, "the composer's end padding at 905×616");
-    expectRem(small.textMinimum, small.line + small.space3, "the message box's least height at 905×616");
-    expectRem(small.textMaximum, 4 * small.line + small.space3, "the message box's greatest height at 905×616");
-    expectRem(small.history, small.chat - small.members - small.composer, "the history at 905×616");
+    expectRem(small.members, small.memberControl + 2 * small.space1, "the members bar at 905×500");
+    expectRem(small.composerEnd, small.space2, "the composer's end padding at 905×500");
+    expectRem(small.textMinimum, small.line + small.space3, "the message box's least height at 905×500");
+    expectRem(small.textMaximum, 4 * small.line + small.space3, "the message box's greatest height at 905×500");
+    expectRem(small.history, small.chat - small.members - small.composer, "the history at 905×500");
     expect(small.history, `the history's ${small.history} rem against the members bar's and composer's ${small.members + small.composer} rem`)
       .toBeGreaterThan(small.members + small.composer);
   });

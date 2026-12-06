@@ -811,14 +811,34 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBeNull());
 
     expect(inProject.filter(t => [Resources.attachFolderLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel].includes(t))).toEqual([]);
-    expect(own.slice(-3)).toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.deleteConversationLabel]);
+    expect(own.slice(-4)).toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
+    expect(inProject.slice(-2)).toEqual([Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
     expect(unchosen).toEqual([1, 0]);
-    expect(withFolder.slice(-4)).toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.deleteConversationLabel]);
+    expect(withFolder.slice(-5)).toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.addExtraFolderLabel,
+      Resources.deleteConversationLabel]);
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
     expect(attached()).toEqual(["D:/site", "E:/other"]);
     expect(ConversationIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).conversationId).toBe("c5");
     expect(await rowMenu(scratch.title)).toEqual(own);
+  });
+
+  it("adds the folder the person chooses beside a chat's folder from its row menu, in a project and without one", async () => {
+    conversations = [SampleData.conversation, scratch];
+    await create(t => t.answer(MethodName.ChatFolderAdd, u => {
+      const params = ChatFolderAttachParams.fromJson(u);
+      return (params.chatId === scratch.id ? scratch : SampleData.conversation).withExtraFolders([params.folder], SampleData.timestamp).toJson();
+    }));
+
+    context.chosenFolder = "D:/api";
+    await choose(conversationRow(scratch.title), Resources.addExtraFolderLabel);
+    context.chosenFolder = "D:/docs";
+    await choose(conversationRow(SampleData.conversation.title), Resources.addExtraFolderLabel);
+    await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["D:/docs"]));
+
+    expect(store.conversation(scratch.id)?.extraFolders).toEqual(["D:/api"]);
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatFolderAdd))
+      .map(t => ChatFolderAttachParams.fromJson(t.parameters)).map(t => `${t.chatId} ${t.folder}`)).toEqual([`${scratch.id} D:/api`, `${SampleData.conversation.id} D:/docs`]);
   });
 
   it("says that the attached folder and its files stay when deleting a chat with one, with or without files of its own", async () => {
@@ -1950,7 +1970,7 @@ describe("ProjectsViewComponent", () => {
       await focusOn(conversationRow(second.title));
 
       await press("ContextMenu");
-      expect([menuItems().length, document.activeElement]).toEqual([4, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
+      expect([menuItems().length, document.activeElement]).toEqual([5, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(document.activeElement).toBe(conversationRow(second.title)));
       await focusOn(projectRow(SampleData.project.name));

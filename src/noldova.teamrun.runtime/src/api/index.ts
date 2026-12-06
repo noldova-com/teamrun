@@ -27,6 +27,7 @@ export { DispatchedMethod } from "../services/dispatched-method.js";
 export { ChatPagesRemover } from "../services/chat-pages-remover.js";
 export { ChatTerminalsCloser } from "../services/chat-terminals-closer.js";
 export { EventForwarder } from "../services/event-forwarder.js";
+export { WireContent } from "../services/wire-content.js";
 export { FileShareMethod } from "../services/file-share-method.js";
 export { GrantedAttachmentMethod } from "../services/granted-attachment-method.js";
 export { HopLimitSetting } from "../services/hop-limit-setting.js";
@@ -62,6 +63,7 @@ export { OutsideConnectionMethod } from "../services/outside-connection-method.j
 export { OutsideSessions } from "../services/outside-sessions.js";
 export { RuntimeToolSessions } from "../services/runtime-tool-sessions.js";
 export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
+export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";
 export { SendTool } from "../services/send-tool.js";
 export { ServedCalls } from "../services/served-calls.js";

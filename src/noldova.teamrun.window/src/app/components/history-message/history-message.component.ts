@@ -100,6 +100,7 @@ import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
 import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
 import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
@@ -142,6 +143,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
   private readonly clock: ClockService = inject(ClockService);
+  private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -180,6 +182,7 @@ export class HistoryMessageComponent implements OnInit {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
@@ -412,6 +415,10 @@ export class HistoryMessageComponent implements OnInit {
     inject(DestroyRef).onDestroy(() => {
       this.stepReveal.dispose();
       this.stopSlots();
+    });
+    effect(() => {
+      const message = this.message();
+      untracked(() => this.clipped.loadShown(message));
     });
     effect(() => {
       const open = this.isActivityOpen();

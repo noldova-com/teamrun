@@ -14,10 +14,12 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, Approv
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
+import { ReadStep } from "../../models/read-step.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { ScratchFolder } from "../scratch-folder.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
@@ -26,6 +28,7 @@ export class PiTurn {
   private readonly stream: DeltaStream;
   private readonly reply: (message: JsonObject) => void;
   private readonly approvedTools: readonly string[];
+  private readonly scratch: string | null;
   private readonly settled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly approvals: Map<string, AbortController> = new Map();
   private readonly toolInputs: Map<string, JsonValue> = new Map();
@@ -41,11 +44,13 @@ export class PiTurn {
   private work: Promise<void> = Promise.resolve();
   private failures: unknown[] = [];
 
-  public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools: readonly string[] = []) {
+  public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools: readonly string[] = [],
+    scratch: string | null = null) {
     this.listener = listener;
     this.stream = stream;
     this.reply = reply;
     this.approvedTools = approvedTools;
+    this.scratch = scratch;
   }
 
   public get outcome(): TurnOutcome | null {
@@ -240,7 +245,9 @@ export class PiTurn {
       return;
     }
     const tool = PiTurn.text(call, Resources.piToolNameField);
-    if (this.approvedTools.some(t => Resources.formatPiMcpToolName(ProtocolResources.mcpServerName, t) === tool)) {
+    const input = PiTurn.field(call, Resources.inputField);
+    if (this.approvedTools.some(t => Resources.formatPiMcpToolName(ProtocolResources.mcpServerName, t) === tool)
+      || (PiTurn.classify(tool) === ApprovalKind.FileChange && this.writesScratch(id, UsageValues.fieldOf(input, Resources.pathField)))) {
       this.reply({ type: Resources.piExtensionResponseType, id, confirmed: true });
       return;
     }
@@ -249,6 +256,16 @@ export class PiTurn {
       this.reply({ type: Resources.piExtensionResponseType, id, confirmed: false });
       return this.queueNoteAsync(Resources.formatPiApprovalFailed(FailureDescriber.describe(error)));
     }).catch(() => undefined);
+  }
+
+  private writesScratch(id: string, path: unknown): boolean {
+    try {
+      return ScratchFolder.holds(this.scratch, path);
+    }
+    catch (error) {
+      this.reply({ type: Resources.piExtensionResponseType, id, confirmed: false });
+      throw error;
+    }
   }
 
   private async ask(id: string, call: JsonReader): Promise<void> {
@@ -328,7 +345,8 @@ export class PiTurn {
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
-      ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input) }, toolCallId);
+      ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input),
+      ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}) }, toolCallId);
   }
 
   private static dialectOf(tool: string): ShellDialect {

@@ -1577,6 +1577,41 @@ describe("ChatStoreService", () => {
     expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
   });
 
+  it("fills a block of rows the list reads from pages the runtime cut by size, and opens the chat at its end from the first page alone", async () => {
+    context.answer(MethodName.MessagePage, t => {
+      const page = pageOf(numbered, t);
+      const newest = page.messages.at(-1);
+      const cut = Object.isUndefined(newest) ? [] : [newest];
+      return new MessagePage(cut, page.hasEarlier || page.messages.length > 1, page.hasLater, page.count).toJson();
+    });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const opened = context.count(MethodName.MessagePage);
+
+    expect(ids()).toEqual(["m4"]);
+    expect((await store.history()?.readAsync(0, 3))?.map(t => t.id)).toEqual(["m0", "m1", "m2"]);
+    expect(context.count(MethodName.MessagePage) - opened).toBe(3);
+    expect(context.requests.slice(-3).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3).toJson(),
+      new MessagePageParams("c1", 2, null, 2).toJson(), new MessagePageParams("c1", 1, null, 1).toJson()]);
+  });
+
+  it("stops filling a block of rows when a page the runtime says has earlier messages comes back empty, and fails the read", async () => {
+    context.answer(MethodName.MessagePage, t => {
+      const before = MessagePageParams.fromJson(t).beforeSequence;
+      const newest = pageOf(numbered, t).messages.at(-1);
+      const kept = Object.isUndefined(newest) || (!Object.isNull(before) && before !== 3) ? [] : [newest];
+      return new MessagePage(kept, true, false, numbered.length).toJson();
+    });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const opened = context.count(MethodName.MessagePage);
+
+    await expect(store.history()?.readAsync(0, 3)).rejects.toThrow("The messages from 0 to 2 did not come back in order.");
+
+    expect(context.count(MethodName.MessagePage) - opened).toBe(2);
+    expect(context.requests.slice(-2).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3).toJson(), new MessagePageParams("c1", 2, null, 2).toJson()]);
+  });
+
   it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one or one of a chat whose history isn't open doesn't", async () => {
     const planned = new Message("m4", "c1", 4, MessageAuthor.Provider, "m3", MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
@@ -1700,6 +1735,19 @@ describe("ChatStoreService", () => {
 
     expect(context.noticeText()).toBeNull();
     expect(ids()).toEqual(["m3", "m4"]);
+  });
+
+  it("starts a new message index range for a block above once the read of the rows between it and the range has failed", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    context.fail(MethodName.MessagePage, "The runtime part is away.");
+    await expect(store.history()?.readAsync(2, 3)).rejects.toThrow("The runtime part is away.");
+
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.history()?.readAsync(0, 2);
+
+    expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1"]);
   });
 
   it("ignores a catalog that answers after the store is disposed", async () => {
@@ -5592,6 +5640,9 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.ChatFolderAttach, async t => expect(await t.attachFolder("c1", "D:/site")).toBe(false),
         t => expect(t.conversation("c1")?.attachedFolder).toBeNull()),
       new FailureCase(MethodName.ChatFolderDetach, async t => expect(await t.detachFolder("c1")).toBe(false), t => expect(t.conversation("c1")?.folder).toBeNull()),
+      new FailureCase(MethodName.ChatFolderAdd, async t => expect(await t.addFolder("c1", "D:/api")).toBe(false), t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
+      new FailureCase(MethodName.ChatFolderRemove, async t => expect(await t.removeFolder("c1", "D:/api")).toBe(false),
+        t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
       new FailureCase(MethodName.ConversationResponderSet, t => t.setResponder("c1", new ConversationResponder("bob")), t => expect(t.conversation("c1")?.responder).toBeNull()),
       new FailureCase(MethodName.ConversationDelete, t => t.deleteConversation("c1"), t => expect(t.selectedConversationId()).toBe("c1")),
       new FailureCase(MethodName.ConversationAddMember, t => t.addMember("c1", "bob"), t => expect(t.membersOf("c1")).toEqual([])),

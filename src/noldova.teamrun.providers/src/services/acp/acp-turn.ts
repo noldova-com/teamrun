@@ -27,6 +27,7 @@ import { AcpRoutedCall } from "../../models/acp-routed-call.js";
 import { AcpServedTool } from "../../models/acp-served-tool.js";
 import { AcpToolCall } from "../../models/acp-tool-call.js";
 import { AcpUnreadImage } from "../../models/acp-unread-image.js";
+import { ReadStep } from "../../models/read-step.js";
 import { SavedImage } from "../../models/saved-image.js";
 import { ShellStep } from "../../models/shell-step.js";
 import type { WriteTargets } from "../../models/write-targets.js";
@@ -36,6 +37,7 @@ import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ImageDataReader } from "../image-data.reader.js";
 import { PlanDetails } from "../plan-details.js";
+import { ScratchFolder } from "../scratch-folder.js";
 import { ShellCommandReader } from "../shell-command.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
@@ -68,6 +70,7 @@ export class AcpTurn implements IAcpClientListener {
   private leavingPlan: string | null = null;
   private readonly readOnlyChat: boolean;
   private readonly toolGate: IAcpToolGate | null;
+  private readonly scratch: string | null;
   private refusesWrites: boolean = false;
   private restarting: boolean = false;
   private readonly asking: Map<string, AbortController> = new Map();
@@ -104,7 +107,8 @@ export class AcpTurn implements IAcpClientListener {
     leavePlan: (sessionId: string) => Promise<void> = () => Promise.resolve(), approvedTools: readonly string[] = [],
     mcpToolOf: (tool: JsonReader) => AcpMcpTool | null = () => null,
     readOnlyTools: (signal: AbortSignal) => Promise<readonly string[]> = () => Promise.resolve([]), allowsAll: boolean = false,
-    planning: boolean = false, toDoList: IAcpToDoListReader | null = null, readOnlyChat: boolean = false, toolGate: IAcpToolGate | null = null) {
+    planning: boolean = false, toDoList: IAcpToDoListReader | null = null, readOnlyChat: boolean = false, toolGate: IAcpToolGate | null = null,
+    scratch: string | null = null) {
     this.kindId = kindId;
     this.providerName = providerName;
     this.toolTitle = toolTitle;
@@ -129,6 +133,7 @@ export class AcpTurn implements IAcpClientListener {
     this.toDoList = toDoList;
     this.readOnlyChat = readOnlyChat;
     this.toolGate = toolGate;
+    this.scratch = scratch;
   }
 
   public async beginAsync(sessionId: string, resumed: boolean, observed: ObservedSettings, roleApplied: RoleApplication | null = null): Promise<void> {
@@ -437,7 +442,8 @@ export class AcpTurn implements IAcpClientListener {
     }
     if (this.refusesWrites)
       return this.refuseAsync(tool, options, Resources.formatReadOnlyChatRefused(this.providerName, AcpTurn.cleaned(title)), scope);
-    const allowed = this.allowsAll && !this.planning ? options.find(t => t.outcome === ApprovalOutcome.Approved) : undefined;
+    const writesScratch = kind === Resources.acpEditKind && ScratchFolder.holdsAll(this.scratch, AcpTurn.locationsOf(tool));
+    const allowed = (this.allowsAll && !this.planning) || writesScratch ? options.find(t => t.outcome === ApprovalOutcome.Approved) : undefined;
     if (!Object.isUndefined(allowed))
       return { outcome: { outcome: Resources.acpSelected, optionId: allowed.id } };
     const command = kind === Resources.acpExecuteKind ? AcpTurn.commandOf(tool) : null;
@@ -456,6 +462,11 @@ export class AcpTurn implements IAcpClientListener {
     if (options.some(t => t.id === choice && t.outcome === ApprovalOutcome.Denied) && !Object.isUndefined(toolCallId))
       await this.denyAsync(AcpTurn.keyOf(toolCallId, scope));
     return { outcome: { outcome: Resources.acpSelected, optionId: choice } };
+  }
+
+  private static locationsOf(tool: JsonReader): readonly string[] {
+    return tool.hasField(Resources.acpLocationsField)
+      ? tool.readObjectArray(Resources.acpLocationsField).map(t => t.readOptionalString(Resources.pathField) ?? String.empty) : [];
   }
 
   private async elicit(id: string, params: JsonReader): Promise<JsonValue> {
@@ -709,6 +720,7 @@ export class AcpTurn implements IAcpClientListener {
       ...merged, files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
       ...(kind === Resources.acpExecuteKind && Object.isNull(served) ? AcpTurn.shellOf(merged) : {}),
+      ...(kind === Resources.acpReadKind && paths.length === 1 ? new ReadStep(paths.join(String.empty), Resources.acpNumberedReadKindIds.includes(this.kindId)).toJson() : {}),
       ...(Object.isUndefined(image) ? {} : { [Resources.imageDataField]: image.data, [Resources.mediaTypeField]: image.mediaType })
     };
     const detailKind = !Object.isNull(served) ? DetailKind.Note : kind === Resources.acpExecuteKind ? DetailKind.Command : kind === Resources.acpEditKind ? DetailKind.FileChange : DetailKind.Note;

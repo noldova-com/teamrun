@@ -242,6 +242,28 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async namesTheLanguageOfTheFileItsReadToolReadsAndMarksItsOutputNumbered(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, "s-1", new DeltaStream(listener, 1));
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-1", "none", "high", []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [
+        SdkMessages.toolUse("tu-1", "Read", { file_path: "src/a.ts", offset: 10 }),
+        SdkMessages.toolUse("tu-2", "Read", { file_path: "Makefile" }),
+        SdkMessages.toolUse("tu-3", "Read", {}),
+        SdkMessages.toolUse("tu-4", "Glob", { file_path: "src/a.ts" })
+      ], "claude-sonnet-5"),
+      SdkMessages.success("s-1", "All done")
+    ]);
+
+    await TurnFeed.consume(turn, query);
+
+    const reads = listener.details.filter(t => Object.isString(UsageValues.fieldOf(t.payload, "tool")))
+      .map(t => ["readOutputLanguage", "readOutputNumbered"].map(field => UsageValues.fieldOf(t.payload, field) ?? null));
+    Assert.areEqual(JSON.stringify([["ts", true], [null, null], [null, null], [null, null]]), JSON.stringify(reads));
+  }
+
+  @TestMethod
   public async namesTheFilesACommandWritesInItsToolsShell(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, "s-1", new DeltaStream(listener, 1));

@@ -12,8 +12,10 @@ import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { type Chat, ChatWrittenFolders, DetailKind, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageListParams, MessagePage, type MessagePageParams, MessageStatus,
-  PlansClearedPayload, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageContentReadParams,
+  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary,
+  ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -66,6 +68,30 @@ export class MessagesService implements IMessagesService {
 
   public async findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null> {
     return this.findOneAsync(Resources.selectMessageById, messageId, transaction);
+  }
+
+  public async readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange> {
+    const isEscaped = params.path.includes(ProtocolResources.contentPathEscape);
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageContent, [isEscaped ? 1 : params.offset + 1,
+      isEscaped ? Number.MAX_SAFE_INTEGER : ProtocolResources.contentRangeLength,
+      Resources.formatDetailContentPath(params.sequence, isEscaped ? ProtocolResources.contentPathRoot : params.path), Resources.formatDetailSequencePath(params.sequence),
+      params.messageId, params.sequence]));
+    const value = Object.isUndefined(record) || !isEscaped ? null : MessagesService.valueAt(JSON.parse(record.readString(Resources.textColumn)),
+      new ContentClip(params.path, 0).segments());
+    if (Object.isUndefined(record) || (isEscaped && !Object.isString(value)))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatContentNotFound(params.messageId, params.sequence, params.path), [params.messageId]);
+    const text = Object.isString(value) ? value : null;
+    const length = Object.isNull(text) ? record.readInteger(Resources.lengthColumn) : text.length;
+    const next = Math.min(length, params.offset + ProtocolResources.contentRangeLength);
+    return new ContentRange(Object.isNull(text) ? record.readString(Resources.textColumn) : text.slice(params.offset, next), next, next >= length);
+  }
+
+  private static valueAt(item: unknown, segments: readonly (string | number)[]): unknown {
+    let current = item;
+    for (const segment of segments)
+      current = Array.isArray(current) ? Object.isNumber(segment) ? current[segment] : undefined
+        : typeof current === "object" && current !== null && Object.isString(segment) ? Object.entries(current).find(([key]) => key === segment)?.[1] : undefined;
+    return current;
   }
 
   public async findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null> {

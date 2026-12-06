@@ -98,6 +98,7 @@ import { OutsideConnectionMethod } from "./outside-connection-method.js";
 import { OutsideSessions } from "./outside-sessions.js";
 import { RuntimeToolSessions } from "./runtime-tool-sessions.js";
 import { OrganizationPlaceTool } from "./organization-place-tool.js";
+import { OrganizationReadTool } from "./organization-read-tool.js";
 import { ReportTool } from "./report-tool.js";
 import { SendTool } from "./send-tool.js";
 import { ServedCalls } from "./served-calls.js";
@@ -265,7 +266,7 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunTools.organizationPlace, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, conversations);
     const calls = new ServedCalls();
@@ -279,7 +280,7 @@ export class RuntimePart implements IRuntimePart {
     await drafts.sweepAsync();
     endpoint.serve(engine);
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
-    this.subscriptions.push(events.subscribe(new EventForwarder(channels)));
+    this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
     await engine.reconcileAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
     await database.database.connection.runInTransactionAsync(async transaction => {
@@ -321,7 +322,8 @@ export class RuntimePart implements IRuntimePart {
     }
     await this.registerToolsAsync(context, methods, windows);
     pages.register(context.moduleId, context.tools);
-    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, conversations, teammates, providers, organization), conversations, engine, teammates);
+    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, conversations, teammates, providers, organization), conversations, engine, teammates,
+      organization);
     const work = new ReplyWork(context, engine);
     this.work = work;
     const failures = new ReplyFailureNotices(context, windows);
@@ -344,14 +346,16 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static registerChanges(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, subjects: ChangeSubjects,
-    conversations: ConversationsService, engine: ConversationEngine, teammates: TeammatesService): void {
+    conversations: ConversationsService, engine: ConversationEngine, teammates: TeammatesService, organization: OrganizationService): void {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     for (const change of TeamRunChanges.all)
-      context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, conversations));
+      context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, conversations,
+        change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null));
     const send = new SendTool(context.moduleId, engine, engine, teammates);
     context.tools.register(TeamRunChanges.send, send);
     context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
     context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
+    context.tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)
       context.tools.register(tool.descriptor, new SubAgentTool(context.moduleId, tool.descriptor, handlerOf(tool.method), engine, tool.paramsOf));
     context.tools.register(CommandTools.run, new SubAgentTool(context.moduleId, CommandTools.run, handlerOf(MethodName.CommandStart), engine,

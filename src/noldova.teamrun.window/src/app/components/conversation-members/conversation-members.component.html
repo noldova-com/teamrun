@@ -20,12 +20,38 @@ LICENSE file in the root directory of this source tree.
   }
 </div>
 <button type="button" nol-icon-button class="nol-teamrun-add-member" [icon]="resources.addIcon" [label]="resources.addMemberLabel" [nolTooltip]="resources.addMemberLabel" [nolMenuTriggerFor]="addMenu"></button>
+<button type="button" class="nol-teamrun-extra-folders" [class.nol-teamrun-extra-folders-missing]="missingFolders().length > 0"
+  [attr.aria-label]="extraFoldersLabel()" [nolTooltip]="extraFoldersTooltip()"
+  [nolMenuTriggerFor]="foldersMenu">
+  <span class="nol-teamrun-extra-folders-glyph material-symbols-rounded" aria-hidden="true">{{ resources.extraFoldersIcon }}</span>
+  @if (extraFolders().length > 0) {
+    <span class="nol-teamrun-extra-folders-count" aria-hidden="true">{{ resources.formatExtraFoldersShort(extraFolders().length) }}</span>
+  }
+</button>
 @if (attachedFolder(); as folder) {
   <span class="nol-teamrun-attached-folder" role="note" [attr.aria-label]="resources.formatAttachedFolderNote(folder)" [nolTooltip]="folder">
     <span class="nol-teamrun-attached-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
     <span class="nol-teamrun-attached-folder-name" aria-hidden="true">{{ folderNameOf(folder) }}</span>
   </span>
 }
+<ng-template #foldersMenu>
+  <nol-menu>
+    <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="resources.addFolderLabel" (triggered)="addFolder()"></button>
+    @if (extraFolders().length > 0) {
+      <nol-menu-separator />
+      @for (folder of extraFolders(); track folder) {
+        <button nol-menu-item [class.nol-teamrun-missing-folder]="isMissing(folder)" [icon]="resources.detachFolderIcon"
+          [label]="resources.formatRemoveFolderLabel(folderNameOf(folder), isMissing(folder))" [nolTooltip]="folder" (triggered)="store.removeFolder(conversationId(), folder)"></button>
+      }
+    }
+    @if (refusals().length > 0) {
+      <nol-menu-separator />
+      @for (refusal of refusals(); track refusal) {
+        <button nol-menu-item [label]="refusal" [disabled]="true"></button>
+      }
+    }
+  </nol-menu>
+</ng-template>
 <ng-template #addMenu>
   <nol-menu>
     @if (others().length === 0) {

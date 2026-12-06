@@ -75,6 +75,7 @@ export { ChatSearchResult, ChatSearchResult as ConversationSearchResult } from "
 export { ChatFindHit } from "../models/methods/chat-find-hit.js";
 export { ChatFindParams } from "../models/methods/chat-find-params.js";
 export { ChatFolderAttachParams } from "../models/methods/chat-folder-attach-params.js";
+export { ChatMissingFolders } from "../models/chat-missing-folders.js";
 export { ChatFindResult } from "../models/methods/chat-find-result.js";
 export { MessageSearchHit } from "../models/methods/message-search-hit.js";
 export { MessageSearchResult } from "../models/methods/message-search-result.js";
@@ -124,6 +125,9 @@ export { CanvasGuide } from "../models/pages/canvas-guide.js";
 export { CanvasManifest } from "../models/pages/canvas-manifest.js";
 export { MessageDetail } from "../models/message-detail.js";
 export { MessageDetailsAfterParams } from "../models/methods/message-details-after-params.js";
+export { MessageContentReadParams } from "../models/methods/message-content-read-params.js";
+export { ContentClip } from "../models/content-clip.js";
+export { ContentRange } from "../models/content-range.js";
 export { MessageIdParams } from "../models/methods/message-id-params.js";
 export { MessageListParams } from "../models/methods/message-list-params.js";
 export { MessagePage } from "../models/methods/message-page.js";

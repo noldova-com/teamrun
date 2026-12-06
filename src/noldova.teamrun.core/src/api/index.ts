@@ -173,6 +173,7 @@ export { SummaryTurn } from "../services/sustain/summary-turn.js";
 export { TitleTurn } from "../services/engine/title-turn.js";
 export { SustainRouter } from "../services/sustain/sustain-router.js";
 export { ChatFolders } from "../services/conversations/chat-folders.js";
+export { ChatScratchFolders } from "../services/conversations/chat-scratch-folders.js";
 export { ConversationsService } from "../services/conversations/conversations.service.js";
 export { DatabaseContext } from "../services/database-context.js";
 export { RequestDispatcher } from "../services/dispatch/request-dispatcher.js";

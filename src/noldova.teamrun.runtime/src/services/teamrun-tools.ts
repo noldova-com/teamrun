@@ -57,6 +57,9 @@ export class TeamRunTools {
   public static readonly organizationPlace: IToolDescriptor = TeamRunTools.reading(Resources.organizationPlaceTool, Resources.organizationPlaceTitle,
     Resources.organizationPlaceDescription, {});
 
+  public static readonly readOrganization: IToolDescriptor = TeamRunTools.reading(Resources.readOrganizationTool, Resources.readOrganizationTitle,
+    Resources.readOrganizationDescription, { [Resources.organizationIdArgument]: { type: "string", minLength: 1, description: Resources.readOrganizationIdDescription } });
+
   private static reading(name: string, title: string, description: string, properties: JsonObject, required: readonly string[] = []): IToolDescriptor {
     return {
       name,

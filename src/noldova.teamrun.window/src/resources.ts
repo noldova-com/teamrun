@@ -37,6 +37,8 @@ export class Resources {
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
+  public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
   public static readonly searchDelayMilliseconds: number = 150;
   public static readonly messageSearchCap: number = 1000;
@@ -79,6 +81,8 @@ export class Resources {
   public static readonly teamRunLabel: string = "TeamRun";
   public static readonly thisComputerLabel: string = "This computer";
   public static readonly binaryMediaType: string = "application/octet-stream";
+  public static readonly pastedTextMediaType: string = "text/plain";
+  public static readonly pastedTextName: string = "pasted.txt";
   public static readonly dataUrlSeparator: string = ",";
   public static readonly enterKey: string = "Enter";
   public static readonly expandedAttribute: string = "aria-expanded";
@@ -487,6 +491,9 @@ export class Resources {
   public static readonly detachFolderLabel: string = "Detach the folder";
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
+  public static readonly addFolderLabel: string = "Add a folder…";
+  public static readonly addExtraFolderLabel: string = "Add an extra folder…";
+  public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
   public static readonly forgetTitle: string = "Forget project";
@@ -1178,6 +1185,8 @@ export class Resources {
     [ChatAction.MoveChat]: "Couldn't move the chat",
     [ChatAction.AttachFolder]: "Couldn't attach the folder to the chat",
     [ChatAction.DetachFolder]: "Couldn't detach the folder from the chat",
+    [ChatAction.AddFolder]: "Couldn't add the folder to the chat",
+    [ChatAction.RemoveFolder]: "Couldn't remove the folder from the chat",
     [ChatAction.RenameChat]: "Couldn't rename the chat",
     [ChatAction.SetResponder]: "Couldn't change who answers in the chat",
     [ChatAction.DeleteChat]: "Couldn't delete the chat",
@@ -1240,6 +1249,7 @@ export class Resources {
   public static readonly sendKeySetting: string = "teamrun.sendKey";
   public static readonly whileReplyingSetting: string = "teamrun.whileReplying";
   public static readonly escapeKey: string = "Escape";
+  public static readonly terminalEscape: string = "\u001b";
   public static readonly arrowUpKey: string = "ArrowUp";
   public static readonly ctrlModifierKey: string = "Ctrl";
   public static readonly macModifierKey: string = "Cmd";
@@ -2164,6 +2174,18 @@ export class Resources {
     return `${messageId}:${outbound ? "out" : "in"}`;
   }
 
+  public static formatClippedDetailKey(messageId: string, sequence: number): string {
+    return `${messageId}:${sequence}`;
+  }
+
+  public static formatOutputShown(shown: number, length: number): string {
+    return `Showing the first ${shown.toLocaleString("en-US")} of ${length.toLocaleString("en-US")} characters.`;
+  }
+
+  public static formatContentReadStalled(path: string, offset: number): string {
+    return `Reading ${path} stopped advancing at ${offset}.`;
+  }
+
   public static formatQualifiedName(name: string): string {
     return `${Resources.moduleId}${Resources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;
   }
@@ -2454,6 +2476,31 @@ export class Resources {
 
   public static formatReplaceFolderText(attached: string, chosen: string): string {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
+  }
+
+  public static formatRemoveFolderLabel(name: string, missing: boolean): string {
+    return missing ? `Remove ${name} (missing)` : `Remove ${name}`;
+  }
+
+  public static formatExtraFoldersLabel(count: number, missing: number): string {
+    const folders = count === 1 ? "1 extra folder" : `${count} extra folders`;
+    return missing === 0 ? folders : `${folders}, ${missing} missing`;
+  }
+
+  public static formatExtraFoldersShort(count: number): string {
+    return `+${count}`;
+  }
+
+  public static formatExtraFoldersTooltip(label: string, names: readonly string[]): string {
+    return `${label}: ${names.join(", ")}`;
+  }
+
+  public static formatExtraFolderLine(folder: string, missing: boolean): string {
+    return missing ? `${folder} (missing)` : folder;
+  }
+
+  public static formatExtraFoldersRefused(provider: string, reason: string): string {
+    return `${provider} doesn't get extra folders: ${reason}.`;
   }
 
   public static formatAttachedFolderNote(folder: string): string {

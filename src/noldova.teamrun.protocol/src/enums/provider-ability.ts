@@ -13,6 +13,7 @@ export enum ProviderAbility {
   Compact = "Compact",
   Images = "Images",
   Files = "Files",
+  ExtraFolders = "ExtraFolders",
   SteerTurn = "SteerTurn",
   ChatTitle = "ChatTitle",
   ChooseModel = "ChooseModel",

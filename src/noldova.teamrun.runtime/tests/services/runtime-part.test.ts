@@ -50,6 +50,7 @@ import {
   AcpAgentOffer,
   AcpStoredAgent,
   ApprovalAsk,
+  ChatScratchFolders,
   ConversationEngine,
   DatabaseContext,
   DraftsService,
@@ -113,6 +114,7 @@ import {
   MessageStatus,
   MethodName,
   ObservedSettings,
+  Organization,
   OutsideConnection,
   PageEventName,
   PageMethodName,
@@ -1069,7 +1071,7 @@ export class RuntimePartTests {
     await ended;
     await part.deactivateAsync();
 
-    Assert.areEqual(Resources.formatTeammateInstructions("Alice", null, true), adapter.instructions[0]);
+    Assert.areEqual(Resources.formatTeammateInstructions("Alice", null, true, null, new ChatScratchFolders(directory.path).pathOf(chat.id)), adapter.instructions[0]);
     Assert.isFalse(existsSync(join(directory.path, "command", product.slug)));
     Assert.areEqual("TEAMRUN_SENDER_TOKEN", Object.keys(adapter.environments[0] ?? {}).join(","));
     Assert.isTrue(context.lines.some(t => /^Teammates can't reach other chats: TeamRun's command for them could not be written \(Error E[A-Z]+\)\.$/.test(t)),
@@ -1103,10 +1105,10 @@ export class RuntimePartTests {
 
     const [listed, projects, chats, messages, approvals, pending, missing, invalid, foreign] = adapter.answers;
     Assert.areEqual(JSON.stringify(["teamrun_add_teammate_to_chat", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
-      "teamrun_create_chat", "teamrun_create_teammate", "teamrun_delete_chat", "teamrun_delete_teammate", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals",
-      "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat",
-      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_read_page", "teamrun_remove_teammate_from_chat", "teamrun_rename_chat", "teamrun_run_in_background",
-      "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_wait_sub_agents"]),
+      "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals",
+      "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_organization", "teamrun_move_unit",
+      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_run_in_background",
+      "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
       JSON.stringify((listed as JsonObject[]).map(t => t["name"]).sort()));
     const described = (listed as JsonObject[]).find(t => t["name"] === "teamrun_list_messages")!;
     Assert.areEqual("List messages", described["title"]);
@@ -1129,12 +1131,12 @@ export class RuntimePartTests {
       "browser_wait_for", "computer_batch", "computer_click", "computer_drag", "computer_key", "computer_list_apps", "computer_list_displays", "computer_move",
       "computer_read_window", "computer_request_apps", "computer_screenshot", "computer_scroll", "computer_type", "computer_zoom",
       "git_branches", "git_commit", "git_create_branch", "git_diff", "git_github_pr_checks", "git_github_pr_create", "git_github_read", "git_log", "git_pull", "git_push",
-      "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_teammate_to_chat", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat",
-      "teamrun_create_teammate", "teamrun_delete_chat", "teamrun_delete_teammate", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
-      "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_open_panel", "teamrun_open_project",
-      "teamrun_organization_place", "teamrun_read_page",
-      "teamrun_remove_teammate_from_chat", "teamrun_rename_chat", "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
-      "teamrun_update_teammate", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
+      "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_teammate_to_chat", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat", "teamrun_create_organization",
+      "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
+      "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_organization", "teamrun_move_unit", "teamrun_open_panel", "teamrun_open_project",
+      "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_organization", "teamrun_read_page",
+      "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
+      "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
       "terminal_list", "terminal_open", "terminal_read", "terminal_run", "terminal_write"]),
     JSON.stringify([...RuntimePartTests.toolsOf(adapter).approvedTools].sort()));
     Assert.areEqual(`${chat.id}/default`, context.tools.sessions[0]!.scope);
@@ -2423,6 +2425,56 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async letsATeammateBuildAWorkingOrganizationFromNothingThroughItsTools(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    context.onPublished = (name, payload) => {
+      if (name === "teamrun.approvalCreated")
+        void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: JsonReader.fromValue(payload).readString("id"), optionId: "allowOnce" },
+          ShellClients.mainProcess);
+    };
+    const project = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path })).readString("id");
+    const chat = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project, title: null })).readString("id");
+    const provider = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: ChangingAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess)).readString("id");
+    const alice = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Alice", "Alice", provider, Harness.Provider, null, null).toJson())).readString("id");
+    const bo = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Bo", "Bo", provider, Harness.Provider, null, null).toJson())).readString("id");
+    adapter.steps = [
+      new ChangingStep("teamrun_create_organization", () => ({ name: "Shop" })),
+      new ChangingStep("teamrun_create_unit_type", t => ({ organization_id: String(t[0]?.["id"]), name: "Team" })),
+      new ChangingStep("teamrun_create_unit", t => ({ organization_id: String(t[0]?.["id"]), name: "Design", type_id: String(t[1]?.["id"]) })),
+      new ChangingStep("teamrun_place_teammate", t => ({ organization_id: String(t[0]?.["id"]), teammate_id: bo, under_unit_id: String(t[2]?.["id"]) }))
+    ];
+
+    const ended = context.whenWorkEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice build", null, null, [], [alice]).toJson());
+    await ended;
+    const listed = JsonReader.toJsonValue(await RuntimePartTests.callAsync(context, "teamrun.organizationList", null));
+    await part.deactivateAsync();
+
+    Assert.areEqual(4, adapter.results.filter(t => t instanceof ToolResult).length, JSON.stringify(adapter.results));
+    const shop = (Array.isArray(listed) ? listed : []).map(t => Organization.fromJson(t)).find(t => t.name === "Shop");
+    Assert.isDefined(shop);
+    const [type] = shop.nodeTypes;
+    const [unit] = shop.departments;
+    Assert.isDefined(type);
+    Assert.isDefined(unit);
+    Assert.areEqual(JSON.stringify([["Team"], [["Design", type.id, "Person"]]]), JSON.stringify([shop.nodeTypes.map(t => t.name),
+      shop.departments.map(t => [t.name, t.typeId, t.parent.kind])]));
+    Assert.areEqual([`${alice} Person null`, `${bo} Department ${unit.id}`].sort().join(","),
+      shop.placements.map(t => `${t.teammateId} ${t.parent.kind} ${String(t.parent.id)}`).sort().join(","));
+  }
+
+  @TestMethod
   public async postsAReplyThatFailedWhileNoWindowShowsItsChatAndDismissesItWhenAWindowShowsTheChat(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -2913,6 +2965,7 @@ class ChangingAdapter implements IProviderAdapter {
   public readonly defaultMode: string | null = null;
   public readonly results: (ToolResult | ToolFailure)[] = [];
   public calls: readonly [string, JsonObject][] = [];
+  public steps: readonly ChangingStep[] = [];
   public holds: boolean = false;
   private readonly context: RecordingPartContext;
 
@@ -2946,6 +2999,16 @@ class ChangingAdapter implements IProviderAdapter {
           [new ApprovalOption("allowOnce", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]));
       this.results.push(await this.context.tools.sessions.at(-1)!.callAsync(name, input));
     }
+    const answers: JsonObject[] = [];
+    for (const step of this.steps) {
+      const session = this.context.tools.sessions.at(-1);
+      if (Object.isUndefined(session))
+        throw new Error("The fixture has no tool session.");
+      const result = await session.callAsync(step.name, step.inputOf(answers));
+      this.results.push(result);
+      const text = result instanceof ToolResult ? String(result.content.at(0)?.value) : "";
+      answers.push(text.startsWith("{") ? JsonReader.fromValue(JSON.parse(text)).toJson() : {});
+    }
     return new TurnResult(TurnOutcome.Completed, "session-1", observed, null);
   }
 
@@ -2955,6 +3018,16 @@ class ChangingAdapter implements IProviderAdapter {
 
   public shutdown(): Promise<void> {
     return Promise.resolve();
+  }
+}
+
+class ChangingStep {
+  public readonly name: string;
+  public readonly inputOf: (answers: readonly JsonObject[]) => JsonObject;
+
+  public constructor(name: string, inputOf: (answers: readonly JsonObject[]) => JsonObject) {
+    this.name = name;
+    this.inputOf = inputOf;
   }
 }
 

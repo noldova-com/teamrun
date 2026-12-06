@@ -62,9 +62,13 @@ export class MethodNameTests {
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
     Assert.areEqual("ChatFolderAttach", MethodName.ChatFolderAttach);
     Assert.areEqual("ChatFolderDetach", MethodName.ChatFolderDetach);
+    Assert.areEqual("ChatFolderAdd", MethodName.ChatFolderAdd);
+    Assert.areEqual("ChatFolderRemove", MethodName.ChatFolderRemove);
+    Assert.areEqual("ChatFolderCheck", MethodName.ChatFolderCheck);
     Assert.areEqual("MessageSearch", MethodName.MessageSearch);
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
+    Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
     Assert.areEqual("MessageCancel", MethodName.MessageCancel);
     Assert.areEqual("MessageApprovePlan", MethodName.MessageApprovePlan);
     Assert.areEqual("ConversationCancel", MethodName.ConversationCancel);

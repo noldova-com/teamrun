@@ -79,6 +79,7 @@ import {
   Event,
   EventName,
   LinkedPaths,
+  MessageContentReadParams,
   MessageDetailsAfterParams,
   MessageIdParams,
   MessageListParams,
@@ -138,6 +139,7 @@ export class RequestDispatcher {
     MethodName.ConversationSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ConversationCreate, MethodName.ConversationRename, MethodName.ConversationTouch,
     MethodName.ConversationResponderSet, MethodName.ConversationMove, MethodName.ConversationPlace, MethodName.ConversationDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
+    MethodName.ChatFolderAdd, MethodName.ChatFolderRemove,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
@@ -492,6 +494,12 @@ export class RequestDispatcher {
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
         return (await this.conversations.attachFolderAsync(params, t => this.projects.checkFolderAsync(t, null))).toJson();
       }
+      case MethodName.ChatFolderAdd:
+        return (await this.conversations.addFolderAsync(ChatFolderAttachParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
+      case MethodName.ChatFolderRemove:
+        return (await this.conversations.removeFolderAsync(ChatFolderAttachParams.fromJson(payload))).toJson();
+      case MethodName.ChatFolderCheck:
+        return (await this.conversations.checkFoldersAsync(ConversationIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderDetach: {
         const params = ConversationIdParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.conversationId, Resources.chatDetachChange);
@@ -529,6 +537,8 @@ export class RequestDispatcher {
         const message = await this.messages.findAsync(MessageIdParams.fromJson(payload).messageId);
         return Object.isNull(message) ? null : message.withDetails(message.details.filter(t => t.kind !== DetailKind.Text)).toJson();
       }
+      case MethodName.MessageContentRead:
+        return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
       case MethodName.MessageDetailsAfter: {
         const params = MessageDetailsAfterParams.fromJson(payload);
         const message = await this.messages.findAsync(params.messageId);

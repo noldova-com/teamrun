@@ -10,7 +10,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { RequestDispatcher } from "@noldova/teamrun.core";
-import { type Request, Response } from "@noldova/teamrun.protocol";
+import { type Request, Resources as ProtocolResources, Response } from "@noldova/teamrun.protocol";
 import { ServiceResponseInfo } from "@noldova/teamrun.services";
 import { DispatchedMethod } from "@noldova/teamrun.runtime";
 
@@ -58,6 +58,22 @@ export class DispatchedMethodTests {
     Assert.areEqual("{\"error\":\"NotFound\",\"arguments\":[\"projectId\"]}", JSON.stringify(knownFailure.failure.details));
     Assert.areEqual(FailureCode.Internal, unknownFailure.failure.code);
     Assert.areEqual("{\"error\":\"ProviderError\",\"arguments\":[]}", JSON.stringify(unknownFailure.failure.details));
+  }
+
+  @TestMethod
+  public async failsAReplyOverTheFrameCapNamingItsMethodAndClipsOneUnderIt(): Promise<void> {
+    const large = Array.from({ length: 17 }, () => "x".repeat(1_048_576));
+    const over = new DispatchedMethod("ProjectList", DispatchedMethodTests.dispatcher([], Response.success("runtime", large)));
+    const detail = { sequence: 0, kind: "Text", text: "y".repeat(ProtocolResources.frameLength), payload: null, createdAt: "t" };
+    const under = new DispatchedMethod("MessageDetailAdded", DispatchedMethodTests.dispatcher([], Response.success("runtime", { messageId: "m1", detail })));
+
+    const failure = await DispatchedMethodTests.failure(over);
+    const clipped = await under.handleAsync(DispatchedMethodTests.context(null));
+
+    Assert.areEqual(FailureCode.FrameTooLarge, failure.failure.code);
+    Assert.isTrue(failure.failure.message.includes("ProjectList"));
+    Assert.areEqual("{\"error\":\"FrameTooLarge\",\"arguments\":[\"ProjectList\"]}", JSON.stringify(failure.failure.details));
+    Assert.isTrue(JSON.stringify(clipped).length < ProtocolResources.contentPreviewLength * 2);
   }
 
   private static async failure(method: DispatchedMethod): Promise<MethodFailureException> {

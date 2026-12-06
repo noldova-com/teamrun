@@ -284,6 +284,40 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesTheChatsScratchFolderForTheTeammatesOwnFilesAfterItsPlanLineAndInASubAgentsBrief(): void {
+    const scratch = "/data/modules/teamrun/scratch/c1";
+    const named = Resources.formatScratchNote(scratch);
+    const ends = `${Resources.planToolInstructions}\n${named}`;
+
+    Assert.areEqual("Your scratch folder is /data/modules/teamrun/scratch/c1: keep the scripts, notes, probes and outputs you make for yourself there, "
+      + "never in the working folder, and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder.", named);
+    Assert.areEqual(ends, Resources.formatTeammateInstructions(null, null, false, null, scratch));
+    Assert.areEqual(`Review carefully\n\n${ends}\nWait.`, Resources.formatTeammateInstructions("Review carefully", null, false, "Wait.", scratch));
+    Assert.isTrue(Resources.formatTeammateInstructions(null, "acme teamrun", true, null, scratch).startsWith(`${ends}\nTo hand this chat`));
+    Assert.areEqual(`${Resources.subAgentInstructions}\n${named}`, Resources.formatSubAgentInstructions(null, scratch));
+    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions}\n${named}`, Resources.formatSubAgentInstructions("Review.", scratch));
+    Assert.areEqual("The scratch folder of the chat c1 was kept: EBUSY.", Resources.formatScratchFolderKept("c1", "EBUSY"));
+    Assert.areEqual("The chats' scratch folders weren't checked for gone chats: EACCES.", Resources.formatScratchFoldersNotSwept("EACCES"));
+  }
+
+  @TestMethod
+  public namesTheChatsExtraFoldersAfterTheScratchFolderAndOnlyWhenThereAreAny(): void {
+    const scratch = "/data/scratch/c1";
+    const extras = ["/work/api", "/work/docs"];
+    const named = Resources.formatExtraFoldersNote(extras);
+
+    Assert.areEqual("This chat also has these folders beside the working folder, which you can read and edit as you do the working folder: /work/api, /work/docs.", named);
+    Assert.areEqual(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(scratch)}\n${named}\nWait.`,
+      Resources.formatTeammateInstructions(null, null, false, "Wait.", scratch, extras));
+    Assert.areEqual(`${Resources.planToolInstructions}\n${named}`, Resources.formatTeammateInstructions(null, null, false, null, null, extras));
+    Assert.areEqual(Resources.planToolInstructions, Resources.formatTeammateInstructions(null, null, false, null, null, []));
+    Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions}\n${Resources.formatScratchNote(scratch)}\n${named}`,
+      Resources.formatSubAgentInstructions("Review.", scratch, extras));
+    Assert.areEqual(`${Resources.subAgentInstructions}\n${named}`, Resources.formatSubAgentInstructions(null, null, extras));
+    Assert.areEqual("The folder \"/gone\" is missing, can't be read or didn't answer in time, so it wasn't added.", Resources.formatFolderNotAdded("/gone"));
+  }
+
+  @TestMethod
   public composesATeammatesInstructionsWithTheNoteOnOtherChats(): void {
     const note = Resources.formatTeammateInstructions(null, "acme teamrun");
 

@@ -1,0 +1,140 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Injectable, Injector, inject, signal, type WritableSignal } from "@angular/core";
+
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import { type ContentClip, ContentRange, DetailKind, type Message, MessageContentReadParams, MessageDetail, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ToolCallOutputState } from "@noldova/ui.components.angular";
+
+import { Resources } from "../../resources";
+import { LoadedDetail } from "../models/loaded-detail";
+import { ShownMessage } from "../models/shown-message";
+
+@Injectable({ providedIn: "root" })
+export class ClippedContentService {
+  private static readonly SHOWN_KINDS: readonly DetailKind[] = [DetailKind.Text, DetailKind.Reasoning, DetailKind.Plan, DetailKind.SubAgent, DetailKind.Error];
+
+  private readonly injector: Injector = inject(Injector);
+  private readonly loadedSignal: WritableSignal<ReadonlyMap<string, LoadedDetail>> = signal(new Map());
+  private readonly loadingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly failedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly shown: WeakMap<Message, ShownMessage> = new WeakMap();
+  private readonly calls: Map<string, readonly number[]> = new Map();
+
+  public withLoaded(message: Message): Message {
+    if (!message.details.some(t => t.clips.length > 0))
+      return message;
+    const loaded = this.loadedSignal();
+    const held = this.shown.get(message);
+    if (!Object.isUndefined(held) && held.loaded === loaded)
+      return held.message;
+    const shown = this.filled(message, loaded);
+    this.shown.set(message, new ShownMessage(loaded, shown));
+    return shown;
+  }
+
+  private filled(message: Message, loaded: ReadonlyMap<string, LoadedDetail>): Message {
+    const details = message.details.map(t => {
+      const held = t.clips.length === 0 ? undefined : loaded.get(Resources.formatClippedDetailKey(message.id, t.sequence));
+      return !Object.isUndefined(held) && held.clips === ClippedContentService.clipsOf(t) ? held.detail : t;
+    });
+    return details.every((t, index) => t === message.details[index]) ? message : message.withDetails(details);
+  }
+
+  public outputStateOf(messageId: string, sequences: readonly [number, ...number[]]): ToolCallOutputState {
+    const keys = sequences.map(t => Resources.formatClippedDetailKey(messageId, t));
+    this.calls.set(Resources.formatClippedDetailKey(messageId, sequences[0]), sequences);
+    if (keys.some(t => this.loadingSignal().has(t)))
+      return ToolCallOutputState.Loading;
+    return keys.some(t => this.failedSignal().has(t)) ? ToolCallOutputState.Failed : ToolCallOutputState.Idle;
+  }
+
+  public async loadCallAsync(message: Message, callId: string): Promise<void> {
+    await this.loadAsync(message, this.calls.get(Resources.formatClippedDetailKey(message.id, Number(callId))) ?? [Number(callId)]);
+  }
+
+  public async loadAsync(message: Message, sequences: readonly number[]): Promise<void> {
+    const details = message.details.filter(t => sequences.includes(t.sequence) && t.clips.length > 0);
+    await Promise.all(details.map(t => this.loadDetailAsync(message.id, t)));
+  }
+
+  public loadShown(message: Message): void {
+    const shown = message.details.filter(t => t.clips.length > 0 && (ClippedContentService.SHOWN_KINDS.includes(t.kind)
+      || t.clips.every(u => ClippedContentService.isImage(u.segments()))));
+    for (const detail of shown)
+      void this.loadDetailAsync(message.id, detail);
+  }
+
+  private async loadDetailAsync(messageId: string, detail: MessageDetail): Promise<void> {
+    const key = Resources.formatClippedDetailKey(messageId, detail.sequence);
+    const clips = ClippedContentService.clipsOf(detail);
+    if (this.loadingSignal().has(key) || this.loadedSignal().get(key)?.clips === clips)
+      return;
+    this.loadingSignal.update(t => new Set([...t, key]));
+    this.failedSignal.update(t => new Set([...t].filter(u => u !== key)));
+    try {
+      let item: JsonValue = { ...detail.toJson(), [ProtocolResources.clipsField]: [] };
+      let length = 0;
+      for (const clip of detail.clips) {
+        const value = await this.readAsync(messageId, detail.sequence, clip,
+          ClippedContentService.isImage(clip.segments()) ? Number.POSITIVE_INFINITY : Resources.outputShownLength);
+        length += value.length;
+        item = clip.filled(item, value);
+      }
+      const full = MessageDetail.fromJson(item);
+      this.loadedSignal.update(t => ClippedContentService.kept([...[...t].filter(([held]) => held !== key), [key, new LoadedDetail(clips, full, length)]]));
+    }
+    catch {
+      this.failedSignal.update(t => new Set([...t, key]));
+    }
+    finally {
+      this.loadingSignal.update(t => new Set([...t].filter(u => u !== key)));
+    }
+  }
+
+  private async readAsync(messageId: string, sequence: number, clip: ContentClip, limit: number): Promise<string> {
+    const parts: string[] = [];
+    let offset = 0;
+    for (;;) {
+      const range = ContentRange.fromJson(await this.injector.get(WindowPartTokens.context).requestAsync(Resources.formatQualifiedName(MethodName.MessageContentRead),
+        new MessageContentReadParams(messageId, sequence, clip.path, offset).toJson()));
+      parts.push(range.text);
+      if (range.isEnd)
+        return parts.join(String.empty);
+      if (range.next >= limit)
+        return `${parts.join(String.empty).slice(0, limit)}\n${Resources.formatOutputShown(limit, clip.length)}`;
+      if (range.next <= offset)
+        throw new RangeError(Resources.formatContentReadStalled(clip.path, offset));
+      offset = range.next;
+    }
+  }
+
+  private static kept(entries: readonly (readonly [string, LoadedDetail])[]): ReadonlyMap<string, LoadedDetail> {
+    const lengths = entries.map(([, t]) => t.length);
+    let total = lengths.reduce((sum, t) => sum + t, 0);
+    let dropped = 0;
+    for (const length of lengths.slice(0, -1)) {
+      if (total <= Resources.loadedContentLength)
+        break;
+      total -= length;
+      dropped++;
+    }
+    return new Map(entries.slice(dropped));
+  }
+
+  private static clipsOf(detail: MessageDetail): string {
+    return JSON.stringify(detail.clips.map(t => t.toJson()));
+  }
+
+  private static isImage(segments: readonly (string | number)[]): boolean {
+    return segments.at(-1) === Resources.imageDataField;
+  }
+}

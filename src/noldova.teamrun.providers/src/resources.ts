@@ -123,6 +123,7 @@ export class Resources {
   public static readonly copilotEnabledPluginsField: string = "enabledPlugins";
   public static readonly copilotCommentLine: RegExp = /^[ \t]*\/\/.*$/gm;
   public static readonly missingFileCode: string = "ENOENT";
+  public static readonly scratchFileSystemErrorCodes: readonly string[] = ["ENOENT", "ELOOP", "ENOTDIR", "EACCES", "EPERM", "ENAMETOOLONG"];
   public static readonly copilotDisableBuiltinMcpsArgument: string = "--disable-builtin-mcps";
   public static readonly copilotDisableMcpServerArgument: string = "--disable-mcp-server";
   public static readonly copilotSharedStdioRefused: string = "GitHub Copilot refuses a stdio MCP server TeamRun passes it, and takes only HTTP ones.";
@@ -245,6 +246,8 @@ export class Resources {
     ""].join("\n");
   public static readonly piCommandTools: readonly string[] = ["bash", "powershell"];
   public static readonly piPowerShellTool: string = "powershell";
+  public static readonly piReadTool: string = "read";
+  public static readonly piReadPathField: string = "path";
   public static readonly shellLanguages: Readonly<Record<ShellDialect, string>> = { Posix: "bash", PowerShell: "powershell", Cmd: "bat" };
   public static readonly piFileTools: readonly string[] = ["edit", "write"];
   public static readonly piThinkingLevels: readonly string[] = ["off", "minimal", "low", "medium", "high"];
@@ -403,6 +406,7 @@ export class Resources {
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
   public static readonly acpResumeCapabilityField: string = "resume";
   public static readonly acpCloseCapabilityField: string = "close";
+  public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
   public static readonly profileDirectoryParameter: string = "profileDirectory";
   public static readonly acpModelsField: string = "models";
@@ -657,6 +661,8 @@ export class Resources {
   public static readonly acpOtherKind: string = "other";
   public static readonly acpExecuteKind: string = "execute";
   public static readonly acpEditKind: string = "edit";
+  public static readonly acpReadKind: string = "read";
+  public static readonly acpNumberedReadKindIds: readonly string[] = [Resources.grokKindId];
   public static readonly acpPendingStatus: string = "pending";
   public static readonly acpCompletedStatus: string = "completed";
   public static readonly acpDiffType: string = "diff";
@@ -1631,6 +1637,17 @@ export class Resources {
   public static readonly endParameters: readonly string[] = ["-tail", "-last"];
   public static readonly partValueFlags: readonly string[] = ["-n", "-c"];
   public static readonly partFlagPattern: RegExp = /^(?:-[0-9]+|-[nc][0-9]+|--(?:lines|bytes)=[0-9]+)$/u;
+  public static readonly sedName: string = "sed";
+  public static readonly sedQuietFlag: string = "-n";
+  public static readonly sedPrintRangePattern: RegExp = /^[0-9]+(?:,(?:[0-9]+|\$))?p$/u;
+  public static readonly extensionMark: string = ".";
+  public static readonly pathFolderPattern: RegExp = /^.*[\\/]/su;
+  public static readonly pathWildcards: Readonly<Record<ShellDialect, string>> = {
+    [ShellDialect.Posix]: "*?[",
+    [ShellDialect.PowerShell]: "*?[",
+    [ShellDialect.Cmd]: "*?"
+  };
+  public static readonly literalPathParameter: string = "-literalpath";
   public static readonly listLetters: string = "laAhtrS1FGp";
   public static readonly recurseLetter: string = "R";
   public static readonly listNames: readonly string[] = ["--all", "--almost-all", "--human-readable", "--classify", "--color"];
@@ -1971,6 +1988,7 @@ export class Resources {
   public static readonly chatGptAccountType: string = "chatgpt";
   public static readonly codexUnknownPlan: string = "unknown";
   public static readonly workspaceWriteSandbox: string = "workspace-write";
+  public static readonly codexWorkspaceWriteSetting: string = "sandbox_workspace_write";
   public static readonly readOnlySandbox: string = "read-only";
   public static readonly dangerFullAccessSandbox: string = "danger-full-access";
   public static readonly onRequestApprovalPolicy: string = "on-request";
@@ -2286,7 +2304,10 @@ export class Resources {
   public static readonly claudeDenyDecision: string = "deny";
   public static readonly claudeCommandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly claudePowerShellTool: string = "PowerShell";
+  public static readonly claudeReadTool: string = "Read";
+  public static readonly claudeReadPathField: string = "file_path";
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
+  public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string> = new Map([["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"]]);
   public static readonly claudeMcpToolPattern: string = "mcp__*";
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";
@@ -2726,6 +2747,17 @@ export class Resources {
   public static readonly opencodeImagesAbility: string = "offered";
   public static readonly claudeFilesAbility: string = "path in the prompt";
   public static readonly opencodeFilesAbility: string = "path and resource link";
+  public static readonly claudeExtraFoldersAbility: string = "additionalDirectories, as --add-dir";
+  public static readonly codexExtraFoldersAbility: string = "writable roots of the workspace-write sandbox";
+  public static readonly opencodeExtraFoldersAbility: string = "OpenCode offers no option for extra folders and asks before each use of a folder outside the working folder";
+  public static readonly cursorExtraFoldersAbility: string = "Cursor starts with --add-dir, but no live turn has shown the folder reaching it, so it gets none yet";
+  public static readonly piExtraFoldersAbility: string = "its tools reach any folder, and the instructions name them";
+  public static readonly addDirExtraFoldersAbility: string = "--add-dir when the chat's agent starts, which starts again when they change";
+  public static readonly addDirOption: string = "--add-dir";
+  public static readonly antigravityExtraFoldersAbility: string = "Antigravity's server documents no option for extra folders, and no live check has shown one, so it gets none";
+  public static readonly grokExtraFoldersAbility: string = "Grok takes extra folders only in its sandbox settings, not for a chat";
+  public static readonly museExtraFoldersAbility: string = "Muse Code's sandbox writes only in the working folder and its temporary folder";
+  public static readonly offeredExtraFoldersAbility: string = "TeamRun gives them only to an agent that says it takes extra folders, which none has said yet";
   public static readonly opencodeChatTitleAbility: string = "TeamRun doesn't ask it for a title, since a title chat would run in your own setup and start your own servers and plugins";
   public static readonly piChatTitleAbility: string = "a Pi of its own with --no-tools, --no-extensions and --no-session";
   public static readonly museChatTitleAbility: string = "TeamRun doesn't ask it for a title, since its modes are approval levels and none only reads";

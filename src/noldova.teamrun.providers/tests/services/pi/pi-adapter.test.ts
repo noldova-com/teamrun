@@ -1261,6 +1261,7 @@ export class PiAdapterTests {
       host.directory.path, prompt => scenarios.get(prompt) ?? adapter);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
+      [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
       ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
       ...turns.probes({ [ProviderAbility.Questions]: "dialogs", [ProviderAbility.PlanChecklist]: TurnAbilityProbes.plain, [ProviderAbility.ReplyUsage]: TurnAbilityProbes.plain,
         [ProviderAbility.SubAgentRows]: TurnAbilityProbes.plain, [ProviderAbility.BackgroundCommands]: TurnAbilityProbes.plain,

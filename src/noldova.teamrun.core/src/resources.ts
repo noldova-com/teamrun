@@ -314,6 +314,7 @@ export class Resources {
   public static readonly parentPathPattern: RegExp = /^\.\.(?:[/\\]|$)/;
   public static readonly gitDirectoryName: string = ".git";
   public static readonly chatsDirectoryName: string = "chats";
+  public static readonly scratchDirectoryName: string = "scratch";
   public static readonly gitHeadFileName: string = "HEAD";
   public static readonly gitConfigFileName: string = "config";
   public static readonly gitObjectsDirectoryName: string = "objects";
@@ -341,6 +342,8 @@ export class Resources {
   public static readonly lastingHeldWakeKey: string = "heldWake:";
   public static readonly someTeammate: string = "A teammate";
   public static readonly commandParameterName: string = "command";
+  public static readonly scratchDirectoryParameterName: string = "scratchDirectory";
+  public static readonly extraDirectoriesParameterName: string = "extraDirectories";
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
   public static readonly taskKeySeparator: string = "\n";
@@ -727,6 +730,9 @@ export class Resources {
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
+  public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
+    + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
+  public static readonly lengthColumn: string = "length";
   public static readonly selectMessagesByConversation: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByConversation: string =
     "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
@@ -1423,6 +1429,18 @@ export class Resources {
     return `The message "${messageId}" does not exist.`;
   }
 
+  public static formatDetailContentPath(sequence: number, path: string): string {
+    return `$."details"[${sequence}]${path.slice(1)}`;
+  }
+
+  public static formatDetailSequencePath(sequence: number): string {
+    return `$."details"[${sequence}]."sequence"`;
+  }
+
+  public static formatContentNotFound(messageId: string, sequence: number, path: string): string {
+    return `The message "${messageId}" has no value at ${path} in its detail ${sequence}.`;
+  }
+
   public static formatApprovalWithdrawn(approvalId: string): string {
     return `The approval "${approvalId}" was withdrawn by its provider.`;
   }
@@ -1586,6 +1604,14 @@ export class Resources {
     return `The restore of the chat ${conversationId} that outlived its deadline ended: ${outcome}.`;
   }
 
+  public static formatScratchFoldersNotSwept(reason: string): string {
+    return `The chats' scratch folders weren't checked for gone chats: ${reason}.`;
+  }
+
+  public static formatScratchFolderKept(conversationId: string, reason: string): string {
+    return `The scratch folder of the chat ${conversationId} was kept: ${reason}.`;
+  }
+
   public static formatChatFolderKept(conversationId: string, reason: string): string {
     return `The folder of the chat ${conversationId} was kept: ${reason}.`;
   }
@@ -1708,8 +1734,13 @@ export class Resources {
     return `${conversationId}${Resources.toolScopeSeparator}${teammateId ?? Resources.defaultToolScope}`;
   }
 
-  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null): string {
+  public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
+    scratch: string | null = null, extraFolders: readonly string[] = []): string {
     const lines = [Resources.planToolInstructions];
+    if (!Object.isNull(scratch))
+      lines.push(Resources.formatScratchNote(scratch));
+    if (extraFolders.length > 0)
+      lines.push(Resources.formatExtraFoldersNote(extraFolders));
     if (!Object.isNull(subAgentsNote))
       lines.push(subAgentsNote);
     if (hasTools)
@@ -1720,8 +1751,23 @@ export class Resources {
     return Object.isNull(role) ? note : `${role}\n\n${note}`;
   }
 
-  public static formatSubAgentInstructions(role: string | null): string {
-    return Object.isNull(role) ? Resources.subAgentInstructions : `${role}\n\n${Resources.subAgentInstructions}`;
+  public static formatSubAgentInstructions(role: string | null, scratch: string | null = null, extraFolders: readonly string[] = []): string {
+    const lines = [Resources.subAgentInstructions];
+    if (!Object.isNull(scratch))
+      lines.push(Resources.formatScratchNote(scratch));
+    if (extraFolders.length > 0)
+      lines.push(Resources.formatExtraFoldersNote(extraFolders));
+    const note = lines.join("\n");
+    return Object.isNull(role) ? note : `${role}\n\n${note}`;
+  }
+
+  public static formatExtraFoldersNote(extraFolders: readonly string[]): string {
+    return `This chat also has these folders beside the working folder, which you can read and edit as you do the working folder: ${extraFolders.join(", ")}.`;
+  }
+
+  public static formatScratchNote(scratch: string): string {
+    return `Your scratch folder is ${scratch}: keep the scripts, notes, probes and outputs you make for yourself there, never in the working folder, `
+      + "and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder.";
   }
 
   public static formatSubAgentUnavailable(agent: string): string {
@@ -2069,6 +2115,10 @@ export class Resources {
 
   public static formatFolderNotAttached(path: string): string {
     return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't attached.`;
+  }
+
+  public static formatFolderNotAdded(path: string): string {
+    return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't added.`;
   }
 
   public static formatFolderNotAbsolute(path: string): string {

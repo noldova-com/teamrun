@@ -214,6 +214,7 @@ export class MuseAdapterTests {
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, resume, attachments), host.directory.path);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
+      [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
       ...AbilityChecks.surface(adapter, host.provider, () => adapter.listModels(host.provider)),
       [ProviderAbility.UnrestrictedMode]: AbilityChecks.listsModes(() => adapter.listModels(host.provider)),
       ...turns.probes({ [ProviderAbility.Questions]: "elicitation", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",

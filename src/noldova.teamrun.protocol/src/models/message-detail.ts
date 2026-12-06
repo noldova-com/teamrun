@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 
 import { DetailKind } from "../enums/detail-kind.js";
 import { Resources } from "../resources.js";
+import { ContentClip } from "./content-clip.js";
 
 export class MessageDetail {
   public readonly sequence: number;
@@ -20,8 +21,10 @@ export class MessageDetail {
   public readonly payload: JsonValue;
   public readonly createdAt: string;
   public readonly parentSequence: number | null;
+  public readonly clips: readonly ContentClip[];
 
-  public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence: number | null = null) {
+  public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence: number | null = null,
+    clips: readonly ContentClip[] = []) {
     if (!Number.isInteger(sequence) || sequence < 0)
       throw new ArgumentOutOfRangeException(Resources.sequenceField, sequence);
     if (!Object.isNull(parentSequence) && (!Number.isInteger(parentSequence) || parentSequence < 0 || parentSequence >= sequence))
@@ -36,6 +39,7 @@ export class MessageDetail {
     this.payload = payload;
     this.createdAt = createdAt;
     this.parentSequence = parentSequence;
+    this.clips = [...clips];
   }
 
   public get isNested(): boolean {
@@ -50,7 +54,8 @@ export class MessageDetail {
       reader.readString(Resources.textField),
       reader.readValue(Resources.payloadField),
       reader.readNonBlankString(Resources.createdAtField),
-      reader.hasField(Resources.parentSequenceField) ? reader.readNullableInteger(Resources.parentSequenceField) : null);
+      reader.hasField(Resources.parentSequenceField) ? reader.readNullableInteger(Resources.parentSequenceField) : null,
+      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromJson(t.toJson(), t.path)) : []);
   }
 
   public toJson(): JsonObject {
@@ -60,7 +65,8 @@ export class MessageDetail {
       [Resources.textField]: this.text,
       [Resources.payloadField]: this.payload,
       [Resources.createdAtField]: this.createdAt,
-      ...(Object.isNull(this.parentSequence) ? {} : { [Resources.parentSequenceField]: this.parentSequence })
+      ...(Object.isNull(this.parentSequence) ? {} : { [Resources.parentSequenceField]: this.parentSequence }),
+      ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) })
     };
   }
 }

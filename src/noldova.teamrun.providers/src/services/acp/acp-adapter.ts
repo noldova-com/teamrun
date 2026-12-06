@@ -358,7 +358,7 @@ export class AcpAdapter implements IProviderAdapter {
       this.agent.plans ?? null, leave, approvedTools, tool => this.agent.mcpToolOf?.(tool) ?? null,
       async t => Object.isNull(request.tools) ? [] : ReadOnlyMcpTools.listAsync(request.tools, t),
       !Object.isUndefined(this.agent.allowAllMode) && asked.requested.mode === this.agent.allowAllMode, asked !== request, this.agent.toDoList ?? null, readOnlyChat,
-      this.agent.toolGate ?? null);
+      this.agent.toolGate ?? null, request.scratchDirectory);
     const turn = createTurn(listener, signal);
     const sender = SenderEnvironment.read(request.environment);
     const commands = new AcpCommands();
@@ -395,11 +395,11 @@ export class AcpAdapter implements IProviderAdapter {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatCommandWithFiles(this.descriptor.displayName, AcpCommands.shownOf(command)), null, null));
         return new TurnResult(TurnOutcome.Completed, request.resumeNativeSessionId, observed, null);
       }
-      const titleArguments = request.isolated ? this.agent.titleSessionArguments ?? [] : [];
-      const key = request.isolated ? null : AcpAdapter.keyOf(request, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
+      const launchArguments = request.isolated ? this.agent.titleSessionArguments ?? [] : AcpAdapter.folderArgumentsOf(this.agent.extraFolderOption, request.extraDirectories);
+      const key = request.isolated ? null : AcpAdapter.keyOf(request, this.agent.extraFolderOption, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
       const taken = await this.take(key, request, sender);
       const launched = taken ?? await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-        titleArguments, !request.isolated, request.isolated);
+        launchArguments, !request.isolated, request.isolated);
       client = turnClient.set(launched.client);
       launchEnvironment = launched.environment;
       const initialized = taken?.initialized ?? await this.initialize(client);
@@ -440,7 +440,7 @@ export class AcpAdapter implements IProviderAdapter {
         if (shutdowns !== this.shutdowns)
           throw failure;
         const relaunched = await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-          titleArguments, !request.isolated, request.isolated);
+          launchArguments, !request.isolated, request.isolated);
         client = turnClient.set(relaunched.client);
         launchEnvironment = relaunched.environment;
         await this.initialize(client);
@@ -1345,10 +1345,14 @@ export class AcpAdapter implements IProviderAdapter {
     void channel.whenIdle().then(closeQuietly, closeQuietly).finally(revoke);
   }
 
-  private static keyOf(request: TurnRequest, approvedTools: readonly string[], tools: readonly string[] | null): string {
+  private static folderArgumentsOf(option: string | undefined, folders: readonly string[]): readonly string[] {
+    return Object.isUndefined(option) ? [] : folders.flatMap(t => [option, t]);
+  }
+
+  private static keyOf(request: TurnRequest, extraFolderOption: string | undefined, approvedTools: readonly string[], tools: readonly string[] | null): string {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
     return JSON.stringify([request.provider?.id ?? null, request.provider?.profileDir ?? null, request.provider?.binaryPath ?? null, request.requested.toJson(),
-      request.workingDirectory, approvedTools, tools, environment]);
+      request.workingDirectory, Object.isUndefined(extraFolderOption) ? [] : request.extraDirectories, approvedTools, tools, environment]);
   }
 
   private async take(key: string | null, request: TurnRequest, sender: string | null): Promise<AcpKeptSession | null> {
@@ -1382,6 +1386,8 @@ export class AcpAdapter implements IProviderAdapter {
   private async paramsOf(request: TurnRequest, initialized: JsonReader, served: ServedEndpoint | null): Promise<Record<string, JsonValue>> {
     const params: Record<string, JsonValue> = { cwd: request.workingDirectory, mcpServers: this.serversOf(request, initialized, served,
       await this.starter.readEnvironmentAsync(this.agent.baseEnvironment)) };
+    if (request.extraDirectories.length > 0 && AcpAdapter.offersSession(initialized, Resources.acpAdditionalDirectoriesField))
+      params[Resources.acpAdditionalDirectoriesField] = [...request.extraDirectories];
     const meta = { ...this.agent.sessionMeta(request.requested) ?? {}, ...this.agent.toolGate?.metaOf(initialized) ?? {} };
     if (Object.keys(meta).length > 0)
       params[Resources.acpMetaField] = meta;

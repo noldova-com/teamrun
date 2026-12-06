@@ -13,7 +13,7 @@ import {
 import "@noldova/context.core";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonVariant, GraphemeText, type LinkOpenEvent, type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState, TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
+  ButtonComponent, ButtonVariant, GraphemeText, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState, TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
   ToolCallStatus, ToolCallViews
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
@@ -22,12 +22,14 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ActivityRow } from "../../models/activity-row";
+import { ChatLinks } from "../../models/chat-links";
 import type { ActivityStep } from "../../models/activity-step";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { TitleReveal } from "../../models/title-reveal";
 import type { ViewedImage } from "../../models/viewed-image";
+import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { Resources } from "../../../resources";
@@ -44,6 +46,7 @@ import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.comp
 })
 export class ActivityBlockComponent implements OnInit {
   private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
@@ -77,6 +80,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly revealStart: InputSignal<Date | null> = input<Date | null>(null);
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
   public readonly shellRuns: InputSignal<boolean> = input<boolean>(false);
+  public readonly chatTitleOf: InputSignal<(chatId: string) => string | null> = input<(chatId: string) => string | null>(() => null);
   public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
   public readonly fileActivate: OutputEmitterRef<string> = output<string>();
   public readonly pageActivate: OutputEmitterRef<void> = output<void>();
@@ -86,6 +90,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly shellRun: OutputEmitterRef<IShellRunAt> = output<IShellRunAt>();
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly subAgentSteps: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.SubAgent).map(t => String(t.detail.sequence))));
@@ -97,7 +102,7 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly calls: Signal<readonly ToolCall[]> = computed(() => {
     const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text);
     const isGrowing = this.growing() && !entries.some((t, index) => index === entries.length - 1 && this.expansion().activity().has(t.detail.sequence));
-    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked());
+    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped);
   });
   protected readonly shownTitles: Signal<ReadonlyMap<string, string>> = computed(() => {
     this.frame();
@@ -160,16 +165,24 @@ export class ActivityBlockComponent implements OnInit {
     this.expansion().activity.update(t => ActivityBlockComponent.with(t, step.sequence, !t.has(step.sequence)));
   }
 
-  protected showsAll(step: ActivityStep): boolean {
-    return this.expansion().activityBodies().has(step.sequence);
+  protected showsAll(sequence: number): boolean {
+    return this.expansion().activityBodies().has(sequence);
   }
 
-  protected toggleAll(step: ActivityStep): void {
-    this.expansion().activityBodies.update(t => ActivityBlockComponent.with(t, step.sequence, !this.showsAll(step)));
+  protected toggleAll(sequence: number): void {
+    this.expansion().activityBodies.update(t => ActivityBlockComponent.with(t, sequence, !this.showsAll(sequence)));
   }
 
-  protected shownBody(step: ActivityStep, body: string): string {
-    return this.showsAll(step) ? body : body.split(Resources.lineSeparator).slice(0, Resources.previewLineCount).join(Resources.lineSeparator);
+  protected shownBody(sequence: number, body: string): string {
+    return this.showsAll(sequence) ? body : body.split(Resources.lineSeparator).slice(0, Resources.previewLineCount).join(Resources.lineSeparator);
+  }
+
+  protected sequenceOf(id: string): number {
+    return Number(id);
+  }
+
+  protected linked(text: string): string {
+    return ChatLinks.linkedWhole(text, this.chatTitleOf());
   }
 
   protected hasMore(body: string): boolean {
@@ -186,6 +199,10 @@ export class ActivityBlockComponent implements OnInit {
       const more = Object.isUndefined(shown) ? expanded : expanded.withShownChildren(t, shown);
       return expansion.activityBodies().has(sequence) ? more.withAllLines(t) : more;
     }, ToolCallViews.empty);
+  }
+
+  protected loadOutput(call: ToolCall): void {
+    void this.clipped.loadCallAsync(this.message(), call.id);
   }
 
   protected remember(call: ToolCall, views: ToolCallViews): void {

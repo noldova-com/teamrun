@@ -10,7 +10,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind, ReplyPlan } from "@noldova/teamrun.protocol";
-import { CodexItemReader } from "@noldova/teamrun.providers";
+import { CodexItemReader, UsageValues } from "@noldova/teamrun.providers";
 
 @TestClass
 export class CodexItemReaderTests {
@@ -31,6 +31,16 @@ export class CodexItemReaderTests {
     Assert.areEqual(command?.providerItemId, completed?.providerItemId);
     Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "/w", exitCode: -1, status: "failed", shellCommand: "npm test", shellOutput: "no" }), JSON.stringify(completed?.payload));
     Assert.isNull(other);
+  }
+
+  @TestMethod
+  @TestData("/bin/bash -lc \"sed -n '315,345p' src/resources.ts\"", "ts")
+  @TestData("pwsh -Command 'Get-Content package.json'", "json")
+  @TestData("/bin/bash -lc 'cat a.ts b.ts'", null)
+  @TestData("/bin/bash -lc 'cat Makefile'", null)
+  @TestData("npm test", null)
+  public namesTheLanguageOfTheOneFileAShellWrappersCommandPrints(command: string, expected: string | null): void {
+    Assert.areEqual(expected, CodexItemReaderTests.outputLanguageOf(command));
   }
 
   @TestMethod
@@ -379,6 +389,11 @@ export class CodexItemReaderTests {
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_click", status: "completed", arguments: { ref: "e5", element: "Pay" },
       servedTool: "browser_click", servedInput: { ref: "e5", element: "Pay" } }), JSON.stringify(done?.payload));
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", servedTool: "browser_type" }), JSON.stringify(large?.payload));
+  }
+
+  private static outputLanguageOf(command: string): JsonValue | null {
+    const started = CodexItemReaderTests.reader.readStarted(JsonReader.fromValue({ id: "i1", type: "commandExecution", command, cwd: "/tmp/w", status: "inProgress" }));
+    return UsageValues.fieldOf(started?.payload, "shellOutputLanguage") ?? null;
   }
 
   private static kindsOf(detail: TurnDetail | null): string {

@@ -860,7 +860,9 @@ export class ComposerComponent {
   }
 
   protected paste(event: ClipboardEvent): void {
-    const files = Array.from(event.clipboardData?.files ?? []);
+    const text = event.clipboardData?.getData(Resources.pastedTextMediaType) ?? String.empty;
+    const files = text.length > ProtocolResources.contentClipLength
+      ? [new File([text], Resources.pastedTextName, { type: Resources.pastedTextMediaType })] : Array.from(event.clipboardData?.files ?? []);
     if (files.length === 0 || !this.canCompose())
       return;
     event.preventDefault();
