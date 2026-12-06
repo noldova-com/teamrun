@@ -1835,9 +1835,7 @@ export class ConversationEngineTests {
     const note = (reason: string, repeated: boolean): string => JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true,
       checkpointReason: reason, ...repeated ? { repeated: true } : {} });
     Assert.areEqual([note("TooLarge", false), note("TooLarge", true), note("TooLarge", false), note("TooLarge", true), note("LowDiskSpace", false), "null",
-      note("LowDiskSpace", false), note("LowDiskSpace", false)].join("
-"), notes.join("
-"));
+      note("LowDiskSpace", false), note("LowDiskSpace", false)].join("\n"), notes.join("\n"));
   }
 
   @TestMethod
