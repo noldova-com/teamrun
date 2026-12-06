@@ -503,6 +503,27 @@ describe("ConversationMembersComponent", () => {
     expect(tooltip).toBe(`${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`);
   });
 
+  it("keeps a missing folder shown, and asks for no new check, when the chat's record changes but its folders don't", async () => {
+    const folders = ["/work/api", "/work/gone"];
+    const chat = SampleData.conversation.withExtraFolders(folders, SampleData.timestamp);
+    const later = new DeferredResponse();
+    await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
+      .answer(MethodName.ConversationRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
+      .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1
+        ? new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson() : later.promise));
+    const shown = (): readonly (string | boolean | null)[] => [foldersButton().getAttribute("aria-label"),
+      foldersButton().classList.contains("nol-teamrun-extra-folders-missing"), fixture.debugElement.query(By.css(".nol-teamrun-extra-folders")).injector.get(TooltipDirective).text()];
+
+    await store.addFolder(SampleData.conversation.id, "/work/gone");
+    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
+    const before = shown();
+    await store.renameConversation(SampleData.conversation.id, "Renamed");
+    await settle();
+
+    expect(before).toEqual([Resources.formatExtraFoldersLabel(2, 1), true, `${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`]);
+    expect([store.conversation(SampleData.conversation.id)?.title, context.count(MethodName.ChatFolderCheck), ...shown()]).toEqual(["Renamed", 1, ...before]);
+  });
+
   it("says in the folder menu when the chat's provider doesn't get extra folders, with its reason", async () => {
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot("no flag for a chat")
       : AbilityCell.works(AbilitySource.Outside)).toJson()]));

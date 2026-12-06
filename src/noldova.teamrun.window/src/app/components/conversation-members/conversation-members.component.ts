@@ -53,7 +53,8 @@ export class ConversationMembersComponent {
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.store.conversation(this.conversationId())?.attachedFolder ?? null);
-  protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? []);
+  protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
+    { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
   protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
   protected readonly extraFoldersLabel: Signal<string> = computed(() => this.extraFolders().length === 0 ? Resources.addFolderLabel
     : Resources.formatExtraFoldersLabel(this.extraFolders().length, this.extraFolders().filter(t => this.isMissing(t)).length));
@@ -95,7 +96,6 @@ export class ConversationMembersComponent {
       resynced();
       const conversationId = this.conversationId();
       const folders = this.extraFolders();
-      untracked(() => this.missingFolders.set([]));
       if (folders.length === 0)
         return;
       void this.store.missingFoldersAsync(conversationId).then(missing => {
