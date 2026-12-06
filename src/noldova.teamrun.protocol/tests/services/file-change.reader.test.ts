@@ -31,6 +31,23 @@ export class FileChangeReaderTests {
   }
 
   @TestMethod
+  public leavesOutEachEditInsideItsDetailsScratchFolderAndKeepsTheRest(): void {
+    const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([
+      { scratchRoot: "/data/scratch/c1", changes: [{ path: "/data/scratch/c1/probe.js", kind: "add", diff: "+x" }, { path: "/repo/a.ts", diff: "+a" },
+        { path: "/data/scratch/c1", kind: "add" }, { path: "/data/scratch/c10/kept.js", diff: "+k" }] },
+      { scratchRoot: "/data/scratch/c1", tool: "Write", input: { file_path: "/data/scratch/c1/deep/notes.md", content: "n" } },
+      { scratchRoot: "C:\\Data\\Scratch\\c1", tool: "Write", input: { file_path: "c:/data/scratch/C1/run.ps1", content: "w" } },
+      { scratchRoot: "C:\\Data\\Scratch\\c1", tool: "Write", input: { file_path: "C:\\Data\\b.ts", content: "b" } },
+      { scratchRoot: 5, changes: [{ path: "/data/scratch/c1/other.js", diff: "+o" }] },
+      { scratchRoot: "", tool: "Write", input: { file_path: "/data/scratch/c1/blank.js", content: "b" } },
+      { changes: [{ path: "/data/scratch/c1/unmarked.js", diff: "+u" }] }
+    ]));
+
+    Assert.areEqual("/repo/a.ts,/data/scratch/c10/kept.js,C:\\Data\\b.ts,/data/scratch/c1/other.js,/data/scratch/c1/blank.js,/data/scratch/c1/unmarked.js",
+      edits.map(t => t.path).join(","));
+  }
+
+  @TestMethod
   public keepsTheNewPathOfAMoveWhoseLaterChangesMergeIntoIt(): void {
     const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([
       { changes: [{ path: "plan.md", kind: "{\"type\":\"update\",\"move_path\":\"docs/plan.md\"}", diff: "-a" }] },

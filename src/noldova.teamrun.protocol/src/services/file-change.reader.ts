@@ -41,12 +41,12 @@ export class FileChangeReader {
       if (!FileChangeReader.isJsonObject(detail.payload))
         continue;
       const changes = FileChangeReader.arrayOf(detail.payload[Resources.changesField]);
-      if (detail.kind === DetailKind.FileChange && !Object.isNull(changes))
-        edits.push(...FileChangeReader.readCodexChanges(changes.filter(t => withOutputs || !FileChangeReader.isCommandOutput(t)),
-          FileChangeReader.sendsContent(detail.payload),
-          detail.payload[Resources.sourceField] === Resources.workingTreeSource ? compared : null));
-      else
-        edits.push(...FileChangeReader.readClaudeTool(detail.payload));
+      const found = detail.kind === DetailKind.FileChange && !Object.isNull(changes)
+        ? FileChangeReader.readCodexChanges(changes.filter(t => withOutputs || !FileChangeReader.isCommandOutput(t)), FileChangeReader.sendsContent(detail.payload),
+          detail.payload[Resources.sourceField] === Resources.workingTreeSource ? compared : null)
+        : FileChangeReader.readClaudeTool(detail.payload);
+      const scratch = FileChangeReader.scratchKeyOf(detail.payload);
+      edits.push(...found.filter(t => !FileChangeReader.isInScratch(scratch, t.path)));
     }
 
     return FileChangeReader.merge(edits, compared);
@@ -188,6 +188,18 @@ export class FileChangeReader {
   private static keyOf(path: string): string {
     const slashed = path.replaceAll(Resources.backslash, Resources.slash);
     return Resources.drivePathPattern.test(path) || path.includes(Resources.backslash) ? slashed.toLowerCase() : slashed;
+  }
+
+  private static scratchKeyOf(payload: JsonObject): string | null {
+    const root = payload[Resources.scratchRootField];
+    return Object.isString(root) && root.length > 0 ? FileChangeReader.keyOf(root) : null;
+  }
+
+  private static isInScratch(scratch: string | null, path: string): boolean {
+    if (Object.isNull(scratch))
+      return false;
+    const key = FileChangeReader.keyOf(path);
+    return key === scratch || key.startsWith(`${scratch}${Resources.slash}`);
   }
 
   private static isCommandOutput(change: JsonValue): boolean {

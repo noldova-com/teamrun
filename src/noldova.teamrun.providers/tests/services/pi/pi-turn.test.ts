@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { join, resolve } from "node:path";
+
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
@@ -29,6 +31,24 @@ export class PiTurnTests {
     Assert.areEqual(JSON.stringify([{ type: "extension_ui_response", id: "a1", confirmed: false }]), JSON.stringify(replies));
     Assert.isTrue(listener.texts[0]!.startsWith(Resources.formatPiApprovalFailed("")));
     Assert.areEqual(0, listener.asks.length);
+  }
+
+  @TestMethod
+  public async confirmsAFileToolInsideTheChatsScratchFolderWithoutAskingAndAsksForEveryOtherTool(): Promise<void> {
+    const scratch = resolve("/data/scratch/c1");
+    const listener = new RecordingTurnListener();
+    const replies: JsonObject[] = [];
+    const turn = new PiTurn(listener, new DeltaStream(listener, 1000), message => replies.push(message), [], scratch);
+    const confirm = (id: string, toolName: string, input: JsonObject): JsonObject =>
+      ({ type: "extension_ui_request", id, method: "confirm", title: Resources.piApprovalTitle, message: JSON.stringify({ toolName, input }) });
+
+    PiTurnTests.feed(turn, confirm("w1", "write", { path: join(scratch, "probe.js"), content: "x" }), confirm("e1", "edit", { path: join(scratch, "deep", "notes.md") }),
+      confirm("o1", "write", { path: resolve("/repo/a.ts") }), confirm("x1", "edit", { path: join(scratch, "..", "c2", "x.js") }), confirm("r1", "write", { path: "probe.js" }),
+      confirm("b1", "bash", { command: `rm -rf ${scratch}`, path: scratch }));
+    await Wait.until(() => replies.length === 6, "Pi did not get the six answers.");
+
+    Assert.areEqual("w1:true,e1:true,o1:false,x1:false,r1:false,b1:false", replies.map(t => `${String(t["id"])}:${String(t["confirmed"])}`).join(","));
+    Assert.areEqual("o1,x1,r1,b1", listener.asks.map(t => t.providerRequestId).join(","));
   }
 
   @TestMethod

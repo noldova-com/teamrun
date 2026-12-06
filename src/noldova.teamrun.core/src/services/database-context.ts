@@ -17,6 +17,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { Resources } from "../resources.js";
 import { ChatFolders } from "./conversations/chat-folders.js";
+import { ChatScratchFolders } from "./conversations/chat-scratch-folders.js";
 import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { ProjectActivity } from "./projects/project-activity.js";
 
@@ -24,12 +25,14 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly projectActivity: ProjectActivity = new ProjectActivity();
   public readonly dataDirectory: string;
   public readonly chatFolders: ChatFolders;
+  public readonly chatScratch: ChatScratchFolders;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string) {
     super(options, MigrationCatalog.all);
 
     this.dataDirectory = dataDirectory;
     this.chatFolders = new ChatFolders(dataDirectory);
+    this.chatScratch = new ChatScratchFolders(dataDirectory);
   }
 
   public static async openAsync(dataDirectory: string): Promise<DatabaseContext> {

@@ -810,6 +810,52 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async addsTheChatsScratchFolderAndWritesThereWithoutACardOnlyThroughClaudesOwnFileToolsWhileAnyOtherWriteStillAsks(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("deny", "deny", "deny", "deny", "deny", "deny", "deny");
+    const scratch = join(host.directory.path, "scratch", "c1");
+    const written = new ToolAskStep("Write", { file_path: join(scratch, "probe.js"), content: "x" }, "tu-write");
+    const edited = new ToolAskStep("MultiEdit", { file_path: join(scratch, "deep", "notes.md"), edits: [] }, "tu-multi");
+    const outside = new ToolAskStep("Edit", { file_path: join(host.directory.path, "a.ts"), old_string: "a", new_string: "b" }, "tu-outside");
+    const escaped = new ToolAskStep("Write", { file_path: join(scratch, "..", "c2", "x.js"), content: "x" }, "tu-escaped");
+    const relative = new ToolAskStep("Write", { file_path: "probe.js", content: "x" }, "tu-relative");
+    const command = new ToolAskStep("Bash", { command: `rm -rf ${scratch}` }, "tu-bash");
+    const named = new ToolAskStep("mcp__docs__Write", { path: join(scratch, "notes.md") }, "tu-mcp");
+    const keyed = new ToolAskStep("Write", { path: join(scratch, "probe.js"), content: "x" }, "tu-keyed");
+    const notebook = new ToolAskStep("NotebookEdit", { notebook_path: join(scratch, "probe.ipynb"), new_source: "x" }, "tu-notebook");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-scratch", "none", null, []), written, edited, outside, escaped, relative, command, named, keyed,
+      notebook, SdkMessages.success("s-scratch", "done")]);
+    const request = host.createRequest("Probe it", host.createProvider().withOwnMcpServers(true));
+
+    await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
+      null, undefined, SharedMcpValues.none, null, false, null, false, scratch), listener, new AbortController().signal);
+    const options = host.factory.lastOptions;
+    await adapter.shutdown();
+
+    Assert.isDefined(options);
+    Assert.areEqual(JSON.stringify([scratch]), JSON.stringify(options.additionalDirectories));
+    Assert.areEqual(JSON.stringify([{ behavior: "allow", updatedInput: written.input }, { behavior: "allow", updatedInput: edited.input },
+      { behavior: "allow", updatedInput: notebook.input }]), JSON.stringify([written.result, edited.result, notebook.result]));
+    Assert.areEqual("Edit,Write,Write,Bash,mcp__docs__Write,Write", listener.asks.map(t => t.nativeKind).join(","));
+  }
+
+  @TestMethod
+  public async addsNoDirectoryForATurnWithoutAScratchFolder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-plain", "none", null, []), SdkMessages.success("s-plain", "done")]);
+
+    await adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
+    const options = host.factory.lastOptions;
+    await adapter.shutdown();
+
+    Assert.isDefined(options);
+    Assert.isUndefined(options.additionalDirectories);
+  }
+
+  @TestMethod
   public async asksForATeamRunToolWhenItsListCannotBeRead(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
