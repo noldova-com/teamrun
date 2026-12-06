@@ -20,6 +20,10 @@ export class RuntimeClient {
     this.context = context;
   }
 
+  public static isMethodFailure(error: unknown): boolean {
+    return error instanceof Error && error.name === Resources.methodFailureName;
+  }
+
   public static isConflict(error: unknown): boolean {
     const failure = error instanceof Error && error.name === Resources.methodFailureName ? Reflect.get(error, Resources.failureField) as { code?: unknown } | undefined : undefined;
     return failure?.code === Resources.conflictCode;

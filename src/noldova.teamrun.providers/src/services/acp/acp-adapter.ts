@@ -358,7 +358,7 @@ export class AcpAdapter implements IProviderAdapter {
       this.agent.plans ?? null, leave, approvedTools, tool => this.agent.mcpToolOf?.(tool) ?? null,
       async t => Object.isNull(request.tools) ? [] : ReadOnlyMcpTools.listAsync(request.tools, t),
       !Object.isUndefined(this.agent.allowAllMode) && asked.requested.mode === this.agent.allowAllMode, asked !== request, this.agent.toDoList ?? null, readOnlyChat,
-      this.agent.toolGate ?? null);
+      this.agent.toolGate ?? null, request.scratchDirectory);
     const turn = createTurn(listener, signal);
     const sender = SenderEnvironment.read(request.environment);
     const commands = new AcpCommands();

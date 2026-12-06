@@ -1702,6 +1702,19 @@ describe("ChatStoreService", () => {
     expect(ids()).toEqual(["m3", "m4"]);
   });
 
+  it("starts a new message index range for a block above once the read of the rows between it and the range has failed", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    context.fail(MethodName.MessagePage, "The runtime part is away.");
+    await expect(store.history()?.readAsync(2, 3)).rejects.toThrow("The runtime part is away.");
+
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.history()?.readAsync(0, 2);
+
+    expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1"]);
+  });
+
   it("ignores a catalog that answers after the store is disposed", async () => {
     const projects = new DeferredResponse();
     context.answer(MethodName.ProjectList, () => projects.promise);

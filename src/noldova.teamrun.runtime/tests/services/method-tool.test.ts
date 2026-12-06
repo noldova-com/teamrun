@@ -18,10 +18,12 @@ import {
 } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { Conversation, Harness, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
+import type { IOrganizationService } from "@noldova/teamrun.core";
+import { Conversation, Department, Harness, NodeType, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
 import { MethodTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
+import { FakeOrganizationService } from "../fixtures/fake-organization-service.fixture.js";
 import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js";
 
 @TestClass
@@ -471,6 +473,296 @@ export class MethodToolTests {
     }
   }
 
+  @TestMethod
+  public async asksForEachOrganizationChangeWithWhatItChangesAndSendsItsMethodThePlacedPayload(): Promise<void> {
+    const services = MethodToolTests.organized();
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const cases: readonly ToolCase[] = [
+      new ToolCase("teamrun_create_organization", { name: "Shop" }),
+      new ToolCase("teamrun_rename_organization", { organization_id: "o1", name: "Studio 2" }),
+      new ToolCase("teamrun_move_organization", { organization_id: "o1", order: 1 }),
+      new ToolCase("teamrun_delete_organization", { organization_id: "o1" }),
+      new ToolCase("teamrun_create_unit", { organization_id: "o1", name: "Ops", lead_id: "t2", under_teammate_id: "t1" }),
+      new ToolCase("teamrun_update_unit", { organization_id: "o1", unit_id: "d2", name: "Site", type_id: "y9", lead_id: null }),
+      new ToolCase("teamrun_move_unit", { organization_id: "o1", unit_id: "d2", under_unit_id: null, order: 0 }),
+      new ToolCase("teamrun_delete_unit", { organization_id: "o1", unit_id: "d1" }),
+      new ToolCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t2", under_unit_id: "d2" }),
+      new ToolCase("teamrun_remove_teammate_from_organization", { organization_id: "o1", teammate_id: "t2" })
+    ];
+
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    for (const item of cases)
+      await MethodToolTests.toolOf(item.tool, services, handler).handleAsync(MethodToolTests.callOf("c1/t1", item.input, permissions));
+
+    Assert.areEqual(JSON.stringify([
+      { folder: null, name: "Shop" },
+      { organizationId: "o1", name: "Studio 2" },
+      { organizationId: "o1", order: 1 },
+      { organizationId: "o1" },
+      { leaderId: "t2", organizationId: "o1", name: "Ops", parent: { kind: "Teammate", id: "t1" }, typeId: "y1" },
+      { organizationId: "o1", departmentId: "d2", name: "Site", typeId: "y9", leaderId: null },
+      { organizationId: "o1", departmentId: "d2", order: 0, parent: { kind: "Person", id: null } },
+      { organizationId: "o1", departmentId: "d1" },
+      { organizationId: "o1", teammateId: "t2", parent: { kind: "Department", id: "d2" }, order: 0 },
+      { parent: null, order: 0, organizationId: "o1", teammateId: "t2" }
+    ]), JSON.stringify(handler.payloads));
+    const studio = ["Organization", "Text", "Studio"];
+    Assert.areEqual(JSON.stringify([
+      ["teamrun.createOrganization", "Shop", "Create the organization \"Shop\"", "Medium", [["Name", "AgentText", "Shop"]]],
+      ["teamrun.renameOrganization", "o1", "Rename the organization \"Studio\"", "Medium", [studio, ["Name", "AgentText", "Studio 2"]]],
+      ["teamrun.moveOrganization", "o1", "Move the organization \"Studio\"", "Medium", [studio, ["Position", "AgentText", "2"]]],
+      ["teamrun.deleteOrganization", "o1", "Delete the organization \"Studio\"", "High", [studio, ["Units", "Text", "2"], ["Teammates", "Text", "2"]]],
+      ["teamrun.createUnit", "o1.Ops", "Add the unit \"Ops\" to \"Studio\"", "Medium", [studio, ["Name", "AgentText", "Ops"], ["Type", "AgentText", "Team"],
+        ["Reports to", "AgentText", "Ada"], ["Lead", "AgentText", "Bo"]]],
+      ["teamrun.updateUnit", "o1.d2", "Change the unit \"Web\"", "Medium", [studio, ["Unit", "Text", "Web"], ["Name", "AgentText", "Site"], ["Type", "AgentText", "y9"],
+        ["Lead", "AgentText", "None"]]],
+      ["teamrun.moveUnit", "o1.d2", "Move the unit \"Web\"", "Medium", [studio, ["Unit", "Text", "Web"], ["Under", "AgentText", "Top of the organization"],
+        ["Position", "AgentText", "1"]]],
+      ["teamrun.deleteUnit", "o1.d1", "Delete the unit \"Design\"", "High", [studio, ["Unit", "Text", "Design"]]],
+      ["teamrun.placeTeammate", "o1.t2", "Place Bo in \"Studio\"", "Medium", [studio, ["Teammate", "Text", "Bo"], ["Under", "AgentText", "Web"],
+        ["Position", "AgentText", "1"]]],
+      ["teamrun.removeTeammateFromOrganization", "o1.t2", "Remove Bo from \"Studio\"", "Medium", [studio, ["Teammate", "Text", "Bo"]]]
+    ]), JSON.stringify(permissions.requests.map(t => [t.action, t.subject, t.title, t.risk, t.details.map(u => [u.label, u.kind, u.value])])));
+  }
+
+  @TestMethod
+  public async keepsAMovedUnitOrTeammatesParentAndPlaceWhenTheCallNamesNoneAndPutsANewOneLastAtTheTopWithTheOrganizationsFirstType(): Promise<void> {
+    const services = MethodToolTests.organized();
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const cases: readonly ToolCase[] = [
+      new ToolCase("teamrun_move_unit", { organization_id: "o1", unit_id: "d2" }),
+      new ToolCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t1" }),
+      new ToolCase("teamrun_place_teammate", { organization_id: "o2", teammate_id: "t2" }),
+      new ToolCase("teamrun_create_unit", { organization_id: "o2", name: "Ops" }),
+      new ToolCase("teamrun_create_unit", { organization_id: "o2", name: "QA", type_id: "y1" }),
+      new ToolCase("teamrun_update_unit", { organization_id: "o1", unit_id: "d1", lead_id: "t2" })
+    ];
+
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    for (const item of cases)
+      await MethodToolTests.toolOf(item.tool, services, handler).handleAsync(MethodToolTests.callOf("c1/t1", item.input, permissions));
+
+    Assert.areEqual(JSON.stringify([
+      { organizationId: "o1", departmentId: "d2", parent: { kind: "Department", id: "d1" }, order: 0 },
+      { organizationId: "o1", teammateId: "t1", parent: { kind: "Person", id: null }, order: 0 },
+      { organizationId: "o2", teammateId: "t2", parent: { kind: "Person", id: null }, order: 1 },
+      { leaderId: null, organizationId: "o2", name: "Ops", parent: { kind: "Person", id: null } },
+      { leaderId: null, organizationId: "o2", name: "QA", typeId: "y1", parent: { kind: "Person", id: null } },
+      { organizationId: "o1", departmentId: "d1", leaderId: "t2" }
+    ]), JSON.stringify(handler.payloads));
+    Assert.areEqual(JSON.stringify([
+      ["Under", "Design"], ["Under", "Top of the organization"], ["Under", "Top of the organization"], ["Under", "Top of the organization"], ["Lead", "None"],
+      ["Type", "y1"], ["Under", "Top of the organization"], ["Lead", "None"], ["Lead", "Bo"]
+    ]), JSON.stringify(permissions.requests.flatMap(t => t.details.filter(u => ["Under", "Type", "Lead"].includes(u.label)).map(u => [u.label, u.value]))));
+    Assert.areEqual("Organization,Unit,Lead", permissions.requests.at(-1)?.details.map(t => t.label).join(","));
+  }
+
+  @TestMethod
+  public async refusesAnOrganizationChangeOutsideTheCallersOrganizationsOrUnderTwoParentsWithoutAskingOrCallingItsMethod(): Promise<void> {
+    const services = MethodToolTests.organized();
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const outside = "A teammate can change only an organization it belongs to.";
+    const cases: readonly RefusalCase[] = [
+      new RefusalCase("teamrun_rename_organization", { organization_id: "o1", name: "X" }, outside),
+      new RefusalCase("teamrun_delete_organization", { organization_id: "o3" }, outside),
+      new RefusalCase("teamrun_move_unit", { organization_id: "o9", unit_id: "d1" }, outside),
+      new RefusalCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t2", under_unit_id: "d1", under_teammate_id: "t1" },
+        "Name at most one of under_unit_id or under_teammate_id.")
+    ];
+
+    for (const [index, item] of cases.entries()) {
+      const call = MethodToolTests.callOf(index === 0 ? "c1/default" : "c1/t1", item.input, permissions);
+      const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(item.tool, services, handler).handleAsync(call), ToolFailureException);
+      Assert.areEqual(`Refused ${item.message}`, `${failure.failure.code} ${failure.failure.message}`);
+      Assert.isFalse(call.hasMarkedSending);
+    }
+
+    Assert.areEqual(0, handler.payloads.length);
+    Assert.areEqual(0, permissions.requests.length);
+  }
+
+  @TestMethod
+  public async changesNoOrganizationWhenThePersonDoesntAllowIt(): Promise<void> {
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const call = MethodToolTests.callOf("c1/t1", { organization_id: "o1", unit_id: "d1" }, new ScriptedPermissions(() => PermissionDecision.Denied));
+
+    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_delete_unit", MethodToolTests.organized(), handler).handleAsync(call),
+      ToolFailureException);
+
+    Assert.areEqual("Denied The person didn't allow it, so nothing changed.", `${failure.failure.code} ${failure.failure.message}`);
+    Assert.isFalse(call.hasMarkedSending);
+    Assert.areEqual(0, handler.payloads.length);
+  }
+
+  @TestMethod
+  public async refusesACallWhoseScopeNamesNoChatAndTeammateWithoutAskingOrCallingItsMethod(): Promise<void> {
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const call = MethodToolTests.callOf("c1", { chat_id: "c2", title: "Known bugs" }, permissions);
+
+    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_rename_chat", new ChangeServices(), handler).handleAsync(call),
+      ToolFailureException);
+
+    Assert.areEqual("Refused The call names no chat and teammate, so nothing changed.", `${failure.failure.code} ${failure.failure.message}`);
+    Assert.areEqual(0, handler.payloads.length);
+    Assert.areEqual(0, permissions.requests.length);
+  }
+
+  @TestMethod
+  public async refusesAnOrganizationChangeWhoseCardCantBeBuiltWithoutAskingOrSendingIt(): Promise<void> {
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const cases: readonly ToolCase[] = [
+      new ToolCase("teamrun_create_unit", { organization_id: "o1", name: "X", under_teammate_id: "t9" }),
+      new ToolCase("teamrun_create_unit", { organization_id: "o1", name: "X", under_unit_id: "d9" }),
+      new ToolCase("teamrun_create_unit", { organization_id: "o1", name: "X", lead_id: "t9" }),
+      new ToolCase("teamrun_update_unit", { organization_id: "o1", unit_id: "d9", name: "X" }),
+      new ToolCase("teamrun_update_unit", { organization_id: "o1", unit_id: "d1", lead_id: "t9" }),
+      new ToolCase("teamrun_move_unit", { organization_id: "o1", unit_id: "d1", under_teammate_id: "t9" }),
+      new ToolCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t2", under_teammate_id: "t9" }),
+      new ToolCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t9" }),
+      new ToolCase("teamrun_rename_unit_type", { organization_id: "o1", type_id: "y9", name: "X" }),
+      new ToolCase("teamrun_delete_unit_type", { organization_id: "o1", type_id: "y9" })
+    ];
+
+    const refused: string[] = [];
+    for (const item of [...cases, new ToolCase("teamrun_rename_organization", { organization_id: "o1", name: "X" })]) {
+      const services = item.tool === "teamrun_rename_organization" ? new FirstFindServices(MethodToolTests.organized()) : MethodToolTests.organized();
+      const call = MethodToolTests.callOf("c1/t1", item.input, permissions);
+      const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(item.tool, services, handler).handleAsync(call), ToolFailureException);
+      refused.push(`${failure.failure.code} ${failure.failure.message}`);
+      Assert.isFalse(call.hasMarkedSending);
+    }
+
+    const missing = "Refused The organization, unit, unit type or teammate this change names doesn't exist, so nothing changed.";
+    Assert.areEqual(JSON.stringify(refused.map(() => missing)), JSON.stringify(refused));
+    Assert.areEqual(cases.length + 1, refused.length);
+    Assert.areEqual(0, permissions.requests.length);
+    Assert.areEqual(0, handler.payloads.length);
+  }
+
+  @TestMethod
+  public async asksForEachUnitTypeChangeWithWhatItChangesAndSendsItsMethodThePayload(): Promise<void> {
+    const services = MethodToolTests.organized();
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const cases: readonly ToolCase[] = [
+      new ToolCase("teamrun_create_unit_type", { organization_id: "o2", name: "Squad" }),
+      new ToolCase("teamrun_rename_unit_type", { organization_id: "o1", type_id: "y1", name: "Crew" }),
+      new ToolCase("teamrun_delete_unit_type", { organization_id: "o1", type_id: "y1" })
+    ];
+
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    for (const item of cases)
+      await MethodToolTests.toolOf(item.tool, services, handler).handleAsync(MethodToolTests.callOf("c1/t1", item.input, permissions));
+
+    Assert.areEqual(JSON.stringify([
+      { organizationId: "o2", name: "Squad" },
+      { organizationId: "o1", typeId: "y1", name: "Crew" },
+      { organizationId: "o1", typeId: "y1" }
+    ]), JSON.stringify(handler.payloads));
+    const studio = ["Organization", "Text", "Studio"];
+    Assert.areEqual(JSON.stringify([
+      ["teamrun.createUnitType", "o2.Squad", "Add the unit type \"Squad\" to \"Lab\"", "Medium", [["Organization", "Text", "Lab"], ["Name", "AgentText", "Squad"]]],
+      ["teamrun.renameUnitType", "o1.y1", "Rename the unit type \"Team\"", "Medium", [studio, ["Unit type", "Text", "Team"], ["Name", "AgentText", "Crew"]]],
+      ["teamrun.deleteUnitType", "o1.y1", "Delete the unit type \"Team\"", "High", [studio, ["Unit type", "Text", "Team"]]]
+    ]), JSON.stringify(permissions.requests.map(t => [t.action, t.subject, t.title, t.risk, t.details.map(u => [u.label, u.kind, u.value])])));
+  }
+
+  @TestMethod
+  public async refusesAUnitTypeChangeOutsideTheCallersOrganizationsWithoutAskingOrCallingItsMethod(): Promise<void> {
+    const services = MethodToolTests.organized();
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const cases: readonly ToolCase[] = [
+      new ToolCase("teamrun_create_unit_type", { organization_id: "o3", name: "Squad" }),
+      new ToolCase("teamrun_rename_unit_type", { organization_id: "o3", type_id: "y1", name: "Crew" }),
+      new ToolCase("teamrun_delete_unit_type", { organization_id: "o1", type_id: "y1" })
+    ];
+
+    for (const [index, item] of cases.entries()) {
+      const call = MethodToolTests.callOf(index === 2 ? "c1/default" : "c1/t1", item.input, permissions);
+      const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(item.tool, services, handler).handleAsync(call), ToolFailureException);
+      Assert.areEqual("Refused A teammate can change only an organization it belongs to.", `${failure.failure.code} ${failure.failure.message}`);
+    }
+
+    Assert.areEqual(0, handler.payloads.length);
+    Assert.areEqual(0, permissions.requests.length);
+  }
+
+  @TestMethod
+  public async placesATeammateAtTheTopOfTheOrganizationItCreatesAndPlacesNoneForTheDefaultTeammate(): Promise<void> {
+    const at = MethodToolTests.at;
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const shop = new Organization("o4", "Shop", null, 3, at, at, [], [], []).toJson();
+    const handler = new RecordingMethod(() => Promise.resolve(shop));
+    const placer = new RecordingMethod(() => Promise.resolve(null));
+    const services = new ChangeServices();
+    const change = TeamRunChanges.all.find(t => t.descriptor.name === "teamrun_create_organization");
+    Assert.isDefined(change);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, placer);
+
+    const created = await tool.handleAsync(MethodToolTests.callOf("c1/t1", { name: "Shop" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/default", { name: "Shop" }, permissions));
+
+    Assert.areEqual(JSON.stringify([JSON.stringify(shop)]), JSON.stringify(created.content.map(t => t.value)));
+    Assert.areEqual(2, handler.payloads.length);
+    Assert.areEqual(JSON.stringify([{ organizationId: "o4", teammateId: "t1", parent: { kind: "Person", id: null }, order: 0 }]), JSON.stringify(placer.payloads));
+    Assert.areEqual(JSON.stringify([
+      ["Create the organization \"Shop\"", [["Name", "AgentText", "Shop"], ["At its top", "AgentText", "Ada"]]],
+      ["Create the organization \"Shop\"", [["Name", "AgentText", "Shop"]]]
+    ]), JSON.stringify(permissions.requests.map(t => [t.title, t.details.map(u => [u.label, u.kind, u.value])])));
+  }
+
+  @TestMethod
+  public async givesTheCreatedOrganizationAndWhyWhenPlacingItsCreatorFailsWithoutCreatingItAgain(): Promise<void> {
+    const at = MethodToolTests.at;
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const shop = new Organization("o4", "Shop", null, 3, at, at, [], [], []).toJson();
+    const handler = new RecordingMethod(() => Promise.resolve(shop));
+    const placer = new RecordingMethod(() => Promise.reject(new MethodFailureException(new Failure(FailureCode.NotFound, "No such teammate."))));
+    const services = new ChangeServices();
+    const change = TeamRunChanges.all.find(t => t.descriptor.name === "teamrun_create_organization");
+    Assert.isDefined(change);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, placer);
+
+    const created = await tool.handleAsync(MethodToolTests.callOf("c1/t1", { name: "Shop" }, permissions));
+
+    Assert.areEqual(JSON.stringify([JSON.stringify(shop), "The organization o4 was created, but placing you at its top failed: No such teammate. The organization tools "
+      + "refuse you there until the person places you in it; don't create it again."]), JSON.stringify(created.content.map(t => t.value)));
+    Assert.areEqual(1, handler.payloads.length);
+    Assert.areEqual(1, placer.payloads.length);
+  }
+
+  @TestMethod
+  public async refusesToCreateAnOrganizationForAMissingTeammateWithoutAskingOrCreatingIt(): Promise<void> {
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const placer = new RecordingMethod(() => Promise.resolve(null));
+    const services = new ChangeServices();
+    const change = TeamRunChanges.all.find(t => t.descriptor.name === "teamrun_create_organization");
+    Assert.isDefined(change);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, placer);
+
+    const failure = await Assert.throwsAsync(() => tool.handleAsync(MethodToolTests.callOf("c1/t9", { name: "Shop" }, permissions)), ToolFailureException);
+
+    Assert.areEqual("Refused The organization, unit, unit type or teammate this change names doesn't exist, so nothing changed.",
+      `${failure.failure.code} ${failure.failure.message}`);
+    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify([permissions.requests.length, handler.payloads.length, placer.payloads.length]));
+  }
+
+  private static organized(): ChangeServices {
+    const at = MethodToolTests.at;
+    const services = new ChangeServices();
+    services.organizations.push(new Organization("o1", "Studio", null, 0, at, at, [new NodeType("y1", "Team", null, null, at, at)], [
+      new Department("d1", "Design", "y1", OrganizationParent.person, null, 0, at, at),
+      new Department("d2", "Web", "y1", OrganizationParent.department("d1"), null, 0, at, at)
+    ], [new TeammatePlacement("t1", OrganizationParent.person, 0), new TeammatePlacement("t2", OrganizationParent.department("d1"), 0)]),
+    new Organization("o2", "Lab", null, 1, at, at, [], [], [new TeammatePlacement("t1", OrganizationParent.person, 0)]),
+    new Organization("o3", "Shop", null, 2, at, at, [], [], [new TeammatePlacement("t2", OrganizationParent.person, 0)]));
+    return services;
+  }
+
   private static studio(): Organization {
     return new Organization("o1", "Studio", null, 0, "2026-11-28T10:00:00.000Z", "2026-11-28T10:00:00.000Z", [], [],
       [new TeammatePlacement("t1", OrganizationParent.person, 0)]);
@@ -484,6 +776,27 @@ export class MethodToolTests {
 
   private static callOf(scope: string, input: JsonObject, permissions: IToolCallPermissions): ToolCall {
     return new ToolCall("s1", scope, {}, input, 30_000, new AbortController().signal, permissions);
+  }
+}
+
+class FirstFindServices extends ChangeServices {
+  public constructor(source: ChangeServices) {
+    super();
+    this.organizations.push(...source.organizations);
+  }
+
+  public override get organizationService(): IOrganizationService {
+    return new FirstFindOrganizationService(this.organizations);
+  }
+}
+
+class FirstFindOrganizationService extends FakeOrganizationService {
+  private found: boolean = false;
+
+  public override async findAsync(organizationId: string): Promise<Organization | null> {
+    const organization = this.found ? null : await super.findAsync(organizationId);
+    this.found = true;
+    return organization;
   }
 }
 

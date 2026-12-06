@@ -21,6 +21,15 @@ export class Wait {
     }
   }
 
+  public static async untilAsync(condition: () => Promise<boolean>, failure: string, timeout: number = Wait.TIMEOUT): Promise<void> {
+    const deadline = Date.now() + timeout;
+    while (!await condition()) {
+      if (Date.now() > deadline)
+        throw new Error(failure);
+      await Wait.delay(Wait.POLL_INTERVAL);
+    }
+  }
+
   public static async within<T>(work: Promise<T>, milliseconds: number, failure: () => string): Promise<T> {
     let bound: NodeJS.Timeout | undefined;
     try {

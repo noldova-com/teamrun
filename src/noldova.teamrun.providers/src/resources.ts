@@ -123,6 +123,7 @@ export class Resources {
   public static readonly copilotEnabledPluginsField: string = "enabledPlugins";
   public static readonly copilotCommentLine: RegExp = /^[ \t]*\/\/.*$/gm;
   public static readonly missingFileCode: string = "ENOENT";
+  public static readonly scratchFileSystemErrorCodes: readonly string[] = ["ENOENT", "ELOOP", "ENOTDIR", "EACCES", "EPERM", "ENAMETOOLONG"];
   public static readonly copilotDisableBuiltinMcpsArgument: string = "--disable-builtin-mcps";
   public static readonly copilotDisableMcpServerArgument: string = "--disable-mcp-server";
   public static readonly copilotSharedStdioRefused: string = "GitHub Copilot refuses a stdio MCP server TeamRun passes it, and takes only HTTP ones.";
@@ -1984,6 +1985,7 @@ export class Resources {
   public static readonly chatGptAccountType: string = "chatgpt";
   public static readonly codexUnknownPlan: string = "unknown";
   public static readonly workspaceWriteSandbox: string = "workspace-write";
+  public static readonly codexWorkspaceWriteSetting: string = "sandbox_workspace_write";
   public static readonly readOnlySandbox: string = "read-only";
   public static readonly dangerFullAccessSandbox: string = "danger-full-access";
   public static readonly onRequestApprovalPolicy: string = "on-request";
@@ -2302,6 +2304,7 @@ export class Resources {
   public static readonly claudeReadTool: string = "Read";
   public static readonly claudeReadPathField: string = "file_path";
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
+  public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string> = new Map([["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"]]);
   public static readonly claudeMcpToolPattern: string = "mcp__*";
   public static readonly claudeMcpToolKind: string = "mcp";
   public static readonly claudeMcpNameSeparator: string = "__";

@@ -23,8 +23,8 @@ import {
   EventName,
   MethodName
 } from "@noldova/teamrun.protocol";
-import { ThemeMode } from "@noldova/ui.components.angular";
-import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { ClipboardWriter, DefaultTheme, ThemeMode, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus } from "@noldova/ui.components.angular";
+import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { BackgroundTasksViewComponent } from "../../../../src/app/components/background-tasks-view/background-tasks-view.component";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
@@ -60,6 +60,24 @@ describe("BackgroundTasksViewComponent", () => {
   const cancel = (command: string): HTMLButtonElement => row(command).querySelector(".nol-tool-call-cancel") as HTMLButtonElement;
   const toggle = (): HTMLButtonElement => element().querySelector(".tasks-toggle") as HTMLButtonElement;
   const clear = (): HTMLButtonElement => element().querySelector(".tasks-clear") as HTMLButtonElement;
+  const clipboard = (): ClipboardWriterFixture => {
+    const writer = TestBed.inject(ClipboardWriter);
+    if (!(writer instanceof ClipboardWriterFixture))
+      throw new Error("The clipboard is not the fixture's.");
+    return writer;
+  };
+  const one = <T extends HTMLElement>(selector: string, root: ParentNode = element()): T => {
+    const found = root.querySelector<T>(selector);
+    if (Object.isNull(found))
+      throw new Error(`The background tasks view shows no ${selector}.`);
+    return found;
+  };
+  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => {
+    const host: unknown = component.nativeElement;
+    if (!(host instanceof HTMLElement))
+      throw new Error("The component has no host element.");
+    return host;
+  };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -107,6 +125,7 @@ describe("BackgroundTasksViewComponent", () => {
   afterEach(() => {
     ChatStoreService.release(context);
     BackgroundTaskStoreService.release(context);
+    AppearanceFixture.reset();
     vi.useRealTimers();
   });
 
@@ -119,13 +138,74 @@ describe("BackgroundTasksViewComponent", () => {
       .toEqual([[`${Resources.expandedIcon}Finished2`, "3"], ["Running2", "3"]]);
     expect([running(), finished()].map(t => t.getAttribute("aria-labelledby")).map(t => element().querySelector(`#${t}`)?.textContent?.replace(/\s+/g, "")))
       .toEqual(["Running2", `${Resources.expandedIcon}Finished2`]);
-    expect(texts(".nol-tool-call-status")).toEqual(["Done", "Failed", "Running", "Running"]);
-    expect(texts(".nol-tool-call-duration")).toEqual(["20 sec", "20 sec", "1 min 5 sec", "5.0 sec"]);
+    expect(texts(".nol-tool-call-status")).toEqual(["Done", `Failed, ${Resources.formatExitCode(1)}`, "Running", "Running"]);
+    expect(texts(".nol-tool-call-duration")).toEqual(["20s", "20s", "1m 05s", "5.0s"]);
     expect([...element().querySelectorAll(".nol-tool-call-cancel")].map(t => t.getAttribute("aria-label"))).toEqual(["Cancel npm run dev", "Cancel npm test -- --watch"]);
     expect(texts(".nol-tool-call-error > span:last-child")).toEqual([Resources.formatExitCode(1)]);
     expect(texts(".nol-tool-call-output")).toEqual(["boom"]);
     expect(BackgroundTaskListParams.fromJson(context.parametersOf(MethodName.BackgroundTaskList)!).toJson())
       .toEqual(new BackgroundTaskListParams(SampleData.conversation.id, null, Resources.backgroundTaskPageSize).toJson());
+  });
+
+  it("starts each row with its state's glyph, the spinner while running, a check once done and a cross once failed, named by its state, and follows a task that ends", async () => {
+    await create();
+    const glyph = (command: string): HTMLElement => one(".nol-tool-call-state-glyph", row(command));
+    const states = (): string[][] => ["make", "false", "npm run dev", "npm test -- --watch"].map(t => [glyph(t).className.split(" ").filter(u => u !== "nol-tool-call-state-glyph").join(" "),
+      glyph(t).querySelector("nol-spinner") === null ? glyph(t).textContent?.trim() ?? "" : "spinner"]);
+    const named = (command: string): string => {
+      const described = row(command).querySelector(".nol-tool-call-toggle")?.getAttribute("aria-describedby") ?? "";
+      return described.split(" ").map(t => element().querySelector(`[id="${t}"]`)?.textContent?.trim() ?? "").join(" ");
+    };
+    await Wait.until(() => expect(titles(running())).toHaveLength(2));
+
+    expect(states()).toEqual([["nol-tool-call-succeeded", "check_circle"], ["nol-tool-call-failed", "error"], ["nol-tool-call-running", "spinner"],
+      ["nol-tool-call-running", "spinner"]]);
+    expect(["make", "false", "npm run dev"].map(t => named(t))).toEqual([expect.stringContaining("Done"), expect.stringContaining(`Failed, ${Resources.formatExitCode(1)}`),
+      expect.stringContaining("Running")]);
+    expect(element().querySelectorAll(".nol-tool-call-kind").length).toBe(0);
+    context.emit(EventName.BackgroundTaskUpdated, task("t1", "npm run dev", BackgroundTaskStatus.Completed, 0, -65, 0, "listening on 3000\n").toJson());
+    context.emit(EventName.BackgroundTaskUpdated, task("t2", "npm test -- --watch", BackgroundTaskStatus.Failed, 2, -5, 0).toJson());
+    await Wait.until(() => expect(titles(running())).toEqual([]));
+
+    expect(["npm run dev", "npm test -- --watch"].map(t => [glyph(t).classList.contains("nol-tool-call-succeeded"), glyph(t).classList.contains("nol-tool-call-failed"),
+      glyph(t).textContent?.trim()])).toEqual([[true, false, "check_circle"], [false, true, "error"]]);
+    expect(named("npm test -- --watch")).toContain(`Failed, ${Resources.formatExitCode(2)}`);
+  });
+
+  it("shows each task's time short, with tabular digits, and counts a running task's time up each second", async () => {
+    tasks = [task("t1", "sleep 5", BackgroundTaskStatus.Completed, 0, -10, -5.1), task("t2", "npm ci", BackgroundTaskStatus.Completed, 0, -40, -21),
+      task("t3", "make", BackgroundTaskStatus.Completed, 0, -200, -75), task("t4", "npm run e2e", BackgroundTaskStatus.Completed, 0, -4000, -275),
+      task("t5", "npm run dev", BackgroundTaskStatus.Running, null, -18, null)];
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
+    await create();
+    await Wait.until(() => expect(titles(running())).toEqual(["npm run dev"]));
+
+    expect(texts(".nol-tool-call-duration", finished())).toEqual(["1h 02m", "2m 05s", "19s", "4.9s"]);
+    expect([...element().querySelectorAll(".nol-tool-call-duration")].map(t => getComputedStyle(t).fontVariantNumeric)).toEqual(Array(5).fill("tabular-nums"));
+    expect(texts(".nol-tool-call-duration", running())).toEqual(["18s"]);
+    vi.advanceTimersByTime(1000);
+
+    await Wait.until(() => expect(texts(".nol-tool-call-duration", running())).toEqual(["19s"]));
+  });
+
+  it("shows a task's output in the colors its command printed, never its escapes, and copies it without them", async () => {
+    tasks = [task("t1", "npm test", BackgroundTaskStatus.Failed, 1, -30, -10, "\u001b[32m\u2714\u001b[0m parses\n\u001b[31m\u2718 fails\u001b[0m\n")];
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    await create();
+    const output = (): HTMLElement => one(".nol-tool-call-output", row("npm test"));
+    await Wait.until(() => expect(output().textContent).toContain("fails"));
+    const colorOf = (text: string): string => {
+      const span = [...output().querySelectorAll<HTMLElement>("span")].find(t => t.children.length === 0 && t.textContent?.includes(text) === true);
+      if (Object.isUndefined(span))
+        throw new Error(`The output shows no run with ${text}.`);
+      return getComputedStyle(span).color;
+    };
+
+    expect(output().textContent?.trim()).toBe("\u2714 parses\n\u2718 fails");
+    expect(output().textContent).not.toMatch(/\u001b|\[3[12]m|\[0m/);
+    await Wait.until(() => expect(new Set([colorOf("\u2714"), colorOf("\u2718"), getComputedStyle(output()).color]).size).toBe(3));
+    one<HTMLButtonElement>(".nol-tool-call-copy", row("npm test")).click();
+    await Wait.until(() => expect(clipboard().texts.at(-1)).toBe("\u2714 parses\n\u2718 fails\n"));
   });
 
   it("opens a failed task with no output to its exit code, with a toggle that closes it", async () => {
@@ -323,7 +403,7 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(titles(finished())).toEqual(["npm run dev", "make"]));
 
     expect(texts(".nol-tool-call-duration", row("npm run dev"))).toEqual([]);
-    expect(texts(".nol-tool-call-duration", row("make"))).toEqual(["1.0 sec"]);
+    expect(texts(".nol-tool-call-duration", row("make"))).toEqual(["1.0s"]);
   });
 
   it("opens a task's output and keeps it open as the list changes", async () => {
@@ -961,6 +1041,34 @@ describe("BackgroundTasksViewComponent", () => {
       if (forcedColors === "none")
         expect([...element().querySelectorAll(".tasks-count")].map(t => getComputedStyle(t).color))
           .toEqual([0, 1].map(() => AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted")));
+    });
+
+    it("in a 16rem panel, gives the command the room the status word and its pill took, ending it where the short time starts", async () => {
+      const command = `npm run build -- --project ${"a".repeat(80)}`;
+      tasks = [task("t9", command, BackgroundTaskStatus.Completed, 0, -60, -40)];
+      await create();
+      element().style.width = "16rem";
+      const card = (): HTMLElement => one("nol-tool-call", row(command));
+      await Wait.until(() => expect([...card().classList]).toEqual(["nol-tool-call", "nol-tool-call-compact"]));
+      const title = one(".nol-tool-call-title", card()).getBoundingClientRect();
+      const timeStart = one(".nol-tool-call-duration", card()).getBoundingClientRect().left;
+      const width = card().getBoundingClientRect().width;
+      const today = TestBed.createComponent(ToolCallComponent);
+      const todayHost = hostOf(today);
+      today.componentRef.setInput("call", new ToolCall("t9", command, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { startedAt: new Date(at(-60)), endedAt: new Date(at(-40)) }));
+      todayHost.style.width = `${width}px`;
+      todayHost.style.display = "block";
+      today.autoDetectChanges();
+      await Wait.until(() => expect([...todayHost.classList].filter(t => t.startsWith("nol-tool-call-fold-")).sort())
+        .toEqual(["nol-tool-call-fold-extras"]));
+      const todayTitle = one(".nol-tool-call-title", todayHost).getBoundingClientRect();
+      const todayWord = one(".nol-tool-call-status", todayHost).getBoundingClientRect();
+
+      expect(title.width).toBeGreaterThan(0);
+      expect(texts(".nol-tool-call-duration", todayHost)).toEqual(["20 sec"]);
+      expect(title.width - todayTitle.width).toBeGreaterThan(todayWord.width);
+      AppearanceFixture.expectPixels(timeStart - title.right, AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("space-2"));
+      today.destroy();
     });
 
     it("scrolls in its own box, so its scrollbar runs along the panel's end edge from top to bottom, with the view's padding inside the scrolling content", async () => {

@@ -38,6 +38,7 @@ import { AcpCommands } from "../acp/acp-commands.js";
 import type { ExecutableVersionReader } from "../executables/executable-version.reader.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { JsonlTail } from "../jsonl-tail.js";
+import { ScratchFolder } from "../scratch-folder.js";
 import { SessionFileCarry } from "../session-file-carry.js";
 import { TerminalSignIn } from "../terminal-sign-in.js";
 import { UsualFolder } from "../usual-folder.js";
@@ -782,7 +783,12 @@ export class ClaudeAdapter implements IProviderAdapter {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
     return JSON.stringify([command.executable, request.provider?.id ?? null, profileDir, request.workingDirectory, request.instructions, request.requested.model,
       effort, request.requested.speed, request.requested.mode, request.requested.planFirst, request.requested.contextWindow, environment,
-      request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools]);
+      request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory]);
+  }
+
+  private static writesScratch(scratch: string | null, toolName: string, input: Record<string, unknown>): boolean {
+    const key = Resources.claudeFileToolPathKeys.get(toolName);
+    return !Object.isNullOrUndefined(key) && ScratchFolder.holds(scratch, input[key]);
   }
 
   private createOptions(
@@ -812,8 +818,10 @@ export class ClaudeAdapter implements IProviderAdapter {
         const server = ClaudeAdapter.mcpServerOf(toolName);
         if (server === ProtocolResources.mcpServerName && !Object.isNull(request.tools) && await ClaudeAdapter.runsWithoutAskingAsync(request.tools, toolName, permission.signal))
           return { behavior: Resources.allowBehavior, updatedInput: input };
-        return server !== ProtocolResources.mcpServerName && !ownServers && !Object.isNull(server) && !request.sharedServers.some(t => t.name === server)
-          ? { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied }
+        if (server !== ProtocolResources.mcpServerName && !ownServers && !Object.isNull(server) && !request.sharedServers.some(t => t.name === server))
+          return { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied };
+        return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
+          ? { behavior: Resources.allowBehavior, updatedInput: input }
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID);
       },
       permissionMode: ClaudeAdapter.startModeOf(request),
@@ -825,6 +833,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.model = request.requested.model;
     if (!Object.isNull(effort))
       options.effort = effort;
+    if (!Object.isNull(request.scratchDirectory))
+      options.additionalDirectories = [request.scratchDirectory];
     if (request.isolated) {
       options.env = { ...environment, [Resources.claudeAutoMemoryOffVariable]: Resources.enabledValue };
       options.tools = [];

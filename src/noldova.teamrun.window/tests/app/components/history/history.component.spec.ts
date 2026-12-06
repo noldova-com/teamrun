@@ -51,6 +51,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { KitMessage } from "../../../fixtures/kit-message.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { QuestionRowFixture } from "../../../fixtures/question-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -1714,7 +1715,7 @@ describe("HistoryComponent", () => {
 
     list().reveal(4_860, VirtualListAlign.Start);
     await until(() => expect(store().history()?.find("m4850")?.sequence).toBe(4_850), { timeout: revealLimit });
-    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([false, undefined]);
+    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([true, undefined]);
     expect(question.draft()).not.toBeNull();
     between.resolve(pageOf(new MessagePageParams("c1", 4_950, null, 50).toJson()));
     await until(() => expect(store().history()?.find("m4900")?.sequence).toBe(4_900));
@@ -1746,7 +1747,7 @@ describe("HistoryComponent", () => {
 
     list().reveal(4_860, VirtualListAlign.Start);
     await until(() => expect(store().history()?.find("m4850")?.sequence).toBe(4_850), { timeout: revealLimit });
-    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([false, undefined]);
+    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([true, undefined]);
     between.resolve(pageOf(new MessagePageParams("c1", 4_950, null, 50).toJson()));
     await until(() => expect(store().history()?.find("m4900")?.sequence).toBe(4_900));
     list().reveal(5_000, VirtualListAlign.Start);
@@ -2093,9 +2094,11 @@ describe("HistoryComponent", () => {
       await settle();
 
       expect(texts.filter(t => t !== "Build and test it." && t !== "Thanks.").map(t => headersOf(t))).toEqual([1, 0, 1, 0]);
+      const replies = ["Started the build.", "The build passed.", "One more task ended.", "The tests are running."];
+      expect(replies.map(t => KitMessage.isContinuation(replyOf(t)))).toEqual([false, true, false, true]);
+      replies.forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(replyOf(text)), AppearanceFixture.measureLook(index % 2 === 0 ? "space-6" : "space-3")));
       expect(workedLines()).toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("40s"), null]);
       expect(replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
-      const replies = ["Started the build.", "The build passed.", "One more task ended.", "The tests are running."];
       expect(replies.map(t => [Object.isNull(replyOf(t)?.querySelector(".activity-spinner") ?? null), Object.isNull(replyOf(t)?.querySelector(".activity-step") ?? null)]))
         .toEqual([[true, true], [true, true], [false, false], [true, true]]);
 

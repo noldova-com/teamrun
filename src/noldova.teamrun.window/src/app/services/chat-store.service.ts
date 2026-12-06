@@ -2944,10 +2944,18 @@ export class ChatStoreService {
 
   private async readHistoryAsync(window: ConversationWindow, source: ConversationHistorySource, start: number,
     end: number): Promise<readonly Message[]> {
-    const page = await this.fetchPage(window.conversationId, end, null, end - start);
+    const index = this.indexFor(window.conversationId);
+    index.beginRead(start, end);
+    let page: MessagePage;
+    try {
+      page = await this.fetchPage(window.conversationId, end, null, end - start);
+    }
+    finally {
+      index.endRead(start, end);
+    }
     const kept = page.messages.filter(t => t.sequence < source.length() && (source.heldAt(t.sequence)?.id ?? t.id) === t.id);
     if (this.isHeld(window) && kept.length > 0)
-      this.rememberPage(window, new MessagePage(kept, page.hasEarlier, page.hasLater, page.count));
+      this.rememberBlock(window, new MessagePage(kept, page.hasEarlier, page.hasLater, page.count));
     return page.messages;
   }
 
@@ -3059,6 +3067,12 @@ export class ChatStoreService {
   private rememberPage(window: ConversationWindow, page: MessagePage): void {
     const index = this.indexFor(window.conversationId);
     index.rememberPage(page);
+    window.index.set(index.entries);
+  }
+
+  private rememberBlock(window: ConversationWindow, page: MessagePage): void {
+    const index = this.indexFor(window.conversationId);
+    index.rememberBlock(page);
     window.index.set(index.entries);
   }
 

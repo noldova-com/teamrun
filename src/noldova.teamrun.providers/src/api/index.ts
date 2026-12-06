@@ -281,6 +281,7 @@ export { FxEnvironment } from "../services/fx/fx-environment.js";
 export { FxUsageReader } from "../services/fx/fx-usage.reader.js";
 export { ImageDataReader } from "../services/image-data.reader.js";
 export { SavedImageFile } from "../services/saved-image-file.js";
+export { ScratchFolder } from "../services/scratch-folder.js";
 export { AbortTimer } from "../services/process/abort-timer.js";
 export { CommandRunner } from "../services/process/command-runner.js";
 export { NodeProcessStarter } from "../services/process/node-process-starter.js";
