@@ -2,7 +2,7 @@
 
 This page shows the parts of TeamRun's window, and where to find each thing.
 
-![The whole window at its default size: the Explorer on the left, a chat in the middle, Background tasks, Pages and Plans on the right, and Activity and Changes at the bottom](/screenshots/window-tour.png)
+![The whole window at its default size: the Explorer with Git beside it on the left, a new chat in the middle, Background tasks and Pages above Plans and Sub-agents on the right, and Activity and Changes as icons on the collapsed bottom dock](/screenshots/window-tour.png)
 
 ## The parts of the window
 
