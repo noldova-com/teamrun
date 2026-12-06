@@ -125,6 +125,15 @@ describe("OrganizationViewComponent", () => {
   const checks = (): CheckedLabel[] => menuItems().map(t => new CheckedLabel(t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? null, t.getAttribute("aria-checked")));
   const tree = (): unknown[] => unitsOf(one(".chart .tree")).map(shape);
   const reports = (): string[] => reportsOf(one(".chart .tree"));
+  const measuredAsync = async (): Promise<void> => {
+    await Wait.until(() => {
+      const canvas = one(".chart > nol-canvas");
+      const zoom = new DOMMatrixReadOnly(getComputedStyle(one(".chart .nol-canvas-plane")).transform).a;
+      const view = one(".chart .nol-canvas-map-view");
+      AppearanceFixture.expectPixels(Number(view.getAttribute("width")) * zoom, canvas.clientWidth);
+      AppearanceFixture.expectPixels(Number(view.getAttribute("height")) * zoom, canvas.clientHeight);
+    });
+  };
   const fittedAsync = async (): Promise<void> => {
     await Wait.until(() => expect(new DOMMatrixReadOnly(getComputedStyle(one(".chart .nol-canvas-plane")).transform).e).toBeGreaterThan(0));
   };
@@ -471,7 +480,7 @@ describe("OrganizationViewComponent", () => {
 
     await openMenu(one(".top .cards-show"));
     menuItem("Usage today").click();
-    await Wait.until(() => expect(saves).toHaveLength(1));
+    await Wait.until(() => expect([saves.length, ChatStoreService.of(context).planUsageOf("codex", "a1")?.windows.length]).toEqual([1, 1]));
     await fixture.whenStable();
 
     expect([shows("Alice"), shows("Bob"), all(".usage")]).toEqual([["Idle"], ["Idle"], []]);
@@ -975,6 +984,7 @@ describe("OrganizationViewComponent", () => {
       element().style.height = "60rem";
       one(".top .edit").click();
       await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("true"));
+      await measuredAsync();
       const map = one(".chart .nol-canvas-map-toggle").getAttribute("aria-pressed");
       one(".chart .nol-canvas-map-toggle").click();
       await Wait.until(() => expect(one(".chart .nol-canvas-map-toggle").getAttribute("aria-pressed")).not.toBe(map));
@@ -2068,9 +2078,10 @@ describe("OrganizationViewComponent", () => {
       await Wait.until(() => {
         expect([saves.length, looks()]).toEqual([1, ["forumChat", true, "false"]]);
         AppearanceFixture.expectPixels(box(".chart").width, box(".body").width);
-        for (const [index, value] of place().entries())
-          AppearanceFixture.expectPixels(value, shownPlace[index] ?? Number.NaN);
       });
+      await measuredAsync();
+      for (const [index, value] of place().entries())
+        AppearanceFixture.expectPixels(value, shownPlace[index] ?? Number.NaN);
       const hiddenLooks = looks();
       const hiddenChart = box(".chart");
       const hiddenBody = box(".body");
@@ -2206,6 +2217,7 @@ describe("OrganizationViewComponent", () => {
         expect(all("nol-teamrun-organization-card").length).toBe(4);
       };
       await create();
+      await fittedAsync();
       await expectPlacedAsync();
 
       element().style.width = width;
@@ -2235,6 +2247,7 @@ describe("OrganizationViewComponent", () => {
       element().style.height = "76rem";
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
+      await fittedAsync();
       await Wait.until(() => {
         const host = element().getBoundingClientRect();
         const top = box(".top");
@@ -2528,13 +2541,7 @@ describe("OrganizationViewComponent", () => {
         await create();
         element().style.width = `${width}rem`;
         element().style.height = "40rem";
-        await Wait.until(() => {
-          const canvas = one(".chart > nol-canvas");
-          const zoom = new DOMMatrixReadOnly(getComputedStyle(one(".chart .nol-canvas-plane")).transform).a;
-          const view = one(".chart .nol-canvas-map-view");
-          AppearanceFixture.expectPixels(Number(view.getAttribute("width")) * zoom, canvas.clientWidth);
-          AppearanceFixture.expectPixels(Number(view.getAttribute("height")) * zoom, canvas.clientHeight);
-        });
+        await measuredAsync();
         one(".chart .nol-canvas-fit").click();
         await fixture.whenStable();
         const space = (n: number): number => AppearanceFixture.measureLook(`space-${n}`);
