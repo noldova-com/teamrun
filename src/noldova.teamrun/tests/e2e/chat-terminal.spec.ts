@@ -140,13 +140,7 @@ const quitAsync = async (app: TeamRunApp, pids: readonly number[], isWorking: bo
   expect(runtime.map(t => t.name)).not.toEqual([]);
   const known = new Set(runtime.map(t => t.pid));
   const started = [...pids.map(t => TeamRunApp.processOf(t)).filter(t => t !== null).filter(t => !known.has(t.pid)), ...runtime];
-  if (isWorking) {
-    const quitting = app.quitAsync();
-    await app.page.getByRole("dialog", { name: "Work is still running" }).getByRole("button", { name: "Stop the work and quit" }).click({ timeout: 60_000 });
-    expect(await quitting).toContain("\"outcome\":\"Quit\"");
-  }
-  else
-    expect(app.quit()).toContain("\"outcome\":\"Quit\"");
+  expect(isWorking ? await app.quitStoppingWorkAsync() : app.quit()).toContain("\"outcome\":\"Quit\"");
   expect(await app.waitForExitAsync()).toBe(0);
   try {
     await expect.poll(() => TeamRunApp.aliveOf(started).map(t => `${t.name} (${t.pid})`), TeamRunApp.pollOf(30_000)).toEqual([]);

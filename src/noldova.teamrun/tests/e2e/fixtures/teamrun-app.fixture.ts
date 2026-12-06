@@ -54,6 +54,11 @@ export class TeamRunApp {
   private static readonly REFUSED_PREFIX: string = "refused ";
   private static readonly WORK_PREFIX: string = "tre-";
   private static readonly QUIT_TIMEOUT: number = 90_000;
+  private static readonly QUIT_WAIT_SECONDS: number = 30;
+  private static readonly QUIT_ARGUMENTS: readonly string[] = ["quit", "--json", "--timeout", String(TeamRunApp.QUIT_WAIT_SECONDS)];
+  private static readonly QUIT_QUESTION_TIMEOUT: number = TeamRunApp.QUIT_WAIT_SECONDS * 1_000;
+  private static readonly QUIT_QUESTION: string = "Work is still running";
+  private static readonly STOP_AND_QUIT: string = "Stop the work and quit";
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
@@ -261,6 +266,10 @@ export class TeamRunApp {
 
   private static removeWork(work: string): void {
     rmSync(work, { recursive: true, force: true, maxRetries: TeamRunApp.REMOVE_RETRIES, retryDelay: TeamRunApp.REMOVE_RETRY_DELAY });
+  }
+
+  private static cliEnvironment(): NodeJS.ProcessEnv {
+    return { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
   }
 
   private static prepareWork(platform: NodeJS.Platform, work: string): void {
@@ -476,21 +485,18 @@ export class TeamRunApp {
   }
 
   public quit(): string {
-    return this.run(["quit", "--json", "--timeout", "30"]);
+    return this.run(TeamRunApp.QUIT_ARGUMENTS);
   }
 
-  public async quitAsync(): Promise<string> {
-    const quitting = spawn(TeamRunApp.electron, this.cliArgumentsOf(["quit", "--json", "--timeout", "30"]),
-      { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, timeout: TeamRunApp.QUIT_TIMEOUT, killSignal: "SIGKILL" });
-    let output = "";
-    quitting.stdout.setEncoding("utf8").on("data", (t: string) => {
-      output += t;
+  public async quitStoppingWorkAsync(): Promise<string> {
+    const quitting = this.startQuitAsync();
+    const stop = this.page.getByRole("dialog", { name: TeamRunApp.QUIT_QUESTION }).getByRole("button", { name: TeamRunApp.STOP_AND_QUIT });
+    await stop.waitFor({ timeout: TeamRunApp.QUIT_QUESTION_TIMEOUT });
+    await stop.click({ noWaitAfter: true }).catch((error: unknown) => {
+      if (!this.page.isClosed())
+        throw error;
     });
-    quitting.stderr.setEncoding("utf8").on("data", (t: string) => {
-      output += t;
-    });
-    const [status]: unknown[] = await once(quitting, "close");
-    return `${String(status)} ${output.trim()}`;
+    return await quitting;
   }
 
   public editStoredLayout(edit: (layout: unknown) => unknown): unknown {
@@ -514,13 +520,8 @@ export class TeamRunApp {
   }
 
   public run(args: readonly string[]): string {
-    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
-      TeamRunApp.QUIT_TIMEOUT);
+    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, TeamRunApp.QUIT_TIMEOUT);
     return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
-  }
-
-  private cliArgumentsOf(args: readonly string[]): string[] {
-    return [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`];
   }
 
   public runtimeProcesses(): readonly StartedProcess[] {
@@ -643,6 +644,24 @@ export class TeamRunApp {
     if (!existsSync(log))
       return [];
     return readFileSync(log, "utf8").split(/\r?\n/).filter(t => t.startsWith(TeamRunApp.REFUSED_PREFIX)).map(t => t.slice(TeamRunApp.REFUSED_PREFIX.length));
+  }
+
+  private cliArgumentsOf(args: readonly string[]): string[] {
+    return [TeamRunApp.CLI, ...args, `--device-dir=${this.device}`, `--data-dir=${this.data}`];
+  }
+
+  private async startQuitAsync(): Promise<string> {
+    const quitting = spawn(TeamRunApp.electron, this.cliArgumentsOf(TeamRunApp.QUIT_ARGUMENTS),
+      { env: TeamRunApp.cliEnvironment(), timeout: TeamRunApp.QUIT_TIMEOUT, killSignal: "SIGKILL" });
+    let output = "";
+    quitting.stdout.setEncoding("utf8").on("data", (t: string) => {
+      output += t;
+    });
+    quitting.stderr.setEncoding("utf8").on("data", (t: string) => {
+      output += t;
+    });
+    const [status]: unknown[] = await once(quitting, "close");
+    return `${String(status)} ${output.trim()}`;
   }
 
   private removeHeldWork(): void {
