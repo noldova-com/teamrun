@@ -13,6 +13,7 @@ import { constants } from "node:os";
 import path from "node:path";
 import { Duplex, PassThrough, Writable } from "node:stream";
 
+import { ProcessIdentity } from "@noldova/context.processes";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { SharedMcpLauncher } from "@noldova/teamrun.providers";
@@ -554,7 +555,7 @@ export class SharedMcpLauncherTests {
     using directory = new TemporaryDirectory();
     const pidFile = directory.resolve("child.pid");
     const server = spawnSync(process.execPath, ["-e", SharedMcpLauncherTests.LEAVING_SCRIPT, pidFile, SharedMcpLauncherTests.KEEP_SCRIPT], { windowsHide: true });
-    const child = Number(readFileSync(pidFile, "utf8"));
+    const child = await ProcessIdentity.readAsync(Number(readFileSync(pidFile, "utf8")));
     try {
       const host = new FakeLauncherHost();
       host.pid = process.pid;
@@ -565,18 +566,17 @@ export class SharedMcpLauncherTests {
       await running;
       const [powershell] = recorder.starts;
       const script = Buffer.from(String(powershell?.args[3]), "base64").toString("utf16le");
-      const kept = SharedMcpLauncherTests.runs(child);
+      const kept = await SharedMcpLauncherTests.holdsAsync(child);
 
       const answer = spawnSync(String(powershell?.command), ["-NoProfile", "-NonInteractive", "-Command",
         `${script}; [Console]::Out.Write('${SharedMcpLauncherTests.MODULES}' + @(Get-Module).Count)`], { encoding: "utf8" });
-      await Wait.until(() => !SharedMcpLauncherTests.runs(child), "The exited server's child still ran.", SharedMcpLauncherTests.UNBOUNDED);
+      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(child), "The exited server's child still ran.", SharedMcpLauncherTests.UNBOUNDED);
 
-      Assert.areEqual(JSON.stringify([0, false, true, 0, `${SharedMcpLauncherTests.MODULES}0`]),
-        JSON.stringify([server.status, SharedMcpLauncherTests.runs(Number(server.pid)), kept, answer.status, answer.stdout.trim()]));
+      Assert.areEqual(JSON.stringify([0, true, 0, `${SharedMcpLauncherTests.MODULES}0`]), JSON.stringify([server.status, kept, answer.status, answer.stdout.trim()]));
     }
     finally {
-      if (SharedMcpLauncherTests.runs(child))
-        process.kill(child);
+      if (!Object.isUndefined(child) && await SharedMcpLauncherTests.holdsAsync(child))
+        process.kill(child.processId);
     }
   }
 
@@ -929,6 +929,13 @@ export class SharedMcpLauncherTests {
   private static held(): (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess {
     return (command, args, options) => args.includes(SharedMcpLauncher.watchOption) ? SharedMcpLauncherTests.watching(new PassThrough())()
       : spawn(command, args, { ...options, stdio: ["ignore", "ignore", "ignore", "pipe"] });
+  }
+
+  private static async holdsAsync(identity: ProcessIdentity | undefined): Promise<boolean> {
+    if (Object.isUndefined(identity))
+      return false;
+    const now = await ProcessIdentity.readAsync(identity.processId);
+    return !Object.isUndefined(now) && now.startTime === identity.startTime;
   }
 
   private static runs(processId: number): boolean {
