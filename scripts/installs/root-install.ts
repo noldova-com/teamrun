@@ -60,11 +60,11 @@ export class RootInstall {
   }
 
   private static formatRetry(requests: readonly string[], pause: number): string {
-    return `npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:\n${requests.map(t => `${t}\n`).join("")}`;
+    return `npm ci stopped on a read that stalled, a connection that was reset or one that went idle, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:\n${requests.map(t => `${t}\n`).join("")}`;
   }
 
   private static formatOutOfTime(): string {
-    return `npm ci stopped on a read that stalled, and another run would start more than ${RootInstall.RETRY_LIMIT / 60000} minutes after the first, so the install fails.\n`;
+    return `npm ci stopped on a read that stalled, a connection that was reset or one that went idle, and another run would start more than ${RootInstall.RETRY_LIMIT / 60000} minutes after the first, so the install fails.\n`;
   }
 
   public async runAsync(): Promise<number> {
