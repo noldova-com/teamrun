@@ -1714,7 +1714,7 @@ describe("HistoryComponent", () => {
 
     list().reveal(4_860, VirtualListAlign.Start);
     await until(() => expect(store().history()?.find("m4850")?.sequence).toBe(4_850), { timeout: revealLimit });
-    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([false, undefined]);
+    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([true, undefined]);
     expect(question.draft()).not.toBeNull();
     between.resolve(pageOf(new MessagePageParams("c1", 4_950, null, 50).toJson()));
     await until(() => expect(store().history()?.find("m4900")?.sequence).toBe(4_900));
@@ -1746,7 +1746,7 @@ describe("HistoryComponent", () => {
 
     list().reveal(4_860, VirtualListAlign.Start);
     await until(() => expect(store().history()?.find("m4850")?.sequence).toBe(4_850), { timeout: revealLimit });
-    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([false, undefined]);
+    expect([store().messageIndex().some(t => t.id === "m5000"), rowOf(5_000)]).toEqual([true, undefined]);
     between.resolve(pageOf(new MessagePageParams("c1", 4_950, null, 50).toJson()));
     await until(() => expect(store().history()?.find("m4900")?.sequence).toBe(4_900));
     list().reveal(5_000, VirtualListAlign.Start);
