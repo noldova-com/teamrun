@@ -117,6 +117,32 @@ describe("ClippedContentService", () => {
     expect(service.withLoaded(shown).details[3]?.payload).toEqual({ imageData: "whole" });
   });
 
+  it("loads a call whose card named no steps of its own from the call's own step", async () => {
+    const output = new MessageDetail(2, DetailKind.Command, "> ls", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 5)]);
+    const shown = message.withDetails([...message.details, output]);
+    context.answer(MethodName.MessageContentRead, () => new ContentRange("whole", 5, true).toJson());
+
+    await service.loadCallAsync(shown, "2");
+
+    expect(context.requests.map(t => MessageContentReadParams.fromJson(t.parameters).sequence)).toEqual([2]);
+    expect(service.withLoaded(shown).details[2]?.text).toBe("whole");
+  });
+
+  it("reads a shown value once, not again while it loads or once it has loaded", async () => {
+    const text = new MessageDetail(2, DetailKind.Text, "t", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 5)]);
+    const shown = message.withDetails([...message.details, text]);
+    const pending = new DeferredResponse();
+    context.answer(MethodName.MessageContentRead, () => pending.promise);
+
+    service.loadShown(shown);
+    service.loadShown(shown);
+    pending.resolve(new ContentRange("whole", 5, true).toJson());
+    await Wait.until(() => expect(service.withLoaded(shown).details[2]?.text).toBe("whole"));
+    service.loadShown(shown);
+
+    expect(context.count(MethodName.MessageContentRead)).toBe(1);
+  });
+
   it("loads a reply text of any length on its own, up to what a card shows well, and ends it with a line saying how much it shows", async () => {
     const range = 1024 * 1024;
     const total = Resources.outputShownLength + range;

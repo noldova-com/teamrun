@@ -150,6 +150,34 @@ export class WireContentTests {
     Assert.areEqual(JSON.stringify(small.toJson()), JSON.stringify(WireContent.replyOf(MethodName.MessagePage, forward, small.toJson())));
   }
 
+  @TestMethod
+  public leavesAPageWithoutMessagesAndADetailThatIsNoObjectAsTheyAre(): void {
+    const long = new MessageDetail(1, DetailKind.Text, "t".repeat(ProtocolResources.contentClipLength + 1), null, "t");
+    const message = { ...WireContentTests.message(1, [long]).toJson(), details: [7, long.toJson()] };
+    const params = new MessagePageParams("c1", null, null, 50).toJson();
+
+    const reply = WireContent.replyOf(MethodName.MessageDetails, null, message);
+
+    Assert.areEqual(JSON.stringify({ count: 0 }), JSON.stringify(WireContent.replyOf(MethodName.MessagePage, params, { count: 0 })));
+    Assert.isTrue(JSON.stringify(reply).includes("\"details\":[7,{"));
+    Assert.isTrue(WireContent.lengthOf(reply) < ProtocolResources.contentPreviewLength * 2);
+  }
+
+  @TestMethod
+  public addsClipsToAnEventDetailThatHasNoneOrKeepsThoseItHolds(): void {
+    const detail = { sequence: 0, kind: DetailKind.Text, text: "t".repeat(ProtocolResources.contentClipLength + 1) };
+    const held = { path: "$.\"payload\".\"a\"", length: 300_000 };
+    const clip = { path: "$.\"text\"", length: detail.text.length };
+
+    const event = WireContent.eventOf({ messageId: "m1", detail });
+    const again = WireContent.eventOf({ messageId: "m1", detail: { ...detail, clips: [held] } });
+
+    Assert.areEqual(JSON.stringify({ messageId: "m1", detail: { ...detail, text: "t".repeat(ProtocolResources.contentPreviewLength), clips: [clip] } }),
+      JSON.stringify(event));
+    Assert.areEqual(JSON.stringify({ messageId: "m1", detail: { ...detail, text: "t".repeat(ProtocolResources.contentPreviewLength), clips: [held, clip] } }),
+      JSON.stringify(again));
+  }
+
   private static page(): MessagePage {
     return new MessagePage([1, 2, 3, 4].map(t => WireContentTests.large(t)), false, false, 4);
   }

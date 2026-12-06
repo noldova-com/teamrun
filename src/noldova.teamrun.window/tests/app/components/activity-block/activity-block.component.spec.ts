@@ -8,8 +8,8 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { AttachmentContent, DetailKind, FileChangeSummary, type Message, MessageDetail, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, SubAgent,
-  SubAgentStatus } from "@noldova/teamrun.protocol";
+import { AttachmentContent, ContentClip, ContentRange, DetailKind, FileChangeSummary, type Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName,
+  PlanStep, PlanStepStatus, ReplyPlan, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { Announcer, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -18,7 +18,7 @@ import { userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
-import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -242,6 +242,23 @@ describe("ActivityBlockComponent", () => {
     fixture.componentRef.setInput("changedFiles", ["add", "update", "update"].map((t, i) => new FileChangeSummary(`${i}.ts`, t, 1, 0, true)));
     fixture.detectChanges();
     expect(summary()).toBe("Ran 1 command, added 1 file, edited 2 files, read 1 file");
+  });
+
+  it("loads the output the runtime clipped from an open step's card when the card asks for it", async () => {
+    const clip = new ContentClip("$.\"text\"", 300_000);
+    const clipped: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp, null, [clip])
+    ]);
+    const context = SampleData.createContext().answer(MethodName.MessageContentRead, () => new ContentRange("> ls\nfile.txt\nmore.txt", 300_000, true).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([0]));
+
+    render(expansion, clipped);
+
+    await Wait.until(() => expect(context.count(MethodName.MessageContentRead)).toBe(1));
+    const read = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead)).map(t => MessageContentReadParams.fromJson(t.parameters));
+    expect(read.map(t => [t.messageId, t.sequence, t.path, t.offset])).toEqual([[clipped.id, 0, clip.path, 0]]);
   });
 
   it("remembers in the reply's expansion which steps are open and which show all their lines", async () => {

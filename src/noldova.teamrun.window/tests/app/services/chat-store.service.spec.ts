@@ -1595,6 +1595,23 @@ describe("ChatStoreService", () => {
       new MessagePageParams("c1", 2, null, 2).toJson(), new MessagePageParams("c1", 1, null, 1).toJson()]);
   });
 
+  it("stops filling a block of rows when a page the runtime says has earlier messages comes back empty, and fails the read", async () => {
+    context.answer(MethodName.MessagePage, t => {
+      const before = MessagePageParams.fromJson(t).beforeSequence;
+      const newest = pageOf(numbered, t).messages.at(-1);
+      const kept = Object.isUndefined(newest) || (!Object.isNull(before) && before !== 3) ? [] : [newest];
+      return new MessagePage(kept, true, false, numbered.length).toJson();
+    });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const opened = context.count(MethodName.MessagePage);
+
+    await expect(store.history()?.readAsync(0, 3)).rejects.toThrow("The messages from 0 to 2 did not come back in order.");
+
+    expect(context.count(MethodName.MessagePage) - opened).toBe(2);
+    expect(context.requests.slice(-2).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3).toJson(), new MessagePageParams("c1", 2, null, 2).toJson()]);
+  });
+
   it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one or one of a chat whose history isn't open doesn't", async () => {
     const planned = new Message("m4", "c1", 4, MessageAuthor.Provider, "m3", MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
