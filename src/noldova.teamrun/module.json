@@ -4,7 +4,7 @@
   "displayName": "TeamRun",
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
-  "dependencies": { "checkpoints": "0.0.14", "terminal": "0.0.18" },
+  "dependencies": { "checkpoints": "0.0.14", "terminal": "0.0.19" },
   "optionalDependencies": { "browser": "0.0.8", "computer-use": "0.0.3", "git": "0.0.28", "git-github": "0.0.28" },
   "noldovaDesktop": ">=0.0.36 <0.1.0",
   "contributes": {
@@ -58,8 +58,10 @@
       "teamrun_list_projects", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_approvals", "teamrun_list_providers",
       "teamrun_check_provider", "teamrun_list_teammates", "teamrun_open_panel", "teamrun_close_panel", "teamrun_open_project",
       "teamrun_forget_project", "teamrun_create_chat", "teamrun_rename_chat", "teamrun_move_chat", "teamrun_delete_chat", "teamrun_add_teammate_to_chat",
-      "teamrun_remove_teammate_from_chat", "teamrun_send_message", "teamrun_message_report", "teamrun_organization_place", "teamrun_start_sub_agent", "teamrun_wait_sub_agents", "teamrun_stop_sub_agent", "teamrun_run_in_background", "teamrun_cancel_replies", "teamrun_create_teammate", "teamrun_update_teammate",
-      "teamrun_delete_teammate", "teamrun_show_page", "teamrun_list_pages", "teamrun_read_page", "teamrun_edit_page",
+      "teamrun_remove_teammate_from_chat", "teamrun_send_message", "teamrun_message_report", "teamrun_organization_place", "teamrun_read_organization", "teamrun_start_sub_agent", "teamrun_wait_sub_agents", "teamrun_stop_sub_agent", "teamrun_run_in_background", "teamrun_cancel_replies", "teamrun_create_teammate", "teamrun_update_teammate",
+      "teamrun_delete_teammate", "teamrun_create_organization", "teamrun_rename_organization", "teamrun_move_organization",
+      "teamrun_delete_organization", "teamrun_create_unit_type", "teamrun_rename_unit_type", "teamrun_delete_unit_type", "teamrun_create_unit", "teamrun_update_unit", "teamrun_move_unit", "teamrun_delete_unit", "teamrun_place_teammate",
+      "teamrun_remove_teammate_from_organization", "teamrun_show_page", "teamrun_list_pages", "teamrun_read_page", "teamrun_edit_page",
       "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_add_artboard", "teamrun_canvas_revise_artboard", "teamrun_canvas_arrange"
     ],
     "cliCommands": [

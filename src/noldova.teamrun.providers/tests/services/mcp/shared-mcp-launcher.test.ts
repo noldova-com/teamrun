@@ -13,6 +13,7 @@ import { constants } from "node:os";
 import path from "node:path";
 import { Duplex, PassThrough, Writable } from "node:stream";
 
+import { ProcessIdentity } from "@noldova/context.processes";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { SharedMcpLauncher } from "@noldova/teamrun.providers";
@@ -35,6 +36,7 @@ export class SharedMcpLauncherTests {
   private static readonly SELF_LISTED: string = "$self = ";
   private static readonly MODULES: string = "modules ";
   private static readonly UNBOUNDED: number = Number.POSITIVE_INFINITY;
+  private static readonly ENDING: number = 30_000;
   private static readonly END_LOOP: string = "foreach ($process in $ending)";
   private static readonly CIM_SESSION: string = "$cim = ";
   private static readonly LEAVING_SCRIPT: string = "const child = require(\"node:child_process\").spawn(process.execPath, [\"-e\", process.argv[2]], "
@@ -356,27 +358,28 @@ export class SharedMcpLauncherTests {
       { stdio: "ignore", windowsHide: true });
     await Wait.until(() => existsSync(ids) && readFileSync(ids, "utf8").endsWith("\n"), "The launcher did not write its process ids.", SharedMcpLauncherTests.UNBOUNDED);
     await Wait.until(() => existsSync(`${ids}.server`) && readFileSync(`${ids}.server`, "utf8").length > 0, "The server did not write its process ids.", SharedMcpLauncherTests.UNBOUNDED);
-    const [watch = 0, server = 0] = readFileSync(ids, "utf8").trimEnd().split(" ").map(Number);
-    const startedByServer = Number(readFileSync(`${ids}.server`, "utf8"));
+    const [watchId = 0, serverId = 0] = readFileSync(ids, "utf8").trimEnd().split(" ").map(Number);
+    const [watch, server, startedByServer] = await Promise.all([watchId, serverId, Number(readFileSync(`${ids}.server`, "utf8"))].map(t => ProcessIdentity.readAsync(t)));
     const died = once(launcher, "exit");
     launcher.kill();
     await died;
     const host = new FakeLauncherHost();
-    host.pid = watch;
+    host.pid = watchId;
     host.ppid = Number(launcher.pid);
 
     try {
       const running = new SharedMcpLauncher("win32", { ...process.env }, "node", "launch.js", host).runAsync(true, ["--watch"]);
       host.stdin.end();
       await running;
-      await Wait.until(() => !SharedMcpLauncherTests.runs(server), "The server process still ran.", SharedMcpLauncherTests.UNBOUNDED);
-      await Wait.until(() => !SharedMcpLauncherTests.runs(startedByServer), "The process the server started still ran.", SharedMcpLauncherTests.UNBOUNDED);
+      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(server), "The server process still ran.", SharedMcpLauncherTests.ENDING);
+      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(startedByServer), "The process the server started still ran.", SharedMcpLauncherTests.ENDING);
 
-      Assert.isTrue(SharedMcpLauncherTests.runs(watch));
+      Assert.isTrue(await SharedMcpLauncherTests.holdsAsync(watch));
     }
     finally {
-      for (const id of [watch, server, startedByServer].filter(t => SharedMcpLauncherTests.runs(t)))
-        process.kill(id);
+      for (const identity of [watch, server, startedByServer])
+        if (!Object.isUndefined(identity) && await SharedMcpLauncherTests.holdsAsync(identity))
+          process.kill(identity.processId);
     }
   }
 
@@ -554,7 +557,7 @@ export class SharedMcpLauncherTests {
     using directory = new TemporaryDirectory();
     const pidFile = directory.resolve("child.pid");
     const server = spawnSync(process.execPath, ["-e", SharedMcpLauncherTests.LEAVING_SCRIPT, pidFile, SharedMcpLauncherTests.KEEP_SCRIPT], { windowsHide: true });
-    const child = Number(readFileSync(pidFile, "utf8"));
+    const child = await ProcessIdentity.readAsync(Number(readFileSync(pidFile, "utf8")));
     try {
       const host = new FakeLauncherHost();
       host.pid = process.pid;
@@ -565,18 +568,17 @@ export class SharedMcpLauncherTests {
       await running;
       const [powershell] = recorder.starts;
       const script = Buffer.from(String(powershell?.args[3]), "base64").toString("utf16le");
-      const kept = SharedMcpLauncherTests.runs(child);
+      const kept = await SharedMcpLauncherTests.holdsAsync(child);
 
       const answer = spawnSync(String(powershell?.command), ["-NoProfile", "-NonInteractive", "-Command",
         `${script}; [Console]::Out.Write('${SharedMcpLauncherTests.MODULES}' + @(Get-Module).Count)`], { encoding: "utf8" });
-      await Wait.until(() => !SharedMcpLauncherTests.runs(child), "The exited server's child still ran.", SharedMcpLauncherTests.UNBOUNDED);
+      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(child), "The exited server's child still ran.", SharedMcpLauncherTests.ENDING);
 
-      Assert.areEqual(JSON.stringify([0, false, true, 0, `${SharedMcpLauncherTests.MODULES}0`]),
-        JSON.stringify([server.status, SharedMcpLauncherTests.runs(Number(server.pid)), kept, answer.status, answer.stdout.trim()]));
+      Assert.areEqual(JSON.stringify([0, true, 0, `${SharedMcpLauncherTests.MODULES}0`]), JSON.stringify([server.status, kept, answer.status, answer.stdout.trim()]));
     }
     finally {
-      if (SharedMcpLauncherTests.runs(child))
-        process.kill(child);
+      if (!Object.isUndefined(child) && await SharedMcpLauncherTests.holdsAsync(child))
+        process.kill(child.processId);
     }
   }
 
@@ -929,6 +931,13 @@ export class SharedMcpLauncherTests {
   private static held(): (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess {
     return (command, args, options) => args.includes(SharedMcpLauncher.watchOption) ? SharedMcpLauncherTests.watching(new PassThrough())()
       : spawn(command, args, { ...options, stdio: ["ignore", "ignore", "ignore", "pipe"] });
+  }
+
+  private static async holdsAsync(identity: ProcessIdentity | undefined): Promise<boolean> {
+    if (Object.isUndefined(identity))
+      return false;
+    const now = await ProcessIdentity.readAsync(identity.processId);
+    return !Object.isUndefined(now) && now.startTime === identity.startTime;
   }
 
   private static runs(processId: number): boolean {

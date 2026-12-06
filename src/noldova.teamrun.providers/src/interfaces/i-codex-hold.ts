@@ -18,4 +18,5 @@ export interface ICodexHold {
   effort: string | null;
   cwd: string | null;
   params: string | null;
+  scratch: string | null;
 }

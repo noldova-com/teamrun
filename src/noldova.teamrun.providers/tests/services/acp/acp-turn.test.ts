@@ -7,10 +7,11 @@
  */
 
 import { once } from "node:events";
+import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTurn, GrokToolGate, type IAcpPlanReader, Resources, SavedImage, StartedProcess }
@@ -280,6 +281,27 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async allowsAnEditOnlyInsideTheChatsScratchFolderWithoutAskingEvenWhileItPlansAndAsksForEveryOtherRequest(planning: boolean): Promise<void> {
+    const scratch = resolve("/data/scratch/c1");
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null, null,
+      undefined, [], undefined, undefined, false, planning, null, false, null, scratch);
+    listener.decisions.push("yes", "yes", "yes", "yes", "yes", "yes", "yes", "yes");
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    const answers = [await AcpTurnTests.askToEditAsync(turn, "in", "edit", [join(scratch, "probe.js"), join(scratch, "deep", "notes.md")]),
+      await AcpTurnTests.askToEditAsync(turn, "mixed", "edit", [join(scratch, "a"), resolve("/repo/a.ts")]), await AcpTurnTests.askToEditAsync(turn, "unplaced", "edit", []),
+      await AcpTurnTests.askToEditAsync(turn, "escaped", "edit", [join(scratch, "..", "c2", "x.js")]), await AcpTurnTests.askToEditAsync(turn, "relative", "edit", ["probe.js"]),
+      await AcpTurnTests.askToEditAsync(turn, "run", "execute", [join(scratch, "x")]), await AcpTurnTests.askWithToolCallAsync(turn, "unlocated", {}),
+      await AcpTurnTests.askWithToolCallAsync(turn, "pathless", { locations: [{ line: 3 }] })];
+
+    Assert.isTrue(answers.every(t => JSON.stringify(t) === JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } })));
+    Assert.areEqual(["mixed", "unplaced", "escaped", "relative", "run", "unlocated", "pathless"].map(t => `s:${t}`).join(","), listener.asks.map(t => t.providerRequestId).join(","));
+  }
+
+  @TestMethod
   public async deniesStaleInvalidAndUnsupportedPermissionRequests(): Promise<void> {
     const listener = new RecordingTurnListener();
     const controller = new AbortController();
@@ -447,6 +469,15 @@ export class AcpTurnTests {
     const answer = await turn.onRequest("9", "x.ai/hooks/run", AcpTurnTests.hookOf("write", "write"));
 
     Assert.areEqual(JSON.stringify({ decision: "deny", reason: Resources.formatReadOnlyToolRefused("Grok", "Grok tool") }), JSON.stringify(answer));
+  }
+
+  private static askToEditAsync(turn: AcpTurn, id: string, kind: string, paths: readonly string[]): Promise<unknown> {
+    return AcpTurnTests.askWithToolCallAsync(turn, id, { kind, locations: paths.map(t => ({ path: t })) });
+  }
+
+  private static askWithToolCallAsync(turn: AcpTurn, id: string, toolCall: JsonObject): Promise<unknown> {
+    return turn.onRequest(id, "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: id, title: "Write", kind: "edit", ...toolCall },
+      options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }, { optionId: "no", name: "Reject", kind: "reject_once" }] }));
   }
 
   private static async gateAnswersAsync(readOnlyChat: boolean, planning: boolean): Promise<string> {

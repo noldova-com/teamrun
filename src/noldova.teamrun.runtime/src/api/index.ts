@@ -62,6 +62,7 @@ export { OutsideConnectionMethod } from "../services/outside-connection-method.j
 export { OutsideSessions } from "../services/outside-sessions.js";
 export { RuntimeToolSessions } from "../services/runtime-tool-sessions.js";
 export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
+export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";
 export { SendTool } from "../services/send-tool.js";
 export { ServedCalls } from "../services/served-calls.js";

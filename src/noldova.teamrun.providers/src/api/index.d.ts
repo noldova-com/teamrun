@@ -5224,6 +5224,10 @@ export declare class Resources {
    */
   public static readonly codexUnknownPlan: string;
   public static readonly workspaceWriteSandbox: string;
+  /**
+   * Codex's setting for its workspace-write sandbox, whose `writable_roots` a new thread gets the chat's scratch folder in: `sandbox_workspace_write`.
+   */
+  public static readonly codexWorkspaceWriteSetting: string;
   /** Codex's sandbox that lets it read files and change none: `read-only`. */
   public static readonly readOnlySandbox: string;
   /** Codex's sandbox that lets it change any file and use the network: `danger-full-access`. */
@@ -5895,6 +5899,7 @@ export declare class Resources {
   public static readonly claudeCommandTools: readonly string[];
   public static readonly claudePowerShellTool: string;
   public static readonly claudeEditToolPattern: RegExp;
+  public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string>;
   public static readonly claudeMcpToolPattern: string;
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;
@@ -6137,6 +6142,7 @@ export declare class Resources {
   public static readonly copilotMcpConfigFile: string;
   public static readonly copilotMcpServersField: string;
   public static readonly missingFileCode: string;
+  public static readonly scratchFileSystemErrorCodes: readonly string[];
   public static readonly copilotProjectMcpFile: string;
   public static readonly copilotGitHubFolder: string;
   public static readonly copilotMcpFile: string;
@@ -11161,6 +11167,28 @@ export declare class CommandTitleReader {
 }
 
 /**
+ * Tells whether a path a provider's tool writes lies in the chat's scratch folder, which every provider lets the teammate write without asking.
+ */
+export declare class ScratchFolder {
+  /**
+   * @param scratch The scratch folder, or `null` for a turn without one.
+   * @param path The path a tool names.
+   * @returns Whether `path` is an absolute path without a NUL character whose nearest existing entry's real path lies inside the scratch folder's real path,
+   * and which isn't an existing file with more than one hard link; false when either is missing or the file system refuses with one of
+   * `Resources.scratchFileSystemErrorCodes`, such as a name that is too long.
+   * @throws Any other error reading an entry or its real path throws.
+   */
+  public static holds(scratch: string | null, path: unknown): boolean;
+
+  /**
+   * @param scratch The scratch folder, or `null` for a turn without one.
+   * @param paths The paths a tool names.
+   * @returns Whether there is at least one path and `holds` is true of each.
+   */
+  public static holdsAll(scratch: string | null, paths: readonly unknown[]): boolean;
+}
+
+/**
  * Checks and reads an image file a provider saved, for the image readers.
  */
 export declare class SavedImageFile {
@@ -12384,8 +12412,11 @@ export declare class PiTurn {
    * Creates the turn.
    * @param reply Writes an `extension_ui_response` to Pi.
    * @param approvedTools TeamRun's tools the person approved, whose confirms the turn answers without asking.
+   * @param scratch The chat's scratch folder, or `null`, the default; a file tool's confirm whose absolute `path` lies in it is answered
+   * without asking.
    */
-  public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools?: readonly string[]);
+  public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools?: readonly string[],
+    scratch?: string | null);
 
   /** How the turn ended, or `null` while it runs. */
   public get outcome(): TurnOutcome | null;
@@ -17160,6 +17191,8 @@ export declare class AcpTurn implements IAcpClientListener {
    * @param toolGate Answers the agent's pre-tool hook, whose methods the turn then answers; none by default. While `readOnlyChat` is set and the
    * turn isn't planning, a call is refused, with a `Resources.formatReadOnlyToolRefused` note, unless the agent's earlier tool update for it
    * marks it read-only or it is one of TeamRun's tools `readOnlyTools` lists; every other call goes on, and the agent's own rules decide.
+   * @param scratch The chat's scratch folder, or `null`, the default. An edit's permission request whose every location lies in it is allowed
+   * once without asking, as in `allowsAll`, unless the turn is planning or the chat is read-only.
    */
   public constructor(kindId: string, providerName: string, toolTitle: string, listener: ITurnListener, signal: AbortSignal, streamInterval: number,
     savedImageOf?: (tool: JsonReader, sessionId: string) => SavedImage | null, routedMcpTool?: string | null,
@@ -17167,7 +17200,7 @@ export declare class AcpTurn implements IAcpClientListener {
     imageFailureOf?: (tool: JsonReader) => JsonObject | null, questions?: IAcpQuestionReader | null, plans?: IAcpPlanReader | null,
     leavePlan?: (sessionId: string) => Promise<void>, approvedTools?: readonly string[], mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null,
     readOnlyTools?: (signal: AbortSignal) => Promise<readonly string[]>, allowsAll?: boolean, planning?: boolean,
-    toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null);
+    toDoList?: IAcpToDoListReader | null, readOnlyChat?: boolean, toolGate?: IAcpToolGate | null, scratch?: string | null);
 
   /**
    * Whether the agent reported that its context is full, as Grok's failed `context_length` retry state does, so a failed prompt says so.

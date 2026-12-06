@@ -27,6 +27,7 @@ export class TurnRequestTests {
     Assert.isNull(new TurnRequest(null, "D:/work", "Hello", TurnRequestTests.requested, null).resumeNativeSessionId);
     Assert.isNull(request.resumeAt);
     Assert.isNull(request.command);
+    Assert.isNull(request.scratchDirectory);
   }
 
   @TestMethod
@@ -40,6 +41,8 @@ export class TurnRequestTests {
       " "), ArgumentException).parameterName);
     Assert.areEqual("command", Assert.throws(() => new TurnRequest(null, "D:/work", "Hi", TurnRequestTests.requested, null, [], null, null, {}, false, null, [], null,
       () => false, undefined, null, false, " "), ArgumentException).parameterName);
+    Assert.areEqual("scratchDirectory", Assert.throws(() => new TurnRequest(null, "D:/work", "Hi", TurnRequestTests.requested, null, [], null, null, {}, false, null, [],
+      null, () => false, undefined, null, false, null, false, " "), ArgumentException).parameterName);
   }
 
   @TestMethod
@@ -48,15 +51,15 @@ export class TurnRequestTests {
     const images = [new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png"), new MessageAttachment("b.jpg", "image/jpeg", 4, "D:/data/b.jpg")];
     const shared = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null);
     const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1", [images[0]!, notes, images[1]!], "Role", "Context and look",
-      { TEAMRUN_SENDER_TOKEN: "c1" }, false, null, [shared], "turn-3", () => false, undefined, "Role without tools", false, "/review src", true);
+      { TEAMRUN_SENDER_TOKEN: "c1" }, false, null, [shared], "turn-3", () => false, undefined, "Role without tools", false, "/review src", true, "D:/data/scratch/c1");
 
     const sent = request.withoutImages();
 
     Assert.areEqual(notes.path, sent.attachments.map(t => t.path).join(","));
     Assert.areEqual(Resources.formatImagesLeftOut("Look", ['"chart.png"', '"b.jpg"']), sent.prompt);
     Assert.areEqual(Resources.formatImagesLeftOut("Context and look", ['"chart.png"', '"b.jpg"']), sent.freshPrompt);
-    Assert.areEqual("session-1,turn-3,Role,fake-large,Role without tools,/review src,true", [sent.resumeNativeSessionId, sent.resumeAt, sent.instructions,
-      sent.requested.model, sent.instructionsWithoutTools, sent.command, sent.compactsWhenIdle].join(","));
+    Assert.areEqual("session-1,turn-3,Role,fake-large,Role without tools,/review src,true,D:/data/scratch/c1", [sent.resumeNativeSessionId, sent.resumeAt,
+      sent.instructions, sent.requested.model, sent.instructionsWithoutTools, sent.command, sent.compactsWhenIdle, sent.scratchDirectory].join(","));
     Assert.areEqual(JSON.stringify({ TEAMRUN_SENDER_TOKEN: "c1" }), JSON.stringify(sent.environment));
     Assert.areEqual(JSON.stringify([shared.toJson()]), JSON.stringify(sent.sharedServers.map(t => t.toJson())));
     Assert.areEqual(0, new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null).sharedServers.length);
@@ -71,7 +74,7 @@ export class TurnRequestTests {
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
     const shared = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null);
     const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1", [], "Role", "Context", { TEAMRUN_SENDER_TOKEN: "c1" }, true, tools,
-      [shared], "turn-3", () => false, undefined, "Role without tools", false, "/compact", true);
+      [shared], "turn-3", () => false, undefined, "Role without tools", false, "/compact", true, "D:/data/scratch/c1");
 
     const sent = request.withRequested(new RequestedSettings("fake", "fake-small", "low", "fast"));
 
@@ -80,6 +83,7 @@ export class TurnRequestTests {
       sent.resumeAt, sent.instructions, sent.freshPrompt, sent.environment["TEAMRUN_SENDER_TOKEN"], sent.compacts, sent.instructionsWithoutTools, sent.command].join(","));
     Assert.areEqual(tools, sent.tools);
     Assert.isTrue(sent.compactsWhenIdle);
+    Assert.areEqual("D:/data/scratch/c1", sent.scratchDirectory);
     Assert.isFalse(new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null).compactsWhenIdle);
     Assert.areEqual(JSON.stringify([shared.toJson()]), JSON.stringify(sent.sharedServers.map(t => t.toJson())));
   }
