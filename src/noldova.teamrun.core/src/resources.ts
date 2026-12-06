@@ -671,6 +671,13 @@ export class Resources {
   public static readonly endedAtColumn: string = "endedAt";
   public static readonly idColumn: string = "id";
   public static readonly integerColumnType: string = "INTEGER";
+  public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
+  public static readonly selectTotalChanges: string = "SELECT total_changes() AS count";
+  public static readonly mergeStepLimit: number = 4096;
+  public static readonly reclaimOwedFileName: string = "reclaim-owed";
+  public static readonly selectFreePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count()";
+  public static readonly vacuumStepPages: number = 1024;
+  public static readonly vacuumStep: string = `PRAGMA incremental_vacuum(${Resources.vacuumStepPages})`;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";
@@ -1348,6 +1355,14 @@ export class Resources {
 
   public static formatEventListenerFailed(eventName: string, reason: string): string {
     return `A listener of the event "${eventName}" failed: ${reason}.`;
+  }
+
+  public static formatCountUnread(statement: string): string {
+    return `SQLite gave no row for ${statement}.`;
+  }
+
+  public static formatSpaceNotReclaimed(reason: string): string {
+    return `The space a delete freed wasn't given back to the disk: ${reason}; the next delete or start tries again.`;
   }
 
   public static formatDeleteCleanupFailed(reason: string): string {

@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mock } from "node:test";
 
-import { ChangeOperation } from "@noldova/context.data";
+import { ChangeOperation, DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import type { JsonObject } from "@noldova/context.json";
@@ -34,6 +34,7 @@ import {
   ConversationRenameParams,
   ConversationResponder,
   ConversationResponderParams,
+  ConversationRewindParams,
   ConversationSearchHit,
   ConversationSearchParams,
   DetailKind,
@@ -55,6 +56,103 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
 export class ConversationsServiceTests {
+  private static readonly DELETED_MARK: string = "deleted-chat-494 ";
+  private static readonly LARGE_TEXT: string = ConversationsServiceTests.DELETED_MARK.repeat(6_000);
+
+  @TestMethod
+  public async deletingAChatLeavesNoneOfItsTextInTheSearchIndexOrTheChangeFeedAndShrinksTheFile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, ConversationsServiceTests.LARGE_TEXT, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    host.context.reclaimSpace();
+    await host.context.whenReclaimedAsync();
+    const file = join(host.directory.path, Resources.databaseFileName);
+    const before = statSync(file).size;
+    Assert.isTrue(await ConversationsServiceTests.countIndexRowsAsync(host) > 0);
+
+    await host.conversations.deleteAsync(new ConversationIdParams(conversation.id));
+    await host.context.whenReclaimedAsync();
+
+    const changes = await host.context.database.changeFeed.readAfterAsync(0);
+    Assert.areEqual(JSON.stringify({ id: conversation.id }), changes.filter(t => t.entityId === conversation.id).map(t => t.payload).join("|"));
+    Assert.isFalse(changes.some(t => t.payload.includes(ConversationsServiceTests.DELETED_MARK)));
+    Assert.areEqual(0, await ConversationsServiceTests.countIndexRowsAsync(host));
+    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isTrue(statSync(file).size + ConversationsServiceTests.LARGE_TEXT.length < before, `${statSync(file).size} of ${before} bytes`);
+    Assert.areEqual(0, host.log.lines.length, host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async aRewindLeavesNoneOfTheRemovedMessagesInTheSearchIndexOrTheChangeFeedOnceItsTransactionEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const provider = (await host.providerOfAsync()).id;
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Kept", new RequestedSettings("fake", null, null), provider));
+    await host.engine.waitForIdle();
+    const rewound = await host.engine.sendAsync(new MessageSendParams(conversation.id, ConversationsServiceTests.LARGE_TEXT, new RequestedSettings("fake", null, null), provider));
+    await host.engine.waitForIdle();
+    const removed = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).slice(2);
+    Assert.areEqual(rewound.sent.id, removed[0]?.id);
+    Assert.areEqual(2, removed.length);
+    const removedIds = removed.map(t => t.id);
+    const file = join(host.directory.path, Resources.databaseFileName);
+
+    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, rewound.sent.id, false));
+    await host.context.whenReclaimedAsync();
+
+    const changes = await host.context.database.changeFeed.readAfterAsync(0);
+    Assert.areEqual(removedIds.map(t => JSON.stringify({ id: t })).join("|"), changes.filter(t => removedIds.includes(t.entityId)).map(t => t.payload).join("|"));
+    Assert.areEqual(1, await ConversationsServiceTests.countIndexSegmentsAsync(host));
+    Assert.areEqual(1, (await host.conversations.searchMessagesAsync(new ConversationSearchParams("Kept", 10))).hits.length);
+    Assert.areEqual(0, (await host.conversations.searchMessagesAsync(new ConversationSearchParams(ConversationsServiceTests.DELETED_MARK.trim(), 10))).hits.length);
+    Assert.areEqual(0, statSync(`${file}-wal`).size);
+  }
+
+  @TestMethod
+  public async aReclaimThatFailsLeavesTheDeleteDoneWithTheChatsFilesRemovedLogsItAndTheNextReclaimFinishesIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, ConversationsServiceTests.LARGE_TEXT, new RequestedSettings("fake", null, null),
+      (await host.providerOfAsync()).id, [new AttachmentInput("a.txt", "text/plain", Buffer.from("a").toString("base64"), null)]));
+    await host.engine.waitForIdle();
+    const [attachment] = sent.sent.attachments;
+    Assert.isDefined(attachment);
+    Assert.isTrue(existsSync(attachment.path));
+    const file = join(host.directory.path, Resources.databaseFileName);
+    const connection = host.context.database.connection;
+    const reclaim = mock.method(connection, "reclaimSpaceAsync", async () => {
+      throw new DataException("The disk is full.");
+    });
+
+    await host.conversations.deleteAsync(new ConversationIdParams(conversation.id));
+    await host.context.whenReclaimedAsync();
+
+    Assert.isNull(await host.conversations.findAsync(conversation.id));
+    Assert.isFalse(existsSync(attachment.path));
+    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), host.log.lines.join("|"));
+    Assert.isTrue(statSync(`${file}-wal`).size > 0);
+    reclaim.mock.restore();
+
+    host.context.reclaimSpace();
+    await host.context.whenReclaimedAsync();
+
+    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.areEqual(1, host.log.lines.length);
+  }
+
+  private static async countIndexRowsAsync(host: CoreHost): Promise<number> {
+    const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageText_data WHERE id > 10"));
+    Assert.isDefined(row);
+    return row.readInteger("count");
+  }
+
+  private static async countIndexSegmentsAsync(host: CoreHost): Promise<number> {
+    const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT count(DISTINCT id >> 37) AS count FROM messageText_data WHERE id > 10"));
+    Assert.isDefined(row);
+    return row.readInteger("count");
+  }
+
   @TestMethod
   public async keepsATitleAPersonChoseAndGivesAMadeOneOnlyWithoutOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -620,7 +718,7 @@ export class ConversationsServiceTests {
     const messages = await host.messages.listAsync(new MessageListParams(conversation.id, null));
     const options = [new ApprovalOption("ok", "Ok", ApprovalOutcome.Approved, ApprovalScope.Once)];
     await host.approvals.insertAsync(new Approval("apr-2", messages[3]?.id ?? "", ApprovalKind.Tool, "Bash", "Run", null, options, ApprovalStatus.Pending, null, "t", null));
-    const before = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const before = (await host.context.database.changeFeed.readAfterAsync(0)).at(-1)?.sequence ?? 0;
 
     const removed = await host.conversations.removeFromAsync(conversation.id, 2);
     const marked = await host.conversations.setSessionResetAsync(conversation.id, true);
@@ -630,7 +728,7 @@ export class ConversationsServiceTests {
     Assert.isNull(await host.approvals.findAsync("apr-2"));
     Assert.isTrue(marked.sessionReset);
     Assert.isTrue((await host.conversations.findAsync(conversation.id))?.sessionReset ?? false);
-    const changes = (await host.context.database.changeFeed.readAfterAsync(0)).slice(before);
+    const changes = await host.context.database.changeFeed.readAfterAsync(before);
     Assert.areEqual(1, changes.filter(t => t.entity === ChangeEntity.Approval && t.operation === ChangeOperation.Delete).length);
     Assert.areEqual(2, changes.filter(t => t.entity === ChangeEntity.Message && t.operation === ChangeOperation.Delete).length);
     Assert.areEqual(ChangeOperation.Update, changes.at(-1)?.operation);
@@ -716,17 +814,16 @@ export class ConversationsServiceTests {
     const reply = (await host.messages.listAsync(new MessageListParams(conversation.id, null)))[1];
     await host.approvals.insertAsync(new Approval("apr-1", reply?.id ?? "", ApprovalKind.Tool, "Bash", "Run", null, [new ApprovalOption("ok", "Ok", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null));
     await host.readingPositions.saveAsync(new ReadingPositionSaveParams([new ConversationPosition(conversation.id, reply?.id ?? "", 1, 0), new ConversationPosition(kept.id, "m1", 0, 0)]));
-    const before = (await host.context.database.changeFeed.readAfterAsync(0)).length;
-
     await host.conversations.deleteAsync(new ConversationIdParams(conversation.id));
 
     const changes = await host.context.database.changeFeed.readAfterAsync(0);
+    const deleted = changes.filter(t => t.operation === ChangeOperation.Delete && t.entity !== ChangeEntity.ChatMember);
     Assert.isNull(await host.conversations.findAsync(conversation.id));
     Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(conversation.id, null))).length);
     Assert.areEqual([kept.id].join(), (await host.readingPositions.listAsync()).map(t => t.conversationId).join());
-    Assert.areEqual(before + 4, changes.length);
-    Assert.areEqual(1, changes.slice(before).filter(t => t.entity === ChangeEntity.Approval && t.operation === ChangeOperation.Delete).length);
-    Assert.areEqual(2, changes.slice(before).filter(t => t.entity === ChangeEntity.Message && t.operation === ChangeOperation.Delete).length);
+    Assert.areEqual([ChangeEntity.Approval, ChangeEntity.Message, ChangeEntity.Message, ChangeEntity.Chat].join(), deleted.map(t => t.entity).join());
+    Assert.areEqual(deleted.map(t => JSON.stringify({ id: t.entityId })).join("|"), deleted.map(t => t.payload).join("|"));
+    Assert.areEqual(deleted.length, changes.filter(t => deleted.some(d => d.entityId === t.entityId)).length);
     Assert.areEqual(ChangeEntity.Chat, changes.at(-1)?.entity);
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.conversations.deleteAsync(new ConversationIdParams(conversation.id)), ServiceException)).info.name);
   }
