@@ -261,6 +261,33 @@ describe("ActivityBlockComponent", () => {
     expect(read.map(t => [t.messageId, t.sequence, t.path, t.offset])).toEqual([[clipped.id, 0, clip.path, 0]]);
   });
 
+  it("loads the output the runtime clipped when the person opens a step two sub-agents deep", async () => {
+    const clip = new ContentClip("$.\"text\"", 300_000);
+    const nested: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+        new SubAgent("a0", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 1, 100).toJson(), SampleData.timestamp),
+      new MessageDetail(1, DetailKind.SubAgent, "Explore the lexer",
+        new SubAgent("a1", "Explore", "Explore the lexer", "claude-haiku-5", SubAgentStatus.Completed, false, 1, 100).toJson(), SampleData.timestamp, 0),
+      new MessageDetail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp, 1, [clip])
+    ]);
+    const context = SampleData.createContext().answer(MethodName.MessageContentRead, () => new ContentRange("> ls\nfile.txt\nmore.txt", 300_000, true).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([0, 1]));
+    const fixture = render(expansion, nested);
+    const element: HTMLElement = fixture.nativeElement;
+    await fixture.whenStable();
+    const before = context.count(MethodName.MessageContentRead);
+
+    await click(fixture, element.querySelector<HTMLButtonElement>("nol-tool-call nol-tool-call nol-tool-call .nol-tool-call-toggle"));
+
+    await Wait.until(() => expect(context.count(MethodName.MessageContentRead)).toBe(1));
+    const read = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead)).map(t => MessageContentReadParams.fromJson(t.parameters));
+    expect(before).toBe(0);
+    expect(read.map(t => [t.messageId, t.sequence, t.path])).toEqual([[nested.id, 2, clip.path]]);
+    expect([...expansion.activity()]).toEqual([0, 1, 2]);
+  });
+
   it("remembers in the reply's expansion which steps are open and which show all their lines", async () => {
     const expansion = new ReplyExpansion();
     const fixture = render(expansion);
