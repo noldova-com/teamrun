@@ -2435,7 +2435,8 @@ export declare class EventForwarder implements IEventListener {
 /**
  * Keeps chat content within one frame on its way to a window: every message and detail in a reply or an event has each string value
  * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
- * `Resources.messagePageLength`, its next-longest values too; a message page keeps only as many messages as fit that length, at least one.
+ * `Resources.messagePageLength`, its next-longest values too; a message page, and a `MessageList` reply from its oldest end, keep only as many
+ * messages as fit that length, at least one.
  * @remarks
  * Runs only at the runtime's edge, so the engine and its tools in the runtime keep the full values; a window reads a clipped value whole
  * with `MessageContentRead`.

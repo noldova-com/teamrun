@@ -16,6 +16,8 @@ import { Resources } from "../resources.js";
 export class WireContent {
   public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue {
     const clipped = WireContent.clippedOf(result);
+    if (method === MethodName.MessageList && WireContent.isArray(clipped))
+      return WireContent.fittedOf(clipped);
     return method === MethodName.MessagePage && WireContent.isObject(clipped)
       ? WireContent.pageOf(clipped, Object.isNull(MessagePageParams.fromJson(payload).afterSequence)) : clipped;
   }
@@ -47,20 +49,23 @@ export class WireContent {
     const messages = page[Resources.wireMessagesField];
     if (!WireContent.isArray(messages))
       return page;
-    const ordered = isBackward ? messages.toReversed() : [...messages];
-    let length = 0;
-    const over = ordered.findIndex(t => {
-      length += WireContent.lengthOf(t);
-      return length > ProtocolResources.messagePageLength;
-    });
-    const shown = ordered.slice(0, Math.max(1, over));
-    if (over < 0 || shown.length === messages.length)
+    const shown = WireContent.fittedOf(isBackward ? messages.toReversed() : messages);
+    if (shown.length === messages.length)
       return page;
     return {
       ...page,
       [Resources.wireMessagesField]: isBackward ? shown.toReversed() : shown,
       ...(isBackward ? { [Resources.wireHasEarlierField]: true } : { [Resources.wireHasLaterField]: true })
     };
+  }
+
+  private static fittedOf(messages: readonly JsonValue[]): JsonValue[] {
+    let length = 0;
+    const over = messages.findIndex(t => {
+      length += WireContent.lengthOf(t);
+      return length > ProtocolResources.messagePageLength;
+    });
+    return over < 0 ? [...messages] : messages.slice(0, Math.max(1, over));
   }
 
   private static detailsOf(details: readonly JsonValue[], length: number): JsonValue[] {

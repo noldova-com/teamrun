@@ -10489,6 +10489,8 @@ export declare class MessageIdParams {
 /**
  * Parameters of `MessageList`.
  * @remarks
+ * A reply that leaves the runtime keeps messages from the oldest end only up to `Resources.messagePageLength` characters, at least one,
+ * so a caller reads on after the last sequence it got until a reply is empty.
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
  */

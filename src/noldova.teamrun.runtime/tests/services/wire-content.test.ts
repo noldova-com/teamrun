@@ -13,6 +13,7 @@ import {
   Message,
   MessageAuthor,
   MessageDetail,
+  MessageListParams,
   MessagePage,
   MessagePageParams,
   MessageStatus,
@@ -119,6 +120,21 @@ export class WireContentTests {
     Assert.areEqual("[1,2]", JSON.stringify(cut.messages.map(t => t.sequence)));
     Assert.isFalse(cut.hasEarlier);
     Assert.isTrue(cut.hasLater);
+  }
+
+  @TestMethod
+  public cutsAListAtThePageLengthFromTheOldestEndKeepingAtLeastOneMessage(): void {
+    const messages = [1, 2, 3, 4].map(t => WireContentTests.large(t).toJson());
+    const big = WireContentTests.message(1, [new MessageDetail(0, DetailKind.Command, "$ run", { lines: Array.from({ length: 300 }, () => "q".repeat(ProtocolResources.contentPreviewLength)) }, "t")]);
+    const small = [1, 2, 3].map(t => WireContentTests.message(t, []).toJson());
+
+    const cut = WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), messages);
+    const one = WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), [big.toJson(), WireContentTests.message(2, []).toJson()]);
+
+    Assert.areEqual(JSON.stringify(messages.slice(0, 2)), JSON.stringify(cut));
+    Assert.areEqual(JSON.stringify([big.toJson()]), JSON.stringify(one));
+    Assert.areEqual(JSON.stringify(small), JSON.stringify(WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), small)));
+    Assert.isNull(WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), null));
   }
 
   @TestMethod
