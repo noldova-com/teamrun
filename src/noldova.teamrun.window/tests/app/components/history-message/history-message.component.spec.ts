@@ -2937,6 +2937,18 @@ describe("HistoryMessageComponent", () => {
       expect(textOf(".nol-markdown-view")).toBe("from chat Release plan");
     });
 
+    it("links a known chat's id in a finished sub-agent's result by the chat's title, and leaves an unknown one as written", async () => {
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.SubAgent, "Explore the parser", new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson()),
+        detail(1, DetailKind.Note, `Asked from chat ${id}, not ${unknown}.`, { toolUseId: "ta" })
+      ]));
+      await click(element().querySelector(".activity-toggle"));
+      await click(element().querySelector(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+      await Wait.until(() => expect(element().querySelector(".sub-agent-output a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+      expect(textOf(".sub-agent-output p:last-child")).toBe(`Asked from chat Release plan, not ${unknown}.`);
+    });
+
     it("follows the chat's rename after the reply shows, and shows the raw id once the chat is deleted", async () => {
       context.answer(MethodName.ConversationRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
       render(replyWith(MessageStatus.Completed, text));

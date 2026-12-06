@@ -136,7 +136,7 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <nol-teamrun-activity-block [message]="message()" [entries]="stepEntries()" [rootPath]="rootPath()" [expansion]="state().expansion"
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()"
-        [shellRuns]="runsShell()" [revealStep]="revealsStep()" [revealStart]="flashStart()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
+        [shellRuns]="runsShell()" [revealStep]="revealsStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
         (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event)" />
     }
   </ng-template>
@@ -228,7 +228,8 @@ LICENSE file in the root directory of this source tree.
   @for (group of approvalGroups(); track group.key) {
     <ng-template [nolMessageSlot]="approvalsSlotOf(group.key)">
       @if (areSlotsShown()) {
-        <nol-teamrun-reply-approvals [reply]="message()" [ids]="group.ids" [controls]="state()" (focused)="approachApproval($event)" />
+        <nol-teamrun-reply-approvals [reply]="message()" [ids]="group.ids" [controls]="state()" (focused)="approachApproval($event)" [mentions]="mentions()"
+          (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
       }
     </ng-template>
   }
