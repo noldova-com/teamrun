@@ -20,7 +20,8 @@ import {
 } from "@noldova/desktop.runtime";
 import type { JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
-import { type IConversationsService, Resources as CoreResources } from "@noldova/teamrun.core";
+import type { IConversationsService } from "@noldova/teamrun.core";
+import { Organization, OrganizationParent, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
 import type { ChangeView } from "../models/change-view.js";
@@ -29,6 +30,7 @@ import type { TeamRunChange } from "../models/teamrun-change.js";
 import { Resources } from "../resources.js";
 import type { ChangeSubjects } from "./change-subjects.js";
 import { MethodFailures } from "./method-failures.js";
+import { ToolScope } from "./tool-scope.js";
 
 export class MethodTool implements IToolHandler {
   private readonly moduleId: string;
@@ -36,18 +38,20 @@ export class MethodTool implements IToolHandler {
   private readonly handler: IMethodHandler;
   private readonly subjects: ChangeSubjects;
   private readonly conversations: IConversationsService;
+  private readonly placer: IMethodHandler | null;
 
-  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, conversations: IConversationsService) {
+  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, conversations: IConversationsService,
+    placer: IMethodHandler | null = null) {
     this.moduleId = moduleId;
     this.change = change;
     this.handler = handler;
     this.subjects = subjects;
     this.conversations = conversations;
+    this.placer = placer;
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
-    const [chatId, scoped] = call.scope.split(CoreResources.toolScopeSeparator) as [string, string];
-    const teammateId = scoped === CoreResources.defaultToolScope ? null : scoped;
+    const { chatId, teammateId } = ToolScope.of(call);
     const input = this.change.payloadOf(call.arguments, await this.subjects.clearedOfAsync(this.change, call.arguments));
     const payload = this.change.guard === ChangeGuard.Place ? await this.subjects.placedAsync(input, teammateId)
       : this.change.guard === ChangeGuard.Organization ? await this.subjects.organizedAsync(this.change, input, teammateId) : input;
@@ -60,6 +64,9 @@ export class MethodTool implements IToolHandler {
     call.markSending();
     try {
       const result = await this.handler.handleAsync(new RequestContext(Resources.toolsClient, sent, call.signal, Resources.toolsConnection));
+      if (!Object.isNull(this.placer) && !Object.isNull(teammateId))
+        await this.placer.handleAsync(new RequestContext(Resources.toolsClient,
+          new TeammatePlaceParams(Organization.fromJson(result).id, teammateId, OrganizationParent.person, 0).toJson(), call.signal, Resources.toolsConnection));
       const text = Object.isNull(result) ? Resources.changeDone : JSON.stringify(result);
       return new ToolResult([ToolContent.fromText(text, Resources.formatToolOrigin(this.change.descriptor.name))]);
     }
@@ -104,6 +111,8 @@ export class MethodTool implements IToolHandler {
 
   private async askAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
     const view = await this.subjects.viewOfAsync(this.change, payload);
+    if (Object.isNull(view) && this.change.guard === ChangeGuard.Organization)
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.organizationSubjectMissing));
     if (Object.isNull(view))
       return null;
     const outcome = await call.requestPermissionAsync({

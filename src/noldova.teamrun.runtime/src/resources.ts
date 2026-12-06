@@ -312,6 +312,9 @@ export class Resources {
   public static readonly renameOrganizationTool: string = "teamrun_rename_organization";
   public static readonly moveOrganizationTool: string = "teamrun_move_organization";
   public static readonly deleteOrganizationTool: string = "teamrun_delete_organization";
+  public static readonly createUnitTypeTool: string = "teamrun_create_unit_type";
+  public static readonly renameUnitTypeTool: string = "teamrun_rename_unit_type";
+  public static readonly deleteUnitTypeTool: string = "teamrun_delete_unit_type";
   public static readonly createUnitTool: string = "teamrun_create_unit";
   public static readonly updateUnitTool: string = "teamrun_update_unit";
   public static readonly moveUnitTool: string = "teamrun_move_unit";
@@ -338,6 +341,9 @@ export class Resources {
   public static readonly renameOrganizationTitle: string = "Rename an organization";
   public static readonly moveOrganizationTitle: string = "Move an organization";
   public static readonly deleteOrganizationTitle: string = "Delete an organization";
+  public static readonly createUnitTypeTitle: string = "Create a unit type";
+  public static readonly renameUnitTypeTitle: string = "Rename a unit type";
+  public static readonly deleteUnitTypeTitle: string = "Delete a unit type";
   public static readonly createUnitTitle: string = "Create a unit";
   public static readonly updateUnitTitle: string = "Change a unit";
   public static readonly moveUnitTitle: string = "Move a unit";
@@ -370,16 +376,22 @@ export class Resources {
   public static readonly readOrganizationDescription: string = "Gives the whole of each organization you belong to, or of organization_id: "
     + "its unit types, its units with their type, parent and lead, and its teammates with their unit and whom they report to, in the order the "
     + "left menu shows them, with the ids the organization tools take.";
-  public static readonly createOrganizationDescription: string = "Creates an organization, last in the left menu, after the person allows it, and gives it.";
+  public static readonly createOrganizationDescription: string = "Creates an organization, last in the left menu, after the person allows it, "
+    + "places you at its top so you can build it, and gives it.";
+  public static readonly createUnitTypeDescription: string = "Adds a unit type, such as Team or Department, to an organization you belong to, "
+    + "after the person allows it, and gives it; every unit has one.";
+  public static readonly renameUnitTypeDescription: string = "Renames a unit type of an organization you belong to, after the person allows it.";
+  public static readonly deleteUnitTypeDescription: string = "Deletes a unit type of an organization you belong to that no unit has, after the person allows it.";
   public static readonly renameOrganizationDescription: string = "Renames an organization you belong to, after the person allows it.";
   public static readonly moveOrganizationDescription: string = "Moves an organization you belong to to a new place among the organizations, "
     + "as dragging it in the left menu does, after the person allows it.";
   public static readonly deleteOrganizationDescription: string = "Deletes an organization you belong to, with its units and its teammates' places, "
-    + "after the person allows it; the teammates themselves stay.";
+    + "after the person allows it; the teammates themselves stay, and its chats lose their place in it and their link to it.";
   public static readonly createUnitDescription: string = "Adds a unit to an organization you belong to, last among its siblings, after the person allows it: "
-    + "at the top, or under under_unit_id or under_teammate_id; lead_id names the teammate who leads it.";
+    + "at the top, or under under_unit_id or under_teammate_id; lead_id names the teammate who leads it, who moves into the unit "
+    + "and stops leading any other unit.";
   public static readonly updateUnitDescription: string = "Renames a unit of an organization you belong to, changes its type, or sets who leads it, "
-    + "after the person allows it; what is left out stays.";
+    + "after the person allows it; what is left out stays, and a new lead moves into the unit and stops leading any other unit.";
   public static readonly moveUnitDescription: string = "Moves a unit of an organization you belong to, after the person allows it: under another unit "
     + "with under_unit_id, under a teammate with under_teammate_id, or to the top with under_unit_id null, and to a place among its siblings with order, "
     + "as dragging it in the left menu does; left out, it stays under its parent, and keeps its place there or goes last under a new one.";
@@ -390,7 +402,8 @@ export class Resources {
     + "among its siblings with order, as dragging it in the left menu does; left out, it stays under its parent, or goes to the top when new, "
     + "and keeps its place there or goes last under a new one.";
   public static readonly removeTeammateFromOrganizationDescription: string = "Removes a teammate's place in an organization you belong to, "
-    + "after the person allows it; the teammate itself stays.";
+    + "after the person allows it; the teammate itself stays, the units and teammates under it move up to its parent, "
+    + "it stops leading any unit, and the chats placed under it lose their place.";
   public static readonly folderArgument: string = "folder";
   public static readonly titleArgument: string = "title";
   public static readonly teammateIdArgument: string = "teammate_id";
@@ -424,6 +437,8 @@ export class Resources {
   public static readonly organizationNameDescription: string = "The organization's name.";
   public static readonly unitIdDescription: string = "The id of the unit in that organization.";
   public static readonly unitNameDescription: string = "The unit's name.";
+  public static readonly typeIdDescription: string = "The id of the unit type in that organization.";
+  public static readonly unitTypeNameDescription: string = "The unit type's name.";
   public static readonly unitTypeDescription: string = "The id of one of the organization's unit types; its first type when a new unit leaves it out.";
   public static readonly leadIdDescription: string = "The id of the teammate who leads the unit, or null for none.";
   public static readonly underUnitIdDescription: string = "The id of the unit to go under, or null for the top of the organization.";
@@ -496,6 +511,7 @@ export class Resources {
   public static readonly unitsLabel: string = "Units";
   public static readonly teammatesLabel: string = "Teammates";
   public static readonly typeLabel: string = "Type";
+  public static readonly unitTypeLabel: string = "Unit type";
   public static readonly leadLabel: string = "Lead";
   public static readonly underLabel: string = "Under";
   public static readonly reportsToLabel: string = "Reports to";
@@ -513,6 +529,8 @@ export class Resources {
   public static readonly chatFilesNotCounted: string = "Couldn't count the chat's files, so nothing changed.";
   public static readonly chatFilesMoveRefused: string = "A teammate can't move a chat without a project whose folder holds files; the person moves it with Move to project… in TeamRun's window, which asks first.";
   public static readonly noRunningTurn: string = "This call's turn has ended, so it can't send as its teammate.";
+  public static readonly organizationSubjectMissing: string = "The organization, unit, unit type or teammate this change names doesn't exist, so nothing changed.";
+  public static readonly unscopedCallRefused: string = "The call names no chat and teammate, so nothing changed.";
   public static readonly teammateOnlyRefused: string = "Only a teammate can use this; the default teammate has no place in an organization.";
   public static readonly placeIncomplete: string = "Name organization_id with exactly one of unit_id or teammate_id to place a chat.";
   public static readonly placeOutsideRefused: string = "A chat can be placed only in an organization you belong to.";
@@ -674,6 +692,18 @@ export class Resources {
 
   public static formatDeleteOrganizationRequest(name: string): string {
     return `Delete the organization "${name}"`;
+  }
+
+  public static formatCreateUnitTypeRequest(name: string, organization: string): string {
+    return `Add the unit type "${name}" to "${organization}"`;
+  }
+
+  public static formatRenameUnitTypeRequest(name: string): string {
+    return `Rename the unit type "${name}"`;
+  }
+
+  public static formatDeleteUnitTypeRequest(name: string): string {
+    return `Delete the unit type "${name}"`;
   }
 
   public static formatCreateUnitRequest(name: string, organization: string): string {

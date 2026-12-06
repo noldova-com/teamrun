@@ -8,6 +8,8 @@
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Failure, FailureCode } from "@noldova/desktop.protocol";
+import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
   AuthStatus,
   ContextUsage,
@@ -80,6 +82,20 @@ export class TeammatesCommandTests {
   }
 
   @TestMethod
+  public async asksEveryProviderForItsModelsAtOnceAndPassesOnAFailureThatIsntTheRuntimes(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const defect = new Error("The catalog request broke.");
+    context.answer("teamrun.providerModelCatalog", () => {
+      throw defect;
+    });
+
+    const failure = await Assert.throwsAsync(() => context.runAsync("teamrun.listTeammates"), Error);
+
+    Assert.isTrue(failure === defect);
+    Assert.areEqual(4, context.payloadsOf("teamrun.providerModelCatalog").length);
+  }
+
+  @TestMethod
   public async givesTheSameFieldsInItsJsonWithThePlanItsPlanReadNamesForAnAccountThatNamesNoneLeavingOutWhatTheProviderDoesNotReport(): Promise<void> {
     const context = await TeammatesCommandTests.activateAsync();
 
@@ -113,7 +129,7 @@ export class TeammatesCommandTests {
 
   private static catalogOf(providerId: string | null): ProviderModelList {
     if (providerId === "a2")
-      throw new Error("The provider couldn't list its models.");
+      throw new MethodFailureException(new Failure(FailureCode.Conflict, "The provider couldn't list its models."));
     const windows = new ProviderContextWindows([200000, 1000000], 100000, 1000000, true);
     return providerId === "a1" ? new ProviderModelList([new ProviderModel("gpt-5", "GPT-5", "", null, false, null, null, null, {}, [], null, windows),
       new ProviderModel("gpt-5-mini", "GPT-5 mini", "", null, true, null, null)], true) : new ProviderModelList([], true);

@@ -27,7 +27,7 @@ import {
 import { TeammateChat } from "../models/teammate-chat.js";
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
-import type { RuntimeClient } from "./runtime-client.js";
+import { RuntimeClient } from "./runtime-client.js";
 import { TeamRunCommand } from "./teamrun-command.js";
 
 export class TeammatesCommand extends TeamRunCommand {
@@ -41,8 +41,8 @@ export class TeammatesCommand extends TeamRunCommand {
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
     const providers = await this.client.listAsync(MethodName.ProviderList, null, signal, t => Provider.fromJson(t));
     const catalogs = new Map<string, ProviderModelList | null>();
-    for (const provider of providers.filter(t => teammates.some(u => u.providerId === t.id)))
-      catalogs.set(provider.id, await this.catalogOfAsync(provider, signal));
+    await Promise.all(providers.filter(t => teammates.some(u => u.providerId === t.id))
+      .map(async t => catalogs.set(t.id, await this.catalogOfAsync(t, signal))));
     const chats: TeammateChat[] = [];
     const projects = await this.client.listAsync(MethodName.ProjectList, null, signal, t => ProjectListing.fromJson(t).project);
     for (const projectId of [...projects.map(t => t.id), null])
@@ -124,7 +124,9 @@ export class TeammatesCommand extends TeamRunCommand {
     try {
       return await this.client.readModelsAsync(provider.kind, provider.id, signal);
     }
-    catch {
+    catch (error) {
+      if (!RuntimeClient.isMethodFailure(error))
+        throw error;
       return null;
     }
   }

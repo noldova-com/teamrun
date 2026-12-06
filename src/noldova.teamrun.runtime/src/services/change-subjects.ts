@@ -51,6 +51,10 @@ export class ChangeSubjects {
         ChangeSubjects.detail(Resources.unitsLabel, String(u.departments.length)),
         ChangeSubjects.detail(Resources.teammatesLabel, String(new Set(u.placements.map(v => v.teammateId)).size))
       ]))],
+      [MethodName.NodeTypeCreate, t => this.inOrganizationAsync(t, async u => ChangeSubjects.newUnitTypeOf(u, t))],
+      [MethodName.NodeTypeUpdate, t => this.inOrganizationAsync(t, async u => ChangeSubjects.unitTypeView(u, t, Resources.formatRenameUnitTypeRequest,
+        [ChangeSubjects.detail(Resources.nameLabel, String(t[Resources.nameField]), PermissionDetailKind.AgentText)]))],
+      [MethodName.NodeTypeDelete, t => this.inOrganizationAsync(t, async u => ChangeSubjects.unitTypeView(u, t, Resources.formatDeleteUnitTypeRequest, []))],
       [MethodName.DepartmentCreate, t => this.inOrganizationAsync(t, u => this.newUnitOfAsync(u, t))],
       [MethodName.DepartmentUpdate, t => this.inOrganizationAsync(t, u => this.changedUnitOfAsync(u, t))],
       [MethodName.DepartmentMove, t => this.inOrganizationAsync(t, u => this.movedUnitOfAsync(u, t))],
@@ -304,6 +308,24 @@ export class ChangeSubjects {
   private static organizationView(organization: Organization, format: (name: string) => string, details: readonly IPermissionDetail[]): ChangeView {
     return new ChangeView(organization.id, format(organization.name), [ChangeSubjects.detail(Resources.organizationLabel, organization.name), ...details],
       ChangeSubjects.organizationStateOf(organization));
+  }
+
+  private static newUnitTypeOf(organization: Organization, payload: Readonly<Record<string, JsonValue>>): ChangeView {
+    const name = String(payload[Resources.nameField]);
+    return new ChangeView(`${organization.id}${Resources.nameSeparator}${name}`, Resources.formatCreateUnitTypeRequest(name, organization.name), [
+      ChangeSubjects.detail(Resources.organizationLabel, organization.name),
+      ChangeSubjects.detail(Resources.nameLabel, name, PermissionDetailKind.AgentText)
+    ], ChangeSubjects.organizationStateOf(organization));
+  }
+
+  private static unitTypeView(organization: Organization, payload: Readonly<Record<string, JsonValue>>, format: (name: string) => string,
+    details: readonly IPermissionDetail[]): ChangeView | null {
+    const type = organization.nodeTypes.find(t => t.id === payload[Resources.typeIdField]);
+    return Object.isUndefined(type) ? null : new ChangeView(`${organization.id}${Resources.nameSeparator}${type.id}`, format(type.name), [
+      ChangeSubjects.detail(Resources.organizationLabel, organization.name),
+      ChangeSubjects.detail(Resources.unitTypeLabel, type.name),
+      ...details
+    ], ChangeSubjects.organizationStateOf(organization));
   }
 
   private static unitView(organization: Organization, payload: Readonly<Record<string, JsonValue>>, format: (name: string) => string,

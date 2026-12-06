@@ -31,7 +31,9 @@ export class OrganizationReadTool implements IToolHandler {
     const read = Object.isUndefined(named) ? own : own.filter(t => t.id === named);
     if (read.length === 0 && !Object.isUndefined(named))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.organizationReadOutsideRefused));
-    const names = new Map((await this.teammates.listAsync()).map(t => [t.id, t.name]));
+    const names = new Map<string, string>();
+    for (const teammate of await this.teammates.listAsync())
+      names.set(teammate.id, teammate.name);
     const trees = read.map(t => OrganizationReadTool.treeOf(t, names));
     return new ToolResult([ToolContent.fromText(JSON.stringify(trees), Resources.formatToolOrigin(Resources.readOrganizationTool))]);
   }
@@ -39,25 +41,7 @@ export class OrganizationReadTool implements IToolHandler {
   private static treeOf(organization: Organization, names: ReadonlyMap<string, string>): JsonObject {
     const units: JsonObject[] = [];
     const teammates: JsonObject[] = [];
-    const idUnder = (parent: OrganizationParent, kind: OrganizationNodeKind): string | null => parent.kind === kind ? parent.id : null;
-    const visit = (parent: OrganizationParent): void => {
-      for (const unit of organization.departmentsUnder(parent)) {
-        units.push({
-          [Resources.idField]: unit.id, [Resources.nameField]: unit.name, [Resources.typeIdField]: unit.typeId,
-          [Resources.underUnitIdField]: idUnder(parent, OrganizationNodeKind.Department), [Resources.underTeammateIdField]: idUnder(parent, OrganizationNodeKind.Teammate),
-          [Resources.leadIdField]: unit.leaderId
-        });
-        visit(OrganizationParent.department(unit.id));
-      }
-      for (const placement of organization.placementsUnder(parent)) {
-        teammates.push({
-          [Resources.idField]: placement.teammateId, [Resources.nameField]: names.get(placement.teammateId) ?? null,
-          [Resources.unitIdField]: organization.departmentOf(placement.teammateId), [Resources.reportsToIdField]: organization.managerOf(placement.teammateId)
-        });
-        visit(OrganizationParent.teammate(placement.teammateId));
-      }
-    };
-    visit(OrganizationParent.person);
+    OrganizationReadTool.visit(organization, names, OrganizationParent.person, units, teammates);
     return {
       [Resources.idField]: organization.id,
       [Resources.nameField]: organization.name,
@@ -65,5 +49,28 @@ export class OrganizationReadTool implements IToolHandler {
       [Resources.unitsField]: units,
       [Resources.teammatesField]: teammates
     };
+  }
+
+  private static visit(organization: Organization, names: ReadonlyMap<string, string>, parent: OrganizationParent, units: JsonObject[],
+    teammates: JsonObject[]): void {
+    for (const unit of organization.departmentsUnder(parent)) {
+      units.push({
+        [Resources.idField]: unit.id, [Resources.nameField]: unit.name, [Resources.typeIdField]: unit.typeId,
+        [Resources.underUnitIdField]: OrganizationReadTool.idUnder(parent, OrganizationNodeKind.Department),
+        [Resources.underTeammateIdField]: OrganizationReadTool.idUnder(parent, OrganizationNodeKind.Teammate), [Resources.leadIdField]: unit.leaderId
+      });
+      OrganizationReadTool.visit(organization, names, OrganizationParent.department(unit.id), units, teammates);
+    }
+    for (const placement of organization.placementsUnder(parent)) {
+      teammates.push({
+        [Resources.idField]: placement.teammateId, [Resources.nameField]: names.get(placement.teammateId) ?? null,
+        [Resources.unitIdField]: organization.departmentOf(placement.teammateId), [Resources.reportsToIdField]: organization.managerOf(placement.teammateId)
+      });
+      OrganizationReadTool.visit(organization, names, OrganizationParent.teammate(placement.teammateId), units, teammates);
+    }
+  }
+
+  private static idUnder(parent: OrganizationParent, kind: OrganizationNodeKind): string | null {
+    return parent.kind === kind ? parent.id : null;
   }
 }

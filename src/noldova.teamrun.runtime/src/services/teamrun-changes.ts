@@ -28,6 +28,8 @@ export class TeamRunChanges {
   ]);
   private static readonly ORGANIZATION: ReadonlyMap<string, string> = new Map([[Resources.organizationIdArgument, Resources.organizationIdField]]);
   private static readonly UNIT: ReadonlyMap<string, string> = new Map([...TeamRunChanges.ORGANIZATION, [Resources.unitIdArgument, Resources.departmentIdField]]);
+  private static readonly UNIT_TYPE: ReadonlyMap<string, string> = new Map([...TeamRunChanges.ORGANIZATION,
+    [Resources.typeIdArgument, Resources.typeIdField]]);
   private static readonly MEMBER_PLACE: ReadonlyMap<string, string> = new Map([...TeamRunChanges.ORGANIZATION,
     [Resources.teammateIdArgument, Resources.teammateIdField]]);
   private static readonly UNDER: ReadonlyMap<string, string> = new Map([
@@ -109,6 +111,17 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.organizing(Resources.deleteOrganizationTool, Resources.deleteOrganizationTitle, Resources.deleteOrganizationDescription,
       TeamRunChanges.organization(), [Resources.organizationIdArgument], ToolRisk.High),
     MethodName.OrganizationDelete, TeamRunChanges.ORGANIZATION, true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.createUnitTypeTool, Resources.createUnitTypeTitle, Resources.createUnitTypeDescription, {
+      ...TeamRunChanges.organization(), [Resources.nameArgument]: TeamRunChanges.text(Resources.unitTypeNameDescription)
+    }, [Resources.organizationIdArgument, Resources.nameArgument]),
+    MethodName.NodeTypeCreate, new Map([...TeamRunChanges.ORGANIZATION, [Resources.nameArgument, Resources.nameField]]), true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.renameUnitTypeTool, Resources.renameUnitTypeTitle, Resources.renameUnitTypeDescription, {
+      ...TeamRunChanges.unitType(), [Resources.nameArgument]: TeamRunChanges.text(Resources.unitTypeNameDescription)
+    }, [Resources.organizationIdArgument, Resources.typeIdArgument, Resources.nameArgument]),
+    MethodName.NodeTypeUpdate, new Map([...TeamRunChanges.UNIT_TYPE, [Resources.nameArgument, Resources.nameField]]), true, ChangeGuard.Organization),
+    new TeamRunChange(TeamRunChanges.organizing(Resources.deleteUnitTypeTool, Resources.deleteUnitTypeTitle, Resources.deleteUnitTypeDescription,
+      TeamRunChanges.unitType(), [Resources.organizationIdArgument, Resources.typeIdArgument], ToolRisk.High),
+    MethodName.NodeTypeDelete, TeamRunChanges.UNIT_TYPE, true, ChangeGuard.Organization),
     new TeamRunChange(TeamRunChanges.organizing(Resources.createUnitTool, Resources.createUnitTitle, Resources.createUnitDescription, {
       ...TeamRunChanges.organization(), [Resources.nameArgument]: TeamRunChanges.text(Resources.unitNameDescription),
       [Resources.typeIdArgument]: TeamRunChanges.text(Resources.unitTypeDescription), [Resources.leadIdArgument]: TeamRunChanges.nullable(Resources.leadIdDescription),
@@ -183,6 +196,10 @@ export class TeamRunChanges {
 
   private static unit(): JsonObject {
     return { ...TeamRunChanges.organization(), [Resources.unitIdArgument]: TeamRunChanges.text(Resources.unitIdDescription) };
+  }
+
+  private static unitType(): JsonObject {
+    return { ...TeamRunChanges.organization(), [Resources.typeIdArgument]: TeamRunChanges.text(Resources.typeIdDescription) };
   }
 
   private static under(ordered: boolean): JsonObject {

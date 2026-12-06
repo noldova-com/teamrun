@@ -349,7 +349,8 @@ export class RuntimePart implements IRuntimePart {
     conversations: ConversationsService, engine: ConversationEngine, teammates: TeammatesService, organization: OrganizationService): void {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     for (const change of TeamRunChanges.all)
-      context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, conversations));
+      context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, conversations,
+        change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null));
     const send = new SendTool(context.moduleId, engine, engine, teammates);
     context.tools.register(TeamRunChanges.send, send);
     context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
