@@ -64,6 +64,12 @@
         "endpoint": "https://wus3.codesigning.azure.net/",
         "account": "noldova-signing",
         "profile": "noldova"
+      },
+      "layout": {
+        "views": {
+          "git.view": { "side": "left", "group": 0, "order": 20 }
+        },
+        "collapsedDocks": ["bottom"]
       }
     },
     "supportedTargets": [

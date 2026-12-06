@@ -33,16 +33,17 @@ class DockGroup {
 }
 
 const EXPECTED: readonly DockGroup[] = [
-  new DockGroup("Left", ["view/teamrun.projects"], "view/teamrun.projects"),
-  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.backgroundTasks"),
+  new DockGroup("Left", ["view/teamrun.projects", "view/git.view"], "view/teamrun.projects"),
+  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages"], "view/teamrun.backgroundTasks"),
   new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents"], "view/teamrun.plan"),
   new DockGroup("Bottom", ["view/teamrun.activity", "view/teamrun.changes"], "view/teamrun.activity")
 ];
+const FRESH: readonly DockGroup[] = EXPECTED.filter(t => t.side !== "Bottom");
+const BOTTOM_STRIP: readonly string[] = ["view/teamrun.activity", "view/teamrun.changes"];
 const EDITED: readonly DockGroup[] = [
-  new DockGroup("Left", ["view/teamrun.projects"], "view/teamrun.projects"),
-  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/git.view"], "view/teamrun.pages"),
-  new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents", "view/teamrun.changes"], "view/teamrun.plan"),
-  new DockGroup("Bottom", ["view/teamrun.activity"], "view/teamrun.activity")
+  new DockGroup("Left", ["view/teamrun.projects", "view/git.view"], "view/teamrun.projects"),
+  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages"], "view/teamrun.pages"),
+  new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents", "view/teamrun.changes"], "view/teamrun.plan")
 ];
 const SCHEMES: readonly ("light" | "dark")[] = ["light", "dark"];
 const REMOVED_TITLES: readonly string[] = ["Workspaces", "Repository", "Commit", "Dashboard", "Across repositories", "Clone", "Initialize"];
@@ -66,9 +67,7 @@ class SavedLayoutEdit {
       return edited;
     const views = tabs.map(t => SavedLayoutEdit.viewOf(t));
     if (views.includes("teamrun.projects"))
-      edited["tabs"] = [...tabs, { view: REMOVED_VIEWS[0] }, { view: REMOVED_VIEWS[1] }];
-    else if (views.includes("git.view"))
-      edited["tabs"] = [...tabs, { view: REMOVED_VIEWS[2] }];
+      edited["tabs"] = [...tabs, ...REMOVED_VIEWS.map(t => ({ view: t }))];
     else if (views.includes("teamrun.plan"))
       edited["tabs"] = [...tabs, { view: "teamrun.changes" }];
     else if (views.includes("teamrun.activity"))
@@ -136,37 +135,53 @@ interface IRowPlace {
   readonly rowLeft: number;
   readonly rowRight: number;
   readonly overflowLeft: number | null;
-  readonly backgroundRight: number;
-  readonly pagesLeft: number;
-  readonly pagesRight: number;
-  readonly pagesWidth: number;
-  readonly gitRight: number;
-  readonly scrolls: boolean;
+  readonly firstRight: number;
+  readonly secondLeft: number;
+  readonly secondRight: number;
+  readonly secondWidth: number;
 }
 
-async function rightRowAsync(page: Page): Promise<IRowPlace> {
-  return page.locator("nol-tab-group[data-side='Right']").filter({ has: page.locator("nol-tab[data-tab-key='view/teamrun.pages']") }).evaluate(group => {
+interface IStripPlace {
+  readonly views: readonly (string | null)[];
+  readonly top: number;
+  readonly bottom: number;
+}
+
+async function rowAsync(page: Page, first: string, second: string): Promise<IRowPlace> {
+  return page.locator("nol-tab-group").filter({ has: page.locator(`nol-tab[data-tab-key='${second}']`) }).evaluate((group, keys) => {
     const row = group.querySelector(".nol-tab-group-scroller")?.getBoundingClientRect();
     const overflow = group.querySelector("button[aria-label='Show all tabs']");
-    const tab = (key: string): Element | null => group.querySelector(`nol-tab[data-tab-key='${key}']`);
-    const background = tab("view/teamrun.backgroundTasks");
-    const pages = tab("view/teamrun.pages");
-    const git = tab("view/git.view");
-    if (Object.isUndefined(row) || Object.isNull(background) || Object.isNull(pages) || Object.isNull(git))
-      throw new Error("The right dock's upper tab row, Background tasks, Pages or Git isn't there.");
-    const box = pages.getBoundingClientRect();
-    const scroller = group.querySelector(".nol-tab-group-scroller");
+    const leading = group.querySelector(`nol-tab[data-tab-key='${keys[0] ?? String.empty}']`);
+    const trailing = group.querySelector(`nol-tab[data-tab-key='${keys[1] ?? String.empty}']`);
+    if (Object.isUndefined(row) || Object.isNull(leading) || Object.isNull(trailing))
+      throw new Error(`The tab row of ${keys.join(" and ")} isn't there.`);
+    const box = trailing.getBoundingClientRect();
     return {
       rowLeft: row.left,
       rowRight: row.right,
       overflowLeft: Object.isNull(overflow) || getComputedStyle(overflow).visibility === "hidden" ? null : overflow.getBoundingClientRect().left,
-      backgroundRight: background.getBoundingClientRect().right,
-      pagesLeft: box.left,
-      pagesRight: box.right,
-      pagesWidth: box.width,
-      gitRight: git.getBoundingClientRect().right,
-      scrolls: !Object.isNull(scroller) && scroller.scrollWidth > scroller.clientWidth
+      firstRight: leading.getBoundingClientRect().right,
+      secondLeft: box.left,
+      secondRight: box.right,
+      secondWidth: box.width
     };
+  }, [first, second]);
+}
+
+async function expectSecondTabWholeWhenItFitsAsync(page: Page, first: string, second: string, row: string): Promise<void> {
+  const place = await rowAsync(page, first, second);
+  const end = place.overflowLeft ?? place.rowRight;
+  expect(place.secondLeft >= place.rowLeft && place.secondRight <= end, `${row} shows ${second} whole exactly when it fits after ${first}`)
+    .toBe(place.firstRight + place.secondWidth <= end);
+}
+
+async function bottomStripAsync(page: Page): Promise<IStripPlace | null> {
+  const strip = page.locator("nol-dock[data-side='Bottom'] .nol-dock-strip");
+  if (await strip.count() === 0)
+    return null;
+  return strip.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return { views: [...element.querySelectorAll(".nol-dock-strip-view")].map(t => t.getAttribute("data-view")), top: box.top, bottom: box.bottom };
   });
 }
 
@@ -217,25 +232,23 @@ async function quitAsync(app: TeamRunApp): Promise<void> {
   await expect.poll(() => TeamRunApp.aliveOf(runtime).map(t => `${t.name} (${t.pid})`), TeamRunApp.pollOf(30_000)).toEqual([]);
 }
 
-test("a fresh install opens Explorer alone on the left, Background tasks, Pages and Git above Plans and Sub-agents on the right, and Activity and Changes along the bottom under both, each group showing its first tab, and Reset the layout returns to it after a view moves group, another tab shows and the dock is resized", async ({ app }, testInfo) => {
+test("a fresh install opens Explorer and Git on the left, Background tasks and Pages above Plans and Sub-agents on the right, and Activity and Changes in the bottom dock collapsed to its strip, each group showing its first tab, and Reset the layout returns to it after a view moves group, the bottom dock opens and the right dock is resized", async ({ app }, testInfo) => {
   const page = await app.startAsync();
   await expect(page.locator("nol-tab[data-tab-key='view/teamrun.projects']")).toBeVisible({ timeout: 60_000 });
 
-  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(EXPECTED);
+  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(FRESH);
   const fresh = await placesAsync(page);
+  const strip = await bottomStripAsync(page);
   const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
   const explorer = groupOf(fresh, "view/teamrun.projects");
   const upper = groupOf(fresh, "view/teamrun.backgroundTasks");
   const lower = groupOf(fresh, "view/teamrun.plan");
-  const bottom = groupOf(fresh, "view/teamrun.activity");
+  expect(strip?.views).toEqual(BOTTOM_STRIP);
   expect([explorer.left < width / 4, upper.right > width * 3 / 4, upper.left > explorer.right, upper.bottom <= lower.top, upper.left === lower.left, upper.right === lower.right,
-    bottom.top > height / 2, bottom.top >= explorer.bottom, bottom.top >= lower.bottom, bottom.left < explorer.right, bottom.right > upper.left])
-    .toEqual([true, true, true, true, true, true, true, true, true, true, true]);
-  const row = await rightRowAsync(page);
-  const end = row.overflowLeft ?? row.rowRight;
-  expect([row.pagesLeft >= row.rowLeft && row.pagesRight <= end, row.gitRight <= end || (!Object.isNull(row.overflowLeft) && row.scrolls)],
-    `at ${String(width)}×${String(height)} Pages' tab shows whole exactly when it fits after Background tasks, and Git shows whole or, past the row's end, is reached by scrolling the row or through Show all tabs`)
-    .toEqual([row.backgroundRight + row.pagesWidth <= end, true]);
+    (strip?.top ?? 0) > height / 2, (strip?.top ?? 0) >= explorer.bottom, (strip?.top ?? 0) >= lower.bottom, (strip?.bottom ?? 0) <= height])
+    .toEqual([true, true, true, true, true, true, true, true, true, true]);
+  await expectSecondTabWholeWhenItFitsAsync(page, "view/teamrun.projects", "view/git.view", `at ${String(width)}×${String(height)} the left dock's row`);
+  await expectSecondTabWholeWhenItFitsAsync(page, "view/teamrun.backgroundTasks", "view/teamrun.pages", `at ${String(width)}×${String(height)} the right dock's upper row`);
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await testInfo.attach(`fresh-install-${scheme}.png`, { body: await page.screenshot(), contentType: "image/png" });
@@ -243,7 +256,8 @@ test("a fresh install opens Explorer alone on the left, Background tasks, Pages 
   await page.emulateMedia({ colorScheme: null });
 
   await TeamRunApp.showTabAsync(page, "Pages");
-  await dragAsync(page, "view/teamrun.changes", "view/teamrun.plan");
+  await dragAsync(page, "view/git.view", "view/teamrun.plan");
+  await page.locator("nol-dock[data-side='Bottom'] .nol-dock-strip-view[data-view='view/teamrun.changes']").click();
   const sash = await page.getByRole("separator", { name: "Resize the right dock" }).boundingBox();
   if (Object.isNull(sash))
     throw new Error("The right dock's separator isn't shown.");
@@ -253,9 +267,10 @@ test("a fresh install opens Explorer alone on the left, Background tasks, Pages 
   await page.mouse.up();
   await expect.poll(async () => {
     const moved = await placesAsync(page);
-    return [groupOf(moved, "view/teamrun.pages").shown, groupOf(moved, "view/teamrun.changes").side, groupOf(moved, "view/teamrun.changes").tabs, groupOf(moved, "view/teamrun.changes").shown,
-      groupOf(moved, "view/teamrun.activity").tabs, Math.abs(lower.left - groupOf(moved, "view/teamrun.plan").left - 48) <= 1];
-  }, TeamRunApp.pollOf(30_000)).toEqual(["view/teamrun.pages", "Right", ["view/teamrun.plan", "view/teamrun.changes", "view/teamrun.subAgents"], "view/teamrun.changes", ["view/teamrun.activity"], true]);
+    return [groupOf(moved, "view/teamrun.pages").shown, groupOf(moved, "view/git.view").side, groupOf(moved, "view/git.view").tabs, groupOf(moved, "view/teamrun.projects").tabs,
+      groupOf(moved, "view/teamrun.changes").side, groupOf(moved, "view/teamrun.changes").shown, Math.abs(lower.left - groupOf(moved, "view/teamrun.plan").left - 48) <= 1];
+  }, TeamRunApp.pollOf(30_000)).toEqual(["view/teamrun.pages", "Right", ["view/teamrun.plan", "view/git.view", "view/teamrun.subAgents"], ["view/teamrun.projects"], "Bottom",
+    "view/teamrun.changes", true]);
   await page.keyboard.press("ControlOrMeta+Shift+KeyP");
   const search = page.getByRole("combobox", { name: /^Search / });
   await expect(search).toBeFocused();
@@ -265,6 +280,7 @@ test("a fresh install opens Explorer alone on the left, Background tasks, Pages 
   await page.keyboard.press("Enter");
 
   await expect.poll(() => placesAsync(page), TeamRunApp.pollOf(30_000)).toEqual(fresh);
+  expect(await bottomStripAsync(page)).toEqual(strip);
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await testInfo.attach(`reset-layout-${scheme}.png`, { body: await page.screenshot(), contentType: "image/png" });
@@ -291,7 +307,7 @@ test("Search and the View menu offer Git's view and History, and none of Workspa
 
 test("a layout saved with Git's Workspaces, Repository and Commit view tabs opens without them, keeping the rest of what was saved", async ({ app }) => {
   const page = await app.startAsync();
-  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(EXPECTED);
+  await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(FRESH);
   await TeamRunApp.showTabAsync(page, "Pages");
   await expect.poll(async () => SavedLayoutEdit.activeOf(SavedLayoutEdit.payloadOf(await page.evaluate(() => window.desktop.readLayout())), "teamrun.pages"),
     { message: "the window saved its layout with Pages shown", ...TeamRunApp.pollOf(30_000) }).toBe("teamrun.pages");
