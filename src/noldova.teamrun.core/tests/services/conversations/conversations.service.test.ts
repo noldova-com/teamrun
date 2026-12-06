@@ -112,16 +112,21 @@ export class ConversationsServiceTests {
   @TestMethod
   public async aRewindRemovesEveryHandoverSummaryThatCoversARemovedMessageAndLeavesNoneOfItsTextInTheFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const [conversation, other] = [await host.createConversationAsync(), await host.createConversationAsync()];
+    const conversation = await host.createConversationAsync();
+    const other = await host.createConversationAsync();
     const provider = (await host.providerOfAsync()).id;
     await host.engine.sendAsync(new MessageSendParams(conversation.id, "Kept", new RequestedSettings("fake", null, null), provider));
     await host.engine.waitForIdle();
     const rewound = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Removed", new RequestedSettings("fake", null, null), provider));
     await host.engine.waitForIdle();
     const connection = host.context.database.connection;
-    for (const [chat, teammate, through, text] of [[conversation, "before", 1, "Kept summary"], [conversation, "at", 2, "Summary at the rewind"],
-      [conversation, "after", 3, ConversationsServiceTests.LARGE_TEXT], [other, "after", 3, "Other chat's summary"]] as const)
-      await connection.executeAsync(new SqlQuery(Resources.upsertHandoverSummary, [chat.id, teammate, through, text, "fake"]));
+    const saveAsync = async (chatId: string, teammateId: string, through: number, text: string): Promise<void> => {
+      await connection.executeAsync(new SqlQuery(Resources.upsertHandoverSummary, [chatId, teammateId, through, text, "fake"]));
+    };
+    await saveAsync(conversation.id, "before", 1, "Kept summary");
+    await saveAsync(conversation.id, "at", 2, "Summary at the rewind");
+    await saveAsync(conversation.id, "after", 3, ConversationsServiceTests.LARGE_TEXT);
+    await saveAsync(other.id, "after", 3, "Other chat's summary");
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
     const file = join(host.directory.path, Resources.databaseFileName);

@@ -27,7 +27,7 @@ export class HandoverSummaries {
   private readonly folder: string;
   private readonly timer: ITimer;
   private readonly log: ILog | null;
-  private readonly failed: Set<string> = new Set<string>();
+  private readonly failed: Map<string, number> = new Map<string, number>();
 
   public constructor(context: DatabaseContext, registry: ProviderKindRegistry, folder: string, timer: ITimer, log: ILog | null) {
     this.context = context;
@@ -60,13 +60,19 @@ export class HandoverSummaries {
       return new ChatSummary(text, this.nameOf(requested.kind), false);
     }
     catch (error) {
-      this.failed.add(point);
+      this.failed.set(point, through);
       this.log?.write(Resources.formatOwnSummaryFailed(provider.id, Resources.formatFailureKind(error)));
       return null;
     }
     finally {
       timed.abort();
     }
+  }
+
+  public forgetFrom(chatId: string, fromSequence: number): void {
+    for (const [point, through] of this.failed)
+      if (point.startsWith(`${chatId}${Resources.lineSeparator}`) && through >= fromSequence)
+        this.failed.delete(point);
   }
 
   private nameOf(kind: string | null): string | null {
