@@ -418,9 +418,10 @@ export class FormatterService {
     const payload = FormatterService.payloadOf(detail);
     const shell = FormatterService.shellOf(payload);
     const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
-    const outputLanguage = Object.isNull(shell) ? null : FormatterService.shellOutputLanguageOf(payload);
     const exitCode = this.exitCodeOf(detail);
     const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail);
+    const outputLanguage = Object.isNull(shell) || isFailed || body?.includes(Resources.terminalEscape) === true ? null
+      : FormatterService.shellOutputLanguageOf(payload);
     const isDeclined = this.stepStatusOf(detail) === Resources.declinedStepStatus;
     const status = isDenied ? ToolCallStatus.Denied : isFailed ? ToolCallStatus.Failed
       : isAwaiting ? isAsking ? ToolCallStatus.AwaitingAnswer : ToolCallStatus.AwaitingPermission

@@ -1636,6 +1636,12 @@ export class Resources {
   public static readonly sedPrintRangePattern: RegExp = /^[0-9]+(?:,(?:[0-9]+|\$))?p$/u;
   public static readonly extensionMark: string = ".";
   public static readonly pathFolderPattern: RegExp = /^.*[\\/]/su;
+  public static readonly pathWildcards: Readonly<Record<ShellDialect, string>> = {
+    [ShellDialect.Posix]: "*?[",
+    [ShellDialect.PowerShell]: "*?[",
+    [ShellDialect.Cmd]: "*?"
+  };
+  public static readonly literalPathParameter: string = "-literalpath";
   public static readonly listLetters: string = "laAhtrS1FGp";
   public static readonly recurseLetter: string = "R";
   public static readonly listNames: readonly string[] = ["--all", "--almost-all", "--human-readable", "--classify", "--color"];
