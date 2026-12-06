@@ -677,6 +677,38 @@ describe("ChatStoreService", () => {
     expect(sequences(store.runningReply())).toBe("false [0,1,2]");
   });
 
+  it("leaves a cut reply's read-on unapplied once the reply is whole, its read failed or no one holds it", async () => {
+    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const reply = (index: number): Message => new Message(`r${String(index)}`, `c${String(index)}`, 1, MessageAuthor.Provider, null, MessageStatus.Running, details,
+      SampleData.reply.provenance, SampleData.timestamp, SampleData.timestamp, null);
+    const shown = (index: number): string => {
+      const message = store.runningReplyOf(`c${String(index)}`);
+      return `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
+    };
+    const reads = new Map<string, DeferredResponse>();
+    context.answer(MethodName.MessageDetailsPage, t => {
+      const read = new DeferredResponse();
+      reads.set(MessageDetailsPageParams.fromJson(t).messageId, read);
+      return read.promise;
+    });
+    await store.initialize();
+    for (const index of [1, 2, 3, 4]) {
+      context.emit(EventName.MessageCreated, reply(index).toJson());
+      context.emit(EventName.MessageUpdated, reply(index).withDetails(details.slice(0, 1), true).toJson());
+    }
+    expect([...reads.keys()]).toEqual(["r1", "r2", "r3", "r4"]);
+
+    context.emit(EventName.MessageUpdated, reply(1).withDetails(details.slice(0, 1)).toJson());
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(reply(3), MessageStatus.Completed).toJson());
+    reads.get("r1")?.resolve(reply(1).withDetails([]).toJson());
+    reads.get("r2")?.reject(new RuntimeRequestException(FailureCode.Internal, "Busy"));
+    reads.get("r3")?.resolve(reply(3).withDetails([]).toJson());
+    reads.get("r4")?.resolve(reply(4).withDetails([]).toJson());
+    await Wait.until(() => expect(shown(4)).toBe("false [0,1]"));
+
+    expect([shown(1), shown(2), shown(3)]).toEqual(["false [0]", "true [0,1]", "undefined undefined"]);
+  });
+
   it("reads every approval of a list the runtime cut, after the last one it has, until a page brings no new one", async () => {
     const approval = (id: string): Approval => new Approval(id, SampleData.approval.messageId, SampleData.approval.kind, SampleData.approval.nativeKind,
       SampleData.approval.summary, null, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
