@@ -621,6 +621,7 @@ export class MethodToolTests {
       new ToolCase("teamrun_update_unit", { organization_id: "o1", unit_id: "d1", lead_id: "t9" }),
       new ToolCase("teamrun_move_unit", { organization_id: "o1", unit_id: "d1", under_teammate_id: "t9" }),
       new ToolCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t2", under_teammate_id: "t9" }),
+      new ToolCase("teamrun_place_teammate", { organization_id: "o1", teammate_id: "t9" }),
       new ToolCase("teamrun_rename_unit_type", { organization_id: "o1", type_id: "y9", name: "X" }),
       new ToolCase("teamrun_delete_unit_type", { organization_id: "o1", type_id: "y9" })
     ];
