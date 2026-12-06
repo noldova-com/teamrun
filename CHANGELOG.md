@@ -14,6 +14,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Default layout:** a fresh install and Reset the layout put Git on the left, as a tab beside Explorer, which stays first and shows, and start the bottom dock, with Activity and Changes, collapsed to their icons; the right dock keeps Background tasks and Pages above Plans and Sub-agents, and a layout you changed stays as you left it (#606).
 - **Pages view:** page rows sit flat on the view as other lists' rows do, with the hover fill only while hovered or focused from the keyboard and the selected fill on the open page; a row's More button sits on its title's line, and the Pages tab no longer counts the chat's pages.
 - **Plans view:** each plan card's copy button stays shown, in the muted text color and in the text color while hovered or focused from the keyboard, so the step counts of cards side by side line up; the teammate's avatar is 1.25rem, the copy icon's size (#516).
 - **Quit and update with checkpoints:** TeamRun ships Checkpoints 0.0.15 and Git 0.0.29, which takes the same checkpoints protocol, so the app holds one copy of it; the question before quitting or updating also lists a checkpoint being saved, restored or deleted, and a store's housekeeping, such as "Saving a checkpoint of <folder>."; Stop cancels it as a cancel would, leaving no checkpoint from a stopped save.

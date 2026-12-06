@@ -87,7 +87,7 @@ const EDGE_TOLERANCE: number = 1;
 const MINIMUM_ROWS: number = 8;
 const TERMINAL_INSET: number = 12;
 const PROMPT_WINDOW: WindowSize = new WindowSize(1440, 900);
-const SHORT_WINDOW: WindowSize = new WindowSize(640, 720);
+const SHORT_WINDOW: WindowSize = new WindowSize(640, 560);
 const SHOWN_COMMAND: string = "echo shown-$((6*7))";
 const SHOWN_OUTPUT: string = "shown-42";
 
