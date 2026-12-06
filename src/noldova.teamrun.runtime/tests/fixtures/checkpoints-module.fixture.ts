@@ -33,7 +33,8 @@ import {
   type PseudoTerminal,
   type PseudoTerminalRequest,
   type RuntimeCommand,
-  type WorkItem
+  type WorkItem,
+  WorkTracker
 } from "@noldova/desktop.runtime";
 import type { JsonValue } from "@noldova/context.json";
 
@@ -90,6 +91,7 @@ export class CheckpointsPartContext implements IRuntimePartContext {
   public readonly services: Map<string, object> = new Map();
   public readonly settings: IModuleSettings = new CheckpointsSettings();
   private readonly running: Set<OwnedProcess> = new Set();
+  private readonly work: WorkTracker = new WorkTracker(() => undefined);
 
   public constructor(moduleFolder: string) {
     this.moduleFolder = moduleFolder;
@@ -127,8 +129,8 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("shortcuts");
   }
 
-  public beginWork(_description: string): WorkItem {
-    return CheckpointsPartContext.unused("beginWork");
+  public beginWork(description: string): WorkItem {
+    return this.work.begin(description);
   }
 
   public declareEvent(name: string): EventChannel {
