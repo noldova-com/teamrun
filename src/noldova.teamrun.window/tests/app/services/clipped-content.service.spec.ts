@@ -154,21 +154,22 @@ describe("ClippedContentService", () => {
     expect(service.withLoaded(shown).details[2]?.text).toBe("whole");
   });
 
-  it("loads a shown value's new clips while loads for its earlier clips still run, and lets an earlier load neither store nor fail it", async () => {
+  it("loads a shown value's new clips while loads for its earlier clips still run, and lets an earlier load that ends last neither replace nor fail it", async () => {
     const versions = [5, 6, 7].map(t => message.withDetails([...message.details,
       new MessageDetail(2, DetailKind.Text, "t", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", t)])]));
     const reads = [new DeferredResponse(), new DeferredResponse(), new DeferredResponse()];
     const pending = [...reads];
     context.answer(MethodName.MessageContentRead, () => pending.shift()?.promise ?? new ContentRange(String.empty, 0, true).toJson());
 
-    for (const version of versions)
-      service.loadShown(service, version);
+    const loads = versions.map(t => service.loadAsync(t, [2]));
     await Wait.until(() => expect(context.count(MethodName.MessageContentRead)).toBe(3));
+    reads[2]?.resolve(new ContentRange("newest!", 7, true).toJson());
+    await loads[2];
     reads[0]?.resolve(new ContentRange("first", 5, true).toJson());
     reads[1]?.reject(new Error("Gone."));
-    reads[2]?.resolve(new ContentRange("newest!", 7, true).toJson());
-    await Wait.until(() => expect(versions.map(t => service.withLoaded(t).details[2]?.text)).toEqual(["t", "t", "newest!"]));
+    await Promise.all(loads);
 
+    expect(versions.map(t => service.withLoaded(t).details[2]?.text)).toEqual(["t", "t", "newest!"]);
     expect(service.outputStateOf("m1", 2, [])).toBe(ToolCallOutputState.Idle);
   });
 
