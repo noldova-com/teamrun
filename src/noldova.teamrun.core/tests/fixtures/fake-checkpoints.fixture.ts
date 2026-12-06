@@ -85,7 +85,7 @@ export class FakeCheckpoints implements ICheckpointsService {
     if (!Object.isNull(this.captureError))
       return Promise.reject(this.captureError);
     if (!Object.isNull(this.captureOutcome))
-      return Promise.resolve(new CaptureResult(this.captureOutcome, null, null, null));
+      return Promise.resolve(FakeCheckpoints.refusalOf(this.captureOutcome));
     if (!existsSync(request.folder.path))
       return Promise.resolve(new CaptureResult(CaptureOutcome.FolderMissing, null, null, null));
     const checkpoint = this.take(request.label);
@@ -230,6 +230,14 @@ export class FakeCheckpoints implements ICheckpointsService {
       if (!this.isAbortIgnored)
         signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
     });
+  }
+
+  private static refusalOf(outcome: CaptureOutcome): CaptureResult {
+    if (outcome === CaptureOutcome.LowDiskSpace)
+      return new CaptureResult(outcome, null, 1_024, 4_096);
+    if (outcome === CaptureOutcome.TooLarge)
+      return new CaptureResult(outcome, null, null, null, FakeCheckpoints.CONTENT_LIMIT * 2, FakeCheckpoints.CONTENT_LIMIT);
+    return new CaptureResult(outcome, null, null, null);
   }
 
   private static filesOf(folder: string): Map<string, Buffer> {
