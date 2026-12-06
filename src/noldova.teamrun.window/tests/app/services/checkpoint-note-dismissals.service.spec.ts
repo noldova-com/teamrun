@@ -45,14 +45,17 @@ describe("CheckpointNoteDismissalsService", () => {
   });
 
   it.each([
-    { text: "not json" },
-    { text: "{\"r1\":true}" },
-    { text: "[\"r1\",2,null,{\"id\":\"r3\"}]" }
-  ])("reads only the reply ids from stored dismissals $text", ({ text }) => {
+    { text: "not json", kept: ["r4"] },
+    { text: "{\"r1\":true}", kept: ["r4"] },
+    { text: "[\"r1\",2,null,{\"id\":\"r3\"}]", kept: ["r1", "r4"] }
+  ])("reads only the reply ids from stored dismissals $text, and keeps only those beside a new one", ({ text, kept }) => {
     localStorage.setItem(key, text);
     const dismissals = create();
 
-    expect([dismissals.isDismissed("r1"), dismissals.isDismissed("2"), dismissals.isDismissed("r3")]).toEqual([text.startsWith("["), false, false]);
+    expect([dismissals.isDismissed("r1"), dismissals.isDismissed("2"), dismissals.isDismissed("r3")]).toEqual([kept.includes("r1"), false, false]);
+    dismissals.dismiss("r4");
+
+    expect(stored()).toEqual(kept);
   });
 
   it("dismisses nothing when the storage can't be read, and keeps a dismissal for this window when it can't be written", () => {
