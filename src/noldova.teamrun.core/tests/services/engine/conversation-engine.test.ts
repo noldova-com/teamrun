@@ -1810,8 +1810,7 @@ export class ConversationEngineTests {
   @TestMethod
   public async showsTheNoteThatNoCheckpointWasTakenOncePerChatUntilItsReasonChanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one
-" });
+    ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
     const project = await host.openProjectAsync("repo");
     const chat = await host.createConversationAsync(project);
     const other = await host.createConversationAsync(project);
