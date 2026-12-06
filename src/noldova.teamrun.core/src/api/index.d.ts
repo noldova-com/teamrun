@@ -56,6 +56,7 @@ import type {
   ChatFindParams,
   ChatFolderAttachParams,
   ChatFindResult,
+  ChatWrittenFolders,
   MessageSearchResult,
   DataFolder,
   FirstLaunch,
@@ -1726,6 +1727,11 @@ export interface IMessagesService {
    * Reads what a teammate worked on: the working folders of the chats it answered in and the Markdown and text files its replies changed.
    */
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
+
+  /**
+   * Lists the folders of the files a chat's replies changed, each once, or only one reply's when given.
+   */
+  listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
 
   /**
    * Lists every reply still pending, running, or awaiting an approval, across conversations.
@@ -4166,6 +4172,16 @@ export declare class Resources {
    * the last-reply index for the teammate, so it reads no other message and sorts nothing. Its one parameter is the teammate's id.
    */
   public static readonly selectTeammateDocumentReplies: string;
+  /**
+   * A chat's messages whose JSON names a changed file, with each one's chat and working folder, in sequence order: it walks the chat's
+   * sequence index, so it reads no other chat's message and sorts nothing. Its one parameter is the chat's id.
+   */
+  public static readonly selectChatWrittenReplies: string;
+  /**
+   * One message of a chat, by its id, with its chat and working folder; its parameters are the chat's id and the message's id. A message of
+   * another chat gives no row.
+   */
+  public static readonly selectChatWrittenReply: string;
   /**
    * Selects every message with a sub-agent still running, oldest first; the text search only narrows the rows the details are read from.
    */
@@ -8588,6 +8604,16 @@ export declare class MessagesService implements IMessagesService {
    * @remarks Two queries through the `IX_messages_teammateId_endedAt` index, the second reading only the replies whose text names such a file.
    */
   public readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
+
+  /**
+   * Lists the folders of the files a chat's replies changed, as the files card reads them, so a file in the chat's scratch folder is left out.
+   * @param chatId The chat's id.
+   * @param messageId The one reply to read, or `null` for every reply of the chat.
+   * @returns Each folder once, absolute, in the order the replies changed a file in it; a relative path is resolved against the chat's working folder,
+   * and a moved file counts in both folders. None for an unknown chat, or a reply that isn't the chat's.
+   * @remarks One query through the messages' chat index, reading only the replies whose text names a changed file; with a reply, one query by its id.
+   */
+  public listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
 
   /**
    * Lists every reply still pending, running, or awaiting an approval, across conversations, oldest first.
