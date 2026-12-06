@@ -98,5 +98,5 @@ Settings of the app around TeamRun, such as **Check for updates** and the time f
 
 ## On a small screen
 
-On a short window, such as 905 × 616 pixels, the members bar and the message box give way so the chat history keeps most of the room: the message box starts one line high and grows to four.
+On a short window, such as 905 × 500 pixels, the members bar and the message box give way so the chat history keeps most of the room: the message box starts one line high and grows to four.
 As the chat gets narrower, the composer's bar folds step by step, down to who answers, and the permission button moves into the picker's menu.
