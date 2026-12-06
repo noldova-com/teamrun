@@ -2281,6 +2281,7 @@ An answer that differs by platform stays a flag: `singleAccount` keeps Cursor an
 | Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
 | Images in a message | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Files in a message | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Works, ACP |
+| Extra folders beside the main folder | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Can't | Not checked yet | Not checked yet | Can't | Works, outside ACP | Can't | Not checked yet |
 | Steer a message into a running turn | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Can't | Works, outside ACP | Can't | Can't |
 | Chat title written by the model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Can't | Can't |
 | Choose a model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP |

@@ -468,6 +468,40 @@ describe("ConversationMembersComponent", () => {
       .toEqual([Resources.formatExtraFoldersLabel(1, 0), false]);
   });
 
+  it("adds no folder when the folder picker is cancelled", async () => {
+    await create(t => t.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/work/api"], SampleData.timestamp).toJson()));
+    context.chosenFolder = null;
+
+    foldersButton().click();
+    await settle();
+    menuItem(Resources.addFolderLabel).click();
+    await settle();
+
+    expect([context.count(MethodName.ChatFolderAdd), foldersButton().getAttribute("aria-label")]).toEqual([0, Resources.addFolderLabel]);
+  });
+
+  it("drops a check's answer that arrives after the folders changed, keeping the newer check's missing folders", async () => {
+    let folders: readonly string[] = [];
+    const held = new DeferredResponse();
+    await create(t => t.answer(MethodName.ChatFolderAdd, u => {
+      folders = [...folders, ChatFolderAttachParams.fromJson(u).folder];
+      return SampleData.conversation.withExtraFolders(folders, SampleData.timestamp).toJson();
+    }).answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? held.promise
+      : new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson()));
+
+    await store.addFolder(SampleData.conversation.id, "/work/api");
+    await Wait.until(() => expect(context.count(MethodName.ChatFolderCheck)).toBe(1));
+    await store.addFolder(SampleData.conversation.id, "/work/gone");
+    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
+    held.resolve(new ChatMissingFolders(SampleData.conversation.id, ["/work/api"]).toJson());
+    await held.promise;
+    await settle();
+
+    expect([context.count(MethodName.ChatFolderCheck), foldersButton().getAttribute("aria-label")]).toEqual([2, Resources.formatExtraFoldersLabel(2, 1)]);
+    const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-extra-folders")).injector.get(TooltipDirective).text();
+    expect(tooltip).toBe(`${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`);
+  });
+
   it("says in the folder menu when the chat's provider doesn't get extra folders, with its reason", async () => {
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot("no flag for a chat")
       : AbilityCell.works(AbilitySource.Outside)).toJson()]));
