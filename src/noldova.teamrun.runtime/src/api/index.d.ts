@@ -2154,7 +2154,7 @@ export declare class McpHttpEndpoint {
 
 /**
  * Answers a method through another handler and runs an action once, after the first answer or failure: the runtime starts an owed
- * reclaim this way once the first window has read its catalog, whose last read is `ApprovalListPending`.
+ * reclaim this way once the first window has read its catalog, whose last read is `ProviderKindInstallationList`.
  */
 export declare class AfterFirstAnswerMethod implements IMethodHandler {
   /**
