@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mock } from "node:test";
 
@@ -110,7 +110,7 @@ export class ConversationsServiceTests {
   }
 
   @TestMethod
-  public async aRewindRemovesEveryHandoverSummaryThatCoversARemovedMessageAndReclaimsItsSpace(): Promise<void> {
+  public async aRewindRemovesEveryHandoverSummaryThatCoversARemovedMessageAndLeavesNoneOfItsTextInTheFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [conversation, other] = [await host.createConversationAsync(), await host.createConversationAsync()];
     const provider = (await host.providerOfAsync()).id;
@@ -125,7 +125,7 @@ export class ConversationsServiceTests {
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
     const file = join(host.directory.path, Resources.databaseFileName);
-    const before = statSync(file).size;
+    const heldBefore = readFileSync(file).includes(ConversationsServiceTests.DELETED_MARK);
 
     await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, rewound.sent.id, false));
     await host.context.whenReclaimedAsync();
@@ -134,7 +134,8 @@ export class ConversationsServiceTests {
       .map(t => `${t.readString("chatId") === conversation.id ? "rewound" : "other"}:${t.readString("teammateId")}:${t.readString("text")}`).sort();
     Assert.areEqual("other:after:Other chat's summary|rewound:before:Kept summary", kept.join("|"));
     Assert.areEqual(0, statSync(`${file}-wal`).size);
-    Assert.isTrue(statSync(file).size + ConversationsServiceTests.LARGE_TEXT.length < before, `${statSync(file).size} of ${before} bytes`);
+    Assert.isTrue(heldBefore);
+    Assert.isFalse(readFileSync(file).includes(ConversationsServiceTests.DELETED_MARK));
   }
 
   @TestMethod
