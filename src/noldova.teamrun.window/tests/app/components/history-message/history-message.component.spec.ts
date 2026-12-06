@@ -583,6 +583,31 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".clipped-note")).toBeNull();
   });
 
+  it("copies a clipped answer whole by reading the rest first, and copies nothing and says so while the rest can't be read", async () => {
+    const clipped = new MessageDetail(1, DetailKind.Text, "Start", null, SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["text"]), 19)]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [clipped]);
+    let reads = 0;
+    context.answer(MethodName.MessageContentRead, () => ++reads <= 2 ? Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"))
+      : new ContentRange("Start and the rest.", 19, true).toJson());
+    render(reply);
+    const writer = clipboard();
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(element().querySelector(".clipped-retry")).not.toBeNull();
+    });
+
+    await click(one(".nol-message-copy"));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(one(".nol-message-copy").getAttribute("aria-label")).toBe("Couldn't copy");
+    });
+    const refused = [...writer.texts];
+    await click(one(".nol-message-copy"));
+
+    await Wait.until(() => expect(writer.texts).toEqual(["Start and the rest."]));
+    expect(refused).toEqual([]);
+  });
+
   it("loads a clipped diff of a reply's files on its own, notes it loads the rest, and offers Retry when the read fails", async () => {
     const diff = "@@ -1 +1 @@\n-let a\n+let a;\n";
     const change = new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["D:\\repo\\src.ts"], status: "completed", source: "workingTree",

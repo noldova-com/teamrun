@@ -419,9 +419,12 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => this.isPerson() ? this.ownBlocks() : this.replyBlocks());
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
-  protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null
-    : this.formatter.answers(this.message()).filter(t => !this.foldedKeys().has(t.sequence)).map(t => t.text).filter(t => !String.isNullOrWhitespace(t))
-      .join(Resources.paragraphSeparator));
+  protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null : this.copyTextOf(this.message()));
+  protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
+    const message = this.message();
+    const sequences = this.copiedOf(message).filter(t => t.clips.length > 0).map(t => t.sequence);
+    return sequences.length === 0 ? null : () => this.wholeCopyTextAsync(message, sequences);
+  });
 
   public constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -795,6 +798,20 @@ export class HistoryMessageComponent implements OnInit {
 
   private ownBlocks(): readonly MessageBlock[] {
     return [...this.attachmentBlocks(), ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)])];
+  }
+
+  private copiedOf(message: Message): readonly MessageDetail[] {
+    return this.isPerson() ? message.details.filter(t => t.kind === DetailKind.Text) : this.formatter.answers(message).filter(t => !this.foldedKeys().has(t.sequence));
+  }
+
+  private copyTextOf(message: Message): string {
+    return this.copiedOf(message).map(t => t.text).filter(t => !String.isNullOrWhitespace(t)).join(Resources.paragraphSeparator);
+  }
+
+  private async wholeCopyTextAsync(message: Message, sequences: readonly number[]): Promise<string | null> {
+    await this.clipped.loadAsync(message, sequences);
+    const loaded = this.clipped.withLoaded(message);
+    return loaded.details.some(t => sequences.includes(t.sequence) && t.clips.length > 0) ? null : this.copyTextOf(loaded);
   }
 
   private clippedBlocks(detail: MessageDetail): readonly MessageBlock[] {
