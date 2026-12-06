@@ -33,12 +33,13 @@ export class CopilotTestHost implements AsyncDisposable {
   public readonly info = new AppServerClientInfo("teamrun-tests", "TeamRun tests", "test");
   public readonly provider = new Provider("a", "copilot", "Work", this.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null, "t");
   public readonly elapsedIdleTimer: ElapsedDelayTimer = new ElapsedDelayTimer(this.timings.idleLimit);
+  public readonly idleTimer: ManualTimer = new ManualTimer();
   private readonly adapters: CopilotAdapter[] = [];
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command, log: ILog | null = null,
-    timings: ProviderTimings = this.timings, terminator: ProcessTerminator = this.terminator, timer: ITimer = this.timer): CopilotAdapter {
+    timings: ProviderTimings = this.timings, terminator: ProcessTerminator = this.terminator, timer: ITimer = this.timer, idleTimer: ITimer = this.elapsedIdleTimer): CopilotAdapter {
     const adapter = new CopilotAdapter(command, { ...this.environment, ...environment }, this.directory.resolve("work"), this.info,
-      this.programs.wrap(new NodeProcessStarter(terminator)), timings, timer, log, undefined, null, this.elapsedIdleTimer, new SettledProcessTree());
+      this.programs.wrap(new NodeProcessStarter(terminator)), timings, timer, log, undefined, null, idleTimer, new SettledProcessTree());
     this.adapters.push(adapter);
     return adapter;
   }

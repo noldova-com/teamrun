@@ -23,6 +23,7 @@ import { ControlledProcessTerminator } from "../../fixtures/controlled-process-t
 import { CopilotTestHost } from "../../fixtures/copilot-test-host.fixture.js";
 import { CountingManualTimer } from "../../fixtures/counting-manual-timer.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { LaunchSeen } from "../../fixtures/launch-seen.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -1021,29 +1022,38 @@ export class CopilotAdapterTests {
   @TestMethod
   public async startsTheChatsAgentWithEachExtraFolderAsAddDirAndStartsItAgainWhenTheFoldersChange(): Promise<void> {
     await using host = new CopilotTestHost();
-    const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_OPTIONS: CopilotAdapterTests.modelOptions });
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_OPTIONS: CopilotAdapterTests.modelOptions }, host.command, null, host.timings, host.terminator, host.timer,
+      host.idleTimer);
     const api = host.directory.resolve("api");
     const docs = host.directory.resolve("docs");
     const plain = host.request("launch", null, null, null, host.provider);
-    const argsOf = async (extras: readonly string[], resume: string | null): Promise<{ readonly args: readonly string[]; readonly session: string | null }> => {
+    const argsOf = async (extras: readonly string[], resume: string | null): Promise<LaunchSeen> => {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(new TurnRequest(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, resume, [], null, null, {}, false, null,
         [], null, undefined, SharedMcpValues.none, null, false, null, false, null, extras), listener, new AbortController().signal);
       const text = listener.texts.find(t => t.startsWith("{"));
       if (Object.isUndefined(text))
         throw new Error("The agent echoed no launch.");
-      return { args: JsonReader.parse(text).readStringArray("args"), session: result.nativeSessionId };
+      return new LaunchSeen(JsonReader.parse(text).readStringArray("args"), result.nativeSessionId);
     };
     const added = (args: readonly string[]): string[] => args.flatMap((t, index) => t === Resources.addDirOption ? [args[index + 1] ?? String.empty] : []);
 
     const first = await argsOf([api, docs], null);
     const kept = await argsOf([api, docs], first.session);
+    const keptStarts = host.programs.started.length;
     const changed = await argsOf([docs], first.session);
 
     Assert.areEqual(`${api},${docs}`, added(first.args).join(","));
     Assert.areEqual(`${api},${docs}`, added(kept.args).join(","));
     Assert.areEqual(docs, added(changed.args).join(","));
     Assert.isTrue(readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").every(t => t.endsWith(" null")));
+    const calls = readFileSync(host.directory.resolve("work", "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" "));
+    const started = calls[0]?.[2];
+    Assert.isNotNull(first.session);
+    Assert.areEqual(first.session, changed.session);
+    Assert.areEqual(keptStarts + 1, host.programs.started.length);
+    Assert.areEqual(`session/new - first|session/load ${first.session} again`,
+      calls.map(([method, id, pid]) => `${method} ${id} ${pid === started ? "first" : "again"}`).join("|"));
   }
 
   @TestMethod

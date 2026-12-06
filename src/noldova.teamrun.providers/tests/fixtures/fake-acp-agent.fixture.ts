@@ -365,6 +365,7 @@ export class FakeAcpAgent {
       appendFileSync(join(process.cwd(), "mcp-servers.txt"), `${JSON.stringify(params.toJson()["mcpServers"])}\n`);
       appendFileSync(join(process.cwd(), "session-meta.txt"), `${method} ${JSON.stringify(params.toJson()["_meta"] ?? null)}\n`);
       appendFileSync(join(process.cwd(), "additional-directories.txt"), `${method} ${JSON.stringify(params.toJson()["additionalDirectories"] ?? null)}\n`);
+      appendFileSync(join(process.cwd(), "session-processes.txt"), `${method} ${params.readOptionalString("sessionId") ?? "-"} ${process.pid}\n`);
       if (method !== "session/new") {
         this.sessionId = params.readString("sessionId");
         if (this.sessionId === "missing") { this.fail(id, "Session not found"); return; }
