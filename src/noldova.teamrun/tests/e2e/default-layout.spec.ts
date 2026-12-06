@@ -56,7 +56,7 @@ class SavedLayoutEdit {
   public apply(node: unknown): unknown {
     if (Array.isArray(node))
       return node.map(t => this.apply(t));
-    if (typeof node !== "object" || Object.isNull(node))
+    if (!Object.isObject(node))
       return node;
     const edited: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node))
@@ -76,21 +76,21 @@ class SavedLayoutEdit {
   }
 
   public static payloadOf(read: unknown): unknown {
-    return typeof read === "object" && !Object.isNull(read) && "payload" in read ? read.payload : null;
+    return Object.isObject(read) && "payload" in read ? read.payload : null;
   }
 
   public static activeOf(node: unknown, view: string): unknown {
     if (Array.isArray(node))
       return node.map(t => SavedLayoutEdit.activeOf(t, view)).find(t => !Object.isNull(t)) ?? null;
-    if (typeof node !== "object" || Object.isNull(node))
+    if (!Object.isObject(node))
       return null;
     if ("tabs" in node && Array.isArray(node.tabs) && node.tabs.some(t => SavedLayoutEdit.viewOf(t) === view))
-      return "active" in node && typeof node.active === "number" ? SavedLayoutEdit.viewOf(node.tabs[node.active]) : null;
+      return "active" in node && Object.isNumber(node.active) ? SavedLayoutEdit.viewOf(node.tabs[node.active]) : null;
     return SavedLayoutEdit.activeOf(Object.values(node), view);
   }
 
   private static viewOf(tab: unknown): unknown {
-    return typeof tab === "object" && !Object.isNull(tab) && "view" in tab ? tab.view : null;
+    return Object.isObject(tab) && "view" in tab ? tab.view : null;
   }
 }
 
@@ -147,42 +147,55 @@ interface IStripPlace {
   readonly bottom: number;
 }
 
-async function rowAsync(page: Page, first: string, second: string): Promise<IRowPlace> {
-  return page.locator("nol-tab-group").filter({ has: page.locator(`nol-tab[data-tab-key='${second}']`) }).evaluate((group, keys) => {
-    const row = group.querySelector(".nol-tab-group-scroller")?.getBoundingClientRect();
-    const overflow = group.querySelector("button[aria-label='Show all tabs']");
-    const leading = group.querySelector(`nol-tab[data-tab-key='${keys[0] ?? String.empty}']`);
-    const trailing = group.querySelector(`nol-tab[data-tab-key='${keys[1] ?? String.empty}']`);
-    if (Object.isUndefined(row) || Object.isNull(leading) || Object.isNull(trailing))
-      throw new Error(`The tab row of ${keys.join(" and ")} isn't there.`);
-    const box = trailing.getBoundingClientRect();
-    return {
-      rowLeft: row.left,
-      rowRight: row.right,
-      overflowLeft: Object.isNull(overflow) || getComputedStyle(overflow).visibility === "hidden" ? null : overflow.getBoundingClientRect().left,
-      firstRight: leading.getBoundingClientRect().right,
-      secondLeft: box.left,
-      secondRight: box.right,
-      secondWidth: box.width
-    };
-  }, [first, second]);
+interface IViewportSize {
+  readonly width: number;
+  readonly height: number;
 }
 
-async function expectSecondTabWholeWhenItFitsAsync(page: Page, first: string, second: string, row: string): Promise<void> {
-  const place = await rowAsync(page, first, second);
-  const end = place.overflowLeft ?? place.rowRight;
-  expect(place.secondLeft >= place.rowLeft && place.secondRight <= end, `${row} shows ${second} whole exactly when it fits after ${first}`)
-    .toBe(place.firstRight + place.secondWidth <= end);
-}
+class DockRows {
+  private readonly page: Page;
 
-async function bottomStripAsync(page: Page): Promise<IStripPlace | null> {
-  const strip = page.locator("nol-dock[data-side='Bottom'] .nol-dock-strip");
-  if (await strip.count() === 0)
-    return null;
-  return strip.evaluate(element => {
-    const box = element.getBoundingClientRect();
-    return { views: [...element.querySelectorAll(".nol-dock-strip-view")].map(t => t.getAttribute("data-view")), top: box.top, bottom: box.bottom };
-  });
+  public constructor(page: Page) {
+    this.page = page;
+  }
+
+  public async expectSecondTabWholeWhenItFitsAsync(first: string, second: string, row: string): Promise<void> {
+    const place = await this.rowAsync(first, second);
+    const end = place.overflowLeft ?? place.rowRight;
+    expect(place.secondLeft >= place.rowLeft && place.secondRight <= end, `${row} shows ${second} whole exactly when it fits after ${first}`)
+      .toBe(place.firstRight + place.secondWidth <= end);
+  }
+
+  public async bottomStripAsync(): Promise<IStripPlace | null> {
+    const strip = this.page.locator("nol-dock[data-side='Bottom'] .nol-dock-strip");
+    if (await strip.count() === 0)
+      return null;
+    return strip.evaluate((element): IStripPlace => {
+      const box = element.getBoundingClientRect();
+      return { views: [...element.querySelectorAll(".nol-dock-strip-view")].map(t => t.getAttribute("data-view")), top: box.top, bottom: box.bottom };
+    });
+  }
+
+  private async rowAsync(first: string, second: string): Promise<IRowPlace> {
+    return this.page.locator("nol-tab-group").filter({ has: this.page.locator(`nol-tab[data-tab-key='${second}']`) }).evaluate((group, keys): IRowPlace => {
+      const row = group.querySelector(".nol-tab-group-scroller")?.getBoundingClientRect();
+      const overflow = group.querySelector("button[aria-label='Show all tabs']");
+      const leading = group.querySelector(`nol-tab[data-tab-key='${keys[0] ?? String.empty}']`);
+      const trailing = group.querySelector(`nol-tab[data-tab-key='${keys[1] ?? String.empty}']`);
+      if (Object.isUndefined(row) || Object.isNull(leading) || Object.isNull(trailing))
+        throw new Error(`The tab row of ${keys.join(" and ")} isn't there.`);
+      const box = trailing.getBoundingClientRect();
+      return {
+        rowLeft: row.left,
+        rowRight: row.right,
+        overflowLeft: Object.isNull(overflow) || getComputedStyle(overflow).visibility === "hidden" ? null : overflow.getBoundingClientRect().left,
+        firstRight: leading.getBoundingClientRect().right,
+        secondLeft: box.left,
+        secondRight: box.right,
+        secondWidth: box.width
+      };
+    }, [first, second]);
+  }
 }
 
 async function placesAsync(page: Page): Promise<readonly IGroupPlace[]> {
@@ -238,8 +251,9 @@ test("a fresh install opens Explorer and Git on the left, Background tasks and P
 
   await expect.poll(async () => namesOf(await placesAsync(page)), TeamRunApp.pollOf(30_000)).toEqual(FRESH);
   const fresh = await placesAsync(page);
-  const strip = await bottomStripAsync(page);
-  const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
+  const rows = new DockRows(page);
+  const strip = await rows.bottomStripAsync();
+  const { width, height } = await page.evaluate((): IViewportSize => ({ width: innerWidth, height: innerHeight }));
   const explorer = groupOf(fresh, "view/teamrun.projects");
   const upper = groupOf(fresh, "view/teamrun.backgroundTasks");
   const lower = groupOf(fresh, "view/teamrun.plan");
@@ -247,8 +261,8 @@ test("a fresh install opens Explorer and Git on the left, Background tasks and P
   expect([explorer.left < width / 4, upper.right > width * 3 / 4, upper.left > explorer.right, upper.bottom <= lower.top, upper.left === lower.left, upper.right === lower.right,
     (strip?.top ?? 0) > height / 2, (strip?.top ?? 0) >= explorer.bottom, (strip?.top ?? 0) >= lower.bottom, (strip?.bottom ?? 0) <= height])
     .toEqual([true, true, true, true, true, true, true, true, true, true]);
-  await expectSecondTabWholeWhenItFitsAsync(page, "view/teamrun.projects", "view/git.view", `at ${String(width)}×${String(height)} the left dock's row`);
-  await expectSecondTabWholeWhenItFitsAsync(page, "view/teamrun.backgroundTasks", "view/teamrun.pages", `at ${String(width)}×${String(height)} the right dock's upper row`);
+  await rows.expectSecondTabWholeWhenItFitsAsync("view/teamrun.projects", "view/git.view", `at ${String(width)}×${String(height)} the left dock's row`);
+  await rows.expectSecondTabWholeWhenItFitsAsync("view/teamrun.backgroundTasks", "view/teamrun.pages", `at ${String(width)}×${String(height)} the right dock's upper row`);
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await testInfo.attach(`fresh-install-${scheme}.png`, { body: await page.screenshot(), contentType: "image/png" });
@@ -280,7 +294,7 @@ test("a fresh install opens Explorer and Git on the left, Background tasks and P
   await page.keyboard.press("Enter");
 
   await expect.poll(() => placesAsync(page), TeamRunApp.pollOf(30_000)).toEqual(fresh);
-  expect(await bottomStripAsync(page)).toEqual(strip);
+  expect(await rows.bottomStripAsync()).toEqual(strip);
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await testInfo.attach(`reset-layout-${scheme}.png`, { body: await page.screenshot(), contentType: "image/png" });
