@@ -1171,7 +1171,7 @@ describe("FormatterService", () => {
 
       expect(formatter().segments(shown).map(t => [t.kind, t.entries.map(u => u.detail.sequence)])).toEqual([[SegmentKind.Activity, [0, 5]]]);
       expect([call.id, call.title, call.kind, call.status, call.output, call.hasOutputControl, call.startedAt?.getTime(), call.endedAt])
-        .toEqual(["0", "Explore · Explore the parser", ToolCallKind.Other, ToolCallStatus.Running, "claude-haiku-5 · 3 tool uses · 1,200 tokens\nReading parser.ts", true,
+        .toEqual(["0", "Explore · Explore the parser", ToolCallKind.Other, ToolCallStatus.Running, "claude-haiku-5 · 3 tool uses · 1,200 tokens\n\nReading parser.ts", true,
           Date.parse(SampleData.timestamp), null]);
       expect(call.children.map(t => [t.id, t.title, t.status, t.output])).toEqual([
         ["1", "Looking around", ToolCallStatus.Succeeded, null], ["2", "> ls", ToolCallStatus.Succeeded, "parser.ts"], ["6", "Grep: parse", ToolCallStatus.Running, null]]);
@@ -1216,10 +1216,10 @@ describe("FormatterService", () => {
       ], MessageStatus.Running));
       const done = ended(SubAgentStatus.Completed);
 
-      expect([done.status, done.duration, done.output, done.children.map(t => t.status)])
-        .toEqual([ToolCallStatus.Succeeded, 3000, "claude-haiku-5\nFound it in parser.ts", [ToolCallStatus.Cancelled]]);
+      expect([done.status, done.duration, done.output, done.hasOutputControl, done.children.map(t => t.status)])
+        .toEqual([ToolCallStatus.Succeeded, 3000, "claude-haiku-5\n\nFound it in parser.ts", true, [ToolCallStatus.Cancelled]]);
       expect([SubAgentStatus.Failed, SubAgentStatus.Stopped].map(t => ended(t).status)).toEqual([ToolCallStatus.Failed, ToolCallStatus.Cancelled]);
-      expect(ended(SubAgentStatus.Completed, true).output).toBe("claude-haiku-5\nFinished the scan");
+      expect(ended(SubAgentStatus.Completed, true).output).toBe("claude-haiku-5\n\nFinished the scan");
       expect(formatter().stepOf(Required.of(formatter().activity(reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Failed))]))[0]), null).isFailed).toBe(true);
     });
 
