@@ -246,6 +246,8 @@ export class Resources {
     ""].join("\n");
   public static readonly piCommandTools: readonly string[] = ["bash", "powershell"];
   public static readonly piPowerShellTool: string = "powershell";
+  public static readonly piReadTool: string = "read";
+  public static readonly piReadPathField: string = "path";
   public static readonly shellLanguages: Readonly<Record<ShellDialect, string>> = { Posix: "bash", PowerShell: "powershell", Cmd: "bat" };
   public static readonly piFileTools: readonly string[] = ["edit", "write"];
   public static readonly piThinkingLevels: readonly string[] = ["off", "minimal", "low", "medium", "high"];
@@ -659,6 +661,8 @@ export class Resources {
   public static readonly acpOtherKind: string = "other";
   public static readonly acpExecuteKind: string = "execute";
   public static readonly acpEditKind: string = "edit";
+  public static readonly acpReadKind: string = "read";
+  public static readonly acpNumberedReadKindIds: readonly string[] = [Resources.grokKindId];
   public static readonly acpPendingStatus: string = "pending";
   public static readonly acpCompletedStatus: string = "completed";
   public static readonly acpDiffType: string = "diff";
@@ -2300,6 +2304,8 @@ export class Resources {
   public static readonly claudeDenyDecision: string = "deny";
   public static readonly claudeCommandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly claudePowerShellTool: string = "PowerShell";
+  public static readonly claudeReadTool: string = "Read";
+  public static readonly claudeReadPathField: string = "file_path";
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
   public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string> = new Map([["Write", "file_path"], ["Edit", "file_path"], ["MultiEdit", "file_path"], ["NotebookEdit", "notebook_path"]]);
   public static readonly claudeMcpToolPattern: string = "mcp__*";

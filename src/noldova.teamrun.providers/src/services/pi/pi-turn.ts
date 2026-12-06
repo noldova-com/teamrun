@@ -14,6 +14,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, Approv
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
+import { ReadStep } from "../../models/read-step.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
@@ -344,7 +345,8 @@ export class PiTurn {
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
-      ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input) }, toolCallId);
+      ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input),
+      ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}) }, toolCallId);
   }
 
   private static dialectOf(tool: string): ShellDialect {

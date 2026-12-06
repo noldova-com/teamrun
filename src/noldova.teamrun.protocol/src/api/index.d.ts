@@ -2141,6 +2141,14 @@ export declare class Resources {
    */
   public static readonly shellOutputLanguageField: string;
   /**
+   * The readOutputLanguageField protocol value: the payload field of a file-read tool's step, naming the read file's extension, such as `ts`, for coloring its output.
+   */
+  public static readonly readOutputLanguageField: string;
+  /**
+   * The readOutputNumberedField protocol value: the payload field of a file-read tool's step, true when its output starts each line with the line's number.
+   */
+  public static readonly readOutputNumberedField: string;
+  /**
    * The diffField protocol value.
    */
   public static readonly diffField: string;

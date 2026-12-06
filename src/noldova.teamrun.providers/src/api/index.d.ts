@@ -3603,6 +3603,8 @@ export declare class Resources {
   public static readonly acpOtherKind: string;
   public static readonly acpExecuteKind: string;
   public static readonly acpEditKind: string;
+  public static readonly acpReadKind: string;
+  public static readonly acpNumberedReadKindIds: readonly string[];
   public static readonly acpCompletedStatus: string;
   public static readonly acpDiffType: string;
   public static readonly acpOldTextField: string;
@@ -5900,6 +5902,8 @@ export declare class Resources {
   public static readonly claudeDenyDecision: string;
   public static readonly claudeCommandTools: readonly string[];
   public static readonly claudePowerShellTool: string;
+  public static readonly claudeReadTool: string;
+  public static readonly claudeReadPathField: string;
   public static readonly claudeEditToolPattern: RegExp;
   public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string>;
   public static readonly claudeMcpToolPattern: string;
@@ -6048,6 +6052,8 @@ export declare class Resources {
   public static readonly piApprovalsExtension: string;
   public static readonly piCommandTools: readonly string[];
   public static readonly piPowerShellTool: string;
+  public static readonly piReadTool: string;
+  public static readonly piReadPathField: string;
   public static readonly piFileTools: readonly string[];
   public static readonly piThinkingLevels: readonly string[];
   public static readonly piExtendedThinkingLevels: readonly string[];

@@ -420,8 +420,10 @@ export class FormatterService {
     const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
     const exitCode = this.exitCodeOf(detail);
     const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail);
-    const outputLanguage = Object.isNull(shell) || isFailed || body?.includes(Resources.terminalEscape) === true ? null
-      : FormatterService.shellOutputLanguageOf(payload);
+    const isColored = !isFailed && !this.isErrorResult(detail) && body?.includes(Resources.terminalEscape) !== true;
+    const outputLanguage = isColored ? FormatterService.outputLanguageOf(payload, Object.isNull(shell) ? ProtocolResources.readOutputLanguageField
+      : ProtocolResources.shellOutputLanguageField) : null;
+    const isOutputNumbered = Object.isNull(shell) && payload?.[ProtocolResources.readOutputNumberedField] === true;
     const isDeclined = this.stepStatusOf(detail) === Resources.declinedStepStatus;
     const status = isDenied ? ToolCallStatus.Denied : isFailed ? ToolCallStatus.Failed
       : isAwaiting ? isAsking ? ToolCallStatus.AwaitingAnswer : ToolCallStatus.AwaitingPermission
@@ -432,7 +434,8 @@ export class FormatterService {
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
     return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(title) ? fallback : title, FormatterService.kindOf(this.categoryOf(detail)),
       status, { ...(Object.isNull(shell) ? {} : { input: shell }), ...(Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }),
-        ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
+        ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
+        ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
         ...(Object.isNull(browser) || Object.isNull(browser.storedPath ?? browser.pageUrl) ? {} : { hasOutputControl: true }),
         ...(isAsked ? { note: Resources.stepWaitingNote } : {}) });
   }
@@ -845,8 +848,8 @@ export class FormatterService {
     return ToolCallInput.fromCode(command, Object.isString(language) && !String.isNullOrWhitespace(language) ? language : null);
   }
 
-  private static shellOutputLanguageOf(payload: JsonObject | null): string | null {
-    const language = payload?.[ProtocolResources.shellOutputLanguageField];
+  private static outputLanguageOf(payload: JsonObject | null, field: string): string | null {
+    const language = payload?.[field];
     return Object.isString(language) && !String.isNullOrWhitespace(language) ? language : null;
   }
 
