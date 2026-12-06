@@ -1232,6 +1232,7 @@ export class Resources {
     [ChatAction.RemoveAcpAgent]: "Couldn't remove the ACP agent",
     [ChatAction.OpenPage]: "Couldn't open the page",
     [ChatAction.OpenBrowser]: "Couldn't open the Browser",
+    [ChatAction.OpenSettings]: "Couldn't open Settings",
     [ChatAction.SaveTeammate]: "Couldn't save the teammate",
     [ChatAction.SetDefaultTeammate]: "Couldn't set the default teammate",
     [ChatAction.DeleteTeammate]: "Couldn't delete the teammate",

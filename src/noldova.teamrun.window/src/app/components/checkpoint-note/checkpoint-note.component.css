@@ -91,3 +91,9 @@
 .nol-teamrun-checkpoint-note-hint {
   color: var(--nol-text-muted);
 }
+
+@media (forced-colors: active) {
+  .nol-teamrun-checkpoint-note-link {
+    color: LinkText;
+  }
+}

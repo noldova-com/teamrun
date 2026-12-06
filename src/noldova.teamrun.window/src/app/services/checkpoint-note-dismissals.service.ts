@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, type WritableSignal, signal } from "@angular/core";
+import { DestroyRef, Injectable, type WritableSignal, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 
@@ -16,12 +16,23 @@ import { Resources } from "../../resources";
 export class CheckpointNoteDismissalsService {
   private readonly dismissed: WritableSignal<readonly string[]> = signal(CheckpointNoteDismissalsService.read());
 
+  public constructor() {
+    const listener = (event: StorageEvent): void => {
+      if (event.key === Resources.dismissedCheckpointNotesStorageKey)
+        this.dismissed.set(CheckpointNoteDismissalsService.read());
+    };
+    globalThis.addEventListener("storage", listener);
+    inject(DestroyRef).onDestroy(() => globalThis.removeEventListener("storage", listener));
+  }
+
   public isDismissed(replyId: string): boolean {
     return this.dismissed().includes(replyId);
   }
 
   public dismiss(replyId: string): void {
-    const kept = [...this.dismissed().filter(t => t !== replyId), replyId].slice(-Resources.maximumDismissedCheckpointNotes);
+    const stored = CheckpointNoteDismissalsService.read();
+    const kept = [...this.dismissed().filter(t => !stored.includes(t)), ...stored].filter(t => t !== replyId).concat(replyId)
+      .slice(-Resources.maximumDismissedCheckpointNotes);
     this.dismissed.set(kept);
     try {
       globalThis.localStorage.setItem(Resources.dismissedCheckpointNotesStorageKey, JSON.stringify(kept));

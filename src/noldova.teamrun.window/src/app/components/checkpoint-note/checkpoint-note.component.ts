@@ -13,6 +13,7 @@ import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.wind
 import { IconButtonComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { ChatStoreService } from "../../services/chat-store.service";
 
 @Component({
   selector: "nol-teamrun-checkpoint-note",
@@ -24,6 +25,7 @@ import { Resources } from "../../../resources";
 export class CheckpointNoteComponent {
   private static nextId: number = 0;
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly store: ChatStoreService = inject(ChatStoreService);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly titleId: string = `nol-teamrun-checkpoint-note-${CheckpointNoteComponent.nextId++}`;
@@ -35,7 +37,7 @@ export class CheckpointNoteComponent {
     inject(DestroyRef).onDestroy(this.context.onSettingChanged(Resources.followIgnoreFilesSetting, t => this.followsIgnoreFiles.set(t === true)));
   }
 
-  protected openSetting(): void {
-    void this.context.runCommandAsync(Resources.openSettingsCommand, { [Resources.settingsPageArgument]: Resources.checkpointsSettingsPage }).catch(() => undefined);
+  protected openSetting(): Promise<void> {
+    return this.store.openSettings(Resources.checkpointsSettingsPage);
   }
 }

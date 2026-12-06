@@ -1814,28 +1814,24 @@ export class ConversationEngineTests {
     const project = await host.openProjectAsync("repo");
     const chat = await host.createConversationAsync(project);
     const other = await host.createConversationAsync(project);
-    const notes: string[] = [];
-    const sendAsync = async (chatId: string, outcome: CaptureOutcome | null): Promise<void> => {
-      host.checkpoints.captureOutcome = outcome;
-      const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, chatId, "Go on"));
-      await host.engine.waitForIdle();
-      notes.push(JSON.stringify((await host.messages.findAsync(sent.replies[0]?.id ?? String.empty))?.details.find(t => t.kind === DetailKind.Note)?.payload ?? null));
-    };
+    const replies = [
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.TooLarge),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.TooLarge),
+      await ConversationEngineTests.sendRefusedAsync(host, other.id, CaptureOutcome.TooLarge),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.TooLarge),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.LowDiskSpace),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, null),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.LowDiskSpace)
+    ];
+    const failure = new Error("read");
+    host.messages.findEarlierCheckpointRefusalAsync = () => Promise.reject(failure);
+    const unread = await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.LowDiskSpace);
 
-    await sendAsync(chat.id, CaptureOutcome.TooLarge);
-    await sendAsync(chat.id, CaptureOutcome.TooLarge);
-    await sendAsync(other.id, CaptureOutcome.TooLarge);
-    await sendAsync(chat.id, CaptureOutcome.TooLarge);
-    await sendAsync(chat.id, CaptureOutcome.LowDiskSpace);
-    await sendAsync(chat.id, null);
-    await sendAsync(chat.id, CaptureOutcome.LowDiskSpace);
-    host.messages.findEarlierCheckpointRefusalAsync = () => Promise.reject(new Error("read"));
-    await sendAsync(chat.id, CaptureOutcome.LowDiskSpace);
-
-    const note = (reason: string, repeated: boolean): string => JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true,
-      checkpointReason: reason, ...repeated ? { repeated: true } : {} });
-    Assert.areEqual([note("TooLarge", false), note("TooLarge", true), note("TooLarge", false), note("TooLarge", true), note("LowDiskSpace", false), "null",
-      note("LowDiskSpace", false), note("LowDiskSpace", false)].join("\n"), notes.join("\n"));
+    Assert.areEqual([ConversationEngineTests.checkpointNote("TooLarge", false), ConversationEngineTests.checkpointNote("TooLarge", true),
+      ConversationEngineTests.checkpointNote("TooLarge", false), ConversationEngineTests.checkpointNote("TooLarge", true),
+      ConversationEngineTests.checkpointNote("LowDiskSpace", false), "null", ConversationEngineTests.checkpointNote("LowDiskSpace", false),
+      ConversationEngineTests.checkpointNote("LowDiskSpace", false)].join("\n"), [...replies, unread].map(t => ConversationEngineTests.checkpointNoteOf(t)).join("\n"));
+    Assert.isTrue(host.log.lines.includes(Resources.formatEarlierCheckpointNotRead(unread?.id ?? String.empty, Resources.formatFailureKind(failure))));
   }
 
   @TestMethod
@@ -2682,6 +2678,21 @@ export class ConversationEngineTests {
     Assert.areEqual(ErrorCode.Conflict, (await Assert.throwsAsync(() => rewind(conversation.id, held.sent.id), ServiceException)).info.name);
     await host.engine.cancelAsync(new MessageIdParams(held.replies[0]!.id));
     await host.engine.waitForIdle();
+  }
+
+  private static async sendRefusedAsync(host: CoreHost, chatId: string, outcome: CaptureOutcome | null): Promise<Message | null> {
+    host.checkpoints.captureOutcome = outcome;
+    const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, chatId, "Go on"));
+    await host.engine.waitForIdle();
+    return await host.messages.findAsync(sent.replies[0]?.id ?? String.empty);
+  }
+
+  private static checkpointNoteOf(reply: Message | null): string {
+    return JSON.stringify(reply?.details.find(t => t.kind === DetailKind.Note)?.payload ?? null);
+  }
+
+  private static checkpointNote(reason: string, repeated: boolean): string {
+    return JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true, checkpointReason: reason, ...repeated ? { repeated: true } : {} });
   }
 
   private static folder(path: string, files: Readonly<Record<string, string>>): string {

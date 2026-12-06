@@ -533,7 +533,10 @@ export class ReplyRun implements ITurnListener {
   private async noteUncapturedAsync(): Promise<void> {
     if (Object.isNull(this.uncaptured))
       return;
-    const earlier = await this.messages.findEarlierCheckpointRefusalAsync(this.message.conversationId, this.message.sequence).catch(() => null);
+    const earlier = await this.messages.findEarlierCheckpointRefusalAsync(this.message.conversationId, this.message.sequence).catch((error: unknown) => {
+      this.log?.write(Resources.formatEarlierCheckpointNotRead(this.message.id, Resources.formatFailureKind(error)));
+      return null;
+    });
     await this.appendDetailAsync(DetailKind.Note, Resources.formatCheckpointNotTakenNote(this.uncaptured), {
       ...ReplyRun.partialNote(), [ProtocolResources.checkpointReasonField]: this.uncaptured, ...earlier === this.uncaptured ? { [ProtocolResources.repeatedNoteField]: true } : {}
     });

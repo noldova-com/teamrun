@@ -32,6 +32,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
+import { TooLargeNoteCase } from "../../../fixtures/too-large-note-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ReplyHistoryRowComponent", () => {
@@ -514,49 +515,40 @@ describe("ReplyHistoryRowComponent", () => {
   });
 
   describe("when no checkpoint was taken because the folder is too large", () => {
-    const tooLargeText = "This folder is too large to checkpoint. Only the changes the teammate's own tools made are listed.";
-    const outsideText = "Commands ran in /tmp, outside this chat's folder; changes made there aren't listed.";
-    const noted = (id: string, repeated: boolean): Message => SampleData.withStatus(new Message(id, "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [],
-      SampleData.provenance, SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [
-      new MessageDetail(0, DetailKind.Note, tooLargeText, { source: "workingTree", changesNote: true, partialEvidence: true, checkpointReason: "TooLarge",
-        ...repeated ? { repeated: true } : {} }, SampleData.timestamp),
-      new MessageDetail(1, DetailKind.Note, outsideText, { source: "workingTree", changesNote: true, folders: ["/tmp"] }, SampleData.timestamp)]);
-    const cards = (): number => element().querySelectorAll("nol-teamrun-checkpoint-note").length;
-    const notes = (): readonly (string | undefined)[] => Array.from(element().querySelectorAll(".nol-teamrun-reply-note"), t => t.textContent?.trim());
-
     afterEach(() => localStorage.removeItem(Resources.dismissedCheckpointNotesStorageKey));
 
     it("shows its card in the Changes panel in place of its text, the reply's other notes as text, and neither card nor text in a later reply that repeats it", async () => {
-      await create(new Map(), noted("r1", false));
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
 
-      expect([cards(), notes()]).toEqual([1, [outsideText]]);
-      await show(noted("r2", true));
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element())]).toEqual([1, [TooLargeNoteCase.outsideText]]);
+      await show(TooLargeNoteCase.reply("r2", true));
 
-      expect([cards(), notes()]).toEqual([0, [outsideText]]);
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element())]).toEqual([0, [TooLargeNoteCase.outsideText]]);
       fixture.componentRef.setInput("panel", ReplyPanel.Activity);
-      await show(noted("r1", false));
+      await show(TooLargeNoteCase.reply("r1", false));
 
-      expect(cards()).toBe(0);
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(0);
     });
 
     it("hides a dismissed card for good, the reply's other notes staying, and still shows another reply's", async () => {
-      await create(new Map(), noted("r1", false));
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
       within(element(), ".nol-teamrun-checkpoint-note-dismiss").click();
       await fixture.whenStable();
 
-      expect([cards(), notes(), localStorage.getItem(Resources.dismissedCheckpointNotesStorageKey)]).toEqual([0, [outsideText], "[\"r1\"]"]);
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element()), localStorage.getItem(Resources.dismissedCheckpointNotesStorageKey)])
+        .toEqual([0, [TooLargeNoteCase.outsideText], "[\"r1\"]"]);
       fixture.destroy();
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, ReplyHistoryService, provideMarkdown()]
       });
       history = TestBed.inject(ReplyHistoryService);
-      await create(new Map(), noted("r1", false));
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
 
-      expect(cards()).toBe(0);
-      await show(noted("r2", false));
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(0);
+      await show(TooLargeNoteCase.reply("r2", false));
 
-      expect(cards()).toBe(1);
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(1);
     });
   });
 

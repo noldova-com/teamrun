@@ -2013,6 +2013,10 @@ export class Resources {
     return `Sending the next answer, waiting message or wake in the chat ${chatId} stopped: ${reason}.`;
   }
 
+  public static formatEarlierCheckpointNotRead(replyId: string, failureKind: string): string {
+    return `Whether the reply ${replyId}'s note that no checkpoint was taken repeats an earlier one couldn't be read, so it shows: ${failureKind}.`;
+  }
+
   public static formatToolCallNotKept(chatId: string, failureKind: string): string {
     return `A tool call's record in the chat ${chatId} wasn't kept: ${failureKind}.`;
   }

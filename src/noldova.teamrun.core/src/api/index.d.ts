@@ -3501,6 +3501,8 @@ export declare class Resources {
   public static formatWaitingMessageNotSent(chatId: string, reason: string): string;
   /** The log line for a chat's background sending that failed; the chat sends again at its next reply's end. */
   public static formatChatSendingStopped(chatId: string, reason: string): string;
+  /** The log line when the chat's earlier checkpoint attempt couldn't be read, so a reply's note that no checkpoint was taken shows rather than counting as a repeat. */
+  public static formatEarlierCheckpointNotRead(replyId: string, failureKind: string): string;
   /** The log line for a tool call's record that couldn't be stored; the records after it are still stored. */
   public static formatToolCallNotKept(chatId: string, failureKind: string): string;
   /** The log line for a waiting message whose delivery failed after it was kept; the request still answers with it, and it waits. */
