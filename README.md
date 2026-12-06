@@ -280,7 +280,7 @@ The app's command line runs TeamRun's commands as `<app command> teamrun <comman
 | `remove-provider <providerId>` | Removes a provider and leaves its profile folder as it is; a default teammate that answered with it has no provider until one is chosen. |
 | `list-models <providerId>` | Lists a provider's models: id, name and efforts, and which is its default. |
 | `live-check --provider <id> [--prompt <text>]` | Runs one reply of a provider end to end, at its default model, in a chat without a project that it deletes after, with its folder, and prints the reply; the prompt asks for the word PONG by default. It fails when the reply ends other than completed, and stops a reply that asks for an approval, which only the window answers. A chat it can't delete is named, for `delete-chat` to remove. Ctrl+C, `--timeout` or a runtime that goes away ends the command at once and leaves the reply running in the chat `Live check`: `list-chats` finds it, `cancel <chatId>` stops the reply and `delete-chat <chatId>` removes the chat. |
-| `list-teammates` | Lists the teammates, with each one's provider and its signed-in account, model and effort, chats, whether it is answering now, and usage. |
+| `list-teammates` | Lists the teammates, with each one's provider and its signed-in account, model, effort and context window with the model's bounds, chats, whether it is answering now, and usage. |
 
 No command answers an approval: only the person answers one, in the window.
 
