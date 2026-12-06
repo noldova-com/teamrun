@@ -299,7 +299,6 @@ export class CommandTitleReader {
     return CommandTitleReader.onlyFileOf(files);
   }
 
-  // The one file in the list, or null for none or several; a list of one joins to its file.
   private static onlyFileOf(files: readonly string[] | null): string | null {
     return files?.length === 1 ? files.join(String.empty) : null;
   }
