@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed } from "@angular/core";
 
 import "@noldova/context.core";
 import {
@@ -20,7 +19,6 @@ import {
   SettingsPageContribution,
   ViewContribution
 } from "@noldova/desktop.window";
-import { GitFolder } from "@noldova/git.window";
 import { EmbeddedTerminal, TerminalStartFolder } from "@noldova/terminal.window";
 
 import { Resources } from "../resources";
@@ -34,6 +32,7 @@ import { OrganizationLayoutService } from "./services/organization-layout.servic
 import { OrganizationStoreService } from "./services/organization-store.service";
 import { BrowserAvailability } from "./services/browser-availability";
 import { ChatDetails } from "./services/chat-details";
+import { ChatGitRoots } from "./services/chat-git-roots";
 import { ChatPageAction } from "./services/chat-page-action";
 import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
@@ -81,7 +80,7 @@ export class TeamRunWindowPart implements IWindowPart {
     ChatDetails.register(context);
     GitHubReferenceSource.register(context);
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
-    this.releaseGitFolder = GitFolder.provide(context, computed(() => TeamRunWindowPart.startFolderOf(store)));
+    this.releaseGitFolder = ChatGitRoots.provide(context, store);
     this.releasePages = PagesViewComponent.provide(context, store.shownConversationId, t => store.onShownConversationChanged(t), PageEditors.of(store));
     const terminals = ChatTerminals.provide(context, store, null,
       (starter, kept) => new InlineTerminals(starter, EmbeddedTerminal.open, kept));

@@ -651,6 +651,40 @@ export class MessagesServiceTests {
     Assert.isFalse(plans.flat().some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plans.map(t => t.join("; ")).join(" | "));
   }
 
+  @TestMethod
+  public async listsTheFoldersOfTheFilesAChatsRepliesChangedEachOnceInOrder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const own = host.context.chatFolders.pathOf(chat.id);
+    const elsewhere = join(host.directory.path, "elsewhere", "api");
+    const tool = (name: string, file: string): MessageDetail => new MessageDetail(0, DetailKind.Command, name, { tool: name, input: { file_path: file, content: "x" } }, "t");
+    const changed = (changes: JsonObject[]): MessageDetail => new MessageDetail(1, DetailKind.FileChange, "Changed files", { changes }, "t");
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2",
+      [changed([{ path: "src/app.ts", kind: "update", diff: null }, { path: "README.md", kind: "add", diff: null }])]));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 2, "tm-ada", MessageStatus.Running, null,
+      [tool("Read", join(host.directory.path, "read", "only.ts")), tool("Write", join(elsewhere, "index.ts")),
+        changed([{ path: "src/main.ts", kind: { type: "update", move_path: "lib/main.ts" }, diff: null }])]));
+    await host.messages.insertAsync(MessagesServiceTests.said(other.id, 3, "tm-ada", MessageStatus.Completed, "t2", [tool("Write", join(host.directory.path, "other", "x.ts"))]));
+
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id);
+    const none = await host.messages.listWrittenFoldersAsync("chat-unknown");
+
+    Assert.areEqual([join(own, "src"), own, elsewhere, join(own, "lib")].join("|"), folders.folders.join("|"));
+    Assert.areEqual(0, none.folders.length);
+  }
+
+  @TestMethod
+  public async readsAChatsWrittenFoldersThroughTheChatsMessageIndexWithoutSorting(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReplies}`, ["chat-1"])))
+      .map(t => t.readString("detail"));
+
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX UX_messages_chatId_sequence (chatId=?)")), plan.join("; "));
+    Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
+  }
+
   private static provenance(): Provenance {
     return new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
   }

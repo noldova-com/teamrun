@@ -7,7 +7,7 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Chat, Message, MessageAttachment, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload, ReplyPage, ReplyPanel,
+import type { Chat, ChatWrittenFolders, Message, MessageAttachment, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload, ReplyPage, ReplyPanel,
   ReplySummary, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 export interface IMessagesService {
@@ -27,6 +27,7 @@ export interface IMessagesService {
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
+  listWrittenFoldersAsync(chatId: string): Promise<ChatWrittenFolders>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   nextSequenceAsync(conversationId: string, transaction?: SqlTransaction): Promise<number>;
