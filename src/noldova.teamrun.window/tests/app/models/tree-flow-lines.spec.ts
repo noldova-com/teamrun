@@ -67,6 +67,17 @@ describe("TreeFlowLines", () => {
       ["80,264", "80,252", "212,252", "212,192", "250,192", "250,200"]]);
   });
 
+  it("takes a report below the first row of a grid with no column gap set along the cards' own edge, with no gap", () => {
+    container.insertAdjacentHTML("beforeend", `<div class="reports" style="${at(300, 0, 90, 60)}"><div style="${at(5, 0, 40, 15)}"></div><div style="${at(50, 0, 40, 15)}"></div>`
+      + `<div data-flow-node="gapless" data-flow-parent="head" data-flow-shape="Grid" style="${at(5, 30, 40, 15)}"></div></div>`);
+    const grid = container.lastElementChild;
+
+    const lines = (TreeFlowLines.nodesIn(container).get("gapless")?.uplink ?? []).map(t => `${t.x},${t.y}`);
+
+    expect(Object.isNull(grid) ? null : getComputedStyle(grid).columnGap).toBe("normal");
+    expect(lines).toEqual(["325,30", "350,30", "350,12", "345,12", "345,0"]);
+  });
+
   it("reads a hidden container at its own scale", () => {
     container.style.display = "none";
 
