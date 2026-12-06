@@ -99,8 +99,10 @@ export class ConversationMembersComponent {
       const folders = this.extraFolders();
       this.folderChecks += 1;
       const check = this.folderChecks;
-      if (folders.length === 0)
+      if (folders.length === 0) {
+        untracked(() => this.missingFolders.set([]));
         return;
+      }
       void this.store.missingFoldersAsync(conversationId).then(missing => {
         if (check === this.folderChecks)
           this.missingFolders.set(missing);

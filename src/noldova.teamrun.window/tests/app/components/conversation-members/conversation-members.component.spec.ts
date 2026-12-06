@@ -546,6 +546,20 @@ describe("ConversationMembersComponent", () => {
     expect(ExtraFoldersButton.of(fixture.debugElement)).toEqual(new ExtraFoldersButton(label, false, `${label}: api, gone`));
   });
 
+  it("drops the missing warning when the chat's only extra folder, a missing one, is removed", async () => {
+    await create(t => t.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/work/gone"], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.withExtraFolders([], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson()));
+    await store.addFolder(SampleData.conversation.id, "/work/gone");
+    await Wait.until(() => expect(ExtraFoldersButton.of(fixture.debugElement).isMissing).toBe(true));
+
+    await store.removeFolder(SampleData.conversation.id, "/work/gone");
+    await settle();
+
+    expect([ExtraFoldersButton.of(fixture.debugElement), context.count(MethodName.ChatFolderCheck)])
+      .toEqual([new ExtraFoldersButton(Resources.addFolderLabel, false, Resources.addFolderLabel), 1]);
+  });
+
   it("says in the folder menu when the chat's provider doesn't get extra folders, with its reason", async () => {
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot("no flag for a chat")
       : AbilityCell.works(AbilitySource.Outside)).toJson()]));
