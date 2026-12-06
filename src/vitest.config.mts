@@ -17,10 +17,12 @@ import { ClassMetadataCoverage } from "../scripts/angular/class-metadata-coverag
 import { KeptConnections } from "../scripts/angular/kept-connections.ts";
 import { PreBundleCheck } from "../scripts/angular/pre-bundle-check.ts";
 import { PreBundleRun } from "../scripts/angular/pre-bundle-run.ts";
+import { RunningTests } from "../scripts/angular/running-tests.ts";
 import { ShortScreenshotNames } from "../scripts/angular/short-screenshot-names.ts";
 import { SpecTransformCheck } from "../scripts/angular/spec-transform-check.ts";
 
 const compilerOptions: { paths: Record<string, string[]> } = JSON.parse(readFileSync(new URL("./tsconfig.spec.json", import.meta.url), "utf8")).compilerOptions;
+const runningTests = new RunningTests();
 
 export default defineConfig({
   plugins: [
@@ -40,7 +42,13 @@ export default defineConfig({
   },
   test: {
     api: { port: 24315, host: "127.0.0.1" },
-    browser: { commands: { __vitest_screenshot: new ShortScreenshotNames().screenshot } },
+    browser: {
+      commands: {
+        __vitest_screenshot: new ShortScreenshotNames().screenshot,
+        noldovaTestStarted: runningTests.started,
+        noldovaTestEnded: runningTests.ended
+      }
+    },
     coverage: {
       reportsDirectory: fileURLToPath(new URL("../_build/angular-coverage", import.meta.url))
     },

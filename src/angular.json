@@ -29,6 +29,7 @@
             ],
             "providersFile": "noldova.teamrun.window/tests/test-providers.ts",
             "setupFiles": [
+              "noldova.teamrun.window/tests/running-tests.setup.ts",
               "noldova.teamrun.window/tests/resource-timing.setup.ts",
               "noldova.teamrun.window/tests/page-stalls.setup.ts",
               "noldova.teamrun.window/tests/resize-observer-loops.setup.ts",
