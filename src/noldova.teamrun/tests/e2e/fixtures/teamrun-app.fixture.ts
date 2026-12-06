@@ -268,10 +268,6 @@ export class TeamRunApp {
     rmSync(work, { recursive: true, force: true, maxRetries: TeamRunApp.REMOVE_RETRIES, retryDelay: TeamRunApp.REMOVE_RETRY_DELAY });
   }
 
-  private static cliEnvironment(): NodeJS.ProcessEnv {
-    return { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
-  }
-
   private static prepareWork(platform: NodeJS.Platform, work: string): void {
     const home = path.join(work, "home");
     const bin = path.join(work, "bin");
@@ -682,6 +678,10 @@ export class TeamRunApp {
       const named = Object.isNull(holders.failure) ? holders.lines.join(", ") || "none" : `unknown, since listing them failed: ${holders.failure}`;
       throw new Error(`${error instanceof Error ? error.message : String(error)}; the processes that still name the folder: ${named}`, { cause: error });
     }
+  }
+
+  private static cliEnvironment(): NodeJS.ProcessEnv {
+    return { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
   }
 
   private static async endRefusedNavigationAsync(application: ElectronApplication, address: string): Promise<void> {
