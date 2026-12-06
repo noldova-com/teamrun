@@ -1516,7 +1516,7 @@ export interface IConversationsService {
   checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
 
   /**
-   * Removes a conversation's messages from a sequence on, with their approvals.
+   * Removes a conversation's messages from a sequence on, with their approvals and every handover summary that covers one of them.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
    * @param transaction The transaction to work in, or none for its own.
@@ -3377,6 +3377,7 @@ export declare class Resources {
   public static readonly selectHandoverSummary: string;
   public static readonly upsertHandoverSummary: string;
   public static readonly deleteHandoverSummaries: string;
+  public static readonly deleteHandoverSummariesFromSequence: string;
   public static readonly textColumn: string;
   public static readonly summarySessionsDirectoryName: string;
   public static readonly ownSummaryTimeout: number;
@@ -8487,7 +8488,7 @@ export declare class ConversationsService implements IConversationsService {
   public checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
 
   /**
-   * Removes a conversation's messages from a sequence on, with their approvals, logging every deletion.
+   * Removes a conversation's messages from a sequence on, with their approvals and every handover summary that covers one of them, logging every deletion.
    * @param conversationId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
    * @param transaction The transaction to work in, or none for its own.

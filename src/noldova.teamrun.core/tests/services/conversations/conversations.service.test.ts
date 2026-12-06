@@ -110,6 +110,34 @@ export class ConversationsServiceTests {
   }
 
   @TestMethod
+  public async aRewindRemovesEveryHandoverSummaryThatCoversARemovedMessageAndReclaimsItsSpace(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [conversation, other] = [await host.createConversationAsync(), await host.createConversationAsync()];
+    const provider = (await host.providerOfAsync()).id;
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Kept", new RequestedSettings("fake", null, null), provider));
+    await host.engine.waitForIdle();
+    const rewound = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Removed", new RequestedSettings("fake", null, null), provider));
+    await host.engine.waitForIdle();
+    const connection = host.context.database.connection;
+    for (const [chat, teammate, through, text] of [[conversation, "before", 1, "Kept summary"], [conversation, "at", 2, "Summary at the rewind"],
+      [conversation, "after", 3, ConversationsServiceTests.LARGE_TEXT], [other, "after", 3, "Other chat's summary"]] as const)
+      await connection.executeAsync(new SqlQuery(Resources.upsertHandoverSummary, [chat.id, teammate, through, text, "fake"]));
+    host.context.reclaimSpace();
+    await host.context.whenReclaimedAsync();
+    const file = join(host.directory.path, Resources.databaseFileName);
+    const before = statSync(file).size;
+
+    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, rewound.sent.id, false));
+    await host.context.whenReclaimedAsync();
+
+    const kept = (await connection.queryAsync(new SqlQuery("SELECT chatId, teammateId, text FROM handoverSummaries")))
+      .map(t => `${t.readString("chatId") === conversation.id ? "rewound" : "other"}:${t.readString("teammateId")}:${t.readString("text")}`).sort();
+    Assert.areEqual("other:after:Other chat's summary|rewound:before:Kept summary", kept.join("|"));
+    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isTrue(statSync(file).size + ConversationsServiceTests.LARGE_TEXT.length < before, `${statSync(file).size} of ${before} bytes`);
+  }
+
+  @TestMethod
   public async aReclaimThatFailsLeavesTheDeleteDoneWithTheChatsFilesRemovedLogsItAndTheNextReclaimFinishesIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
