@@ -12,8 +12,8 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, PlanUsage, PlanWindow,
-  PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
+  AbilityCell, AbilitySource, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ConversationListParams, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -529,6 +529,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp);
     const first = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
+      .answer(MethodName.ConversationList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? first.promise
         : new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
 
