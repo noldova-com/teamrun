@@ -128,7 +128,7 @@
   },
   "dependencies": {
     "@noldova/browser": "0.0.8",
-    "@noldova/checkpoints": "0.0.14",
+    "@noldova/checkpoints": "0.0.15",
     "@noldova/computer-use": "0.0.3",
     "@noldova/context.collections": "0.0.20",
     "@noldova/context.core": "0.0.20",
@@ -143,8 +143,8 @@
     "@noldova/desktop.electron": "0.0.37",
     "@noldova/desktop.protocol": "0.0.37",
     "@noldova/desktop.runtime": "0.0.37",
-    "@noldova/git": "0.0.28",
-    "@noldova/git.github": "0.0.28",
+    "@noldova/git": "0.0.29",
+    "@noldova/git.github": "0.0.29",
     "@noldova/teamrun": "0.0.15",
     "@noldova/terminal": "0.0.19"
   },

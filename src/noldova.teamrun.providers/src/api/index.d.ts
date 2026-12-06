@@ -11164,6 +11164,21 @@ export declare class CommandTitleReader {
    * @returns The title, or null when the command is another one, has a flag the title doesn't understand, joins commands, pipes, redirects, expands a variable or runs over lines.
    */
   public static titleOf(command: string, dialect: ShellDialect): string | null;
+
+  /**
+   * Finds the one file a command only prints, whole or a range of it: `cat`, `head`, `tail`, `sed -n '<start>,<end>p'`, `type` or `Get-Content`.
+   * @param command The command.
+   * @param dialect The shell's quoting.
+   * @returns The file as the command names it, or null when the command prints more than one file or anything else, or {@link titleOf} couldn't read it.
+   */
+  public static readFileOf(command: string, dialect: ShellDialect): string | null;
+
+  /**
+   * Names a file's language for coloring by its extension, which the code highlighting reads as a language or one of its aliases.
+   * @param path The file's path.
+   * @returns The extension in lower case, such as `ts`, or null when the file's name has none.
+   */
+  public static languageOf(path: string): string | null;
 }
 
 /**
