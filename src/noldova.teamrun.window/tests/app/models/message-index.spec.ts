@@ -59,6 +59,28 @@ describe("MessageIndex", () => {
     expect(index.entries.map(t => t.sequence)).toEqual([1, 3]);
   });
 
+  it("joins a block that lands while the rows between it and the range are still read, and starts a new range for a far block or page, or once its reads end", () => {
+    const index = new MessageIndex();
+    index.rememberPage(SampleData.page([message(100), message(101)], true, false));
+    index.beginRead(12, 100);
+    index.beginRead(50, 100);
+    index.endRead(50, 100);
+    index.rememberBlock(SampleData.page([message(10), message(11)], true, true));
+    expect(index.entries.map(t => t.sequence)).toEqual([10, 11, 100, 101]);
+    index.rememberBlock(SampleData.page([message(50), message(51)], true, true));
+    expect(index.entries.map(t => t.sequence)).toEqual([10, 11, 50, 51, 100, 101]);
+    index.beginRead(2, 10);
+    index.rememberPage(SampleData.page([message(0), message(1)], false, true));
+    expect(index.entries.map(t => t.sequence)).toEqual([0, 1]);
+    index.endRead(2, 10);
+    index.endRead(12, 100);
+    index.rememberBlock(SampleData.page([message(5)], true, true));
+    expect(index.entries.map(t => t.sequence)).toEqual([5]);
+    index.endRead(6, 8);
+    index.rememberBlock(SampleData.page([message(8)], true, true));
+    expect(index.entries.map(t => t.sequence)).toEqual([8]);
+  });
+
   it("keeps an entry with controls through a far page, finds it while away and hands it back with the page that holds it", () => {
     const index = new MessageIndex();
     index.rememberPage(SampleData.page([message(10), message(11)], true, true));
