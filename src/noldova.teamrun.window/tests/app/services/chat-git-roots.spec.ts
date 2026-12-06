@@ -94,6 +94,18 @@ describe("ChatGitRoots", () => {
     expect(GitFolder.provideRoots).toHaveBeenCalledWith(context, roots, chosen);
   });
 
+  it("gives the chat's extra folders after its folder and before the written ones, each once, and follows a folder added to the chat", async () => {
+    await create();
+    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\docs", "D:\\repo", "D:\\elsewhere"], SampleData.timestamp).toJson());
+    provide();
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
+
+    await store.addFolder("c1", "D:\\docs");
+
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\docs", "D:\\elsewhere", "D:\\repo\\src"]));
+    expect(asks()).toBe(1);
+  });
+
   it("asks again when the shown chat's running reply changes a file, and not for a detail that changes none or another reply's", async () => {
     await create();
     provide();

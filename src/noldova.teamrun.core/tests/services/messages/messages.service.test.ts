@@ -680,6 +680,22 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async leavesOutTheFilesAChatsRepliesChangedInItsScratchFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const own = host.context.chatFolders.pathOf(chat.id);
+    const scratch = host.context.chatScratch.pathOf(chat.id);
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [
+      new MessageDetail(0, DetailKind.Command, "Write", { tool: "Write", input: { file_path: join(scratch, "probe.js"), content: "x" }, scratchRoot: scratch }, "t"),
+      new MessageDetail(1, DetailKind.FileChange, "Changed files", { changes: [{ path: join(scratch, "notes", "a.md"), kind: "add", diff: null },
+        { path: "src/app.ts", kind: "update", diff: null }], scratchRoot: scratch }, "t")]));
+
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id);
+
+    Assert.areEqual(join(own, "src"), folders.folders.join("|"));
+  }
+
+  @TestMethod
   public async readsAChatsWrittenFoldersThroughTheChatsMessageIndexWithoutSorting(): Promise<void> {
     await using host = await CoreHost.createAsync();
 

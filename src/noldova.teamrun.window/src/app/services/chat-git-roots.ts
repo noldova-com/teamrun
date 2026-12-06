@@ -97,7 +97,7 @@ export class ChatGitRoots {
     if (Object.isNull(chatId))
       return [];
     const folder = this.store.folderOf(chatId);
-    return [...new Set([...(Object.isNull(folder) ? [] : [folder]), ...this.written().get(chatId) ?? []])];
+    return [...new Set([...(Object.isNull(folder) ? [] : [folder]), ...this.store.conversation(chatId)?.extraFolders ?? [], ...this.written().get(chatId) ?? []])];
   }
 
   private keepShown(): void {
