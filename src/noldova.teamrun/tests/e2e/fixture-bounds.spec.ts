@@ -20,6 +20,7 @@ import { LaunchedApps } from "./fixtures/launched-apps.ts";
 import LeftoversReporter from "./fixtures/leftovers-reporter.ts";
 import { ProcessControl } from "./fixtures/process-control.ts";
 import { StartedTests } from "./fixtures/started-tests.ts";
+import { StopFailure } from "./fixtures/stop-failure.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const HOLDER: string = HolderProcess.scriptOf("inherit", true);
@@ -40,6 +41,30 @@ test.describe("the end-to-end fixture's bounds", () => {
         ProcessControl.stop(child);
       rmSync(work, { recursive: true, force: true });
     }
+  });
+
+  test("keeps a program's failure to stop when reading what it did throws, as a ps past its limit does", () => {
+    const failure = new Error("Expected: false\nReceived: true");
+
+    const thrown = StopFailure.of(failure, () => {
+      throw new Error("ps -o pid=,pgid=,tpgid=,stat=,ucomm= -p 1 ran past its 5000 ms and was stopped.");
+    });
+
+    expect([thrown.message, thrown.cause]).toEqual(["Expected: false\nReceived: true\nThe details couldn't be read: ps -o pid=,pgid=,tpgid=,stat=,ucomm= -p 1 ran past its 5000 ms and was stopped.", failure]);
+  });
+
+  test("keeps a failure that isn't an Error as text, with what the program did", () => {
+    expect(StopFailure.of("timed out", () => "The program stopped beating.").message).toBe("timed out\nThe program stopped beating.");
+  });
+
+  test("lists a process's group, and says why it read none when ps can't start", () => {
+    test.skip(process.platform === "win32", "Windows has no process groups, so the fixture reads none there.");
+
+    const listed = StopFailure.groupsOf([process.pid]);
+    const missing = StopFailure.groupsOf([process.pid], "trb-no-such-ps");
+
+    expect(listed).toMatch(new RegExp(`^Processes \\(pid, group, terminal's foreground group, state, name\\):\\n\\s*${process.pid} \\d+ -?\\d+ `, "u"));
+    expect(missing).toBe("Processes (pid, group, terminal's foreground group, state, name):\nspawnSync trb-no-such-ps ENOENT");
   });
 
   test("names the test the run ended in while it still ran, once, and no test once the last one finished", () => {

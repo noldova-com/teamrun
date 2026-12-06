@@ -11,9 +11,9 @@ import path from "node:path";
 
 import { type Locator, type Page, expect } from "playwright/test";
 
-import { BoundedCommand } from "./fixtures/bounded-command.ts";
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { PowershellCommands } from "./fixtures/powershell-commands.ts";
+import { StopFailure } from "./fixtures/stop-failure.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 import { TerminalScreen } from "./fixtures/terminal-screen.ts";
 
@@ -114,13 +114,6 @@ const focusTerminalAsync = async (page: Page, tab: Locator): Promise<void> => {
   await expect(page.locator("nol-terminal-pane .xterm-helper-textarea")).toBeFocused();
 };
 
-const groupsOf = (pids: readonly number[]): string => {
-  if (process.platform === "win32")
-    return "Process groups aren't read on Windows.";
-  const listed = BoundedCommand.run("ps", ["-o", "pid=,pgid=,tpgid=,stat=,ucomm=", "-p", pids.join(",")], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
-  return `Processes (pid, group, terminal's foreground group, state, name):\n${listed.stdout.trim() || (listed.stderr ?? "").trim()}`;
-};
-
 const stopProgramAsync = async (page: Page, shell: number, program: number, beat: string): Promise<void> => {
   await page.keyboard.press("Control+C");
   const pressed = beatOf(beat);
@@ -128,10 +121,11 @@ const stopProgramAsync = async (page: Page, shell: number, program: number, beat
     await expect.poll(() => TeamRunApp.isRunning(program), TeamRunApp.pollOf(30_000)).toBe(false);
   }
   catch (error: unknown) {
-    const ended = beatOf(beat);
-    const loop = ended > pressed ? "kept beating" : "stopped beating";
-    throw new Error(`${error instanceof Error ? error.message : String(error)}\nThe program ${loop}: its beat was ${pressed} after Control+C and ${ended} when the wait ended.\n`
-      + groupsOf([shell, program]), { cause: error });
+    throw StopFailure.of(error, () => {
+      const ended = beatOf(beat);
+      const loop = ended > pressed ? "kept beating" : "stopped beating";
+      return `The program ${loop}: its beat was ${pressed} after Control+C and ${ended} when the wait ended.\n${StopFailure.groupsOf([shell, program])}`;
+    });
   }
 };
 
