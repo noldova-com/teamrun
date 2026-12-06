@@ -2163,27 +2163,31 @@ describe("OrganizationViewComponent", () => {
       await expectComposerKeptAsync(".history");
     });
 
-    it.each([new NarrowedViewCase("40rem", "64rem"), new NarrowedViewCase("80rem", "48rem")])("fits the chart again clear of the canvas's map and zoom bar when a wide view, settled clear of them, narrows to $width by $height, with the chat shown, hidden and shown again", async ({ width, height }) => {
+    it.each([new NarrowedViewCase("40rem", "64rem"), new NarrowedViewCase("80rem", "48rem")])("keeps every card of the chart inside the canvas and clear of its map and zoom bar when a wide view narrows to $width by $height, with the chat shown, hidden and shown again", async ({ width, height }) => {
       const meets = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      const coveredAsync = async (): Promise<string[]> => {
-        await settle();
-        await settle();
+      const holds = (outer: DOMRect, inner: DOMRect): boolean => outer.left <= inner.left && inner.right <= outer.right && outer.top <= inner.top && inner.bottom <= outer.bottom;
+      const misplaced = (): string[] => {
+        const area = one("nol-canvas").getBoundingClientRect();
         const controls = [one(".nol-canvas-map"), one(".nol-canvas-bar")].filter(t => getComputedStyle(t).visibility === "visible").map(t => t.getBoundingClientRect());
-        return all("nol-teamrun-organization-card").filter(t => controls.some(u => meets(t.getBoundingClientRect(), u)))
+        return all("nol-teamrun-organization-card").filter(t => !holds(area, t.getBoundingClientRect()) || controls.some(u => meets(t.getBoundingClientRect(), u)))
           .map(t => t.querySelector(".name")?.textContent?.trim() ?? String.empty);
       };
+      const expectPlacedAsync = async (): Promise<void> => {
+        await Wait.until(() => expect(misplaced()).toEqual([]));
+        expect(all("nol-teamrun-organization-card").length).toBe(4);
+      };
       await create();
-      const wide = await coveredAsync();
+      await expectPlacedAsync();
 
       element().style.width = width;
       element().style.height = height;
-      const shown = await coveredAsync();
+      await expectPlacedAsync();
       one(".top .chat-shown").click();
-      const hidden = await coveredAsync();
+      await Wait.until(() => expect(one("aside.messages").hidden).toBe(true));
+      await expectPlacedAsync();
       one(".top .chat-shown").click();
-      const again = await coveredAsync();
-
-      expect([wide, shown, hidden, again, all("nol-teamrun-organization-card").length]).toEqual([[], [], [], [], 4]);
+      await Wait.until(() => expect(one("aside.messages").hidden).toBe(false));
+      await expectPlacedAsync();
     });
 
     it("opens with the chart across the whole width and the toggle off when its organization's layout keeps the chat hidden", async () => {
