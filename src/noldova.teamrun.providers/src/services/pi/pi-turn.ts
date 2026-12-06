@@ -246,7 +246,7 @@ export class PiTurn {
     const tool = PiTurn.text(call, Resources.piToolNameField);
     const input = PiTurn.field(call, Resources.inputField);
     if (this.approvedTools.some(t => Resources.formatPiMcpToolName(ProtocolResources.mcpServerName, t) === tool)
-      || (PiTurn.classify(tool) === ApprovalKind.FileChange && this.writesScratch(UsageValues.fieldOf(input, Resources.pathField)))) {
+      || (PiTurn.classify(tool) === ApprovalKind.FileChange && this.writesScratch(id, UsageValues.fieldOf(input, Resources.pathField)))) {
       this.reply({ type: Resources.piExtensionResponseType, id, confirmed: true });
       return;
     }
@@ -257,12 +257,13 @@ export class PiTurn {
     }).catch(() => undefined);
   }
 
-  private writesScratch(path: unknown): boolean {
+  private writesScratch(id: string, path: unknown): boolean {
     try {
       return ScratchFolder.holds(this.scratch, path);
     }
-    catch {
-      return false;
+    catch (error) {
+      this.reply({ type: Resources.piExtensionResponseType, id, confirmed: false });
+      throw error;
     }
   }
 

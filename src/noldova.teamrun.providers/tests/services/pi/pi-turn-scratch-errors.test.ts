@@ -23,7 +23,7 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 @TestClass
 export class PiTurnScratchErrorsTests {
   @TestMethod
-  public async asksForAFileToolInTheScratchFolderWhenTheScratchCheckFailsSoPiStillGetsAnAnswer(): Promise<void> {
+  public async refusesAFileToolInTheScratchFolderWhenTheScratchCheckFailsAndNotesTheFailure(): Promise<void> {
     using folder = new TemporaryDirectory();
     const scratch = folder.resolve("scratch");
     mkdirSync(scratch);
@@ -37,7 +37,7 @@ export class PiTurnScratchErrorsTests {
     try {
       void turn.handle(JsonReader.fromValue({ type: "extension_ui_request", id: "w1", method: "confirm", title: Resources.piApprovalTitle,
         message: JSON.stringify({ toolName: "write", input: { path: join(scratch, "probe.js"), content: "x" } }) }));
-      await Wait.until(() => replies.length === 1, "Pi did not get an answer.");
+      await Wait.until(() => replies.length === 1 && listener.texts.length === 1, "Pi did not get an answer, or the chat no note.");
     }
     finally {
       read.mock.restore();
@@ -45,6 +45,7 @@ export class PiTurnScratchErrorsTests {
     }
 
     Assert.areEqual("w1:false", replies.map(t => `${String(t["id"])}:${String(t["confirmed"])}`).join(","));
-    Assert.areEqual("w1", listener.asks.map(t => t.providerRequestId).join(","));
+    Assert.areEqual(0, listener.asks.length);
+    Assert.areEqual(Resources.formatPiEventFailed("extension_ui_request", "The disk failed."), listener.texts.join("|"));
   }
 }
