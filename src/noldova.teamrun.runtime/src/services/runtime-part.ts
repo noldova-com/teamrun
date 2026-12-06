@@ -240,7 +240,7 @@ export class RuntimePart implements IRuntimePart {
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
     this.database = database;
-    database.reclaimSpace();
+    database.reclaimOwedSpace();
     const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);

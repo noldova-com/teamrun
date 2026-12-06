@@ -9,8 +9,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 
-import { ChangeOperation, DbContext, DbContextOptionsBuilder } from "@noldova/context.data";
+import { ChangeOperation, DataException, DbContext, DbContextOptionsBuilder } from "@noldova/context.data";
 import { SqlChangeFeed, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteConnection } from "@noldova/context.data.sql.sqlite";
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -20,6 +21,7 @@ import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { LegacyDatabaseContext } from "../fixtures/legacy-database-context.fixture.js";
+import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { TemporaryDataDirectory } from "../fixtures/temporary-data-directory.fixture.js";
 
 @TestClass
@@ -164,6 +166,66 @@ export class DatabaseContextTests {
     await context.database.connection.executeAsync(new SqlQuery("DELETE FROM __migrations WHERE id='9999-future'"));
     await context.database.connection.executeAsync(new SqlQuery(`UPDATE __migrations SET id='0000-other' WHERE id='${Resources.initialMigrationId}'`));
     Assert.areEqual(ErrorCode.VersionMismatch, (await Assert.throwsAsync(() => DatabaseContext.openAsync(directory.path), ServiceException)).info.name);
+  }
+
+  @TestMethod
+  public async reclaimsOwedSpaceOnlyAfterAReclaimFailedOrWasStoppedAndClearsTheMarkOnceOneFinishes(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const owed = join(directory.path, Resources.reclaimOwedFileName);
+    const log = new RecordingLog();
+    {
+      await using context = await DatabaseContext.openAsync(directory.path, log);
+      const execute = mock.method(context.database.connection, "executeAsync");
+      context.reclaimOwedSpace();
+      await context.whenReclaimedAsync();
+      Assert.areEqual(0, execute.mock.callCount());
+
+      context.reclaimSpace();
+      Assert.isTrue(existsSync(owed));
+      await context.whenReclaimedAsync();
+      Assert.isFalse(existsSync(owed));
+      Assert.isTrue(execute.mock.callCount() > 0);
+      execute.mock.resetCalls();
+      context.reclaimOwedSpace();
+      await context.whenReclaimedAsync();
+      Assert.areEqual(0, execute.mock.callCount());
+
+      const reclaim = mock.method(context.database.connection, "reclaimSpaceAsync", async () => {
+        throw new DataException("The disk is full.");
+      });
+      context.reclaimSpace();
+      await context.whenReclaimedAsync();
+      reclaim.mock.restore();
+      Assert.isTrue(existsSync(owed));
+      context.reclaimOwedSpace();
+      await context.whenReclaimedAsync();
+      Assert.isFalse(existsSync(owed));
+
+      context.reclaimSpace();
+    }
+    Assert.isTrue(existsSync(owed));
+
+    await using reopened = await DatabaseContext.openAsync(directory.path, log);
+    reopened.reclaimOwedSpace();
+    await reopened.whenReclaimedAsync();
+
+    Assert.isFalse(existsSync(owed));
+    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), log.lines.join("|"));
+  }
+
+  @TestMethod
+  public async aReclaimThatReadsNoCountOfChangedRowsFailsWithTheFailureLoggedAndStaysOwed(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log);
+    const query = mock.method(context.database.connection, "queryAsync", async () => []);
+
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    query.mock.restore();
+
+    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), log.lines.join("|"));
+    Assert.isTrue(existsSync(join(directory.path, Resources.reclaimOwedFileName)));
   }
 
   @TestMethod

@@ -674,6 +674,8 @@ export class Resources {
   public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
   public static readonly selectTotalChanges: string = "SELECT total_changes() AS count";
   public static readonly mergeStepLimit: number = 4096;
+  public static readonly reclaimOwedFileName: string = "reclaim-owed";
+  public static readonly totalChangesUnread: string = "SQLite gave no count of the connection's changed rows.";
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";

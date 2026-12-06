@@ -203,7 +203,26 @@ export class RuntimePartTests {
   };
 
   @TestMethod
-  public async servesTheChatEnginesMethodsAndEventsOverTheModulesDatabaseAndMergesItsSearchIndexOnStart(): Promise<void> {
+  public async mergesTheModulesSearchIndexOnStartOnlyWhenAReclaimIsOwed(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const first = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await first.activateAsync(new RecordingPartContext(directory.path, database, directory.path, checkpoints.services));
+    await first.deactivateAsync();
+    const mergedUnowed = database.statements.includes(Resources.mergeMessageTextStep);
+    writeFileSync(join(directory.path, Resources.reclaimOwedFileName), "");
+
+    const second = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await second.activateAsync(new RecordingPartContext(directory.path, database, directory.path, checkpoints.services));
+    await second.deactivateAsync();
+
+    Assert.isFalse(mergedUnowed);
+    Assert.isTrue(database.statements.includes(Resources.mergeMessageTextStep));
+  }
+
+  @TestMethod
+  public async servesTheChatEnginesMethodsAndEventsOverTheModulesDatabase(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -228,7 +247,6 @@ export class RuntimePartTests {
     Assert.areEqual("1.2.3", registries.productVersion);
     Assert.areEqual(directory.path, registries.dataDirectory);
     Assert.isTrue(registries.log === context.log);
-    Assert.isTrue(database.statements.includes(Resources.mergeMessageTextStep));
     Assert.areEqual(directory.path, folder.path);
     Assert.areEqual(join(directory.path, "teamrun.sqlite"), folder.databaseFile);
     Assert.areEqual(part.migrations, HostedMigrations.all);

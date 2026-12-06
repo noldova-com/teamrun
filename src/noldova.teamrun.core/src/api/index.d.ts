@@ -3990,8 +3990,15 @@ export declare class Resources {
   public static readonly mergeMessageTextStep: string;
   /** Reads the connection's count of changed rows, which tells whether a merge step did any work. */
   public static readonly selectTotalChanges: string;
-  /** The most merge steps one reclaim runs. */
+  /** The most merge steps one reclaim runs; a reclaim that reaches it stays owed. */
   public static readonly mergeStepLimit: number;
+  /**
+   * The name of the empty file in the data directory that marks a reclaim as owed: a reclaim writes it as it starts and removes it once
+   * the index merge and the reclaim of free pages both finished, so a reclaim that failed, was stopped or reached the step limit stays owed.
+   */
+  public static readonly reclaimOwedFileName: string;
+  /** Says that reading `total_changes()` gave no row, which fails a reclaim rather than ending its merge early. */
+  public static readonly totalChangesUnread: string;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -7877,10 +7884,17 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no work or
    * `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then reclaims the connection's free pages
    * through `SqlConnection.reclaimSpaceAsync`. A call while a reclaim runs runs one more after it. Call it once a delete's transaction
-   * ended and its files are removed. A reclaim that fails, as when another connection keeps the database, is logged with
-   * `Resources.formatSpaceNotReclaimed` and leaves the delete as it is; the next call finishes it, and the runtime calls it at each start.
+   * ended and its files are removed. Until a reclaim finishes, the file `Resources.reclaimOwedFileName` in the data directory marks it as
+   * owed. A reclaim that fails, as when another connection keeps the database, is logged with `Resources.formatSpaceNotReclaimed` and
+   * leaves the delete as it is; the next call finishes it, and so does `reclaimOwedSpace` at the runtime's next start.
    */
   public reclaimSpace(): void;
+
+  /**
+   * Starts a reclaim, as `reclaimSpace` does, only when one is owed: when an earlier reclaim failed, was stopped by disposing the
+   * context, or reached `Resources.mergeStepLimit`. The runtime calls it at each start, so a start after a finished reclaim merges nothing.
+   */
+  public reclaimOwedSpace(): void;
 
   /**
    * Waits for the reclaim that runs, and the one requested after it, to end.

@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.data.sql.sqlite";
-import { ChangeOperation, DbContext, type DbContextOptions, DbContextOptionsBuilder } from "@noldova/context.data";
+import { ChangeOperation, DataException, DbContext, type DbContextOptions, DbContextOptionsBuilder } from "@noldova/context.data";
 import { type SqlConnection, type SqlMigration, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ErrorCode } from "@noldova/teamrun.protocol";
@@ -28,6 +29,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly chatFolders: ChatFolders;
   public readonly chatScratch: ChatScratchFolders;
   private readonly log: ILog | null;
+  private readonly owedFile: string;
   private readonly reclaimStop: AbortController = new AbortController();
   private reclaiming: Promise<void> = Promise.resolve();
   private isReclaimRunning: boolean = false;
@@ -40,6 +42,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.chatFolders = new ChatFolders(dataDirectory);
     this.chatScratch = new ChatScratchFolders(dataDirectory);
     this.log = log;
+    this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
   }
 
   public static async openAsync(dataDirectory: string, log: ILog | null = null): Promise<DatabaseContext> {
@@ -76,6 +79,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.reclaiming = this.runReclaimsAsync();
   }
 
+  public reclaimOwedSpace(): void {
+    if (existsSync(this.owedFile))
+      this.reclaimSpace();
+  }
+
   public async whenReclaimedAsync(): Promise<void> {
     await this.reclaiming;
   }
@@ -101,14 +109,26 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private async reclaimAsync(): Promise<void> {
     const signal = this.reclaimStop.signal;
     try {
-      for (let step = 0; step < Resources.mergeStepLimit && !signal.aborted && await this.mergeStepAsync(); step++)
-        await new Promise<void>(resolve => setImmediate(resolve));
-      if (!signal.aborted)
+      writeFileSync(this.owedFile, "");
+      const merged = await this.mergeAsync(signal);
+      if (!signal.aborted) {
         await this.database.connection.reclaimSpaceAsync();
+        if (merged)
+          rmSync(this.owedFile, { force: true });
+      }
     }
     catch (error) {
       this.log?.write(Resources.formatSpaceNotReclaimed(Resources.formatFailureReason(error)));
     }
+  }
+
+  private async mergeAsync(signal: AbortSignal): Promise<boolean> {
+    for (let step = 0; step < Resources.mergeStepLimit && !signal.aborted; step++) {
+      if (!await this.mergeStepAsync())
+        return true;
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+    return false;
   }
 
   private async mergeStepAsync(): Promise<boolean> {
@@ -119,7 +139,9 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   private async readTotalChangesAsync(): Promise<number> {
     const [row] = await this.database.connection.queryAsync(new SqlQuery(Resources.selectTotalChanges));
-    return Object.isUndefined(row) ? 0 : row.readInteger(Resources.countColumn);
+    if (Object.isUndefined(row))
+      throw new DataException(Resources.totalChangesUnread);
+    return row.readInteger(Resources.countColumn);
   }
 
   private static assertCompatible(applied: readonly string[]): void {
