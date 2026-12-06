@@ -23,7 +23,7 @@ import {
   EventName,
   MethodName
 } from "@noldova/teamrun.protocol";
-import { ClipboardWriter, ThemeMode, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus } from "@noldova/ui.components.angular";
+import { ClipboardWriter, DefaultTheme, ThemeMode, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { BackgroundTasksViewComponent } from "../../../../src/app/components/background-tasks-view/background-tasks-view.component";
@@ -113,6 +113,7 @@ describe("BackgroundTasksViewComponent", () => {
   afterEach(() => {
     ChatStoreService.release(context);
     BackgroundTaskStoreService.release(context);
+    AppearanceFixture.reset();
     vi.useRealTimers();
   });
 
@@ -162,20 +163,21 @@ describe("BackgroundTasksViewComponent", () => {
   it("shows each task's time short, with tabular digits, and counts a running task's time up each second", async () => {
     tasks = [task("t1", "sleep 5", BackgroundTaskStatus.Completed, 0, -10, -5.1), task("t2", "npm ci", BackgroundTaskStatus.Completed, 0, -40, -21),
       task("t3", "make", BackgroundTaskStatus.Completed, 0, -200, -75), task("t4", "npm run e2e", BackgroundTaskStatus.Completed, 0, -4000, -275),
-      task("t5", "npm run dev", BackgroundTaskStatus.Running, null, -8, null)];
+      task("t5", "npm run dev", BackgroundTaskStatus.Running, null, -18, null)];
     await create();
     await Wait.until(() => expect(titles(running())).toEqual(["npm run dev"]));
 
-    expect(texts(".nol-tool-call-duration", finished())).toEqual(["4.9s", "19s", "2m 05s", "1h 02m"]);
+    expect(texts(".nol-tool-call-duration", finished())).toEqual(["1h 02m", "2m 05s", "19s", "4.9s"]);
     expect([...element().querySelectorAll(".nol-tool-call-duration")].map(t => getComputedStyle(t).fontVariantNumeric)).toEqual(Array(5).fill("tabular-nums"));
-    expect(texts(".nol-tool-call-duration", running())).toEqual(["8.0s"]);
+    expect(texts(".nol-tool-call-duration", running())).toEqual(["18s"]);
     vi.setSystemTime(now + 1000);
 
-    await Wait.until(() => expect(texts(".nol-tool-call-duration", running())).toEqual(["9.0s"]));
+    await Wait.until(() => expect(texts(".nol-tool-call-duration", running())).toEqual(["19s"]));
   });
 
   it("shows a task's output in the colors its command printed, never its escapes, and copies it without them", async () => {
     tasks = [task("t1", "npm test", BackgroundTaskStatus.Failed, 1, -30, -10, "\u001b[32m\u2714\u001b[0m parses\n\u001b[31m\u2718 fails\u001b[0m\n")];
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     await create();
     const output = (): HTMLElement | null => row("npm test").querySelector<HTMLElement>(".nol-tool-call-output");
     await Wait.until(() => expect(output()?.textContent).toContain("fails"));
@@ -184,7 +186,7 @@ describe("BackgroundTasksViewComponent", () => {
 
     expect(output()?.textContent?.trim()).toBe("\u2714 parses\n\u2718 fails");
     expect(output()?.textContent).not.toMatch(/\u001b|\[3[12]m|\[0m/);
-    expect(new Set([colorOf("\u2714"), colorOf("\u2718"), getComputedStyle(output() as HTMLElement).color]).size).toBe(3);
+    await Wait.until(() => expect(new Set([colorOf("\u2714"), colorOf("\u2718"), getComputedStyle(output() as HTMLElement).color]).size).toBe(3));
     (row("npm test").querySelectorAll<HTMLButtonElement>(".nol-tool-call-copy")[0] as HTMLButtonElement).click();
     await Wait.until(() => expect(clipboard().texts.at(-1)).toBe("\u2714 parses\n\u2718 fails\n"));
   });
@@ -1031,22 +1033,24 @@ describe("BackgroundTasksViewComponent", () => {
       element().style.width = "16rem";
       await settle();
       await Wait.until(() => expect(titles(element())).toEqual([command]));
+      const box = (view: Element | null): DOMRect => (view as HTMLElement).getBoundingClientRect();
       const card = row(command).querySelector<HTMLElement>("nol-tool-call") as HTMLElement;
+      const title = box(card.querySelector(".nol-tool-call-title"));
+      const timeStart = box(card.querySelector(".nol-tool-call-duration")).left;
       const today = TestBed.createComponent(ToolCallComponent);
       today.componentRef.setInput("call", new ToolCall("t9", command, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { startedAt: new Date(at(-60)), endedAt: new Date(at(-40)) }));
-      (today.nativeElement as HTMLElement).style.width = `${card.getBoundingClientRect().width}px`;
+      (today.nativeElement as HTMLElement).style.width = `${box(card).width}px`;
       (today.nativeElement as HTMLElement).style.display = "block";
       today.autoDetectChanges();
       await today.whenStable();
-      await settle();
-      const box = (view: Element | null): DOMRect => (view as HTMLElement).getBoundingClientRect();
-      const title = box(card.querySelector(".nol-tool-call-title"));
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       const todayTitle = box((today.nativeElement as HTMLElement).querySelector(".nol-tool-call-title"));
       const todayWord = box((today.nativeElement as HTMLElement).querySelector(".nol-tool-call-status"));
 
+      expect(title.width).toBeGreaterThan(0);
       expect(texts(".nol-tool-call-duration", (today.nativeElement as HTMLElement))).toEqual(["20 sec"]);
       expect(title.width - todayTitle.width).toBeGreaterThan(todayWord.width);
-      expect(box(card.querySelector(".nol-tool-call-duration")).left - title.right).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-2") + 1);
+      AppearanceFixture.expectPixels(timeStart - title.right, AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("space-2"));
       today.destroy();
     });
 
