@@ -2163,7 +2163,7 @@ describe("OrganizationViewComponent", () => {
       await expectComposerKeptAsync(".history");
     });
 
-    it.each([new NarrowedViewCase("40rem", "64rem"), new NarrowedViewCase("80rem", "48rem")])("fits the chart again clear of the canvas's map and zoom bar when a wide view narrows to $width by $height, with the chat shown, hidden and shown again", async ({ width, height }) => {
+    it.each([new NarrowedViewCase("40rem", "64rem"), new NarrowedViewCase("80rem", "48rem")])("fits the chart again clear of the canvas's map and zoom bar when a wide view, settled clear of them, narrows to $width by $height, with the chat shown, hidden and shown again", async ({ width, height }) => {
       const meets = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       const coveredAsync = async (): Promise<string[]> => {
         await settle();
@@ -2173,6 +2173,7 @@ describe("OrganizationViewComponent", () => {
           .map(t => t.querySelector(".name")?.textContent?.trim() ?? String.empty);
       };
       await create();
+      const wide = await coveredAsync();
 
       element().style.width = width;
       element().style.height = height;
@@ -2182,7 +2183,7 @@ describe("OrganizationViewComponent", () => {
       one(".top .chat-shown").click();
       const again = await coveredAsync();
 
-      expect([shown, hidden, again, all("nol-teamrun-organization-card").length]).toEqual([[], [], [], 4]);
+      expect([wide, shown, hidden, again, all("nol-teamrun-organization-card").length]).toEqual([[], [], [], [], 4]);
     });
 
     it("opens with the chart across the whole width and the toggle off when its organization's layout keeps the chat hidden", async () => {
