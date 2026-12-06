@@ -116,7 +116,7 @@ export class ReplyRun implements ITurnListener {
   private failedTurn: TurnResult | null = null;
   private stopNote: string | null = null;
   private afterTurn: AbortSignal = new AbortController().signal;
-  private isUncaptured: boolean = false;
+  private uncaptured: string | null = null;
   private readonly steerable: (() => Promise<void>) | null;
   private readonly account: string | null;
   private allOut: string | null = null;
@@ -187,8 +187,7 @@ export class ReplyRun implements ITurnListener {
       for (const note of notes)
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
-      if (this.isUncaptured)
-        await this.appendDetailAsync(DetailKind.Note, Resources.checkpointNotTakenNote, ReplyRun.partialNote());
+      await this.noteUncapturedAsync();
       const result = await adapter.runTurn(request, this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -220,8 +219,7 @@ export class ReplyRun implements ITurnListener {
       await this.startAsync();
       this.writes = this.startWrites();
       const checkpoint = await this.captureAsync();
-      if (this.isUncaptured)
-        await this.appendDetailAsync(DetailKind.Note, Resources.checkpointNotTakenNote, ReplyRun.partialNote());
+      await this.noteUncapturedAsync();
       const result = await wake.follow(this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -514,7 +512,7 @@ export class ReplyRun implements ITurnListener {
       const captured = await this.checkpoints.captureAsync(this.folder, this.message.id, this.run.signal);
       if (Object.isNull(captured.checkpoint)) {
         this.log?.write(Resources.formatCheckpointNotTaken(this.message.id, captured.outcome.value));
-        this.isUncaptured = true;
+        this.uncaptured = captured.outcome.value;
         return null;
       }
       await this.messages.setCheckpointAsync(this.message.id, captured.checkpoint.id);
@@ -524,12 +522,21 @@ export class ReplyRun implements ITurnListener {
       if (this.run.signal.aborted)
         throw error;
       this.log?.write(Resources.formatCheckpointNotTaken(this.message.id, Resources.formatFailureKind(error)));
-      this.isUncaptured = true;
+      this.uncaptured = Resources.checkpointFailedReason;
       return null;
     }
     finally {
       this.events.publish(new Event(EventName.ReplyCheckpointEnded, new MessageIdParams(this.message.id).toJson()));
     }
+  }
+
+  private async noteUncapturedAsync(): Promise<void> {
+    if (Object.isNull(this.uncaptured))
+      return;
+    const earlier = await this.messages.findEarlierCheckpointRefusalAsync(this.message.conversationId, this.message.sequence).catch(() => null);
+    await this.appendDetailAsync(DetailKind.Note, Resources.formatCheckpointNotTakenNote(this.uncaptured), {
+      ...ReplyRun.partialNote(), [ProtocolResources.checkpointReasonField]: this.uncaptured, ...earlier === this.uncaptured ? { [ProtocolResources.repeatedNoteField]: true } : {}
+    });
   }
 
   private async reportChangesAsync(checkpoint: string | null, signal: AbortSignal): Promise<boolean> {
@@ -585,7 +592,7 @@ export class ReplyRun implements ITurnListener {
     if (commands.length === 0)
       return;
     if (!compared || Object.isNull(this.folder)) {
-      if (!this.isUncaptured)
+      if (Object.isNull(this.uncaptured))
         await this.appendDetailAsync(DetailKind.Note, Resources.uncomparedWorkingTree, ReplyRun.partialNote());
       return;
     }

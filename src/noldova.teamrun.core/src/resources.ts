@@ -386,6 +386,7 @@ export class Resources {
   public static readonly replyCheckpointsMigrationId: string = "20261023220000_ReplyCheckpoints";
   public static readonly addMessageCheckpoint: string = "ALTER TABLE messages ADD COLUMN checkpointId TEXT";
   public static readonly checkpointIdColumn: string = "checkpointId";
+  public static readonly reasonColumn: string = "reason";
   public static readonly projectlessConversationsMigrationId: string = "20261024190000_ProjectlessConversations";
   public static readonly deferForeignKeys: string = "PRAGMA defer_foreign_keys = ON";
   public static readonly copyConversations: string = "CREATE TABLE conversationsCopy AS SELECT id, projectId, json, createdAt, updatedAt FROM conversations";
@@ -414,6 +415,12 @@ export class Resources {
   public static readonly updateMessageCheckpoint: string = "UPDATE messages SET checkpointId = ? WHERE id = ?";
   public static readonly updateMessageCheckpointFolder: string = "UPDATE messages SET checkpointFolderId = ? WHERE id = ?";
   public static readonly selectMessageCheckpoint: string = "SELECT checkpointId FROM messages WHERE id = ?";
+  public static readonly selectEarlierCheckpointAttempt: string =
+    `SELECT m.checkpointId, (SELECT json_extract(d.value, '$.payload.${ProtocolResources.checkpointReasonField}') FROM json_each(m.json, '$.details') d `
+    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.${ProtocolResources.checkpointReasonField}') IS NOT NULL) AS reason `
+    + "FROM messages m WHERE m.chatId = ? AND m.sequence < ? AND (m.checkpointId IS NOT NULL OR EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d "
+    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.${ProtocolResources.checkpointReasonField}') IS NOT NULL)) `
+    + "ORDER BY m.sequence DESC LIMIT 1";
   public static readonly selectMessageCheckpointFolder: string = "SELECT checkpointFolderId FROM messages WHERE id = ?";
   public static readonly selectCommandReply: string =
     `SELECT 1 FROM messages m WHERE chatId = ? AND json_extract(m.json, '$.author') = '${MessageAuthor.Provider}' AND json_extract(m.json, '$.endedAt') IS NOT NULL `
@@ -1015,7 +1022,12 @@ export class Resources {
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
   public static readonly wakeCheckpointNote: string = "This reply's turn started before TeamRun could take a checkpoint, so changes made at its very start may not be listed, and a rewind that removes it puts back the whole folder.";
-  public static readonly checkpointNotTakenNote: string = "No checkpoint of this chat's folder was taken before this reply, so only the changes its tools reported are listed: a rewind to this reply can't restore its files, and one to an earlier reply restores the whole folder.";
+  public static readonly checkpointFailedReason: string = "Failed";
+  public static readonly checkpointTooLargeNote: string = "This folder is too large to checkpoint. Only the changes the teammate's own tools made are listed. "
+    + "Rewinding to this reply won't restore its files. Rewinding to an earlier reply still restores the whole folder.";
+  public static readonly checkpointRefusalClauses: ReadonlyMap<string, string> = new Map([["FolderMissing", "the folder wasn't found"],
+    ["HeldUp", "an earlier restore of the folder hasn't finished"], ["LowDiskSpace", "the disk is too full"]]);
+  public static readonly checkpointFailedClause: string = "taking it failed";
   public static readonly ignoresNotCheckedNote: string = "Couldn't check which files Git ignores in this chat's folder, so files it ignores may be listed among this reply's changes.";
   public static readonly uncomparedWorkingTree: string = "This chat's folder wasn't compared after this reply, so changes its commands made aren't listed.";
   public static readonly utf8Encoding: BufferEncoding = "utf8";
@@ -1072,7 +1084,8 @@ export class Resources {
     + "AND length(trim(json_extract(d.value, '$.payload.input.file_path'))) > 0) "
     + "OR (json_extract(d.value, '$.payload.tool') = 'NotebookEdit' AND json_type(d.value, '$.payload.input.notebook_path') = 'text' "
     + "AND length(trim(json_extract(d.value, '$.payload.input.notebook_path'))) > 0))) "
-    + `OR (json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.changesNote') = 1))`;
+    + `OR (json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.changesNote') = 1 `
+    + `AND coalesce(json_extract(d.value, '$.payload.${ProtocolResources.repeatedNoteField}'), 0) <> 1))`;
   private static readonly subAgentsReplyPredicate: string =
     `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
@@ -1390,6 +1403,12 @@ export class Resources {
 
   public static formatLoggedProvider(providerId: string | null): string {
     return Object.isNull(providerId) ? Resources.noLoggedProvider : `the provider ending in "${providerId.slice(-Resources.loggedIdLength)}"`;
+  }
+
+  public static formatCheckpointNotTakenNote(reason: string): string {
+    return reason === ProtocolResources.checkpointTooLargeReason ? Resources.checkpointTooLargeNote
+      : `No checkpoint of this chat's folder was taken before this reply because ${Resources.checkpointRefusalClauses.get(reason) ?? Resources.checkpointFailedClause}, `
+        + "so only the changes its tools reported are listed: a rewind to this reply can't restore its files, and one to an earlier reply restores the whole folder.";
   }
 
   public static formatCheckpointNotTaken(replyId: string, failureKind: string): string {

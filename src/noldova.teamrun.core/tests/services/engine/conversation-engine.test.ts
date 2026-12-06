@@ -304,7 +304,7 @@ export class ConversationEngineTests {
 
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(before.replies[0]!.id))?.status);
     Assert.isNull(await host.messages.findCheckpointAsync(before.replies[0]!.id));
-    Assert.areEqual(Resources.checkpointNotTakenNote, (await host.messages.findAsync(before.replies[0]?.id ?? String.empty))?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason), (await host.messages.findAsync(before.replies[0]?.id ?? String.empty))?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(after.replies[0]!.id))?.status);
     Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(after.replies[0]!.id)));
     Assert.isUndefined((await host.messages.findAsync(after.replies[0]!.id))?.details.find(t => t.kind === DetailKind.FileChange));
@@ -1510,7 +1510,8 @@ export class ConversationEngineTests {
 
     const payload = JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true });
     const note = `${Resources.uncomparedWorkingTree}:${payload}`;
-    Assert.areEqual([`${Resources.checkpointNotTakenNote}:${payload}`, note, note].join(","), notes.join(","));
+    const failed = JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true, checkpointReason: "Failed" });
+    Assert.areEqual([`${Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason)}:${failed}`, note, note].join(","), notes.join(","));
   }
 
   @TestMethod
@@ -1807,6 +1808,40 @@ export class ConversationEngineTests {
   }
 
   @TestMethod
+  public async showsTheNoteThatNoCheckpointWasTakenOncePerChatUntilItsReasonChanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one
+" });
+    const project = await host.openProjectAsync("repo");
+    const chat = await host.createConversationAsync(project);
+    const other = await host.createConversationAsync(project);
+    const notes: string[] = [];
+    const sendAsync = async (chatId: string, outcome: CaptureOutcome | null): Promise<void> => {
+      host.checkpoints.captureOutcome = outcome;
+      const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, chatId, "Go on"));
+      await host.engine.waitForIdle();
+      notes.push(JSON.stringify((await host.messages.findAsync(sent.replies[0]?.id ?? String.empty))?.details.find(t => t.kind === DetailKind.Note)?.payload ?? null));
+    };
+
+    await sendAsync(chat.id, CaptureOutcome.TooLarge);
+    await sendAsync(chat.id, CaptureOutcome.TooLarge);
+    await sendAsync(other.id, CaptureOutcome.TooLarge);
+    await sendAsync(chat.id, CaptureOutcome.TooLarge);
+    await sendAsync(chat.id, CaptureOutcome.LowDiskSpace);
+    await sendAsync(chat.id, null);
+    await sendAsync(chat.id, CaptureOutcome.LowDiskSpace);
+    host.messages.findEarlierCheckpointRefusalAsync = () => Promise.reject(new Error("read"));
+    await sendAsync(chat.id, CaptureOutcome.LowDiskSpace);
+
+    const note = (reason: string, repeated: boolean): string => JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true,
+      checkpointReason: reason, ...repeated ? { repeated: true } : {} });
+    Assert.areEqual([note("TooLarge", false), note("TooLarge", true), note("TooLarge", false), note("TooLarge", true), note("LowDiskSpace", false), "null",
+      note("LowDiskSpace", false), note("LowDiskSpace", false)].join("
+"), notes.join("
+"));
+  }
+
+  @TestMethod
   public async logsACheckpointTheModuleDidntTakeAndChangesItDidntCompareByTheirOutcomes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
@@ -2024,7 +2059,7 @@ export class ConversationEngineTests {
     Assert.areEqual("A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.", scope.wholeFolderReason);
     Assert.isNull(secondCheckpoint);
     Assert.areEqual(MessageStatus.Completed, secondReply?.status);
-    Assert.areEqual(Resources.checkpointNotTakenNote, secondReply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason), secondReply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
     Assert.areEqual("null", JSON.stringify(host.checkpoints.previews[0]?.paths));
     Assert.areEqual(2, result.restoredFiles);
     Assert.areEqual("base.txt:one\n", readdirSync(folder).map(t => `${t}:${readFileSync(join(folder, t), "utf8")}`).join());
