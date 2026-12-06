@@ -104,12 +104,15 @@ export class OversizedChatTests {
       const clip = newest?.details[0]?.clips[0];
       Assert.isDefined(clip);
       const outcomes = await OversizedChatTests.outcomesAsync(context, chatId, `r${OversizedChatTests.REPLIES - 1}`);
+      const lists = await OversizedChatTests.listsAsync(context, chatId);
 
       Assert.areEqual(JSON.stringify(replies.map(t => t.sequence)), JSON.stringify(shown.map(t => t.sequence)));
       Assert.isTrue(pages.length > 1);
+      Assert.areEqual(JSON.stringify(replies.map(t => t.sequence)), JSON.stringify(lists.flat().map(t => t.sequence)));
+      Assert.isTrue(lists.length > 2);
       Assert.areEqual(text, await OversizedChatTests.readAsync(context, `r${OversizedChatTests.REPLIES - 1}`, 0, clip.path));
       Assert.areEqual(JSON.stringify([
-        "MessageList FrameTooLarge", "MessageListOpen served", "MessageSearch served", "MessageSummary served", "MessageDetails served",
+        "MessageList served", "MessageListOpen served", "MessageSearch served", "MessageSummary served", "MessageDetails served",
         "MessageDetailsAfter served", "MessageActivityPage served", "MessageChangesPage served", "MessagePlanPage served", "MessageSubAgentsPage served",
         "TeammateLastReplyList served"
       ]), JSON.stringify(outcomes));
@@ -137,6 +140,18 @@ export class OversizedChatTests {
     for (const [method, payload] of calls)
       outcomes.push(`${method} ${await OversizedChatTests.outcomeAsync(context, method, payload)}`);
     return outcomes;
+  }
+
+  private static async listsAsync(context: RecordingPartContext, chatId: string): Promise<Message[][]> {
+    const lists: Message[][] = [];
+    for (let after: number | null = null; ;) {
+      const reply: unknown = await OversizedChatTests.callAsync(context, MethodName.MessageList, new MessageListParams(chatId, after).toJson());
+      const listed = Array.isArray(reply) ? reply.map((t: unknown) => Message.fromJson(t)) : [];
+      if (listed.length === 0)
+        return lists;
+      lists.push([...listed]);
+      after = listed.at(-1)?.sequence ?? null;
+    }
   }
 
   private static async outcomeAsync(context: RecordingPartContext, method: MethodName, payload: JsonValue): Promise<string> {

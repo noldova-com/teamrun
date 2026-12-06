@@ -10,7 +10,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CliCommandException } from "@noldova/desktop.cli";
 import {
-  Conversation, ConversationCreateParams, ConversationIdParams, DetailKind, type Message, MessageSendParams, MessageSendResult, MessageStatus
+  Conversation, ConversationCreateParams, ConversationIdParams, DetailKind, type Message, MessageListParams, MessageSendParams, MessageSendResult,
+  MessageStatus
 } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -36,7 +37,7 @@ export class LiveCheckCommandTests {
     Assert.areEqual("null Live check", `${created.projectId} ${created.title}`);
     const sent = MessageSendParams.fromJson(context.payloadsOf("teamrun.messageSend")[0]);
     Assert.areEqual(`c9 ${LiveCheckCommandTests.prompt} codex a1`, `${sent.chatId} ${sent.text} ${sent.requested?.kind} ${sent.providerId}`);
-    Assert.areEqual(2, context.payloadsOf("teamrun.messageList").length);
+    Assert.areEqual("c9 0,c9 0", context.payloadsOf("teamrun.messageList").map(t => MessageListParams.fromJson(t)).map(t => `${t.chatId} ${t.afterSequence}`).join(","));
     Assert.areEqual("c9", ConversationIdParams.fromJson(context.payloadsOf("teamrun.conversationDelete")[0]).conversationId);
   }
 
