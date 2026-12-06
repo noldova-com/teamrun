@@ -783,7 +783,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
     return JSON.stringify([command.executable, request.provider?.id ?? null, profileDir, request.workingDirectory, request.instructions, request.requested.model,
       effort, request.requested.speed, request.requested.mode, request.requested.planFirst, request.requested.contextWindow, environment,
-      request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory]);
+      request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
+      request.extraDirectories]);
   }
 
   private static writesScratch(scratch: string | null, toolName: string, input: Record<string, unknown>): boolean {
@@ -833,8 +834,9 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.model = request.requested.model;
     if (!Object.isNull(effort))
       options.effort = effort;
-    if (!Object.isNull(request.scratchDirectory))
-      options.additionalDirectories = [request.scratchDirectory];
+    const directories = [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories];
+    if (directories.length > 0)
+      options.additionalDirectories = directories;
     if (request.isolated) {
       options.env = { ...environment, [Resources.claudeAutoMemoryOffVariable]: Resources.enabledValue };
       options.tools = [];

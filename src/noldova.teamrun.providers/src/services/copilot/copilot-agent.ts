@@ -68,6 +68,7 @@ export class CopilotAgent implements IAcpAgent {
   public readonly sharedServerTransports: readonly SharedMcpTransport[] = [SharedMcpTransport.Http];
   public readonly sharedServerRefusal: SharedMcpRefusal | null = new SharedMcpRefusal(Resources.copilotSharedStdioRefused, Resources.copilotSharedStdioRefusedShort);
   public readonly titleSessionArguments: readonly string[] = Resources.copilotTitleSessionArguments;
+  public readonly extraFolderOption: string = Resources.addDirOption;
   public readonly titleSessionNotice: RegExp = Resources.copilotNotice;
   public readonly followsTasks: boolean = false;
   public readonly backgroundSubAgentsNote: string | null = Resources.copilotBackgroundSubAgentsNote;

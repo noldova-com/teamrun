@@ -11,7 +11,7 @@ import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { McpEndpoint, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
+import { McpEndpoint, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { ApprovalKind, AuthStatus, DetailKind, MessageAttachment, ProviderAbility, QuestionAnswer, ReplyPlan, RequestedSettings, SharedMcpServerDefinition,
   SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { NodeProcessStarter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SignInException, SignOutException } from "@noldova/teamrun.providers";
@@ -245,6 +245,20 @@ export class CursorAdapterTests {
 
     Assert.areEqual("false,true", [Object.isUndefined(mac.askIsolated), Object.isUndefined(other.askIsolated)].map(t => !t).join());
     Assert.areEqual(0, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async startsWithoutAnyExtraFolderSinceNoLiveTurnHasShownOneReachingCursor(): Promise<void> {
+    await using host = new CursorTestHost();
+    const listener = new RecordingTurnListener();
+    const plain = host.request("launch");
+
+    const result = await host.createAdapter().runTurn(new TurnRequest(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, [], null, null, {}, false,
+      null, [], null, undefined, SharedMcpValues.none, null, false, null, false, null, [host.directory.resolve("api")]), listener, new AbortController().signal);
+    const text = listener.texts.find(t => t.startsWith("{\"args\""));
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
+    Assert.areEqual("--disable-project-configs,acp", Object.isUndefined(text) ? null : JsonReader.parse(text).readStringArray("args").join(","));
   }
 
   @TestMethod
@@ -502,6 +516,7 @@ export class CursorAdapterTests {
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => host.request(prompt, null, resume, attachments), host.directory.path);
 
     await AbilityChecks.runAsync(adapter.descriptor, {
+      [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
       ...AbilityChecks.surface(adapter, host.provider, () => adapter.listModels(host.provider)),
       ...process.platform === Resources.cursorMacPlatform ? { [ProviderAbility.ChatTitle]: CursorAdapterTests.firstMessageTitle } : {},
       ...turns.probes({ [ProviderAbility.Questions]: TurnAbilityProbes.plain, [ProviderAbility.PlanChecklist]: "cursor-todos",

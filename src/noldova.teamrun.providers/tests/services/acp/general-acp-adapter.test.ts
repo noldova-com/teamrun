@@ -302,6 +302,7 @@ export class GeneralAcpAdapterTests {
 
     try {
       await AbilityChecks.runAsync(adapter.descriptor, {
+        [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
         ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
         [ProviderAbility.UnrestrictedMode]: AbilityChecks.listsModes(() => adapter.listModels(provider)),
         ...turns.probes({ [ProviderAbility.Questions]: "elicitation", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",

@@ -126,6 +126,7 @@ export class Resources {
   public static readonly approvedResponderPlanField: string = "approvedResponderPlan";
   public static readonly titleChosenField: string = "titleChosen";
   public static readonly attachedFolderField: string = "attachedFolder";
+  public static readonly extraFoldersField: string = "extraFolders";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
   public static readonly reportIdField: string = "reportId";
@@ -627,6 +628,7 @@ export class Resources {
   public static readonly abilityCompactName: string = "Compact the context";
   public static readonly abilityImagesName: string = "Images in a message";
   public static readonly abilityFilesName: string = "Files in a message";
+  public static readonly abilityExtraFoldersName: string = "Extra folders beside the main folder";
   public static readonly abilitySteerTurnName: string = "Steer a message into a running turn";
   public static readonly abilityChatTitleName: string = "Chat title written by the model";
   public static readonly abilityChooseModelName: string = "Choose a model";

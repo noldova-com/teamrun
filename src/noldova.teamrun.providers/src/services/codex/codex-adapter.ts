@@ -529,7 +529,7 @@ export class CodexAdapter implements IProviderAdapter {
     return this.runTurnOnThread(client, turn, listener, input, before, signal, () => grant.revoke(), grant.connection?.token ?? null,
       SenderEnvironment.read(request.environment), tools, held, this.collaborationOf(requested, started),
       !resumes && Object.isNull(requested.contextWindow) && !Object.isNull(started.model) ? CodexAdapter.windowKey(request.provider, started.model) : null,
-      CodexAdapter.modeOf(requested), requested.model, requested.effort, request.workingDirectory, params, changes, review, request.scratchDirectory);
+      CodexAdapter.modeOf(requested), requested.model, requested.effort, request.workingDirectory, params, changes, review, CodexAdapter.rootsOf(request));
   }
 
   private async changesFor(client: AppServerClient, held: ICodexHold, requested: RequestedSettings, workingDirectory: string): Promise<JsonObject | null> {
@@ -667,13 +667,13 @@ export class CodexAdapter implements IProviderAdapter {
   private async runTurnOnThread(client: AppServerClient, turn: CodexTurn, listener: ITurnListener, input: readonly JsonObject[] | null,
     before: TokenTotals | null, signal: AbortSignal, revoke: () => void, token: string | null, sender: string | null, tools: readonly string[] | null,
     resumed: ICodexHold | null, collaboration: JsonObject | null, ownWindow: string | null, mode: string | null, model: string | null,
-    effort: string | null, cwd: string | null, params: string | null, changes: JsonObject | null, review: JsonObject | null, scratch: string | null): Promise<TurnResult> {
+    effort: string | null, cwd: string | null, params: string | null, changes: JsonObject | null, review: JsonObject | null, roots: readonly string[]): Promise<TurnResult> {
     this.router.register(turn);
     this.silencesOf(turn.threadId).forEach(t => t.stop());
     const usage = new CodexUsage(turn.threadId, listener, before, this.rateLimitsOf(client));
     const usageNotifications = client.subscribe(usage, listener);
     const held = resumed ?? this.hold(client, turn.threadId);
-    const policy = Object.isNull(resumed) || Object.isNull(input) || !Object.isNull(review) || resumed.mode === mode ? null : CodexAdapter.policyOf(mode, resumed.scratch);
+    const policy = Object.isNull(resumed) || Object.isNull(input) || !Object.isNull(review) || resumed.mode === mode ? null : CodexAdapter.policyOf(mode, resumed.roots);
     if (Object.isNull(resumed) || !Object.isNull(policy))
       held.mode = mode;
     if (Object.isNull(resumed)) {
@@ -681,7 +681,7 @@ export class CodexAdapter implements IProviderAdapter {
       held.effort = effort;
       held.cwd = cwd;
       held.params = params;
-      held.scratch = scratch;
+      held.roots = roots;
     }
     else if (!Object.isNull(changes))
       Object.assign(held, changes);
@@ -932,7 +932,7 @@ export class CodexAdapter implements IProviderAdapter {
       await target.onObservedAsync(parent.observed);
       const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval));
       target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(Resources.codexWakePrompt)],
-        this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null, target.planFirst ? Resources.codexPlanMode : target.mode ?? held.mode, held.model, held.effort, held.cwd, held.params, null, null, held.scratch));
+        this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null, target.planFirst ? Resources.codexPlanMode : target.mode ?? held.mode, held.model, held.effort, held.cwd, held.params, null, null, held.roots));
     }
     finally {
       release();
@@ -1010,7 +1010,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   private hold(client: AppServerClient, threadId: string): ICodexHold {
     const threads = this.holds.get(client) ?? new Map<string, ICodexHold>();
-    const held = threads.get(threadId) ?? { count: 0, reload: false, revokes: [], token: null, sender: null, tools: null, mode: null, model: null, effort: null, cwd: null, params: null, scratch: null };
+    const held = threads.get(threadId) ?? { count: 0, reload: false, revokes: [], token: null, sender: null, tools: null, mode: null, model: null, effort: null, cwd: null, params: null, roots: [] };
     held.count += 1;
     threads.set(threadId, held);
     this.holds.set(client, threads);
@@ -1266,7 +1266,7 @@ export class CodexAdapter implements IProviderAdapter {
     served: ServedEndpoint | null, reissue: () => ServedEndpoint | null): Promise<ThreadStartResult | null> {
     const paramsOf = (connection: ServedEndpoint | null): JsonObject => CodexAdapter.createThreadParams(request.workingDirectory, requested, servers,
       request.instructions, request.environment, CodexAdapter.teamRunServerOf(request.tools ?? null, connection), request.sharedServers, request.isolated,
-      request.scratchDirectory);
+      CodexAdapter.rootsOf(request));
     const params = paramsOf(served);
     const resumeId = request.resumeNativeSessionId;
     if (Object.isNull(resumeId))
@@ -1339,12 +1339,12 @@ export class CodexAdapter implements IProviderAdapter {
     const environment = Object.fromEntries(Object.entries(request.environment).filter(([t]) => t !== ProtocolResources.senderTokenVariable));
     const settings = new RequestedSettings(requested.kind, null, null, null, null, false, requested.contextWindow);
     return JSON.stringify(CodexAdapter.createThreadParams(request.workingDirectory, settings, servers, request.instructions, environment, null, request.sharedServers,
-      request.isolated, request.scratchDirectory));
+      request.isolated, CodexAdapter.rootsOf(request)));
   }
 
   private static createThreadParams(workingDirectory: string, requested: RequestedSettings, servers: readonly string[] | null, instructions: string | null = null,
     environment: Readonly<Record<string, string>> = {}, teamRun: JsonObject | null = null, shared: readonly SharedMcpServerDefinition[] = [], isolated: boolean = false,
-    scratch: string | null = null): JsonObject {
+    roots: readonly string[] = []): JsonObject {
     const mcpServers: Record<string, JsonValue> = {
       ...Object.fromEntries((servers ?? []).map(t => [t, { [Resources.enabledSetting]: false }])),
       ...Object.fromEntries(shared.map(t => [t.name, CodexAdapter.sharedServerOf(t)]))
@@ -1361,8 +1361,8 @@ export class CodexAdapter implements IProviderAdapter {
     if (!Object.isNull(requested.contextWindow))
       config[Resources.codexModelContextWindowSetting] = requested.contextWindow;
     const sandbox = isolated ? Resources.readOnlySandbox : CodexAdapter.sandboxOf(CodexAdapter.modeOf(requested)).sandbox;
-    if (!Object.isNull(scratch) && sandbox === Resources.workspaceWriteSandbox)
-      config[Resources.codexWorkspaceWriteSetting] = { writable_roots: [scratch] };
+    if (roots.length > 0 && sandbox === Resources.workspaceWriteSandbox)
+      config[Resources.codexWorkspaceWriteSetting] = { writable_roots: [...roots] };
     for (const [name, value] of Object.entries(environment))
       config[Resources.formatShellEnvironmentSetting(name.toUpperCase() === Resources.pathVariable ? Resources.pathVariable : name)] = value;
 
@@ -1521,11 +1521,15 @@ export class CodexAdapter implements IProviderAdapter {
     return Object.keys(changes).length === 0 ? null : changes;
   }
 
-  private static policyOf(mode: string | null, scratch: string | null): JsonObject {
+  private static rootsOf(request: TurnRequest): readonly string[] {
+    return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories];
+  }
+
+  private static policyOf(mode: string | null, roots: readonly string[]): JsonObject {
     const { sandbox, approvalPolicy: approval } = CodexAdapter.sandboxOf(mode);
     const policy = sandbox === Resources.dangerFullAccessSandbox ? { type: Resources.dangerFullAccessPolicy }
       : sandbox === Resources.readOnlySandbox ? { type: Resources.readOnlyPolicy, networkAccess: false }
-        : { type: Resources.workspaceWritePolicy, writableRoots: Object.isNull(scratch) ? [] : [scratch], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
+        : { type: Resources.workspaceWritePolicy, writableRoots: [...roots], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
     return { [Resources.approvalPolicyField]: approval, [Resources.sandboxPolicyField]: policy };
   }
 

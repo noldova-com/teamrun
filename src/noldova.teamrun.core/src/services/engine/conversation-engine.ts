@@ -56,6 +56,7 @@ import {
   OrganizationNodeKind,
   type OrganizationReportParams,
   OrganizationParent,
+  ProfileFolderPath,
   Provenance,
   type ProviderMode,
   type McpToolCallParams,
@@ -1086,7 +1087,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     const started = await this.startedRequestedAsync(turn.message);
     const adapter = this.registry.get(started.kind);
     const requested = isExplorer ? ConversationEngine.explorerRequested(started, adapter) : started;
-    const folder = await this.requireWorkFolderAsync(await this.requireConversationAsync(turn.message.conversationId), true);
+    const conversation = await this.requireConversationAsync(turn.message.conversationId);
+    const folder = await this.requireWorkFolderAsync(conversation, true);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     if (this.subAgentsOf(turn, []).filter(t => t.current.isRunning).length >= Resources.subAgentLimit)
@@ -1095,8 +1097,9 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     const request = async (): Promise<TurnRequest> => {
       const shared = isExplorer ? SharedMcpSelection.none : await this.sharedOfAsync(turn.provider, turn.message.teammateId, folder.path);
       const scratch = this.context.chatScratch.prepare(turn.message.conversationId);
-      return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch);
+      const extras = await this.extraFoldersOfAsync(conversation, folder.path);
+      return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras);
     };
     const child = new SubAgentRun(Guid.createVersion7().toString(), isExplorer ? Resources.explorerType : Resources.helperType, params.description,
       requested.model, turn.message.id, parent, isExplorer);
@@ -1770,8 +1773,9 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
               const adapter = this.registry.get(requested.kind);
               const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
               const scratch = this.context.chatScratch.prepare(reply.conversationId);
+              const extras = await this.extraFoldersOfAsync(conversation, folder.path);
               const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-                adapter.backgroundSubAgentsNote ?? null, scratch);
+                adapter.backgroundSubAgentsNote ?? null, scratch, extras);
               const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.conversationId, reply.teammateId);
               const awaited = !compacts && await this.isAwaitedAsync(reply);
               const told = (text: string): string => {
@@ -1781,7 +1785,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
               await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
                 item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
                 useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-                this.readIdleCompaction(), scratch), shared.notes, moved, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
+                this.readIdleCompaction(), scratch, extras), shared.notes, moved, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
                 early);
               if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
                 this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);
@@ -2294,6 +2298,12 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string): Promise<SharedMcpSelection> {
     return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory) ?? Promise.resolve(SharedMcpSelection.none);
+  }
+
+  private async extraFoldersOfAsync(conversation: Conversation, main: string): Promise<readonly string[]> {
+    const folders = conversation.extraFolders.filter(t => !ProfileFolderPath.isSame(t, main));
+    const states = await Promise.all(folders.map(t => this.projects.checkFolderAsync(t, null)));
+    return folders.filter((_, index) => states[index] === FolderState.Present);
   }
 
   private async requireWorkFolderAsync(conversation: Conversation, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder> {

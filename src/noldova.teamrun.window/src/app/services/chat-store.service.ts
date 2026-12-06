@@ -28,6 +28,7 @@ import {
   ChatMemberModeParams,
   ChatMemberSettings,
   ChatMemberSettingsParams,
+  ChatMissingFolders,
   ChatPlanFirstParams,
   ComputerUseGrant,
   ComputerUseGrantIdParams,
@@ -1302,6 +1303,24 @@ export class ChatStoreService {
       const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderAttach, new ChatFolderAttachParams(conversationId, folder).toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.AttachFolder, conversationId, conversationId));
+  }
+
+  public addFolder(conversationId: string, folder: string): Promise<boolean> {
+    return this.perform(async () => {
+      const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderAdd, new ChatFolderAttachParams(conversationId, folder).toJson()));
+      this.storeConversation(conversation);
+    }, this.actionFailed(ChatAction.AddFolder, conversationId, conversationId));
+  }
+
+  public removeFolder(conversationId: string, folder: string): Promise<boolean> {
+    return this.perform(async () => {
+      const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderRemove, new ChatFolderAttachParams(conversationId, folder).toJson()));
+      this.storeConversation(conversation);
+    }, this.actionFailed(ChatAction.RemoveFolder, conversationId, conversationId));
+  }
+
+  public async missingFoldersAsync(conversationId: string): Promise<readonly string[]> {
+    return ChatMissingFolders.fromJson(await this.request(MethodName.ChatFolderCheck, new ConversationIdParams(conversationId).toJson())).missing;
   }
 
   public detachFolder(conversationId: string): Promise<boolean> {

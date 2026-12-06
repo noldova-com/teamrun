@@ -171,6 +171,7 @@ import type {
   OrganizationChat,
   OrganizationCreateParams,
   OrganizationReportParams,
+  ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
   OrganizationIdParams,
@@ -1484,6 +1485,33 @@ export interface IConversationsService {
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat.
    */
   detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
+
+  /**
+   * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
+   * @param params The chat id and the folder, an absolute path.
+   * @param check Checks the folder, as the projects service checks a project's folder.
+   * @returns The chat, unchanged when the folder is already among its extra folders.
+   * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present, and
+   * `ErrorCode.NotFound` for an unknown chat.
+   */
+  addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+
+  /**
+   * Removes a folder from a chat's extra folders, leaving its files as they are.
+   * @param params The chat id and the folder.
+   * @returns The chat, unchanged when the folder isn't among its extra folders.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+
+  /**
+   * Checks a chat's extra folders.
+   * @param params The chat id.
+   * @param check Checks a folder, as the projects service checks a project's folder.
+   * @returns The extra folders that are missing, can't be read or didn't answer in time, in the chat's order.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
 
   /**
    * Removes a conversation's messages from a sequence on, with their approvals.
@@ -3787,6 +3815,7 @@ export declare class Resources {
    * Parameter name of a turn's scratch folder.
    */
   public static readonly scratchDirectoryParameterName: string;
+  public static readonly extraDirectoriesParameterName: string;
   /**
    * Parameter name of a background task's status.
    */
@@ -4949,9 +4978,11 @@ export declare class Resources {
    * @param hasTools Whether the turn has TeamRun's tools, which then replace the commands, and whose note says a read-only mode answers in the reply, since it refuses `teamrun_send_message`; `false` by default.
    * @param subAgentsNote The adapter's `backgroundSubAgentsNote`, or `null`, the default, which leaves it out.
    * @param scratch The chat's scratch folder, which `formatScratchNote` names after the plan note, or `null`, the default, which leaves it out.
+   * @param extraFolders The chat's extra folders that are present, which `formatExtraFoldersNote` names after the scratch note; none by default,
+   * which leaves it out.
    */
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
-    scratch?: string | null): string;
+    scratch?: string | null, extraFolders?: readonly string[]): string;
 
   /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
@@ -5048,11 +5079,19 @@ export declare class Resources {
   public static formatCommandWakeLost(commandId: string): string;
 
   /**
-   * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`, then the scratch folder's note when it has one.
+   * A sub-agent's instructions: the teammate's role, when it has one, then `subAgentInstructions`, then the scratch folder's note when it has
+   * one, then the extra folders' note when there are any.
    * @param role The teammate's role, or `null`.
    * @param scratch The chat's scratch folder, or `null`, the default, which leaves its note out.
+   * @param extraFolders The chat's extra folders that are present; none by default, which leaves their note out.
    */
-  public static formatSubAgentInstructions(role: string | null, scratch?: string | null): string;
+  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[]): string;
+
+  /**
+   * The note that names a chat's extra folders in a teammate's instructions, which it can read and edit as it does the working folder.
+   * @param extraFolders The extra folders' paths.
+   */
+  public static formatExtraFoldersNote(extraFolders: readonly string[]): string;
 
   /**
    * The note that names a chat's scratch folder in a teammate's instructions: the place for the scripts, notes, probes and outputs the
@@ -5877,6 +5916,11 @@ export declare class Resources {
    * Composes the refusal of a folder to attach that is missing, can't be read or didn't answer in time.
    */
   public static formatFolderNotAttached(path: string): string;
+
+  /**
+   * Composes the refusal of a folder to add that is missing, can't be read or didn't answer in time.
+   */
+  public static formatFolderNotAdded(path: string): string;
 
   /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
@@ -6995,6 +7039,11 @@ export declare class TurnRequest {
    * turn without one, such as a title's or a handover summary's.
    */
   public readonly scratchDirectory: string | null;
+  /**
+   * The chat's extra folders that are present, beside the working folder, which the provider lets the teammate read and edit as it does
+   * the working folder; none for a turn without them.
+   */
+  public readonly extraDirectories: readonly string[];
 
   /**
    * Initializes the request.
@@ -7040,7 +7089,8 @@ export declare class TurnRequest {
     isolated?: boolean,
     command?: string | null,
     compactsWhenIdle?: boolean,
-    scratchDirectory?: string | null);
+    scratchDirectory?: string | null,
+    extraDirectories?: readonly string[]);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -8324,6 +8374,21 @@ export declare class ConversationsService implements IConversationsService {
    * @inheritdoc
    */
   public detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+
+  /**
+   * @inheritdoc
+   */
+  public checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
 
   /**
    * Removes a conversation's messages from a sequence on, with their approvals, logging every deletion.

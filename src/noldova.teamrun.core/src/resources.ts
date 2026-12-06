@@ -343,6 +343,7 @@ export class Resources {
   public static readonly someTeammate: string = "A teammate";
   public static readonly commandParameterName: string = "command";
   public static readonly scratchDirectoryParameterName: string = "scratchDirectory";
+  public static readonly extraDirectoriesParameterName: string = "extraDirectories";
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
   public static readonly taskKeySeparator: string = "\n";
@@ -1714,10 +1715,12 @@ export class Resources {
   }
 
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
-    scratch: string | null = null): string {
+    scratch: string | null = null, extraFolders: readonly string[] = []): string {
     const lines = [Resources.planToolInstructions];
     if (!Object.isNull(scratch))
       lines.push(Resources.formatScratchNote(scratch));
+    if (extraFolders.length > 0)
+      lines.push(Resources.formatExtraFoldersNote(extraFolders));
     if (!Object.isNull(subAgentsNote))
       lines.push(subAgentsNote);
     if (hasTools)
@@ -1728,9 +1731,18 @@ export class Resources {
     return Object.isNull(role) ? note : `${role}\n\n${note}`;
   }
 
-  public static formatSubAgentInstructions(role: string | null, scratch: string | null = null): string {
-    const note = Object.isNull(scratch) ? Resources.subAgentInstructions : `${Resources.subAgentInstructions}\n${Resources.formatScratchNote(scratch)}`;
+  public static formatSubAgentInstructions(role: string | null, scratch: string | null = null, extraFolders: readonly string[] = []): string {
+    const lines = [Resources.subAgentInstructions];
+    if (!Object.isNull(scratch))
+      lines.push(Resources.formatScratchNote(scratch));
+    if (extraFolders.length > 0)
+      lines.push(Resources.formatExtraFoldersNote(extraFolders));
+    const note = lines.join("\n");
     return Object.isNull(role) ? note : `${role}\n\n${note}`;
+  }
+
+  public static formatExtraFoldersNote(extraFolders: readonly string[]): string {
+    return `This chat also has these folders beside the working folder, which you can read and edit as you do the working folder: ${extraFolders.join(", ")}.`;
   }
 
   public static formatScratchNote(scratch: string): string {
@@ -2083,6 +2095,10 @@ export class Resources {
 
   public static formatFolderNotAttached(path: string): string {
     return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't attached.`;
+  }
+
+  public static formatFolderNotAdded(path: string): string {
+    return `The folder "${path}" is missing, can't be read or didn't answer in time, so it wasn't added.`;
   }
 
   public static formatFolderNotAbsolute(path: string): string {

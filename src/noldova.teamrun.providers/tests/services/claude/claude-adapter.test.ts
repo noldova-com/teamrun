@@ -842,6 +842,33 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async addsTheChatsExtraFoldersAfterItsScratchFolderAndAsksForAnEditThereAsInTheWorkingFolder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("deny");
+    const scratch = join(host.directory.path, "scratch", "c1");
+    const api = join(host.directory.path, "api");
+    const docs = join(host.directory.path, "docs");
+    const edit = new ToolAskStep("Edit", { file_path: join(api, "a.ts"), old_string: "a", new_string: "b" }, "tu-api");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-extra", "none", null, []), edit, SdkMessages.success("s-extra", "done")]);
+    const request = host.createRequest("Edit the api");
+
+    await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
+      null, undefined, SharedMcpValues.none, null, false, null, false, scratch, [api, docs]), listener, new AbortController().signal);
+    const withScratch = host.factory.lastOptions?.additionalDirectories;
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-alone", "none", null, []), SdkMessages.success("s-alone", "done")]);
+    await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
+      null, undefined, SharedMcpValues.none, null, false, null, false, null, [docs]), new RecordingTurnListener(), new AbortController().signal);
+    const alone = host.factory.lastOptions?.additionalDirectories;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([scratch, api, docs]), JSON.stringify(withScratch));
+    Assert.areEqual(JSON.stringify([docs]), JSON.stringify(alone));
+    Assert.areEqual("Edit", listener.asks.map(t => t.nativeKind).join(","));
+  }
+
+  @TestMethod
   public async addsNoDirectoryForATurnWithoutAScratchFolder(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -4018,6 +4045,7 @@ export class ClaudeAdapterTests {
 
     try {
       await AbilityChecks.runAsync(adapter.descriptor, {
+        [ProviderAbility.ExtraFolders]: AbilityChecks.extraFolders,
         ...AbilityChecks.surface(adapter, provider, () => adapter.listModels(provider)),
         ...turns.probes({ [ProviderAbility.Questions]: "question", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",
           [ProviderAbility.SubAgentRows]: "subAgent", [ProviderAbility.BackgroundCommands]: "background", [ProviderAbility.GeneratedImages]: TurnAbilityProbes.plain,
