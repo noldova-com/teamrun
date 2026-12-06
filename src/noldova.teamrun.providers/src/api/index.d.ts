@@ -8028,10 +8028,12 @@ export declare class Resources {
   public static readonly opencodeFilesAbility: string;
   public static readonly claudeExtraFoldersAbility: string;
   public static readonly codexExtraFoldersAbility: string;
-  public static readonly acpExtraFoldersAbility: string;
+  public static readonly opencodeExtraFoldersAbility: string;
+  public static readonly cursorExtraFoldersAbility: string;
   public static readonly piExtraFoldersAbility: string;
   public static readonly addDirExtraFoldersAbility: string;
   public static readonly addDirOption: string;
+  public static readonly antigravityExtraFoldersAbility: string;
   public static readonly grokExtraFoldersAbility: string;
   public static readonly museExtraFoldersAbility: string;
   public static readonly offeredExtraFoldersAbility: string;

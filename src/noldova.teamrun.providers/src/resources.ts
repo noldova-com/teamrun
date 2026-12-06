@@ -2731,10 +2731,12 @@ export class Resources {
   public static readonly opencodeFilesAbility: string = "path and resource link";
   public static readonly claudeExtraFoldersAbility: string = "additionalDirectories, as --add-dir";
   public static readonly codexExtraFoldersAbility: string = "writable roots of the workspace-write sandbox";
-  public static readonly acpExtraFoldersAbility: string = "ACP's additionalDirectories on the session";
+  public static readonly opencodeExtraFoldersAbility: string = "OpenCode doesn't offer ACP's additionalDirectories and asks before each use of a folder outside the working folder";
+  public static readonly cursorExtraFoldersAbility: string = "Cursor starts with --add-dir, but no live turn has shown the folder reaching it, so it gets none yet";
   public static readonly piExtraFoldersAbility: string = "its tools reach any folder, and the instructions name them";
   public static readonly addDirExtraFoldersAbility: string = "--add-dir when the chat's agent starts, which starts again when they change";
   public static readonly addDirOption: string = "--add-dir";
+  public static readonly antigravityExtraFoldersAbility: string = "TeamRun starts Antigravity's ACP server, which documents no option for extra folders, so it gets none until a live check shows one";
   public static readonly grokExtraFoldersAbility: string = "Grok takes extra folders only in its sandbox settings, not for a chat";
   public static readonly museExtraFoldersAbility: string = "Muse Code's sandbox writes only in the working folder and its temporary folder";
   public static readonly offeredExtraFoldersAbility: string = "TeamRun gives them only to an agent that offers ACP's additionalDirectories, which hasn't been seen yet";

@@ -98,7 +98,6 @@ export class AntigravityAgent implements IAcpAgent {
     this.turnModels = new AntigravityModelStore(defaultProfileDirectory, tempRoot);
   }
 
-  public readonly extraFolderOption: string = Resources.addDirOption;
 
   public launch(provider: Provider | null, _requested: RequestedSettings | null = null, _workingDirectory: string | null = null,
     _approvedTools: readonly string[] | null = null, environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
