@@ -12,8 +12,6 @@ import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { CommandTitleReader } from "../services/command-title.reader.js";
 import { UsageValues } from "../services/usage-values.js";
 
-// A file-read tool's step: the language of the file it reads, from the path in its input, for coloring its output, and whether that
-// output starts each line with the line's number.
 export class ReadStep {
   public readonly path: string;
   public readonly isNumbered: boolean;
