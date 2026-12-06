@@ -1313,6 +1313,26 @@ describe("FormatterService", () => {
       expect(formatter().subAgentOf(detail(0, DetailKind.Note, "Explore", bare))).toBeNull();
     });
 
+    it("leaves its output to the card while its result is clipped, and says while it loads and when the load failed", async () => {
+      const context = new FakeWindowPartContext();
+      const pending = new DeferredResponse();
+      context.answer(MethodName.MessageContentRead, () => pending.promise);
+      TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+      const shown = reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Completed)),
+        new MessageDetail(1, DetailKind.Note, "Found", { toolUseId: "ta" }, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 300_000)])], MessageStatus.Completed);
+      const clipped = TestBed.inject(ClippedContentService);
+      const call = (): ToolCall => Required.of(formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined, [], clipped)[0]);
+
+      const idle = call();
+      const loading = clipped.loadCallAsync(shown, "0");
+      const busy = call().outputState;
+      pending.reject(new Error("Gone."));
+      await loading;
+
+      expect([idle.output, idle.outputState, idle.hasOutputControl]).toEqual([null, ToolCallOutputState.Idle, true]);
+      expect([busy, call().outputState]).toEqual([ToolCallOutputState.Loading, ToolCallOutputState.Failed]);
+    });
+
     it("waits for permission only in the sub-agent that asks, and the reply's own open step only when the reply asks", () => {
       const two = (name: string, sequence: number): MessageDetail[] => [
         detail(sequence, DetailKind.SubAgent, name, new SubAgent(`t${sequence}`, null, name, null, SubAgentStatus.Running, false).toJson()),

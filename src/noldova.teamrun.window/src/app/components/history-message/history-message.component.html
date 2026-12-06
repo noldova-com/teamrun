@@ -226,11 +226,11 @@ LICENSE file in the root directory of this source tree.
       </p>
     }
   </ng-template>
-  @for (clip of clippedTexts(); track clip.sequence) {
+  @for (clip of clippedNotes(); track clip.sequence) {
     <ng-template [nolMessageSlot]="clippedSlotOf(clip.sequence)">
       @if (areSlotsShown()) {
         <p class="clipped-note nol-teamrun-note-line" role="status">
-          <span class="nol-teamrun-note-line-text">{{ clippedStateOf([clip.sequence]) === loading ? resources.loadingRestLabel : resources.formatOutputShown(clip.shown, clip.length) }}</span>
+          <span class="nol-teamrun-note-line-text">{{ clippedStateOf([clip.sequence]) === loading ? resources.loadingRestLabel : clip.text }}</span>
           @if (clippedStateOf([clip.sequence]) === failed) {
             <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClipped([clip.sequence])">{{ resources.retryLabel }}</button>
           }

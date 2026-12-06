@@ -82,7 +82,7 @@ import { ScrollReveal } from "../../models/scroll-reveal";
 import { ApprovalPermission } from "../../models/approval-permission";
 import { ChatIds } from "../../models/chat-ids";
 import { ChatLinks } from "../../models/chat-links";
-import { ClippedText } from "../../models/clipped-text";
+import { ClippedNote } from "../../models/clipped-note";
 import { KeyedImage } from "../../models/keyed-image";
 import { KeyedMissingImage } from "../../models/keyed-missing-image";
 import { MarkdownImageSource } from "../../models/markdown-image-source";
@@ -256,9 +256,11 @@ export class HistoryMessageComponent implements OnInit {
       segments.at(-1)?.kind === SegmentKind.Activity);
   });
   protected readonly edits: Signal<readonly FileEdit[]> = computed(() => new FileChangeReader().editedFilesOf(this.message()));
-  protected readonly clippedTexts: Signal<readonly ClippedText[]> = computed(() => this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => {
-    const clip = t.clips.find(u => u.path === ContentClip.pathOf([ProtocolResources.textField]));
-    return Object.isUndefined(clip) ? [] : [new ClippedText(t.sequence, t.text.length, clip.length)];
+  protected readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {
+    if (t.kind === DetailKind.Plan && t.clips.length > 0)
+      return [new ClippedNote(t.sequence, Resources.clippedPlanNote)];
+    const clip = t.kind === DetailKind.Text || t.kind === DetailKind.Error ? t.clips.find(u => u.path === ContentClip.pathOf([ProtocolResources.textField])) : undefined;
+    return Object.isUndefined(clip) ? [] : [new ClippedNote(t.sequence, Resources.formatOutputShown(t.text.length, clip.length))];
   }));
   protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
     this.message().details.filter(t => t.kind === DetailKind.FileChange && t.clips.length > 0).map(t => t.sequence));
@@ -772,7 +774,7 @@ export class HistoryMessageComponent implements OnInit {
     if (this.foldedKeys().has(segment.key))
       return [];
     if (segment.detail?.kind === DetailKind.Error)
-      return [new MessageSlot(this.errorSlotOf(segment))];
+      return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
       return [new MessageText(this.linkedText(segment.key, segment.detail.text)), ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
@@ -783,7 +785,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private planBlocks(key: number): readonly MessageBlock[] {
-    return [new MessageSlot(this.planSlotOf(key))];
+    return [new MessageSlot(this.planSlotOf(key)), ...this.message().details.filter(t => t.kind === DetailKind.Plan).flatMap(t => this.clippedBlocks(t))];
   }
 
   private steersBefore(key: number | null): readonly MessageBlock[] {
@@ -796,7 +798,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private clippedBlocks(detail: MessageDetail): readonly MessageBlock[] {
-    return this.clippedTexts().some(t => t.sequence === detail.sequence) ? [new MessageSlot(this.clippedSlotOf(detail.sequence))] : [];
+    return this.clippedNotes().some(t => t.sequence === detail.sequence) ? [new MessageSlot(this.clippedSlotOf(detail.sequence))] : [];
   }
 
   private attachmentBlocks(): readonly MessageBlock[] {

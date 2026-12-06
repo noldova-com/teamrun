@@ -608,6 +608,25 @@ describe("HistoryMessageComponent", () => {
     expect(textOf("nol-teamrun-edited-files .header .added")).toBe("+1");
   });
 
+  it("notes under a clipped plan and a clipped error that they show only their first part, says it loads the rest while it reads, and offers Retry when the read fails", async () => {
+    const plan = new MessageDetail(0, DetailKind.Plan, "Move the cache", new ReplyPlan([], null, "## Move the cache").toJson(), SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "text"]), 300_000)]);
+    const error = new MessageDetail(1, DetailKind.Error, "The provider", null, SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);
+    const read = new DeferredResponse();
+    context.answer(MethodName.MessageContentRead, () => read.promise);
+    const notes = (): (string | undefined)[] => [...element().querySelectorAll(".clipped-note .nol-teamrun-note-line-text")].map(t => t.textContent?.trim()).sort();
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [plan, error]));
+    await Wait.until(() => expect(notes()).toEqual([Resources.loadingRestLabel, Resources.loadingRestLabel]));
+
+    read.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(notes()).toEqual(["Showing the first 12 of 300,000 characters.", Resources.clippedPlanNote].sort());
+    });
+
+    expect(element().querySelectorAll(".clipped-retry")).toHaveLength(2);
+  });
+
   describe("the text a working reply writes between its steps", () => {
     const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" });
     const narration = detail(1, DetailKind.Text, "Now the edit.");

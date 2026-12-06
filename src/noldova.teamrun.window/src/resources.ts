@@ -591,6 +591,7 @@ export class Resources {
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
   public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
+  public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly attachedImagesSlot: string = "attachedImages";

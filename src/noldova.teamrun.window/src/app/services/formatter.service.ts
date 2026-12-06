@@ -464,10 +464,12 @@ export class FormatterService {
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
     const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
+    const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.clips.length > 0 ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
-      ...output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
+      ...clips.length > 0 ? { outputState: Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(message.id, detail.sequence, clips.filter(t => t !== detail.sequence)) }
+        : output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
       ...output.length === 0 && Object.isNull(this.subAgentPlanOf(message, detail.sequence)) ? {} : { hasOutputControl: true },
       children
     });

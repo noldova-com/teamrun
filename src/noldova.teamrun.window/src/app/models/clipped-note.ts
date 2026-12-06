@@ -6,14 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class ClippedText {
+export class ClippedNote {
   public readonly sequence: number;
-  public readonly shown: number;
-  public readonly length: number;
+  public readonly text: string;
 
-  public constructor(sequence: number, shown: number, length: number) {
+  public constructor(sequence: number, text: string) {
     this.sequence = sequence;
-    this.shown = shown;
-    this.length = length;
+    this.text = text;
   }
 }
