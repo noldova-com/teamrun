@@ -26,6 +26,7 @@ import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { ExtraFoldersButton } from "../../../fixtures/extra-folders-button.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MenuItemColors } from "../../../fixtures/menu-item-colors.fixture";
@@ -511,17 +512,37 @@ describe("ConversationMembersComponent", () => {
       .answer(MethodName.ConversationRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1
         ? new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson() : later.promise));
-    const shown = (): readonly (string | boolean | null)[] => [foldersButton().getAttribute("aria-label"),
-      foldersButton().classList.contains("nol-teamrun-extra-folders-missing"), fixture.debugElement.query(By.css(".nol-teamrun-extra-folders")).injector.get(TooltipDirective).text()];
 
     await store.addFolder(SampleData.conversation.id, "/work/gone");
     await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
-    const before = shown();
+    const before = ExtraFoldersButton.of(fixture.debugElement);
     await store.renameConversation(SampleData.conversation.id, "Renamed");
     await settle();
 
-    expect(before).toEqual([Resources.formatExtraFoldersLabel(2, 1), true, `${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`]);
-    expect([store.conversation(SampleData.conversation.id)?.title, context.count(MethodName.ChatFolderCheck), ...shown()]).toEqual(["Renamed", 1, ...before]);
+    const label = Resources.formatExtraFoldersLabel(2, 1);
+    expect(before).toEqual(new ExtraFoldersButton(label, true, `${label}: api, gone (missing)`));
+    expect([store.conversation(SampleData.conversation.id)?.title, context.count(MethodName.ChatFolderCheck)]).toEqual(["Renamed", 1]);
+    expect(ExtraFoldersButton.of(fixture.debugElement)).toEqual(before);
+  });
+
+  it("applies only the newest check's answer when a resync asks again for the same folders before the first check answers", async () => {
+    const chat = SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp);
+    const first = new DeferredResponse();
+    await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
+      .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? first.promise
+        : new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
+
+    await store.addFolder(SampleData.conversation.id, "/work/gone");
+    await Wait.until(() => expect(context.count(MethodName.ChatFolderCheck)).toBe(1));
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(context.count(MethodName.ChatFolderCheck)).toBe(2));
+    await settle();
+    first.resolve(new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson());
+    await first.promise;
+    await settle();
+
+    const label = Resources.formatExtraFoldersLabel(2, 0);
+    expect(ExtraFoldersButton.of(fixture.debugElement)).toEqual(new ExtraFoldersButton(label, false, `${label}: api, gone`));
   });
 
   it("says in the folder menu when the chat's provider doesn't get extra folders, with its reason", async () => {

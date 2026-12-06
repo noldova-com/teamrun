@@ -66,6 +66,7 @@ export class ConversationMembersComponent {
   protected readonly others: Signal<readonly Teammate[]> = computed(() => this.store.teammates().filter(t => !this.members().includes(t)));
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
   private readonly catalogReads: CatalogReads = new CatalogReads();
+  private folderChecks: number = 0;
   private readonly defaultSettings: Signal<ComposerSettings | null> = computed(() => this.choices.choiceOf(this.conversationId())
     ?? ComposerSettings.startingWith(this.store.defaultTeammate(), this.defaults.defaultChoice()));
   private readonly defaultKind: Signal<string | null> = computed(() => this.defaultSettings()?.kind ?? this.store.kinds()[0]?.id ?? null);
@@ -96,10 +97,12 @@ export class ConversationMembersComponent {
       resynced();
       const conversationId = this.conversationId();
       const folders = this.extraFolders();
+      this.folderChecks += 1;
+      const check = this.folderChecks;
       if (folders.length === 0)
         return;
       void this.store.missingFoldersAsync(conversationId).then(missing => {
-        if (conversationId === this.conversationId() && folders === this.extraFolders())
+        if (check === this.folderChecks)
           this.missingFolders.set(missing);
       }, () => undefined);
     });
