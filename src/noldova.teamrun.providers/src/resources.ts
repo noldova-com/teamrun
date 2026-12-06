@@ -123,7 +123,7 @@ export class Resources {
   public static readonly copilotEnabledPluginsField: string = "enabledPlugins";
   public static readonly copilotCommentLine: RegExp = /^[ \t]*\/\/.*$/gm;
   public static readonly missingFileCode: string = "ENOENT";
-  public static readonly scratchFileSystemErrorCodes: readonly string[] = ["ENOENT", "ELOOP", "ENOTDIR", "EACCES", "EPERM"];
+  public static readonly scratchFileSystemErrorCodes: readonly string[] = ["ENOENT", "ELOOP", "ENOTDIR", "EACCES", "EPERM", "ENAMETOOLONG"];
   public static readonly copilotDisableBuiltinMcpsArgument: string = "--disable-builtin-mcps";
   public static readonly copilotDisableMcpServerArgument: string = "--disable-mcp-server";
   public static readonly copilotSharedStdioRefused: string = "GitHub Copilot refuses a stdio MCP server TeamRun passes it, and takes only HTTP ones.";

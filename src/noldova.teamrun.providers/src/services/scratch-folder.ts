@@ -15,14 +15,14 @@ import { Resources } from "../resources.js";
 import { SavedImageFile } from "./saved-image-file.js";
 
 export class ScratchFolder {
-  public static holds(scratch: string | null, path: unknown, stat: (path: string) => Stats | undefined = ScratchFolder.statOf): boolean {
-    if (Object.isNull(scratch) || !Object.isString(path) || !isAbsolute(path))
+  public static holds(scratch: string | null, path: unknown): boolean {
+    if (Object.isNull(scratch) || !Object.isString(path) || !isAbsolute(path) || path.includes(Resources.nulCharacter))
       return false;
     try {
-      const target = stat(resolve(path));
+      const target = ScratchFolder.statOf(resolve(path));
       if (!Object.isUndefined(target) && !target.isDirectory() && target.nlink > 1)
         return false;
-      return SavedImageFile.isInside(ScratchFolder.realOf(resolve(scratch), stat), ScratchFolder.realOf(resolve(path), stat));
+      return SavedImageFile.isInside(ScratchFolder.realOf(resolve(scratch)), ScratchFolder.realOf(resolve(path)));
     }
     catch (error: unknown) {
       if (ScratchFolder.isFileSystemError(error))
@@ -39,10 +39,10 @@ export class ScratchFolder {
     return lstatSync(path, { throwIfNoEntry: false });
   }
 
-  private static realOf(path: string, stat: (path: string) => Stats | undefined): string {
+  private static realOf(path: string): string {
     const missing: string[] = [];
     let current = path;
-    while (Object.isUndefined(stat(current)) && dirname(current) !== current) {
+    while (Object.isUndefined(ScratchFolder.statOf(current)) && dirname(current) !== current) {
       missing.unshift(basename(current));
       current = dirname(current);
     }

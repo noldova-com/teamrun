@@ -8,7 +8,6 @@
 
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type { EventEmitter } from "node:events";
-import type { Stats } from "node:fs";
 import type { PassThrough, Readable, Writable } from "node:stream";
 
 import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, SDKMessage, SDKUserMessage }
@@ -11187,12 +11186,12 @@ export declare class ScratchFolder {
   /**
    * @param scratch The scratch folder, or `null` for a turn without one.
    * @param path The path a tool names.
-   * @param stat Reads a path's own entry without following a link, or `undefined` when there is none, `lstatSync`.
-   * @returns Whether `path` is an absolute path whose nearest existing entry's real path lies inside the scratch folder's real path, and which isn't an existing file
-   * with more than one hard link; false when either is missing or the file system refuses with one of `Resources.scratchFileSystemErrorCodes`.
-   * @throws Any other error `stat` or the real path throws.
+   * @returns Whether `path` is an absolute path without a NUL character whose nearest existing entry's real path lies inside the scratch folder's real path,
+   * and which isn't an existing file with more than one hard link; false when either is missing or the file system refuses with one of
+   * `Resources.scratchFileSystemErrorCodes`, such as a name that is too long.
+   * @throws Any other error reading an entry or its real path throws.
    */
-  public static holds(scratch: string | null, path: unknown, stat?: (path: string) => Stats | undefined): boolean;
+  public static holds(scratch: string | null, path: unknown): boolean;
 
   /**
    * @param scratch The scratch folder, or `null` for a turn without one.

@@ -10,7 +10,7 @@ import { linkSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ScratchFolder } from "@noldova/teamrun.providers";
+import { Resources, ScratchFolder } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
@@ -64,16 +64,12 @@ export class ScratchFolderTests {
   }
 
   @TestMethod
-  public holdsNoPathTheFileSystemRefusesWithAKnownCodeAndRethrowsAnyOtherFailure(): void {
-    const scratch = resolve("/data/scratch/c1");
-    const refused = (): never => {
-      throw Object.assign(new Error("denied"), { code: "EACCES" });
-    };
-    const broken = (): never => {
-      throw new TypeError("broken double");
-    };
+  public holdsNoPathWithANulCharacterOrANameTheFileSystemRefusesAsTooLongWithoutThrowingWhileWindowsTakesTheLongNameAsANewFile(): void {
+    using folder = new TemporaryDirectory();
+    const scratch = folder.resolve("scratch");
+    mkdirSync(scratch);
 
-    Assert.isFalse(ScratchFolder.holds(scratch, join(scratch, "x.js"), refused));
-    Assert.throws(() => ScratchFolder.holds(scratch, join(scratch, "x.js"), broken), TypeError);
+    Assert.areEqual(process.platform === "win32" ? "false,true,true" : "false,false,false", [join(scratch, "a" + Resources.nulCharacter + ".js"), join(scratch, "a".repeat(300) + ".js"),
+      join(scratch, "a".repeat(300), "x.js")].map(t => ScratchFolder.holds(scratch, t)).join(","));
   }
 }
