@@ -15,6 +15,7 @@ import { defineConfig } from "vitest/config";
 import { BrowserSessionDiagnostics } from "../scripts/angular/browser-session-diagnostics.ts";
 import { ClassMetadataCoverage } from "../scripts/angular/class-metadata-coverage.ts";
 import { KeptConnections } from "../scripts/angular/kept-connections.ts";
+import { NodeDelays } from "../scripts/angular/node-delays.ts";
 import { PreBundleCheck } from "../scripts/angular/pre-bundle-check.ts";
 import { PreBundleRun } from "../scripts/angular/pre-bundle-run.ts";
 import { RunningTests } from "../scripts/angular/running-tests.ts";
@@ -22,7 +23,7 @@ import { ShortScreenshotNames } from "../scripts/angular/short-screenshot-names.
 import { SpecTransformCheck } from "../scripts/angular/spec-transform-check.ts";
 
 const compilerOptions: { paths: Record<string, string[]> } = JSON.parse(readFileSync(new URL("./tsconfig.spec.json", import.meta.url), "utf8")).compilerOptions;
-const runningTests = new RunningTests();
+const runningTests = new RunningTests(new NodeDelays());
 
 export default defineConfig({
   plugins: [
