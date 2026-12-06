@@ -66,6 +66,18 @@ describe("BackgroundTasksViewComponent", () => {
       throw new Error("The clipboard is not the fixture's.");
     return writer;
   };
+  const one = <T extends HTMLElement>(selector: string, root: ParentNode = element()): T => {
+    const found = root.querySelector<T>(selector);
+    if (Object.isNull(found))
+      throw new Error(`The background tasks view shows no ${selector}.`);
+    return found;
+  };
+  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => {
+    const host: unknown = component.nativeElement;
+    if (!(host instanceof HTMLElement))
+      throw new Error("The component has no host element.");
+    return host;
+  };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -137,7 +149,7 @@ describe("BackgroundTasksViewComponent", () => {
 
   it("starts each row with its state's glyph, the spinner while running, a check once done and a cross once failed, named by its state, and follows a task that ends", async () => {
     await create();
-    const glyph = (command: string): HTMLElement => row(command).querySelector<HTMLElement>(".nol-tool-call-state-glyph") as HTMLElement;
+    const glyph = (command: string): HTMLElement => one(".nol-tool-call-state-glyph", row(command));
     const states = (): string[][] => ["make", "false", "npm run dev", "npm test -- --watch"].map(t => [glyph(t).className.split(" ").filter(u => u !== "nol-tool-call-state-glyph").join(" "),
       glyph(t).querySelector("nol-spinner") === null ? glyph(t).textContent?.trim() ?? "" : "spinner"]);
     const named = (command: string): string => {
@@ -180,15 +192,19 @@ describe("BackgroundTasksViewComponent", () => {
     tasks = [task("t1", "npm test", BackgroundTaskStatus.Failed, 1, -30, -10, "\u001b[32m\u2714\u001b[0m parses\n\u001b[31m\u2718 fails\u001b[0m\n")];
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     await create();
-    const output = (): HTMLElement | null => row("npm test").querySelector<HTMLElement>(".nol-tool-call-output");
-    await Wait.until(() => expect(output()?.textContent).toContain("fails"));
-    const colorOf = (text: string): string => getComputedStyle([...(output() as HTMLElement).querySelectorAll<HTMLElement>("span")]
-      .find(t => t.children.length === 0 && t.textContent?.includes(text) === true) as HTMLElement).color;
+    const output = (): HTMLElement => one(".nol-tool-call-output", row("npm test"));
+    await Wait.until(() => expect(output().textContent).toContain("fails"));
+    const colorOf = (text: string): string => {
+      const span = [...output().querySelectorAll<HTMLElement>("span")].find(t => t.children.length === 0 && t.textContent?.includes(text) === true);
+      if (Object.isUndefined(span))
+        throw new Error(`The output shows no run with ${text}.`);
+      return getComputedStyle(span).color;
+    };
 
-    expect(output()?.textContent?.trim()).toBe("\u2714 parses\n\u2718 fails");
-    expect(output()?.textContent).not.toMatch(/\u001b|\[3[12]m|\[0m/);
-    await Wait.until(() => expect(new Set([colorOf("\u2714"), colorOf("\u2718"), getComputedStyle(output() as HTMLElement).color]).size).toBe(3));
-    (row("npm test").querySelectorAll<HTMLButtonElement>(".nol-tool-call-copy")[0] as HTMLButtonElement).click();
+    expect(output().textContent?.trim()).toBe("\u2714 parses\n\u2718 fails");
+    expect(output().textContent).not.toMatch(/\u001b|\[3[12]m|\[0m/);
+    await Wait.until(() => expect(new Set([colorOf("\u2714"), colorOf("\u2718"), getComputedStyle(output()).color]).size).toBe(3));
+    one<HTMLButtonElement>(".nol-tool-call-copy", row("npm test")).click();
     await Wait.until(() => expect(clipboard().texts.at(-1)).toBe("\u2714 parses\n\u2718 fails\n"));
   });
 
@@ -1032,24 +1048,24 @@ describe("BackgroundTasksViewComponent", () => {
       tasks = [task("t9", command, BackgroundTaskStatus.Completed, 0, -60, -40)];
       await create();
       element().style.width = "16rem";
-      await settle();
-      await Wait.until(() => expect(titles(element())).toEqual([command]));
-      const box = (view: Element | null): DOMRect => (view as HTMLElement).getBoundingClientRect();
-      const card = row(command).querySelector<HTMLElement>("nol-tool-call") as HTMLElement;
-      const title = box(card.querySelector(".nol-tool-call-title"));
-      const timeStart = box(card.querySelector(".nol-tool-call-duration")).left;
+      const card = (): HTMLElement => one("nol-tool-call", row(command));
+      await Wait.until(() => expect([...card().classList]).toEqual(["nol-tool-call", "nol-tool-call-compact"]));
+      const title = one(".nol-tool-call-title", card()).getBoundingClientRect();
+      const timeStart = one(".nol-tool-call-duration", card()).getBoundingClientRect().left;
+      const width = card().getBoundingClientRect().width;
       const today = TestBed.createComponent(ToolCallComponent);
+      const todayHost = hostOf(today);
       today.componentRef.setInput("call", new ToolCall("t9", command, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { startedAt: new Date(at(-60)), endedAt: new Date(at(-40)) }));
-      (today.nativeElement as HTMLElement).style.width = `${box(card).width}px`;
-      (today.nativeElement as HTMLElement).style.display = "block";
+      todayHost.style.width = `${width}px`;
+      todayHost.style.display = "block";
       today.autoDetectChanges();
-      await today.whenStable();
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      const todayTitle = box((today.nativeElement as HTMLElement).querySelector(".nol-tool-call-title"));
-      const todayWord = box((today.nativeElement as HTMLElement).querySelector(".nol-tool-call-status"));
+      await Wait.until(() => expect([...todayHost.classList].filter(t => t.startsWith("nol-tool-call-fold-")).sort())
+        .toEqual(["nol-tool-call-fold-extras"]));
+      const todayTitle = one(".nol-tool-call-title", todayHost).getBoundingClientRect();
+      const todayWord = one(".nol-tool-call-status", todayHost).getBoundingClientRect();
 
       expect(title.width).toBeGreaterThan(0);
-      expect(texts(".nol-tool-call-duration", (today.nativeElement as HTMLElement))).toEqual(["20 sec"]);
+      expect(texts(".nol-tool-call-duration", todayHost)).toEqual(["20 sec"]);
       expect(title.width - todayTitle.width).toBeGreaterThan(todayWord.width);
       AppearanceFixture.expectPixels(timeStart - title.right, AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("space-2"));
       today.destroy();
