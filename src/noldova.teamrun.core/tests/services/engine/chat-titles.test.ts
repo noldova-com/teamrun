@@ -580,11 +580,11 @@ export class ChatTitlesTests {
     const titles = ChatTitlesTests.titles(host);
 
     await titles.beginAsync(chat.id, ChatTitlesTests.recordedOpening, ChatTitlesTests.chatModel());
-    await host.until("the title ask", () => asked === 1);
+    await host.until("the refused title", () => host.log.lines.includes(Resources.titleNotInLanguage));
     await titles.shutdown();
 
+    Assert.areEqual(1, asked);
     Assert.areEqual("First characters", await ChatTitlesTests.titleAsync(host, chat.id));
-    Assert.isTrue(host.log.lines.includes(Resources.titleNotInLanguage));
   }
 
   @TestMethod
