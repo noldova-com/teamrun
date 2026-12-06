@@ -490,6 +490,39 @@ describe("ConversationMembersComponent", () => {
   });
 
   describe.each([
+    { look: "the fixture theme", mode: ThemeMode.Light },
+    { look: "dark", mode: ThemeMode.Dark }
+  ])("with $look", ({ mode }) => {
+    beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
+
+    afterEach(() => AppearanceFixture.reset());
+
+    it("dims a missing folder's Remove line, icon and text, in the muted colour and keeps it enabled, while a present folder's line keeps the menu's colour", async () => {
+      await create(t => t.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp).toJson())
+        .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson()));
+      await store.addFolder(SampleData.conversation.id, "/work/gone");
+      await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
+      foldersButton().click();
+      await settle();
+      const colorOf = (token: string): string => {
+        const probe = foldersButton().appendChild(document.createElement("span"));
+        probe.style.color = `var(${token})`;
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      };
+      const colorsOf = (item: HTMLElement): readonly string[] =>
+        [item, item.querySelector(".nol-menu-item-icon")].map(t => Object.isNull(t) ? String.empty : getComputedStyle(t).color);
+      const missing = menuItem(Resources.formatRemoveFolderLabel("gone", true));
+
+      expect(colorOf("--nol-text-muted")).not.toBe(colorOf("--nol-menu-text"));
+      expect(colorsOf(missing)).toEqual([colorOf("--nol-text-muted"), colorOf("--nol-text-muted")]);
+      expect(colorsOf(menuItem(Resources.formatRemoveFolderLabel("api", false)))).toEqual([colorOf("--nol-menu-text"), colorOf("--nol-menu-text")]);
+      expect([missing.disabled, missing.getAttribute("aria-disabled") === "true"]).toEqual([false, false]);
+    });
+  });
+
+  describe.each([
     { look: "the fixture theme", mode: ThemeMode.Light, forcedColors: "none" },
     { look: "dark", mode: ThemeMode.Dark, forcedColors: "none" },
     { look: "forced colors", mode: ThemeMode.Light, forcedColors: "active" }

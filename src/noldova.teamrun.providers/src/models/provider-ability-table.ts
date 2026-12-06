@@ -282,7 +282,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.Compact]: AbilityCell.cannot(Resources.antigravityCompactAbility),
     [ProviderAbility.Images]: AbilityCell.works(AbilitySource.Acp, Resources.opencodeImagesAbility),
     [ProviderAbility.Files]: AbilityCell.works(AbilitySource.Outside, Resources.claudeFilesAbility),
-    [ProviderAbility.ExtraFolders]: AbilityCell.notChecked(Resources.antigravityExtraFoldersAbility),
+    [ProviderAbility.ExtraFolders]: AbilityCell.cannot(Resources.antigravityExtraFoldersAbility),
     [ProviderAbility.SteerTurn]: AbilityCell.cannot(Resources.acpSteerTurnAbility),
     [ProviderAbility.ChatTitle]: AbilityCell.works(AbilitySource.Acp),
     [ProviderAbility.ChooseModel]: AbilityCell.works(AbilitySource.Acp, Resources.opencodeChooseModelAbility),

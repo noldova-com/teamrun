@@ -40,8 +40,8 @@ LICENSE file in the root directory of this source tree.
     @if (extraFolders().length > 0) {
       <nol-menu-separator />
       @for (folder of extraFolders(); track folder) {
-        <button nol-menu-item [icon]="resources.detachFolderIcon" [label]="resources.formatRemoveFolderLabel(folderNameOf(folder), isMissing(folder))"
-          [nolTooltip]="folder" (triggered)="store.removeFolder(conversationId(), folder)"></button>
+        <button nol-menu-item [class.nol-teamrun-missing-folder]="isMissing(folder)" [icon]="resources.detachFolderIcon"
+          [label]="resources.formatRemoveFolderLabel(folderNameOf(folder), isMissing(folder))" [nolTooltip]="folder" (triggered)="store.removeFolder(conversationId(), folder)"></button>
       }
     }
     @if (refusals().length > 0) {

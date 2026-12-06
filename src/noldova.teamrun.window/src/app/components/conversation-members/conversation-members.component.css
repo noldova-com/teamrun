@@ -114,3 +114,7 @@
     margin-block: var(--nol-space-1);
   }
 }
+
+.nol-teamrun-missing-folder {
+  --nol-menu-text: var(--nol-text-muted);
+}
