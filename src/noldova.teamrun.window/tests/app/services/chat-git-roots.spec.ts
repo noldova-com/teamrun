@@ -202,6 +202,25 @@ describe("ChatGitRoots", () => {
     expect(chosen()).toBeNull();
   });
 
+  it("reads kept choices that aren't an object of chats as none", async () => {
+    localStorage.setItem(Resources.chatGitRepositoriesStorageKey, JSON.stringify(["D:\\repo"]));
+    await create();
+    provide();
+
+    expect(chosen()).toBeNull();
+  });
+
+  it("gives only the written folders for a shown chat it has no record of", async () => {
+    folders.set("c9", ["D:\\far"]);
+    await create(null);
+    provide();
+
+    await store.conversationInView("c9");
+
+    await Wait.until(() => expect(roots()).toEqual(["D:\\far"]));
+    expect(store.conversation("c9")).toBeNull();
+  });
+
   it("gives no root while no chat is shown, only the written folders for a chat with no folder, and stops following once released", async () => {
     await create(null);
     provide();
