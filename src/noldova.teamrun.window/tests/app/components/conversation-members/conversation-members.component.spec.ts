@@ -477,7 +477,8 @@ describe("ConversationMembersComponent", () => {
     menuItem(Resources.addFolderLabel).click();
     await settle();
 
-    expect([context.count(MethodName.ChatFolderAdd), foldersButton().getAttribute("aria-label")]).toEqual([0, Resources.addFolderLabel]);
+    expect([context.count(MethodName.ChatFolderAdd), foldersButton().getAttribute("aria-label"), context.shownNotices(Resources.chatActionFailedNotice)])
+      .toEqual([0, Resources.addFolderLabel, []]);
   });
 
   it("drops a check's answer that arrives after the folders changed, keeping the newer check's missing folders", async () => {
