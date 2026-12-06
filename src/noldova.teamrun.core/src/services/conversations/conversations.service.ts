@@ -420,6 +420,7 @@ export class ConversationsService implements IConversationsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteApprovalsFromSequence, [conversation.id, fromSequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesFromSequence, [conversation.id, fromSequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPositionFromSequence, [conversation.id, fromSequence]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummariesFromSequence, [conversation.id, fromSequence]));
     return removed;
   }
 

@@ -591,6 +591,7 @@ export class Resources {
   public static readonly upsertHandoverSummary: string = "INSERT INTO handoverSummaries (chatId, teammateId, through, text, kind) VALUES (?, ?, ?, ?, ?) "
     + "ON CONFLICT (chatId, teammateId) DO UPDATE SET through = excluded.through, text = excluded.text, kind = excluded.kind";
   public static readonly deleteHandoverSummaries: string = "DELETE FROM handoverSummaries WHERE chatId = ?";
+  public static readonly deleteHandoverSummariesFromSequence: string = "DELETE FROM handoverSummaries WHERE chatId = ? AND through >= ?";
   public static readonly textColumn: string = "text";
   public static readonly summarySessionsDirectoryName: string = "summary-sessions";
   public static readonly ownSummaryTimeout: number = 240_000;

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mock } from "node:test";
 
@@ -107,6 +107,40 @@ export class ConversationsServiceTests {
     Assert.areEqual(1, (await host.conversations.searchMessagesAsync(new ConversationSearchParams("Kept", 10))).hits.length);
     Assert.areEqual(0, (await host.conversations.searchMessagesAsync(new ConversationSearchParams(ConversationsServiceTests.DELETED_MARK.trim(), 10))).hits.length);
     Assert.areEqual(0, statSync(`${file}-wal`).size);
+  }
+
+  @TestMethod
+  public async aRewindRemovesEveryHandoverSummaryThatCoversARemovedMessageAndLeavesNoneOfItsTextInTheFile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const other = await host.createConversationAsync();
+    const provider = (await host.providerOfAsync()).id;
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Kept", new RequestedSettings("fake", null, null), provider));
+    await host.engine.waitForIdle();
+    const rewound = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Removed", new RequestedSettings("fake", null, null), provider));
+    await host.engine.waitForIdle();
+    const connection = host.context.database.connection;
+    const saveAsync = async (chatId: string, teammateId: string, through: number, text: string): Promise<void> => {
+      await connection.executeAsync(new SqlQuery(Resources.upsertHandoverSummary, [chatId, teammateId, through, text, "fake"]));
+    };
+    await saveAsync(conversation.id, "before", 1, "Kept summary");
+    await saveAsync(conversation.id, "at", 2, "Summary at the rewind");
+    await saveAsync(conversation.id, "after", 3, ConversationsServiceTests.LARGE_TEXT);
+    await saveAsync(other.id, "after", 3, "Other chat's summary");
+    host.context.reclaimSpace();
+    await host.context.whenReclaimedAsync();
+    const file = join(host.directory.path, Resources.databaseFileName);
+    const heldBefore = readFileSync(file).includes(ConversationsServiceTests.DELETED_MARK);
+
+    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, rewound.sent.id, false));
+    await host.context.whenReclaimedAsync();
+
+    const kept = (await connection.queryAsync(new SqlQuery("SELECT chatId, teammateId, text FROM handoverSummaries")))
+      .map(t => `${t.readString("chatId") === conversation.id ? "rewound" : "other"}:${t.readString("teammateId")}:${t.readString("text")}`).sort();
+    Assert.areEqual("other:after:Other chat's summary|rewound:before:Kept summary", kept.join("|"));
+    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isTrue(heldBefore);
+    Assert.isFalse(readFileSync(file).includes(ConversationsServiceTests.DELETED_MARK));
   }
 
   @TestMethod
