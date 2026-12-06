@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "workspaces": [
     "src/noldova.teamrun.window.app"
   ],
@@ -67,9 +67,15 @@
       },
       "layout": {
         "views": {
-          "git.view": { "side": "left", "group": 0, "order": 20 }
+          "git.view": {
+            "side": "left",
+            "group": 0,
+            "order": 20
+          }
         },
-        "collapsedDocks": ["bottom"]
+        "collapsedDocks": [
+          "bottom"
+        ]
       }
     },
     "supportedTargets": [
@@ -145,7 +151,7 @@
     "@noldova/desktop.runtime": "0.0.38",
     "@noldova/git": "0.0.31",
     "@noldova/git.github": "0.0.31",
-    "@noldova/teamrun": "0.0.15",
+    "@noldova/teamrun": "0.0.16",
     "@noldova/terminal": "0.0.19"
   },
   "devDependencies": {
