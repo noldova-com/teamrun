@@ -2435,11 +2435,18 @@ export declare class EventForwarder implements IEventListener {
 /**
  * Keeps chat content within one frame on its way to a window: every message and detail in a reply or an event has each string value
  * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
- * `Resources.messagePageLength`, its next-longest values too; a message page, and a `MessageList` reply from its oldest end, keep only as many
- * messages as fit that length, at least one.
+ * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its details from the oldest, at least
+ * one, while they fit, and sets `hasLaterDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
+ * every message even with no details. A message page, and a `MessageList`, `ApprovalList` or `ApprovalListPending` reply from its first
+ * item, keep only as many items as fit that length, at least one; an approval list's reader reads on with `afterId` after the last approval it holds.
+ * A waiting message, alone or in a list, has its strings clipped as a message's details are, and an approval has every string longer than
+ * `Resources.contentPreviewLength` (protocol) cut to its preview with a `ContentClip` in its `clips`, since no reader needs an approval's
+ * values whole. A single detail, approval or waiting message still longer than that length has its longest strings over
+ * `Resources.contentShortPreviewLength` (protocol) cut to that shorter preview until it fits, each named once in its `clips`, and if it still
+ * does not fit, the arrays under its payload cut from their ends, the longest first, each named with its full count in its `cuts`.
  * @remarks
  * Runs only at the runtime's edge, so the engine and its tools in the runtime keep the full values; a window reads a clipped value whole
- * with `MessageContentRead`.
+ * with `MessageContentRead`, and a cut message's later details with `MessageDetailsPage`.
  */
 export declare class WireContent {
   /**
@@ -2447,7 +2454,8 @@ export declare class WireContent {
    * @param method TeamRun's name for the method.
    * @param payload The request's payload, which tells a page's direction.
    * @param result The dispatcher's payload.
-   * @returns The reply with its chat content clipped and, for `MessagePage`, cut by length with `hasEarlier` or `hasLater` set.
+   * @returns The reply with its chat content clipped and, for `MessagePage`, cut by length with `hasEarlier` or `hasLater` set; for
+   * `MessageListOpen`, each message cut to its share of the length.
    */
   public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue;
 

@@ -51,6 +51,9 @@ export class ApprovalsServiceTests {
     Assert.areEqual("a1", (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).map(t => t.id).join(","));
     Assert.areEqual("a3", (await host.approvals.listAsync(new ConversationIdParams(other.id))).map(t => t.id).join(","));
     Assert.areEqual("a1", (await host.approvals.listPendingAsync("m1")).map(t => t.id).join(","));
+    Assert.areEqual(0, (await host.approvals.listAsync(new ConversationIdParams(conversation.id), "a1")).length);
+    Assert.areEqual("a1,a3", (await host.approvals.listPendingAllAsync()).map(t => t.id).join(","));
+    Assert.areEqual("a3", (await host.approvals.listPendingAllAsync(undefined, "a1")).map(t => t.id).join(","));
     Assert.areEqual(ApprovalStatus.Approved, (await host.approvals.findAsync("a2"))?.status);
     Assert.isNull(await host.approvals.findAsync("nope"));
     const changes = (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Approval);

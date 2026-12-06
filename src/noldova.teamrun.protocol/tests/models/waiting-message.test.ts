@@ -48,6 +48,17 @@ export class WaitingMessageTests {
   }
 
   @TestMethod
+  public keepsItsClipsThroughJsonADeliveryAndAFailureButNotAnEdit(): void {
+    const clip = { path: "$.\"message\".\"text\"", length: 300_000 };
+    const clipped = WaitingMessage.fromJson({ ...WaitingMessageTests.json, clips: [clip] });
+
+    Assert.areEqual(JSON.stringify({ ...WaitingMessageTests.json, clips: [clip] }), JSON.stringify(clipped.toJson()));
+    Assert.areEqual("1,1,0,0", [clipped.withDelivery(MessageDelivery.Steer).clips.length, clipped.withFailure("No provider.").clips.length,
+      clipped.withMessage(WaitingMessageTests.send).clips.length, WaitingMessage.fromJson(WaitingMessageTests.json).clips.length].join(","));
+    Assert.isFalse("clips" in WaitingMessage.fromJson(WaitingMessageTests.json).toJson());
+  }
+
+  @TestMethod
   public keepsWhetherItIsFromOutsideThroughJsonADeliveryAFailureAndAnEditUnlessTheEditSaysOtherwise(): void {
     const outside = WaitingMessage.fromJson({ ...WaitingMessageTests.json, fromOutside: true });
     const edited = outside.withMessage(WaitingMessageTests.send);

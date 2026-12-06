@@ -23,6 +23,7 @@ import {
   MessageContentReadParams,
   MessageDetail,
   MessageDetailsAfterParams,
+  MessageDetailsPageParams,
   MessageIdParams,
   MessageListParams,
   MessagePage,
@@ -113,8 +114,8 @@ export class OversizedChatTests {
       Assert.areEqual(text, await OversizedChatTests.readAsync(context, `r${OversizedChatTests.REPLIES - 1}`, 0, clip.path));
       Assert.areEqual(JSON.stringify([
         "MessageList served", "MessageListOpen served", "MessageSearch served", "MessageSummary served", "MessageDetails served",
-        "MessageDetailsAfter served", "MessageActivityPage served", "MessageChangesPage served", "MessagePlanPage served", "MessageSubAgentsPage served",
-        "TeammateLastReplyList served"
+        "MessageDetailsAfter served", "MessageDetailsPage served", "MessageActivityPage served", "MessageChangesPage served", "MessagePlanPage served",
+        "MessageSubAgentsPage served", "TeammateLastReplyList served"
       ]), JSON.stringify(outcomes));
     }
     finally {
@@ -130,6 +131,7 @@ export class OversizedChatTests {
       [MethodName.MessageSummary, new MessageIdParams(messageId).toJson()],
       [MethodName.MessageDetails, new MessageIdParams(messageId).toJson()],
       [MethodName.MessageDetailsAfter, new MessageDetailsAfterParams(messageId, 0, [0]).toJson()],
+      [MethodName.MessageDetailsPage, new MessageDetailsPageParams(messageId, null).toJson()],
       [MethodName.MessageActivityPage, new MessagePageParams(chatId, null, null, 50).toJson()],
       [MethodName.MessageChangesPage, new MessagePageParams(chatId, null, null, 50).toJson()],
       [MethodName.MessagePlanPage, new MessagePageParams(chatId, null, null, 50).toJson()],

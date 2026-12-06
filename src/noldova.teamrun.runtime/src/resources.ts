@@ -128,6 +128,13 @@ export class Resources {
   public static readonly wireMessagesField: string = "messages";
   public static readonly wireHasEarlierField: string = "hasEarlier";
   public static readonly wireHasLaterField: string = "hasLater";
+  public static readonly wireHasLaterDetailsField: string = "hasLaterDetails";
+  public static readonly wireNativeKindField: string = "nativeKind";
+  public static readonly wireOptionsField: string = "options";
+  public static readonly wireDeliveryField: string = "delivery";
+  public static readonly wireMessageField: string = "message";
+  public static readonly wirePayloadField: string = "payload";
+  public static readonly wirePathField: string = "path";
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly frameMargin: number = 65_536;

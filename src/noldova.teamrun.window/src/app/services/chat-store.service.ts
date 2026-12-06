@@ -17,6 +17,8 @@ import {
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
+  ApprovalListParams,
+  ApprovalPendingParams,
   ApprovalStatus,
   AttachmentContent,
   type AttachmentInput,
@@ -70,6 +72,7 @@ import {
   MessageAuthor,
   MessageDelivery,
   type MessageDetail,
+  MessageDetailsPageParams,
   MessageIdParams,
   MessagePage,
   MessagePageParams,
@@ -273,6 +276,7 @@ export class ChatStoreService {
   private readonly replyChatsSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly replyTeammatesSignal: WritableSignal<ReadonlyMap<string, string | null>> = signal(new Map());
   private readonly resolvingChats: Set<string> = new Set();
+  private readonly completingMessages: Set<string> = new Set();
   private readonly arrivedMessages: Map<string, string> = new Map();
   private readonly waitingReplies: Signal<readonly string[]> = computed(() => {
     const working = this.workingSignal();
@@ -2169,11 +2173,18 @@ export class ChatStoreService {
     return this.context.requestAsync(Resources.formatQualifiedName(method), parameters);
   }
 
+  private async readApprovals(method: MethodName, paramsOf: (afterId: string | null) => JsonValue, afterId: string | null): Promise<readonly Approval[]> {
+    const listed = ChatStoreService.readArray(await this.request(method, paramsOf(afterId)), Approval.fromJson);
+    const page = listed.filter(t => Object.isNull(afterId) || t.id > afterId);
+    const last = page.at(-1);
+    return Object.isUndefined(last) ? page : [...page, ...await this.readApprovals(method, paramsOf, last.id)];
+  }
+
   private apply(event: Event): void {
     switch (event.name) {
       case EventName.MessageCreated:
       case EventName.MessageUpdated: {
-        const message = Message.fromJson(event.payload);
+        const message = this.withHeldDetails(Message.fromJson(event.payload));
         this.captureEvent(event, JSON.stringify([EventName.MessageUpdated, message.id]));
         if (event.name === EventName.MessageCreated && message.author === MessageAuthor.User)
           this.dismissUnsent(t => t === message.conversationId);
@@ -2185,6 +2196,7 @@ export class ChatStoreService {
         this.chatSpeedsSignal.update(t => ChatSpeed.merge(t, ChatSpeed.ofMessage(message)));
         this.chatThreadsSignal.update(t => ChatThread.merge(t, ChatThread.ofMessage(message)));
         this.rememberSteers([message]);
+        this.completeLater(message);
         break;
       }
       case EventName.PlanUsageUpdated:
@@ -2494,7 +2506,7 @@ export class ChatStoreService {
         conversations.set(t, ChatStoreService.readArray(listed, Conversation.fromJson).filter(u => u.projectId === t));
       }));
       const open = ChatStoreService.readArray(await this.request(MethodName.MessageListOpen, null), Message.fromJson);
-      const approvals = ChatStoreService.readArray(await this.request(MethodName.ApprovalListPending, null), Approval.fromJson);
+      const approvals = await this.readApprovals(MethodName.ApprovalListPending, t => new ApprovalPendingParams(t).toJson(), null);
       const resyncing = !this.loadedSignal() || this.resyncRequested;
       const installations = resyncing
         ? ChatStoreService.readArray(await this.request(MethodName.ProviderKindInstallationList, null), ProviderKindInstallation.fromJson) : null;
@@ -2696,6 +2708,8 @@ export class ChatStoreService {
     const working = ChatStoreService.keyed(open.filter(t => ChatStoreService.ACTIVE_STATUSES.includes(heard.get(t.id)?.status ?? t.status)), t => t.id);
     const left = [...this.workingSignal().keys()].filter(t => !working.has(t) && !heard.has(t));
     this.setWorking(working);
+    for (const message of working.values())
+      this.completeLater(message);
     for (const messageId of left)
       void this.request(MethodName.MessageSummary, new MessageIdParams(messageId).toJson())
         .then(value => this.endedOf(value), ChatStoreService.rethrowUnlessRead);
@@ -2875,7 +2889,7 @@ export class ChatStoreService {
       const page = Object.isUndefined(position) || position.isFollowing ? await this.fetchPage(conversationId, null, null) : await this.fetchAround(conversationId, position.sequence);
       if (!this.isCurrent(window, generation))
         return false;
-      const listedApprovals = await this.request(MethodName.ApprovalList, new ConversationIdParams(conversationId).toJson());
+      const listed = await this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), null);
       if (!this.isCurrent(window, generation))
         return false;
       const found = !Object.isUndefined(position) && page.messages.some(t => t.id === position.messageId);
@@ -2885,7 +2899,6 @@ export class ChatStoreService {
       this.setHistory(window, page);
       window.isLoaded.set(true);
       this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, conversationId));
-      const listed = ChatStoreService.readArray(listedApprovals, Approval.fromJson);
       this.learnChats(ChatStoreService.mapped(listed, t => t.messageId, () => conversationId));
       this.learnTeammates(page.messages.filter(t => listed.some(u => u.messageId === t.id)));
       for (const approval of listed)
@@ -2939,11 +2952,52 @@ export class ChatStoreService {
         break;
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
     }
+    if (page.messages.some(t => t.hasLaterDetails))
+      page = new MessagePage(await Promise.all(page.messages.map(t => this.readRestAsync(t))), page.hasEarlier, page.hasLater, page.count);
     this.chatContextsSignal.update(t => page.messages.reduce((all, message) => ChatContext.merge(all, ChatContext.ofMessage(message)), t));
     this.chatSpeedsSignal.update(t => page.messages.reduce((all, message) => ChatSpeed.merge(all, ChatSpeed.ofMessage(message)), t));
     this.chatThreadsSignal.update(t => page.messages.reduce((all, message) => ChatThread.merge(all, ChatThread.ofMessage(message)), t));
     this.rememberSteers(page.messages);
     return page;
+  }
+
+  private async readRestAsync(message: Message): Promise<Message> {
+    let details = message.details;
+    for (let read = message; read.hasLaterDetails;) {
+      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, details.at(-1)?.sequence ?? null).toJson());
+      if (Object.isNull(value))
+        break;
+      read = Message.fromJson(value);
+      details = [...details, ...read.details];
+    }
+    return message.hasLaterDetails ? message.withDetails(details) : message;
+  }
+
+  private withHeldDetails(message: Message): Message {
+    const held = message.hasLaterDetails ? this.heldMessage(message) : null;
+    const last = message.details.at(-1)?.sequence ?? -1;
+    return Object.isNull(held) ? message : message.withDetails([...message.details, ...held.details.filter(t => t.sequence > last)], true);
+  }
+
+  private heldMessage(message: Message): Message | null {
+    return this.windowOf(message.conversationId)?.history()?.find(message.id) ?? this.workingSignal().get(message.id) ?? null;
+  }
+
+  private completeLater(message: Message): void {
+    if (!message.hasLaterDetails || this.completingMessages.has(message.id) || Object.isNull(this.heldMessage(message)))
+      return;
+    this.completingMessages.add(message.id);
+    void this.readRestAsync(message)
+      .then(read => {
+        const held = this.heldMessage(read);
+        if (Object.isNull(held) || !held.hasLaterDetails)
+          return;
+        const last = read.details.at(-1)?.sequence ?? -1;
+        const whole = held.withDetails([...read.details, ...held.details.filter(t => t.sequence > last)]);
+        this.trackWorking(whole);
+        this.upsertMessage(whole);
+      }, (error: unknown) => ChatStoreService.rethrowUnlessRead(error))
+      .finally(() => this.completingMessages.delete(message.id));
   }
 
   private async readPage(params: MessagePageParams): Promise<MessagePage> {
@@ -3539,7 +3593,8 @@ export class ChatStoreService {
   }
 
   private static withAppliedDetail(message: Message, detail: MessageDetail): Message {
-    return message.withDetails(message.details.filter(t => t.sequence !== detail.sequence).concat(detail).toSorted((a, b) => a.sequence - b.sequence));
+    return message.withDetails(message.details.filter(t => t.sequence !== detail.sequence).concat(detail).toSorted((a, b) => a.sequence - b.sequence),
+      message.hasLaterDetails);
   }
 
   private static planReadKey(kind: string, providerId: string | null): string {

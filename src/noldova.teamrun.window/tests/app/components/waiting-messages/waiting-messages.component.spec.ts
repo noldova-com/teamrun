@@ -123,6 +123,16 @@ describe("WaitingMessagesComponent", () => {
     expect(Waiting.action("edit").getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("offers no Edit for a message whose text the runtime clipped, since saving its preview would lose the rest, but still Send now and Remove", async () => {
+    await list.renderAsync();
+    const clipped = WaitingMessage.fromJson({ ...Waiting.waiting("w1", "x".repeat(4_096)).toJson(), clips: [{ path: "$.\"message\".\"text\"", length: 300_000 }] });
+    await list.listAsync("c1", clipped);
+
+    await list.menuOfAsync(0);
+
+    expect(["edit", "send-now", "remove"].map(t => Waiting.action(t).getAttribute("aria-disabled") === "true")).toEqual([true, false, false]);
+  });
+
   describe.each([
     { look: "the fixture theme", mode: ThemeMode.Light, forcedColors: "none" },
     { look: "dark", mode: ThemeMode.Dark, forcedColors: "none" },

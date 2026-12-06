@@ -454,6 +454,8 @@ export class Resources {
   public static readonly profileSubfolderPattern: RegExp = /^(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+)*$/;
   public static readonly environmentVariablePattern: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/;
   public static readonly afterSequenceField: string = "afterSequence";
+  public static readonly afterIdField: string = "afterId";
+  public static readonly hasLaterDetailsField: string = "hasLaterDetails";
   public static readonly beforeSequenceField: string = "beforeSequence";
   public static readonly kindsField: string = "kinds";
   public static readonly profilesField: string = "profiles";
@@ -470,6 +472,7 @@ export class Resources {
   public static readonly maximumChangedSequences: number = 1_000;
   public static readonly invalidChangedSequences: string = "Changed sequences are an array of at most 1,000 numbers.";
   public static readonly clipsField: string = "clips";
+  public static readonly cutsField: string = "cuts";
   public static readonly lengthField: string = "length";
   public static readonly offsetField: string = "offset";
   public static readonly isEndField: string = "isEnd";
@@ -483,6 +486,7 @@ export class Resources {
   public static readonly invalidContentPath: string = "A content path is a JSON path from the item's root, such as $.\"payload\".\"output\".";
   public static readonly contentClipLength: number = 262_144;
   public static readonly contentPreviewLength: number = 4_096;
+  public static readonly contentShortPreviewLength: number = 256;
   public static readonly contentRangeLength: number = 1_048_576;
   public static readonly messagePageLength: number = 1_048_576;
   public static readonly frameLength: number = 16_777_216;

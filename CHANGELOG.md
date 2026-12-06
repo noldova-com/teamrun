@@ -10,6 +10,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Fixed
 
 - **Listing a long chat:** listing a chat's messages through `teamrun.messageList` no longer fails on a chat too large for one frame: the list keeps messages from the oldest up to 1 MiB, at least one, and the caller reads on after the last one it got (#632).
+- **Very large replies, approvals and waiting messages:** a reply of thousands of small steps, a write of a very large file waiting for approval, many open replies at once, and long messages waiting to be sent no longer stop a chat or the whole window from loading: a reply too large even with its long values cut is sent in parts that the window reads before it shows it, an approval shows the first 4 KB of each long value, and a waiting message cut to fit can be sent or removed but not edited (#639).
 
 ## 0.0.17
 

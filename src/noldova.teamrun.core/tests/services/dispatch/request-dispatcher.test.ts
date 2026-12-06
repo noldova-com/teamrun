@@ -41,6 +41,8 @@ import {
   MessageAttachment,
   Approval,
   ApprovalDecideParams,
+  ApprovalListParams,
+  ApprovalPendingParams,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
@@ -76,6 +78,7 @@ import {
   Message,
   MessageContentReadParams,
   MessageDetailsAfterParams,
+  MessageDetailsPageParams,
   MessageIdParams,
   MessageListParams,
   ReplyPage,
@@ -814,7 +817,10 @@ export class RequestDispatcherTests {
     Assert.areEqual(firstReply.id, Message.fromJson(open[0]?.toJson()).id);
     Assert.areEqual(1, pending.length);
     const approvals = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalList, new ConversationIdParams(conversation.id).toJson()));
-    const decided = Approval.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ApprovalDecide, new ApprovalDecideParams(Approval.fromJson(approvals[0]?.toJson()).id, "accept").toJson()));
+    const approvalId = Approval.fromJson(approvals[0]?.toJson()).id;
+    Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalList, new ApprovalListParams(conversation.id, approvalId).toJson())).length);
+    Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalListPending, new ApprovalPendingParams(approvalId).toJson())).length);
+    const decided = Approval.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ApprovalDecide, new ApprovalDecideParams(approvalId, "accept").toJson()));
     await host.engine.waitForIdle();
     const activityPage = ReplyPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageActivityPage, pageParams.toJson()));
     const changesPage = ReplyPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageChangesPage, pageParams.toJson()));
@@ -886,6 +892,26 @@ export class RequestDispatcherTests {
     Assert.areEqual("reply Running [2]", await read(5, [2]));
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsAfter, new MessageDetailsAfterParams("missing", 0, []).toJson()));
     const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageDetailsAfter, { messageId: "reply", afterSequence: -1, sequences: [] }));
+    Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
+  }
+
+  @TestMethod
+  public async readsEveryKindOfDetailAfterASequenceOrFromTheFirst(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync(await host.openProjectAsync());
+    const details = [DetailKind.Text, DetailKind.Command, DetailKind.Text].map((t, index) => new MessageDetail(index, t, `step ${index}`, null, "t"));
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, details, provenance, "t", "t", null));
+    const read = async (afterSequence: number | null): Promise<string> => {
+      const message = Message.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsPage, new MessageDetailsPageParams("reply", afterSequence).toJson()));
+      return `${message.id} ${String(message.hasLaterDetails)} [${message.details.map(t => t.sequence).join(",")}]`;
+    };
+
+    Assert.areEqual("reply false [0,1,2]", await read(null));
+    Assert.areEqual("reply false [1,2]", await read(0));
+    Assert.areEqual("reply false []", await read(2));
+    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsPage, new MessageDetailsPageParams("missing", null).toJson()));
+    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageDetailsPage, { messageId: "reply", afterSequence: -1 }));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
   }
 

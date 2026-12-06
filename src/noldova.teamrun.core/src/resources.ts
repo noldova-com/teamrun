@@ -373,7 +373,7 @@ export class Resources {
   public static readonly legacyConversationsTable: string = "conversations";
   public static readonly messagesTable: string = "messages";
   public static readonly approvalsTable: string = "approvals";
-  public static readonly selectAllPendingApprovals: string = `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Pending}' ORDER BY id`;
+  public static readonly selectAllPendingApprovals: string = `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Pending}' AND id > ? ORDER BY id`;
   public static readonly selectUnsentAnswers: string =
     `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Approved}' AND json_extract(json, '$.payload.answerUnsent') = 1 ORDER BY id`;
   public static readonly providersTable: string = "providers";
@@ -793,7 +793,7 @@ export class Resources {
     "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
   public static readonly selectListedApprovalsByConversation: string =
     `SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND (a.status = '${ApprovalStatus.Pending}' `
-    + `OR json_extract(a.json, '$.kind') = '${ApprovalKind.Question}') ORDER BY a.id`;
+    + `OR json_extract(a.json, '$.kind') = '${ApprovalKind.Question}') AND a.id > ? ORDER BY a.id`;
   public static readonly selectPendingApprovalsByMessage: string = `SELECT json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
   public static readonly updateApproval: string = "UPDATE approvals SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 

@@ -57,6 +57,8 @@ import {
   ComposerDefaultSaveParams,
   MessageAttachment,
   ApprovalDecideParams,
+  ApprovalListParams,
+  ApprovalPendingParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   SubAgentStartParams,
@@ -81,6 +83,7 @@ import {
   LinkedPaths,
   MessageContentReadParams,
   MessageDetailsAfterParams,
+  MessageDetailsPageParams,
   MessageIdParams,
   MessageListParams,
   MessagePageParams,
@@ -537,6 +540,11 @@ export class RequestDispatcher {
       }
       case MethodName.MessageContentRead:
         return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
+      case MethodName.MessageDetailsPage: {
+        const params = MessageDetailsPageParams.fromJson(payload);
+        const message = await this.messages.findAsync(params.messageId);
+        return Object.isNull(message) ? null : message.withDetails(message.details.filter(t => Object.isNull(params.afterSequence) || t.sequence > params.afterSequence)).toJson();
+      }
       case MethodName.MessageDetailsAfter: {
         const params = MessageDetailsAfterParams.fromJson(payload);
         const message = await this.messages.findAsync(params.messageId);
@@ -563,10 +571,12 @@ export class RequestDispatcher {
         return null;
       case MethodName.WaitingMessageSendNow:
         return (await this.engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(payload))).toJson();
-      case MethodName.ApprovalList:
-        return (await this.approvals.listAsync(ConversationIdParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.ApprovalList: {
+        const params = ApprovalListParams.fromJson(payload);
+        return (await this.approvals.listAsync(new ConversationIdParams(params.chatId), params.afterId)).map(t => t.toJson());
+      }
       case MethodName.ApprovalListPending:
-        return (await this.approvals.listPendingAllAsync()).map(t => t.toJson());
+        return (await this.approvals.listPendingAllAsync(undefined, ApprovalPendingParams.fromJson(payload).afterId)).map(t => t.toJson());
       case MethodName.ApprovalDecide:
         return (await this.engine.decideAsync(ApprovalDecideParams.fromJson(payload))).toJson();
       case MethodName.PlanUsageList:

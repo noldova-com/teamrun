@@ -20,6 +20,8 @@ import {
   AcpLocalCommandAddParams,
   Approval,
   ApprovalKind,
+  ApprovalListParams,
+  ApprovalPendingParams,
   ApprovalQuestion,
   ApprovalStatus,
   AttachmentContent,
@@ -66,6 +68,7 @@ import {
   MessageSearchHit,
   MessageSearchResult,
   MessagePage,
+  MessageDetailsPageParams,
   MessagePageParams,
   MessageDelivery,
   MessageSendParams,
@@ -648,6 +651,76 @@ describe("ChatStoreService", () => {
     context.emit(EventName.MessageUpdated, SampleData.withStatus(second, MessageStatus.Failed).toJson());
     expect(ended).toEqual([first.id]);
     expect(kept).toEqual([first.id, second.id]);
+  });
+
+  it("reads the rest of a message cut by its details before the history shows it, and completes a cut update or open reply in place", async () => {
+    const details = [0, 1, 2].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
+    const sequences = (message: Message | null | undefined): string => `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
+    context.answer(MethodName.MessageListOpen, () => [whole.withDetails([], true).toJson()])
+      .answer(MethodName.MessagePage, () => SampleData.page([whole.withDetails(details.slice(0, 1), true)], false, false).toJson())
+      .answer(MethodName.MessageDetailsPage, t => {
+        const after = MessageDetailsPageParams.fromJson(t).afterSequence ?? -1;
+        return whole.withDetails(details.filter(u => u.sequence === after + 1), after + 1 < 2).toJson();
+      });
+    await store.initialize();
+    await Wait.until(() => expect(sequences(store.runningReplyOf("c1"))).toBe("false [0,1,2]"));
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(store.isBusy()).toBe(false));
+
+    expect(sequences(messages()[0])).toBe("false [0,1,2]");
+    const read = context.count(MethodName.MessageDetailsPage);
+    context.emit(EventName.MessageUpdated, whole.withDetails(details.slice(0, 1), true).toJson());
+    expect(sequences(messages()[0])).toBe("true [0,1,2]");
+    await Wait.until(() => expect(sequences(messages()[0])).toBe("false [0,1,2]"));
+    expect(context.count(MethodName.MessageDetailsPage)).toBe(read + 1);
+    expect(sequences(store.runningReply())).toBe("false [0,1,2]");
+  });
+
+  it("reads every approval of a list the runtime cut, after the last one it has, until a page brings no new one", async () => {
+    const approval = (id: string): Approval => new Approval(id, SampleData.approval.messageId, SampleData.approval.kind, SampleData.approval.nativeKind,
+      SampleData.approval.summary, null, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const approvalsAfter = (ids: readonly string[], afterId: string | null): JsonValue => ids.filter(t => Object.isNull(afterId) || t > afterId).slice(0, 2).map(t => approval(t).toJson());
+    const asked: string[] = [];
+    context.answer(MethodName.ApprovalListPending, t => {
+      const afterId = ApprovalPendingParams.fromJson(t).afterId;
+      asked.push(String(afterId));
+      return approvalsAfter(["p1", "p2", "p3"], afterId);
+    }).answer(MethodName.ApprovalList, t => {
+      const afterId = ApprovalListParams.fromJson(t).afterId;
+      asked.push(String(afterId));
+      return approvalsAfter(["l1", "l2", "l3"], afterId);
+    });
+
+    await store.initialize();
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(store.isBusy()).toBe(false));
+
+    expect(store.pendingApprovals().map(t => t.id).toSorted()).toEqual(["l1", "l2", "l3", "p1", "p2", "p3"]);
+    expect(asked).toEqual(["null", "p2", "p3", "null", "l2", "l3"]);
+  });
+
+  it("shows what it read of a cut message deleted meanwhile, keeps a cut one cut through a new detail, and reads nothing for one no window holds", async () => {
+    const added = SampleData.detail(1, DetailKind.Text, "part 1");
+    const details = [SampleData.detail(0, DetailKind.Text, "part 0"), added];
+    const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, details);
+    const sequences = (message: Message | undefined): string => `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
+    context.answer(MethodName.MessagePage, () => SampleData.page([whole.withDetails(details.slice(0, 1), true)], false, false).toJson())
+      .answer(MethodName.MessageDetailsPage, () => null);
+    await store.initialize();
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(store.isBusy()).toBe(false));
+    expect(sequences(messages()[0])).toBe("false [0]");
+    const read = context.count(MethodName.MessageDetailsPage);
+    context.answer(MethodName.MessageDetailsPage, () => new DeferredResponse().promise);
+
+    context.emit(EventName.MessageUpdated, whole.withDetails(details.slice(0, 1), true).toJson());
+    context.emit(EventName.DetailAppended, new DetailEventPayload(whole.id, added).toJson());
+    context.emit(EventName.MessageCreated, new Message("elsewhere", "c2", 0, MessageAuthor.Provider, null, MessageStatus.Completed, details.slice(0, 1),
+      whole.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], null, null, [], null, true).toJson());
+
+    expect(sequences(messages()[0])).toBe("true [0,1]");
+    expect(context.count(MethodName.MessageDetailsPage)).toBe(read + 1);
   });
 
   it("tells the reply watchers of a working reply that ended while its end was missed, once a resync no longer lists it, and of none still working, gone or unread", async () => {
