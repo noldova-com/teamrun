@@ -9,9 +9,13 @@
 import "@noldova/context.core";
 
 import { Resources } from "../../resources";
-import type { ChatIds } from "./chat-ids";
+import { ChatIds } from "./chat-ids";
 
 export class ChatLinks {
+  public static linkedWhole(text: string, titleOf: (chatId: string) => string | null): string {
+    return ChatLinks.linked(ChatIds.of(text), titleOf, true);
+  }
+
   public static linked(ids: ChatIds, titleOf: (chatId: string) => string | null, isWhole: boolean): string {
     const text = ids.text;
     let literals: readonly (readonly [number, number])[] | null = null;
