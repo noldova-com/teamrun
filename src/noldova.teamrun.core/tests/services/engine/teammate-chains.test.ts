@@ -190,7 +190,7 @@ export class TeammateChainsTests {
     Assert.areEqual(0, second.mentions.length);
     const bobRequest = host.adapter.requests[1];
     Assert.isDefined(bobRequest);
-    Assert.areEqual(Resources.formatTeammateInstructions("Bob's role", Resources.defaultCommand), bobRequest.instructions);
+    Assert.areEqual(Resources.formatTeammateInstructions("Bob's role", Resources.defaultCommand, false, null, bobRequest.scratchDirectory), bobRequest.instructions);
     Assert.isTrue(bobRequest.prompt.includes("You are @Bob, a teammate in this TeamRun chat."));
     Assert.isTrue(bobRequest.prompt.includes("User: @Alice start"));
     Assert.isTrue(bobRequest.prompt.endsWith("\n\n@Alice hands off to you:\n\n@Bob please review, done."));

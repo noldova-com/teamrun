@@ -1505,6 +1505,27 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async letsAWorkspaceWriteThreadWriteInTheChatsScratchFolderAndGivesAReadOnlyOrFullAccessThreadNoWritableRoot(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const scratch = join(host.directory.path, "scratch", "c1");
+    const settings: unknown[] = [];
+    try {
+      for (const mode of ["auto", "read-only", "full-access"]) {
+        const listener = new RecordingTurnListener();
+        await adapter.runTurn(new TurnRequest(null, host.directory.path, "echo", new RequestedSettings("codex", null, null, null, mode), null, [], null, null, {}, false,
+          null, [], null, undefined, SharedMcpValues.none, null, false, null, false, scratch), listener, new AbortController().signal);
+        const echoed = JsonReader.parse(String(listener.texts[0])).toJson();
+        const config = JsonReader.fromValue(JsonReader.fromValue(echoed["thread"] ?? null).toJson()["config"] ?? null).toJson();
+        settings.push(config[Resources.codexWorkspaceWriteSetting] ?? null);
+      }
+    }
+    finally { await adapter.shutdown(); }
+
+    Assert.areEqual(JSON.stringify([{ writable_roots: [scratch] }, null, null]), JSON.stringify(settings));
+  }
+
+  @TestMethod
   public async startsThreadsWithTheIsolatedConfigurationAndProfile(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, OPENAI_API_KEY: "secret" });
@@ -2238,13 +2259,17 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async setsTheTurnsSandboxAndApprovalOnTurnStartOnlyWhenAHeldThreadRunsInAnotherMode(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async setsTheTurnsSandboxAndApprovalOnTurnStartOnlyWhenAHeldThreadRunsInAnotherModeKeepingTheChatsScratchFolderWritable(withScratch: boolean): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const background = new RecordingTurnListener();
     const policies: string[] = [];
+    const scratch = withScratch ? join(host.directory.path, "scratch", "c1") : null;
     const request = (prompt: string, mode: string, threadId: string | null): TurnRequest =>
-      new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("codex", null, null, null, mode), threadId);
+      new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("codex", null, null, null, mode), threadId, [], null, null, {}, false, null, [], null,
+        undefined, SharedMcpValues.none, null, false, null, false, scratch);
     const run = async (mode: string, threadId: string | null): Promise<string | null> => {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(request("collaboration", mode, threadId), listener, new AbortController().signal);
@@ -2261,7 +2286,7 @@ export class CodexAdapterTests {
     }
     finally { await adapter.shutdown(); }
 
-    const workspace = { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
+    const workspace = { type: "workspaceWrite", writableRoots: Object.isNull(scratch) ? [] : [scratch], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
     Assert.areEqual([[null, null], ["on-request", workspace], ["on-request", workspace], [null, null], ["on-request", { type: "readOnly", networkAccess: false }],
       ["never", { type: "dangerFullAccess" }]].map(t => JSON.stringify(t)).join("|"), policies.join("|"));
   }

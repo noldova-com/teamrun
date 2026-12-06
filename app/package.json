@@ -140,7 +140,7 @@
     "@noldova/git": "0.0.29",
     "@noldova/git.github": "0.0.29",
     "@noldova/teamrun": "0.0.15",
-    "@noldova/terminal": "0.0.18"
+    "@noldova/terminal": "0.0.19"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.3",
