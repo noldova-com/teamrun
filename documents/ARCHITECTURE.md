@@ -937,6 +937,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ChatTitles` then asks a model for a better title in a background session and returns at once, so asking never holds or fails the chat's turn.
   It asks the model of the Title model setting, `teamrun.titleModel`, whose value is the provider's id and the model's, when that provider still exists, is enabled and isn't signed out; then the model answering the first message, the first mentioned teammate's when there are several, and none when no one answers.
   Each model has 60 seconds, and with both failed the first characters stay; a failure logs the provider's kind, never its text.
+  The prompt asks for the title alone, with no label, in the message's own language even though the prompt is English, since a small model may answer otherwise: Haiku 5.5 once answered an English message with "Titre de chat : …".
+  `ConversationTitle.ofAnswer` drops a leading label with the word for title in one of several languages, such as `Title:`, `Chat title:` or `Titre de chat :`.
+  `TitleLanguage.fits` then refuses a title whose main script the message never uses, or whose common words mark another language than the message's, from short lists for English, French, Spanish, German, Italian, Portuguese, Dutch and Russian.
+  A refused title counts as that model's failure, so the next model is asked or the first characters stay, and an agent's own title that is refused leaves the ask running.
+  A title or a message whose common words mark no single language passes that part, so a title of names alone, or a message of code and paths, is never refused for it.
   So every new chat makes one more request, two when the chosen model fails, counted against that provider's plan; the title session's usage is dropped, so it shows nowhere.
   The asks aren't capped: each is one short turn, ended at 60 s, beside the chat's own first turn on a provider, so many chats opened at once at most double the turns starting.
   A title goes through `ConversationsService.giveTitleAsync`, which keeps the chat's update time and place, doesn't mark it edited, and refuses once a person chose a title, even one chosen while the ask ran: `ConversationRename` sets `titleChosen`, and a chat a caller created with a title is never asked about.

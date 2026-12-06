@@ -19,6 +19,10 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
 export class ChatTitlesTests {
+  private static readonly recordedOpening: string =
+    "Read /tmp/teamrun-title/marker.txt and reply with its contents only. Then write the word done into /tmp/teamrun-title/proof.txt with your Write tool.";
+  private static readonly recordedFrenchAnswer: string = "Titre de chat : Lecture de marqueur et écriture de preuve";
+
   private static titles(host: CoreHost, choice: string = String.empty, timeout?: number): ChatTitles {
     return new ChatTitles(host.conversations, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => choice, host.log, timeout);
   }
@@ -542,6 +546,70 @@ export class ChatTitlesTests {
     Assert.isFalse(secondAsk.aborted);
     await host.engine.shutdown();
     Assert.isTrue(secondAsk.aborted);
+  }
+
+  @TestMethod
+  public async dropsTheRecordedFrenchTitleForAnEnglishOpeningAndAsksTheNextModel(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.providerOfAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const prompts: string[] = [];
+    const answers = [ChatTitlesTests.recordedFrenchAnswer, "Read marker and write proof"];
+    host.adapter.answerTitles(request => {
+      prompts.push(request.prompt);
+      return Promise.resolve(answers[prompts.length - 1] ?? null);
+    });
+
+    await ChatTitlesTests.titles(host, `${provider.id}/fake-large`).beginAsync(chat.id, ChatTitlesTests.recordedOpening, ChatTitlesTests.chatModel());
+    await host.until("the chat model's title", async () => await ChatTitlesTests.titleAsync(host, chat.id) === "Read marker and write proof");
+
+    Assert.areEqual(2, prompts.length);
+    Assert.isTrue(prompts.every(t => t.includes("with no label such as \"Title:\"") && t.includes("in the language the message is written in")));
+    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.titleNotInLanguage).length);
+  }
+
+  @TestMethod
+  public async leavesTheFirstCharactersWhenTheOnlyModelAnswersTheRecordedFrenchTitle(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    let asked = 0;
+    host.adapter.answerTitles(() => {
+      asked += 1;
+      return Promise.resolve(ChatTitlesTests.recordedFrenchAnswer);
+    });
+    const titles = ChatTitlesTests.titles(host);
+
+    await titles.beginAsync(chat.id, ChatTitlesTests.recordedOpening, ChatTitlesTests.chatModel());
+    await host.until("the title ask", () => asked === 1);
+    await titles.shutdown();
+
+    Assert.areEqual("First characters", await ChatTitlesTests.titleAsync(host, chat.id));
+    Assert.isTrue(host.log.lines.includes(Resources.titleNotInLanguage));
+  }
+
+  @TestMethod
+  public async takesNoAgentsTitleInAnotherLanguageThanTheOpeningAndKeepsAsking(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const signals: AbortSignal[] = [];
+    host.adapter.answerTitles((_request, signal) => {
+      signals.push(signal);
+      return new Promise(() => undefined);
+    });
+    const titles = ChatTitlesTests.titles(host);
+    await titles.beginAsync(chat.id, ChatTitlesTests.recordedOpening, ChatTitlesTests.chatModel());
+    await host.until("the title ask", () => signals.length === 1);
+    const [titleAsk] = signals;
+    Assert.isDefined(titleAsk);
+
+    await titles.offerAsync(chat.id, ChatTitlesTests.recordedFrenchAnswer);
+    Assert.isFalse(titleAsk.aborted);
+    Assert.areEqual("First characters", await ChatTitlesTests.titleAsync(host, chat.id));
+
+    await titles.offerAsync(chat.id, "Title: Read marker and write proof");
+    Assert.isTrue(titleAsk.aborted);
+    await titles.shutdown();
+    Assert.areEqual("Read marker and write proof", await ChatTitlesTests.titleAsync(host, chat.id));
   }
 
   private static async sendAsync(host: CoreHost, chatId: string, text: string, attachments: readonly AttachmentInput[] = []): Promise<MessageSendParams> {
