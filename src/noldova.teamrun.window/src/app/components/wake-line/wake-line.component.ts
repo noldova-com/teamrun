@@ -10,10 +10,11 @@ import { Component, computed, effect, inject, input, type InputSignal, type Sign
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Conversation, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import type { LinkOpenEvent, MentionCandidate } from "@noldova/ui.components.angular";
+import { type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import { ChatLinks } from "../../models/chat-links";
 import { MessageControlState } from "../../models/message-control-state";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
@@ -45,6 +46,7 @@ export class WakeLineComponent {
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
   protected readonly chat: Signal<Conversation | null> = computed(() => {
     const chatId = this.received().chatId;
@@ -106,6 +108,10 @@ export class WakeLineComponent {
 
   protected open(chat: Conversation): void {
     ConversationActions.open(this.context, this.store, chat);
+  }
+
+  protected linked(text: string): string {
+    return ChatLinks.linkedWhole(text, t => this.store.conversation(t)?.title ?? null);
   }
 
   protected openLink(opened: LinkOpenEvent): void {

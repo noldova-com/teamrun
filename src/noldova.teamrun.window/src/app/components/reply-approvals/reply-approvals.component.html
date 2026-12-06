@@ -15,6 +15,6 @@ LICENSE file in the root directory of this source tree.
   } @else {
     <nol-teamrun-question-card [approval]="item.approval" [attr.data-nol-teamrun-approval]="item.approval.id" [requester]="requester()"
       [answer]="item.answer" [controls]="controls()" (answered)="answer(item.approval.id, $event)" (skipped)="skip(item.approval.id)" (focusin)="focused.emit(item.approval.id)"
-      (linkOpen)="linkOpen.emit($event)" />
+      [mentions]="mentions()" [chatTitleOf]="chatTitleOf" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
   }
 }

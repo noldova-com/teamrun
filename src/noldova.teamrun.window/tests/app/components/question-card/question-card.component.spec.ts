@@ -20,6 +20,8 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
+  Conversation,
+  ConversationListParams,
   EventName,
   Message,
   MessageAuthor,
@@ -28,7 +30,7 @@ import {
   QuestionAnswer,
   QuestionOption
 } from "@noldova/teamrun.protocol";
-import { AnnouncementPoliteness, Announcer, ThemeMode } from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, MentionCandidate, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -121,12 +123,30 @@ describe("QuestionCardComponent", () => {
     fixture.componentInstance.linkOpen.subscribe(t => void opened.push(t.url));
     await Wait.until(() => expect(root().querySelector(".nol-teamrun-question-text a")).not.toBeNull(), MarkdownWait.coldImport);
     const text = PartReads.one(root(), ".nol-teamrun-question-text");
-    const edge = (element: HTMLElement): number => element.getBoundingClientRect().left;
     PartReads.one(text, "a").click();
 
     expect([texts(".nol-teamrun-question-text strong"), textOf(".nol-teamrun-question-text"), text.textContent?.includes("**"),
-      edge(text) - edge(PartReads.one(root(), ".nol-choice-row")), opened]).toEqual([["both"], "Keep both files? See the notes.", false, 0,
-      ["https://example.com/notes"]]);
+      text.getBoundingClientRect().left - PartReads.one(root(), ".nol-choice-row").getBoundingClientRect().left, opened])
+      .toEqual([["both"], "Keep both files? See the notes.", false, 0, ["https://example.com/notes"]]);
+  });
+
+  it("links a bare chat id by the chat's title, marks a teammate's mention and hands a file link on to open, as a reply's text", async () => {
+    const release = new Conversation("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+    const scope = new ApprovalQuestion("scope", "Scope", "Like chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f, @Bob? Read [the notes](src/notes.md).",
+      [new QuestionOption("Yes", "Keep them")], false, true, false);
+    await render(asking([scope]));
+    fixture.componentRef.setInput("mentions", [new MentionCandidate("bob", "Bob")]);
+    const opened: string[] = [];
+    fixture.componentInstance.linkOpen.subscribe(t => void opened.push(t.url));
+    fixture.componentInstance.fileActivate.subscribe(t => void opened.push(t));
+    await Wait.until(() => expect(root().querySelector(".nol-teamrun-question-text .nol-markdown-mention")).not.toBeNull(), MarkdownWait.coldImport);
+
+    PartReads.one(root(), ".nol-teamrun-question-text a.nol-markdown-link").click();
+    PartReads.one(root(), ".nol-teamrun-question-text a.nol-markdown-file-link").click();
+
+    expect([PartReads.labelsOf(root(), ".nol-teamrun-question-text")[0], texts(".nol-teamrun-question-text .nol-markdown-mention"), opened])
+      .toEqual(["Like chat Release plan, @Bob? Read the notes.", ["@Bob"], ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", "src/notes.md"]]);
   });
 
   it("shows the teammate's questions with their headers, choices, Pick any and Other field, and keeps Answer off until each has an answer", async () => {

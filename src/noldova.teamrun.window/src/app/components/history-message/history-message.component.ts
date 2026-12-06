@@ -175,6 +175,7 @@ export class HistoryMessageComponent implements OnInit {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly text: ButtonVariant = ButtonVariant.Text;

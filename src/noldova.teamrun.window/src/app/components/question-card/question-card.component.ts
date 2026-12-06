@@ -10,12 +10,13 @@ import { Component, type InputSignal, type OutputEmitterRef, type Signal, comput
 
 import "@noldova/context.core";
 import { type Approval, type ApprovalQuestion, ApprovalStatus, QuestionAnswer } from "@noldova/teamrun.protocol";
-import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ChipComponent, ChipKind, ChoiceRowComponent, ChoiceRowType, type LinkOpenEvent, PermissionStatus,
-  RadioGroupComponent, TextFieldComponent, ToolbarDirective, ToolbarItemDirective } from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ChipComponent, ChipKind, ChoiceRowComponent, ChoiceRowType, type LinkOpenEvent, MarkdownLinkSchemes,
+  type MentionCandidate, PermissionStatus, RadioGroupComponent, TextFieldComponent, ToolbarDirective, ToolbarItemDirective } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import type { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
+import { ChatLinks } from "../../models/chat-links";
 import { MessageControlState } from "../../models/message-control-state";
 import type { QuestionDraft } from "../../models/question-draft";
 import { QuestionSummary } from "../../models/question-summary";
@@ -44,11 +45,15 @@ export class QuestionCardComponent {
   public readonly requester: InputSignal<string> = input.required<string>();
   public readonly answer: InputSignal<ApprovalAnswer | null> = input<ApprovalAnswer | null>(null);
   public readonly controls: InputSignal<MessageControlState> = input<MessageControlState>(new MessageControlState());
+  public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
+  public readonly chatTitleOf: InputSignal<(chatId: string) => string | null> = input.required<(chatId: string) => string | null>();
   public readonly answered: OutputEmitterRef<readonly QuestionAnswer[]> = output<readonly QuestionAnswer[]>();
   public readonly skipped: OutputEmitterRef<void> = output<void>();
   public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
+  public readonly fileActivate: OutputEmitterRef<string> = output<string>();
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly statuses: typeof ApprovalStatus = ApprovalStatus;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -90,6 +95,10 @@ export class QuestionCardComponent {
       this.announcer.announce(Resources.questionSending, AnnouncementPoliteness.Polite,
         { key: `${Resources.questionSendingKeyPrefix}${id}-${answer.answeredAt.getTime()}` });
     });
+  }
+
+  protected linked(text: string): string {
+    return ChatLinks.linkedWhole(text, this.chatTitleOf());
   }
 
   protected isSendingOf(optionId: string): boolean {

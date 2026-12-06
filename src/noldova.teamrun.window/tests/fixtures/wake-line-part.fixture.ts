@@ -63,8 +63,12 @@ export class WakeLinePart {
   }
 
   public static createWithTeammatesAsync(received: WakeReceived): Promise<WakeLinePart> {
+    return WakeLinePart.createPreparedAsync(received, t => void new TeammateFixture(t));
+  }
+
+  public static createPreparedAsync(received: WakeReceived, prepare: (context: FakeWindowPartContext) => void): Promise<WakeLinePart> {
     const context = SampleData.createContext();
-    new TeammateFixture(context);
+    prepare(context);
     return WakeLinePart.openAsync(context, received, SampleData.userMessage, false, null, null);
   }
 

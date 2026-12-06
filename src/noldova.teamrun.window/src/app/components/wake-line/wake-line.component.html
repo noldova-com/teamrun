@@ -31,16 +31,16 @@ LICENSE file in the root directory of this source tree.
         @if (task.kind === commandTask) {
           <p class="wake-reply-text wake-command-text">{{ text }}</p>
         } @else {
-          <nol-markdown-view class="wake-reply-text wake-reply-markdown" [text]="text" [mentions]="mentions()" [fileLinks]="true" (linkOpen)="openLink($event)"
-            (fileActivate)="openFile($event)" />
+          <nol-markdown-view class="wake-reply-text wake-reply-markdown" [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+            (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
         }
       }
     }
     @for (reply of received().replies; track $index) {
       <p class="wake-reply-heading">{{ headingOf(reply) }}</p>
       @if (reply.text; as text) {
-        <nol-markdown-view class="wake-reply-text wake-reply-markdown" [text]="text" [mentions]="mentions()" [fileLinks]="true" (linkOpen)="openLink($event)"
-          (fileActivate)="openFile($event)" />
+        <nol-markdown-view class="wake-reply-text wake-reply-markdown" [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+          (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
       }
     }
   </div>

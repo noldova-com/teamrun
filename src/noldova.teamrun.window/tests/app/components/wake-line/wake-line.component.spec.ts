@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { Conversation, ConversationListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, Resources as ProtocolResources }
+  from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -160,6 +161,20 @@ describe("WakeLineComponent", () => {
 
     expect([...part.root.querySelectorAll(".wake-replies .nol-markdown-mention")].map(t => [t.textContent?.trim(), t.classList.contains("nol-markdown-mention-unavailable")]))
       .toEqual([["@Bob", false], ["@Offline", true]]);
+  });
+
+  it("links a bare chat id in a reply by the chat's title, and opens that chat from it", async () => {
+    const release = new Conversation("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
+    part = await WakeLinePart.createPreparedAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Moved it to chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f.")], null, null),
+      t => void t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
+    const opened = part.context.openedDocuments.length;
+
+    PartReads.one(part.root, ".wake-replies a.nol-markdown-link").click();
+
+    await Wait.until(() => expect(part.context.openedDocuments.length).toBe(opened + 1));
+    expect([PartReads.text(part.root, ".wake-replies .wake-reply-markdown"), part.context.links]).toEqual(["Moved it to chat Release plan.", []]);
   });
 
   it("opens and closes on the state its row hands it, and leaves the store's remembered state alone", async () => {
