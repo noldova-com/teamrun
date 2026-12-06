@@ -1331,6 +1331,7 @@ describe("FormatterService", () => {
 
       expect([idle.output, idle.outputState, idle.hasOutputControl]).toEqual([null, ToolCallOutputState.Idle, true]);
       expect([busy, call().outputState]).toEqual([ToolCallOutputState.Loading, ToolCallOutputState.Failed]);
+      expect([callOf(shown).output, callOf(shown).outputState]).toEqual([null, ToolCallOutputState.Idle]);
     });
 
     it("waits for permission only in the sub-agent that asks, and the reply's own open step only when the reply asks", () => {
