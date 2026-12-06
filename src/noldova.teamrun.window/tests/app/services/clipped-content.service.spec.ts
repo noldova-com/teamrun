@@ -109,7 +109,7 @@ describe("ClippedContentService", () => {
     const shown = message.withDetails([...message.details, text, image]);
     context.answer(MethodName.MessageContentRead, () => new ContentRange("whole", 5, true).toJson());
 
-    service.loadShown(shown);
+    service.loadShown(service, shown);
     await Wait.until(() => expect(service.withLoaded(shown).details.map(t => t.clips.length)).toEqual([0, 1, 0, 0]));
 
     expect(context.requests.map(t => MessageContentReadParams.fromJson(t.parameters).sequence).toSorted()).toEqual([2, 3]);
@@ -134,11 +134,11 @@ describe("ClippedContentService", () => {
     const pending = new DeferredResponse();
     context.answer(MethodName.MessageContentRead, () => pending.promise);
 
-    service.loadShown(shown);
-    service.loadShown(shown);
+    service.loadShown(service, shown);
+    service.loadShown(service, shown);
     pending.resolve(new ContentRange("whole", 5, true).toJson());
     await Wait.until(() => expect(service.withLoaded(shown).details[2]?.text).toBe("whole"));
-    service.loadShown(shown);
+    service.loadShown(service, shown);
 
     expect(context.count(MethodName.MessageContentRead)).toBe(1);
   });
@@ -153,11 +153,32 @@ describe("ClippedContentService", () => {
       return new ContentRange("y".repeat(range), next, next === total).toJson();
     });
 
-    service.loadShown(shown);
+    service.loadShown(service, shown);
     await Wait.until(() => expect(service.withLoaded(shown).details[2]?.clips).toEqual([]));
 
     expect(service.withLoaded(shown).details[2]?.text).toBe(`${"y".repeat(Resources.outputShownLength)}\n${Resources.formatOutputShown(Resources.outputShownLength, total)}`);
     expect(service.withLoaded(shown).details[1]?.clips).toHaveLength(1);
+  });
+
+  it("keeps what shown rows hold past what the window keeps, loading each once however often the rows ask, and drops one once its row lets it go", async () => {
+    const third = Math.ceil(Resources.loadedContentLength / 3) + 1;
+    const image = new MessageDetail(1, DetailKind.Note, "image", { imageData: "i" }, SampleData.timestamp, null, [new ContentClip("$.\"payload\".\"imageData\"", third)]);
+    const first = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed, [image], null, SampleData.timestamp, null, SampleData.timestamp);
+    const shown = [first, ...["m2", "m3"].map((t, index) => new Message(t, "c1", index + 1, MessageAuthor.User, null, MessageStatus.Completed, [image], null,
+      SampleData.timestamp, null, SampleData.timestamp))];
+    context.answer(MethodName.MessageContentRead, () => new ContentRange("z".repeat(third), third, true).toJson());
+
+    for (const row of shown)
+      service.loadShown(row, row);
+    await Wait.until(() => expect(shown.map(t => service.withLoaded(t).details[0]?.clips.length)).toEqual([0, 0, 0]));
+    for (const row of shown)
+      service.loadShown(row, service.withLoaded(row));
+    const reads = context.count(MethodName.MessageContentRead);
+    service.release(first);
+    await service.loadAsync(new Message("m4", "c1", 3, MessageAuthor.User, null, MessageStatus.Completed, [image], null, SampleData.timestamp, null, SampleData.timestamp), [1]);
+
+    expect(reads).toBe(3);
+    expect(shown.map(t => service.withLoaded(t).details[0]?.clips.length)).toEqual([1, 0, 0]);
   });
 
   it("drops the earliest loaded values once they hold more than the window keeps, so a dropped one shows its preview and loads again", async () => {

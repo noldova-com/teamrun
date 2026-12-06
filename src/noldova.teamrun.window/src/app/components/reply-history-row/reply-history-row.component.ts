@@ -128,10 +128,11 @@ export class ReplyHistoryRowComponent {
     inject(DestroyRef).onDestroy(() => {
       sizes.disconnect();
       this.revision++;
+      this.clipped.release(this);
     });
     effect(() => {
       const message = this.details() ?? this.summary().preview;
-      untracked(() => this.clipped.loadShown(message));
+      untracked(() => this.clipped.loadShown(this, message));
     });
     effect(() => {
       const summary = this.summary();

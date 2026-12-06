@@ -415,10 +415,11 @@ export class HistoryMessageComponent implements OnInit {
     inject(DestroyRef).onDestroy(() => {
       this.stepReveal.dispose();
       this.stopSlots();
+      this.clipped.release(this);
     });
     effect(() => {
       const message = this.message();
-      untracked(() => this.clipped.loadShown(message));
+      untracked(() => this.clipped.loadShown(this, message));
     });
     effect(() => {
       const open = this.isActivityOpen();
