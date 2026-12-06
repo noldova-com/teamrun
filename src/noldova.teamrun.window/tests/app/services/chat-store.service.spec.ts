@@ -658,7 +658,7 @@ describe("ChatStoreService", () => {
     const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     const sequences = (message: Message | null | undefined): string => `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
     context.answer(MethodName.MessageListOpen, () => [whole.withDetails([], true).toJson()])
-      .answer(MethodName.MessagePage, () => SampleData.page([whole.withDetails(details.slice(0, 1), true)], false, false).toJson())
+      .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, whole.withDetails(details.slice(0, 1), true)], false, false).toJson())
       .answer(MethodName.MessageDetailsPage, t => {
         const after = MessageDetailsPageParams.fromJson(t).afterSequence ?? -1;
         return whole.withDetails(details.filter(u => u.sequence === after + 1), after + 1 < 2).toJson();
@@ -668,11 +668,11 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
     await Wait.until(() => expect(store.isBusy()).toBe(false));
 
-    expect(sequences(messages()[0])).toBe("false [0,1,2]");
+    expect(sequences(messages().at(-1))).toBe("false [0,1,2]");
     const read = context.count(MethodName.MessageDetailsPage);
     context.emit(EventName.MessageUpdated, whole.withDetails(details.slice(0, 1), true).toJson());
-    expect(sequences(messages()[0])).toBe("true [0,1,2]");
-    await Wait.until(() => expect(sequences(messages()[0])).toBe("false [0,1,2]"));
+    expect(sequences(messages().at(-1))).toBe("true [0,1,2]");
+    await Wait.until(() => expect(sequences(messages().at(-1))).toBe("false [0,1,2]"));
     expect(context.count(MethodName.MessageDetailsPage)).toBe(read + 1);
     expect(sequences(store.runningReply())).toBe("false [0,1,2]");
   });
@@ -696,17 +696,19 @@ describe("ChatStoreService", () => {
       context.emit(EventName.MessageCreated, reply(index).toJson());
       context.emit(EventName.MessageUpdated, reply(index).withDetails(details.slice(0, 1), true).toJson());
     }
-    expect([...reads.keys()]).toEqual(["r1", "r2", "r3", "r4"]);
+    context.emit(EventName.MessageCreated, reply(5).withDetails([], true).toJson());
+    expect([...reads.keys()]).toEqual(["r1", "r2", "r3", "r4", "r5"]);
 
     context.emit(EventName.MessageUpdated, reply(1).withDetails(details.slice(0, 1)).toJson());
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply(3), MessageStatus.Completed).toJson());
     reads.get("r1")?.resolve(reply(1).withDetails([]).toJson());
     reads.get("r2")?.reject(new RuntimeRequestException(FailureCode.Internal, "Busy"));
     reads.get("r3")?.resolve(reply(3).withDetails([]).toJson());
+    reads.get("r5")?.resolve(reply(5).withDetails([]).toJson());
     reads.get("r4")?.resolve(reply(4).withDetails([]).toJson());
     await Wait.until(() => expect(shown(4)).toBe("false [0,1]"));
 
-    expect([shown(1), shown(2), shown(3)]).toEqual(["false [0]", "true [0,1]", "undefined undefined"]);
+    expect([shown(1), shown(2), shown(3), shown(5)]).toEqual(["false [0]", "true [0,1]", "undefined undefined", "false []"]);
   });
 
   it("reads every approval of a list the runtime cut, after the last one it has, until a page brings no new one", async () => {
