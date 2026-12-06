@@ -14,6 +14,7 @@ import { type Locator, type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { PowershellCommands } from "./fixtures/powershell-commands.ts";
+import { ShellResize } from "./fixtures/shell-resize.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 import { TerminalScreen } from "./fixtures/terminal-screen.ts";
 import type { IFocusState } from "./interfaces/i-focus-state.ts";
@@ -256,10 +257,10 @@ for (const { language, write, type } of LANGUAGES)
   });
 
 for (const { language, write, type } of LANGUAGES)
-  test(`a key typed into the inline terminal after the window is resized at the ${language} shell's prompt reaches the shell`, async ({ app }) => {
+  test(`every key typed into the inline terminal after the window is resized at the ${language} shell's prompt reaches the shell, which handles the resize once`, async ({ app }) => {
     const page = await app.openChatAsync();
     for (const profile of BASH_PROFILES)
-      writeFileSync(path.join(app.home, profile), PLAIN_PROMPT);
+      writeFileSync(path.join(app.home, profile), ShellResize.profileOf(PLAIN_PROMPT));
     await page.setViewportSize({ width: 1440, height: 900 });
     const first = app.pidFile(`${language}-first`);
     const second = app.pidFile(`${language}-second`);
@@ -281,20 +282,20 @@ for (const { language, write, type } of LANGUAGES)
     await page.keyboard.type(command);
     await page.keyboard.press("Enter");
     await expect.poll(ranAtPrompt, TeamRunApp.pollOf(30_000)).toBe(true);
-    const terminal = page.locator("nol-teamrun-inline-terminal nol-terminal-pane").last();
-    const widthOf = async (): Promise<number> => {
-      const box = await boxOf(terminal);
-      return box.right - box.left;
-    };
-    const wide = await widthOf();
+    const resize = await ShellResize.watchAsync(screen, page.locator("nol-teamrun-inline-terminal .xterm-screen").last());
+    const keys = type(typed);
+    const marks = language === BASH.language ? 1 : 0;
 
     await page.setViewportSize({ width: 1100, height: 900 });
-    await expect.poll(widthOf, TeamRunApp.pollOf(30_000)).toBeLessThan(wide);
-    await TerminalScreen.expectPromptAsync(screen);
-    await page.keyboard.type(type(typed));
+    await expect.poll(() => resize.isNarrowedAsync(), { ...TeamRunApp.pollOf(30_000), message: "the terminal narrows" }).toBe(true);
+    await page.keyboard.type(keys.slice(0, 1));
+    await expect.poll(() => resize.marksAsync(), { ...TeamRunApp.pollOf(30_000), message: "the shell runs its resize trap once" }).toBe(marks);
+    const size = await resize.sizeAsync();
+    await page.keyboard.type(keys.slice(1));
     await page.keyboard.press("Enter");
 
     await expect.poll(() => shownUnlessWrittenAsync(page, typed, TYPED), { ...TeamRunApp.pollOf(30_000), message: "the typed command writes its file" }).toEqual([]);
+    expect([await resize.marksAsync(), await resize.sizeAsync()]).toEqual([marks, size]);
   });
 
 test("on a short history the inline terminal holds more than half of it, showing the command typed at the prompt and its output above the next prompt, and never runs past the history",

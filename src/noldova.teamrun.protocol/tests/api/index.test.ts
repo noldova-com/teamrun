@@ -46,6 +46,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.OrganizationIdParams);
     Assert.isDefined(api.OrganizationCreateParams);
     Assert.isDefined(api.OrganizationUpdateParams);
+    Assert.isDefined(api.OrganizationMoveParams);
     Assert.isDefined(api.TeammatePlaceParams);
     Assert.isDefined(api.OrganizationNodeKind);
     Assert.isDefined(api.OrganizationParent);

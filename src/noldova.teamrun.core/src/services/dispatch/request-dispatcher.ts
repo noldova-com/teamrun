@@ -41,6 +41,7 @@ import {
   OrganizationCreateParams,
   OrganizationIdParams,
   OrganizationUpdateParams,
+  OrganizationMoveParams,
   OrganizationChat,
   OrganizationReportParams,
   ChatPlaceParams,
@@ -266,6 +267,7 @@ export class RequestDispatcher {
       case MethodName.OrganizationList:
       case MethodName.OrganizationCreate:
       case MethodName.OrganizationUpdate:
+      case MethodName.OrganizationMove:
       case MethodName.OrganizationDelete:
       case MethodName.DepartmentCreate:
       case MethodName.DepartmentUpdate:
@@ -685,6 +687,12 @@ export class RequestDispatcher {
         const params = OrganizationUpdateParams.fromJson(payload);
         await organization.updateOrganizationAsync(params);
         return await this.publishOrganizationAsync(organization, params.organizationId);
+      }
+      case MethodName.OrganizationMove: {
+        const params = OrganizationMoveParams.fromJson(payload);
+        for (const organizationId of await organization.moveOrganizationAsync(params))
+          await this.publishOrganizationAsync(organization, organizationId);
+        return (await organization.findAsync(params.organizationId))?.toJson() ?? null;
       }
       case MethodName.OrganizationDelete: {
         const params = OrganizationIdParams.fromJson(payload);

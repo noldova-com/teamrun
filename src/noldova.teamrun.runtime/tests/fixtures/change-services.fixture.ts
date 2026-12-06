@@ -10,6 +10,8 @@ import type { IConversationsService, IOrganizationService, IProjectsService, IPr
 import { type Conversation, type ConversationIdParams, type ConversationMemberParams, Harness, type Organization, type Project, type ProjectIdParams, type Provider, type Teammate } from "@noldova/teamrun.protocol";
 import { ChangeSubjects } from "@noldova/teamrun.runtime";
 
+import { FakeOrganizationService } from "./fake-organization-service.fixture.js";
+
 export class ChangeServices {
   public readonly projects: Project[] = [
     { id: "p1", name: "Site", rootPath: "/work/site" } as Project,
@@ -60,7 +62,7 @@ export class ChangeServices {
   }
 
   public get organizationService(): IOrganizationService {
-    return { findAsync: async (id: string) => this.organizations.find(t => t.id === id) ?? null } as unknown as IOrganizationService;
+    return new FakeOrganizationService(this.organizations);
   }
 
   public createSubjects(): ChangeSubjects {

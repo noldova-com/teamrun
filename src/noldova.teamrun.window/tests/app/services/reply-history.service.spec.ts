@@ -350,6 +350,32 @@ describe("ReplyHistoryService", () => {
       expect(ReplyHistoryHost.idsOf(history)).toEqual(["p1", "p2", "p3", "p4"]);
     });
 
+    it("drops a teammate's unfinished plan once a newer plan of that teammate arrives, keeping its finished plan and another teammate's", async () => {
+      host.replies = [ReplyHistoryHost.planned("p1", 1, MessageStatus.Cancelled, false, "ada"), ReplyHistoryHost.planned("p2", 3, MessageStatus.Cancelled, false, "bo"),
+        ReplyHistoryHost.planned("p3", 5, MessageStatus.Completed, true, "ada")];
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["p1", "p2", "p3"]));
+      const newer = ReplyHistoryHost.planned("p4", 7, MessageStatus.Running, false, "ada");
+      host.replies.push(newer);
+
+      await host.touchAsync(newer);
+
+      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["p2", "p3", "p4"]));
+    });
+
+    it("drops a stopped plan with no teammate once the same provider's newer plan with no teammate arrives, keeping another provider's", async () => {
+      host.replies = [ReplyHistoryHost.planned("p1", 1, MessageStatus.Cancelled, false, null, "a1"),
+        ReplyHistoryHost.planned("p2", 3, MessageStatus.Cancelled, false, null, "a2")];
+      history.select("c1", ReplyPanel.Plan);
+      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["p1", "p2"]));
+      const newer = ReplyHistoryHost.planned("p3", 5, MessageStatus.Running, false, null, "a1");
+      host.replies.push(newer);
+
+      await host.touchAsync(newer);
+
+      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["p2", "p3"]));
+    });
+
     it("reads the newest plans again when a clear empties the loaded ones and older ones remain", async () => {
       const pages = [new ReplyPage([ReplySummary.fromMessage(ReplyHistoryHost.planned("p1", 1, MessageStatus.Completed))], true, false).toJson(),
         new ReplyPage([ReplySummary.fromMessage(ReplyHistoryHost.planned("p0", 0, MessageStatus.Running))], false, false).toJson()];

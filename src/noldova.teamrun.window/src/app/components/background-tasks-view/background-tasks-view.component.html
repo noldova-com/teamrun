@@ -9,7 +9,7 @@ LICENSE file in the root directory of this source tree.
 <ng-template #taskRow let-task>
   <div class="task" [attr.data-nol-teamrun-task]="task.id">
     @if (calls().get(task.id); as call) {
-      <nol-tool-call [call]="call" [views]="viewsOf(task)" (viewsChange)="remember(task, $event)" (cancel)="stop(task)" (outputRequest)="tasks.readOutput(task)" />
+      <nol-tool-call [call]="call" [compact]="true" [views]="viewsOf(task)" (viewsChange)="remember(task, $event)" (cancel)="stop(task)" (outputRequest)="tasks.readOutput(task)" />
     }
     @if (tasks.stopErrors().get(task.id); as error) {
       <p class="task-error" role="alert">{{ error }}</p>

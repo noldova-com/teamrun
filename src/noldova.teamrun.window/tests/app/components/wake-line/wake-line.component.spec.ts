@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { ThemeMode } from "@noldova/ui.components.angular";
+import { Conversation, ConversationListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, Resources as ProtocolResources }
+  from "@noldova/teamrun.protocol";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
@@ -16,6 +17,7 @@ import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { WakeLinePart } from "../../../fixtures/wake-line-part.fixture";
@@ -107,12 +109,72 @@ describe("WakeLineComponent", () => {
       Resources.formatTaskWakeLabel(ProtocolResources.wakeSubAgentTask, "Explore", null), Resources.wakeTaskLostLabel, [Resources.wakeTaskLostText]]);
   });
 
-  it("names a finished sub-agent's text as its result and shows it as plain text, not in a command's look", async () => {
-    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found three files.")));
+  it("names a finished sub-agent's text as its result and renders its Markdown, not in a command's look", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found **three** files.")));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies strong")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text"), part.texts(".wake-replies strong"),
+      part.texts(".wake-command-text")]).toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], ["three"], []]);
+  });
+
+  for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
+    it(`renders a teammate's reply as Markdown, as a reply is, starting on its heading's edge, and opens its links through the window (${mode})`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      const text = "### 1. Contradictions\n\n**PROPOSED** a fix\n\n- one\n- two\n\nRun `npm test`, see [the docs](https://example.com/docs).";
+      part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, text)], null, null));
+      await part.toggleAsync();
+      await Wait.until(() => expect(part.root.querySelector(".wake-replies a")).not.toBeNull(), MarkdownWait.coldImport);
+      const view = PartReads.one(part.root, ".wake-replies nol-markdown-view");
+      const heading = PartReads.one(part.root, ".wake-reply-heading").getBoundingClientRect();
+      const region = PartReads.one(part.root, ".wake-replies").getBoundingClientRect();
+      const box = view.getBoundingClientRect();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const gap = PartReads.one(view, "p:has(strong)").getBoundingClientRect().top - PartReads.one(view, "[role=heading]").getBoundingClientRect().bottom;
+      PartReads.one(view, "a").click();
+
+      expect(gap).toBeGreaterThanOrEqual(AppearanceFixture.measureLook("space-2") - 0.5);
+
+      expect([part.texts(".wake-replies [role=heading][aria-level='3']"), part.texts(".wake-replies strong"), part.texts(".wake-replies li"), part.texts(".wake-replies code"),
+        view.textContent?.includes("###"), view.textContent?.includes("**"), (box.left - heading.left) / rem, box.right <= region.right, box.height > 0,
+        part.context.links]).toEqual([["1. Contradictions"], ["PROPOSED"], ["one", "two"], ["npm test"], false, false, 0, true, true,
+        ["https://example.com/docs"]]);
+    });
+  }
+
+  it("opens a file link in a teammate's reply from the chat's folder, as a reply's", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Read [the notes](src/notes.md) first.")], null, null));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-markdown-file-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    PartReads.one(part.root, ".wake-replies a.nol-markdown-file-link").click();
+
+    await Wait.until(() => expect([part.context.openedFiles, part.context.links]).toEqual([["D:\\repo\\src/notes.md"], []]));
+  });
+
+  it("marks the teammates a reply names as mentions, an unavailable one as unavailable", async () => {
+    part = await WakeLinePart.createWithTeammatesAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Ask @Bob, then @Offline.")], null, null));
+    await Wait.until(() => expect(part.store.teammates()).toHaveLength(3));
     await part.toggleAsync();
 
-    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text"), part.texts(".wake-command-text")])
-      .toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], []]);
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies .nol-markdown-mention")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect([...part.root.querySelectorAll(".wake-replies .nol-markdown-mention")].map(t => [t.textContent?.trim(), t.classList.contains("nol-markdown-mention-unavailable")]))
+      .toEqual([["@Bob", false], ["@Offline", true]]);
+  });
+
+  it("links a bare chat id in a reply by the chat's title, leaves an unknown one as written, and opens that chat from it", async () => {
+    const release = new Conversation("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
+    part = await WakeLinePart.createPreparedAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Moved it to chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f, not 0192e4f0-7c1a-7b2e-9d3f-000000000000.")], null, null),
+      t => void t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
+    const opened = part.context.openedDocuments.length;
+
+    PartReads.one(part.root, ".wake-replies a.nol-markdown-link").click();
+
+    await Wait.until(() => expect(part.context.openedDocuments.length).toBe(opened + 1));
+    expect([PartReads.text(part.root, ".wake-replies .wake-reply-markdown"), part.context.links]).toEqual(["Moved it to chat Release plan, not 0192e4f0-7c1a-7b2e-9d3f-000000000000.", []]);
   });
 
   it("opens and closes on the state its row hands it, and leaves the store's remembered state alone", async () => {

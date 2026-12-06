@@ -39,6 +39,10 @@ export class ReplyPlan {
     return Object.isNull(this.text) && this.steps.length === 0;
   }
 
+  public get isUnfinished(): boolean {
+    return this.steps.length > 0 ? this.completedCount < this.steps.length : !this.approved && !this.rejected;
+  }
+
   public static ofDetails(details: readonly MessageDetail[], parentSequence: number | null = null): ReplyPlan | null {
     const plans = details.filter(t => t.kind === DetailKind.Plan && t.parentSequence === parentSequence).flatMap(t => {
       try {
