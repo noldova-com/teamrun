@@ -448,7 +448,7 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(count()).toBe("+1"));
 
     expect(empty).toEqual([Resources.addFolderLabel, null]);
-    expect(tooltip).toBe([Resources.formatExtraFoldersLabel(2, 1), "/work/api", "/work/gone (missing)"].join(Resources.titleSeparator));
+    expect(tooltip).toBe(`${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`);
     expect(offered).toEqual([Resources.addFolderLabel, Resources.formatRemoveFolderLabel("api", false), Resources.formatRemoveFolderLabel("gone", true)]);
     expect([folders.join(","), foldersButton().getAttribute("aria-label"), foldersButton().classList.contains("nol-teamrun-extra-folders-missing")])
       .toEqual(["/work/api", Resources.formatExtraFoldersLabel(1, 0), false]);

@@ -767,10 +767,10 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBeNull());
 
     expect(inProject.filter(t => [Resources.attachFolderLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel].includes(t))).toEqual([]);
-    expect(own.slice(-4)).toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addFolderLabel, Resources.deleteConversationLabel]);
-    expect(inProject.slice(-2)).toEqual([Resources.addFolderLabel, Resources.deleteConversationLabel]);
+    expect(own.slice(-4)).toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
+    expect(inProject.slice(-2)).toEqual([Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
     expect(unchosen).toEqual([1, 0]);
-    expect(withFolder.slice(-5)).toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.addFolderLabel,
+    expect(withFolder.slice(-5)).toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.addExtraFolderLabel,
       Resources.deleteConversationLabel]);
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
@@ -787,9 +787,9 @@ describe("ProjectsViewComponent", () => {
     }));
 
     context.chosenFolder = "D:/api";
-    await choose(conversationRow(scratch.title), Resources.addFolderLabel);
+    await choose(conversationRow(scratch.title), Resources.addExtraFolderLabel);
     context.chosenFolder = "D:/docs";
-    await choose(conversationRow(SampleData.conversation.title), Resources.addFolderLabel);
+    await choose(conversationRow(SampleData.conversation.title), Resources.addExtraFolderLabel);
     await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["D:/docs"]));
 
     expect(store.conversation(scratch.id)?.extraFolders).toEqual(["D:/api"]);

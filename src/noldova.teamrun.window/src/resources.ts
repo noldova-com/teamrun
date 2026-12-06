@@ -486,6 +486,7 @@ export class Resources {
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
   public static readonly addFolderLabel: string = "Add a folder…";
+  public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
@@ -2468,6 +2469,10 @@ export class Resources {
 
   public static formatExtraFoldersShort(count: number): string {
     return `+${count}`;
+  }
+
+  public static formatExtraFoldersTooltip(label: string, names: readonly string[]): string {
+    return `${label}: ${names.join(", ")}`;
   }
 
   public static formatExtraFolderLine(folder: string, missing: boolean): string {

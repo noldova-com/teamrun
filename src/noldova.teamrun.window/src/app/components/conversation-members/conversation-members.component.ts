@@ -57,8 +57,11 @@ export class ConversationMembersComponent {
   protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
   protected readonly extraFoldersLabel: Signal<string> = computed(() => this.extraFolders().length === 0 ? Resources.addFolderLabel
     : Resources.formatExtraFoldersLabel(this.extraFolders().length, this.extraFolders().filter(t => this.isMissing(t)).length));
-  protected readonly extraFoldersTooltip: Signal<string> = computed(() => [this.extraFoldersLabel(),
-    ...this.extraFolders().map(t => Resources.formatExtraFolderLine(t, this.isMissing(t))), ...this.refusals()].join(Resources.titleSeparator));
+  protected readonly extraFoldersTooltip: Signal<string> = computed(() => {
+    const names = this.extraFolders().map(t => Resources.formatExtraFolderLine(this.folderNameOf(t), this.isMissing(t)));
+    return [names.length === 0 ? this.extraFoldersLabel() : Resources.formatExtraFoldersTooltip(this.extraFoldersLabel(), names), ...this.refusals()]
+      .join(Resources.titleSeparator);
+  });
   protected readonly others: Signal<readonly Teammate[]> = computed(() => this.store.teammates().filter(t => !this.members().includes(t)));
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
   private readonly catalogReads: CatalogReads = new CatalogReads();
