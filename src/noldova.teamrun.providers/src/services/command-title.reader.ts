@@ -27,12 +27,11 @@ export class CommandTitleReader {
   }
 
   public static titleOf(command: string, dialect: ShellDialect): string | null {
-    const words = CommandTitleReader.wordsOf(command, dialect);
-    if (Object.isNull(words) || words.length === 0 || CommandTitleReader.isRelativePath(words[0] as string))
+    const [first, ...args] = CommandTitleReader.wordsOf(command, dialect) ?? [];
+    if (Object.isUndefined(first) || CommandTitleReader.isRelativePath(first))
       return null;
 
-    const name = CommandTitleReader.nameOf(words[0] as string, dialect);
-    const args = words.slice(1);
+    const name = CommandTitleReader.nameOf(first, dialect);
     switch (Resources.commandKinds[dialect].get(name)) {
       case CommandKind.Search:
         return CommandTitleReader.searchOf(name, args);
