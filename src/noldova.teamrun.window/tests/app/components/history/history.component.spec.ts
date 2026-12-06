@@ -1074,13 +1074,16 @@ describe("HistoryComponent", () => {
         expect(slotOf(11)?.querySelector(".activity-step")).not.toBeNull();
       });
 
-      it("keeps a reply's text unfolded when it ends while the reader is scrolled up, and folds it once they are back at the end", async () => {
+      it("keeps a reply's text unfolded and the paragraph a reader is on where it was in every painted frame when the reply ends while they are scrolled up, and folds it once they are back at the end", async () => {
         const id = "left-step-ended";
         await work(id);
-        await readAsync(() => paragraph("Paragraph 4"));
+        const inside = await readAsync(() => paragraph("Paragraph 4"));
+        const onScreen = (): number => Number.isNaN(inside()) ? Number.POSITIVE_INFINITY : inside();
         await appear(id);
 
-        await finish(id);
+        const moved = await paintedAsync(onScreen, () => finish(id));
+        expect(moved).toEqual([0]);
+        expect(Math.abs(onScreen() - 40)).toBeLessThan(1);
         expect([paragraph("Paragraph 4") === undefined, paragraph("Answer 29") === undefined]).toEqual([false, false]);
 
         await backToEnd();
