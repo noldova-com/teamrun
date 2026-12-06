@@ -730,6 +730,9 @@ export class Resources {
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
+  public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
+    + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
+  public static readonly lengthColumn: string = "length";
   public static readonly selectMessagesByConversation: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByConversation: string =
     "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
@@ -1419,6 +1422,18 @@ export class Resources {
 
   public static formatMessageNotFound(messageId: string): string {
     return `The message "${messageId}" does not exist.`;
+  }
+
+  public static formatDetailContentPath(sequence: number, path: string): string {
+    return `$."details"[${sequence}]${path.slice(1)}`;
+  }
+
+  public static formatDetailSequencePath(sequence: number): string {
+    return `$."details"[${sequence}]."sequence"`;
+  }
+
+  public static formatContentNotFound(messageId: string, sequence: number, path: string): string {
+    return `The message "${messageId}" has no value at ${path} in its detail ${sequence}.`;
   }
 
   public static formatApprovalWithdrawn(approvalId: string): string {

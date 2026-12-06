@@ -2931,14 +2931,23 @@ export class ChatStoreService {
   }
 
   private async fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
-    limit: number = Resources.messagePageSize): Promise<MessagePage> {
-    const params = new MessagePageParams(conversationId, beforeSequence, afterSequence, limit);
-    const page = MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
+    limit: number = Resources.messagePageSize, fillsLimit: boolean = false): Promise<MessagePage> {
+    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit));
+    for (let first = page.messages[0]; fillsLimit && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first); first = page.messages[0]) {
+      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length));
+      if (next.messages.length === 0)
+        break;
+      page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
+    }
     this.chatContextsSignal.update(t => page.messages.reduce((all, message) => ChatContext.merge(all, ChatContext.ofMessage(message)), t));
     this.chatSpeedsSignal.update(t => page.messages.reduce((all, message) => ChatSpeed.merge(all, ChatSpeed.ofMessage(message)), t));
     this.chatThreadsSignal.update(t => page.messages.reduce((all, message) => ChatThread.merge(all, ChatThread.ofMessage(message)), t));
     this.rememberSteers(page.messages);
     return page;
+  }
+
+  private async readPage(params: MessagePageParams): Promise<MessagePage> {
+    return MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
   }
 
   private async fetchAround(conversationId: string, sequence: number): Promise<MessagePage> {
@@ -2967,7 +2976,7 @@ export class ChatStoreService {
     index.beginRead(start, end);
     let page: MessagePage;
     try {
-      page = await this.fetchPage(window.conversationId, end, null, end - start);
+      page = await this.fetchPage(window.conversationId, end, null, end - start, true);
     }
     finally {
       index.endRead(start, end);

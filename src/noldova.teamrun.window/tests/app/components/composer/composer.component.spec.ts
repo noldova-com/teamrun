@@ -2941,6 +2941,26 @@ describe("ComposerComponent", () => {
     expect([during, sent()[0]?.attachments.map(t => t.name)]).toEqual([[false, true, 1, undefined], ["notes.txt"]]);
   });
 
+  it("attaches a paste of text too long for one detail as a plain-text file rather than typing it, and lets a shorter paste type", async () => {
+    await prepare();
+    await render();
+    const long = new DataTransfer();
+    long.setData(Resources.pastedTextMediaType, "x".repeat(262_145));
+    const short = new DataTransfer();
+    short.setData(Resources.pastedTextMediaType, "x".repeat(262_144));
+
+    const large = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: long });
+    box().dispatchEvent(large);
+    const small = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: short });
+    box().dispatchEvent(small);
+    await fixture.whenStable();
+
+    expect([large.defaultPrevented, small.defaultPrevented]).toEqual([true, false]);
+    expect(rows()).toHaveLength(1);
+    expect(root().querySelector('button[aria-label="Remove attachment: pasted.txt"]')).not.toBeNull();
+    expect(box().value).toBe("");
+  });
+
   it("takes files chosen, pasted and dropped, keeps them when sending fails, then sends a message of files alone", async () => {
     context.fail(MethodName.MessageSend, "Disconnected");
     await prepare();

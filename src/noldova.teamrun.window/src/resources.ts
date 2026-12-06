@@ -37,6 +37,8 @@ export class Resources {
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
+  public static readonly loadedContentLength: number = 64 * 1024 * 1024;
+  public static readonly outputShownLength: number = 4 * 1024 * 1024;
   public static readonly searchLimit: number = 20;
   public static readonly searchDelayMilliseconds: number = 150;
   public static readonly messageSearchCap: number = 1000;
@@ -77,6 +79,8 @@ export class Resources {
   public static readonly teamRunLabel: string = "TeamRun";
   public static readonly thisComputerLabel: string = "This computer";
   public static readonly binaryMediaType: string = "application/octet-stream";
+  public static readonly pastedTextMediaType: string = "text/plain";
+  public static readonly pastedTextName: string = "pasted.txt";
   public static readonly dataUrlSeparator: string = ",";
   public static readonly enterKey: string = "Enter";
   public static readonly expandedAttribute: string = "aria-expanded";
@@ -2166,6 +2170,18 @@ export class Resources {
 
   public static formatOrganizationFlowId(messageId: string, outbound: boolean): string {
     return `${messageId}:${outbound ? "out" : "in"}`;
+  }
+
+  public static formatClippedDetailKey(messageId: string, sequence: number): string {
+    return `${messageId}:${sequence}`;
+  }
+
+  public static formatOutputShown(shown: number, length: number): string {
+    return `Showing the first ${shown.toLocaleString("en-US")} of ${length.toLocaleString("en-US")} characters.`;
+  }
+
+  public static formatContentReadStalled(path: string, offset: number): string {
+    return `Reading ${path} stopped advancing at ${offset}.`;
   }
 
   public static formatQualifiedName(name: string): string {

@@ -79,6 +79,7 @@ import {
   Event,
   EventName,
   LinkedPaths,
+  MessageContentReadParams,
   MessageDetailsAfterParams,
   MessageIdParams,
   MessageListParams,
@@ -534,6 +535,8 @@ export class RequestDispatcher {
         const message = await this.messages.findAsync(MessageIdParams.fromJson(payload).messageId);
         return Object.isNull(message) ? null : message.withDetails(message.details.filter(t => t.kind !== DetailKind.Text)).toJson();
       }
+      case MethodName.MessageContentRead:
+        return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
       case MethodName.MessageDetailsAfter: {
         const params = MessageDetailsAfterParams.fromJson(payload);
         const message = await this.messages.findAsync(params.messageId);

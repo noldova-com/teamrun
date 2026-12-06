@@ -27,6 +27,7 @@ import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
@@ -48,6 +49,7 @@ export class HistoryComponent implements IRowReveal {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly clock: ClockService = inject(ClockService);
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
+  private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly list: Signal<VirtualListComponent<Message> | undefined> = viewChild<VirtualListComponent<Message>>(VirtualListComponent);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private stopFlash: (() => void) | null = null;
@@ -75,6 +77,7 @@ export class HistoryComponent implements IRowReveal {
     || FormatterService.startsTurn(item);
   protected readonly wakeOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null =>
     item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
+  protected readonly shownOf: (item: Message) => Message = (item: Message): Message => this.clipped.withLoaded(item);
   protected readonly usageHandOffOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.usageHandOffOf(item);
   protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
   protected readonly isEmpty: Signal<boolean> = computed(() => this.source()?.length() === 0);

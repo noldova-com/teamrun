@@ -30,6 +30,7 @@ import type { ReplyExpansion } from "../../models/reply-expansion";
 import { TakenChanges } from "../../models/taken-changes";
 import { Resources } from "../../../resources";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyHistoryService } from "../../services/reply-history.service";
@@ -52,6 +53,7 @@ export class ReplyHistoryRowComponent {
   private readonly history: ReplyHistoryService = inject(ReplyHistoryService);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
@@ -78,7 +80,7 @@ export class ReplyHistoryRowComponent {
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly loading: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
-  protected readonly message: Signal<Message> = computed(() => this.details() ?? this.summary().preview);
+  protected readonly message: Signal<Message> = computed(() => this.clipped.withLoaded(this.details() ?? this.summary().preview));
   protected readonly entries: Signal<readonly ActivityEntry[]> = computed(() => this.formatter.activity(this.message()));
   protected readonly activityFiles: Signal<readonly FileChangeSummary[]> = computed(() => this.summary().files.filter(t => !t.commandOutput));
   protected readonly edits: Signal<readonly FileEdit[] | null> = computed(() => {
@@ -126,6 +128,10 @@ export class ReplyHistoryRowComponent {
     inject(DestroyRef).onDestroy(() => {
       sizes.disconnect();
       this.revision++;
+    });
+    effect(() => {
+      const message = this.details() ?? this.summary().preview;
+      untracked(() => this.clipped.loadShown(message));
     });
     effect(() => {
       const summary = this.summary();

@@ -29,6 +29,7 @@ import { ReplyExpansion } from "../../models/reply-expansion";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { TitleReveal } from "../../models/title-reveal";
 import type { ViewedImage } from "../../models/viewed-image";
+import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { Resources } from "../../../resources";
@@ -45,6 +46,7 @@ import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.comp
 })
 export class ActivityBlockComponent implements OnInit {
   private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
@@ -100,7 +102,7 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly calls: Signal<readonly ToolCall[]> = computed(() => {
     const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text);
     const isGrowing = this.growing() && !entries.some((t, index) => index === entries.length - 1 && this.expansion().activity().has(t.detail.sequence));
-    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked());
+    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped);
   });
   protected readonly shownTitles: Signal<ReadonlyMap<string, string>> = computed(() => {
     this.frame();
@@ -197,6 +199,10 @@ export class ActivityBlockComponent implements OnInit {
       const more = Object.isUndefined(shown) ? expanded : expanded.withShownChildren(t, shown);
       return expansion.activityBodies().has(sequence) ? more.withAllLines(t) : more;
     }, ToolCallViews.empty);
+  }
+
+  protected loadOutput(call: ToolCall): void {
+    void this.clipped.loadCallAsync(this.message(), call.id);
   }
 
   protected remember(call: ToolCall, views: ToolCallViews): void {

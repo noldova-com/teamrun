@@ -1,0 +1,154 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+
+import "@noldova/context.core";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import {
+  ContentClip,
+  ContentRange,
+  DetailKind,
+  ErrorCode,
+  Message,
+  MessageAuthor,
+  MessageContentReadParams,
+  MessageDetail,
+  MessageStatus,
+  MethodName
+} from "@noldova/teamrun.protocol";
+import { ToolCallOutputState } from "@noldova/ui.components.angular";
+
+import { ClippedContentService } from "../../../src/app/services/clipped-content.service";
+import { Resources } from "../../../src/resources";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { RefusedError } from "../../fixtures/refused-error.fixture";
+import { SampleData } from "../../fixtures/sample-data.fixture";
+import { Wait } from "../../fixtures/wait.fixture";
+
+describe("ClippedContentService", () => {
+  const output = "o".repeat(10);
+  const clipped = new MessageDetail(1, DetailKind.Command, "$ run", { output: "ooo" }, SampleData.timestamp, null, [new ContentClip("$.\"payload\".\"output\"", output.length)]);
+  const message = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
+    [new MessageDetail(0, DetailKind.Text, "hi", null, SampleData.timestamp), clipped], null, SampleData.timestamp, null, SampleData.timestamp);
+  let context: FakeWindowPartContext;
+  let service: ClippedContentService;
+
+  beforeEach(() => {
+    context = new FakeWindowPartContext();
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    service = TestBed.inject(ClippedContentService);
+  });
+
+  it("reads a clipped value in ranges until its end and shows the message with the full value, the same message each time", async () => {
+    context.answer(MethodName.MessageContentRead, t => {
+      const params = MessageContentReadParams.fromJson(t);
+      const next = Math.min(output.length, params.offset + 4);
+      return new ContentRange(output.slice(params.offset, next), next, next === output.length).toJson();
+    });
+
+    expect(service.withLoaded(message)).toBe(message);
+    expect(service.outputStateOf("m1", [1])).toBe(ToolCallOutputState.Idle);
+    await service.loadCallAsync(message, "1");
+    const shown = service.withLoaded(message);
+
+    expect(context.requests.map(t => MessageContentReadParams.fromJson(t.parameters).offset)).toEqual([0, 4, 8]);
+    expect(shown.details[1]?.payload).toEqual({ output });
+    expect(shown.details[1]?.clips).toEqual([]);
+    expect(shown.details[0]).toBe(message.details[0]);
+    expect(service.withLoaded(message)).toBe(shown);
+    const plain = message.withDetails(message.details.slice(0, 1));
+    expect(service.withLoaded(plain)).toBe(plain);
+  });
+
+  it("loads a tool's output up to what its card shows well and ends it with a line saying how much of the total it shows", async () => {
+    const range = 1024 * 1024;
+    const total = Resources.outputShownLength + 2 * range;
+    const long = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { output: "ooo" }, SampleData.timestamp, null,
+      [new ContentClip("$.\"payload\".\"output\"", total)])]);
+    context.answer(MethodName.MessageContentRead, t => {
+      const next = Math.min(total, MessageContentReadParams.fromJson(t).offset + range);
+      return new ContentRange("x".repeat(range), next, next === total).toJson();
+    });
+
+    await service.loadAsync(long, [1]);
+    const payload = service.withLoaded(long).details[0]?.payload;
+
+    expect(context.count(MethodName.MessageContentRead)).toBe(Resources.outputShownLength / range);
+    expect(payload).toEqual({ output: `${"x".repeat(Resources.outputShownLength)}\n${Resources.formatOutputShown(Resources.outputShownLength, total)}` });
+    expect(Resources.formatOutputShown(8_388_608, 10_485_760)).toBe("Showing the first 8,388,608 of 10,485,760 characters.");
+  });
+
+  it("says a clipped output is loading while it reads, and failed when a read fails or stops moving", async () => {
+    const pending = new DeferredResponse();
+    context.answer(MethodName.MessageContentRead, () => pending.promise);
+
+    const loading = service.loadAsync(message, [1]);
+    await Wait.until(() => expect(service.outputStateOf("m1", [1])).toBe(ToolCallOutputState.Loading));
+    pending.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await loading;
+    const failed = service.outputStateOf("m1", [1]);
+    context.answer(MethodName.MessageContentRead, () => new ContentRange("o", 0, false).toJson());
+    await service.loadAsync(message, [1]);
+
+    expect(failed).toBe(ToolCallOutputState.Failed);
+    expect(service.outputStateOf("m1", [1])).toBe(ToolCallOutputState.Failed);
+    expect(context.count(MethodName.MessageContentRead)).toBe(2);
+    expect(service.withLoaded(message)).toBe(message);
+  });
+
+  it("loads on its own a clipped reply text or image, and leaves a clipped tool output for the reader to open", async () => {
+    const text = new MessageDetail(2, DetailKind.Text, "t", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 5)]);
+    const image = new MessageDetail(3, DetailKind.Note, "image", { imageData: "i" }, SampleData.timestamp, null, [new ContentClip("$.\"payload\".\"imageData\"", 5)]);
+    const shown = message.withDetails([...message.details, text, image]);
+    context.answer(MethodName.MessageContentRead, () => new ContentRange("whole", 5, true).toJson());
+
+    service.loadShown(shown);
+    await Wait.until(() => expect(service.withLoaded(shown).details.map(t => t.clips.length)).toEqual([0, 1, 0, 0]));
+
+    expect(context.requests.map(t => MessageContentReadParams.fromJson(t.parameters).sequence).toSorted()).toEqual([2, 3]);
+    expect(service.withLoaded(shown).details[2]?.text).toBe("whole");
+    expect(service.withLoaded(shown).details[3]?.payload).toEqual({ imageData: "whole" });
+  });
+
+  it("loads a reply text of any length on its own, up to what a card shows well, and ends it with a line saying how much it shows", async () => {
+    const range = 1024 * 1024;
+    const total = Resources.outputShownLength + range;
+    const text = new MessageDetail(2, DetailKind.Text, "t", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", total)]);
+    const shown = message.withDetails([...message.details, text]);
+    context.answer(MethodName.MessageContentRead, t => {
+      const next = Math.min(total, MessageContentReadParams.fromJson(t).offset + range);
+      return new ContentRange("y".repeat(range), next, next === total).toJson();
+    });
+
+    service.loadShown(shown);
+    await Wait.until(() => expect(service.withLoaded(shown).details[2]?.clips).toEqual([]));
+
+    expect(service.withLoaded(shown).details[2]?.text).toBe(`${"y".repeat(Resources.outputShownLength)}\n${Resources.formatOutputShown(Resources.outputShownLength, total)}`);
+    expect(service.withLoaded(shown).details[1]?.clips).toHaveLength(1);
+  });
+
+  it("drops the earliest loaded values once they hold more than the window keeps, so a dropped one shows its preview and loads again", async () => {
+    const half = Resources.loadedContentLength / 2 + 1;
+    const image = new MessageDetail(1, DetailKind.Note, "image", { imageData: "i" }, SampleData.timestamp, null, [new ContentClip("$.\"payload\".\"imageData\"", half)]);
+    const first = message.withDetails([image]);
+    const second = new Message("m2", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed, [image], null, SampleData.timestamp, null, SampleData.timestamp);
+    context.answer(MethodName.MessageContentRead, () => new ContentRange("z".repeat(half), half, true).toJson());
+
+    await service.loadAsync(first, [1]);
+    const held = service.withLoaded(first).details[0]?.clips.length;
+    await service.loadAsync(second, [1]);
+
+    expect(held).toBe(0);
+    expect(service.withLoaded(first).details[0]?.clips).toHaveLength(1);
+    expect(service.withLoaded(second).details[0]?.clips).toHaveLength(0);
+    await service.loadAsync(first, [1]);
+    expect(context.count(MethodName.MessageContentRead)).toBe(3);
+  });
+});

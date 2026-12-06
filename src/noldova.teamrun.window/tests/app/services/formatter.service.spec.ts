@@ -8,8 +8,10 @@
 
 import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   AuthStatus,
+  ContentClip,
   DetailKind,
   FileChangeSummary,
   Harness,
@@ -18,6 +20,7 @@ import {
   MessageDetail,
   MessageSender,
   MessageStatus,
+  MethodName,
   ObservedSettings,
   PermissionPayload,
   PermissionRisk,
@@ -35,6 +38,9 @@ import {
 } from "@noldova/teamrun.protocol";
 import { ToolCall, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
+import { ClippedContentService } from "../../../src/app/services/clipped-content.service";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../fixtures/sample-pages.fixture";
@@ -451,6 +457,33 @@ describe("FormatterService", () => {
     ]);
     expect(formatter().callOf(new ActivityEntry(detail(9, DetailKind.Error, "denied"), null), true, null).status).toBe(ToolCallStatus.Failed);
     expect(formatter().bodyOf(new ActivityEntry(detail(9, DetailKind.Command, "> a\nout"), null))).toBe("out");
+  });
+
+  it("leaves a step whose output or result the runtime clipped without output, for the card to load, and says while it loads", async () => {
+    const context = new FakeWindowPartContext();
+    const pending = new DeferredResponse();
+    context.answer(MethodName.MessageContentRead, () => pending.promise);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const clip = new ContentClip("$.\"text\"", 300_000);
+    const message = reply([
+      detail(0, DetailKind.Note, "Read: D:\\repo\\a.txt", { tool: "Read", toolUseId: "t1" }),
+      new MessageDetail(1, DetailKind.Note, "a".repeat(10), { toolUseId: "t1" }, SampleData.timestamp, null, [clip]),
+      new MessageDetail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t2" }, SampleData.timestamp, null, [clip]),
+      detail(3, DetailKind.Note, "done", { toolUseId: "t2" })
+    ]);
+    const clipped = TestBed.inject(ClippedContentService);
+    const activity = formatter().activity(message);
+
+    const idle = formatter().callsOf(message, activity, "D:\\repo", false, false, null, undefined, [], clipped);
+    const loading = clipped.loadCallAsync(message, "0");
+    const busy = formatter().callsOf(message, activity, "D:\\repo", false, false, null, undefined, [], clipped);
+    pending.reject(new Error("Gone."));
+    await loading;
+
+    expect(idle.map(t => [t.id, t.output, t.outputState])).toEqual([["0", null, ToolCallOutputState.Idle], ["2", null, ToolCallOutputState.Idle]]);
+    expect(busy.map(t => t.outputState)).toEqual([ToolCallOutputState.Loading, ToolCallOutputState.Idle]);
+    expect(formatter().callsOf(message, activity, "D:\\repo").map(t => t.outputState)).toEqual([ToolCallOutputState.Idle, ToolCallOutputState.Idle]);
+    expect(context.requests.map(t => t.method)).toEqual([FakeWindowPartContext.qualify(MethodName.MessageContentRead)]);
   });
 
   it("shows a command step's shell command as its input, colored by its language, and only the command's output as its output", () => {

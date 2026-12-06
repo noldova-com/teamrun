@@ -469,6 +469,23 @@ export class Resources {
   public static readonly sequencesField: string = "sequences";
   public static readonly maximumChangedSequences: number = 1_000;
   public static readonly invalidChangedSequences: string = "Changed sequences are an array of at most 1,000 numbers.";
+  public static readonly clipsField: string = "clips";
+  public static readonly lengthField: string = "length";
+  public static readonly offsetField: string = "offset";
+  public static readonly isEndField: string = "isEnd";
+  public static readonly nextField: string = "next";
+  public static readonly contentPathRoot: string = "$";
+  public static readonly contentPathEscape: string = "\\";
+  public static readonly contentPathSpecialPattern: RegExp = /["\\]/gu;
+  public static readonly contentPathEscapedPattern: RegExp = /\\(["\\])/gu;
+  public static readonly contentPathPattern: RegExp = /^\$(?:\."(?:[^"\\]|\\["\\])*"|\[\d+\])+$/u;
+  public static readonly contentPathSegmentPattern: RegExp = /\."((?:[^"\\]|\\["\\])*)"|\[(\d+)\]/gu;
+  public static readonly invalidContentPath: string = "A content path is a JSON path from the item's root, such as $.\"payload\".\"output\".";
+  public static readonly contentClipLength: number = 262_144;
+  public static readonly contentPreviewLength: number = 4_096;
+  public static readonly contentRangeLength: number = 1_048_576;
+  public static readonly messagePageLength: number = 1_048_576;
+  public static readonly frameLength: number = 16_777_216;
   public static readonly restoreFilesField: string = "restoreFiles";
   public static readonly queryField: string = "query";
   public static readonly limitField: string = "limit";
@@ -807,6 +824,14 @@ export class Resources {
   public static readonly mcpInternalErrorCode: number = -32603;
   public static readonly mcpInvalidRequest: string = "The message is not a JSON-RPC 2.0 request or notification.";
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
+
+  public static formatContentPathKey(key: string): string {
+    return `."${key.replace(Resources.contentPathSpecialPattern, `${Resources.contentPathEscape}$&`)}"`;
+  }
+
+  public static formatContentPathIndex(index: number): string {
+    return `[${index}]`;
+  }
 
   public static formatSharedMcpAccountAddress(account: string, origin: string): string {
     return `A shared MCP server that signs in with ${account} is at ${origin}, so its token goes to no other address.`;

@@ -1577,6 +1577,24 @@ describe("ChatStoreService", () => {
     expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
   });
 
+  it("fills a block of rows the list reads from pages the runtime cut by size, and opens the chat at its end from the first page alone", async () => {
+    context.answer(MethodName.MessagePage, t => {
+      const page = pageOf(numbered, t);
+      const newest = page.messages.at(-1);
+      const cut = Object.isUndefined(newest) ? [] : [newest];
+      return new MessagePage(cut, page.hasEarlier || page.messages.length > 1, page.hasLater, page.count).toJson();
+    });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const opened = context.count(MethodName.MessagePage);
+
+    expect(ids()).toEqual(["m4"]);
+    expect((await store.history()?.readAsync(0, 3))?.map(t => t.id)).toEqual(["m0", "m1", "m2"]);
+    expect(context.count(MethodName.MessagePage) - opened).toBe(3);
+    expect(context.requests.slice(-3).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3).toJson(),
+      new MessagePageParams("c1", 2, null, 2).toJson(), new MessagePageParams("c1", 1, null, 1).toJson()]);
+  });
+
   it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one or one of a chat whose history isn't open doesn't", async () => {
     const planned = new Message("m4", "c1", 4, MessageAuthor.Provider, "m3", MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],

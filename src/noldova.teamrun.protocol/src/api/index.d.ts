@@ -782,6 +782,11 @@ export declare enum MethodName {
    * MessageDetailsAfterParams; null after deletion.
    */
   MessageDetailsAfter = "MessageDetailsAfter",
+  /**
+   * Reads at most 1 MB of one clipped value of a message's detail, from an offset, using MessageContentReadParams; the payload is a
+   * ContentRange.
+   */
+  MessageContentRead = "MessageContentRead",
 
   /**
    * Lists all currently open provider replies; the payload is null.
@@ -2148,6 +2153,88 @@ export declare class Resources {
    * The readOutputNumberedField protocol value: the payload field of a file-read tool's step, true when its output starts each line with the line's number.
    */
   public static readonly readOutputNumberedField: string;
+  /**
+   * The clipsField protocol value: a detail's field listing its values cut to a preview.
+   */
+  public static readonly clipsField: string;
+  /**
+   * The longest value, in characters of its JSON text, that crosses a frame whole; a longer one crosses as a preview and a `ContentClip`.
+   */
+  public static readonly contentClipLength: number;
+  /**
+   * The length of a clipped value's preview.
+   */
+  public static readonly contentPreviewLength: number;
+  /**
+   * The most characters one `MessageContentRead` range carries.
+   */
+  public static readonly contentRangeLength: number;
+  /**
+   * The most characters of JSON text one message page carries, beside its count limit; one message is always sent.
+   */
+  public static readonly messagePageLength: number;
+  /**
+   * The protocol's frame cap, in characters.
+   */
+  public static readonly frameLength: number;
+  /**
+   * The lengthField protocol value: a clipped value's full length.
+   */
+  public static readonly lengthField: string;
+  /**
+   * The offsetField protocol value: where a ranged read starts.
+   */
+  public static readonly offsetField: string;
+  /**
+   * The isEndField protocol value: whether a range ends its value.
+   */
+  public static readonly isEndField: string;
+  /**
+   * The nextField protocol value: where the next range starts.
+   */
+  public static readonly nextField: string;
+  /**
+   * The root of a content path, `$`.
+   */
+  public static readonly contentPathRoot: string;
+  /**
+   * The escape before a quote or a backslash in a content path's key.
+   */
+  public static readonly contentPathEscape: string;
+  /**
+   * The characters of a key that a content path escapes: a quote and a backslash.
+   */
+  public static readonly contentPathSpecialPattern: RegExp;
+  /**
+   * An escaped character of a content path's key, with the character in its group.
+   */
+  public static readonly contentPathEscapedPattern: RegExp;
+  /**
+   * A whole content path: `$` and then quoted keys and indexes, such as `$."payload"."output"[2]`, with a quote or a backslash in a key escaped by a backslash.
+   */
+  public static readonly contentPathPattern: RegExp;
+  /**
+   * One key or index of a content path, with the key, still escaped, in the first group and the index in the second.
+   */
+  public static readonly contentPathSegmentPattern: RegExp;
+  /**
+   * The message for a content path that isn't one.
+   */
+  public static readonly invalidContentPath: string;
+  /**
+   * Formats one key of a content path, such as `."output"`.
+   *
+   * @param key The key, without a quote or an escape.
+   * @returns The key's part of the path.
+   */
+  public static formatContentPathKey(key: string): string;
+  /**
+   * Formats one index of a content path, such as `[2]`.
+   *
+   * @param index The index.
+   * @returns The index's part of the path.
+   */
+  public static formatContentPathIndex(index: number): string;
   /**
    * The diffField protocol value.
    */
@@ -5245,6 +5332,11 @@ export declare class MessageDetail {
    * The sequence of the `SubAgent` detail whose sub-agent this detail belongs to, or `null` for a detail of the reply itself.
    */
   public readonly parentSequence: number | null;
+  /**
+   * The values cut to a preview on the way to a window, each with its path in the detail and its full length; empty when nothing
+   * was cut.
+   */
+  public readonly clips: readonly ContentClip[];
 
   /**
    * Initializes the detail.
@@ -5256,10 +5348,12 @@ export declare class MessageDetail {
    * @param createdAt ISO 8601 timestamp of creation.
    * @param parentSequence The sequence of the `SubAgent` detail it belongs to, earlier than its own; `null`, the default, for a
    * detail of the reply itself.
+   * @param clips The values cut to a preview, none by default.
    * @throws ArgumentException when the creation timestamp is blank, or a `Text` detail names a parent; `ArgumentOutOfRangeException`
    * when the sequence is negative or not an integer, or the parent's sequence isn't a non-negative integer below it.
    */
-  public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence?: number | null);
+  public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence?: number | null,
+    clips?: readonly ContentClip[]);
 
   /**
    * Whether the detail belongs to a sub-agent rather than to the reply itself.
@@ -10182,6 +10276,176 @@ export declare class MessageDetailsAfterParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `messageId`, `afterSequence` and `sequences`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One value of an item cut to a preview so that no frame carries more than `Resources.contentClipLength` characters of it.
+ * @remarks
+ * Instances are immutable. The path is a JSON path from the item's root, each key quoted and each index in brackets, such as
+ * `$."payload"."output"`; the full value is read in ranges with `MessageContentRead`.
+ */
+export declare class ContentClip {
+  /**
+   * The value's JSON path from the item's root, such as `$."payload"."output"`.
+   */
+  public readonly path: string;
+
+  /**
+   * The full value's length in UTF-16 code units.
+   */
+  public readonly length: number;
+
+  /**
+   * Initializes the clip.
+   * @param path The value's JSON path from the item's root.
+   * @param length The full value's length.
+   * @throws ArgumentException when the path isn't a JSON path of quoted keys and indexes; ArgumentOutOfRangeException when the
+   * length isn't a non-negative integer.
+   */
+  public constructor(path: string, length: number);
+
+  /**
+   * Reads a clip from untrusted JSON.
+   * @param value The untrusted value, expected to carry `path` and `length`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The clip.
+   * @throws JsonException when a field is missing or of the wrong type.
+   */
+  public static fromJson(value: unknown, path?: string): ContentClip;
+
+  /**
+   * Writes the path of a value from its keys and indexes.
+   * @param segments The keys and indexes from the item's root.
+   * @returns The path, with a quote or a backslash in a key escaped by a backslash.
+   */
+  public static pathOf(segments: readonly (string | number)[]): string;
+
+  /**
+   * Tells whether a text is a content path.
+   * @param path The text.
+   * @returns `true` for a JSON path of quoted keys and indexes from `$`.
+   */
+  public static isPath(path: string): boolean;
+
+  /**
+   * Reads the path's keys and indexes.
+   * @returns The keys and indexes from the item's root.
+   */
+  public segments(): readonly (string | number)[];
+
+  /**
+   * Puts a value at the clip's path in an item, such as the full value read with `MessageContentRead`.
+   * @param item The item, such as a detail's JSON.
+   * @param value The value to put.
+   * @returns A copy of the item with the value at the path, or the item itself when the path is not in it.
+   */
+  public filled(item: JsonValue, value: string): JsonValue;
+
+  /**
+   * Renders the clip as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A range of a clipped value: its text, where the next range starts, and whether it is the last.
+ * @remarks
+ * Instances are immutable; offsets count in the runtime's own units, so a reader passes `next` back as it is.
+ */
+export declare class ContentRange {
+  /**
+   * The range's text, at most `Resources.contentRangeLength` characters.
+   */
+  public readonly text: string;
+
+  /**
+   * The offset to read the next range from.
+   */
+  public readonly next: number;
+
+  /**
+   * `true` when the range reaches the value's end.
+   */
+  public readonly isEnd: boolean;
+
+  /**
+   * Initializes the range.
+   * @param text The range's text.
+   * @param next The offset of the next range.
+   * @param isEnd Whether the range reaches the end.
+   * @throws ArgumentOutOfRangeException when `next` isn't a non-negative integer.
+   */
+  public constructor(text: string, next: number, isEnd: boolean);
+
+  /**
+   * Reads a range from untrusted JSON.
+   * @param value The untrusted value, expected to carry `text`, `next` and `isEnd`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The range.
+   * @throws JsonException when a field is missing or of the wrong type.
+   */
+  public static fromJson(value: unknown, path?: string): ContentRange;
+
+  /**
+   * Renders the range as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `MessageContentRead`: one clipped value of a message's detail, read from an offset.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessageContentReadParams {
+  /**
+   * The `Message` id.
+   */
+  public readonly messageId: string;
+
+  /**
+   * The detail's sequence.
+   */
+  public readonly sequence: number;
+
+  /**
+   * The value's path in the detail, as its `ContentClip` names it.
+   */
+  public readonly path: string;
+
+  /**
+   * Where to start, `0` or a range's `next`.
+   */
+  public readonly offset: number;
+
+  /**
+   * Initializes the parameters.
+   * @param messageId The `Message` id.
+   * @param sequence The detail's sequence.
+   * @param path The value's path in the detail.
+   * @param offset Where to start.
+   * @throws ArgumentException when `messageId` is blank or the path isn't a content path; ArgumentOutOfRangeException when the
+   * sequence or offset isn't a non-negative integer.
+   */
+  public constructor(messageId: string, sequence: number, path: string, offset: number);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `messageId`, `sequence`, `path` and `offset`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or of the wrong type.
+   */
+  public static fromJson(value: unknown, path?: string): MessageContentReadParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
    */
   public toJson(): JsonObject;
 }

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DetailKind, MessageDetail, Resources } from "@noldova/teamrun.protocol";
+import { ContentClip, DetailKind, MessageDetail, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessageDetailTests {
@@ -86,5 +86,20 @@ export class MessageDetailTests {
     Assert.areEqual(Resources.parentSequenceField, error.parameterName);
     Assert.areEqual(JSON.stringify([null, 2]), JSON.stringify([new MessageDetail(3, DetailKind.Text, "x", null, "t").parentSequence,
       new MessageDetail(3, DetailKind.Reasoning, "x", null, "t", 2).parentSequence]));
+  }
+
+  @TestMethod
+  public carriesItsClipsThroughJsonOnlyWhenItHasAny(): void {
+    const json = { sequence: 1, kind: "Command", text: "x", payload: { output: "preview" }, createdAt: "t", clips: [{ path: "$.\"payload\".\"output\"", length: 300_000 }] };
+    const clipped = MessageDetail.fromJson(json);
+    const whole = new MessageDetail(1, DetailKind.Command, "x", { output: "full" }, "t");
+
+    Assert.areEqual(1, clipped.clips.length);
+    Assert.areEqual(300_000, clipped.clips[0]?.length);
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(clipped.toJson()));
+    Assert.isFalse(Object.hasOwn(whole.toJson(), Resources.clipsField));
+    Assert.areEqual(0, whole.clips.length);
+    Assert.areEqual(JSON.stringify(new ContentClip("$.\"text\"", 2).toJson()),
+      JSON.stringify(new MessageDetail(0, DetailKind.Text, "ab", null, "t", null, [new ContentClip("$.\"text\"", 2)]).clips[0]?.toJson()));
   }
 }

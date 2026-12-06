@@ -27,6 +27,7 @@ export { DispatchedMethod } from "../services/dispatched-method.js";
 export { ChatPagesRemover } from "../services/chat-pages-remover.js";
 export { ChatTerminalsCloser } from "../services/chat-terminals-closer.js";
 export { EventForwarder } from "../services/event-forwarder.js";
+export { WireContent } from "../services/wire-content.js";
 export { FileShareMethod } from "../services/file-share-method.js";
 export { GrantedAttachmentMethod } from "../services/granted-attachment-method.js";
 export { HopLimitSetting } from "../services/hop-limit-setting.js";

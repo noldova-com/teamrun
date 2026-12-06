@@ -280,7 +280,7 @@ export class RuntimePart implements IRuntimePart {
     await drafts.sweepAsync();
     endpoint.serve(engine);
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
-    this.subscriptions.push(events.subscribe(new EventForwarder(channels)));
+    this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
     await engine.reconcileAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
     await database.database.connection.runInTransactionAsync(async transaction => {

@@ -116,6 +116,21 @@ export class Resources {
   public static readonly crashPipeVariable: string = "CHROME_CRASHPAD_PIPE_NAME";
   public static readonly errorField: string = "error";
   public static readonly argumentsField: string = "arguments";
+  public static readonly wireIdField: string = "id";
+  public static readonly wireChatIdField: string = "chatId";
+  public static readonly wireSequenceField: string = "sequence";
+  public static readonly wireAuthorField: string = "author";
+  public static readonly wireKindField: string = "kind";
+  public static readonly wireTextField: string = "text";
+  public static readonly wireDetailsField: string = "details";
+  public static readonly wireDetailField: string = "detail";
+  public static readonly wireMessageIdField: string = "messageId";
+  public static readonly wireMessagesField: string = "messages";
+  public static readonly wireHasEarlierField: string = "hasEarlier";
+  public static readonly wireHasLaterField: string = "hasLater";
+  public static readonly firstHighSurrogate: number = 0xd800;
+  public static readonly lastHighSurrogate: number = 0xdbff;
+  public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
   public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ConversationDeleted]);
@@ -591,6 +606,14 @@ export class Resources {
   public static readonly permissionExpired: string = "Nobody answered in time, so nothing changed.";
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
+
+  public static formatReplyTooLarge(method: string, length: number, limit: number): string {
+    return `The reply to ${method} is ${length} characters, over the frame limit of ${limit}, so it was not sent.`;
+  }
+
+  public static formatEventTooLarge(name: string, length: number, limit: number): string {
+    return `The event ${name} is ${length} characters, over the frame limit of ${limit}, so it was not sent.`;
+  }
 
   public static formatSharedMcpAccountInactive(account: string): string {
     return `The ${account} module isn't on, so TeamRun can't use its sign-in.`;

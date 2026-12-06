@@ -7,7 +7,7 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Chat, Message, MessageAttachment, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload, ReplyPage, ReplyPanel,
+import type { Chat, ContentRange, Message, MessageAttachment, MessageContentReadParams, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload, ReplyPage, ReplyPanel,
   ReplySummary, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 export interface IMessagesService {
@@ -17,6 +17,7 @@ export interface IMessagesService {
   replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage>;
   findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null>;
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+  readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
   clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
   findOpenReplyAsync(conversationId: string, transaction?: SqlTransaction): Promise<Message | null>;
   findResumableSessionAsync(conversationId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;

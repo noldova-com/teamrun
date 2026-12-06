@@ -2330,12 +2330,13 @@ export declare class DispatchedMethod implements IMethodHandler {
   public constructor(method: string, dispatcher: RequestDispatcher);
 
   /**
-   * Answers a request with the dispatcher's payload.
+   * Answers a request with the dispatcher's payload, made fit for one frame by `WireContent.replyOf`.
    * @param context The request.
    * @returns The payload.
    * @throws MethodFailureException when the dispatcher fails the request: its code is the
    * dispatcher's error when Noldova Desktop has one of that name and `Internal` otherwise, and its
-   * details hold the dispatcher's `error` and `arguments`.
+   * details hold the dispatcher's `error` and `arguments`; or, with `FrameTooLarge` and a message
+   * naming the method, when the reply is still longer than the frame cap less `Resources.frameMargin`.
    */
   public handleAsync(context: RequestContext): Promise<JsonValue>;
 
@@ -2419,14 +2420,49 @@ export declare class EventForwarder implements IEventListener {
   /**
    * Initializes the forwarder.
    * @param channels The channel for each of TeamRun's event names.
+   * @param log The log that names an event too large to send.
    */
-  public constructor(channels: ReadonlyMap<string, EventChannel>);
+  public constructor(channels: ReadonlyMap<string, EventChannel>, log: ILog);
 
   /**
-   * Publishes the event's payload on its channel; an event without one is left out.
+   * Publishes the event's payload on its channel, made fit for one frame by `WireContent.eventOf`; an event without a channel is
+   * left out, and one still longer than the frame cap less `Resources.frameMargin` is logged by name and not sent, and `StateInvalidated` is published in its place so the window reloads.
    * @param event The event.
    */
   public onEvent(event: Event): void;
+}
+
+/**
+ * Keeps chat content within one frame on its way to a window: every message and detail in a reply or an event has each string value
+ * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
+ * `Resources.messagePageLength`, its next-longest values too; a message page keeps only as many messages as fit that length, at least one.
+ * @remarks
+ * Runs only at the runtime's edge, so the engine and its tools in the runtime keep the full values; a window reads a clipped value whole
+ * with `MessageContentRead`.
+ */
+export declare class WireContent {
+  /**
+   * Makes a method's reply fit a frame.
+   * @param method TeamRun's name for the method.
+   * @param payload The request's payload, which tells a page's direction.
+   * @param result The dispatcher's payload.
+   * @returns The reply with its chat content clipped and, for `MessagePage`, cut by length with `hasEarlier` or `hasLater` set.
+   */
+  public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue;
+
+  /**
+   * Makes an event's payload fit a frame.
+   * @param payload The event's payload.
+   * @returns The payload with its chat content clipped.
+   */
+  public static eventOf(payload: JsonValue): JsonValue;
+
+  /**
+   * Measures a value as a frame carries it.
+   * @param value The value.
+   * @returns The length of its JSON text.
+   */
+  public static lengthOf(value: JsonValue): number;
 }
 
 /**

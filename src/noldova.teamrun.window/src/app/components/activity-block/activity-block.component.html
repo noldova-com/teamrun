@@ -38,7 +38,8 @@ LICENSE file in the root directory of this source tree.
     @for (row of rows(); track row.key) {
       <li [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)">
         @if (row.call; as call) {
-          <nol-tool-call [call]="call" [views]="viewsOf(call)" [childrenStep]="resources.activityChildrenStep" [shownTitles]="shownTitles()" [titleTooltip]="null" (viewsChange)="remember(call, $event)">
+          <nol-tool-call [call]="call" [views]="viewsOf(call)" [childrenStep]="resources.activityChildrenStep" [shownTitles]="shownTitles()" [titleTooltip]="null" (viewsChange)="remember(call, $event)"
+            (outputRequest)="loadOutput($event)">
             <ng-template nolToolCallOutput let-shown>
               @if (plans().get(shown.id); as plan) {
                 <nol-plan class="sub-agent-plan" [plan]="plan" />

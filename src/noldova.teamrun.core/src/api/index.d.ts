@@ -132,6 +132,8 @@ import type {
   ReplyUsage,
   ReplyPanel,
   ReplySummary,
+  ContentRange,
+  MessageContentReadParams,
   Request,
   RequestedSettings,
   Response,
@@ -1637,6 +1639,15 @@ export interface IMessagesService {
    */
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
   /**
+   * Reads one range of a detail's value, at most `Resources.contentRangeLength` characters from the offset, straight from the stored
+   * row, so a clipped value is read whole in ranges without loading the message.
+   * @param params The message id, the detail's sequence, the value's path in the detail and the offset.
+   * @param transaction The transaction to read in, or the connection.
+   * @returns The range, where the next one starts, and whether it reaches the end.
+   * @throws ServiceException with `NotFound` when the message, the detail or the value does not exist.
+   */
+  readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
+  /**
    * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
    * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
    * latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
@@ -2806,6 +2817,14 @@ export declare class Resources {
   public static readonly titleLabelPattern: RegExp;
   /** Marks and punctuation around a title a model answered with. */
   public static readonly titleWrappingPattern: RegExp;
+  /**
+   * The message for a content read that finds no value at its path.
+   * @param messageId The message's id.
+   * @param sequence The detail's sequence.
+   * @param path The value's content path in the detail.
+   * @returns The message.
+   */
+  public static formatContentNotFound(messageId: string, sequence: number, path: string): string;
   /**
    * The log line when asking a provider for a title failed, without the provider's error text.
    * @param kind The provider's kind.
@@ -8503,6 +8522,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
 
   /**
    * @inheritdoc
