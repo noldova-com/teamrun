@@ -395,11 +395,11 @@ export class AcpAdapter implements IProviderAdapter {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatCommandWithFiles(this.descriptor.displayName, AcpCommands.shownOf(command)), null, null));
         return new TurnResult(TurnOutcome.Completed, request.resumeNativeSessionId, observed, null);
       }
-      const titleArguments = request.isolated ? this.agent.titleSessionArguments ?? [] : AcpAdapter.folderArgumentsOf(this.agent.extraFolderOption, request.extraDirectories);
-      const key = request.isolated ? null : AcpAdapter.keyOf(request, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
+      const launchArguments = request.isolated ? this.agent.titleSessionArguments ?? [] : AcpAdapter.folderArgumentsOf(this.agent.extraFolderOption, request.extraDirectories);
+      const key = request.isolated ? null : AcpAdapter.keyOf(request, this.agent.extraFolderOption, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
       const taken = await this.take(key, request, sender);
       const launched = taken ?? await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-        titleArguments, !request.isolated, request.isolated);
+        launchArguments, !request.isolated, request.isolated);
       client = turnClient.set(launched.client);
       launchEnvironment = launched.environment;
       const initialized = taken?.initialized ?? await this.initialize(client);
@@ -440,7 +440,7 @@ export class AcpAdapter implements IProviderAdapter {
         if (shutdowns !== this.shutdowns)
           throw failure;
         const relaunched = await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-          titleArguments, !request.isolated, request.isolated);
+          launchArguments, !request.isolated, request.isolated);
         client = turnClient.set(relaunched.client);
         launchEnvironment = relaunched.environment;
         await this.initialize(client);
@@ -1349,10 +1349,10 @@ export class AcpAdapter implements IProviderAdapter {
     return Object.isUndefined(option) ? [] : folders.flatMap(t => [option, t]);
   }
 
-  private static keyOf(request: TurnRequest, approvedTools: readonly string[], tools: readonly string[] | null): string {
+  private static keyOf(request: TurnRequest, extraFolderOption: string | undefined, approvedTools: readonly string[], tools: readonly string[] | null): string {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
     return JSON.stringify([request.provider?.id ?? null, request.provider?.profileDir ?? null, request.provider?.binaryPath ?? null, request.requested.toJson(),
-      request.workingDirectory, request.extraDirectories, approvedTools, tools, environment]);
+      request.workingDirectory, Object.isUndefined(extraFolderOption) ? [] : request.extraDirectories, approvedTools, tools, environment]);
   }
 
   private async take(key: string | null, request: TurnRequest, sender: string | null): Promise<AcpKeptSession | null> {

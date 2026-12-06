@@ -382,6 +382,24 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async keepsItsAgentAndSessionWhenTheChatsExtraFoldersChangeSinceItTakesNoFolders(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter(host.environment, host.command, host.terminator, host.timings, undefined, undefined, host.timer, null, host.idleTimer);
+    const turnOf = async (extras: readonly string[], resume: string | null): Promise<string | null> => {
+      const plain = host.request("hello", resume);
+      const result = await adapter.runTurn(new TurnRequest(null, plain.workingDirectory, plain.prompt, plain.requested, resume, [], null, null, {}, false, null, [], null,
+        undefined, SharedMcpValues.none, null, false, null, false, null, extras), new RecordingTurnListener(), new AbortController().signal);
+      return result.nativeSessionId;
+    };
+
+    const first = await turnOf([], null);
+    const started = host.programs.started.length;
+    const second = await turnOf([host.directory.resolve("api")], first);
+
+    Assert.areEqual(`${first} ${started}`, `${second} ${host.programs.started.length}`);
+  }
+
+  @TestMethod
   public async signsInAndChecksWithThePersonsOwnHomeAndAppDataFoldersXAuthorityAndBrowserKeepingAnAddedProvidersGrokHome(): Promise<void> {
     await using host = new GrokTestHost();
     const person = host.directory.resolve("person");
