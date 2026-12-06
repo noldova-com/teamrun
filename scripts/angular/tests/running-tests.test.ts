@@ -13,7 +13,9 @@ import { describe, it } from "node:test";
 import type { IDelays } from "../interfaces/i-delays.ts";
 import type { ITestCommandContext } from "../interfaces/i-test-command-context.ts";
 import type { ITestPage } from "../interfaces/i-test-page.ts";
+import type { IVitestLogger } from "../interfaces/i-vitest-logger.ts";
 import type { IVitestPluginContext } from "../interfaces/i-vitest-plugin-context.ts";
+import type { IVitestRun } from "../interfaces/i-vitest-run.ts";
 import { NodeDelays } from "../node-delays.ts";
 import { RunningTests } from "../running-tests.ts";
 
@@ -47,7 +49,7 @@ class ManualDelays implements IDelays {
 
   public async advanceAsync(milliseconds: number): Promise<void> {
     this.now += milliseconds;
-    for (const delay of [...this.pending].filter(pending => pending.until <= this.now)) {
+    for (const delay of [...this.pending].filter(t => t.until <= this.now)) {
       this.pending.delete(delay);
       delay.resolve();
     }
@@ -57,11 +59,24 @@ class ManualDelays implements IDelays {
 }
 
 class FakeTestPage implements ITestPage {
-  public readonly asked: string[] = [];
   private readonly answer: () => Promise<unknown>;
+
+  public readonly asked: string[] = [];
 
   public constructor(answer: () => Promise<unknown>) {
     this.answer = answer;
+  }
+
+  public static answering(): FakeTestPage {
+    return new FakeTestPage(() => Promise.resolve(true));
+  }
+
+  public static silent(): FakeTestPage {
+    return new FakeTestPage(() => new Promise(() => undefined));
+  }
+
+  public static failing(reason: unknown): FakeTestPage {
+    return new FakeTestPage(() => Promise.reject(reason));
   }
 
   public evaluate(expression: string): Promise<unknown> {
@@ -70,24 +85,43 @@ class FakeTestPage implements ITestPage {
   }
 }
 
-class FakeTestCommandContext implements ITestCommandContext {
+class FakeVitestLogger implements IVitestLogger {
   public readonly logged: string[] = [];
-  public readonly project: IVitestPluginContext = { vitest: { logger: { log: message => void this.logged.push(message) }, onClose: () => undefined } };
+
+  public log(message: string): void {
+    this.logged.push(message);
+  }
+}
+
+class FakeVitestRun implements IVitestRun {
+  public readonly logger: FakeVitestLogger = new FakeVitestLogger();
+
+  public onClose(): void {
+    return undefined;
+  }
+}
+
+class FakeVitestPluginContext implements IVitestPluginContext {
+  public readonly vitest: FakeVitestRun = new FakeVitestRun();
+}
+
+class FakeTestCommandContext implements ITestCommandContext {
+  public readonly project: FakeVitestPluginContext = new FakeVitestPluginContext();
   public readonly page: FakeTestPage;
 
   public constructor(page: FakeTestPage) {
     this.page = page;
   }
-}
 
-const answering = (): FakeTestPage => new FakeTestPage(() => Promise.resolve(true));
-const silent = (): FakeTestPage => new FakeTestPage(() => new Promise(() => undefined));
-const lost = (): FakeTestPage => new FakeTestPage(() => Promise.reject(new Error("Target page, context or browser has been closed")));
+  public get logged(): readonly string[] {
+    return this.project.vitest.logger.logged;
+  }
+}
 
 describe("RunningTests", () => {
   it("logs nothing for a test that ends before 60 s", async () => {
     const delays = new ManualDelays();
-    const context = new FakeTestCommandContext(answering());
+    const context = new FakeTestCommandContext(FakeTestPage.answering());
     const tests = new RunningTests(delays);
 
     tests.started(context, name);
@@ -101,7 +135,7 @@ describe("RunningTests", () => {
 
   it("names a test still running at 60 s and says its page answered", async () => {
     const delays = new ManualDelays();
-    const context = new FakeTestCommandContext(answering());
+    const context = new FakeTestCommandContext(FakeTestPage.answering());
 
     new RunningTests(delays).started(context, name);
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
@@ -112,7 +146,7 @@ describe("RunningTests", () => {
 
   it("says the page's main thread is busy or frozen when the page doesn't answer within 10 s", async () => {
     const delays = new ManualDelays();
-    const context = new FakeTestCommandContext(silent());
+    const context = new FakeTestCommandContext(FakeTestPage.silent());
 
     new RunningTests(delays).started(context, name);
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
@@ -127,7 +161,7 @@ describe("RunningTests", () => {
 
   it("says the run has lost the page when asking the page fails", async () => {
     const delays = new ManualDelays();
-    const context = new FakeTestCommandContext(lost());
+    const context = new FakeTestCommandContext(FakeTestPage.failing(new Error("Target page, context or browser has been closed")));
 
     new RunningTests(delays).started(context, name);
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
@@ -137,7 +171,7 @@ describe("RunningTests", () => {
 
   it("gives a failure that isn't an Error as text", async () => {
     const delays = new ManualDelays();
-    const context = new FakeTestCommandContext(new FakeTestPage(() => Promise.reject("closed")));
+    const context = new FakeTestCommandContext(FakeTestPage.failing("closed"));
 
     new RunningTests(delays).started(context, name);
     await delays.advanceAsync(RunningTests.REPORTED_AFTER);
@@ -147,7 +181,7 @@ describe("RunningTests", () => {
 
   it("counts a test started again, as on a retry, from its new start", async () => {
     const delays = new ManualDelays();
-    const context = new FakeTestCommandContext(answering());
+    const context = new FakeTestCommandContext(FakeTestPage.answering());
     const tests = new RunningTests(delays);
 
     tests.started(context, name);
@@ -164,7 +198,7 @@ describe("RunningTests", () => {
 
   it("follows tests of different files apart", async () => {
     const delays = new ManualDelays();
-    const context = new FakeTestCommandContext(answering());
+    const context = new FakeTestCommandContext(FakeTestPage.answering());
     const tests = new RunningTests(delays);
     const other = "app/composer.component.spec.ts > ComposerComponent > sends";
 
