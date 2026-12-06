@@ -2034,16 +2034,28 @@ describe("OrganizationViewComponent", () => {
         return field instanceof HTMLTextAreaElement ? field.value : null;
       };
       const place = (): number[] => [box(".chart .tree").left - box(".chart").left, box(".chart .tree").top - box(".chart").top, box(".chart .tree").width];
+      const listShape = (): string => `${all("[data-nol-row]", viewport()).length} ${viewport().scrollHeight} ${viewport().scrollTop}`;
+      const rowsMeasuredAsync = (): Promise<void> => new Promise<void>(resolve => {
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          resolve();
+        });
+        for (const row of all("[data-nol-row]", viewport()))
+          observer.observe(row);
+      });
       one(".name", card("Alice")).click();
       await Wait.until(() => expect(viewport().scrollHeight).toBeGreaterThan(viewport().clientHeight * 2));
       await userEvent.fill(one("aside.messages nol-teamrun-composer textarea"), "Status?");
       viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
       viewport().scrollTop = viewport().scrollHeight / 3;
       viewport().dispatchEvent(new Event("scroll"));
-      await Wait.until(() => {
+      await Wait.until(async () => {
+        const before = listShape();
+        await rowsMeasuredAsync();
+        await fixture.whenStable();
         const shown = viewport().getBoundingClientRect();
-        const rows = [...viewport().querySelectorAll("[data-nol-row]")].map(t => t.getBoundingClientRect());
-        expect([viewport().scrollTop > 0, rows.some(t => t.top <= shown.top), rows.some(t => t.bottom >= shown.bottom)]).toEqual([true, true, true]);
+        const rows = all("[data-nol-row]", viewport()).map(t => t.getBoundingClientRect());
+        expect([listShape(), viewport().scrollTop > 0, rows.some(t => t.top <= shown.top), rows.some(t => t.bottom >= shown.bottom)]).toEqual([before, true, true, true]);
       }, { timeout: 5_000 });
       const scrolled = viewport().scrollTop;
       const bottom = viewport().scrollHeight - viewport().clientHeight;
