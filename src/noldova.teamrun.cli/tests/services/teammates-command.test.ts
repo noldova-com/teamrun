@@ -8,6 +8,8 @@
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Failure, FailureCode } from "@noldova/desktop.protocol";
+import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
   AuthStatus,
   ContextUsage,
@@ -24,7 +26,11 @@ import {
   PlanWindow,
   PlanWindowName,
   Provider,
+  ProviderContextWindows,
   ProviderIdentity,
+  ProviderListModelsParams,
+  ProviderModel,
+  ProviderModelList,
   ReplyUsage,
   Teammate,
   TeammatePlacement,
@@ -45,6 +51,7 @@ export class TeammatesCommandTests {
     Assert.areEqual([
       "t1  Alice  Provider  Work (dev@example.com)  gpt-5  high  chats: Release (c1), Notes (c2)  answering",
       "  role: Review",
+      "  context window: the provider's own, the model allows 100K to 1M",
       "  last reply in Release (c1): 1200 input tokens, 300 output tokens, $0.0200, context 4000 of 200000 tokens",
       "  last reply in chat c3: 10 input tokens",
       "  plan: FiveHour 40% used, Weekly",
@@ -54,12 +61,38 @@ export class TeammatesCommandTests {
       "  in Acme: the Devs department, reports to Alice",
       "t3  Bob  Provider  (deleted provider)  (none)  (none)  no chats  idle",
       "t4  Dana  Provider  Home  (none)  (none)  chats: Scratch (c4)  idle",
+      "  context window: 500K",
       "  in Acme: the Devs department, reports to Alice",
       "t5  Eve  Provider  Pilot (octo)  (none)  (none)  no chats  idle",
       "  in Lab: no department, reports to t9",
       "t6  Finn  Provider  Desk (Account not reported)  (none)  (none)  no chats  idle",
       "  in Lab: no department, reports to the person"
     ].join("\n"), result.text);
+  }
+
+  @TestMethod
+  public async readsEachTeammatesProviderModelsOnceAndListsTheTeammatesOfAProviderWhoseModelsCantBeReadWithoutTheirBounds(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual(JSON.stringify(["a1", "a2", "a3", "a4"]),
+      JSON.stringify(context.payloadsOf("teamrun.providerModelCatalog").map(t => ProviderListModelsParams.fromJson(t).providerId)));
+    Assert.isTrue(result.text.includes("t4  Dana"));
+  }
+
+  @TestMethod
+  public async asksEveryProviderForItsModelsAtOnceAndPassesOnAFailureThatIsntTheRuntimes(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const defect = new Error("The catalog request broke.");
+    context.answer("teamrun.providerModelCatalog", () => {
+      throw defect;
+    });
+
+    const failure = await Assert.throwsAsync(() => context.runAsync("teamrun.listTeammates"), Error);
+
+    Assert.isTrue(failure === defect);
+    Assert.areEqual(4, context.payloadsOf("teamrun.providerModelCatalog").length);
   }
 
   @TestMethod
@@ -71,7 +104,8 @@ export class TeammatesCommandTests {
     Assert.areEqual(JSON.stringify({
       id: "t1", name: "Alice", role: "Review", harness: "Provider",
       provider: { id: "a1", kind: "codex", label: "Work", email: "dev@example.com", plan: "plus", organization: "Acme" },
-      model: "gpt-5", effort: "high", chats: [{ id: "c1", title: "Release" }, { id: "c2", title: "Notes" }], answering: true,
+      model: "gpt-5", effort: "high", contextWindow: null,
+      contextWindows: { presets: [200000, 1000000], minimum: 100000, maximum: 1000000, reported: true }, chats: [{ id: "c1", title: "Release" }, { id: "c2", title: "Notes" }], answering: true,
       usage: [{ chatId: "c1", inputTokens: 1200, outputTokens: 300, costUsd: 0.02, contextTokens: 4000, contextWindowTokens: 200000 }, { chatId: "c3", inputTokens: 10 }],
       planWindows: [{ name: "FiveHour", usedPercent: 40, unlimited: false }, { name: "Weekly", used: 2, allowance: 10, unlimited: false }],
       organizations: [{ id: "o1", name: "Acme", department: "Devs", manager: null }]
@@ -81,13 +115,24 @@ export class TeammatesCommandTests {
       JSON.stringify([rows[4]?.["organizations"], rows[5]?.["organizations"]]));
     Assert.areEqual(JSON.stringify([{ chatId: "c1" }]), JSON.stringify(rows[1]?.["usage"]));
     Assert.areEqual(JSON.stringify({
-      id: "t3", name: "Bob", role: null, harness: "Provider", provider: null, model: null, effort: null, chats: [], answering: false, usage: [], planWindows: [],
+      id: "t3", name: "Bob", role: null, harness: "Provider", provider: null, model: null, effort: null, contextWindow: null, contextWindows: null, chats: [],
+      answering: false, usage: [], planWindows: [],
       organizations: []
     }), JSON.stringify(rows[2]));
     Assert.areEqual(JSON.stringify({ id: "a2", kind: "claude", label: "Home" }), JSON.stringify(rows[3]?.["provider"]));
     Assert.areEqual(JSON.stringify({ id: "a3", kind: "copilot", label: "Pilot", userName: "octo", plan: "pro" }), JSON.stringify(rows[4]?.["provider"]));
     Assert.areEqual(JSON.stringify({ id: "a4", kind: "codex", label: "Desk" }), JSON.stringify(rows[5]?.["provider"]));
+    Assert.areEqual(JSON.stringify([[null, null], [500000, null], [null, null]]),
+      JSON.stringify([rows[1], rows[3], rows[4]].map(t => [t?.["contextWindow"], t?.["contextWindows"]])));
     Assert.isFalse(JSON.stringify(rows).includes("/profiles/"));
+  }
+
+  private static catalogOf(providerId: string | null): ProviderModelList {
+    if (providerId === "a2")
+      throw new MethodFailureException(new Failure(FailureCode.Conflict, "The provider couldn't list its models."));
+    const windows = new ProviderContextWindows([200000, 1000000], 100000, 1000000, true);
+    return providerId === "a1" ? new ProviderModelList([new ProviderModel("gpt-5", "GPT-5", "", null, false, null, null, null, {}, [], null, windows),
+      new ProviderModel("gpt-5-mini", "GPT-5 mini", "", null, true, null, null)], true) : new ProviderModelList([], true);
   }
 
   private static async activateAsync(): Promise<RecordingCliContext> {
@@ -99,7 +144,7 @@ export class TeammatesCommandTests {
       null, null, null, time);
     const desk = new Provider("a4", "codex", "Desk", "/profiles/a4", AuthStatus.LoggedIn, null, null, null, null, time);
     const bob = new Teammate("t3", "Bob", null, "gone", Harness.Provider, null, null, time, time);
-    const dana = new Teammate("t4", "Dana", null, "a2", Harness.Provider, null, null, time, time);
+    const dana = new Teammate("t4", "Dana", null, "a2", Harness.Provider, null, null, time, time, null, null, 500000);
     const eve = new Teammate("t5", "Eve", null, "a3", Harness.Provider, null, null, time, time);
     const finn = new Teammate("t6", "Finn", null, "a4", Harness.Provider, null, null, time, time);
     const windows = [new PlanWindow(PlanWindowName.FiveHour, 40, null), new PlanWindow(PlanWindowName.Weekly, null, null, 2, 10)];
@@ -127,7 +172,8 @@ export class TeammatesCommandTests {
       ])
       .answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", windows, time, "free").toJson(), new PlanUsage("copilot", "a3", [], time, "pro").toJson(),
         new PlanUsage("claude", "a1", [new PlanWindow(PlanWindowName.WeeklyOpus, 90, null)], time).toJson()])
-      .answer("teamrun.organizationList", () => [acme.toJson(), lab.toJson()]);
+      .answer("teamrun.organizationList", () => [acme.toJson(), lab.toJson()])
+      .answer("teamrun.providerModelCatalog", t => TeammatesCommandTests.catalogOf(ProviderListModelsParams.fromJson(t).providerId).toJson());
     return context;
   }
 }

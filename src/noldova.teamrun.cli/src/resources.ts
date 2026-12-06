@@ -8,7 +8,7 @@
 
 import {
   type Approval, type Conversation, type ConversationRewindResult, type ConversationSearchHit, DetailKind, type Message, type MessageSender, type MessageSendResult,
-  MessageStatus, type PlanWindow, type Project, type Provider, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
+  MessageStatus, type PlanWindow, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
 export class Resources {
@@ -106,6 +106,8 @@ export class Resources {
   public static readonly contextTokensField: string = "contextTokens";
   public static readonly contextWindowField: string = "contextWindowTokens";
   public static readonly planWindowsField: string = "planWindows";
+  public static readonly chosenContextWindowField: string = "contextWindow";
+  public static readonly contextWindowsField: string = "contextWindows";
   public static readonly organizationsField: string = "organizations";
   public static readonly departmentField: string = "department";
   public static readonly managerField: string = "manager";
@@ -301,6 +303,15 @@ export class Resources {
   public static formatTeammatePlace(organization: string, department: string | null, manager: string | null): string {
     return `${Resources.detailIndent}in ${organization}: ${Object.isNull(department) ? "no department" : `the ${department} department`}, `
       + `reports to ${manager ?? "the person"}`;
+  }
+
+  public static formatContextWindow(chosen: number | null, windows: ProviderContextWindows | null): string | null {
+    if (Object.isNull(chosen) && Object.isNull(windows))
+      return null;
+    const named = Object.isNull(chosen) ? "the provider's own" : ProviderContextWindows.nameOf(chosen);
+    const bounds = Object.isNull(windows) ? ""
+      : `, the model allows ${ProviderContextWindows.nameOf(windows.minimum)} to ${ProviderContextWindows.nameOf(windows.maximum)}`;
+    return `${Resources.detailIndent}context window: ${named}${bounds}`;
   }
 
   public static formatPlanWindows(windows: readonly PlanWindow[]): string {
