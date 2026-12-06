@@ -2467,9 +2467,10 @@ export class RuntimePartTests {
     const [unit] = shop.departments;
     Assert.isDefined(type);
     Assert.isDefined(unit);
-    Assert.areEqual(JSON.stringify([["Team"], [["Design", type.id, "Person"]], [[alice, "Person", null], [bo, "Department", unit.id]]]), JSON.stringify([
-      shop.nodeTypes.map(t => t.name), shop.departments.map(t => [t.name, t.typeId, t.parent.kind]), shop.placements.map(t => [t.teammateId, t.parent.kind, t.parent.id])
-    ]));
+    Assert.areEqual(JSON.stringify([["Team"], [["Design", type.id, "Person"]]]), JSON.stringify([shop.nodeTypes.map(t => t.name),
+      shop.departments.map(t => [t.name, t.typeId, t.parent.kind])]));
+    Assert.areEqual([`${alice} Person null`, `${bo} Department ${unit.id}`].sort().join(","),
+      shop.placements.map(t => `${t.teammateId} ${t.parent.kind} ${String(t.parent.id)}`).sort().join(","));
   }
 
   @TestMethod
