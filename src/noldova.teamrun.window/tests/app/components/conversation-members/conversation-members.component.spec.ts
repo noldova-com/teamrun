@@ -28,9 +28,11 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { MenuItemColors } from "../../../fixtures/menu-item-colors.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ConversationMembersComponent", () => {
@@ -504,20 +506,14 @@ describe("ConversationMembersComponent", () => {
       await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
       foldersButton().click();
       await settle();
-      const colorOf = (token: string): string => {
-        const probe = foldersButton().appendChild(document.createElement("span"));
-        probe.style.color = `var(${token})`;
-        const color = getComputedStyle(probe).color;
-        probe.remove();
-        return color;
-      };
-      const colorsOf = (item: HTMLElement): readonly string[] =>
-        [item, item.querySelector(".nol-menu-item-icon")].map(t => Object.isNull(t) ? String.empty : getComputedStyle(t).color);
       const missing = menuItem(Resources.formatRemoveFolderLabel("gone", true));
 
-      expect(colorOf("--nol-text-muted")).not.toBe(colorOf("--nol-menu-text"));
-      expect(colorsOf(missing)).toEqual([colorOf("--nol-text-muted"), colorOf("--nol-text-muted")]);
-      expect(colorsOf(menuItem(Resources.formatRemoveFolderLabel("api", false)))).toEqual([colorOf("--nol-menu-text"), colorOf("--nol-menu-text")]);
+      const muted = TokenColor.read("--nol-text-muted", foldersButton());
+      const menuText = TokenColor.read("--nol-menu-text", foldersButton());
+
+      expect(muted).not.toBe(menuText);
+      expect(MenuItemColors.of(missing)).toEqual(new MenuItemColors(muted, muted));
+      expect(MenuItemColors.of(menuItem(Resources.formatRemoveFolderLabel("api", false)))).toEqual(new MenuItemColors(menuText, menuText));
       expect([missing.disabled, missing.getAttribute("aria-disabled") === "true"]).toEqual([false, false]);
     });
   });
