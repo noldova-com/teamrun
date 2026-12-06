@@ -63,7 +63,7 @@ export class Resources {
   public static readonly titleNotKept: string = "A chat's title couldn't be kept.";
   public static readonly titleChoiceNotRead: string = "The Title model setting couldn't be read, so the chat's model names the chat.";
   public static readonly titleLabelPattern: RegExp =
-    /^\s*[#*_`"']*\s*(?:(?:chat|conversation)[\s-]+title|title|chat-?titel|titel|titre(?:\s+de\s+(?:la\s+)?(?:chat|conversation|discussion))?|t[íi]tulo(?:\s+(?:del|de\s+la|do|da)\s+(?:chat|conversaci[óo]n|conversa))?|titolo(?:\s+della\s+(?:chat|conversazione))?|tytuł(?:\s+(?:czatu|rozmowy))?|(?:название|заголовок)(?:\s+чата)?|タイトル|标题|標題|제목)\s*[:：]/iu;
+    /^\s*[#*_`"']*\s*(?:(?:chat|conversation)[\s-]+title|chat-?titel|(?:title|titre|titel|t[íi]tulo|titolo|tytuł|название|заголовок)(?:(?:\s+(?:of\s+the|of|de\s+la|du|de|del|do|da|della|des|der|van\s+de|van))?\s+(?:chats?|conversation|conversaci[óo]n|conversa|conversazione|discussion|unterhaltung|czatu|rozmowy|чата|разговора|gesprek))?|タイトル|标题|標題|제목)\s*[:：]/iu;
   public static readonly titleNotInLanguage: string = "A model's title wasn't in the language of the chat's first message, so the next model or the first characters stay.";
   public static readonly titleWordSeparatorPattern: RegExp = /[^\p{L}\p{M}]+/u;
   public static readonly titleScriptPatterns: readonly RegExp[] = [/\p{Script=Latin}/gu, /\p{Script=Cyrillic}/gu, /\p{Script=Greek}/gu, /\p{Script=Arabic}/gu,

@@ -2819,7 +2819,7 @@ export declare class Resources {
   public static readonly titleNotKept: string;
   /** Logged when reading the Title model setting fails, which leaves the chat's model to name the chat. */
   public static readonly titleChoiceNotRead: string;
-  /** A label a model may start its title with, such as `Title:` or `Titre de chat :`: a word for title in one of several languages, with a word before it and two after. */
+  /** A label a model may start its title with, such as `Title:`, `Chat title:`, `Titre du chat :` or `Titel des Chats:`: the word for title, alone or as the chat's title, in one of several languages; a label that names something else, such as `Page title:`, isn't one. */
   public static readonly titleLabelPattern: RegExp;
   /** Logged when a model's title isn't in the language of the chat's first message, so it isn't used. */
   public static readonly titleNotInLanguage: string;

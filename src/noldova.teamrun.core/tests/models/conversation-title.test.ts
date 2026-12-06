@@ -66,6 +66,10 @@ export class ConversationTitleTests {
   @TestData("Fix the page title: it shows twice", "Fix the page title: it shows twice")
   @TestData("Page title: it shows twice", "Page title: it shows twice")
   @TestData("Chat-Titel: Datei lesen", "Datei lesen")
+  @TestData("Titre du chat : Lecture du fichier", "Lecture du fichier")
+  @TestData("Título de chat: Leer el archivo", "Leer el archivo")
+  @TestData("Titel des Chats: Datei lesen", "Datei lesen")
+  @TestData("Titel der Unterhaltung: Datei lesen", "Datei lesen")
   public readsATitleFromAModelsAnswer(answer: string, title: string): void {
     Assert.areEqual(title, ConversationTitle.ofAnswer(answer));
   }
