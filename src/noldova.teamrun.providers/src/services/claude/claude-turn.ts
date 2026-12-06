@@ -30,6 +30,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type Cont
 import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
+import { ReadStep } from "../../models/read-step.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
@@ -388,6 +389,7 @@ export class ClaudeTurn {
       const payload = { tool: block.name, input, toolUseId: block.id, ...(Object.isNull(title) ? {} : { [Resources.titleField]: title }),
         ...(Object.isNull(writes) ? {} : writes.toJson()),
         ...(Object.isNull(command) ? {} : new ShellStep(command, ClaudeTurn.dialectOf(block.name)).toJson()),
+        ...(block.name === Resources.claudeReadTool ? ReadStep.fieldsOf(input, Resources.claudeReadPathField, true) : {}),
         ...(Object.isNull(served) ? {} : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: input }) };
       await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, input), payload, id, parentItemId));
     }

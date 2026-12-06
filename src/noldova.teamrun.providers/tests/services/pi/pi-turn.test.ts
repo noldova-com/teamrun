@@ -223,6 +223,21 @@ export class PiTurnTests {
   }
 
   @TestMethod
+  public async namesTheLanguageOfTheFileItsReadToolReadsAsUnnumberedOutput(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "read", args: { path: "src/a.py", offset: 3 } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "read", args: { path: "README" } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "read", args: {} },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "write", args: { path: "a.ts" } });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([["py", null], [null, null], [null, null], [null, null]]),
+      JSON.stringify(listener.details.map(t => ["readOutputLanguage", "readOutputNumbered"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+  }
+
+  @TestMethod
   public async namesTheFilesItsCommandsWriteAndSendTheirOutputToInEachShell(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);

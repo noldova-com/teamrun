@@ -487,6 +487,23 @@ describe("FormatterService", () => {
     expect(calls.slice(0, 3).map(t => t.output)).toEqual(["const a = 1;\nconst b = 2;", "\u001b[32mok\u001b[0m", "a.ts"]);
   });
 
+  it("colors a file read's output in the read file's language, numbered when its lines start with their numbers, and leaves other steps' output plain", () => {
+    const numbered = "     1→const a = 1;\n     2→export { a };";
+    const message = reply([
+      detail(0, DetailKind.Note, "Read: a.ts", { tool: "Read", toolUseId: "t1", readOutputLanguage: "ts", readOutputNumbered: true }),
+      detail(1, DetailKind.Note, numbered, { toolUseId: "t1", isError: false }),
+      detail(2, DetailKind.Note, "read: a.py", { tool: "read", toolUseId: "t2", readOutputLanguage: "py" }),
+      detail(3, DetailKind.Note, "print(1)", { toolUseId: "t2", isError: false }),
+      detail(4, DetailKind.Note, "Read: Makefile", { tool: "Read", toolUseId: "t3", readOutputNumbered: true }),
+      detail(5, DetailKind.Note, "     1→all:", { toolUseId: "t3", isError: false }),
+      detail(6, DetailKind.Command, "$ ls\n", { command: "ls", shellCommand: "ls", shellOutput: "a.ts", readOutputLanguage: "ts", readOutputNumbered: true })
+    ]);
+    const calls = formatter().callsOf(message, formatter().activity(message), null);
+
+    expect(calls.map(t => [t.outputLanguage, t.isOutputNumbered])).toEqual([["ts", true], ["py", false], [null, true], [null, false]]);
+    expect(calls[0]?.output).toBe(numbered);
+  });
+
   it("counts and shows ACP read, search and fetch steps, and Codex web searches, as reads and searches", () => {
     const message = reply([
       detail(0, DetailKind.Note, "Read a.ts", { toolCallId: "c1", tool: "read", status: "completed" }),

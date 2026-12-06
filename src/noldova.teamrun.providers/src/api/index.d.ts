@@ -5894,6 +5894,8 @@ export declare class Resources {
   public static readonly claudeDenyDecision: string;
   public static readonly claudeCommandTools: readonly string[];
   public static readonly claudePowerShellTool: string;
+  public static readonly claudeReadTool: string;
+  public static readonly claudeReadPathField: string;
   public static readonly claudeEditToolPattern: RegExp;
   public static readonly claudeMcpToolPattern: string;
   public static readonly claudeMcpToolKind: string;
@@ -6041,6 +6043,8 @@ export declare class Resources {
   public static readonly piApprovalsExtension: string;
   public static readonly piCommandTools: readonly string[];
   public static readonly piPowerShellTool: string;
+  public static readonly piReadTool: string;
+  public static readonly piReadPathField: string;
   public static readonly piFileTools: readonly string[];
   public static readonly piThinkingLevels: readonly string[];
   public static readonly piExtendedThinkingLevels: readonly string[];

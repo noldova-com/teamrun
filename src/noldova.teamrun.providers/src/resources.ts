@@ -245,6 +245,8 @@ export class Resources {
     ""].join("\n");
   public static readonly piCommandTools: readonly string[] = ["bash", "powershell"];
   public static readonly piPowerShellTool: string = "powershell";
+  public static readonly piReadTool: string = "read";
+  public static readonly piReadPathField: string = "path";
   public static readonly shellLanguages: Readonly<Record<ShellDialect, string>> = { Posix: "bash", PowerShell: "powershell", Cmd: "bat" };
   public static readonly piFileTools: readonly string[] = ["edit", "write"];
   public static readonly piThinkingLevels: readonly string[] = ["off", "minimal", "low", "medium", "high"];
@@ -2291,6 +2293,8 @@ export class Resources {
   public static readonly claudeDenyDecision: string = "deny";
   public static readonly claudeCommandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly claudePowerShellTool: string = "PowerShell";
+  public static readonly claudeReadTool: string = "Read";
+  public static readonly claudeReadPathField: string = "file_path";
   public static readonly claudeEditToolPattern: RegExp = /Edit|Write/;
   public static readonly claudeMcpToolPattern: string = "mcp__*";
   public static readonly claudeMcpToolKind: string = "mcp";
