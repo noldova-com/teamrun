@@ -505,12 +505,15 @@ describe("FormatterService", () => {
       detail(8, DetailKind.Note, "File does not exist.", { toolUseId: "t4", isError: true }),
       detail(9, DetailKind.Note, "read: c.py", { tool: "read", toolUseId: "t5", readOutputLanguage: "py", output: "ENOENT: c.py", isError: true }),
       detail(10, DetailKind.Note, "Read: d.log", { tool: "Read", toolUseId: "t6", readOutputLanguage: "log" }),
-      detail(11, DetailKind.Note, "\u001b[31mfail\u001b[0m", { toolUseId: "t6", isError: false })
+      detail(11, DetailKind.Note, "\u001b[31mfail\u001b[0m", { toolUseId: "t6", isError: false }),
+      detail(12, DetailKind.Note, "Read `a.ts`", { toolCallId: "c1", tool: "read", status: "completed", readOutputLanguage: "ts", readOutputNumbered: true }),
+      detail(13, DetailKind.Note, "Viewing a.py", { toolCallId: "c2", tool: "read", status: "completed", readOutputLanguage: "py" }),
+      detail(14, DetailKind.Note, "Read `b.ts`", { toolCallId: "c3", tool: "read", status: "failed", readOutputLanguage: "ts", readOutputNumbered: true })
     ]);
     const calls = formatter().callsOf(message, formatter().activity(message), null);
 
     expect(calls.map(t => [t.outputLanguage, t.isOutputNumbered])).toEqual([["ts", true], ["py", false], [null, true], [null, false], [null, true], [null, false],
-      [null, false]]);
+      [null, false], ["ts", true], ["py", false], [null, true]]);
     expect(calls[0]?.output).toBe(numbered);
   });
 

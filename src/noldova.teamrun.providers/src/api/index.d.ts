@@ -3602,6 +3602,8 @@ export declare class Resources {
   public static readonly acpOtherKind: string;
   public static readonly acpExecuteKind: string;
   public static readonly acpEditKind: string;
+  public static readonly acpReadKind: string;
+  public static readonly acpNumberedReadKindIds: readonly string[];
   public static readonly acpCompletedStatus: string;
   public static readonly acpDiffType: string;
   public static readonly acpOldTextField: string;

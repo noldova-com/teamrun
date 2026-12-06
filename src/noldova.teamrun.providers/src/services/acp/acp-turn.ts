@@ -27,6 +27,7 @@ import { AcpRoutedCall } from "../../models/acp-routed-call.js";
 import { AcpServedTool } from "../../models/acp-served-tool.js";
 import { AcpToolCall } from "../../models/acp-tool-call.js";
 import { AcpUnreadImage } from "../../models/acp-unread-image.js";
+import { ReadStep } from "../../models/read-step.js";
 import { SavedImage } from "../../models/saved-image.js";
 import { ShellStep } from "../../models/shell-step.js";
 import type { WriteTargets } from "../../models/write-targets.js";
@@ -719,6 +720,7 @@ export class AcpTurn implements IAcpClientListener {
       ...merged, files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
       ...(kind === Resources.acpExecuteKind && Object.isNull(served) ? AcpTurn.shellOf(merged) : {}),
+      ...(kind === Resources.acpReadKind && paths.length === 1 ? new ReadStep(paths.join(String.empty), Resources.acpNumberedReadKindIds.includes(this.kindId)).toJson() : {}),
       ...(Object.isUndefined(image) ? {} : { [Resources.imageDataField]: image.data, [Resources.mediaTypeField]: image.mediaType })
     };
     const detailKind = !Object.isNull(served) ? DetailKind.Note : kind === Resources.acpExecuteKind ? DetailKind.Command : kind === Resources.acpEditKind ? DetailKind.FileChange : DetailKind.Note;

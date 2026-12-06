@@ -250,6 +250,23 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async namesTheLanguageOfTheOneFileAReadCallReadsAndMarksItsOutputNumberedOnlyForGrok(): Promise<void> {
+    const calls: JsonObject[] = [
+      { toolCallId: "one", kind: "read", locations: [{ path: "D:\\repo\\a.ts" }] },
+      { toolCallId: "two", kind: "read", locations: [{ path: "/repo/a.ts" }, { path: "/repo/b.ts" }] },
+      { toolCallId: "bare", kind: "read", locations: [{ path: "/repo/Makefile" }] },
+      { toolCallId: "unplaced", kind: "read" },
+      { toolCallId: "search", kind: "search", locations: [{ path: "/repo/a.ts" }] }
+    ];
+
+    const grok = await AcpTurnTests.readFieldsOf(Resources.grokKindId, calls);
+    const cursor = await AcpTurnTests.readFieldsOf(Resources.cursorKindId, calls);
+
+    Assert.areEqual(JSON.stringify(["ts|true", "null|null", "null|null", "null|null", "null|null"]), JSON.stringify(grok));
+    Assert.areEqual(JSON.stringify(["ts|null", "null|null", "null|null", "null|null", "null|null"]), JSON.stringify(cursor));
+  }
+
+  @TestMethod
   public async recordsACompletedEditsDiffsAsTeamRunFileChanges(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
@@ -1233,6 +1250,17 @@ export class AcpTurnTests {
     if (Object.isUndefined(first) || Object.isUndefined(last))
       throw new Error(`The turn showed no tool call ${id}.`);
     return new ShownToolCall(first.kind, JsonReader.fromValue(last.payload));
+  }
+
+  private static async readFieldsOf(kindId: string, calls: readonly JsonObject[]): Promise<string[]> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn(kindId, kindId, `${kindId} tool`, listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings(kindId, null, null, null));
+    for (const call of calls)
+      await turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", title: "Read", status: "pending", ...call } }));
+    await turn.finishAsync();
+    return listener.details.map(t => AcpTurnTests.payloadOf(t).toJson()).map(t =>
+      `${String(t[ProtocolResources.readOutputLanguageField] ?? null)}|${String(t[ProtocolResources.readOutputNumberedField] ?? null)}`);
   }
 
   private static payloadOf(detail: TurnDetail | undefined): JsonReader {

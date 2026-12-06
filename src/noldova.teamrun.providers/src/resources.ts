@@ -660,6 +660,8 @@ export class Resources {
   public static readonly acpOtherKind: string = "other";
   public static readonly acpExecuteKind: string = "execute";
   public static readonly acpEditKind: string = "edit";
+  public static readonly acpReadKind: string = "read";
+  public static readonly acpNumberedReadKindIds: readonly string[] = [Resources.grokKindId];
   public static readonly acpPendingStatus: string = "pending";
   public static readonly acpCompletedStatus: string = "completed";
   public static readonly acpDiffType: string = "diff";
