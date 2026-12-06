@@ -44,6 +44,20 @@ export class TitleLanguageTests {
   }
 
   @TestMethod
+  public takesATitleInTheLanguageOfAnOpeningsProseAboveEnglishCodeOrALog(): void {
+    Assert.isTrue(TitleLanguage.fits("Warum die Schleife nicht summiert",
+      "Bitte erkläre, warum dieser Code nicht läuft:\nfor (const item of items) { this.total += item.price; } return this.total;"));
+    Assert.isTrue(TitleLanguage.fits("Échec du test avec une valeur non définie",
+      "Pourquoi ce test échoue ? Voici le journal :\nError: expected the value to be defined\n    at Object.<anonymous> (src/app.test.ts:12:5)\n    at the runner"));
+  }
+
+  @TestMethod
+  public takesAShortTitleWhoseOneWordMarksAnotherLanguageWhenTheOpeningHasThatWord(): void {
+    Assert.isTrue(TitleLanguage.fits("Add MIT license file", "Please add an MIT license file to the root of the repo"));
+    Assert.isTrue(TitleLanguage.fits("Fix y axis labels", "The y axis labels overlap the chart, can you fix them?"));
+  }
+
+  @TestMethod
   public refusesATitleInAScriptTheOpeningNeverUses(): void {
     Assert.isFalse(TitleLanguage.fits("マーカーを読む", TitleLanguageTests.englishOpening));
     Assert.isFalse(TitleLanguage.fits("Read the marker", "マーカーを読んで、証明を書いてください"));

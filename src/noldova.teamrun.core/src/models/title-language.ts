@@ -15,9 +15,9 @@ export class TitleLanguage {
     const script = TitleLanguage.scriptOf(title);
     if (!Object.isNull(script) && !Object.isNull(TitleLanguage.scriptOf(opening)) && Object.isNull(opening.match(script)))
       return false;
-    const language = TitleLanguage.languageOf(title);
-    const asked = TitleLanguage.languageOf(opening);
-    return Object.isNull(language) || Object.isNull(asked) || language === asked;
+    const marked = TitleLanguage.languageOf(title);
+    const words = TitleLanguage.wordsOf(opening);
+    return Object.isNull(marked) || words.some(t => marked.has(t)) || !Array.from(Resources.titleLanguageWords.values()).some(t => words.some(u => t.has(u)));
   }
 
   private static scriptOf(text: string): RegExp | null {
@@ -33,15 +33,19 @@ export class TitleLanguage {
     return found;
   }
 
-  private static languageOf(text: string): string | null {
-    const words = text.toLocaleLowerCase().split(Resources.titleWordSeparatorPattern);
-    let found: string | null = null;
+  private static wordsOf(text: string): readonly string[] {
+    return text.toLocaleLowerCase().split(Resources.titleWordSeparatorPattern);
+  }
+
+  private static languageOf(text: string): ReadonlySet<string> | null {
+    const words = TitleLanguage.wordsOf(text);
+    let found: ReadonlySet<string> | null = null;
     let most = 0;
     let tied = false;
-    for (const [language, known] of Resources.titleLanguageWords) {
+    for (const known of Resources.titleLanguageWords.values()) {
       const count = words.filter(t => known.has(t)).length;
       if (count > most) {
-        found = language;
+        found = known;
         most = count;
         tied = false;
       }

@@ -64,6 +64,8 @@ export class ConversationTitleTests {
   @TestData("タイトル：ファイルを読む", "ファイルを読む")
   @TestData("Login bug: the page hangs", "Login bug: the page hangs")
   @TestData("Fix the page title: it shows twice", "Fix the page title: it shows twice")
+  @TestData("Page title: it shows twice", "Page title: it shows twice")
+  @TestData("Chat-Titel: Datei lesen", "Datei lesen")
   public readsATitleFromAModelsAnswer(answer: string, title: string): void {
     Assert.areEqual(title, ConversationTitle.ofAnswer(answer));
   }
