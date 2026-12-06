@@ -36,6 +36,7 @@ export class SharedMcpLauncherTests {
   private static readonly SELF_LISTED: string = "$self = ";
   private static readonly MODULES: string = "modules ";
   private static readonly UNBOUNDED: number = Number.POSITIVE_INFINITY;
+  private static readonly ENDING: number = 30_000;
   private static readonly END_LOOP: string = "foreach ($process in $ending)";
   private static readonly CIM_SESSION: string = "$cim = ";
   private static readonly LEAVING_SCRIPT: string = "const child = require(\"node:child_process\").spawn(process.execPath, [\"-e\", process.argv[2]], "
@@ -357,27 +358,28 @@ export class SharedMcpLauncherTests {
       { stdio: "ignore", windowsHide: true });
     await Wait.until(() => existsSync(ids) && readFileSync(ids, "utf8").endsWith("\n"), "The launcher did not write its process ids.", SharedMcpLauncherTests.UNBOUNDED);
     await Wait.until(() => existsSync(`${ids}.server`) && readFileSync(`${ids}.server`, "utf8").length > 0, "The server did not write its process ids.", SharedMcpLauncherTests.UNBOUNDED);
-    const [watch = 0, server = 0] = readFileSync(ids, "utf8").trimEnd().split(" ").map(Number);
-    const startedByServer = Number(readFileSync(`${ids}.server`, "utf8"));
+    const [watchId = 0, serverId = 0] = readFileSync(ids, "utf8").trimEnd().split(" ").map(Number);
+    const [watch, server, startedByServer] = await Promise.all([watchId, serverId, Number(readFileSync(`${ids}.server`, "utf8"))].map(t => ProcessIdentity.readAsync(t)));
     const died = once(launcher, "exit");
     launcher.kill();
     await died;
     const host = new FakeLauncherHost();
-    host.pid = watch;
+    host.pid = watchId;
     host.ppid = Number(launcher.pid);
 
     try {
       const running = new SharedMcpLauncher("win32", { ...process.env }, "node", "launch.js", host).runAsync(true, ["--watch"]);
       host.stdin.end();
       await running;
-      await Wait.until(() => !SharedMcpLauncherTests.runs(server), "The server process still ran.", SharedMcpLauncherTests.UNBOUNDED);
-      await Wait.until(() => !SharedMcpLauncherTests.runs(startedByServer), "The process the server started still ran.", SharedMcpLauncherTests.UNBOUNDED);
+      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(server), "The server process still ran.", SharedMcpLauncherTests.ENDING);
+      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(startedByServer), "The process the server started still ran.", SharedMcpLauncherTests.ENDING);
 
-      Assert.isTrue(SharedMcpLauncherTests.runs(watch));
+      Assert.isTrue(await SharedMcpLauncherTests.holdsAsync(watch));
     }
     finally {
-      for (const id of [watch, server, startedByServer].filter(t => SharedMcpLauncherTests.runs(t)))
-        process.kill(id);
+      for (const identity of [watch, server, startedByServer])
+        if (!Object.isUndefined(identity) && await SharedMcpLauncherTests.holdsAsync(identity))
+          process.kill(identity.processId);
     }
   }
 
@@ -570,7 +572,7 @@ export class SharedMcpLauncherTests {
 
       const answer = spawnSync(String(powershell?.command), ["-NoProfile", "-NonInteractive", "-Command",
         `${script}; [Console]::Out.Write('${SharedMcpLauncherTests.MODULES}' + @(Get-Module).Count)`], { encoding: "utf8" });
-      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(child), "The exited server's child still ran.", SharedMcpLauncherTests.UNBOUNDED);
+      await Wait.untilAsync(async () => !await SharedMcpLauncherTests.holdsAsync(child), "The exited server's child still ran.", SharedMcpLauncherTests.ENDING);
 
       Assert.areEqual(JSON.stringify([0, true, 0, `${SharedMcpLauncherTests.MODULES}0`]), JSON.stringify([server.status, kept, answer.status, answer.stdout.trim()]));
     }
