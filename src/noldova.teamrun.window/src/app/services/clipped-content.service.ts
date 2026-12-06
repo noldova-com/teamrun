@@ -28,6 +28,7 @@ export class ClippedContentService {
   private readonly failedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly shown: WeakMap<Message, ShownMessage> = new WeakMap();
   private readonly calls: Map<string, readonly number[]> = new Map();
+  private readonly holders: Map<object, string> = new Map();
 
   public withLoaded(message: Message): Message {
     if (!message.details.some(t => t.clips.length > 0))
@@ -66,11 +67,16 @@ export class ClippedContentService {
     await Promise.all(details.map(t => this.loadDetailAsync(message.id, t)));
   }
 
-  public loadShown(message: Message): void {
+  public loadShown(holder: object, message: Message): void {
     const shown = message.details.filter(t => t.clips.length > 0 && (ClippedContentService.SHOWN_KINDS.includes(t.kind)
       || t.clips.every(u => ClippedContentService.isImage(u.segments()))));
+    this.holders.set(holder, message.id);
     for (const detail of shown)
       void this.loadDetailAsync(message.id, detail);
+  }
+
+  public release(holder: object): void {
+    this.holders.delete(holder);
   }
 
   private async loadDetailAsync(messageId: string, detail: MessageDetail): Promise<void> {
@@ -90,7 +96,11 @@ export class ClippedContentService {
         item = clip.filled(item, value);
       }
       const full = MessageDetail.fromJson(item);
-      this.loadedSignal.update(t => ClippedContentService.kept([...[...t].filter(([held]) => held !== key), [key, new LoadedDetail(clips, full, length)]]));
+      this.loadedSignal.update(t => {
+        const loaded = new Map(t);
+        loaded.delete(key);
+        return this.kept(loaded.set(key, new LoadedDetail(messageId, clips, full, length)), key);
+      });
     }
     catch {
       this.failedSignal.update(t => new Set([...t, key]));
@@ -117,17 +127,18 @@ export class ClippedContentService {
     }
   }
 
-  private static kept(entries: readonly (readonly [string, LoadedDetail])[]): ReadonlyMap<string, LoadedDetail> {
-    const lengths = entries.map(([, t]) => t.length);
-    let total = lengths.reduce((sum, t) => sum + t, 0);
-    let dropped = 0;
-    for (const length of lengths.slice(0, -1)) {
+  private kept(loaded: Map<string, LoadedDetail>, newest: string): ReadonlyMap<string, LoadedDetail> {
+    const held = new Set(this.holders.values());
+    let total = [...loaded.values()].reduce((sum, t) => sum + t.length, 0);
+    for (const [key, detail] of loaded) {
       if (total <= Resources.loadedContentLength)
         break;
-      total -= length;
-      dropped++;
+      if (key === newest || held.has(detail.messageId))
+        continue;
+      total -= detail.length;
+      loaded.delete(key);
     }
-    return new Map(entries.slice(dropped));
+    return loaded;
   }
 
   private static clipsOf(detail: MessageDetail): string {

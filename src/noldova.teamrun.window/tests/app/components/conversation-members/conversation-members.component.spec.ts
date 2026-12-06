@@ -12,8 +12,8 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, PlanUsage, PlanWindow,
-  PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
+  AbilityCell, AbilitySource, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ConversationListParams, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -26,6 +26,7 @@ import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { ExtraFoldersButton } from "../../../fixtures/extra-folders-button.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MenuItemColors } from "../../../fixtures/menu-item-colors.fixture";
@@ -501,6 +502,62 @@ describe("ConversationMembersComponent", () => {
     expect([context.count(MethodName.ChatFolderCheck), foldersButton().getAttribute("aria-label")]).toEqual([2, Resources.formatExtraFoldersLabel(2, 1)]);
     const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-extra-folders")).injector.get(TooltipDirective).text();
     expect(tooltip).toBe(`${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`);
+  });
+
+  it("keeps a missing folder shown, and asks for no new check, when the chat's record changes but its folders don't", async () => {
+    const folders = ["/work/api", "/work/gone"];
+    const chat = SampleData.conversation.withExtraFolders(folders, SampleData.timestamp);
+    const later = new DeferredResponse();
+    await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
+      .answer(MethodName.ConversationRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
+      .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1
+        ? new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson() : later.promise));
+
+    await store.addFolder(SampleData.conversation.id, "/work/gone");
+    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
+    const before = ExtraFoldersButton.of(fixture.debugElement);
+    await store.renameConversation(SampleData.conversation.id, "Renamed");
+    await settle();
+
+    const label = Resources.formatExtraFoldersLabel(2, 1);
+    expect(before).toEqual(new ExtraFoldersButton(label, true, `${label}: api, gone (missing)`));
+    expect([store.conversation(SampleData.conversation.id)?.title, context.count(MethodName.ChatFolderCheck)]).toEqual(["Renamed", 1]);
+    expect(ExtraFoldersButton.of(fixture.debugElement)).toEqual(before);
+  });
+
+  it("applies only the newest check's answer when a resync asks again for the same folders before the first check answers", async () => {
+    const chat = SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp);
+    const first = new DeferredResponse();
+    await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
+      .answer(MethodName.ConversationList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
+      .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? first.promise
+        : new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
+
+    await store.addFolder(SampleData.conversation.id, "/work/gone");
+    await Wait.until(() => expect(context.count(MethodName.ChatFolderCheck)).toBe(1));
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(context.count(MethodName.ChatFolderCheck)).toBe(2));
+    await settle();
+    first.resolve(new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson());
+    await first.promise;
+    await settle();
+
+    const label = Resources.formatExtraFoldersLabel(2, 0);
+    expect(ExtraFoldersButton.of(fixture.debugElement)).toEqual(new ExtraFoldersButton(label, false, `${label}: api, gone`));
+  });
+
+  it("drops the missing warning when the chat's only extra folder, a missing one, is removed", async () => {
+    await create(t => t.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/work/gone"], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.withExtraFolders([], SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson()));
+    await store.addFolder(SampleData.conversation.id, "/work/gone");
+    await Wait.until(() => expect(ExtraFoldersButton.of(fixture.debugElement).isMissing).toBe(true));
+
+    await store.removeFolder(SampleData.conversation.id, "/work/gone");
+    await settle();
+
+    expect([ExtraFoldersButton.of(fixture.debugElement), context.count(MethodName.ChatFolderCheck)])
+      .toEqual([new ExtraFoldersButton(Resources.addFolderLabel, false, Resources.addFolderLabel), 1]);
   });
 
   it("says in the folder menu when the chat's provider doesn't get extra folders, with its reason", async () => {
