@@ -102,6 +102,10 @@
   font-family: var(--nol-font-mono);
 }
 
+.wake-reply-markdown {
+  white-space: normal;
+}
+
 .wake-note {
   margin: 0;
   padding-inline-start: var(--nol-space-3);

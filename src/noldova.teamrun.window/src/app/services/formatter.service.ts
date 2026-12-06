@@ -451,12 +451,12 @@ export class FormatterService {
       return this.callOf(t, agent.isRunning && isOpen, rootPath, !agent.isRunning && isTracked && isOpen, false, isAwaiting && isOpen, isAsking, asked);
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
-    const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.lineSeparator);
+    const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
       ...output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
-      ...Object.isNull(this.subAgentPlanOf(message, detail.sequence)) ? {} : { hasOutputControl: true },
+      ...output.length === 0 && Object.isNull(this.subAgentPlanOf(message, detail.sequence)) ? {} : { hasOutputControl: true },
       children
     });
   }

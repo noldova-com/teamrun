@@ -35,16 +35,18 @@ import {
   ReplyPlan,
   ReplySummary
 } from "@noldova/teamrun.protocol";
-import { ThemeMode, VirtualListComponent } from "@noldova/ui.components.angular";
+import { ThemeMode, VirtualListAlign, VirtualListComponent } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { ActivityViewComponent } from "../../../../src/app/components/activity-view/activity-view.component";
 import { ChangesViewComponent } from "../../../../src/app/components/changes-view/changes-view.component";
 import { PlanViewComponent } from "../../../../src/app/components/plan-view/plan-view.component";
 import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-history-row/reply-history-row.component";
+import { ReplyHistoryComponent } from "../../../../src/app/components/reply-history/reply-history.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
+import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -278,6 +280,33 @@ describe("ReplyHistoryComponent", () => {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
     expect(reveals).not.toHaveBeenCalled();
+  });
+
+  it("puts the opened reply back at the top of the Plan view in the frame after a row is measured while it stays pinned", async () => {
+    const opened = reply("r8", 16, [planText(0, "Plan 8")]);
+    replies = Array.from({ length: 20 }, (_, i) => i === 8 ? opened : reply(`r${i}`, i * 2, [planText(0, `Plan ${i}`)]));
+    await create(PlanViewComponent, false, 2);
+    element().style.display = "block";
+    element().style.height = "300px";
+    store.focusPlan(opened);
+    await store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(texts(`${current} .nol-markdown-view`)).toEqual(["Plan 8"]), MarkdownWait.coldImport);
+    await settle();
+    const history = fixture.debugElement.query(By.directive(ReplyHistoryComponent)).injector.get(ReplyHistoryService);
+    const reveals = vi.spyOn(fixture.debugElement.query(By.directive(VirtualListComponent)).injector.get(VirtualListComponent), "reveal");
+    let measured = false;
+    for (const row of fixture.debugElement.queryAll(By.directive(ReplyHistoryRowComponent)))
+      row.injector.get(ReplyHistoryRowComponent).resized.subscribe(() => {
+        measured = true;
+      });
+
+    element().style.width = "20rem";
+    await Wait.until(() => expect(measured).toBe(true));
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+    const index = history.source()?.items.findIndex(t => t.preview.id === "r8") ?? -1;
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(reveals).toHaveBeenCalledWith(index, VirtualListAlign.Start);
   });
 
   it("shows the last reply whose card opened when another opens while the Plan view still looks for the first", async () => {
