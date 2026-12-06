@@ -10,9 +10,10 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
+import { DetailKind, type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
+  ButtonSize,
   ButtonVariant,
   type LinkOpenEvent,
   type MessageAuthor as Author,
@@ -22,7 +23,8 @@ import {
   MessageSelectionLook,
   MessageSlot,
   MessageSlotDirective,
-  MessageTimeFormat
+  MessageTimeFormat,
+  ToolCallOutputState
 } from "@noldova/ui.components.angular";
 
 import type { ActivityEntry } from "../../models/activity-entry";
@@ -47,7 +49,7 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
   providers: [ImageViewerService.provider, ReplyLinksService],
   host: { "[class.nol-teamrun-reply-plan-row]": "panel() === planPanel" },
   templateUrl: "./reply-history-row.component.html",
-  styleUrl: "./reply-history-row.component.css"
+  styleUrls: ["../note-line.css", "./reply-history-row.component.css"]
 })
 export class ReplyHistoryRowComponent {
   private readonly history: ReplyHistoryService = inject(ReplyHistoryService);
@@ -78,6 +80,7 @@ export class ReplyHistoryRowComponent {
   protected readonly raisedSelection: MessageSelectionLook = MessageSelectionLook.Raised;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly loading: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly message: Signal<Message> = computed(() => this.clipped.withLoaded(this.details() ?? this.summary().preview));
@@ -85,8 +88,11 @@ export class ReplyHistoryRowComponent {
   protected readonly activityFiles: Signal<readonly FileChangeSummary[]> = computed(() => this.summary().files.filter(t => !t.commandOutput));
   protected readonly edits: Signal<readonly FileEdit[] | null> = computed(() => {
     const details = this.details();
-    return Object.isNull(details) ? null : new FileChangeReader().editsOf(details);
+    return Object.isNull(details) ? null : new FileChangeReader().editsOf(this.message());
   });
+  protected readonly clippedChanges: Signal<readonly number[]> = computed(() => Object.isNull(this.details()) ? []
+    : this.message().details.filter(t => t.kind === DetailKind.FileChange && t.clips.length > 0).map(t => t.sequence));
+  protected readonly isClippedFailed: Signal<boolean> = computed(() => this.clipped.stateOf(this.message().id, this.clippedChanges()) === ToolCallOutputState.Failed);
   protected readonly author: Signal<string> = computed(() => this.formatter.authorLabel(this.summary().preview, this.store.kinds(), this.store.providers()));
   protected readonly replyAuthor: Signal<Author> = computed(() =>
     this.formatter.replyAuthor(this.summary().preview, this.store.kinds(), this.store.providers(),
@@ -167,6 +173,10 @@ export class ReplyHistoryRowComponent {
 
   protected openFile(target: string): void {
     this.links.openFile(target, this.message(), this.rootPath());
+  }
+
+  protected retryClipped(): void {
+    void this.clipped.loadAsync(this.message(), this.clippedChanges());
   }
 
   protected retry(): void {

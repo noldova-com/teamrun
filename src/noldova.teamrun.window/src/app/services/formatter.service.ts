@@ -438,7 +438,7 @@ export class FormatterService {
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
     return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(title) ? fallback : title, FormatterService.kindOf(this.categoryOf(detail)),
       status, { ...(Object.isNull(shell) ? {} : { input: shell }),
-        ...(clips.length > 0 ? { outputState: Object.isNull(messageId) || Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(messageId, [detail.sequence, ...clips.filter(t => t !== detail.sequence)]) }
+        ...(clips.length > 0 ? { outputState: Object.isNull(messageId) || Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(messageId, detail.sequence, clips.filter(t => t !== detail.sequence)) }
           : Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }),
         ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
         ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),

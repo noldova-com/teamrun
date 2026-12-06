@@ -588,6 +588,9 @@ export class Resources {
   public static readonly activitySlot: string = "activity";
   public static readonly stepsSlot: string = "steps";
   public static readonly filesSlot: string = "files";
+  public static readonly clippedFilesSlot: string = "clippedFiles";
+  public static readonly loadingRestLabel: string = "Loading the rest…";
+  public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly attachedImagesSlot: string = "attachedImages";
@@ -2804,6 +2807,10 @@ export class Resources {
 
   public static formatImageSlot(key: number): string {
     return `image-${key}`;
+  }
+
+  public static formatClippedSlot(key: number): string {
+    return `clipped-${key}`;
   }
 
   public static formatPlanProgress(done: number, total: number): string {

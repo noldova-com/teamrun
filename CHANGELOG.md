@@ -11,6 +11,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **Listing a long chat:** listing a chat's messages through `teamrun.messageList` no longer fails on a chat too large for one frame: the list keeps messages from the oldest up to 1 MiB, at least one, and the caller reads on after the last one it got (#632).
 - **Many large images:** a chat whose shown rows load more than 64 MiB of long texts and images, such as about 25 large screenshots, no longer loads them again and again without end; each loads once and stays while its row shows (#637).
+- **Long texts and diffs:** a long reply text still loading, or failing to load, says how much of it shows, with Retry when it failed; a long diff of a reply's files loads in full by itself; `teamrun.listMessages` says when a text is cut and how to read the rest; and a value that grew while it was loading loads again (#638).
 
 ## 0.0.17
 

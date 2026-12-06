@@ -29,8 +29,8 @@ import {
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ApprovalKind, ApprovalStatus, type Conversation, DetailKind, FileChangeReader, type FileEdit, MentionResolver, type Message, MessageAuthor, type MessageDetail, MessageStatus, type Page,
-  PermissionPayload, type ReplyPlan, TeammateMention, WrittenImageReader
+  ApprovalKind, ApprovalStatus, ContentClip, type Conversation, DetailKind, FileChangeReader, type FileEdit, MentionResolver, type Message, MessageAuthor, type MessageDetail, MessageStatus, type Page,
+  PermissionPayload, type ReplyPlan, Resources as ProtocolResources, TeammateMention, WrittenImageReader
 } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
@@ -66,6 +66,7 @@ import {
   ShellRunOutputDirective,
   type ShellRunState,
   SpinnerComponent,
+  ToolCallOutputState,
   TooltipDirective
 } from "@noldova/ui.components.angular";
 
@@ -81,6 +82,7 @@ import { ScrollReveal } from "../../models/scroll-reveal";
 import { ApprovalPermission } from "../../models/approval-permission";
 import { ChatIds } from "../../models/chat-ids";
 import { ChatLinks } from "../../models/chat-links";
+import { ClippedText } from "../../models/clipped-text";
 import { KeyedImage } from "../../models/keyed-image";
 import { KeyedMissingImage } from "../../models/keyed-missing-image";
 import { MarkdownImageSource } from "../../models/markdown-image-source";
@@ -186,6 +188,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly loading: ToolCallOutputState = ToolCallOutputState.Loading;
+  protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly start: OverlayAlignment = OverlayAlignment.Start;
   protected readonly column: MessageLayout = MessageLayout.Column;
@@ -252,6 +256,12 @@ export class HistoryMessageComponent implements OnInit {
       segments.at(-1)?.kind === SegmentKind.Activity);
   });
   protected readonly edits: Signal<readonly FileEdit[]> = computed(() => new FileChangeReader().editedFilesOf(this.message()));
+  protected readonly clippedTexts: Signal<readonly ClippedText[]> = computed(() => this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => {
+    const clip = t.clips.find(u => u.path === ContentClip.pathOf([ProtocolResources.textField]));
+    return Object.isUndefined(clip) ? [] : [new ClippedText(t.sequence, t.text.length, clip.length)];
+  }));
+  protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
+    this.message().details.filter(t => t.kind === DetailKind.FileChange && t.clips.length > 0).map(t => t.sequence));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
     const message = this.message();
@@ -515,6 +525,18 @@ export class HistoryMessageComponent implements OnInit {
     return Resources.formatImageSlot(key);
   }
 
+  protected clippedSlotOf(sequence: number): string {
+    return Resources.formatClippedSlot(sequence);
+  }
+
+  protected clippedStateOf(sequences: readonly number[]): ToolCallOutputState {
+    return this.clipped.stateOf(this.message().id, sequences);
+  }
+
+  protected retryClipped(sequences: readonly number[]): void {
+    void this.clipped.loadAsync(this.message(), sequences);
+  }
+
   protected planSlotOf(key: number): string {
     return Resources.formatPlanSlot(key);
   }
@@ -710,6 +732,8 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.pagesSlot));
     if (this.edits().length > 0)
       blocks.push(new MessageSlot(Resources.filesSlot));
+    if (this.edits().length > 0 && this.clippedChanges().length > 0)
+      blocks.push(new MessageSlot(Resources.clippedFilesSlot));
     if (this.writtenImages().length > 0)
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
     if (unplaced.has(latest))
@@ -750,7 +774,7 @@ export class HistoryMessageComponent implements OnInit {
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment))];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
-      return [new MessageText(this.linkedText(segment.key, segment.detail.text))];
+      return [new MessageText(this.linkedText(segment.key, segment.detail.text)), ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
       return this.planBlocks(segment.key);
     if (this.generatedImages().has(segment.key) || this.missingImages().some(t => t.key === segment.key))
@@ -768,7 +792,11 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private ownBlocks(): readonly MessageBlock[] {
-    return [...this.attachmentBlocks(), ...this.message().details.filter(t => t.kind === DetailKind.Text).map(t => new MessageText(t.text))];
+    return [...this.attachmentBlocks(), ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)])];
+  }
+
+  private clippedBlocks(detail: MessageDetail): readonly MessageBlock[] {
+    return this.clippedTexts().some(t => t.sequence === detail.sequence) ? [new MessageSlot(this.clippedSlotOf(detail.sequence))] : [];
   }
 
   private attachmentBlocks(): readonly MessageBlock[] {

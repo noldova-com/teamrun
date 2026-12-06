@@ -54,7 +54,7 @@ describe("ClippedContentService", () => {
     });
 
     expect(service.withLoaded(message)).toBe(message);
-    expect(service.outputStateOf("m1", [1])).toBe(ToolCallOutputState.Idle);
+    expect(service.outputStateOf("m1", 1, [])).toBe(ToolCallOutputState.Idle);
     await service.loadCallAsync(message, "1");
     const shown = service.withLoaded(message);
 
@@ -90,15 +90,15 @@ describe("ClippedContentService", () => {
     context.answer(MethodName.MessageContentRead, () => pending.promise);
 
     const loading = service.loadAsync(message, [1]);
-    await Wait.until(() => expect(service.outputStateOf("m1", [1])).toBe(ToolCallOutputState.Loading));
+    await Wait.until(() => expect(service.outputStateOf("m1", 1, [])).toBe(ToolCallOutputState.Loading));
     pending.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
     await loading;
-    const failed = service.outputStateOf("m1", [1]);
+    const failed = service.outputStateOf("m1", 1, []);
     context.answer(MethodName.MessageContentRead, () => new ContentRange("o", 0, false).toJson());
     await service.loadAsync(message, [1]);
 
     expect(failed).toBe(ToolCallOutputState.Failed);
-    expect(service.outputStateOf("m1", [1])).toBe(ToolCallOutputState.Failed);
+    expect(service.outputStateOf("m1", 1, [])).toBe(ToolCallOutputState.Failed);
     expect(context.count(MethodName.MessageContentRead)).toBe(2);
     expect(service.withLoaded(message)).toBe(message);
   });
@@ -117,6 +117,32 @@ describe("ClippedContentService", () => {
     expect(service.withLoaded(shown).details[3]?.payload).toEqual({ imageData: "whole" });
   });
 
+  it("loads on its own a clipped diff whole, past what a tool's output shows, and says it loads and failed from its own step", async () => {
+    const range = 1024 * 1024;
+    const total = Resources.outputShownLength + range;
+    const change = new MessageDetail(2, DetailKind.FileChange, "Changed files", { changes: [{ path: "a.ts", kind: "update", diff: "@@" }] }, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), total)]);
+    const shown = message.withDetails([...message.details, change]);
+    const pending = new DeferredResponse();
+    context.answer(MethodName.MessageContentRead, () => pending.promise);
+    service.loadShown(service, shown);
+    await Wait.until(() => expect(service.stateOf("m1", [1, 2])).toBe(ToolCallOutputState.Loading));
+    pending.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => expect(service.stateOf("m1", [2])).toBe(ToolCallOutputState.Failed));
+    const others = service.stateOf("m1", [1]);
+    context.answer(MethodName.MessageContentRead, t => {
+      const next = Math.min(total, MessageContentReadParams.fromJson(t).offset + range);
+      return new ContentRange("x".repeat(range), next, next === total).toJson();
+    });
+
+    await service.loadAsync(shown, [2]);
+
+    expect(others).toBe(ToolCallOutputState.Idle);
+    expect(context.count(MethodName.MessageContentRead)).toBe(1 + total / range);
+    expect(service.withLoaded(shown).details[2]?.payload).toEqual({ changes: [{ path: "a.ts", kind: "update", diff: "x".repeat(total) }] });
+    expect(service.stateOf("m1", [2])).toBe(ToolCallOutputState.Idle);
+  });
+
   it("loads a call whose card named no steps of its own from the call's own step", async () => {
     const output = new MessageDetail(2, DetailKind.Command, "> ls", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 5)]);
     const shown = message.withDetails([...message.details, output]);
@@ -126,6 +152,24 @@ describe("ClippedContentService", () => {
 
     expect(context.requests.map(t => MessageContentReadParams.fromJson(t.parameters).sequence)).toEqual([2]);
     expect(service.withLoaded(shown).details[2]?.text).toBe("whole");
+  });
+
+  it("loads a shown value's new clips while loads for its earlier clips still run, and lets an earlier load neither store nor fail it", async () => {
+    const versions = [5, 6, 7].map(t => message.withDetails([...message.details,
+      new MessageDetail(2, DetailKind.Text, "t", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", t)])]));
+    const reads = [new DeferredResponse(), new DeferredResponse(), new DeferredResponse()];
+    const pending = [...reads];
+    context.answer(MethodName.MessageContentRead, () => pending.shift()?.promise ?? new ContentRange(String.empty, 0, true).toJson());
+
+    for (const version of versions)
+      service.loadShown(service, version);
+    await Wait.until(() => expect(context.count(MethodName.MessageContentRead)).toBe(3));
+    reads[0]?.resolve(new ContentRange("first", 5, true).toJson());
+    reads[1]?.reject(new Error("Gone."));
+    reads[2]?.resolve(new ContentRange("newest!", 7, true).toJson());
+    await Wait.until(() => expect(versions.map(t => service.withLoaded(t).details[2]?.text)).toEqual(["t", "t", "newest!"]));
+
+    expect(service.outputStateOf("m1", 2, [])).toBe(ToolCallOutputState.Idle);
   });
 
   it("reads a shown value once, not again while it loads or once it has loaded", async () => {

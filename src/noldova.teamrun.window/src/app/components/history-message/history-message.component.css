@@ -275,3 +275,7 @@
     color: LinkText;
   }
 }
+
+.clipped-note {
+  align-items: center;
+}
