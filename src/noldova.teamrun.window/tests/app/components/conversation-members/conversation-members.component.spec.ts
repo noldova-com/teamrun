@@ -583,15 +583,17 @@ describe("ConversationMembersComponent", () => {
     const lineHeight = Number.parseFloat(getComputedStyle(refusal).lineHeight);
     const text = document.createRange();
     text.selectNodeContents(refusal);
+    const line = refusal.getBoundingClientRect();
+    const frame = menu.getBoundingClientRect();
 
     expect(window.innerWidth).toBeGreaterThan(32 * rem);
     expect(Resources.formatExtraFoldersRefused("Codex", reason).length).toBeGreaterThan(140);
-    expect(box(menu).width).toBeLessThanOrEqual(32 * rem + 0.5);
-    AppearanceFixture.expectPixels(box(refusal).left, box(addLabel).left);
-    AppearanceFixture.expectPixels(box(refusal).right, box(menu).right - AppearanceFixture.measureLook("border-width"));
+    expect(frame.width).toBeLessThanOrEqual(32 * rem + 0.5);
+    AppearanceFixture.expectPixels(line.left, addLabel.getBoundingClientRect().left);
+    AppearanceFixture.expectPixels(line.right, frame.right - AppearanceFixture.measureLook("border-width"));
     expect(text.getClientRects().length).toBeGreaterThanOrEqual(2);
-    expect(box(refusal).height).toBeGreaterThanOrEqual(2 * lineHeight);
-    expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(box(refusal).right - end + 0.5);
+    expect(line.height).toBeGreaterThanOrEqual(2 * lineHeight);
+    expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(line.right - end + 0.5);
     expect(refusal.scrollWidth).toBeLessThanOrEqual(refusal.clientWidth);
   });
 
