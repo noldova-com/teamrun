@@ -7,12 +7,16 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+## 0.0.18
+
 ### Added
 
 - **Projects list:** a chat whose attached folder is missing or doesn't answer shows its title muted and a crossed-out folder after it, with the folder in its tooltip, as a project whose folder is gone does, so you see it before you send (#38).
 
 ### Changed
 
+- **Git pane:** a chat's Git pane looks at every repository the chat works in, with a picker: the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside such a folder; the repository you chose stays for each chat, after a restart too (#537).
+- **Checkpoints:** TeamRun ships Checkpoints 0.0.16, with Git 0.0.32, which takes the same checkpoints protocol: a checkpoint after many changes in a large folder reads only what changed since the one before, and no file again once it settles, so saving a checkpoint takes less time (#664).
 - **Plans view:** each plan folds to its header, with who wrote it, when, how many steps are done and Copy, from the header or by Enter or Space.
   A finished plan starts folded, and a running plan folds when it finishes, unless you opened it.
   While you read further up, a plan that finishes stays open until you're back at the end, so nothing moves under you.
@@ -26,6 +30,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Extra folders:** the folder button in a chat's header keeps showing a missing extra folder while the chat's record changes, such as when its title arrives, rather than losing the warning for a moment (#623).
 - **Woken replies:** a reply a background task woke joins the reply it continues from its first frame, even while its own task still runs, so the page no longer jumps when that task ends; the group's header counts the running tasks of all its replies (#682).
 - **Chat titles:** a chat's automatic title is in its first message's language, with no label such as "Titre de chat :", or the first characters stay (#624).
 - **Folder too large to checkpoint:** the note that no checkpoint was taken names its reason in plain words and shows once per chat until the reason changes; a folder too large to checkpoint shows it as a card you can dismiss, with a link to turn on Follow .gitignore files while that setting is off (#512).
@@ -70,10 +75,9 @@ The pull request that then names the version here on `main` also adds the releas
 - **Default layout:** a fresh install and Reset the layout put Git on the left, as a tab beside Explorer, which stays first and shows, and start the bottom dock, with Activity and Changes, collapsed to their icons; the right dock keeps Background tasks and Pages above Plans and Sub-agents, and a layout you changed stays as you left it (#606).
 - **Pages view:** page rows sit flat on the view as other lists' rows do, with the hover fill only while hovered or focused from the keyboard and the selected fill on the open page; a row's More button sits on its title's line, and the Pages tab no longer counts the chat's pages.
 - **Plans view:** each plan card's copy button stays shown, in the muted text color and in the text color while hovered or focused from the keyboard, so the step counts of cards side by side line up; the teammate's avatar is 1.25rem, the copy icon's size (#516).
-- **Quit and update with checkpoints:** TeamRun ships Checkpoints 0.0.16, whose checkpoints protocol Git takes too, so the app holds one copy of it; the question before quitting or updating also lists a checkpoint being saved, restored or deleted, and a store's housekeeping, such as "Saving a checkpoint of <folder>."; Stop cancels it as a cancel would, leaving no checkpoint from a stopped save.
-  A checkpoint after many changes in a large folder reads only what changed since the one before, and no file again once it settles, so saving a checkpoint takes less time (#664).
+- **Quit and update with checkpoints:** TeamRun ships Checkpoints 0.0.15, whose checkpoints protocol Git takes too, so the app holds one copy of it; the question before quitting or updating also lists a checkpoint being saved, restored or deleted, and a store's housekeeping, such as "Saving a checkpoint of <folder>."; Stop cancels it as a cancel would, leaving no checkpoint from a stopped save.
 - **Quit and update:** Noldova Desktop now asks before quitting or updating while work runs apart from a reply, naming each by its teammate: a background task, a sub-agent, or a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder; Stop ends the tasks and sub-agents, and Wait waits for them (#546).
-- **Git:** TeamRun ships Git 0.0.32 with code-editor 0.0.6 (#530, #497, #592, #601, #627, #618, #664):
+- **Git:** TeamRun ships Git 0.0.31 with code-editor 0.0.6 (#530, #497, #592, #601, #627, #618):
   - the Git pane's changed files, a pull request's Files tab and a commit's files start as a tree; Folders and List stay in each layout menu;
   - clicking a changed file's name opens its diff as a document in the center, where you edit the working tree and stage, unstage or revert each change from the bar at its start; the row's expand button still shows the diff inline;
   - a branch's pull request checks are read again while they run, and the question before quitting or updating lists a Git write still running, such as "Git: Rebasing in site";
