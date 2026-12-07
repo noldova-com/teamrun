@@ -64,7 +64,7 @@ export class ChainDeadlineTests {
   }
 
   @TestMethod
-  public async stopsThePartWhenTheDescriptionFails(): Promise<void> {
+  public async stopsThePartAndKeepsTheDeadlineWhenTheDescriptionFails(): Promise<void> {
     let stopped = 0;
 
     const failure = await Assert.throwsAsync(() => new ChainDeadline(1, 60_000).endedAsync(new Promise<void>(() => undefined), () => Promise.reject(new Error("No list.")),
@@ -74,7 +74,7 @@ export class ChainDeadlineTests {
         return Promise.resolve();
       }), Error);
 
-    Assert.areEqual("No list.", failure.message);
+    Assert.areEqual("No work ended within 1 ms.\nThe description failed: Error: No list.", failure.message);
     Assert.areEqual(1, stopped);
   }
 

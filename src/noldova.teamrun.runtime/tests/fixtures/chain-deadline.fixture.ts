@@ -22,13 +22,14 @@ export class ChainDeadline {
     try {
       lines.push(await describe());
     }
-    finally {
-      const stopping = stop().catch((error: unknown) => {
-        lines.push(`The part's deactivation failed: ${String(error)}`);
-      });
-      if (!await ChainDeadline.withinAsync(stopping, this.stopDeadline))
-        lines.push(`The part's deactivation didn't end within ${this.stopDeadline} ms.`);
+    catch (error) {
+      lines.push(`The description failed: ${String(error)}`);
     }
+    const stopping = stop().catch((error: unknown) => {
+      lines.push(`The part's deactivation failed: ${String(error)}`);
+    });
+    if (!await ChainDeadline.withinAsync(stopping, this.stopDeadline))
+      lines.push(`The part's deactivation didn't end within ${this.stopDeadline} ms.`);
     throw new Error(lines.join("\n"));
   }
 
