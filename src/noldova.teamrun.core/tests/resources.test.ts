@@ -241,8 +241,8 @@ export class ResourcesTests {
 
     Assert.areEqual(15, note.split("\n").length);
     Assert.isTrue(note.includes("\nIn an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
-      + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time "
-      + "with `wake_when_done`, ending your turn after each, and reach a deeper teammate through the report who manages it.\n"));
+      + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
+      + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it.\n"));
     Assert.isTrue(note.includes("\nA read-only mode refuses `teamrun_send_message`, so in one, answer such a message in your reply instead.\n"));
     Assert.isTrue(note.includes("\nTeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
       + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization.\n`teamrun_list_messages` lists a chat's latest messages: "));

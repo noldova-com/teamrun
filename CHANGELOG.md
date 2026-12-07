@@ -22,6 +22,7 @@ The pull request that then names the version here on `main` also adds the releas
   The "Worked for" line stays as the reply's status, with its time, spinner and live step, and no longer opens anything; a reply's wakes fold their runs in their own places too, and Copy copies the whole reply, in both modes.
   The new Show only a reply's last text setting, under Settings › TeamRun › Chat details and off by default, brings back the fold from before: a finished reply shows only its last text, and the rest folds under "Worked for".
   With it on, a working reply's newest text shows in its live step line, which each new text or step takes in turn, so the page doesn't jump as texts and steps alternate, and its answer shows once it ends (#661).
+- **Leads hear back from their reports:** a teammate that hands work to one of its direct reports with `teamrun_message_report` is always woken with a new turn and the replies' last text once they, and their hand-offs in that chat, end; the tool no longer takes `wake_when_done`, and `teamrun_send_message` still wakes only when asked (#678).
 
 ### Fixed
 

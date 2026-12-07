@@ -382,8 +382,8 @@ export class Resources {
     + "the units you are in or lead, your direct reports, and their and your manager's Organization chats (null when none exists yet), "
     + "and the chats placed under you.";
   public static readonly messageReportDescription: string = "Sends a message as from you to one of your direct reports in its Organization chat, "
-    + "opening that chat when it doesn't exist yet and asking the person as teamrun_send_message does; pass work down one report at a time, "
-    + "and with wake_when_done end your turn, and a new turn brings the replies' last text once they end.";
+    + "opening that chat when it doesn't exist yet and asking the person as teamrun_send_message does; pass work down one report at a time "
+    + "and end your turn, since a new turn always brings the replies' last text once they end.";
   public static readonly renameChatDescription: string = "Renames a chat.";
   public static readonly moveChatDescription: string = "Moves a chat to another project.";
   public static readonly deleteChatDescription: string = "Deletes a chat and its messages, after the person allows it.";
@@ -629,6 +629,10 @@ export class Resources {
 
   public static formatWindowsShellCommand(command: string): string {
     return `"${command}"`;
+  }
+
+  public static formatBlankArgument(name: string): string {
+    return `The argument ${name} needs text that isn't blank, so nothing changed.`;
   }
 
   public static formatHandlerMissing(name: string): string {

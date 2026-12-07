@@ -11,6 +11,7 @@ import { type IMethodHandler, type IToolHandler, RequestContext, type ToolCall, 
 import { JsonReader } from "@noldova/context.json";
 import "@noldova/context.core";
 
+import { ToolArguments } from "../models/tool-arguments.js";
 import { Resources } from "../resources.js";
 import { MethodFailures } from "./method-failures.js";
 import { OrganizationPlaceTool } from "./organization-place-tool.js";
@@ -28,10 +29,14 @@ export class ReportTool implements IToolHandler {
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
+    const input = JsonReader.fromValue(call.arguments);
+    const text = ToolArguments.readNonBlank(input, Resources.textArgument);
     const payload = {
       [Resources.teammateIdField]: OrganizationPlaceTool.callerOf(call),
-      [Resources.reportIdField]: call.arguments[Resources.teammateIdArgument] as string,
-      [Resources.organizationIdField]: (call.arguments[Resources.organizationIdArgument] as string | undefined) ?? null
+      [Resources.reportIdField]: ToolArguments.readNonBlank(input, Resources.teammateIdArgument),
+      [Resources.organizationIdField]: input.hasField(Resources.organizationIdArgument)
+        ? ToolArguments.readNonBlank(input, Resources.organizationIdArgument)
+        : null
     };
     let opened;
     try {
@@ -40,8 +45,10 @@ export class ReportTool implements IToolHandler {
     catch (error) {
       throw new ToolFailureException(MethodFailures.ofRefusable(this.moduleId, error));
     }
-    const sent = await this.send.sendToAsync(call, opened.readNonBlankString(Resources.conversationIdField), Resources.messageReportTool);
+    const sent = await this.send.sendToAsync(call, opened.readNonBlankString(Resources.conversationIdField), text, Resources.messageReportTool,
+      true);
     const result = { ...opened.toJson(), [Resources.sentField]: sent };
+
     return new ToolResult([ToolContent.fromText(JSON.stringify(result), Resources.formatToolOrigin(Resources.messageReportTool))]);
   }
 }
