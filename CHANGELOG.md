@@ -7,6 +7,12 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Changed
+
+- **How a reply folds:** a reply keeps every text it writes in its place, in the order written, and folds only its steps: each run of steps between two texts, or before the first or after the last, folds into a line of its own that names what the run did and opens to show just that run.
+  Before, a finished reply folded every text written before its last step under "Worked for", so an answer written early in a reply was hidden.
+  The "Worked for" line stays as the reply's status, with its time, spinner and live step, and no longer opens anything; a reply's wakes fold their runs in their own places too, and Copy copies every text (#661).
+
 ### Fixed
 
 - **Listing a long chat:** listing a chat's messages through `teamrun.messageList` no longer fails on a chat too large for one frame: the list keeps messages from the oldest up to 1 MiB, at least one, and the caller reads on after the last one it got (#632).

@@ -70,7 +70,7 @@
   font-family: var(--nol-font-mono);
 }
 
-.activity-toggle,
+.run-toggle,
 .activity-label {
   margin: 0;
   color: var(--nol-text-muted);
@@ -78,7 +78,7 @@
   line-height: var(--nol-line-label);
 }
 
-.activity-toggle {
+.run-toggle {
   display: inline-flex;
   align-items: center;
   gap: var(--nol-space-1);
@@ -91,11 +91,11 @@
   cursor: pointer;
 }
 
-.activity-toggle:hover {
+.run-toggle:hover {
   color: var(--nol-text);
 }
 
-.activity-chevron {
+.run-chevron {
   flex: none;
 }
 

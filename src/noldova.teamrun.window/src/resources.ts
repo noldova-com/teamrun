@@ -586,7 +586,6 @@ export class Resources {
   public static readonly emptyHistoryText: string = "Say what you need; the team replies here.";
   public static readonly noConversationText: string = "Choose or create a chat.";
   public static readonly activitySlot: string = "activity";
-  public static readonly stepsSlot: string = "steps";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
@@ -2800,6 +2799,10 @@ export class Resources {
 
   public static formatShowMoreFiles(count: number): string {
     return count === 1 ? "Show 1 more file" : `Show ${count} more files`;
+  }
+
+  public static formatRunSlot(key: number): string {
+    return `run-${key}`;
   }
 
   public static formatErrorSlot(key: number): string {

@@ -522,7 +522,7 @@ describe("HistoryComponent", () => {
       await update(steer(), EventName.MessageCreated);
       await until(() => expect(steered()?.textContent).toContain("Keep it short."));
       expect(steered()?.classList.contains("nol-message-bubble")).toBe(true);
-      expect([partOf("First part."), isAbove(replyHost()?.querySelector(".activity-line"), steered())]).toEqual([undefined, true]);
+      expect([isAbove(partOf("First part."), steered()), isAbove(replyHost()?.querySelector(".activity-line"), steered())]).toEqual([true, true]);
       expect([hiddenRow()?.getBoundingClientRect().height, hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
       expect([...element().querySelectorAll(".nol-markdown-view")].filter(t => t.textContent?.trim() === "Keep it short." && t.getClientRects().length > 0)).toHaveLength(1);
 
@@ -878,6 +878,8 @@ describe("HistoryComponent", () => {
       await Wait.settled(revealed, "The part reveal", { timeout: revealLimit });
       await settle();
       expect(row()?.querySelector("[aria-expanded='true']")).not.toBeNull();
+      expect([...(slotOf(11)?.querySelectorAll(".run-toggle") ?? [])].map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
+      expect([...(slotOf(11)?.querySelectorAll("p") ?? [])].some(t => t.textContent?.trim() === "Looking." && Object.isNull(t.closest("nol-teamrun-activity-block")))).toBe(true);
       shown();
       const readerTop = view.scrollTop - 200;
       if (reader) {
@@ -991,7 +993,7 @@ describe("HistoryComponent", () => {
         await settle();
       };
 
-      it("keeps a reader at the feed's end at the end as the line appears and its text folds, and as it goes, and the list's height follows the reply's", async () => {
+      it("keeps a reader at the feed's end at the end as the line and the run after the text appear, and as the line goes, and the list's height follows the reply's", async () => {
         await work("left-step-end");
         const scroll = (): number => viewport()?.scrollHeight ?? Number.NaN;
         const height = heightOf();
@@ -1001,8 +1003,8 @@ describe("HistoryComponent", () => {
         await appear("left-step-end");
 
         expect(fromEnd()).toBeLessThanOrEqual(1);
-        expect(heightOf()).toBeLessThan(height);
-        expect(paragraph("Paragraph 29")).toBeUndefined();
+        expect(heightOf()).toBeGreaterThan(height);
+        expect(paragraph("Paragraph 29")).toBeDefined();
         expect(Math.abs((scroll() - scrolled) - (heightOf() - height))).toBeLessThan(1);
         const shownHeight = heightOf();
         const shownScroll = scroll();
@@ -1059,34 +1061,41 @@ describe("HistoryComponent", () => {
         await settle();
       };
 
-      it("keeps a working reply's text unfolded while the reader is scrolled up as its next step starts, and folds it once they are back at the end", async () => {
+      it("keeps a working reply's text shown and the paragraph a reader is on where it was in every painted frame as its next step starts while they are scrolled up, and opens no run once they are back", async () => {
         const id = "left-step-later";
         await work(id);
-        await readAsync(() => paragraph("Paragraph 4"));
+        const inside = await readAsync(() => paragraph("Paragraph 4"));
 
-        await appear(id);
-        expect([paragraph("Paragraph 4") === undefined, paragraph("Paragraph 29") === undefined]).toEqual([false, false]);
+        const moved = await paintedAsync(inside, () => appear(id));
+        const scrolledUp = [paragraph("Paragraph 4") === undefined, paragraph("Paragraph 29") === undefined,
+          [...(slotOf(11)?.querySelectorAll(".run-toggle") ?? [])].map(t => t.getAttribute("aria-expanded"))];
 
         await backToEnd();
-        await until(() => expect(paragraph("Paragraph 29")).toBeUndefined());
         await settle();
+        expect(moved).toEqual([0]);
+        expect(scrolledUp).toEqual([false, false, ["false"]]);
+        expect([paragraph("Paragraph 4") === undefined, paragraph("Paragraph 29") === undefined,
+          [...(slotOf(11)?.querySelectorAll(".run-toggle") ?? [])].map(t => t.getAttribute("aria-expanded"))]).toEqual([false, false, ["false"]]);
         expect(fromEnd()).toBeLessThanOrEqual(1);
         expect(slotOf(11)?.querySelector(".activity-step")).not.toBeNull();
       });
 
-      it("keeps a reply's text unfolded when it ends while the reader is scrolled up, and folds it once they are back at the end", async () => {
+      it("keeps a reply's text shown and the paragraph a reader is on where it was in every painted frame when the reply ends while they are scrolled up, and opens no run once they are back", async () => {
         const id = "left-step-ended";
         await work(id);
-        await readAsync(() => paragraph("Paragraph 4"));
+        const inside = await readAsync(() => paragraph("Paragraph 4"));
+        const onScreen = (): number => Number.isNaN(inside()) ? Number.POSITIVE_INFINITY : inside();
         await appear(id);
 
-        await finish(id);
+        const moved = await paintedAsync(onScreen, () => finish(id));
+        expect(moved).toEqual([0]);
+        expect(Math.abs(onScreen() - 40)).toBeLessThan(1);
         expect([paragraph("Paragraph 4") === undefined, paragraph("Answer 29") === undefined]).toEqual([false, false]);
 
         await backToEnd();
-        await until(() => expect(paragraph("Paragraph 4")).toBeUndefined());
         await settle();
-        expect(paragraph("Answer 29")).toBeDefined();
+        expect([paragraph("Paragraph 4") === undefined, paragraph("Answer 29") === undefined]).toEqual([false, false]);
+        expect([...(slotOf(11)?.querySelectorAll(".run-toggle") ?? [])].map(t => t.getAttribute("aria-expanded"))).toEqual(["false"]);
         expect(fromEnd()).toBeLessThanOrEqual(1);
       });
 
@@ -1134,13 +1143,13 @@ describe("HistoryComponent", () => {
         await settle();
       };
 
-      it("keeps a reader at its end at the end, with no block left for the emptied text among its open steps", async () => {
+      it("keeps a reader at its end at the end, with no block left for the emptied text between its open steps", async () => {
         await work("left-cut-end");
-        slotOf(11)?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
+        slotOf(11)?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
         await fixture.whenStable();
         fixture.detectChanges();
         await until(() => expect(views()).toBe(3));
-        await until(() => expect(slotOf(11)?.querySelector("nol-teamrun-activity-block")?.textContent).toContain("Paragraph 29"));
+        await until(() => expect(slotOf(11)?.querySelector("nol-teamrun-activity-block")?.textContent).toContain("> make"));
         await settle();
         const view = viewport();
         view?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
@@ -1510,7 +1519,7 @@ describe("HistoryComponent", () => {
       : []), "the reply's height is fractional, so the scroll position settles up to 1 px on either side of the view's end").toEqual([]);
   });
 
-  it("keeps the top of the feed's last reply where it was when the reader opens its activity, and the reply grows downward", async () => {
+  it("keeps the top of the feed's last reply where it was when the reader opens a run of its steps, and the reply grows downward", async () => {
     vi.spyOn(Date, "now").mockReturnValue(clock.now());
     await open("c1");
     await until(() => expect(rowOf(4_999)).toBeDefined());
@@ -1523,10 +1532,10 @@ describe("HistoryComponent", () => {
     const top = offsetOf(5_000)!;
     const height = rowOf(5_000)!.getBoundingClientRect().height;
 
-    rowOf(5_000)!.querySelector<HTMLElement>(".activity-toggle")!.click();
+    rowOf(5_000)!.querySelector<HTMLElement>(".run-toggle")!.click();
     await settle();
 
-    expect(rowOf(5_000)!.querySelector(".activity-toggle")?.getAttribute("aria-expanded")).toBe("true");
+    expect(rowOf(5_000)!.querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("true");
     expect(rowOf(5_000)!.getBoundingClientRect().height).toBeGreaterThan(height + 8);
     expect(Math.abs(offsetOf(5_000)! - top)).toBeLessThan(1);
   });
@@ -2068,7 +2077,7 @@ describe("HistoryComponent", () => {
       expect(row.right).toBeLessThanOrEqual(reply.right + 0.5);
     });
 
-    it("draws the replies a teammate's wakes start inside its message, with one header and one Worked for that counts them all and grows while one runs, its spinner and step line, and a new header after a person's message", async () => {
+    it("draws the replies a teammate's wakes start inside its message, with one header and one Worked for that counts them all and grows while one runs, its spinner and step line, each reply's runs folded in their own places, and a new header after a person's message", async () => {
       const at = (seconds: number): string => new Date(Date.parse(SampleData.timestamp) + seconds * 1000).toISOString();
       const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, at(0));
       const step = new MessageDetail(2, DetailKind.Command, "> npm run build\nBuilt.",{ tool: "Bash", toolUseId: "b1" }, at(100));
@@ -2102,15 +2111,16 @@ describe("HistoryComponent", () => {
       expect(replies.map(t => [Object.isNull(replyOf(t)?.querySelector(".activity-spinner") ?? null), Object.isNull(replyOf(t)?.querySelector(".activity-step") ?? null)]))
         .toEqual([[true, true], [true, true], [false, false], [true, true]]);
 
-      replyOf("Started the build.")?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
+      expect(replies.map(t => replyOf(t)?.querySelectorAll(".run-toggle").length)).toEqual([0, 1, 0, 1]);
+      replyOf("The build passed.")?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
       clock.advance(10_000);
       await until(() => expect(workedLines()).toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("50s"), null]));
 
       expect(replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).not.toBeNull();
-      expect(replyOf("The tests are running.")?.querySelector(".activity-toggle")).toBeNull();
+      expect(replyOf("The tests are running.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
     });
 
-    it("joins a wake reply that comes while the chat is open to the message it continues, with its time, spinner and step line on that message's line, and opens its steps from there", async () => {
+    it("joins a wake reply that comes while the chat is open to the message it continues, with its time, spinner and step line on that message's line, and its steps folded in its own place", async () => {
       const at = (seconds: number): string => new Date(Date.parse(SampleData.timestamp) + seconds * 1000).toISOString();
       const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, at(0));
       const testing = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, at(110));
@@ -2134,15 +2144,16 @@ describe("HistoryComponent", () => {
       const follower = (): HTMLElement | undefined => replyOf("The tests are running.");
 
       expect([head(), follower()].map(t => t?.querySelector("nol-message")?.querySelectorAll(":scope > .nol-message-main > .nol-message-header").length)).toEqual([1, 0]);
-      expect(head()?.querySelector(".activity-text")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 30s"));
+      expect(head()?.querySelector(".activity-label")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 30s"));
       expect([head()?.querySelector(".activity-spinner"), head()?.querySelector(".activity-step")].map(t => Object.isNull(t ?? null))).toEqual([false, false]);
       expect(follower()?.querySelector(".activity-line")).toBeNull();
       clock.advance(10_000);
-      await until(() => expect(head()?.querySelector(".activity-text")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 40s")));
+      await until(() => expect(head()?.querySelector(".activity-label")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 40s")));
 
-      head()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
+      expect(head()?.querySelector(".run-toggle")).toBeNull();
+      follower()?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
       await until(() => expect(follower()?.querySelector("nol-teamrun-activity-block")).not.toBeNull());
-      expect(head()?.querySelector(".activity-step")).toBeNull();
+      expect(head()?.querySelector("nol-teamrun-activity-block")).toBeNull();
     });
 
     it("draws a wake that started no turn as its row with the wake's note below it, a lost or deleted chat's wake as no reply coming back, old or new, a deleted chat's replies that came back as received, and an old wake from its sender's chat or as its own chat's task, never with an ID", async () => {
