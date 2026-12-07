@@ -117,7 +117,7 @@ export class ReplyHistoryRowComponent {
   protected readonly isPlanFinished: Signal<boolean> = computed(() => this.plan()?.isUnfinished === false);
   protected readonly isPlanOpen: Signal<boolean> = computed(() => {
     const expansion = this.expansion();
-    return expansion.planChoice() ?? !(expansion.planFinished() ?? this.isPlanFinished());
+    return expansion.planChoice() ?? expansion.planFinished() !== true;
   });
 
   public readonly ensureDetails = (): Promise<boolean> => {
