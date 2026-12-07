@@ -9,14 +9,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type IModuleDatabase, type IToolDescriptor, type IToolHandler, Registration, ToolCall, ToolFailureException, type ToolResult } from "@noldova/desktop.runtime";
+import { type IModuleDatabase, type IModuleLog, type IToolDescriptor, type IToolHandler, Registration, ToolCall, ToolFailureException, type ToolResult } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { DataSource } from "@noldova/context.data";
 import type { SqlConnection } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
 import { PageAuthor } from "@noldova/teamrun.protocol";
-import { type IPagesHost, ModuleDatabaseConnection, Pages } from "@noldova/teamrun.runtime";
+import { type IPageToolRegistry, type IPagesHost, ModuleDatabaseConnection, Pages } from "@noldova/teamrun.runtime";
 
 import { MemoryModuleDatabase } from "./memory-module-database.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
@@ -53,7 +53,7 @@ export class FakePagesHost implements IPagesHost {
   }
 }
 
-export class PagesHarness implements Disposable {
+export class PagesHarness implements IPageToolRegistry, IModuleLog, Disposable {
   public static readonly show: string = "teamrun_show_page";
   public static readonly list: string = "teamrun_list_pages";
   public static readonly read: string = "teamrun_read_page";
@@ -93,7 +93,7 @@ export class PagesHarness implements Disposable {
   }
 
   public open(connection: SqlConnection): Pages {
-    this.pages = new Pages(connection, this.data, this.host, { write: t => this.lines.push(t) });
+    this.pages = new Pages(connection, this.data, this.host, this);
     this.pages.register("teamrun", this);
     return this.pages;
   }
@@ -101,6 +101,10 @@ export class PagesHarness implements Disposable {
   public register(descriptor: IToolDescriptor, handler: IToolHandler): Registration {
     this.handlers.set(descriptor.name, handler);
     return new Registration(() => undefined);
+  }
+
+  public write(message: string): void {
+    this.lines.push(message);
   }
 
   public handlerOf(name: string): IToolHandler {

@@ -11,17 +11,17 @@ import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, MethodFailureException, type RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import type { IProvidersService } from "@noldova/teamrun.core";
 import { ProviderUpdateParams } from "@noldova/teamrun.protocol";
 
+import type { IProviderLookup } from "../interfaces/i-provider-lookup.js";
 import { Resources } from "../resources.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 
 export class ProviderUpdateMethod implements IMethodHandler {
   private readonly method: IMethodHandler;
-  private readonly providers: Pick<IProvidersService, "findAsync">;
+  private readonly providers: IProviderLookup;
 
-  public constructor(method: IMethodHandler, providers: Pick<IProvidersService, "findAsync">) {
+  public constructor(method: IMethodHandler, providers: IProviderLookup) {
     this.method = method;
     this.providers = providers;
   }

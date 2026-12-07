@@ -42,6 +42,8 @@ export class PagesBoundaryCheck implements ICheck {
     ["services/pages/pages", "Pages"],
     ["interfaces/pages/i-pages-host", "IPagesHost"],
     ["interfaces/pages/i-pages-clock", "IPagesClock"],
+    ["interfaces/pages/i-pages-serving-context", "IPagesServingContext"],
+    ["interfaces/pages/i-page-tool-registry", "IPageToolRegistry"],
     ["models/pages/page", "Page"],
     ["models/pages/page-author", "PageAuthor"],
     ["models/pages/page-version", "PageVersion"],

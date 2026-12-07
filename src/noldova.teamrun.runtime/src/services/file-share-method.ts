@@ -6,16 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IMethodHandler, IRuntimePartContext, RequestContext } from "@noldova/desktop.runtime";
+import type { IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { AttachmentShare, MessageAttachment, Resources } from "@noldova/teamrun.protocol";
 
+import type { IFilesContext } from "../interfaces/i-files-context.js";
+
 export class FileShareMethod implements IMethodHandler {
   private readonly method: IMethodHandler;
-  private readonly context: Pick<IRuntimePartContext, "files">;
+  private readonly context: IFilesContext;
 
-  public constructor(method: IMethodHandler, context: Pick<IRuntimePartContext, "files">) {
+  public constructor(method: IMethodHandler, context: IFilesContext) {
     this.method = method;
     this.context = context;
   }
