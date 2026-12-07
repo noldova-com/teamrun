@@ -7,12 +7,12 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { type GrantedFile, type IFileShareOptions, type IMethodHandler, type IRuntimeFiles, type IRuntimePartContext, MethodFailureException, RequestContext }
+import { type GrantedFile, type IFileShareOptions, type IMethodHandler, type IRuntimeFiles, MethodFailureException, RequestContext }
   from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MessageAttachment } from "@noldova/teamrun.protocol";
-import { FileShareMethod } from "@noldova/teamrun.runtime";
+import { FileShareMethod, type IFilesContext } from "@noldova/teamrun.runtime";
 
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
@@ -28,7 +28,7 @@ class FileShare {
   }
 }
 
-class SharingFiles implements IRuntimeFiles, Pick<IRuntimePartContext, "files"> {
+class SharingFiles implements IRuntimeFiles, IFilesContext {
   public static readonly grant: string = "0123456789abcdef0123456789abcdef";
   private readonly refusal: Error | null;
   public readonly shares: FileShare[] = [];

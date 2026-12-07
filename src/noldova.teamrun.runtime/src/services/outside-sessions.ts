@@ -9,11 +9,10 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { SecretFailureReason, SecretFailures } from "@noldova/desktop.protocol";
-import { type IAppWindows, type IModuleSecrets, type IModuleSettings, MethodFailureException } from "@noldova/desktop.runtime";
+import { type IModuleSecrets, type IModuleSettings, MethodFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
-  type EventHub,
   type ILog,
   type IOutsideMessages,
   type ITimer,
@@ -23,19 +22,22 @@ import {
 import { ErrorCode, McpServer, type McpToolCallParams, type McpToolListParams, MessageSender, OutsideConnection } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
+import type { IAppWindowChanges } from "../interfaces/i-app-window-changes.js";
+import type { IEventSubscriptions } from "../interfaces/i-event-subscriptions.js";
 import type { IMcpEndpointHost } from "../interfaces/i-mcp-endpoint-host.js";
 import { Resources } from "../resources.js";
+import { EventCallback } from "./event-callback.js";
 import type { McpHttpEndpoint } from "./mcp-http-endpoint.js";
 
 export class OutsideSessions implements IMcpEndpointHost {
   private readonly settings: IModuleSettings;
   private readonly secrets: IModuleSecrets;
   private readonly outside: IOutsideMessages;
-  private readonly events: Pick<EventHub, "subscribe">;
+  private readonly events: IEventSubscriptions;
   private readonly timer: ITimer;
   private readonly endpointOf: () => McpHttpEndpoint;
   private readonly log: ILog;
-  private readonly appWindows: Pick<IAppWindows, "onChanged">;
+  private readonly appWindows: IAppWindowChanges;
   private unfollowWindows: () => void = () => undefined;
   private waitingForApp: boolean = false;
   private appChanges: number = 0;
@@ -48,8 +50,8 @@ export class OutsideSessions implements IMcpEndpointHost {
   private closed: boolean = false;
 
   public constructor(settings: IModuleSettings, secrets: IModuleSecrets, outside: IOutsideMessages,
-    events: Pick<EventHub, "subscribe">, timer: ITimer, endpointOf: () => McpHttpEndpoint, log: ILog,
-    appWindows: Pick<IAppWindows, "onChanged">) {
+    events: IEventSubscriptions, timer: ITimer, endpointOf: () => McpHttpEndpoint, log: ILog,
+    appWindows: IAppWindowChanges) {
     this.settings = settings;
     this.secrets = secrets;
     this.outside = outside;
@@ -282,7 +284,7 @@ export class OutsideSessions implements IMcpEndpointHost {
     this.waits = new AbortController();
   }
 
-  private static nextEventAsync(events: Pick<EventHub, "subscribe">, ended: AbortSignal): Promise<void> {
+  private static nextEventAsync(events: IEventSubscriptions, ended: AbortSignal): Promise<void> {
     return new Promise(resolve => {
       if (ended.aborted) {
         resolve();
@@ -293,7 +295,7 @@ export class OutsideSessions implements IMcpEndpointHost {
         ended.removeEventListener(Resources.abortEvent, done);
         resolve();
       };
-      const subscription = events.subscribe({ onEvent: done });
+      const subscription = events.subscribe(new EventCallback(done));
       ended.addEventListener(Resources.abortEvent, done);
     });
   }

@@ -17,7 +17,8 @@ import { PageMethodName, PageView } from "@noldova/teamrun.protocol";
 import { Pages } from "@noldova/teamrun.runtime";
 
 import { PagesHarness } from "../../fixtures/pages-harness.fixture.js";
-import { type PageAnswer, PagesServing } from "../../fixtures/pages-serving.fixture.js";
+import type { PageAnswer } from "../../fixtures/page-answer.fixture.js";
+import { PagesServing } from "../../fixtures/pages-serving.fixture.js";
 import { PipeAddressServer } from "../../fixtures/pipe-address-server.fixture.js";
 import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
 

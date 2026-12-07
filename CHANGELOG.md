@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Added
+
+- **Azure DevOps:** TeamRun ships Git's Azure DevOps module, so Settings › Accounts and hosts offers Azure DevOps, with a sign-in by Microsoft account or by personal access token, and a repository on Azure DevOps shows its branch's pull request and checks, the pull request's page and your work items (#714).
+
 ### Changed
 
 - **Working line at a reply's end:** with Show only a reply's last text off, a running reply's "Working for" line and live step sit at the reply's end, under its newest text or step and just above its time and Stop row, so new texts and steps appear above them; a finished reply's "Worked for" line stays there too.
@@ -49,6 +53,7 @@ The pull request that then names the version here on `main` also adds the releas
 - **Listing a long chat:** listing a chat's messages through `teamrun.messageList` no longer fails on a chat too large for one frame: the list keeps messages from the oldest up to 1 MiB, at least one, and the caller reads on after the last one it got (#632).
 - **Very large replies, approvals and waiting messages:** a reply of thousands of small steps, a write of a very large file waiting for approval, many open replies at once, reply panels of many such replies, and many or long messages waiting to be sent no longer stop a chat, a panel or the whole window from loading: a reply too large even with its long values cut is sent in parts that the window reads before it shows it, an approval shows the first 4 KB of each long value, and a waiting message cut to fit can be sent or removed but not edited (#639).
 - **Steps with very many short fields:** a step, approval or waiting message whose details hold very many short fields and no long list, such as 100,000 keys, no longer goes past the page that keeps a chat loading: its fields are cut from the end, as long lists already are (#652).
+- **Cut lists and fields read back:** a step's long list or many fields cut to fit the page now load back whole in the window when its card opens, as long outputs do (#658).
 - **Many large images:** a chat whose shown rows load more than 64 MiB of long texts and images, such as about 25 large screenshots, no longer loads them again and again without end; each loads once and stays while its row shows (#637).
 - **Long texts and diffs:** a long reply text or error still loading, or failing to load, says how much of it shows, and a long plan says it shows only its first part, with Retry when it failed; a sub-agent's card loads its long result rather than showing it cut; Copy on a long text loads the rest and copies it whole, or copies nothing and says so when it can't; a long diff of a reply's files loads in full by itself; `teamrun.listMessages` says when a text is cut and how to read the rest; and a value that grew while it was loading loads again (#638).
 - **Attachments:** at start-up, TeamRun no longer empties the folder of prepared attachments when it is reached through a link to a network share or a device, or one it can't read, as its other clean-ups of attachments already do (#64).

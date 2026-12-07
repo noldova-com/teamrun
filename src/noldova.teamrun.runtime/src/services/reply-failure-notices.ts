@@ -7,20 +7,22 @@
  */
 
 import { CommandRun, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
-import type { IRuntimePartContext, NotificationHandle } from "@noldova/desktop.runtime";
+import type { NotificationHandle } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import { type IEventListener, type IWindowsService, Resources as CoreResources } from "@noldova/teamrun.core";
+import { type IEventListener, Resources as CoreResources } from "@noldova/teamrun.core";
 import { ConversationIdParams, DetailKind, type Event, EventName, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
 
+import type { INotificationContext } from "../interfaces/i-notification-context.js";
+import type { IShownChats } from "../interfaces/i-shown-chats.js";
 import { Resources } from "../resources.js";
 
 export class ReplyFailureNotices implements IEventListener, Disposable {
-  private readonly context: Pick<IRuntimePartContext, "moduleId" | "postNotification" | "log">;
-  private readonly windows: Pick<IWindowsService, "isShown" | "onShown">;
+  private readonly context: INotificationContext;
+  private readonly windows: IShownChats;
   private readonly posted: Map<string, NotificationHandle> = new Map();
   private readonly stopShown: () => void;
 
-  public constructor(context: Pick<IRuntimePartContext, "moduleId" | "postNotification" | "log">, windows: Pick<IWindowsService, "isShown" | "onShown">) {
+  public constructor(context: INotificationContext, windows: IShownChats) {
     this.context = context;
     this.windows = windows;
     this.stopShown = windows.onShown(t => this.dismiss(t));

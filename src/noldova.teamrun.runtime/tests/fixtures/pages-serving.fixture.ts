@@ -6,30 +6,33 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type IncomingHttpHeaders, request } from "node:http";
+import { request } from "node:http";
 
 import { QualifiedName, WebViewFailure, WebViewFailureKind, WebViewInfo, WebViewPane } from "@noldova/desktop.protocol";
-import { EventChannel, type IMethodHandler, type IRuntimePartContext, RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
+import { EventChannel, type IMethodHandler, RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 import { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import type { IPagesServingContext } from "@noldova/teamrun.runtime";
 
-export type PageAnswer = { readonly status: number; readonly headers: IncomingHttpHeaders; readonly body: string };
+import { AllowedOrigins } from "./allowed-origins.fixture.js";
+import { PageAnswer } from "./page-answer.fixture.js";
+import { PublishedEvent } from "./published-event.fixture.js";
 
-export class PagesServing implements Pick<IRuntimePartContext, "moduleId" | "webViews" | "registerMethod" | "declareEvent"> {
+export class PagesServing implements IPagesServingContext {
   public readonly moduleId: string = "teamrun";
   public readonly webViews: FakeRuntimeWebViews = new FakeRuntimeWebViews();
   public readonly methods: Map<string, IMethodHandler> = new Map<string, IMethodHandler>();
   public readonly events: string[] = [];
-  public readonly published: (readonly [string, JsonValue])[] = [];
-  public readonly allowed: (readonly [string, readonly string[]])[] = [];
+  public readonly published: PublishedEvent[] = [];
+  public readonly allowed: AllowedOrigins[] = [];
   public failingEvent: string | null = null;
   public views: readonly WebViewInfo[] = [];
 
   public constructor() {
     this.webViews.answer("list", () => this.views);
     this.webViews.answer("setAllowedOriginsAsync", (id, origins) => {
-      this.allowed.push([id, origins]);
+      this.allowed.push(new AllowedOrigins(id, origins));
       return Promise.resolve();
     });
   }
@@ -53,7 +56,7 @@ export class PagesServing implements Pick<IRuntimePartContext, "moduleId" | "web
         headers: Object.isUndefined(host) ? {} : { host } }, response => {
         const chunks: Buffer[] = [];
         response.on("data", (chunk: Buffer) => chunks.push(chunk));
-        response.on("end", () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks).toString("utf8") }));
+        response.on("end", () => resolve(new PageAnswer(response.statusCode ?? 0, response.headers, Buffer.concat(chunks).toString("utf8"))));
       });
       sent.on("error", reject);
       sent.end();
@@ -69,7 +72,7 @@ export class PagesServing implements Pick<IRuntimePartContext, "moduleId" | "web
     return new EventChannel(payload => {
       if (this.failingEvent === name)
         throw new Error("The window is gone.");
-      this.published.push([name, payload]);
+      this.published.push(new PublishedEvent(name, payload));
     }, () => undefined);
   }
 
@@ -81,6 +84,6 @@ export class PagesServing implements Pick<IRuntimePartContext, "moduleId" | "web
   }
 
   public publishedOf(name: string): readonly JsonValue[] {
-    return this.published.filter(t => t[0] === name).map(t => t[1]);
+    return this.published.filter(t => t.name === name).map(t => t.payload);
   }
 }

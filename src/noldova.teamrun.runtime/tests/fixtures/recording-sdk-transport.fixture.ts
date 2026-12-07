@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
+import type { IMcpSdkTransport } from "@noldova/teamrun.runtime";
 
-export class RecordingSdkTransport implements Pick<StreamableHTTPServerTransport, "onmessage" | "onclose" | "start" | "send" | "close"> {
+export class RecordingSdkTransport implements IMcpSdkTransport {
   public readonly sent: JSONRPCMessage[] = [];
   public starts: number = 0;
   public closes: number = 0;

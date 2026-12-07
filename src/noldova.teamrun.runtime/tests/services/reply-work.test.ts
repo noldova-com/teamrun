@@ -7,10 +7,28 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ReplyWork, Resources } from "@noldova/teamrun.runtime";
+import { type IReplyRuns, ReplyWork, Resources } from "@noldova/teamrun.runtime";
 
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
+
+class IdleRuns implements IReplyRuns {
+  public activeRunCount: number = 1;
+  public calls: number = 0;
+  public readonly secondCall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private readonly idles: readonly Promise<void>[];
+
+  public constructor(idles: readonly Promise<void>[]) {
+    this.idles = idles;
+  }
+
+  public waitForIdle(): Promise<void> {
+    this.calls += 1;
+    if (this.calls === 2)
+      this.secondCall.resolve();
+    return this.idles[this.calls - 1] ?? new Promise<void>(() => undefined);
+  }
+}
 
 @TestClass
 export class ReplyWorkTests {
@@ -18,7 +36,7 @@ export class ReplyWorkTests {
   public holdsOneWorkItemWhileAReplyRunsAndEndsItWhenNoneDoes(): void {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
-    const engine = { activeRunCount: 1, waitForIdle: () => new Promise<void>(() => undefined) };
+    const engine = new IdleRuns([]);
     const work = new ReplyWork(context, engine);
 
     work.onEvent();
@@ -42,7 +60,7 @@ export class ReplyWorkTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
     const idle = Promise.withResolvers<void>();
-    const engine = { activeRunCount: 1, waitForIdle: () => idle.promise };
+    const engine = new IdleRuns([idle.promise]);
     const work = new ReplyWork(context, engine);
 
     work.onEvent();
@@ -63,7 +81,7 @@ export class ReplyWorkTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
     const idle = Promise.withResolvers<void>();
-    const engine = { activeRunCount: 1, waitForIdle: () => idle.promise };
+    const engine = new IdleRuns([idle.promise]);
     const work = new ReplyWork(context, engine);
 
     work.onEvent();
@@ -82,22 +100,12 @@ export class ReplyWorkTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
     const waits = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const second = Promise.withResolvers<void>();
-    let calls = 0;
-    const engine = {
-      activeRunCount: 1,
-      waitForIdle: (): Promise<void> => {
-        calls += 1;
-        if (calls === 2)
-          second.resolve();
-        return waits[calls - 1]!.promise;
-      }
-    };
+    const engine = new IdleRuns(waits.map(t => t.promise));
     const work = new ReplyWork(context, engine);
 
     work.onEvent();
     waits[0]!.resolve();
-    await second.promise;
+    await engine.secondCall.promise;
     const meanwhile = context.openWork.size;
     const ended = context.whenWorkEnds();
     engine.activeRunCount = 0;
@@ -106,7 +114,7 @@ export class ReplyWorkTests {
     work[Symbol.dispose]();
 
     Assert.areEqual(1, meanwhile);
-    Assert.areEqual(2, calls);
+    Assert.areEqual(2, engine.calls);
     Assert.areEqual(1, context.beganWork);
     Assert.areEqual(0, context.openWork.size);
   }

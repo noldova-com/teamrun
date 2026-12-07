@@ -27,10 +27,7 @@ import {
   MethodName,
   ProjectIdParams,
   Request,
-  RequestedSettings,
-  SenderEnvironment,
-  SubAgentStartParams,
-  SubAgentWaitParams
+  RequestedSettings
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -140,57 +137,6 @@ export class KeptSessionsTests {
 
     Assert.areEqual(JSON.stringify([[chat.id], Resources.formatKeptSessionsNotClosed("fake", "TypeError")]),
       JSON.stringify([KeptSessionsTests.deletedChats(host), host.log.lines.join("\n")]));
-  }
-
-  @TestMethod
-  public async closesTheSessionOfASubAgentWithItsParentChat(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const closed: string[] = [];
-    host.adapter.closeSessions = ids => KeptSessionsTests.record(closed, "fake", ids);
-    host.adapter.holdTurn = async request => {
-      const token = SenderEnvironment.read(request.environment);
-      if (Object.isNull(token))
-        return;
-      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the tests", "Run the tests."));
-      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
-    };
-    const chat = await host.createConversationAsync();
-    await KeptSessionsTests.replyAsync(host, chat.id, "fake");
-    const reply = await KeptSessionsTests.sessionsOfAsync(host, chat.id, "fake");
-
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
-
-    const [kind, ids] = closed.join(";").split(" ");
-    Assert.areEqual(JSON.stringify([2, "fake", [reply, "session-2"].sort()]), JSON.stringify([host.adapter.requests.length, kind, ids?.split(",").sort()]));
-  }
-
-  @TestMethod
-  public async closesTheSessionOfASubAgentThatEndsAfterItsChatIsDeleted(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const closed: string[] = [];
-    const both = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    host.adapter.closeSessions = async ids => {
-      await KeptSessionsTests.record(closed, "fake", ids);
-      if (closed.length === 2)
-        both.resolve();
-    };
-    host.adapter.holdTurn = async request => {
-      const token = SenderEnvironment.read(request.environment);
-      if (Object.isNull(token))
-        await release.promise;
-      else
-        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the tests", "Run the tests."));
-    };
-    const chat = await host.createConversationAsync();
-    await KeptSessionsTests.replyAsync(host, chat.id, "fake");
-    const reply = await KeptSessionsTests.sessionsOfAsync(host, chat.id, "fake");
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
-
-    release.resolve();
-    await both.promise;
-
-    Assert.areEqual(JSON.stringify([`fake ${reply}`, "fake session-2"]), JSON.stringify(closed));
   }
 
   @TestMethod

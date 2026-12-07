@@ -41,6 +41,7 @@ export class GrokTestHost implements AsyncDisposable {
   public readonly idleTimer: ManualTimer = new ManualTimer();
   public readonly elapsedIdleTimer: ElapsedDelayTimer = new ElapsedDelayTimer(this.timings.idleLimit);
   public readonly info = new AppServerClientInfo("teamrun-tests", "TeamRun tests", "test");
+  public readonly tree: SettledProcessTree = new SettledProcessTree();
   private readonly adapters: AcpAdapter[] = [];
 
   public constructor() {
@@ -57,10 +58,14 @@ export class GrokTestHost implements AsyncDisposable {
   }
 
   public createAcpAdapter(agent: IAcpAgent, starter: IProcessStarter = this.starter, timings: ProviderTimings = this.timings, log: ILog | null = null,
-    timer: ITimer = this.timer, idleTimer: ITimer = this.elapsedIdleTimer): AcpAdapter {
-    const adapter = new AcpAdapter(agent, this.info, this.programs.wrap(starter), timings, timer, null, log, undefined, idleTimer);
+    timer: ITimer = this.timer, idleTimer: ITimer = this.elapsedIdleTimer, processTree: IProcessTree = this.tree): AcpAdapter {
+    const adapter = new AcpAdapter(agent, this.info, this.programs.wrap(starter), timings, timer, null, log, processTree, idleTimer);
     this.adapters.push(adapter);
     return adapter;
+  }
+
+  public createRealTreeAcpAdapter(agent: IAcpAgent): AcpAdapter {
+    return this.createAcpAdapter(agent, this.starter, this.timings, null, this.timer, this.elapsedIdleTimer, this.realTree());
   }
 
   public realTree(starter: IProcessStarter = new NodeProcessStarter(this.terminator), timings: ProviderTimings = this.timings, timer: ITimer = this.timer): IProcessTree {

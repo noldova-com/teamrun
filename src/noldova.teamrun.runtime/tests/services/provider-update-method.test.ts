@@ -12,13 +12,12 @@ import { type IMethodHandler, MethodFailureException, RequestContext } from "@no
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import type { IProvidersService } from "@noldova/teamrun.core";
 import { AuthStatus, Provider } from "@noldova/teamrun.protocol";
-import { ProviderUpdateMethod, Resources } from "@noldova/teamrun.runtime";
+import { type IProviderLookup, ProviderUpdateMethod, Resources } from "@noldova/teamrun.runtime";
 
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
-class StoredProviders implements Pick<IProvidersService, "findAsync"> {
+class StoredProviders implements IProviderLookup {
   private readonly stored: Provider | null;
   private readonly failure: Error | null;
 

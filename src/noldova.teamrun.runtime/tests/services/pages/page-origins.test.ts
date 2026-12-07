@@ -101,7 +101,7 @@ export class PageOriginsTests {
   }
 
   private static allowedOf(serving: PagesServing): string {
-    return serving.allowed.map(([viewId, origins]) => `${viewId}:${origins.join(",")}`).join(";");
+    return serving.allowed.map(t => `${t.viewId}:${t.origins.join(",")}`).join(";");
   }
 
   private static opened(view: WebViewInfo): WebViewEvent {

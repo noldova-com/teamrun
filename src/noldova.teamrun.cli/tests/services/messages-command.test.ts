@@ -50,6 +50,23 @@ export class MessagesCommandTests {
   }
 
   @TestMethod
+  public async namesEachCutOfAMessagesDetailsAndHowToReadIt(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const cut = new MessageDetail(1, DetailKind.Command, "ls", { cells: [0] }, SampleData.time, null, [], [new ContentClip(ContentClip.pathOf(["payload", "cells"]), 200_000)]);
+    const page = new MessagePage([SampleData.reply("m1", "c1", 0, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Done"), cut], SampleData.alice),
+      SampleData.reply("m2", "c1", 1, MessageStatus.Completed, [cut], SampleData.alice)], false, false, 2);
+    context.answer("teamrun.messagePage", () => page.toJson());
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual(["#0 Alice (Completed): Done [detail 1 shows the first entries of the 200,000 at $.\"payload\".\"cells\"; "
+      + "read them with teamrun.readCut m1 '$.\"payload\".\"cells\"' --detail 1]",
+    "#1 Alice (Completed): [detail 1 shows the first entries of the 200,000 at $.\"payload\".\"cells\"; read them with teamrun.readCut m2 '$.\"payload\".\"cells\"' --detail 1]"]
+      .join("\n"), result.text);
+    Assert.areEqual(JSON.stringify(page.toJson()), JSON.stringify(result.value));
+  }
+
+  @TestMethod
   public async namesAMessageATeammateSentFromAnotherChatByTheTeammateAndThatChat(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     const sent = (id: string, sequence: number, sender: MessageSender): Message => new Message(id, "c1", sequence, MessageAuthor.User, null,

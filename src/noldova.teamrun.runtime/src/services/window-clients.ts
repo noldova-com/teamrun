@@ -9,15 +9,17 @@
 import type { ClientClosure, IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import type { IWindowsService } from "@noldova/teamrun.core";
 import { WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
+
+import type { IWindowCloser } from "../interfaces/i-window-closer.js";
+import { WindowClient } from "../models/window-client.js";
 
 export class WindowClients implements IMethodHandler {
   private readonly method: IMethodHandler;
-  private readonly windows: Pick<IWindowsService, "close">;
-  private readonly clients: Map<string, { readonly connection: number; readonly window: number | null }> = new Map();
+  private readonly windows: IWindowCloser;
+  private readonly clients: Map<string, WindowClient> = new Map();
 
-  public constructor(method: IMethodHandler, windows: Pick<IWindowsService, "close">) {
+  public constructor(method: IMethodHandler, windows: IWindowCloser) {
     this.method = method;
     this.windows = windows;
   }
@@ -28,7 +30,7 @@ export class WindowClients implements IMethodHandler {
     for (const [other, client] of [...this.clients])
       if (other !== windowId && !Object.isNull(request.window) && client.connection === request.connection && client.window === request.window)
         this.forget(other);
-    this.clients.set(windowId, { connection: request.connection, window: request.window });
+    this.clients.set(windowId, new WindowClient(request.connection, request.window));
     return payload;
   }
 

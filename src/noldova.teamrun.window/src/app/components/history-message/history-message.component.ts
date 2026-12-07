@@ -276,7 +276,7 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isUndefined(clip) ? [] : [new ClippedNote(t.sequence, Resources.formatOutputShown(t.text.length, clip.length))];
   }));
   protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
-    this.message().details.filter(t => t.kind === DetailKind.FileChange && t.clips.length > 0).map(t => t.sequence));
+    this.message().details.filter(t => t.kind === DetailKind.FileChange && t.isPartial).map(t => t.sequence));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
     const message = this.message();
@@ -446,7 +446,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null : this.copyTextOf(this.message()));
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
     const message = this.message();
-    const sequences = this.copiedOf(message).filter(t => t.clips.length > 0).map(t => t.sequence);
+    const sequences = this.copiedOf(message).filter(t => t.isPartial).map(t => t.sequence);
     return sequences.length === 0 ? null : () => this.wholeCopyTextAsync(message, sequences);
   });
 
@@ -865,7 +865,7 @@ export class HistoryMessageComponent implements OnInit {
   private async wholeCopyTextAsync(message: Message, sequences: readonly number[]): Promise<string | null> {
     await this.clipped.loadAsync(message, sequences);
     const loaded = this.clipped.withLoaded(message);
-    return loaded.details.some(t => sequences.includes(t.sequence) && t.clips.length > 0) ? null : this.copyTextOf(loaded);
+    return loaded.details.some(t => sequences.includes(t.sequence) && t.isPartial) ? null : this.copyTextOf(loaded);
   }
 
   private clippedBlocks(detail: MessageDetail): readonly MessageBlock[] {
