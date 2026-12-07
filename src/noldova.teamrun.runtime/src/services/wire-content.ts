@@ -11,6 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ContentClip, MessageContentReadParams, MessagePageParams, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ContentCut } from "../models/content-cut.js";
+import { HeldCut } from "../models/held-cut.js";
 import { ClippedValue } from "../models/clipped-value.js";
 import { Resources } from "../resources.js";
 
@@ -179,11 +180,14 @@ export class WireContent {
     let cut = item;
     for (;;) {
       const total = WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: cuts });
-      const held = cuts.map((t): readonly [ContentClip, number] => [ContentClip.fromJson(t), WireContent.lengthOf(t) + 1]);
+      const clips = cut[ProtocolResources.clipsField];
+      const heldCuts = cuts.map(t => WireContent.heldOf(t));
+      const heldClips = WireContent.isArray(clips) ? clips.map(t => WireContent.heldOf(t)) : [];
+      const held = [...heldCuts, ...heldClips];
       const found: ContentCut[] = [];
       WireContent.measuredOf(cut, [], found);
       const comma = cuts.length > 0 ? 1 : 0;
-      const open = found.filter(t => t.clip.path.startsWith(under) && WireContent.isArray(t.value) === isArrays && !held.some(([u]) => u.path === t.clip.path))
+      const open = found.filter(t => t.clip.path.startsWith(under) && WireContent.isArray(t.value) === isArrays && !heldCuts.some(u => u.clip.path === t.clip.path))
         .map(t => WireContent.withHeld(t, held)).filter(t => t.length - 2 > WireContent.lengthOf(t.clip.toJson()) + comma);
       if (total <= length || open.length === 0)
         return cut;
@@ -198,23 +202,31 @@ export class WireContent {
         rest -= size;
         kept--;
       }
-      const left = held.flatMap(([t], index) => {
-        const child = WireContent.childOf(container, t);
-        return Object.isNull(child) || child < kept ? cuts.slice(index, index + 1) : [];
-      });
-      cuts.splice(0, cuts.length, ...left, container.clip.toJson());
+      const isLeft = (t: HeldCut): boolean => {
+        const child = WireContent.childOf(container, t.clip);
+        return Object.isNull(child) || child < kept;
+      };
+      cuts.splice(0, cuts.length, ...heldCuts.filter(isLeft).map(t => t.entry), container.clip.toJson());
       cut = container.clip.filledIn(cut, WireContent.keptEntriesOf(container.value, kept));
+      if (heldClips.length > 0)
+        cut = { ...cut, [ProtocolResources.clipsField]: heldClips.filter(isLeft).map(t => t.entry) };
     }
   }
 
-  private static withHeld(container: ContentCut, held: readonly (readonly [ContentClip, number])[]): ContentCut {
-    const children = held.flatMap(([clip, size]): (readonly [number, number])[] => {
-      const child = WireContent.childOf(container, clip);
-      return Object.isNull(child) ? [] : [[child, size]];
-    });
-    if (children.length === 0)
+  private static heldOf(entry: JsonValue): HeldCut {
+    return new HeldCut(ContentClip.fromJson(entry), entry, WireContent.lengthOf(entry) + 1);
+  }
+
+  private static withHeld(container: ContentCut, held: readonly HeldCut[]): ContentCut {
+    const extra = new Map<number, number>();
+    for (const t of held) {
+      const child = WireContent.childOf(container, t.clip);
+      if (!Object.isNull(child))
+        extra.set(child, (extra.get(child) ?? 0) + t.length);
+    }
+    if (extra.size === 0)
       return container;
-    const sizes = container.sizes.map((t, index) => children.reduce((sum, [child, size]) => child === index ? sum + size : sum, t));
+    const sizes = container.sizes.map((t, index) => t + (extra.get(index) ?? 0));
     return new ContentCut(container.clip, container.value, sizes.reduce((sum, t) => sum + t, 2), sizes);
   }
 
@@ -228,13 +240,12 @@ export class WireContent {
   private static measuredOf(value: JsonValue, segments: readonly (string | number)[], found: ContentCut[]): number {
     if (!WireContent.isArray(value) && !WireContent.isObject(value))
       return WireContent.lengthOf(value);
-    const entries: readonly (readonly [string | number, JsonValue])[] = WireContent.isArray(value)
-      ? value.map((t, index): readonly [number, JsonValue] => [index, t]) : Object.entries(value);
-    const sizes = entries.map(([key, entry], index) => WireContent.measuredOf(entry, [...segments, key], found)
-      + (Object.isString(key) ? WireContent.lengthOf(key) + 1 : 0) + (index > 0 ? 1 : 0));
+    const sizes = WireContent.isArray(value)
+      ? value.map((t, index) => WireContent.measuredOf(t, [...segments, index], found) + (index > 0 ? 1 : 0))
+      : Object.entries(value).map(([key, entry], index) => WireContent.measuredOf(entry, [...segments, key], found) + WireContent.lengthOf(key) + 1 + (index > 0 ? 1 : 0));
     const length = sizes.reduce((sum, t) => sum + t, 2);
     if (segments.length > 0)
-      found.push(new ContentCut(new ContentClip(ContentClip.pathOf(segments), entries.length), value, length, sizes));
+      found.push(new ContentCut(new ContentClip(ContentClip.pathOf(segments), sizes.length), value, length, sizes));
     return length;
   }
 
