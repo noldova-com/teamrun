@@ -100,8 +100,10 @@ export class ProcessTreeTests {
     Assert.areEqual(3, runner.calls);
     Assert.isTrue(runner.commands.every(t => t.executable === "powershell.exe"));
     const deadline = `$deadline = [DateTime]::UtcNow.AddMilliseconds(${String(Resources.processExitWait)}); `;
-    Assert.areEqual(JSON.stringify([`$ids = @(${String(root)}, ${String(child)}); $starts = @(${String(start + 10_000)}, ${String(start + 20_000)}); ${deadline}`,
-      `$ids = @(${String(late)}); $starts = @(${String(start + 30_000)}); ${deadline}`]),
+    const started = Resources.powershellStartedScript;
+    Assert.areEqual(JSON.stringify([`${started}$ids = @(${String(root)}, ${String(child)}); ` +
+      `$starts = @(${String(start + 10_000)}, ${String(start + 20_000)}); ${deadline}`,
+      `${started}$ids = @(${String(late)}); $starts = @(${String(start + 30_000)}); ${deadline}`]),
       JSON.stringify(runner.commands.slice(1).map(t => t.arguments.at(-1)!.slice(0, t.arguments.at(-1)!.indexOf("for (")))));
   }
 
@@ -421,7 +423,8 @@ export class ProcessTreeTests {
     const script = runner.commands[1]?.arguments.at(-1);
     Assert.isDefined(script);
     Assert.areEqual(2, runner.calls);
-    Assert.areEqual(`$ids = @(${String(left)}, ${String(grandchild)}); $starts = @(${String(launched + 10_000)}, ${String(launched + 40_000)}); ` +
+    Assert.areEqual(`${Resources.powershellStartedScript}$ids = @(${String(left)}, ${String(grandchild)}); ` +
+      `$starts = @(${String(launched + 10_000)}, ${String(launched + 40_000)}); ` +
       `$deadline = [DateTime]::UtcNow.AddMilliseconds(${String(Resources.processExitWait)}); `, script.slice(0, script.indexOf("for (")));
   }
 

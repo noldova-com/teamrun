@@ -64,6 +64,10 @@ export class GrokTestHost implements AsyncDisposable {
     return adapter;
   }
 
+  public createRealTreeAcpAdapter(agent: IAcpAgent): AcpAdapter {
+    return this.createAcpAdapter(agent, this.starter, this.timings, null, this.timer, this.elapsedIdleTimer, this.realTree());
+  }
+
   public realTree(starter: IProcessStarter = new NodeProcessStarter(this.terminator), timings: ProviderTimings = this.timings, timer: ITimer = this.timer): IProcessTree {
     return new ProcessTree(process.platform, new CommandRunner(this.programs.wrap(starter)), process.env, Resources.processListTimeout, timer, timings.stopGrace, undefined,
       PowershellSession.shared);
