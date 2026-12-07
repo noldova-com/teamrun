@@ -398,14 +398,21 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly followers: Signal<readonly Message[]> = computed(() => this.groups()?.followersOf(this.message()) ?? []);
   protected readonly groupHasActivity: Signal<boolean> = computed(() => this.hasActivity()
     || this.followers().some(t => this.formatter.segments(t).some(segment => segment.kind === SegmentKind.Activity)));
+  private readonly carriesLine: Signal<boolean> = computed(() => this.fold().isLastTextOnly ? !this.continued() : this.followers().length === 0);
+  private readonly lineHead: Signal<Message> = computed(() => this.fold().isLastTextOnly ? this.message() : this.head() ?? this.message());
+  private readonly lineFollowers: Signal<readonly Message[]> = computed(() => {
+    const head = this.lineHead();
+    const groups = this.groups();
+    return head === this.message() || Object.isNull(groups) ? this.followers() : groups.followersOf(head);
+  });
   private readonly runningMember: Signal<Message | null> = computed(() => this.isActive() ? this.message()
-    : this.followers().findLast(t => this.formatter.isActive(t)) ?? null);
+    : [this.lineHead(), ...this.lineFollowers()].findLast(t => t.id !== this.message().id && this.formatter.isActive(t)) ?? null);
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
   protected readonly activityLabel: Signal<string> = computed(() => {
-    const message = this.message();
+    const message = this.lineHead();
     const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(message.id) ? ReplyActivity.SavingCheckpoint
       : this.store.compactingReplies().has(message.id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(message.id) ? ReplyActivity.Thinking : null;
-    return this.formatter.activityLabel(message, this.now(), activity, this.followers());
+    return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers());
   });
   protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
   protected readonly wakeCommand: Signal<string | null> = computed(() => this.formatter.wakeCommandOf(this.message()));
@@ -762,7 +769,7 @@ export class HistoryMessageComponent implements OnInit {
   private replyBlocks(): readonly MessageBlock[] {
     const segments = this.segments();
     const blocks: MessageBlock[] = [];
-    const working = !this.continued() && (this.message().author === MessageAuthor.Provider || this.hasActivity()) ? [new MessageSlot(Resources.activitySlot)] : [];
+    const working = this.carriesLine() && (this.message().author === MessageAuthor.Provider || this.hasActivity()) ? [new MessageSlot(Resources.activitySlot)] : [];
     if (this.fold().isLastTextOnly)
       blocks.push(...working);
     if (this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen())

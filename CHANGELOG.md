@@ -10,6 +10,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Changed
 
 - **Working line at a reply's end:** with Show only a reply's last text off, a running reply's "Working for" line and live step sit at the reply's end, under its newest text or step and just above its time and Stop row, so new texts and steps appear above them; a finished reply's "Worked for" line stays there too.
+  Replies that a background task's end woke, joined to the reply they continue, share one line at the end of the last of them.
   With the setting on, the line stays at the reply's top, as before (#707).
 
 ### Fixed

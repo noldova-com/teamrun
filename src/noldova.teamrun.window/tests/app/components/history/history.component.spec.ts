@@ -1008,17 +1008,15 @@ describe("HistoryComponent", () => {
           const view = viewport()?.getBoundingClientRect();
           return !Object.isUndefined(line) && !Object.isUndefined(view) && line.top >= view.top && line.bottom <= view.bottom;
         };
-        expect([fromEnd() <= 1, lineInView()]).toEqual([true, true]);
+        await until(() => expect([fromEnd() <= 1, lineInView()]).toEqual([true, true]));
 
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         await until(() => expect(paragraph("Paragraph 29")).toBeUndefined());
-        await settle();
-        expect(fromEnd()).toBeLessThanOrEqual(1);
+        await until(() => expect(fromEnd()).toBeLessThanOrEqual(1));
 
         context.changeSetting(Resources.showLastTextOnlySetting, false);
         await until(() => expect(paragraph("Paragraph 29")).toBeDefined());
-        await settle();
-        expect([fromEnd() <= 1, lineInView()]).toEqual([true, true]);
+        await until(() => expect([fromEnd() <= 1, lineInView()]).toEqual([true, true]));
         expect(slotOf(11)?.querySelector(".activity-line")?.getBoundingClientRect().top)
           .toBeGreaterThanOrEqual((paragraph("Paragraph 29")?.getBoundingClientRect().bottom ?? Number.NaN) - 0.5);
       });
@@ -2384,21 +2382,21 @@ describe("HistoryComponent", () => {
       const replies = ["Started the build.", "The build passed.", "One more task ended.", "The tests are running."];
       expect(replies.map(t => KitMessage.isContinuation(replyOf(t)))).toEqual([false, true, false, true]);
       replies.forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(replyOf(text)), AppearanceFixture.measureLook(index % 2 === 0 ? "space-6" : "space-3")));
-      expect(replies.map(t => replyOf(t)?.querySelector(".activity-line")?.querySelector(".activity-text, .activity-label")?.textContent?.trim() ?? null)).toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("40s"), null]);
+      expect(replies.map(t => replyOf(t)?.querySelector(".activity-line")?.querySelector(".activity-text, .activity-label")?.textContent?.trim() ?? null)).toEqual([null, Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("40s")]);
       expect(replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
       expect(replies.map(t => [Object.isNull(replyOf(t)?.querySelector(".activity-spinner") ?? null), Object.isNull(replyOf(t)?.querySelector(".activity-step") ?? null)]))
-        .toEqual([[true, true], [true, true], [false, false], [true, true]]);
+        .toEqual([[true, true], [true, true], [true, true], [false, false]]);
 
       expect(replies.map(t => replyOf(t)?.querySelectorAll(".run-toggle").length)).toEqual([0, 1, 0, 1]);
       replyOf("The build passed.")?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
       clock.advance(10_000);
-      await until(() => expect(replies.map(t => replyOf(t)?.querySelector(".activity-line")?.querySelector(".activity-text, .activity-label")?.textContent?.trim() ?? null)).toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("50s"), null]));
+      await until(() => expect(replies.map(t => replyOf(t)?.querySelector(".activity-line")?.querySelector(".activity-text, .activity-label")?.textContent?.trim() ?? null)).toEqual([null, Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("50s")]));
 
       expect(replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).not.toBeNull();
       expect(replyOf("The tests are running.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
     });
 
-    it("joins a wake reply that comes while the chat is open to the message it continues, with its time, spinner and step line on that message's line, and its steps folded in its own place", async () => {
+    it("joins a wake reply that comes while the chat is open to the message it continues, with the group's time, spinner and step line at the woken reply's end, under its newest text and above its time row, and its steps folded in its own place", async () => {
       const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
       const testing = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, WakeChat.at(110));
       const asked = new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Build and test it.")], null,
@@ -2419,11 +2417,16 @@ describe("HistoryComponent", () => {
       await settle();
 
       expect([replyOf("Started the build."), replyOf("The tests are running.")].map(t => t?.querySelector("nol-message")?.querySelectorAll(":scope > .nol-message-main > .nol-message-header").length)).toEqual([1, 0]);
-      expect(replyOf("Started the build.")?.querySelector(".activity-label")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 30s"));
-      expect([replyOf("Started the build.")?.querySelector(".activity-spinner"), replyOf("Started the build.")?.querySelector(".activity-step")].map(t => Object.isNull(t ?? null))).toEqual([false, false]);
-      expect(replyOf("The tests are running.")?.querySelector(".activity-line")).toBeNull();
+      const wokenRow = (): HTMLElement => Required.of(replyOf("The tests are running."));
+      expect(wokenRow().querySelector(".activity-label")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 30s"));
+      expect([wokenRow().querySelector(".activity-spinner"), wokenRow().querySelector(".activity-step")].map(t => Object.isNull(t))).toEqual([false, false]);
+      expect(replyOf("Started the build.")?.querySelector(".activity-line")).toBeNull();
+      const newest = Required.of([...wokenRow().querySelectorAll(".nol-markdown-view")].find(t => t.textContent?.trim() === "The tests are running."));
+      await until(() => expect([Required.of(wokenRow().querySelector(".activity-line")).getBoundingClientRect().top >= newest.getBoundingClientRect().bottom - 0.5,
+        Required.of(wokenRow().querySelector(".activity-step")).getBoundingClientRect().bottom <= Required.of(wokenRow().querySelector(".nol-message-footer")).getBoundingClientRect().top + 0.5])
+        .toEqual([true, true]));
       clock.advance(10_000);
-      await until(() => expect(replyOf("Started the build.")?.querySelector(".activity-label")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 40s")));
+      await until(() => expect(wokenRow().querySelector(".activity-label")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 40s")));
 
       expect(replyOf("Started the build.")?.querySelector(".run-toggle")).toBeNull();
       replyOf("The tests are running.")?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
