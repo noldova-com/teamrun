@@ -2300,7 +2300,12 @@ describe("ProjectsViewComponent", () => {
       AppearanceFixture.expectPixels(box(glyph).top + box(glyph).height / 2, box(missing).top + box(missing).height / 2);
       if (forcedColors === "none") {
         const muted = AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
-        expect([missing, present].map(t => getComputedStyle(part(t, ".nol-teamrun-conversation-title")).color === muted)).toEqual([true, false]);
+        const colors: string[] = [];
+        for (const row of [missing, present]) {
+          await userEvent.hover(row);
+          colors.push(getComputedStyle(part(row, ".nol-teamrun-conversation-title")).color);
+        }
+        expect(colors.map(t => t === muted)).toEqual([true, false]);
       }
     });
 

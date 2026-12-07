@@ -176,7 +176,6 @@ export class AttachedFoldersTests {
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
     const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
     const site = AttachedFoldersTests.folder(join(host.directory.path, "site"), { "a.txt": "a" });
-    const spare = AttachedFoldersTests.folder(join(host.directory.path, "spare"), {});
     await AttachedFoldersTests.attachAsync(host, chat.id, site);
     await AttachedFoldersTests.attachAsync(host, other.id, site);
     const listedPresent = await AttachedFoldersTests.listAttachedAsync(host);
@@ -192,7 +191,7 @@ export class AttachedFoldersTests {
     await host.engine.waitForIdle();
     mkdirSync(site);
     await AttachedFoldersTests.attachAsync(host, other.id, site);
-    await AttachedFoldersTests.attachAsync(host, chat.id, spare);
+    await AttachedFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(chat.id).toJson());
 
     Assert.areEqual(`${site} false|${site} true|${site} false`, [listedPresent, listedMissing, listedBack].join("|"));
     Assert.areEqual(`${site} true,${site} false,${site} true,${site} false`, AttachedFoldersTests.attachedChanges(host).join(","));
@@ -213,6 +212,7 @@ export class AttachedFoldersTests {
     host.timer.advance(500);
     const listed = await listing;
     const changed = host.listener.next(EventName.AttachedFolderChanged);
+    rmSync(site, { recursive: true });
     host.folderStat.release(site, false);
     const change = AttachedFolderState.fromJson((await changed).payload);
 
