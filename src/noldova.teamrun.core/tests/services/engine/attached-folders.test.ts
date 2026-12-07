@@ -8,6 +8,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { mock } from "node:test";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { CaptureOutcome, CompareOutcome } from "@noldova/checkpoints.protocol";
@@ -166,6 +167,35 @@ export class AttachedFoldersTests {
     Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatChatInProject(chat.id)}`, `${refused.info.name} ${refused.message}`);
     const found = await host.conversations.findAsync(chat.id);
     Assert.areEqual(`${project.id} null`, `${found?.projectId} ${found?.attachedFolder}`);
+  }
+
+  @TestMethod
+  public async refusesADeleteOfTheChatWhileItMovesIntoAProject(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = AttachedFoldersTests.folder(join(host.directory.path, "site"), { "a.txt": "a" });
+    await AttachedFoldersTests.attachAsync(host, chat.id, site);
+    const folders = host.context.chatFolders;
+    const original = folders.copyToAsync.bind(folders);
+    const deletes: string[] = [];
+    const copy = mock.method(folders, "copyToAsync", async (conversationId: string, target: string, copies: string[]): Promise<void> => {
+      for (const expectedFiles of [null, 0])
+        deletes.push(await host.conversations.deleteAsync(new ConversationIdParams(conversationId), undefined, expectedFiles)
+          .then(() => "deleted", (error: unknown) => error instanceof ServiceException ? error.info.name : String(error)));
+      await original(conversationId, target, copies);
+    });
+    try {
+      await host.conversations.moveAsync(new ConversationMoveParams(chat.id, project.id));
+    }
+    finally {
+      copy.mock.restore();
+    }
+
+    Assert.areEqual(`${ErrorCode.Conflict},${ErrorCode.Conflict}`, deletes.join(","));
+    Assert.areEqual(project.id, (await host.conversations.findAsync(chat.id))?.projectId);
+    Assert.areEqual("a.txt", readdirSync(site).join(","));
   }
 
   @TestMethod

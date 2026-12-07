@@ -63,6 +63,8 @@ export class Resources {
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
   public static readonly chatGitRepositoriesStorageKey: string = "teamrun.chatGitRepositories";
+  public static readonly dismissedCheckpointNotesStorageKey: string = "teamrun.dismissedCheckpointNotes";
+  public static readonly maximumDismissedCheckpointNotes: number = 200;
   public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
@@ -524,6 +526,17 @@ export class Resources {
   public static readonly closeLabel: string = "Close";
   public static readonly saveLabel: string = "Save";
   public static readonly dismissLabel: string = "Dismiss";
+  public static readonly checkpointTooLargeTitle: string = "This folder is too large to checkpoint";
+  public static readonly checkpointTooLargePoints: readonly string[] = ["Only the changes the teammate's own tools made are listed.",
+    "Rewinding to this reply won't restore its files.", "Rewinding to an earlier reply still restores the whole folder."];
+  public static readonly followIgnoreFilesLink: string = "Turn on Follow .gitignore files";
+  public static readonly followIgnoreFilesHint: string = "Leaves out build output and other ignored files, so the folder fits";
+  public static readonly followIgnoreFilesSetting: string = "checkpoints.followIgnoreFiles";
+  public static readonly checkpointsSettingsPage: string = "Checkpoints";
+  public static readonly openSettingsCommand: string = "desktop.openSettings";
+  public static readonly settingsPageArgument: string = "page";
+  public static readonly checkpointWarningIcon: IconName = "warning";
+  public static readonly settingsIcon: IconName = "settings";
   public static readonly newConversationIcon: IconName = "edit_square";
   public static readonly openProjectIcon: IconName = "folder_open";
   public static readonly openBrowserIcon: IconName = "language";
@@ -1220,6 +1233,7 @@ export class Resources {
     [ChatAction.RemoveAcpAgent]: "Couldn't remove the ACP agent",
     [ChatAction.OpenPage]: "Couldn't open the page",
     [ChatAction.OpenBrowser]: "Couldn't open the Browser",
+    [ChatAction.OpenSettings]: "Couldn't open Settings",
     [ChatAction.SaveTeammate]: "Couldn't save the teammate",
     [ChatAction.SetDefaultTeammate]: "Couldn't set the default teammate",
     [ChatAction.DeleteTeammate]: "Couldn't delete the teammate",

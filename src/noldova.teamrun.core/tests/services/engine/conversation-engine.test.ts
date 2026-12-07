@@ -304,7 +304,7 @@ export class ConversationEngineTests {
 
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(before.replies[0]!.id))?.status);
     Assert.isNull(await host.messages.findCheckpointAsync(before.replies[0]!.id));
-    Assert.areEqual(Resources.checkpointNotTakenNote, (await host.messages.findAsync(before.replies[0]?.id ?? String.empty))?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason), (await host.messages.findAsync(before.replies[0]?.id ?? String.empty))?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(after.replies[0]!.id))?.status);
     Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(after.replies[0]!.id)));
     Assert.isUndefined((await host.messages.findAsync(after.replies[0]!.id))?.details.find(t => t.kind === DetailKind.FileChange));
@@ -1510,7 +1510,8 @@ export class ConversationEngineTests {
 
     const payload = JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true });
     const note = `${Resources.uncomparedWorkingTree}:${payload}`;
-    Assert.areEqual([`${Resources.checkpointNotTakenNote}:${payload}`, note, note].join(","), notes.join(","));
+    const failed = JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true, checkpointReason: "Failed" });
+    Assert.areEqual([`${Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason)}:${failed}`, note, note].join(","), notes.join(","));
   }
 
   @TestMethod
@@ -1807,6 +1808,33 @@ export class ConversationEngineTests {
   }
 
   @TestMethod
+  public async showsTheNoteThatNoCheckpointWasTakenOncePerChatUntilItsReasonChanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
+    const project = await host.openProjectAsync("repo");
+    const chat = await host.createConversationAsync(project);
+    const other = await host.createConversationAsync(project);
+    const replies = [
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.TooLarge),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.TooLarge),
+      await ConversationEngineTests.sendRefusedAsync(host, other.id, CaptureOutcome.TooLarge),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.TooLarge),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.LowDiskSpace),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, null),
+      await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.LowDiskSpace)
+    ];
+    const failure = new Error("read");
+    host.messages.findEarlierCheckpointRefusalAsync = () => Promise.reject(failure);
+    const unread = await ConversationEngineTests.sendRefusedAsync(host, chat.id, CaptureOutcome.LowDiskSpace);
+
+    Assert.areEqual([ConversationEngineTests.checkpointNote("TooLarge", false), ConversationEngineTests.checkpointNote("TooLarge", true),
+      ConversationEngineTests.checkpointNote("TooLarge", false), ConversationEngineTests.checkpointNote("TooLarge", true),
+      ConversationEngineTests.checkpointNote("LowDiskSpace", false), "null", ConversationEngineTests.checkpointNote("LowDiskSpace", false),
+      ConversationEngineTests.checkpointNote("LowDiskSpace", false)].join("\n"), [...replies, unread].map(t => ConversationEngineTests.checkpointNoteOf(t)).join("\n"));
+    Assert.isTrue(host.log.lines.includes(Resources.formatEarlierCheckpointNotRead(unread?.id ?? String.empty, Resources.formatFailureKind(failure))));
+  }
+
+  @TestMethod
   public async logsACheckpointTheModuleDidntTakeAndChangesItDidntCompareByTheirOutcomes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
@@ -2024,7 +2052,7 @@ export class ConversationEngineTests {
     Assert.areEqual("A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.", scope.wholeFolderReason);
     Assert.isNull(secondCheckpoint);
     Assert.areEqual(MessageStatus.Completed, secondReply?.status);
-    Assert.areEqual(Resources.checkpointNotTakenNote, secondReply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason), secondReply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
     Assert.areEqual("null", JSON.stringify(host.checkpoints.previews[0]?.paths));
     Assert.areEqual(2, result.restoredFiles);
     Assert.areEqual("base.txt:one\n", readdirSync(folder).map(t => `${t}:${readFileSync(join(folder, t), "utf8")}`).join());
@@ -2650,6 +2678,21 @@ export class ConversationEngineTests {
     Assert.areEqual(ErrorCode.Conflict, (await Assert.throwsAsync(() => rewind(conversation.id, held.sent.id), ServiceException)).info.name);
     await host.engine.cancelAsync(new MessageIdParams(held.replies[0]!.id));
     await host.engine.waitForIdle();
+  }
+
+  private static async sendRefusedAsync(host: CoreHost, chatId: string, outcome: CaptureOutcome | null): Promise<Message | null> {
+    host.checkpoints.captureOutcome = outcome;
+    const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, chatId, "Go on"));
+    await host.engine.waitForIdle();
+    return await host.messages.findAsync(sent.replies[0]?.id ?? String.empty);
+  }
+
+  private static checkpointNoteOf(reply: Message | null): string {
+    return JSON.stringify(reply?.details.find(t => t.kind === DetailKind.Note)?.payload ?? null);
+  }
+
+  private static checkpointNote(reason: string, repeated: boolean): string {
+    return JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true, checkpointReason: reason, ...repeated ? { repeated: true } : {} });
   }
 
   private static folder(path: string, files: Readonly<Record<string, string>>): string {

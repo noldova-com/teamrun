@@ -1,0 +1,27 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="nol-teamrun-checkpoint-note-head">
+  <span class="nol-teamrun-checkpoint-note-glyph material-symbols-rounded" aria-hidden="true">{{ resources.checkpointWarningIcon }}</span>
+  <span class="nol-teamrun-checkpoint-note-title" [attr.id]="titleId">{{ resources.checkpointTooLargeTitle }}</span>
+  <button type="button" nol-icon-button class="nol-teamrun-checkpoint-note-dismiss" [icon]="resources.closeIcon" [label]="resources.dismissLabel" (click)="dismissed.emit()"></button>
+</div>
+<ul class="nol-teamrun-checkpoint-note-points">
+  @for (point of resources.checkpointTooLargePoints; track point) {
+    <li>{{ point }}</li>
+  }
+</ul>
+@if (!followsIgnoreFiles()) {
+  <div class="nol-teamrun-checkpoint-note-setting">
+    <span class="nol-teamrun-checkpoint-note-glyph material-symbols-rounded" aria-hidden="true">{{ resources.settingsIcon }}</span>
+    <span class="nol-teamrun-checkpoint-note-setting-text">
+      <button type="button" class="nol-teamrun-checkpoint-note-link" (click)="openSetting()">{{ resources.followIgnoreFilesLink }}</button>
+      <span class="nol-teamrun-checkpoint-note-hint">{{ resources.followIgnoreFilesHint }}</span>
+    </span>
+  </div>
+}

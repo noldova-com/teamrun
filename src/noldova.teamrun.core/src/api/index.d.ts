@@ -1706,6 +1706,15 @@ export interface IMessagesService {
   findCheckpointAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
 
   /**
+   * Reads why no checkpoint was taken before the chat's latest earlier reply that tried to take one.
+   * @param chatId The chat's id.
+   * @param sequence The sequence of the reply asking; only replies before it count.
+   * @param transaction The transaction to read in, or none.
+   * @returns The reason its note holds, or `null` when that reply took a checkpoint or no earlier reply tried.
+   */
+  findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null>;
+
+  /**
    * Reads the id of the folder a reply's turn ran in, as `WorkFolder.id` named it.
    * @param messageId The reply's id.
    * @param transaction The transaction to read in, or none.
@@ -3497,6 +3506,8 @@ export declare class Resources {
   public static formatWaitingMessageNotSent(chatId: string, reason: string): string;
   /** The log line for a chat's background sending that failed; the chat sends again at its next reply's end. */
   public static formatChatSendingStopped(chatId: string, reason: string): string;
+  /** The log line when the chat's earlier checkpoint attempt couldn't be read, so a reply's note that no checkpoint was taken shows rather than counting as a repeat. */
+  public static formatEarlierCheckpointNotRead(replyId: string, failureKind: string): string;
   /** The log line for a tool call's record that couldn't be stored; the records after it are still stored. */
   public static formatToolCallNotKept(chatId: string, failureKind: string): string;
   /** The log line for a waiting message whose delivery failed after it was kept; the request still answers with it, and it waits. */
@@ -4576,6 +4587,7 @@ export declare class Resources {
   public static readonly replyCheckpointsMigrationId: string;
   public static readonly addMessageCheckpoint: string;
   public static readonly checkpointIdColumn: string;
+  public static readonly reasonColumn: string;
   public static readonly projectlessConversationsMigrationId: string;
   public static readonly deferForeignKeys: string;
   public static readonly copyConversations: string;
@@ -4618,6 +4630,8 @@ export declare class Resources {
   public static readonly chatIdRowTables: readonly string[];
   public static readonly updateMessageCheckpoint: string;
   public static readonly selectMessageCheckpoint: string;
+  /** The chat's latest reply before a sequence that took a checkpoint or holds the note that none was taken, with the note's reason. */
+  public static readonly selectEarlierCheckpointAttempt: string;
   /**
    * Reads the id of the folder a reply's turn ran in, `null` for a turn from before the folder was kept.
    */
@@ -4788,10 +4802,21 @@ export declare class Resources {
    */
   public static readonly wakeCheckpointNote: string;
   /**
-   * The note of a reply before whose turn the checkpoints module refused or failed to take a checkpoint; it stands in for
-   * `Resources.uncomparedWorkingTree` on that reply.
+   * The reason a note holds when taking a checkpoint threw rather than the checkpoints module refusing.
    */
-  public static readonly checkpointNotTakenNote: string;
+  public static readonly checkpointFailedReason: string;
+  /**
+   * The note of a reply before whose turn the chat's folder was too large to checkpoint, the Changes panel's card in plain text.
+   */
+  public static readonly checkpointTooLargeNote: string;
+  /**
+   * Why no checkpoint was taken, in plain words, by the checkpoints module's capture outcome.
+   */
+  public static readonly checkpointRefusalClauses: ReadonlyMap<string, string>;
+  /**
+   * Why no checkpoint was taken, in plain words, when taking it threw or its outcome is none of `checkpointRefusalClauses`.
+   */
+  public static readonly checkpointFailedClause: string;
   /**
    * The note of a reply whose listed changes may hold files Git ignores, since Git couldn't be asked which it ignores.
    */
@@ -6115,6 +6140,13 @@ export declare class Resources {
    * Composes the log message for a reply whose checkpoint the checkpoints module didn't take.
    */
   public static formatCheckpointNotTaken(replyId: string, failureKind: string): string;
+  /**
+   * The note of a reply before whose turn the checkpoints module refused or failed to take a checkpoint, naming why; it stands in for
+   * `Resources.uncomparedWorkingTree` on that reply.
+   * @param reason The capture outcome, such as `TooLarge`, or `checkpointFailedReason`.
+   * @returns `checkpointTooLargeNote` for a folder too large, else the note with the reason in plain words.
+   */
+  public static formatCheckpointNotTakenNote(reason: string): string;
 
   /**
    * Composes the log message for a reply whose changes the checkpoints module couldn't compare.
@@ -8661,6 +8693,7 @@ export declare class MessagesService implements IMessagesService {
    */
   public findAttachmentAsync(conversationId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
   public findCheckpointAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
+  public findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null>;
   public findCheckpointFolderAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
 
   /**
