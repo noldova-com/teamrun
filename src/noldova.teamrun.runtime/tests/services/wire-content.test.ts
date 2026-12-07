@@ -456,6 +456,19 @@ export class WireContentTests {
   }
 
   @TestMethod
+  public cutsTheContainerAboveAnArrayWhoseCutWouldAddMoreThanItFrees(): void {
+    const key = "k".repeat(ProtocolResources.messagePageLength);
+    const approval = WireContentTests.approval({ [key]: [1, 2] });
+
+    const event = WireContent.eventOf(approval.toJson());
+
+    Assert.isTrue(WireContent.lengthOf(approval.toJson()) > ProtocolResources.messagePageLength);
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 1 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.areEqual("{}", JSON.stringify(Approval.fromJson(event).payload));
+  }
+
+  @TestMethod
   public leavesAnApprovalOverThePageLengthWithNothingUnderItsPayloadToCutAsItIs(): void {
     const options = Array.from({ length: 20_000 }, (_, index) => new ApprovalOption(`o${String(index)}`, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once));
     const approval = new Approval("a1", "m1", ApprovalKind.FileChange, "Write", "Write a.txt", null, options, ApprovalStatus.Pending, null, "t", null).toJson();

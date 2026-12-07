@@ -174,12 +174,15 @@ export class WireContent {
       const cutPaths = new Set(cuts.map(t => ContentClip.fromJson(t).path));
       const found: ContentCut[] = [];
       WireContent.measuredOf(cut, [], found);
-      const open = found.filter(t => t.clip.path.startsWith(under) && WireContent.isArray(t.value) === isArrays && t.sizes.length > 0 && !cutPaths.has(t.clip.path));
+      const entryOf = (container: ContentCut): number => WireContent.lengthOf(container.clip.toJson()) + (cuts.length > 0 ? 1 : 0);
+      const open = found.filter(t => t.clip.path.startsWith(under) && WireContent.isArray(t.value) === isArrays && !cutPaths.has(t.clip.path)
+        && t.length - 2 > entryOf(t));
       if (total <= length || open.length === 0)
         return cut;
-      const holding = open.filter(t => t.length > total - length);
-      const container = holding.length > 0 ? holding.reduce((a, b) => b.length < a.length ? b : a) : open.reduce((a, b) => b.length > a.length ? b : a);
-      let rest = WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: [...cuts, container.clip.toJson()] });
+      const holding = open.filter(t => t.length - 2 - entryOf(t) >= total - length);
+      const container = holding.length > 0 ? holding.reduce((a, b) => b.length < a.length ? b : a)
+        : open.reduce((a, b) => b.length - entryOf(b) > a.length - entryOf(a) ? b : a);
+      let rest = total + entryOf(container);
       let kept = container.sizes.length;
       for (const size of container.sizes.toReversed()) {
         if (rest <= length)
