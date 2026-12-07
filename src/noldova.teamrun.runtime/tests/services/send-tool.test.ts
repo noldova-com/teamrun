@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { PermissionDecision, ToolCall, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
+import { PermissionDecision, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
@@ -168,8 +168,7 @@ export class SendToolTests {
 
     const failure = await Assert.throwsAsync(() => SendToolTests.toolOf(sends).handleAsync(call), ToolFailureException);
 
-    Assert.areEqual(ToolFailureCode.Refused, failure.failure.code);
-    Assert.isTrue(failure.failure.message.includes(name), failure.failure.message);
+    Assert.areEqual(`Refused The argument ${name} needs text that isn't blank, so nothing changed.`, `${failure.failure.code} ${failure.failure.message}`);
     Assert.areEqual("0 0 0", `${sends.announced.length} ${sends.sent.length} ${permissions.requests.length}`);
     Assert.isFalse(call.hasMarkedSending);
   }

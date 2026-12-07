@@ -38,7 +38,7 @@ import type {
   ToolSession
 } from "@noldova/desktop.runtime";
 import type { Exception } from "@noldova/context.exceptions";
-import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
   ConversationEngine,
@@ -1100,6 +1100,9 @@ export declare class Resources {
    */
   public static formatDatabaseFileName(moduleId: string): string;
 
+  /** Why a tool refuses a call whose argument, named here, is missing or isn't text that isn't blank. */
+  public static formatBlankArgument(name: string): string;
+
   /** Why TeamRun can't register a tool: no command or method handler is registered under its name. */
   public static formatHandlerMissing(name: string): string;
 
@@ -1810,15 +1813,6 @@ export declare class SendTool implements IToolHandler {
    * `MethodFailures.of` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
-
-  /**
-   * Reads a tool call's required string argument.
-   * @param input The call's arguments.
-   * @param name The argument's name.
-   * @returns The argument, which is not blank.
-   * @throws ToolFailureException `Refused`, with the message naming the argument, when it is missing, not a string, or blank.
-   */
-  public static readArgument(input: JsonReader, name: string): string;
 
   /**
    * Sends text to a chat, as `handleAsync` does, with the permission request naming the given tool.

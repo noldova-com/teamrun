@@ -7,7 +7,7 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { type IMethodHandler, MethodFailureException, PermissionDecision, ToolCall, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
+import { type IMethodHandler, MethodFailureException, PermissionDecision, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
@@ -163,8 +163,7 @@ export class OrganizationToolsTests {
 
     const failure = await Assert.throwsAsync(() => OrganizationToolsTests.toolOf(handler, sends).handleAsync(call), ToolFailureException);
 
-    Assert.areEqual(ToolFailureCode.Refused, failure.failure.code);
-    Assert.isTrue(failure.failure.message.includes(name), failure.failure.message);
+    Assert.areEqual(`Refused The argument ${name} needs text that isn't blank, so nothing changed.`, `${failure.failure.code} ${failure.failure.message}`);
     Assert.areEqual("0 0", `${handler.payloads.length} ${sends.sent.length}`);
   }
 

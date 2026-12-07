@@ -18,12 +18,13 @@ import {
   ToolResult,
   ToolRisk
 } from "@noldova/desktop.runtime";
-import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import "@noldova/context.core";
 import { type ISenderSends, type ISenderTokens, type ITeammatesService, Resources as CoreResources, type SendAsk } from "@noldova/teamrun.core";
 import { MentionResolver, MessageSendParams, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { PermissionTitle } from "../models/permission-title.js";
+import { ToolArguments } from "../models/tool-arguments.js";
 import { Resources } from "../resources.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { MethodFailures } from "./method-failures.js";
@@ -43,20 +44,10 @@ export class SendTool implements IToolHandler {
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
     const input = JsonReader.fromValue(call.arguments);
-    const result = await this.sendToAsync(call, SendTool.readArgument(input, Resources.chatIdArgument), SendTool.readArgument(input, Resources.textArgument),
-      Resources.sendMessageTool, call.arguments[Resources.wakeWhenDoneArgument] === true);
-    return new ToolResult([ToolContent.fromText(JSON.stringify(result), Resources.formatToolOrigin(Resources.sendMessageTool))]);
-  }
+    const result = await this.sendToAsync(call, ToolArguments.readNonBlank(input, Resources.chatIdArgument),
+      ToolArguments.readNonBlank(input, Resources.textArgument), Resources.sendMessageTool, call.arguments[Resources.wakeWhenDoneArgument] === true);
 
-  public static readArgument(input: JsonReader, name: string): string {
-    try {
-      return input.readNonBlankString(name);
-    }
-    catch (error) {
-      if (error instanceof JsonException)
-        throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, error.message));
-      throw error;
-    }
+    return new ToolResult([ToolContent.fromText(JSON.stringify(result), Resources.formatToolOrigin(Resources.sendMessageTool))]);
   }
 
   public async sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject> {

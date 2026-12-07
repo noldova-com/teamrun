@@ -631,6 +631,10 @@ export class Resources {
     return `"${command}"`;
   }
 
+  public static formatBlankArgument(name: string): string {
+    return `The argument ${name} needs text that isn't blank, so nothing changed.`;
+  }
+
   public static formatHandlerMissing(name: string): string {
     return `TeamRun has no command or method ${name} for its tool.`;
   }
