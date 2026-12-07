@@ -7,7 +7,7 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Conversation, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provider, ProviderMode,
+import type { BackgroundTask, Conversation, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provider, ProviderMode,
   RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ReplyMode } from "../models/reply-mode.js";
@@ -15,6 +15,7 @@ import type { ReplyWork } from "../models/reply-work.js";
 import type { SendAllowance } from "../models/send-allowance.js";
 import type { SharedMcpSelection } from "../models/shared-mcp-selection.js";
 import type { WorkFolder } from "../models/work-folder.js";
+import type { ReplyRun } from "../services/engine/reply-run.js";
 
 export interface IEngineCallbacks {
   requireConversationAsync(id: string, transaction?: SqlTransaction): Promise<Conversation>;
@@ -50,4 +51,14 @@ export interface IEngineCallbacks {
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
   canReply(provider: Provider | null): boolean;
   cancelPendingAsync(item: ReplyWork): Promise<void>;
+  findWorkFolderAsync(conversation: Conversation, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
+  findProviderAsync(id: string | null): Promise<Provider | null>;
+  wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
+  adoptSender(token: string, own: string): boolean;
+  holdWake(messageId: string, chatId: string, folder: string): () => void;
+  interruptUnstartedAsync(reply: Message): Promise<void>;
+  runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void;
+  createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings): ReplyRun;
+  releaseWake(item: ReplyWork): void;
+  runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]>;
 }
