@@ -71,7 +71,7 @@ test("Settings' Accounts and hosts page offers Azure DevOps beside GitHub, under
     .toEqual([...COLUMNS].sort());
 
   await accounts.getByRole("button", { name: ADD_ACCOUNT, exact: true }).click();
-  const items = page.getByRole("menuitem");
+  const items = page.getByRole("menu").getByRole("menuitem");
   await expect.poll(async () => [...await items.allTextContents()].map(t => t.trim()).sort(), TeamRunApp.pollOf(30_000)).toEqual([...HOSTS].sort());
   await items.filter({ hasText: AZURE_DEVOPS }).click();
   await expect(page.getByRole("dialog", { name: SIGN_IN })).toBeVisible({ timeout: 30_000 });
