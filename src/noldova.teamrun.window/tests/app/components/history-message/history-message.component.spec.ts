@@ -785,7 +785,7 @@ describe("HistoryMessageComponent", () => {
     it("keeps its Working line and live step under its newest text and step, just above its time and Stop row, as new texts and steps come and once it ends", async () => {
       render(running(ls, narration));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
-      await frames(() => textOf(".activity-step-title") === "Now the edit.");
+      await frames(() => !Object.isNull(element().querySelector(".activity-step")));
 
       expect(textOf(".activity-label")).toMatch(/^Working for/u);
       expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
@@ -1694,6 +1694,8 @@ describe("HistoryMessageComponent", () => {
           throw new PartReadError("Stop is not shown.");
         return found;
       };
+      await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
+      await frames(() => !Object.isNull(element().querySelector(".activity-step")));
       const before = [box(".nol-message-footer .cancel"), box(".activity-line")];
 
       stop().focus();

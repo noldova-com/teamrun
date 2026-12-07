@@ -1115,6 +1115,30 @@ describe("HistoryComponent", () => {
         expect(moved).toEqual([0]);
       });
 
+      it("keeps the edited file a reader is on where it was in every painted frame as the line goes from above their view, with only a reply's last text shown", async () => {
+        context.changeSetting(Resources.showLastTextOnlySetting, true);
+        const id = "left-step-goes";
+        const edits = Array.from({ length: 60 }, (_, index) => new MessageDetail(index, DetailKind.FileChange, `Edit: D:/repo/file-${index}.ts`,
+          { tool: "Edit", toolUseId: `e${index}`, input: { file_path: `D:/repo/file-${index}.ts`, old_string: "a", new_string: "b" } }, SampleData.timestamp));
+        await workOn(id, edits, "Edited");
+        slotOf(11)?.querySelector<HTMLButtonElement>("nol-teamrun-edited-files button.header")?.click();
+        await until(() => expect(slotOf(11)?.querySelector("nol-teamrun-edited-files .more button")).not.toBeNull());
+        slotOf(11)?.querySelector<HTMLButtonElement>("nol-teamrun-edited-files .more button")?.click();
+        const file = (): Element | undefined => [...(slotOf(11)?.querySelectorAll("nol-teamrun-edited-files .path") ?? [])].find(t => t.textContent?.endsWith("file-30.ts") === true);
+        await until(() => expect(slotOf(11)?.querySelectorAll("nol-teamrun-edited-files .path")).toHaveLength(60));
+        await settle();
+        const inside = await readAsync(file);
+        expect(slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().bottom).toBeLessThan(viewTop());
+
+        const moved = await paintedAsync(inside, async () => {
+          context.emit(EventName.MessageUpdated, replyOf(id, MessageStatus.Completed, edits).toJson());
+          await until(() => expect(slotOf(11)?.querySelector(".activity-step")).toBeNull());
+          await settle();
+        });
+
+        expect([moved, Object.isUndefined(file())]).toEqual([[0], false]);
+      });
+
       it("keeps a block taller than the view where the reader is on it in every painted frame as the line moves below it, at the reply's end", async () => {
         const id = "left-step-tall";
         const tall = SampleData.detail(0, DetailKind.Text, "word ".repeat(20_000).trimEnd());
