@@ -2466,7 +2466,9 @@ export declare class EventForwarder implements IEventListener {
  * `Resources.contentPreviewLength` (protocol) cut to its preview with a `ContentClip` in its `clips`, since no reader needs an approval's
  * values whole. A single detail, approval or waiting message still longer than that length has its longest strings over
  * `Resources.contentShortPreviewLength` (protocol) cut to that shorter preview until it fits, each named once in its `clips`, and if it still
- * does not fit, the arrays under its payload cut from their ends, the longest first, each named with its full count in its `cuts`.
+ * does not fit, the arrays under its payload cut from their ends, the shortest that holds the excess first, else the longest, and then its
+ * objects' fields from their ends the same way, each only when emptying it frees more than its entry in `cuts` adds, and each named with
+ * its full count in its `cuts`; if it is still over that length, its whole payload is cut, named by one entry.
  * @remarks
  * Runs only at the runtime's edge, so the engine and its tools in the runtime keep the full values; a window reads a clipped value whole
  * with `MessageContentRead`, and a cut message's later details with `MessageDetailsPage`.

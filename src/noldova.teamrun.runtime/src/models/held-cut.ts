@@ -9,12 +9,14 @@
 import type { JsonValue } from "@noldova/context.json";
 import type { ContentClip } from "@noldova/teamrun.protocol";
 
-export class ArrayCut {
+export class HeldCut {
   public readonly clip: ContentClip;
-  public readonly array: readonly JsonValue[];
+  public readonly entry: JsonValue;
+  public readonly length: number;
 
-  public constructor(clip: ContentClip, array: readonly JsonValue[]) {
+  public constructor(clip: ContentClip, entry: JsonValue, length: number) {
     this.clip = clip;
-    this.array = array;
+    this.entry = entry;
+    this.length = length;
   }
 }
