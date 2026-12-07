@@ -47,7 +47,7 @@ export class LocalChatStream {
       method: "POST",
       headers: { "content-type": "application/json", ...Object.isNull(key) ? {} : { authorization: `Bearer ${key}` } },
       body: JSON.stringify({ model, messages, stream: true, stream_options: { include_usage: true }, ...tools.length === 0 ? {} : { tools },
-        ...Object.isNull(thinking) ? {} : { chat_template_kwargs: { enable_thinking: thinking }, reasoning_effort: thinking ? "medium" : "low" },
+        ...LocalChatStream.thinkingOf(model, thinking),
         ...Object.isNull(maxTokens) ? {} : { max_tokens: maxTokens } }),
       signal
     });
@@ -125,6 +125,12 @@ export class LocalChatStream {
       promptTokens,
       completionTokens
     };
+  }
+
+  private static thinkingOf(model: string, thinking: boolean | null): object {
+    if (Object.isNull(thinking))
+      return {};
+    return LocalResources.effortModels.test(model) ? { reasoning_effort: thinking ? "medium" : "low" } : { chat_template_kwargs: { enable_thinking: thinking } };
   }
 
   private static field(value: unknown, name: string): unknown {

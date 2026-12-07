@@ -31,6 +31,7 @@ export class LocalResources {
   public static readonly streamInterval: number = 50;
   public static readonly maxSteps: number = 24;
   public static readonly thinkingOff: string = "off";
+  public static readonly effortModels: RegExp = /gpt-oss/iu;
   public static readonly thinkingOn: string = "on";
   public static readonly thinkingLevels: readonly string[] = ["off", "on"];
   public static readonly thinkingNames: Readonly<Record<string, string>> = { off: "Thinking off", on: "Thinking on" };
