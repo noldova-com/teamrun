@@ -92,8 +92,8 @@ export class HistoryView {
 
   public flashStartOf(index: number): number | null {
     const host = this.rowOf(index)?.querySelector("nol-teamrun-history-message");
-    const message = this.host().debugElement.queryAll(By.directive(HistoryMessageComponent)).find(t => t.nativeElement === host)?.componentInstance as
-      HistoryMessageComponent | undefined;
+    const message = this.host().debugElement.queryAll(By.directive(HistoryMessageComponent)).find(t => t.nativeElement === host)
+      ?.injector.get(HistoryMessageComponent);
 
     return message?.flashStart()?.getTime() ?? null;
   }
