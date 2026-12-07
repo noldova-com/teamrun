@@ -174,9 +174,11 @@ export class Resources {
   public static readonly showLiveStepSetting: string = "teamrun.showLiveStep";
   public static readonly showWakeReasonSetting: string = "teamrun.showWakeReason";
   public static readonly showTokenCountsSetting: string = "teamrun.showTokenCounts";
+  public static readonly showLastTextOnlySetting: string = "teamrun.showLastTextOnly";
   public static readonly defaultShowLiveStep: boolean = true;
   public static readonly defaultShowWakeReason: boolean = false;
   public static readonly defaultShowTokenCounts: boolean = false;
+  public static readonly defaultShowLastTextOnly: boolean = false;
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
   public static readonly defaultTimeFormat: string = "h:mm a";
@@ -601,6 +603,7 @@ export class Resources {
   public static readonly emptyHistoryText: string = "Say what you need; the team replies here.";
   public static readonly noConversationText: string = "Choose or create a chat.";
   public static readonly activitySlot: string = "activity";
+  public static readonly stepsSlot: string = "steps";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";

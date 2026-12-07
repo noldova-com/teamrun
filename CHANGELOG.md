@@ -11,7 +11,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **How a reply folds:** a reply keeps every text it writes in its place, in the order written, and folds only its steps: each run of steps between two texts, or before the first or after the last, folds into a line of its own that names what the run did and opens to show just that run.
   Before, a finished reply folded every text written before its last step under "Worked for", so an answer written early in a reply was hidden.
-  The "Worked for" line stays as the reply's status, with its time, spinner and live step, and no longer opens anything; a reply's wakes fold their runs in their own places too, and Copy copies every text (#661).
+  The "Worked for" line stays as the reply's status, with its time, spinner and live step, and no longer opens anything; a reply's wakes fold their runs in their own places too, and Copy copies every text.
+  The new Show only a reply's last text setting, under Settings › TeamRun › Chat details and off by default, brings back the fold from before: a finished reply shows only its last text, and the rest folds under "Worked for" (#661).
 
 ### Fixed
 

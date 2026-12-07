@@ -115,7 +115,14 @@ LICENSE file in the root directory of this source tree.
         @if (isGroupActive()) {
           <nol-spinner class="activity-spinner" />
         }
-        <p class="activity-label">{{ activityLabel() }}</p>
+        @if (fold().isLastTextOnly && groupHasActivity()) {
+          <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
+            <span class="activity-text">{{ activityLabel() }}</span>
+            <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
+          </button>
+        } @else {
+          <p class="activity-label">{{ activityLabel() }}</p>
+        }
       </div>
       @if (latestStep(); as step) {
         <p class="activity-step">
@@ -123,6 +130,14 @@ LICENSE file in the root directory of this source tree.
           <span class="activity-step-title" [nolTooltip]="step.title" [nolTooltipTruncated]="true">{{ stepTitleOf(step) }}</span>
         </p>
       }
+    }
+  </ng-template>
+  <ng-template [nolMessageSlot]="resources.stepsSlot">
+    @if (areSlotsShown()) {
+      <nol-teamrun-activity-block [message]="message()" [entries]="stepEntries()" [rootPath]="rootPath()" [expansion]="state().expansion"
+        [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()"
+        [shellRuns]="runsShell()" [revealStep]="revealsStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
+        (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event)" />
     }
   </ng-template>
   @for (segment of activitySegments(); track segment.key) {
