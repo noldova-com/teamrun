@@ -531,9 +531,9 @@ describe("ReplyHistoryComponent", () => {
     });
 
   it("leaves a plan that finishes open while the reader is scrolled up in Plans, moving nothing in view, and folds it once the reader is back at the end", async () => {
-    const steps = (done: number): MessageDetail => new MessageDetail(0, DetailKind.Plan, "Plan",
-      new ReplyPlan(["Read", "Fix"].map((t, i) => new PlanStep(t, i < done ? PlanStepStatus.Completed : PlanStepStatus.Pending, null)), null).toJson(), SampleData.timestamp);
-    replies = [...Array.from({ length: 11 }, (_, i) => reply(`r${i}`, i * 2, [planText(0, `Plan ${i}`)])), reply("r11", 22, [steps(1)])];
+    const steps = (done: number, count: number): MessageDetail => new MessageDetail(0, DetailKind.Plan, "Plan", new ReplyPlan(Array.from({ length: count },
+      (_, i) => new PlanStep(`Step ${String(i + 1)}`, i < done ? PlanStepStatus.Completed : PlanStepStatus.Pending, null)), null).toJson(), SampleData.timestamp);
+    replies = [...Array.from({ length: 11 }, (_, i) => reply(`r${i}`, i * 2, [steps(2, 2)])), reply("r11", 22, [steps(1, 8)])];
     await create(PlanViewComponent, false);
     element().style.display = "block";
     element().style.height = "300px";
@@ -550,13 +550,13 @@ describe("ReplyHistoryComponent", () => {
     const shown = [...element().querySelectorAll<HTMLElement>("[data-nol-row]")].filter(t => t.getBoundingClientRect().bottom > viewport.getBoundingClientRect().top);
     const first = shown[0] as HTMLElement;
     const before = first.getBoundingClientRect().top;
-    const done = reply("r11", 22, [steps(2)]);
+    const done = reply("r11", 22, [steps(8, 8)]);
     replies = [...replies.slice(0, 11), done];
     context.emit(EventName.MessageUpdated, done.toJson());
     await refresh();
     await settle();
 
-    expect([toggle(11)?.getAttribute("aria-expanded"), element().querySelector("[data-nol-row='11'] .progress")?.textContent?.trim()]).toEqual(["true", "2 of 2"]);
+    expect([toggle(11)?.getAttribute("aria-expanded"), element().querySelector("[data-nol-row='11'] .progress")?.textContent?.trim()]).toEqual(["true", "8 of 8"]);
     expect(viewport.scrollTop).toBe(top);
     AppearanceFixture.expectPixels(first.getBoundingClientRect().top, before);
 
