@@ -9,11 +9,16 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 7, 2026*
 
-An easier diff document.
+An easier diff document, links you follow in the browser, and quicker commands on Linux.
 
 - **An easier diff document.**
   The diff a changed file opens is easier to read, with its change actions in the gutter.
   Every diff marks a changed line by its number's color and a stripe at its start, in place of a + or − sign, and a fold reads "Show n unchanged lines".
+- **Links you follow in the browser.**
+  Your own click on a link to a site the workspace doesn't allow opens it, as in any browser, and the site joins the workspace; a middle, Ctrl or Cmd click opens it in a tab behind the page.
+  A teammate's clicks stay limited to the workspace's sites.
+- **Quicker commands on Linux.**
+  A program TeamRun starts no longer waits for the disk to record it, so short commands finish sooner.
 
 ## 0.0.18
 
