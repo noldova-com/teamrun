@@ -168,6 +168,11 @@ export class MessagesService implements IMessagesService {
     return Object.isUndefined(record) ? null : record.readNullableString(Resources.checkpointIdColumn);
   }
 
+  public async findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectEarlierCheckpointAttempt, [chatId, sequence]));
+    return Object.isUndefined(record) || !Object.isNull(record.readNullableString(Resources.checkpointIdColumn)) ? null : record.readNullableString(Resources.reasonColumn);
+  }
+
   public async findCheckpointFolderAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageCheckpointFolder, [messageId]));
     return Object.isUndefined(record) ? null : record.readNullableString(Resources.checkpointFolderIdColumn);

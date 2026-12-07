@@ -416,7 +416,7 @@ export class ReplyRunTests {
     const stored = await host.messages.findAsync("late");
     Assert.isNotNull(stored);
     Assert.areEqual(`${MessageStatus.Completed} 1`, `${stored.status} ${host.adapter.requests.length}`);
-    Assert.isTrue(stored.details.some(t => t.text === Resources.checkpointNotTakenNote));
+    Assert.isTrue(stored.details.some(t => t.text === Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason)));
     Assert.areEqual([`${EventName.ReplyCheckpointStarted}:late`, `${EventName.ReplyCheckpointEnded}:late`].join(","), ReplyRunTests.checkpointEvents(host).join(","));
   }
 

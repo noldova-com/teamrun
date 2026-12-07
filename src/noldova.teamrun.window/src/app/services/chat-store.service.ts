@@ -1967,6 +1967,12 @@ export class ChatStoreService {
     }, report);
   }
 
+  public async openSettings(page: string): Promise<void> {
+    await this.attempt(async () => {
+      await this.context.runCommandAsync(Resources.openSettingsCommand, { [Resources.settingsPageArgument]: page });
+    }, this.actionFailed(ChatAction.OpenSettings, page));
+  }
+
   public async openPage(url: string, gesture: LinkGesture, report: (message: string) => void = this.actionFailed(ChatAction.OpenPage, url)): Promise<void> {
     await this.attempt(() => this.context.openLinkAsync(url, { gesture }), report);
   }

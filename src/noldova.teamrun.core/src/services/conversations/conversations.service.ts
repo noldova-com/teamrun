@@ -712,10 +712,11 @@ export class ConversationsService implements IConversationsService {
   }
 
   private async requireIdleAsync(conversation: Conversation, transaction?: SqlTransaction): Promise<void> {
-    const root = Object.isNull(conversation.projectId) ? conversation.attachedFolder ?? this.context.chatFolders.pathOf(conversation.id)
-      : (await this.requireProjectAsync(conversation.projectId, transaction)).rootPath;
-    if (!Object.isNull(root))
-      this.context.projectActivity.requireIdle(root);
+    const roots = Object.isNull(conversation.projectId) ? [conversation.attachedFolder, this.context.chatFolders.pathOf(conversation.id)]
+      : [(await this.requireProjectAsync(conversation.projectId, transaction)).rootPath];
+    for (const root of roots)
+      if (!Object.isNull(root))
+        this.context.projectActivity.requireIdle(root);
     await this.requireNoOpenReplyAsync(conversation.id, transaction);
   }
 
