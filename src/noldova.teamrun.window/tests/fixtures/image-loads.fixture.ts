@@ -21,6 +21,7 @@ export class ImageLoads {
       this.loads.push(load);
       for (const wait of this.waits.filter(t => t.count <= this.loads.length))
         wait.settle();
+
       return load;
     });
   }
