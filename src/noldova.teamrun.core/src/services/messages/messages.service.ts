@@ -244,8 +244,14 @@ export class MessagesService implements IMessagesService {
     const query = Object.isNull(messageId) ? new SqlQuery(Resources.selectChatWrittenReplies, [chatId]) : new SqlQuery(Resources.selectChatWrittenReply, [chatId, messageId]);
     const folders = new Set<string>();
     for (const record of await this.context.database.connection.queryAsync(query))
-      for (const file of MessagesService.filesLeftBy(MessagesService.fileChanges.editsOf(MessagesService.read(record)), this.folderOf(record)).keys())
-        folders.add(path.dirname(file));
+      for (const detail of MessagesService.read(record).details)
+        for (const edit of MessagesService.fileChanges.editsIn([detail]))
+          for (const file of Object.isNull(edit.movePath) ? [edit.path] : [edit.path, edit.movePath]) {
+            const folder = path.dirname(path.resolve(this.folderOf(record), file));
+            folders.delete(folder);
+            folders.add(folder);
+          }
+
     return new ChatWrittenFolders([...folders]);
   }
 

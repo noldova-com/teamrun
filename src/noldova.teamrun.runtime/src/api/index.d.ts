@@ -1100,6 +1100,9 @@ export declare class Resources {
    */
   public static formatDatabaseFileName(moduleId: string): string;
 
+  /** Why a tool refuses a call whose argument, named here, is missing or isn't text that isn't blank. */
+  public static formatBlankArgument(name: string): string;
+
   /** Why TeamRun can't register a tool: no command or method handler is registered under its name. */
   public static formatHandlerMissing(name: string): string;
 
@@ -1654,7 +1657,7 @@ export declare class TeamRunChanges {
   /**
    * `teamrun_message_report`: sends `text` to the Organization chat of `teammate_id`, a direct report of the calling teammate, in
    * `organization_id` or the first organization where it reports to the caller, making the chat when there is none; it asks as `send` does,
-   * and takes `wake_when_done` as `send` does.
+   * and always wakes the calling turn with a new turn once the replies, and their hand-offs in that chat, have ended, so it takes no `wake_when_done`.
    */
   public static readonly messageReport: IToolDescriptor;
 }
@@ -1805,20 +1808,24 @@ export declare class SendTool implements IToolHandler {
    * refuse raises no request, and then fails as Core refuses it.
    * @param call The call.
    * @returns The send's result as JSON, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` when the session's turn has ended, the person's answer as `MethodFailures.ofDecision` gives it when they
-   * didn't allow it, `Stale` when Starts changed before the allow, and Core's failure as `MethodFailures.of` gives it.
+   * @throws ToolFailureException `Refused` when `chat_id` or `text` is blank or the session's turn has ended, the person's answer as
+   * `MethodFailures.ofDecision` gives it when they didn't allow it, `Stale` when Starts changed before the allow, and Core's failure as
+   * `MethodFailures.of` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 
   /**
-   * Sends the call's `text` and `wake_when_done` to a chat, as `handleAsync` does, with the permission request naming the given tool.
+   * Sends text to a chat, as `handleAsync` does, with the permission request naming the given tool.
    * @param call The call.
    * @param chatId The chat.
+   * @param text The text, which may mention teammates as `@<name>`.
    * @param tool The tool name the permission request's action names.
+   * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
+   * `teamrun_message_report`.
    * @returns The send's result.
    * @throws ToolFailureException as `handleAsync` does.
    */
-  public sendToAsync(call: ToolCall, chatId: string, tool: string): Promise<JsonObject>;
+  public sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject>;
 }
 
 /**
@@ -1884,11 +1891,12 @@ export declare class ReportTool implements IToolHandler {
   public constructor(moduleId: string, handler: IMethodHandler, send: SendTool);
 
   /**
-   * Opens the report's chat and sends to it.
+   * Opens the report's chat and sends to it, always waking the calling turn once the replies end.
    * @param call The call.
    * @returns The `organizationId`, `chatId` and `made` of the chat and the send's result as `sent`, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` for the default teammate; the method's failure as `MethodFailures.ofRefusable` gives it, such as a teammate
-   * that isn't a direct report; and the send's failures as `SendTool.sendToAsync` gives them.
+   * @throws ToolFailureException `Refused` for the default teammate, and for a blank `teammate_id`, `text` or given `organization_id`; the method's
+   * failure as `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report; and the send's failures as `SendTool.sendToAsync`
+   * gives them.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

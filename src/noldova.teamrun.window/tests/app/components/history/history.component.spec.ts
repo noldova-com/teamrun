@@ -17,6 +17,8 @@ import {
   ApprovalQuestion,
   ApprovalStatus,
   AttachmentContent,
+  BackgroundTask,
+  BackgroundTaskStatus,
   ChatFolderAttachParams,
   Conversation,
   ConversationSearchHit,
@@ -2382,6 +2384,47 @@ describe("HistoryComponent", () => {
       await until(() => expect(replyOf("The tests are running.")?.querySelector("nol-teamrun-activity-block")).not.toBeNull());
       expect(replyOf("Started the build.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
     });
+
+    it.each([{ name: "the default fold", isLastTextOnly: false }, { name: "only a reply's last text shown", isLastTextOnly: true }])(
+      "shows a woken reply whose own background task still runs in the group of the reply it continues from its first frame, counts the task on the group's header, and moves no reply when the task ends, with $name", async fold => {
+        context.changeSetting(Resources.showLastTextOnlySetting, fold.isLastTextOnly);
+        const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
+        const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, []),
+          WakeChat.reply("w2", 2, "r1", "The build passed.", 100, 30, [woke])];
+        const running = new BackgroundTask("b1", "c3", "w2", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(110), null, "");
+        context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
+        context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : pageOf(t));
+        clock.advance(230_000);
+
+        const states: string[] = [];
+        const watch = new MutationObserver(() => {
+          const rows = [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
+          if (rows.length === 3)
+            states.push(`${KitMessage.isContinuation(rows[1])} ${KitMessage.isContinuation(rows[2])}`);
+        });
+        watch.observe(element(), { childList: true, subtree: true, attributes: true });
+
+        fixture.componentRef.setInput("chatId", "c3");
+        await open("c3");
+        await until(() => expect(replyOf("The build passed.")).toBeDefined());
+        await settle();
+        watch.disconnect();
+
+        expect(states.length).toBeGreaterThan(0);
+        expect(states).toEqual(states.map(() => "false true"));
+        expect([KitMessage.isContinuation(replyOf("Started the build.")), KitMessage.isContinuation(replyOf("The build passed."))]).toEqual([false, true]);
+        await until(() => expect(replyOf("Started the build.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe(Resources.formatRunningTasks(1)));
+        expect(replyOf("The build passed.")?.querySelector(".nol-teamrun-running-tasks")).toBeNull();
+        const before = ["Started the build.", "The build passed."].map(t => Required.of(replyOf(t)).getBoundingClientRect());
+
+        context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(200)).toJson());
+        await until(() => expect(element().querySelector(".nol-teamrun-running-tasks")).toBeNull());
+        await settle();
+
+        expect([KitMessage.isContinuation(replyOf("Started the build.")), KitMessage.isContinuation(replyOf("The build passed."))]).toEqual([false, true]);
+        expect(["Started the build.", "The build passed."].map((t, index) => [Required.of(replyOf(t)).getBoundingClientRect().top - Required.of(before[index]).top,
+          Required.of(replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height].map(u => Math.abs(u) < 0.5))).toEqual([[true, true], [true, true]]);
+      });
 
     it("draws a wake that started no turn as its row with the wake's note below it, a lost or deleted chat's wake as no reply coming back, old or new, a deleted chat's replies that came back as received, and an old wake from its sender's chat or as its own chat's task, never with an ID", async () => {
       const at = SampleData.timestamp;

@@ -2584,8 +2584,8 @@ export class Resources {
         + "which comes back to this chat as a new message: each teammate its text names as `@<name>` answers it, and when it names none, that chat's chosen teammate does.",
       "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, so end your turn instead of waiting for them.",
       "In an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
-        + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time "
-        + "with `wake_when_done`, ending your turn after each, and reach a deeper teammate through the report who manages it.",
+        + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
+        + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it.",
       "`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes you with a new "
         + "turn and its last lines once it ends, so end your turn instead of waiting for it.",
       "`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "

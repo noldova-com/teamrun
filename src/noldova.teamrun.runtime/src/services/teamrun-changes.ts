@@ -166,7 +166,6 @@ export class TeamRunChanges {
       Resources.messageReportTitle, Resources.messageReportDescription, {
     [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.reportIdDescription),
     [Resources.textArgument]: TeamRunChanges.text(Resources.messageTextDescription),
-    [Resources.wakeWhenDoneArgument]: { type: "boolean", description: Resources.wakeWhenDoneDescription },
     [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.reportOrganizationIdDescription)
   }, [Resources.teammateIdArgument, Resources.textArgument], ToolRisk.Medium);
 
