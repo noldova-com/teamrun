@@ -75,7 +75,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly settingOptions: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly refreshedSettings: string[] = [];
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,
-    Resources.showWakeReasonSetting, Resources.showTokenCountsSetting];
+    Resources.showWakeReasonSetting, Resources.showTokenCountsSetting, Resources.followIgnoreFilesSetting];
   public readonly lines: string[] = [];
   public readonly fileAddresses: Map<string, string> = new Map();
   public readonly discardedGrants: string[] = [];
@@ -341,7 +341,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
 
   public runCommandAsync(name: string, commandArguments?: JsonValue): Promise<JsonValue> {
     const owner = name.substring(0, name.indexOf("."));
-    if (name !== Resources.desktopSearchCommand && ![declaration.id, ...Object.keys(declaration.dependencies), ...Object.keys(declaration.optionalDependencies)].includes(owner))
+    if (![Resources.desktopSearchCommand, Resources.openSettingsCommand].includes(name) && ![declaration.id, ...Object.keys(declaration.dependencies), ...Object.keys(declaration.optionalDependencies)].includes(owner))
       throw new Error(`TeamRun's module.json names no module ${owner}, so Noldova Desktop refuses its command ${name}.`);
     this.ranCommands.push(new RanCommand(name, commandArguments));
     return Promise.resolve(null);

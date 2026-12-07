@@ -1816,6 +1816,10 @@ export declare class Resources {
    */
   public static readonly sizeField: string;
   /**
+   * Argument of a refused attachment whose file or folder is reached through a link to a network or device path, or one that can't be read: `attachmentLink`.
+   */
+  public static readonly attachmentLinkRefusal: string;
+  /**
    * Invalid attachment source diagnostic.
    */
   public static readonly attachmentSourceRequired: string;
@@ -1991,6 +1995,20 @@ export declare class Resources {
    * commands ran outside the chat's folder.
    */
   public static readonly changesNoteField: string;
+  /**
+   * The checkpointReasonField protocol value: the payload field of the note that no checkpoint was taken before a reply, holding why, such as
+   * `checkpointTooLargeReason`, another capture outcome of the checkpoints module, or `Failed`.
+   */
+  public static readonly checkpointReasonField: string;
+  /**
+   * The repeatedNoteField protocol value: the payload field, `true`, of a note that only repeats the note of the chat's earlier reply, so the Changes
+   * panel doesn't show it again.
+   */
+  public static readonly repeatedNoteField: string;
+  /**
+   * The checkpointTooLargeReason protocol value: the reason of a note that the chat's folder was too large to checkpoint.
+   */
+  public static readonly checkpointTooLargeReason: string;
   /**
    * The scratchRootField protocol value: the payload field of a reply's file change detail that names its chat's scratch folder, the folder for the
    * teammate's own temporary files, whose files the reply's files card and the Changes panel leave out.

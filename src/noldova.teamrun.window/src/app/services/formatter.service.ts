@@ -243,7 +243,11 @@ export class FormatterService {
   }
 
   public changesNotesOf(message: Message): readonly string[] {
-    return message.details.filter(t => FormatterService.payloadOf(t)?.[ProtocolResources.changesNoteField] === true).map(t => t.text);
+    return FormatterService.shownChangesNotes(message, false).map(t => t.text);
+  }
+
+  public showsTooLargeNote(message: Message): boolean {
+    return FormatterService.shownChangesNotes(message, true).length > 0;
   }
 
   public offersModelChoice(detail: MessageDetail): boolean {
@@ -438,7 +442,7 @@ export class FormatterService {
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
     return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(title) ? fallback : title, FormatterService.kindOf(this.categoryOf(detail)),
       status, { ...(Object.isNull(shell) ? {} : { input: shell }),
-        ...(clips.length > 0 ? { outputState: Object.isNull(messageId) || Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(messageId, [detail.sequence, ...clips.filter(t => t !== detail.sequence)]) }
+        ...(clips.length > 0 ? { outputState: Object.isNull(messageId) || Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(messageId, detail.sequence, clips.filter(t => t !== detail.sequence)) }
           : Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }),
         ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
         ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
@@ -464,10 +468,12 @@ export class FormatterService {
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
     const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
+    const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.clips.length > 0 ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
-      ...output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
+      ...clips.length > 0 ? { outputState: Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(message.id, detail.sequence, clips.filter(t => t !== detail.sequence)) }
+        : output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
       ...output.length === 0 && Object.isNull(this.subAgentPlanOf(message, detail.sequence)) ? {} : { hasOutputControl: true },
       children
     });
@@ -865,6 +871,14 @@ export class FormatterService {
     const own = payload?.[ProtocolResources.shellOutputField];
     const output = Object.isString(own) ? own : entry.result?.text ?? null;
     return Object.isNull(output) || String.isNullOrWhitespace(output) ? null : output.replace(Resources.outerLineBreaksPattern, String.empty);
+  }
+
+  private static shownChangesNotes(message: Message, isTooLarge: boolean): readonly MessageDetail[] {
+    return message.details.filter(t => {
+      const payload = FormatterService.payloadOf(t);
+      return !Object.isNull(payload) && payload[ProtocolResources.changesNoteField] === true && payload[ProtocolResources.repeatedNoteField] !== true
+        && (payload[ProtocolResources.checkpointReasonField] === ProtocolResources.checkpointTooLargeReason) === isTooLarge;
+    });
   }
 
   private static payloadOf(detail: MessageDetail): JsonObject | null {

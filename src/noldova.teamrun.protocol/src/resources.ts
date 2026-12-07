@@ -138,6 +138,7 @@ export class Resources {
   public static readonly dataField: string = "data";
   public static readonly grantField: string = "grant";
   public static readonly sizeField: string = "size";
+  public static readonly attachmentLinkRefusal: string = "attachmentLink";
   public static readonly attachmentSourceRequired: string = "An attachment requires exactly one of its bytes, a saved attachment path or a file grant.";
   public static readonly draftAttachmentsTooMany: string = "A draft holds at most 10 attachments.";
   public static readonly draftRevisionInvalid: string = "A draft's revision is a positive whole number.";
@@ -181,6 +182,9 @@ export class Resources {
   public static readonly wakeSubAgentLostOpening: string = "TeamRun restarted before your sub-agent ";
   public static readonly resumeSource: string = "resume";
   public static readonly changesNoteField: string = "changesNote";
+  public static readonly checkpointReasonField: string = "checkpointReason";
+  public static readonly repeatedNoteField: string = "repeated";
+  public static readonly checkpointTooLargeReason: string = "TooLarge";
   public static readonly scratchRootField: string = "scratchRoot";
   public static readonly writesField: string = "writes";
   public static readonly unnamedWritesField: string = "unnamedWrites";

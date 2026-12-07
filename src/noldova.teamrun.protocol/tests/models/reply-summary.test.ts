@@ -175,6 +175,18 @@ export class ReplySummaryTests {
   }
 
   @TestMethod
+  public keepsWhyNoCheckpointWasTakenAndLeavesOutOfTheChangesAReplyWhoseOnlyNoteRepeatsAnEarlierOne(): void {
+    const note = new MessageDetail(0, DetailKind.Note, "This folder is too large to checkpoint.",
+      { source: "workingTree", changesNote: true, partialEvidence: true, checkpointReason: "TooLarge", repeated: true }, "t");
+    const summary = ReplySummary.fromMessage(ReplySummaryTests.message([note]));
+
+    Assert.areEqual("{\"source\":\"workingTree\",\"changesNote\":true,\"checkpointReason\":\"TooLarge\",\"repeated\":true}", JSON.stringify(summary.preview.details[0]?.payload));
+    Assert.isFalse(summary.matches(ReplyPanel.Changes));
+    Assert.isTrue(ReplySummary.fromMessage(ReplySummaryTests.message([new MessageDetail(0, DetailKind.Note, "This folder is too large to checkpoint.",
+      { source: "workingTree", changesNote: true, checkpointReason: "TooLarge" }, "t")])).matches(ReplyPanel.Changes));
+  }
+
+  @TestMethod
   public listsAReplyWhoseCommandsRanOutsideTheChatsFolderInTheChangesAndCarriesWhetherTheChatRanACommand(): void {
     const outside = new MessageDetail(1, DetailKind.Note, "Commands ran in /tmp", { source: "workingTree", changesNote: true, folders: ["/tmp"] }, "t");
     const summary = ReplySummary.fromMessage(ReplySummaryTests.message([new MessageDetail(0, DetailKind.Command, "ls", { cwd: "/tmp" }, "t"), outside]));

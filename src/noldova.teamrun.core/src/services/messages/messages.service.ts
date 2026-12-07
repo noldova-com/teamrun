@@ -117,7 +117,7 @@ export class MessagesService implements IMessagesService {
     let current = item;
     for (const segment of segments)
       current = Array.isArray(current) ? Object.isNumber(segment) ? current[segment] : undefined
-        : typeof current === "object" && current !== null && Object.isString(segment) ? Object.entries(current).find(([key]) => key === segment)?.[1] : undefined;
+        : Object.isObject(current) && Object.isString(segment) ? Object.entries(current).find(([key]) => key === segment)?.[1] : undefined;
     return current;
   }
 
@@ -193,6 +193,11 @@ export class MessagesService implements IMessagesService {
   public async findCheckpointAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageCheckpoint, [messageId]));
     return Object.isUndefined(record) ? null : record.readNullableString(Resources.checkpointIdColumn);
+  }
+
+  public async findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectEarlierCheckpointAttempt, [chatId, sequence]));
+    return Object.isUndefined(record) || !Object.isNull(record.readNullableString(Resources.checkpointIdColumn)) ? null : record.readNullableString(Resources.reasonColumn);
   }
 
   public async findCheckpointFolderAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null> {

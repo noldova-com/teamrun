@@ -722,6 +722,49 @@ export class MessagesServiceTests {
     Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
   }
 
+  @TestMethod
+  public async readsWhyTheChatsLatestEarlierReplyThatTriedTookNoCheckpointAndListsNoReplyWhoseOnlyNoteRepeats(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const other = await host.createConversationAsync();
+    const plain = new MessageDetail(0, DetailKind.Note, "Plain", { changesNote: true }, "t");
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, null, MessageStatus.Completed, "t", []));
+    await host.messages.setCheckpointAsync("reply-1", "checkpoint-1");
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 2, null, MessageStatus.Completed, "t", [plain, MessagesServiceTests.refused("TooLarge")]));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 3, null, MessageStatus.Completed, "t", [plain]));
+    await host.messages.insertAsync(MessagesServiceTests.said(other.id, 4, null, MessageStatus.Completed, "t", [MessagesServiceTests.refused("HeldUp")]));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 5, null, MessageStatus.Completed, "t",
+      [new MessageDetail(0, DetailKind.Note, "No checkpoint", { changesNote: true, checkpointReason: "LowDiskSpace", repeated: true }, "t")]));
+
+    const found = [
+      await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 1),
+      await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 2),
+      await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 3),
+      await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 9),
+      await host.messages.findEarlierCheckpointRefusalAsync(other.id, 4),
+      await host.messages.findEarlierCheckpointRefusalAsync(other.id, 5)
+    ];
+
+    Assert.areEqual(JSON.stringify([null, null, "TooLarge", "LowDiskSpace", null, "HeldUp"]), JSON.stringify(found));
+    Assert.areEqual("reply-2,reply-3", (await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), ReplyPanel.Changes)).replies
+      .map(t => t.preview.id).sort().join(","));
+  }
+
+  @TestMethod
+  public async findsTheEarlierCheckpointAttemptThroughTheChatsSequenceWithoutSorting(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectEarlierCheckpointAttempt}`, ["chat-1", 5])))
+      .map(t => t.readString("detail"));
+
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING ") && t.includes("chatId=? AND sequence<?")), plan.join("; "));
+    Assert.isFalse(plan.some(t => /^SCAN (messages|m)/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
+  }
+
+  private static refused(reason: string): MessageDetail {
+    return new MessageDetail(0, DetailKind.Note, "No checkpoint", { changesNote: true, checkpointReason: reason }, "t");
+  }
+
   private static provenance(): Provenance {
     return new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
   }
