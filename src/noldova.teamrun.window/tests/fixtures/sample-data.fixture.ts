@@ -97,6 +97,11 @@ export class SampleData {
     null);
 
   public static readonly departmentType: NodeType = new NodeType("department", "Department", null, null, SampleData.timestamp, SampleData.timestamp);
+  public static readonly attachedChats: readonly Conversation[] = [
+    new Conversation("c5", null, "Site", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z", false, null, null, false, "/data/chats/c5")
+      .withAttachedFolder("D:/site", SampleData.timestamp),
+    new Conversation("c6", null, "Other", "2026-09-12T08:00:00.000Z", "2026-09-12T08:00:00.000Z", false, null, null, false, "/data/chats/c6")
+      .withAttachedFolder("E:/other", SampleData.timestamp)];
 
   public static organizationOf(departments: readonly Department[], placements: readonly TeammatePlacement[]): Organization {
     return new Organization(ProtocolResources.defaultOrganizationId, "My organization", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], departments, placements);
@@ -125,12 +130,6 @@ export class SampleData {
     count: number = tasks.filter(t => !t.isRunning && Object.isNull(t.subAgentId)).length): JsonValue {
     return new BackgroundTaskPage(tasks, hasLater, count).toJson();
   }
-
-  public static readonly attachedChats: readonly Conversation[] = [
-    new Conversation("c5", null, "Site", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z", false, null, null, false, "/data/chats/c5")
-      .withAttachedFolder("D:/site", SampleData.timestamp),
-    new Conversation("c6", null, "Other", "2026-09-12T08:00:00.000Z", "2026-09-12T08:00:00.000Z", false, null, null, false, "/data/chats/c6")
-      .withAttachedFolder("E:/other", SampleData.timestamp)];
 
   public static withMissingAttachedFolder(context: FakeWindowPartContext, folder: string): FakeWindowPartContext {
     return context.answer(MethodName.AttachedFolderList, () => SampleData.attachedChats.flatMap(t => Object.isNull(t.attachedFolder) ? []
