@@ -684,6 +684,21 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async movesAFoldersPlaceToTheEndWhenOneReplyChangesAFileInItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const own = host.context.chatFolders.pathOf(chat.id);
+    const changed = (index: number, file: string): MessageDetail => new MessageDetail(index, DetailKind.FileChange, "Changed files", { changes: [{ path: file, kind: "update", diff: null }] }, "t");
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Running, null, [changed(0, "api/a.ts"), changed(1, "web/b.ts"), changed(2, "api/a.ts")]));
+
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id, null);
+    const running = await host.messages.listWrittenFoldersAsync(chat.id, "reply-1");
+
+    Assert.areEqual([join(own, "web"), join(own, "api")].join("|"), folders.folders.join("|"));
+    Assert.areEqual([join(own, "web"), join(own, "api")].join("|"), running.folders.join("|"));
+  }
+
+  @TestMethod
   public async leavesOutTheFilesAChatsRepliesChangedInItsScratchFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));

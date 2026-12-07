@@ -137,18 +137,22 @@ describe("ChatGitRoots", () => {
 
   it.each([
     { name: "shows the repository the chat's replies changed most recently ahead of the clones in the chat's folder, even after a write at that folder's top",
-      changed: ["D:\\work\\src", "D:\\context\\src", "D:\\repo"], choice: null, shown: "D:\\context" },
-    { name: "shows a kept choice over the repository the chat's replies changed", changed: ["D:\\context\\src"], choice: "D:\\repo\\web", shown: "D:\\repo\\web" },
-    { name: "shows the first clone in the chat's folder when its replies changed nothing", changed: [], choice: null, shown: "D:\\repo\\api" }
-  ])("$name, through Git's own roots, with no repository at the chat's folder and its extra folder a clone", async ({ changed, choice, shown }) => {
+      changed: ["D:\\work\\src", "D:\\context\\src", "D:\\repo"], repository: false, choice: null, shown: "D:\\context" },
+    { name: "shows the chat's folder when it is a repository and the replies changed a file at its top last",
+      changed: ["D:\\work\\src", "D:\\context\\src", "D:\\repo"], repository: true, choice: null, shown: "D:\\repo" },
+    { name: "shows a kept choice over the repository the chat's replies changed", changed: ["D:\\context\\src"], repository: false, choice: "D:\\repo\\web", shown: "D:\\repo\\web" },
+    { name: "shows the first clone in the chat's folder when its replies changed nothing", changed: [], repository: false, choice: null, shown: "D:\\repo\\api" }
+  ])("$name, through Git's own roots, with the chat's extra folder a clone", async ({ changed, repository, choice, shown }) => {
     vi.mocked(GitFolder.provideRoots).mockRestore();
     folders.set("c1", changed);
     localStorage.setItem(Resources.chatGitRepositoriesStorageKey, JSON.stringify({ c1: choice }));
     await create();
     context.answerModule(GitNames.scanRepositoriesMethod, t => {
       const folder = GitFolderParams.fromJson(t).folder;
-      return (folder === SampleData.project.rootPath ? new GitRepositoryScan(ScanEnd.Complete, ["D:\\repo\\api", "D:\\repo\\web"])
-        : new GitRepositoryScan(ScanEnd.Repository, [folder.split("\\").slice(0, 2).join("\\")])).toJson();
+      if (folder === SampleData.project.rootPath)
+        return (repository ? new GitRepositoryScan(ScanEnd.Repository, [folder]) : new GitRepositoryScan(ScanEnd.Complete, ["D:\\repo\\api", "D:\\repo\\web"])).toJson();
+
+      return new GitRepositoryScan(ScanEnd.Repository, [folder.split("\\").slice(0, 2).join("\\")]).toJson();
     }).answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\context"], SampleData.timestamp).toJson());
     await store.addFolder("c1", "D:\\context");
 
@@ -185,6 +189,23 @@ describe("ChatGitRoots", () => {
 
     await Wait.until(() => expect(roots()).toEqual(["D:\\repo\\src", "D:\\api", "D:\\elsewhere", "D:\\repo"]));
     expect([quiet, asked()]).toEqual([1, [null, SampleData.reply.id]]);
+  });
+
+  it("asks Git once whether the chat's folder is a repository when the running reply changes a file at its top, and puts that folder first when it is", async () => {
+    folders.set("c1", ["D:\\elsewhere"]);
+    replies.set(SampleData.reply.id, ["D:\\repo"]);
+    await create();
+    context.answerModule(GitNames.scanRepositoriesMethod, t => new GitRepositoryScan(ScanEnd.Repository, [GitFolderParams.fromJson(t).folder]).toJson());
+    provide();
+    await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
+    context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, written).toJson());
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\elsewhere"]));
+    replies.set(SampleData.reply.id, ["D:\\docs", "D:\\repo"]);
+
+    context.emit(EventName.DetailUpdated, new DetailEventPayload(SampleData.reply.id, written).toJson());
+
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\docs", "D:\\elsewhere"]));
+    expect(context.requests.filter(t => t.method === GitNames.scanRepositoriesMethod).length).toBe(1);
   });
 
   it("asks once, for the running reply alone, for its changes made while it was asking, and gives that reply's folders when the chat's answer failed", async () => {
