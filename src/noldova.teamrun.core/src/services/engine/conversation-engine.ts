@@ -1711,7 +1711,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
         try {
           if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
             const conversation = await this.conversations.findAsync(reply.conversationId);
-            checked ??= this.projects.checkFolderAsync(folder.path, conversation?.projectId ?? null);
+            checked ??= Object.isNullOrUndefined(conversation?.attachedFolder) ? this.projects.checkFolderAsync(folder.path, conversation?.projectId ?? null)
+              : this.projects.checkAttachedFolderAsync(folder.path);
             await this.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(conversation?.attachedFolder));
           }
           if (item.run.isCancelled)

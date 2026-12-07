@@ -10,9 +10,27 @@ import { resolve } from "node:path";
 import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import "@noldova/context.core";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import type { IProvidersService } from "@noldova/teamrun.core";
 import { AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { ProviderUpdateMethod, Resources } from "@noldova/teamrun.runtime";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
+class StoredProviders implements Pick<IProvidersService, "findAsync"> {
+  private readonly stored: Provider | null;
+  private readonly failure: Error | null;
+
+  public constructor(stored: Provider | null, failure: Error | null = null) {
+    this.stored = stored;
+    this.failure = failure;
+  }
+
+  public findAsync(): Promise<Provider | null> {
+    return Object.isNull(this.failure) ? Promise.resolve(this.stored) : Promise.reject(this.failure);
+  }
+}
 
 @TestClass
 export class ProviderUpdateMethodTests {
@@ -50,11 +68,11 @@ export class ProviderUpdateMethodTests {
     const requests: RequestContext[] = [];
 
     const error = await ProviderUpdateMethodTests.handler(requests, ProviderUpdateMethodTests.stored())
-      .handleAsync(ProviderUpdateMethodTests.request(ShellClients.commandLine, JSON.parse(change) as JsonObject))
+      .handleAsync(ProviderUpdateMethodTests.request(ShellClients.commandLine, JsonReader.parse(change).toJson()))
       .then(() => null, (t: unknown) => t);
 
     Assert.isInstanceOf(error, MethodFailureException);
-    const failure = (error as MethodFailureException).failure;
+    const failure = error.failure;
     Assert.areEqual(FailureCode.Unauthorized, failure.code);
     Assert.areEqual(Resources.mainProcessOnly, failure.message);
     Assert.areEqual("{\"error\":\"Unauthorized\",\"arguments\":[]}", JSON.stringify(failure.details));
@@ -76,21 +94,20 @@ export class ProviderUpdateMethodTests {
   @TestMethod
   public async failsAsItsMethodWhenTheStoredProviderCannotBeRead(): Promise<void> {
     const requests: RequestContext[] = [];
-    const handler = new ProviderUpdateMethod(ProviderUpdateMethodTests.method(requests),
-      { findAsync: () => Promise.reject(new Error("The database is busy.")) });
+    const handler = new ProviderUpdateMethod(ProviderUpdateMethodTests.method(requests), new StoredProviders(null, new Error("The database is busy.")));
 
     const error = await handler.handleAsync(ProviderUpdateMethodTests.request(ShellClients.commandLine, {}))
       .then(() => null, (t: unknown) => t);
 
     Assert.isInstanceOf(error, MethodFailureException);
-    const failure = (error as MethodFailureException).failure;
+    const failure = error.failure;
     Assert.areEqual(FailureCode.Internal, failure.code);
     Assert.areEqual("The database is busy.", failure.message);
     Assert.areEqual(0, requests.length);
   }
 
   private static handler(requests: RequestContext[], stored: Provider | null): ProviderUpdateMethod {
-    return new ProviderUpdateMethod(ProviderUpdateMethodTests.method(requests), { findAsync: () => Promise.resolve(stored) });
+    return new ProviderUpdateMethod(ProviderUpdateMethodTests.method(requests), new StoredProviders(stored));
   }
 
   private static stored(): Provider {
@@ -99,16 +116,12 @@ export class ProviderUpdateMethodTests {
   }
 
   private static method(requests: RequestContext[]): IMethodHandler {
-    return {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        requests.push(request);
-        return Promise.resolve({ answered: true });
-      }
-    };
+    return RecordingMethod.answering({ answered: true }, requests);
   }
 
   private static request(client: string, change: JsonObject): RequestContext {
     const payload = { providerId: "provider", label: "Renamed", profileDir: ProviderUpdateMethodTests.profileDir, ...change };
+
     return new RequestContext(client, payload, new AbortController().signal, 1);
   }
 }

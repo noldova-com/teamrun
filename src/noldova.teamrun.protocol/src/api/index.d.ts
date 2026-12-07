@@ -1061,6 +1061,12 @@ export declare enum MethodName {
    */
   ChatFolderCheck = "ChatFolderCheck",
   /**
+   * Lists the attached folders of the chats without a project, each with whether it is missing or unreachable, so a window shows the
+   * chats whose folder is gone. It checks every folder at once, waits up to the listing's wait, and answers with each folder's last
+   * known state. Parameters: none. Result: an array of `AttachedFolderState`.
+   */
+  AttachedFolderList = "AttachedFolderList",
+  /**
    * Removes a message and everything after it, marks the chat so that its next reply starts a fresh provider
    * session fed with the kept transcript, and optionally restores the project's files to the snapshot taken before the
    * removed reply started (with or without Git). Parameters: `ChatRewindParams`. Result:
@@ -1455,6 +1461,11 @@ export declare enum EventName {
    * or no longer a folder, or back after that. Payload: `ProjectFolderChange`.
    */
   ProjectFolderChanged = "ProjectFolderChanged",
+  /**
+   * A check of a chat's attached folder, by a turn, a listing or attaching it, found it missing, unreachable or no longer a folder,
+   * or back after that. Payload: `AttachedFolderState`.
+   */
+  AttachedFolderChanged = "AttachedFolderChanged",
   /**
    * The composer's default choice was kept; every window uses it. Payload: the choice's JSON object.
    */
@@ -6176,6 +6187,48 @@ export declare class ProjectFolderChange {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `projectId` and `folderMissing`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Whether a chat's attached folder is missing, unreachable or no longer a folder, as a turn, a listing or attaching it last
+ * found. The payload of `AttachedFolderChanged` and an item of `AttachedFolderList`'s result.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class AttachedFolderState {
+  /**
+   * The attached folder's path, as the chats attached to it hold it.
+   */
+  public readonly folder: string;
+  /**
+   * Whether the folder is missing, unreachable or no longer a folder.
+   */
+  public readonly folderMissing: boolean;
+
+  /**
+   * Initializes the state.
+   * @param folder The attached folder's path.
+   * @param folderMissing Whether the folder is missing, unreachable or no longer a folder.
+   * @throws ArgumentException when the folder is blank.
+   */
+  public constructor(folder: string, folderMissing: boolean);
+
+  /**
+   * Reads a state from untrusted JSON.
+   * @param value The untrusted value, expected to carry `folder` and `folderMissing`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The state.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): AttachedFolderState;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `folder` and `folderMissing`.
    */
   public toJson(): JsonObject;
 }

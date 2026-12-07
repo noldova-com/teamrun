@@ -6,10 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ShortScreenshotNames } from "@noldova/ui.components.angular/testing/node";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
-
-import { ShortScreenshotNames } from "../../../../../scripts/angular/short-screenshot-names.ts";
 
 export default defineConfig({
   test: {

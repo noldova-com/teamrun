@@ -366,6 +366,8 @@ export class ProjectsViewComponent {
   }
 
   protected tooltipOf(conversation: Conversation): string {
+    if (!Object.isNull(conversation.attachedFolder) && this.store.isAttachedFolderMissing(conversation))
+      return Resources.formatProjectFolderMissing(conversation.attachedFolder);
     const place = Object.isNull(conversation.attachedFolder) ? ConversationActions.breadcrumbOf(this.store, conversation.projectId, null)
       : [Resources.chatsTitle, conversation.attachedFolder];
     return [...place, this.times.dateTime(conversation.updatedAt)].join(Resources.titleSeparator);

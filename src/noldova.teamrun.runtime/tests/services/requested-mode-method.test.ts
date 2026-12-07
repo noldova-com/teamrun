@@ -7,20 +7,39 @@
  */
 
 import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
-import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
+import type { IConversationEngine } from "@noldova/teamrun.core";
 import { ErrorCode, MessageSendParams, RequestedSettings } from "@noldova/teamrun.protocol";
 import { RequestedModeMethod } from "@noldova/teamrun.runtime";
 import { ServiceException } from "@noldova/teamrun.services";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
+class ModeCheckingEngine implements Pick<IConversationEngine, "refuseRaisedModeAsync"> {
+  private readonly checked: string[];
+  private readonly refusal: Error | null;
+
+  public constructor(checked: string[], refusal: Error | null) {
+    this.checked = checked;
+    this.refusal = refusal;
+  }
+
+  public refuseRaisedModeAsync(params: MessageSendParams): Promise<void> {
+    this.checked.push(params.requested?.mode ?? "none");
+
+    return Object.isNull(this.refusal) ? Promise.resolve() : Promise.reject(this.refusal);
+  }
+}
 
 @TestClass
 export class RequestedModeMethodTests {
   @TestMethod
   public async checksTheRequestedModeOfEveryClientButTheMainProcessBeforeItsMethodAndPassesAPayloadItCantRead(): Promise<void> {
     const checked: string[] = [];
-    const answered: JsonValue[] = [];
+    const answered: RequestContext[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, null);
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "bypass"), "p1").toJson();
 
@@ -35,7 +54,7 @@ export class RequestedModeMethodTests {
   @TestMethod
   public async refusesARequestCoreRefusesAsUnauthorizedBeforeItsMethodSeesIt(): Promise<void> {
     const checked: string[] = [];
-    const answered: JsonValue[] = [];
+    const answered: RequestContext[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, new ServiceException(ErrorCode.Unauthorized, "Refused", ["fake", "bypass"]));
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "bypass"), "p1").toJson();
 
@@ -49,11 +68,12 @@ export class RequestedModeMethodTests {
   @TestMethod
   public async answersEveryClientButTheMainProcessThroughItsOutsideHandlerOnceTheModePassesWithTheHandlersFailure(): Promise<void> {
     const checked: string[] = [];
-    const answered: JsonValue[] = [];
+    const answered: RequestContext[] = [];
     const outside: JsonValue[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, null, t => {
       outside.push(t);
-      return (t as { text: unknown }).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
+
+      return MessageSendParams.fromJson(t).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
     });
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "acceptEdits"), "p1").toJson();
     const failing = new MessageSendParams("c1", "Fail", new RequestedSettings("fake", null, null), "p1").toJson();
@@ -63,6 +83,7 @@ export class RequestedModeMethodTests {
     const error = await method.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, failing)).then(() => null, (t: unknown) => t);
     const refused = RequestedModeMethodTests.wrapped([], answered, new ServiceException(ErrorCode.Unauthorized, "Refused", ["fake", "acceptEdits"]), t => {
       outside.push(t);
+
       return Promise.resolve("marked");
     });
     const unauthorized = await refused.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, send)).then(() => null, (t: unknown) => t);
@@ -72,23 +93,12 @@ export class RequestedModeMethodTests {
     Assert.areEqual(FailureCode.Unauthorized, unauthorized instanceof MethodFailureException ? unauthorized.failure.code : unauthorized);
     Assert.areEqual(JSON.stringify(["acceptEdits", "none"]), JSON.stringify(checked));
     Assert.areEqual(JSON.stringify([send, failing]), JSON.stringify(outside));
-    Assert.areEqual(JSON.stringify([send]), JSON.stringify(answered));
+    Assert.areEqual(JSON.stringify([send]), JSON.stringify(answered.map(t => t.payload)));
   }
 
-  private static wrapped(checked: string[], answered: JsonValue[], refusal: Error | null,
+  private static wrapped(checked: string[], answered: RequestContext[], refusal: Error | null,
     outside: ((payload: JsonValue) => Promise<JsonValue>) | null = null): RequestedModeMethod {
-    const inner: IMethodHandler = {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        answered.push(request.payload);
-        return Promise.resolve(null);
-      }
-    };
-    return new RequestedModeMethod(inner, {
-      refuseRaisedModeAsync: (params: MessageSendParams): Promise<void> => {
-        checked.push(params.requested?.mode ?? "none");
-        return Object.isNull(refusal) ? Promise.resolve() : Promise.reject(refusal);
-      }
-    }, t => MessageSendParams.fromJson(t), outside);
+    return new RequestedModeMethod(RecordingMethod.answering(null, answered), new ModeCheckingEngine(checked, refusal), t => MessageSendParams.fromJson(t), outside);
   }
 
   private static request(client: string, payload: JsonValue): RequestContext {
