@@ -45,6 +45,8 @@ declare global {
 export class TeamRunApp {
   private static readonly POLL_INTERVALS: readonly number[] = [50, 100, 250];
   private static readonly POLL_TIMEOUT: number = 5_000;
+  private static readonly SETTINGS_PAGES: string = "Settings pages";
+  private static readonly SETTINGS_PAGE_TIMEOUT: number = 30_000;
   private static readonly ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..");
   private static readonly APP_ROOT: string = path.join(TeamRunApp.ROOT, "app");
   private static readonly MAIN: string = path.join(TeamRunApp.APP_ROOT, "node_modules", "@noldova", "desktop.electron", "main.js");
@@ -218,6 +220,19 @@ export class TeamRunApp {
         String(box.x + box.width)} px; the row starts at ${String(row.start)} px, its buttons at ${String(row.end)} px, and it ends at ${String(row.right)} px, scrolled ${
         String(row.scrollLeft)} of ${String(row.scrollWidth - row.clientWidth)} px`).toBe(true);
     }).toPass({ timeout: TeamRunApp.TAB_TIMEOUT });
+  }
+
+  public static async chooseSettingsPageAsync(page: Page, title: string): Promise<void> {
+    const settings = page.locator("nol-settings");
+    const select = settings.locator(".nol-settings-page-select").getByRole("button");
+    const item = settings.locator(".nol-settings-pages").getByRole("treeitem", { name: title, exact: true, includeHidden: true });
+    await expect.poll(async () => await select.isVisible() || await item.isVisible(), TeamRunApp.pollOf(TeamRunApp.SETTINGS_PAGE_TIMEOUT)).toBe(true);
+    if (await select.isVisible()) {
+      await select.click();
+      await page.getByRole("listbox", { name: TeamRunApp.SETTINGS_PAGES }).getByRole("option", { name: title, exact: true }).click();
+    } else
+      await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
+    await expect(item).toHaveAttribute("aria-selected", "true");
   }
 
   public static homeVariablesOf(platform: NodeJS.Platform, home: string): Readonly<Record<string, string>> {

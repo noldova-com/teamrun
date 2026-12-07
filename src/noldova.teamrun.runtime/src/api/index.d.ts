@@ -8,12 +8,12 @@
 
 import type { Server } from "node:http";
 
-import type { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
 import type { ICliCommandHandler, ICliPartContext, ICliSecrets } from "@noldova/desktop.cli";
+import type { NotificationPost } from "@noldova/desktop.protocol";
 import type {
   ClientClosure,
   EventChannel,
-  IAppWindows,
   IMethodHandler,
   IModuleDatabase,
   IModuleLog,
@@ -22,35 +22,40 @@ import type {
   IPermissionAnswerer,
   IPermissionDetail,
   IPermissionsContext,
+  IRuntimeFiles,
   IRuntimePart,
   IRuntimePartContext,
+  IRuntimeWebViews,
   IToolDescriptor,
   IToolHandler,
   IToolsContext,
   MethodFailureException,
   Migration,
+  NotificationHandle,
   PermissionDecision,
   PermissionQuestion,
+  Registration,
   RequestContext,
   ToolCall,
   ToolFailure,
   ToolResult,
-  ToolSession
+  ToolSession,
+  WorkItem
 } from "@noldova/desktop.runtime";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
   ConversationEngine,
-  EventHub,
+  EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
-  IConversationEngine,
   IConversationsService,
   IEventListener,
   ILastingWorkSource,
   ILog,
+  IOpenedFile,
   IOrganizationService,
   IOutsideMessages,
   IPermissionAsker,
@@ -79,15 +84,20 @@ import type {
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
 import type {
+  AttachmentInput,
+  Conversation,
   Event,
   IMcpTransport,
   McpToolCallParams,
   McpToolListParams,
+  MessageAttachment,
   MessageSendParams,
   MethodName,
   OutsideConnection,
   PageAuthor,
-  SharedMcpAccount
+  Provider,
+  SharedMcpAccount,
+  WindowIdParams
 } from "@noldova/teamrun.protocol";
 import type { ExecutableLocator, IProcessStarter, ProcessCommand, ProcessOrigin, StartedProcess } from "@noldova/teamrun.providers";
 import type { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
@@ -212,6 +222,37 @@ export interface IMcpEndpointHost {
 }
 
 /**
+ * The MCP SDK's server transport as TeamRun's transport wraps it.
+ */
+export interface IMcpSdkTransport {
+  /**
+   * Takes each message the transport receives; the wrapping transport sets it.
+   */
+  onmessage: ((message: JSONRPCMessage, extra?: MessageExtraInfo) => void) | undefined;
+
+  /**
+   * Called when the transport closes; the wrapping transport sets it.
+   */
+  onclose: (() => void) | undefined;
+
+  /**
+   * Starts the transport.
+   */
+  start(): Promise<void>;
+
+  /**
+   * Sends a message.
+   * @param message The message.
+   */
+  send(message: JSONRPCMessage): Promise<void>;
+
+  /**
+   * Closes the transport.
+   */
+  close(): Promise<void>;
+}
+
+/**
  * Builds the providers the runtime part offers.
  */
 export interface IProviderKindRegistryFactory {
@@ -228,6 +269,188 @@ export interface IProviderKindRegistryFactory {
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
   createAcpCatalog?(productVersion: string, dataDirectory: string, starter: IProcessStarter, secrets: ISharedMcpSecrets, log?: ILog | null): IAcpAgentCatalog;
+}
+
+/**
+ * The app's windows as the outside sessions follow them: a window opening or closing, or the main process connecting or going.
+ */
+export interface IAppWindowChanges {
+  /**
+   * Listens for a change to the app's windows.
+   * @param listener Called on each change.
+   * @returns Stops the listening.
+   */
+  onChanged(listener: () => void): () => void;
+}
+
+/**
+ * The chat pages that go when their chat is deleted.
+ */
+export interface IChatPages {
+  /**
+   * Removes a chat's pages.
+   * @param chatId The deleted chat.
+   */
+  removeChatAsync(chatId: string): Promise<void>;
+}
+
+/**
+ * Finds a chat by its id.
+ */
+export interface IConversationLookup {
+  /**
+   * Finds a chat.
+   * @param conversationId The chat's id.
+   * @returns The chat, or `null` when there is none.
+   */
+  findAsync(conversationId: string): Promise<Conversation | null>;
+}
+
+/**
+ * The events a listener subscribes to.
+ */
+export interface IEventSubscriptions {
+  /**
+   * Subscribes a listener to every event.
+   * @param listener The listener.
+   * @returns The subscription, which ends it when disposed.
+   */
+  subscribe(listener: IEventListener): EventSubscription;
+}
+
+/**
+ * The module's files, which a method reads a person's file through.
+ */
+export interface IFilesContext {
+  /**
+   * The files the person grants.
+   */
+  readonly files: IRuntimeFiles;
+}
+
+/**
+ * The module's files with the log a method writes to.
+ */
+export interface ILoggingFilesContext extends IFilesContext {
+  /**
+   * The module's log.
+   */
+  readonly log: IModuleLog;
+}
+
+/**
+ * What posting a notification needs: the module, its log and the post.
+ */
+export interface INotificationContext {
+  /**
+   * The module's id.
+   */
+  readonly moduleId: string;
+
+  /**
+   * The module's log.
+   */
+  readonly log: IModuleLog;
+
+  /**
+   * Posts a notification.
+   * @param post The notification.
+   * @returns The posted notification's handle.
+   */
+  postNotification(post: NotificationPost): NotificationHandle;
+}
+
+/**
+ * Prepares a file the person opened as a message's attachment.
+ */
+export interface IOpenedAttachmentPreparer {
+  /**
+   * Prepares the attachment.
+   * @param input The attachment's input.
+   * @param source The opened file.
+   * @returns The attachment.
+   */
+  prepareOpenedAttachmentAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment>;
+}
+
+/**
+ * Finds a provider by its id.
+ */
+export interface IProviderLookup {
+  /**
+   * Finds a provider.
+   * @param providerId The provider's id.
+   * @returns The provider, or `null` when there is none.
+   */
+  findAsync(providerId: string): Promise<Provider | null>;
+}
+
+/**
+ * Refuses a message that asks for a permission mode above the chat's.
+ */
+export interface IRaisedModeRefuser {
+  /**
+   * Refuses the message when its mode is raised.
+   * @param params The message.
+   */
+  refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
+}
+
+/**
+ * The replies running now, which the module's work waits for.
+ */
+export interface IReplyRuns {
+  /**
+   * How many replies are running.
+   */
+  readonly activeRunCount: number;
+
+  /**
+   * Waits until no reply runs.
+   */
+  waitForIdle(): Promise<void>;
+}
+
+/**
+ * The chats a window shows.
+ */
+export interface IShownChats {
+  /**
+   * Checks whether a window shows a chat.
+   * @param conversationId The chat's id.
+   * @returns Whether a window shows it.
+   */
+  isShown(conversationId: string): boolean;
+
+  /**
+   * Listens for a chat that a window starts showing.
+   * @param listener Called with the chat's id.
+   * @returns Stops the listening.
+   */
+  onShown(listener: (conversationId: string) => void): () => void;
+}
+
+/**
+ * Closes a chat's window.
+ */
+export interface IWindowCloser {
+  /**
+   * Closes the window.
+   * @param params The window's id.
+   */
+  close(params: WindowIdParams): void;
+}
+
+/**
+ * Begins the module's work that keeps the app from quitting.
+ */
+export interface IWorkContext {
+  /**
+   * Begins work.
+   * @param description What the work is, as the person sees it.
+   * @returns The work, which ends when disposed.
+   */
+  beginWork(description: string): WorkItem;
 }
 
 /**
@@ -2218,8 +2441,8 @@ export declare class OutsideSessions implements IMcpEndpointHost {
    * @param appWindows The app's windows, whose change, a window opening or closing or the main process connecting or going, applies a token read that waited again.
    */
   public constructor(settings: IModuleSettings, secrets: IModuleSecrets, outside: IOutsideMessages,
-    events: Pick<EventHub, "subscribe">, timer: ITimer, endpointOf: () => McpHttpEndpoint, log: ILog,
-    appWindows: Pick<IAppWindows, "onChanged">);
+    events: IEventSubscriptions, timer: ITimer, endpointOf: () => McpHttpEndpoint, log: ILog,
+    appWindows: IAppWindowChanges);
 
   /**
    * Follows both settings and the app's windows from now on and, without waiting, starts applying them: when the sessions are on,
@@ -2295,7 +2518,7 @@ export declare class McpHttpTransport implements IMcpTransport {
    * Initializes the adapter, taking over the transport's message and close handlers.
    * @param transport The SDK's transport.
    */
-  public constructor(transport: Pick<StreamableHTTPServerTransport, "onmessage" | "onclose" | "start" | "send" | "close">);
+  public constructor(transport: IMcpSdkTransport);
 
   /** Starts the transport. */
   public start(): Promise<void>;
@@ -2378,6 +2601,22 @@ export declare class DispatchedMethod implements IMethodHandler {
 }
 
 /**
+ * An event listener that calls a callback for each event, whatever it names.
+ */
+export declare class EventCallback implements IEventListener {
+  /**
+   * Initializes the listener.
+   * @param callback The callback, called once per event.
+   */
+  public constructor(callback: () => void);
+
+  /**
+   * Calls the callback.
+   */
+  public onEvent(): void;
+}
+
+/**
  * Removes a deleted chat's pages through the Pages API when a `ConversationDeleted` event names it, logging a removal that fails for
  * Pages' sweep at the next start to finish; other events are left out.
  */
@@ -2387,7 +2626,7 @@ export declare class ChatPagesRemover implements IEventListener {
    * @param pages Pages.
    * @param log The log.
    */
-  public constructor(pages: Pick<Pages, "removeChatAsync">, log: ILog);
+  public constructor(pages: IChatPages, log: ILog);
 
   /**
    * Starts removing the pages of the chat a `ConversationDeleted` event names, without waiting for it; a removal that fails is logged.
@@ -2405,7 +2644,7 @@ export declare class TeamRunPagesHost implements IPagesHost {
    * Initializes the host.
    * @param conversations The chats.
    */
-  public constructor(conversations: Pick<IConversationsService, "findAsync">);
+  public constructor(conversations: IConversationLookup);
 
   /** @inheritdoc */
   public chatOf(call: ToolCall): string;
@@ -2477,9 +2716,11 @@ export declare class EventForwarder implements IEventListener {
  * does not fit, the arrays under its payload cut from their ends, the shortest that holds the excess first, else the longest, and then its
  * objects' fields from their ends the same way, each only when emptying it frees more than its entry in `cuts` adds, and each named with
  * its full count in its `cuts`; if it is still over that length, its whole payload is cut, named by one entry.
+ * A `MessageCutRead` range has its strings longer than `Resources.contentClipLength` (protocol), and its longest ones until it fits that
+ * length, cut to their previews, each named in its `clips` by its path in the detail.
  * @remarks
  * Runs only at the runtime's edge, so the engine and its tools in the runtime keep the full values; a window reads a clipped value whole
- * with `MessageContentRead`, and a cut message's later details with `MessageDetailsPage`.
+ * with `MessageContentRead`, a cut array or object's rest with `MessageCutRead`, and a cut message's later details with `MessageDetailsPage`.
  */
 export declare class WireContent {
   /**
@@ -2597,7 +2838,7 @@ export declare class FileShareMethod implements IMethodHandler {
    * @param method The method that answers the attachment, a `MessageAttachment` whose path is the file's real path.
    * @param context The runtime part's context, whose files share it; read at each request.
    */
-  public constructor(method: IMethodHandler, context: Pick<IRuntimePartContext, "files">);
+  public constructor(method: IMethodHandler, context: IFilesContext);
 
   /**
    * Shares the attachment the method answers with the asking page, as its own media type.
@@ -2623,7 +2864,7 @@ export declare class GrantedAttachmentMethod implements IMethodHandler {
    * granted file after the copy, by its kind, without failing the request.
    * @param engine The chat engine, which copies the granted file.
    */
-  public constructor(method: IMethodHandler, context: Pick<IRuntimePartContext, "files" | "log">, engine: Pick<IConversationEngine, "prepareOpenedAttachmentAsync">);
+  public constructor(method: IMethodHandler, context: ILoggingFilesContext, engine: IOpenedAttachmentPreparer);
 
   /**
    * Prepares the input the request carries.
@@ -2648,7 +2889,7 @@ export declare class RequestedModeMethod implements IMethodHandler {
    * @param outside Answers a client other than the main process in the method's place, such as by marking a waiting message it adds as from
    * outside; by default, the method answers every client.
    */
-  public constructor(method: IMethodHandler, engine: Pick<IConversationEngine, "refuseRaisedModeAsync">, read: (payload: JsonValue) => MessageSendParams,
+  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
     outside?: ((payload: JsonValue) => Promise<JsonValue>) | null);
 
   /**
@@ -2719,7 +2960,7 @@ export declare class ProviderUpdateMethod implements IMethodHandler {
    * @param method The method that updates the provider.
    * @param providers Finds the stored provider the request names.
    */
-  public constructor(method: IMethodHandler, providers: Pick<IProvidersService, "findAsync">);
+  public constructor(method: IMethodHandler, providers: IProviderLookup);
 
   /**
    * Answers the main process through the method; answers any other client through it too unless its request names a stored provider
@@ -2966,7 +3207,7 @@ export declare class ReplyFailureNotices implements IEventListener, Disposable {
    * @param context The part's context, which posts the notices and logs one it refuses.
    * @param windows Core's windows, which tell whether a window shows a chat and when one does.
    */
-  public constructor(context: Pick<IRuntimePartContext, "moduleId" | "postNotification" | "log">, windows: Pick<IWindowsService, "isShown" | "onShown">);
+  public constructor(context: INotificationContext, windows: IShownChats);
 
   /**
    * Posts a provider's reply that `MessageUpdated` reports failed, unless a window shows its chat, and dismisses a deleted
@@ -3022,7 +3263,7 @@ export declare class ReplyWork implements IEventListener, Disposable {
    * @param context The part's context, which begins the work.
    * @param engine The chat engine, whose running replies it counts and waits for.
    */
-  public constructor(context: IRuntimePartContext, engine: Pick<ConversationEngine, "activeRunCount" | "waitForIdle">);
+  public constructor(context: IRuntimePartContext, engine: IReplyRuns);
 
   /**
    * Begins the work when a reply runs, and ends it when none does. Once begun, the work also ends when the engine's
@@ -3209,6 +3450,28 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
 }
 
 /**
+ * The Noldova Desktop window and connection a TeamRun window reported from.
+ */
+export declare class WindowClient {
+  /**
+   * The connection the window reported over.
+   */
+  public readonly connection: number;
+
+  /**
+   * The Noldova Desktop window it reported from, or `null` when the report named none.
+   */
+  public readonly window: number | null;
+
+  /**
+   * Initializes the client.
+   * @param connection The connection the window reported over.
+   * @param window The Noldova Desktop window it reported from, or `null` when the report named none.
+   */
+  public constructor(connection: number, window: number | null);
+}
+
+/**
  * The `teamrun.windowFocused` method, which also keeps which Noldova Desktop window and connection each TeamRun window
  * reported from, so Core forgets a TeamRun window once its Noldova Desktop window or connection closes, or once its
  * page is replaced, as on a reload, by a page that reports another TeamRun window from the same window.
@@ -3219,7 +3482,7 @@ export declare class WindowClients implements IMethodHandler {
    * @param method The method that answers the window reports.
    * @param windows The windows Core knows, which it tells of each TeamRun window that is gone.
    */
-  public constructor(method: IMethodHandler, windows: Pick<IWindowsService, "close">);
+  public constructor(method: IMethodHandler, windows: IWindowCloser);
 
   /**
    * Answers a window report through the method, then keeps the window's client and tells `windows` that any other
@@ -3249,7 +3512,7 @@ export declare class WorkingMethod implements IMethodHandler {
    * @param context Where the work items begin.
    * @param description The work item's text, as the person reads it.
    */
-  public constructor(method: IMethodHandler, context: Pick<IRuntimePartContext, "beginWork">, description: string);
+  public constructor(method: IMethodHandler, context: IWorkContext, description: string);
 
   /**
    * Answers a request through the method, holding a work item until it ends.
@@ -3321,6 +3584,48 @@ export interface IPagesClock {
 }
 
 /**
+ * Where Pages registers its tools.
+ */
+export interface IPageToolRegistry {
+  /**
+   * Registers a tool.
+   * @param descriptor The tool's descriptor.
+   * @param handler Handles the tool's calls.
+   * @returns The registration, which removes the tool when disposed.
+   */
+  register(descriptor: IToolDescriptor, handler: IToolHandler): Registration;
+}
+
+/**
+ * What Pages serves through: the module, its web views, and its methods and events.
+ */
+export interface IPagesServingContext {
+  /**
+   * The module's id.
+   */
+  readonly moduleId: string;
+
+  /**
+   * The module's web views, which show the pages.
+   */
+  readonly webViews: IRuntimeWebViews;
+
+  /**
+   * Registers a method.
+   * @param name The method's qualified name.
+   * @param handler Handles the method's requests.
+   */
+  registerMethod(name: string, handler: IMethodHandler): void;
+
+  /**
+   * Declares an event.
+   * @param name The event's qualified name.
+   * @returns The event's channel.
+   */
+  declareEvent(name: string): EventChannel;
+}
+
+/**
  * Pages, the part that lets a teammate show a page it wrote, behind the small API an app uses: its migrations, its tools, and a chat's
  * removal. It takes a connection to the app's database, data folder, log and an `IPagesHost`, and nothing else of the app, so that it can
  * move to its own module. Showing reads an HTML file of the chat's folder, links resolved, of at most 5 MB as read and as text; showing
@@ -3360,7 +3665,7 @@ export declare class Pages {
    * @param moduleId The module's id, which marks each answer's origin.
    * @param tools Where to register them.
    */
-  public register(moduleId: string, tools: Pick<IToolsContext, "register">): void;
+  public register(moduleId: string, tools: IPageToolRegistry): void;
 
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
@@ -3371,7 +3676,7 @@ export declare class Pages {
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.
    */
-  public serveAsync(context: Pick<IRuntimePartContext, "moduleId" | "webViews" | "registerMethod" | "declareEvent">, clock: IPagesClock): Promise<void>;
+  public serveAsync(context: IPagesServingContext, clock: IPagesClock): Promise<void>;
 
   /**
    * Stops the ping and closes the page server.

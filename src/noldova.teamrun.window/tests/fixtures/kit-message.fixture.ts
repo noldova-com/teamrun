@@ -23,4 +23,14 @@ export class KitMessage {
     const message = KitMessage.of(reply);
     return Required.of(message.querySelector(":scope > .nol-message-main")).getBoundingClientRect().top - message.getBoundingClientRect().top;
   }
+
+  public static partOffsetsOf(message: Element): number[] {
+    const main = Required.of(message.querySelector(".nol-message-main"));
+
+    return [".nol-message-header", ".nol-message-content"].flatMap(t => {
+      const part = Required.of(main.querySelector(t)).getBoundingClientRect();
+
+      return [part.top - message.getBoundingClientRect().top, part.left - message.getBoundingClientRect().left, part.width, part.height];
+    });
+  }
 }

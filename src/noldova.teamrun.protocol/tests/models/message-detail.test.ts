@@ -102,4 +102,24 @@ export class MessageDetailTests {
     Assert.areEqual(JSON.stringify(new ContentClip("$.\"text\"", 2).toJson()),
       JSON.stringify(new MessageDetail(0, DetailKind.Text, "ab", null, "t", null, [new ContentClip("$.\"text\"", 2)]).clips[0]?.toJson()));
   }
+
+  @TestMethod
+  public carriesItsCutsThroughJsonOnlyWhenItHasAny(): void {
+    const json = { sequence: 1, kind: "Command", text: "x", payload: { cells: [0] }, createdAt: "t", cuts: [{ path: "$.\"payload\".\"cells\"", length: 200_000 }] };
+    const cut = MessageDetail.fromJson(json);
+    const whole = new MessageDetail(1, DetailKind.Command, "x", { cells: [0, 1] }, "t");
+
+    Assert.areEqual("$.\"payload\".\"cells\" 200000", `${String(cut.cuts[0]?.path)} ${String(cut.cuts[0]?.length)}`);
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(cut.toJson()));
+    Assert.isFalse(Object.hasOwn(whole.toJson(), Resources.cutsField));
+    Assert.areEqual(0, whole.cuts.length);
+  }
+
+  @TestMethod
+  public isPartialWhenItHasAClipOrACut(): void {
+    const clip = new ContentClip("$.\"payload\".\"cells\"", 2);
+
+    Assert.areEqual(JSON.stringify([false, true, true]), JSON.stringify([new MessageDetail(0, DetailKind.Text, "x", null, "t"),
+      new MessageDetail(0, DetailKind.Text, "x", null, "t", null, [clip]), new MessageDetail(0, DetailKind.Text, "x", null, "t", null, [], [clip])].map(t => t.isPartial)));
+  }
 }

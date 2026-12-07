@@ -10,18 +10,18 @@ import { ShellClients } from "@noldova/desktop.protocol";
 import type { IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import type { IConversationEngine } from "@noldova/teamrun.core";
 import type { MessageSendParams } from "@noldova/teamrun.protocol";
 
+import type { IRaisedModeRefuser } from "../interfaces/i-raised-mode-refuser.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 
 export class RequestedModeMethod implements IMethodHandler {
   private readonly method: IMethodHandler;
-  private readonly engine: Pick<IConversationEngine, "refuseRaisedModeAsync">;
+  private readonly engine: IRaisedModeRefuser;
   private readonly read: (payload: JsonValue) => MessageSendParams;
   private readonly outside: ((payload: JsonValue) => Promise<JsonValue>) | null;
 
-  public constructor(method: IMethodHandler, engine: Pick<IConversationEngine, "refuseRaisedModeAsync">, read: (payload: JsonValue) => MessageSendParams,
+  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
     outside: ((payload: JsonValue) => Promise<JsonValue>) | null = null) {
     this.method = method;
     this.engine = engine;

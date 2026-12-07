@@ -8,16 +8,17 @@
 
 import type { IRuntimePartContext, WorkItem } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import type { ConversationEngine, IEventListener } from "@noldova/teamrun.core";
+import type { IEventListener } from "@noldova/teamrun.core";
 
+import type { IReplyRuns } from "../interfaces/i-reply-runs.js";
 import { Resources } from "../resources.js";
 
 export class ReplyWork implements IEventListener, Disposable {
   private readonly context: IRuntimePartContext;
-  private readonly engine: Pick<ConversationEngine, "activeRunCount" | "waitForIdle">;
+  private readonly engine: IReplyRuns;
   private item: WorkItem | null = null;
 
-  public constructor(context: IRuntimePartContext, engine: Pick<ConversationEngine, "activeRunCount" | "waitForIdle">) {
+  public constructor(context: IRuntimePartContext, engine: IReplyRuns) {
     this.context = context;
     this.engine = engine;
   }

@@ -9,8 +9,11 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 7, 2026*
 
-An easier diff document, links you follow in the browser, a Git pane that opens where the chat worked, and quicker commands on Linux.
+Azure DevOps beside GitHub, an easier diff document, links you follow in the browser, a Git pane that opens where the chat worked, and quicker commands on Linux.
 
+- **Azure DevOps beside GitHub.**
+  Settings › Accounts and hosts offers Azure DevOps, with a sign-in by Microsoft account or by personal access token.
+  A repository on Azure DevOps shows its branch's pull request and checks, the pull request's page and your work items.
 - **An easier diff document.**
   The diff a changed file opens is easier to read, with its change actions in the gutter.
   Every diff marks a changed line by its number's color and a stripe at its start, in place of a + or − sign, and a fold reads "Show n unchanged lines".

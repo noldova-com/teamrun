@@ -7,20 +7,21 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { type IMethodHandler, type IRuntimePartContext, MethodFailureException, type RequestContext } from "@noldova/desktop.runtime";
+import { type IMethodHandler, MethodFailureException, type RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 
+import type { IWorkContext } from "../interfaces/i-work-context.js";
 import { Resources } from "../resources.js";
 
 export class WorkingMethod implements IMethodHandler {
   private readonly method: IMethodHandler;
-  private readonly context: Pick<IRuntimePartContext, "beginWork">;
+  private readonly context: IWorkContext;
   private readonly description: string;
   private readonly running: Set<Promise<JsonValue>> = new Set();
   private closed: boolean = false;
 
-  public constructor(method: IMethodHandler, context: Pick<IRuntimePartContext, "beginWork">, description: string) {
+  public constructor(method: IMethodHandler, context: IWorkContext, description: string) {
     this.method = method;
     this.context = context;
     this.description = description;

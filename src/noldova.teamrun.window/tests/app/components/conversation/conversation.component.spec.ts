@@ -82,7 +82,7 @@ describe("ConversationComponent", () => {
       .answer(MethodName.ConversationRename, () => (store().conversation("c1") ?? SampleData.conversation).withTitle("Renamed", SampleData.timestamp).toJson());
     TestBed.configureTestingModule({
       imports: [ConversationComponent],
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }]
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }, CodeHighlightingFixture.sharedShiki]
     });
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");

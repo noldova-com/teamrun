@@ -123,6 +123,7 @@ export enum MethodName {
   MessageDetailsAfter = "MessageDetailsAfter",
   MessageDetailsPage = "MessageDetailsPage",
   MessageContentRead = "MessageContentRead",
+  MessageCutRead = "MessageCutRead",
   MessageSend = "MessageSend",
   MessageCancel = "MessageCancel",
   MessageApprovePlan = "MessageApprovePlan",

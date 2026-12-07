@@ -41,7 +41,7 @@ export class PageMethodTests {
       Assert.isTrue(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin));
       const allowed = `${origin},${PageMethodTests.sources}`;
       Assert.areEqual(`v1:${allowed};v2:${allowed};v4:${allowed};v1:${allowed};v4:${allowed}`,
-        serving.allowed.map(([viewId, origins]) => `${viewId}:${origins.join(",")}`).join(";"));
+        serving.allowed.map(t => `${t.viewId}:${t.origins.join(",")}`).join(";"));
     }
     finally {
       await harness.pages.closeAsync();
@@ -89,7 +89,7 @@ export class PageMethodTests {
 
     Assert.areEqual(`${FailureCode.Unavailable} The page server isn't running, so the page can't be shown. Restart the app to try again.`,
       `${refused.failure.code} ${refused.failure.message}`);
-    Assert.areEqual("v1:", serving.allowed.slice(1).map(([viewId, origins]) => `${viewId}:${origins.join(",")}`).join(";"));
+    Assert.areEqual("v1:", serving.allowed.slice(1).map(t => `${t.viewId}:${t.origins.join(",")}`).join(";"));
   }
 
   @TestMethod

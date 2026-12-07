@@ -8,12 +8,14 @@
 
 import { createServer, type Server } from "node:http";
 
-import type { EventChannel, IModuleLog, IRuntimePartContext, IToolDescriptor, IToolsContext, Migration } from "@noldova/desktop.runtime";
+import type { EventChannel, IModuleLog, IToolDescriptor, Migration } from "@noldova/desktop.runtime";
 import type { SqlConnection } from "@noldova/context.data.sql";
 import { type Page, PageEventName, PageMethodName } from "@noldova/teamrun.protocol";
 
+import type { IPageToolRegistry } from "../../interfaces/pages/i-page-tool-registry.js";
 import type { IPagesClock } from "../../interfaces/pages/i-pages-clock.js";
 import type { IPagesHost } from "../../interfaces/pages/i-pages-host.js";
+import type { IPagesServingContext } from "../../interfaces/pages/i-pages-serving-context.js";
 import { CanvasStore } from "./canvas-store.js";
 import { CanvasTool } from "./canvas-tool.js";
 import { CanvasTools } from "./canvas-tools.js";
@@ -52,7 +54,7 @@ export class Pages {
     }, error => this.log.write(PagesResources.formatServerFailed(PagesResources.formatFailureKind(error))), server);
   }
 
-  public register(moduleId: string, tools: Pick<IToolsContext, "register">): void {
+  public register(moduleId: string, tools: IPageToolRegistry): void {
     for (const tool of PageTools.all)
       tools.register(tool, new PageTool(moduleId, tool.name, this.store, this.host,
         (page, isShown) => this.publish(isShown ? PageEventName.PageShown : PageEventName.PageUpdated, page)));
@@ -61,7 +63,7 @@ export class Pages {
         (canvas, isShown) => this.publish(isShown ? PageEventName.PageShown : PageEventName.PageUpdated, canvas)));
   }
 
-  public async serveAsync(context: Pick<IRuntimePartContext, "moduleId" | "webViews" | "registerMethod" | "declareEvent">, clock: IPagesClock): Promise<void> {
+  public async serveAsync(context: IPagesServingContext, clock: IPagesClock): Promise<void> {
     const document = PagesResources.formatQualifiedName(context.moduleId, PagesResources.documentName);
     for (const event of Object.values(PageEventName))
       this.channels.set(event, context.declareEvent(PagesResources.formatQualifiedName(context.moduleId, event)));
