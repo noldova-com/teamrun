@@ -2106,7 +2106,7 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, ChatStoreService.provider,
-        provideMarkdown(), provideCodeHighlighting()]
+        provideMarkdown(), provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki]
     });
     fixture = TestBed.createComponent(HistoryComponent);
     fixture.componentRef.setInput("chatId", "c1");
