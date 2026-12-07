@@ -9,8 +9,10 @@
 import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { ProviderCreateMethod, Resources } from "@noldova/teamrun.runtime";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
 @TestClass
 export class ProviderCreateMethodTests {
@@ -33,7 +35,7 @@ export class ProviderCreateMethodTests {
     const requests: RequestContext[] = [];
 
     await new ProviderCreateMethod(ProviderCreateMethodTests.method(requests))
-      .handleAsync(ProviderCreateMethodTests.request(ShellClients.commandLine, JSON.parse(payload) as JsonObject));
+      .handleAsync(ProviderCreateMethodTests.request(ShellClients.commandLine, JsonReader.parse(payload).toJson()));
 
     Assert.areEqual(1, requests.length);
   }
@@ -50,7 +52,7 @@ export class ProviderCreateMethodTests {
       .then(() => null, (t: unknown) => t);
 
     Assert.isInstanceOf(error, MethodFailureException);
-    const failure = (error as MethodFailureException).failure;
+    const failure = error.failure;
     Assert.areEqual(FailureCode.Unauthorized, failure.code);
     Assert.areEqual(Resources.mainProcessOnly, failure.message);
     Assert.areEqual("{\"error\":\"Unauthorized\",\"arguments\":[]}", JSON.stringify(failure.details));
@@ -58,12 +60,7 @@ export class ProviderCreateMethodTests {
   }
 
   private static method(requests: RequestContext[]): IMethodHandler {
-    return {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        requests.push(request);
-        return Promise.resolve({ answered: true });
-      }
-    };
+    return RecordingMethod.answering({ answered: true }, requests);
   }
 
   private static request(client: string, payload: JsonObject): RequestContext {

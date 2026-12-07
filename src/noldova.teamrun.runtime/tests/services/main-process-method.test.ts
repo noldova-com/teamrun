@@ -12,6 +12,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { JsonValue } from "@noldova/context.json";
 import { MainProcessMethod, Resources } from "@noldova/teamrun.runtime";
 
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
 @TestClass
 export class MainProcessMethodTests {
   @TestMethod
@@ -37,7 +39,7 @@ export class MainProcessMethodTests {
       .then(() => null, (t: unknown) => t);
 
     Assert.isInstanceOf(error, MethodFailureException);
-    const failure = (error as MethodFailureException).failure;
+    const failure = error.failure;
     Assert.areEqual(FailureCode.Unauthorized, failure.code);
     Assert.areEqual(Resources.mainProcessOnly, failure.message);
     Assert.areEqual("{\"error\":\"Unauthorized\",\"arguments\":[]}", JSON.stringify(failure.details));
@@ -48,12 +50,11 @@ export class MainProcessMethodTests {
   public async refusesAnotherClientOnlyWhenItsRequestSetsTheMethodsFieldAndAnswersTheMainProcessEither(): Promise<void> {
     const requests: RequestContext[] = [];
     const method = new MainProcessMethod(MainProcessMethodTests.method(requests), "mode");
-    const asked = (client: string, payload: JsonValue): Promise<unknown> =>
-      method.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1)).then(() => null, (t: unknown) => t instanceof MethodFailureException ? t.failure.code : t);
 
-    const answered = await Promise.all([{ name: "Ada" }, { name: "Ada", mode: null }, null, ["mode"], "mode"].map(t => asked(ShellClients.commandLine, t)));
-    const refused = await asked(ShellClients.commandLine, { name: "Ada", mode: "bypassPermissions" });
-    const main = await asked(ShellClients.mainProcess, { name: "Ada", mode: "bypassPermissions" });
+    const answered = await Promise.all([{ name: "Ada" }, { name: "Ada", mode: null }, null, ["mode"], "mode"]
+      .map(t => MainProcessMethodTests.askedAsync(method, ShellClients.commandLine, t)));
+    const refused = await MainProcessMethodTests.askedAsync(method, ShellClients.commandLine, { name: "Ada", mode: "bypassPermissions" });
+    const main = await MainProcessMethodTests.askedAsync(method, ShellClients.mainProcess, { name: "Ada", mode: "bypassPermissions" });
 
     Assert.areEqual(JSON.stringify([null, null, null, null, null]), JSON.stringify(answered));
     Assert.areEqual(FailureCode.Unauthorized, refused);
@@ -61,13 +62,13 @@ export class MainProcessMethodTests {
     Assert.areEqual(6, requests.length);
   }
 
+  private static askedAsync(method: MainProcessMethod, client: string, payload: JsonValue): Promise<unknown> {
+    return method.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1))
+      .then(() => null, (t: unknown) => t instanceof MethodFailureException ? t.failure.code : t);
+  }
+
   private static method(requests: RequestContext[]): IMethodHandler {
-    return {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        requests.push(request);
-        return Promise.resolve({ answered: true });
-      }
-    };
+    return RecordingMethod.answering({ answered: true }, requests);
   }
 
   private static request(client: string): RequestContext {

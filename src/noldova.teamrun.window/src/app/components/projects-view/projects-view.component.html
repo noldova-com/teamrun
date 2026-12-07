@@ -254,7 +254,11 @@ LICENSE file in the root directory of this source tree.
     [nolTeamrunTreeItem]="tree" [treeKey]="conversation.id" [treeLabel]="conversation.title" [treeParent]="parentKey" [treeMovable]="true"
     [attr.aria-selected]="conversation.id === store.markedConversationId()" [attr.aria-keyshortcuts]="rowShortcuts"
     [nolContextMenuTriggerFor]="conversationMenu" (activated)="open(conversation)" (renamed)="rename(conversation, tree)" (moved)="moveConversation(conversation, tree, parentKey, $event)">
-    <span class="nol-teamrun-label nol-teamrun-conversation-title" (click)="open(conversation)" (dblclick)="keepOpen(conversation)">{{ conversation.title }}</span>
+    <span class="nol-teamrun-label nol-teamrun-conversation-title" [class.nol-teamrun-muted]="store.isAttachedFolderMissing(conversation)" (click)="open(conversation)"
+      (dblclick)="keepOpen(conversation)">{{ conversation.title }}</span>
+    @if (store.isAttachedFolderMissing(conversation)) {
+      <span class="nol-teamrun-glyph nol-teamrun-folder-missing material-symbols-rounded" role="img" [attr.aria-label]="resources.folderMissingLabel">{{ resources.folderMissingIcon }}</span>
+    }
     <ng-container [ngTemplateOutlet]="indicator" [ngTemplateOutletContext]="{ $implicit: conversation.id }" />
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon" [label]="resources.rowMenuLabel"
       [nolMenuTriggerFor]="conversationMenu"></button>

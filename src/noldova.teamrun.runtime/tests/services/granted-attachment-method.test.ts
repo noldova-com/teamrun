@@ -10,15 +10,45 @@ import { existsSync, readdirSync, readFileSync, truncateSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 
 import { FailureCode } from "@noldova/desktop.protocol";
-import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import { type IMethodHandler, type IRuntimePartContext, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
-import { AttachmentStore } from "@noldova/teamrun.core";
+import { AttachmentStore, type IConversationEngine, type ILog, type IOpenedFile } from "@noldova/teamrun.core";
 import { AttachmentInput, MessageAttachment } from "@noldova/teamrun.protocol";
 import { GrantedAttachmentMethod, Resources } from "@noldova/teamrun.runtime";
 
 import { GrantedFiles } from "../fixtures/granted-files.fixture.js";
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
+
+class LoggingFiles implements Pick<IRuntimePartContext, "files" | "log">, ILog {
+  public readonly files: GrantedFiles;
+  public readonly lines: string[] = [];
+
+  public constructor(files: GrantedFiles) {
+    this.files = files;
+  }
+
+  public get log(): ILog {
+    return this;
+  }
+
+  public write(message: string): void {
+    this.lines.push(message);
+  }
+}
+
+class StoringEngine implements Pick<IConversationEngine, "prepareOpenedAttachmentAsync"> {
+  private readonly store: AttachmentStore;
+
+  public constructor(folder: string) {
+    this.store = new AttachmentStore(folder);
+  }
+
+  public prepareOpenedAttachmentAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment> {
+    return this.store.prepareOpenedAsync(input, source);
+  }
+}
 
 @TestClass
 export class GrantedAttachmentMethodTests {
@@ -49,31 +79,27 @@ export class GrantedAttachmentMethodTests {
     const granted = new GrantedFiles();
     granted.grant("g1", chosen);
     granted.failsClose = true;
-    const logged: string[] = [];
+    const context = new LoggingFiles(granted);
     const request = GrantedAttachmentMethodTests.request(new AttachmentInput("report.pdf", "application/pdf", null, null, "g1").toJson());
 
-    const prepared = MessageAttachment.fromJson(await GrantedAttachmentMethodTests.method(directory.path, granted, null, logged).handleAsync(request));
+    const prepared = MessageAttachment.fromJson(await GrantedAttachmentMethodTests.method(directory.path, granted, null, context).handleAsync(request));
 
     Assert.areEqual("report", readFileSync(prepared.path, "utf8"));
-    Assert.areEqual(Resources.formatAttachmentNotClosed("Error"), logged.join("|"));
+    Assert.areEqual(Resources.formatAttachmentNotClosed("Error"), context.lines.join("|"));
   }
 
   @TestMethod
   public async passesAnInputByItsBytesOrSavedPathAndAPayloadItCantReadToItsMethodWithoutRedeeming(): Promise<void> {
     using directory = new TemporaryDirectory();
     const granted = new GrantedFiles();
-    const passed: JsonValue[] = [];
-    const method: IMethodHandler = { handleAsync: (request: RequestContext): Promise<JsonValue> => {
-      passed.push(request.payload);
-      return Promise.resolve("passed");
-    } };
+    const method = RecordingMethod.answering("passed");
     const payloads = [new AttachmentInput("a.txt", "text/plain", "YQ==", null).toJson(), new AttachmentInput("a.txt", "text/plain", null, "/data/a.txt").toJson(),
       { name: "a.txt", grant: "g1" }];
 
     for (const payload of payloads)
       Assert.areEqual("passed", await GrantedAttachmentMethodTests.method(directory.path, granted, method).handleAsync(GrantedAttachmentMethodTests.request(payload)));
 
-    Assert.areEqual(JSON.stringify(payloads), JSON.stringify(passed));
+    Assert.areEqual(JSON.stringify(payloads), JSON.stringify(method.payloads));
     Assert.areEqual(0, granted.redeemed.length);
   }
 
@@ -112,10 +138,10 @@ export class GrantedAttachmentMethodTests {
     Assert.isFalse(existsSync(join(directory.path, "attachments", "drafts")));
   }
 
-  private static method(folder: string, granted: GrantedFiles, method: IMethodHandler | null = null, logged: string[] = []): GrantedAttachmentMethod {
-    const store = new AttachmentStore(folder);
-    const wrapped: IMethodHandler = method ?? { handleAsync: (): Promise<JsonValue> => Promise.reject(new Error("The test passes no inputs on.")) };
-    return new GrantedAttachmentMethod(wrapped, { files: granted, log: { write: t => logged.push(t) } }, { prepareOpenedAttachmentAsync: (input, source) => store.prepareOpenedAsync(input, source) });
+  private static method(folder: string, granted: GrantedFiles, method: IMethodHandler | null = null, context: LoggingFiles = new LoggingFiles(granted)): GrantedAttachmentMethod {
+    const wrapped = method ?? RecordingMethod.refusing(new Error("The test passes no inputs on."));
+
+    return new GrantedAttachmentMethod(wrapped, context, new StoringEngine(folder));
   }
 
   private static request(payload: JsonValue): RequestContext {

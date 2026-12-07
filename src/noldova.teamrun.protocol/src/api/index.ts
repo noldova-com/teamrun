@@ -145,6 +145,7 @@ export { MessageSendResult } from "../models/methods/message-send-result.js";
 export { ObservedSettings } from "../models/observed-settings.js";
 export { Project } from "../models/project.js";
 export { ProjectFolderChange } from "../models/project-folder-change.js";
+export { AttachedFolderState } from "../models/attached-folder-state.js";
 export { ProjectListing } from "../models/project-listing.js";
 export { ProjectIdParams } from "../models/methods/project-id-params.js";
 export { ProjectOpenParams } from "../models/methods/project-open-params.js";
