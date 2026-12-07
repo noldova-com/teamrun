@@ -34,14 +34,16 @@ export class SendToolTests {
       [["Chat", "Text", "Bugs"], ["Starts", "Text", "Bo"], ["Message", "AgentText", "@Bo please check this, @Nobody"]]]]),
     JSON.stringify(permissions.requests.map(t => [t.action, t.subject, t.title, t.risk, t.options, t.details.map(u => [u.label, u.kind, u.value])])));
     Assert.areEqual(JSON.stringify([["c2", "@Bo please check this, @Nobody", ["t2"], "token-1", null, null, false, "Bo"]]),
-      JSON.stringify(sends.sent.map(([t, starts]) => [t.chatId, t.text, t.mentionedTeammateIds, t.senderToken, t.requested, t.responderTeammateId,
-        t.wakeWhenDone, starts])));
+      JSON.stringify(sends.sent.map(t => [t.params.chatId, t.params.text, t.params.mentionedTeammateIds, t.params.senderToken, t.params.requested,
+        t.params.responderTeammateId, t.params.wakeWhenDone, t.starts])));
     Assert.areEqual(2, sends.described.length);
     Assert.areEqual("c2 token-1", sends.announced.map(t => `${t.chatId} ${t.senderToken}`).join(","));
     Assert.areEqual(0, sends.abandoned.length);
     Assert.isTrue(call.hasMarkedSending);
-    Assert.areEqual(JSON.stringify(sends.result.toJson()), result.content[0]!.value);
-    Assert.areEqual("teamrun:teamrun_send_message", result.content[0]!.origin);
+    const content = result.content.at(0);
+    Assert.isDefined(content);
+    Assert.areEqual(JSON.stringify(sends.result.toJson()), content.value);
+    Assert.areEqual("teamrun:teamrun_send_message", content.origin);
   }
 
   @TestMethod
@@ -83,24 +85,19 @@ export class SendToolTests {
   }
 
   @TestMethod
-  public async sendsNothingWhenThePersonDoesntAllowIt(): Promise<void> {
-    const cases: readonly [PermissionDecision, string][] = [
-      [PermissionDecision.Denied, "Denied The person didn't allow it, so nothing changed."],
-      [PermissionDecision.Expired, "Expired Nobody answered in time, so nothing changed."],
-      [PermissionDecision.Withdrawn, "Withdrawn The call ended before the person answered, so nothing changed."]
-    ];
+  @TestData(PermissionDecision.Denied, "Denied The person didn't allow it, so nothing changed.")
+  @TestData(PermissionDecision.Expired, "Expired Nobody answered in time, so nothing changed.")
+  @TestData(PermissionDecision.Withdrawn, "Withdrawn The call ended before the person answered, so nothing changed.")
+  public async sendsNothingWhenThePersonDoesntAllowIt(decision: PermissionDecision, expected: string): Promise<void> {
     const sends = new ScriptedSends(SendToolTests.askOf("Bo"));
-    const tool = SendToolTests.toolOf(sends);
+    const call = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, new ScriptedPermissions(() => decision));
 
-    for (const [decision, expected] of cases) {
-      const call = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, new ScriptedPermissions(() => decision));
-      const failure = await Assert.throwsAsync(() => tool.handleAsync(call), ToolFailureException);
-      Assert.areEqual(expected, `${failure.failure.code} ${failure.failure.message}`);
-      Assert.isFalse(call.hasMarkedSending);
-    }
+    const failure = await Assert.throwsAsync(() => SendToolTests.toolOf(sends).handleAsync(call), ToolFailureException);
 
+    Assert.areEqual(expected, `${failure.failure.code} ${failure.failure.message}`);
+    Assert.isFalse(call.hasMarkedSending);
     Assert.areEqual(0, sends.sent.length);
-    Assert.areEqual("send-1,send-2,send-3", sends.abandoned.join(","));
+    Assert.areEqual("send-1", sends.abandoned.join(","));
   }
 
   @TestMethod
@@ -136,7 +133,7 @@ export class SendToolTests {
     for (const wake of [true, false, "yes"])
       await tool.handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this", wake_when_done: wake }, SendToolTests.allowing()));
 
-    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify(sends.sent.map(([t]) => t.wakeWhenDone)));
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify(sends.sent.map(t => t.params.wakeWhenDone)));
     const schema = JSON.stringify(TeamRunChanges.send.inputSchema);
     Assert.isTrue(schema.includes("\"wake_when_done\":{\"type\":\"boolean\""), schema);
     Assert.isTrue(schema.includes("\"required\":[\"chat_id\",\"text\"]"), schema);
@@ -156,9 +153,24 @@ export class SendToolTests {
     Assert.areEqual("Refused This call's turn has ended, so it can't send as its teammate.", `${gone.failure.code} ${gone.failure.message}`);
     Assert.isFalse(ended.hasMarkedSending);
     Assert.areEqual("OutcomeUncertain teamrun.notFound No such chat.", `${missing.failure.code} ${missing.failure.moduleCode} ${missing.failure.message}`);
-    Assert.areEqual(JSON.stringify([["c99", null]]), JSON.stringify(sends.sent.map(([t, starts]) => [t.chatId, starts])));
+    Assert.areEqual(JSON.stringify([["c99", null]]), JSON.stringify(sends.sent.map(t => [t.params.chatId, t.starts])));
     Assert.areEqual(0, permissions.requests.length);
     Assert.areEqual("c99:send-1", `${sends.announced.map(t => t.chatId).join(",")}:${sends.abandoned.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData("chat_id", " ")
+  @TestData("text", "")
+  public async refusesABlankArgumentSendingNothingAndAskingNothing(name: string, value: string): Promise<void> {
+    const sends = new ScriptedSends(SendToolTests.askOf("Bo"));
+    const permissions = SendToolTests.allowing();
+    const call = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this", [name]: value }, permissions);
+
+    const failure = await Assert.throwsAsync(() => SendToolTests.toolOf(sends).handleAsync(call), ToolFailureException);
+
+    Assert.areEqual(`Refused The argument ${name} needs text that isn't blank, so nothing changed.`, `${failure.failure.code} ${failure.failure.message}`);
+    Assert.areEqual("0 0 0", `${sends.announced.length} ${sends.sent.length} ${permissions.requests.length}`);
+    Assert.isFalse(call.hasMarkedSending);
   }
 
   private static askOf(starts: string): SendAsk {
@@ -184,9 +196,19 @@ class SessionTokens implements ISenderTokens {
   }
 }
 
+class SentParams {
+  public readonly params: MessageSendParams;
+  public readonly starts: string | null;
+
+  public constructor(params: MessageSendParams, starts: string | null) {
+    this.params = params;
+    this.starts = starts;
+  }
+}
+
 class ScriptedSends implements ISenderSends {
   public readonly described: MessageSendParams[] = [];
-  public readonly sent: [MessageSendParams, string | null][] = [];
+  public readonly sent: SentParams[] = [];
   public readonly result: MessageSendResult = new MessageSendResult(new Message("m1", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null,
     "2026-11-02T10:00:00.000Z", null, "2026-11-02T10:00:00.000Z"), []);
   public readonly announced: MessageSendParams[] = [];
@@ -201,16 +223,19 @@ class ScriptedSends implements ISenderSends {
 
   public describeSendAsync(params: MessageSendParams): Promise<SendAsk | null> {
     this.described.push(params);
+
     return Promise.resolve(this.asks[Math.min(this.described.length, this.asks.length) - 1] ?? null);
   }
 
   public sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult> {
-    this.sent.push([params, starts]);
+    this.sent.push(new SentParams(params, starts));
+
     return Object.isNull(this.failure) ? Promise.resolve(this.result) : Promise.reject(this.failure);
   }
 
   public announceSend(params: MessageSendParams): string | null {
     this.announced.push(params);
+
     return this.isAnnouncing ? `send-${this.announced.length}` : null;
   }
 

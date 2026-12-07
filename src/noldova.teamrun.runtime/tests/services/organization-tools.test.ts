@@ -9,7 +9,7 @@
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { type IMethodHandler, MethodFailureException, PermissionDecision, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { type ISenderSends, type ISenderTokens, SendAsk } from "@noldova/teamrun.core";
 import { Department, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus, NodeType, Organization, OrganizationParent,
@@ -104,11 +104,11 @@ export class OrganizationToolsTests {
   }
 
   @TestMethod
-  public async opensTheReportsChatAndSendsThereAsTheCallersTurnAskingWithItsOwnName(): Promise<void> {
+  public async opensTheReportsChatAndSendsThereAsTheCallersTurnAskingWithItsOwnNameAndAlwaysWakingIt(): Promise<void> {
     const handler = new RecordingMethod(() => Promise.resolve({ organizationId: "o1", chatId: "c7", made: true }));
     const sends = new ScriptedSends();
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
-    const call = OrganizationToolsTests.callOf("c1/t1", { teammate_id: "t2", text: "Please review @Bo", wake_when_done: true }, permissions);
+    const call = OrganizationToolsTests.callOf("c1/t1", { teammate_id: "t2", text: "Please review @Bo" }, permissions);
 
     const result = await OrganizationToolsTests.toolOf(handler, sends).handleAsync(call);
     await OrganizationToolsTests.toolOf(handler, sends).handleAsync(OrganizationToolsTests.callOf("c1/t1",
@@ -116,7 +116,7 @@ export class OrganizationToolsTests {
 
     Assert.areEqual(JSON.stringify([{ teammateId: "t1", reportId: "t2", organizationId: null }, { teammateId: "t1", reportId: "t2", organizationId: "o1" }]),
       JSON.stringify(handler.payloads));
-    Assert.areEqual(JSON.stringify([["c7", "Please review @Bo", ["t2"], "token-1", true], ["c7", "Next", [], "token-1", false]]),
+    Assert.areEqual(JSON.stringify([["c7", "Please review @Bo", ["t2"], "token-1", true], ["c7", "Next", [], "token-1", true]]),
       JSON.stringify(sends.sent.map(t => [t.chatId, t.text, t.mentionedTeammateIds, t.senderToken, t.wakeWhenDone])));
     Assert.areEqual("teamrun.messageReport,teamrun.messageReport", permissions.requests.map(t => t.action).join(","));
     Assert.areEqual(JSON.stringify({ organizationId: "o1", chatId: "c7", made: true, sent: sends.result.toJson() }), result.content[0]?.value);
@@ -124,6 +124,8 @@ export class OrganizationToolsTests {
     Assert.isTrue(call.hasMarkedSending);
     const schema = JSON.stringify(TeamRunChanges.messageReport.inputSchema);
     Assert.isTrue(schema.includes("\"required\":[\"teammate_id\",\"text\"]"), schema);
+    Assert.isFalse(schema.includes("wake_when_done"), schema);
+    Assert.isTrue(TeamRunChanges.messageReport.description.includes("a new turn always brings the replies' last text"), TeamRunChanges.messageReport.description);
     Assert.areEqual("Medium", TeamRunChanges.messageReport.risk?.default);
   }
 
@@ -148,6 +150,21 @@ export class OrganizationToolsTests {
     Assert.areEqual("Denied", denied.failure.code);
     Assert.areEqual("1 1 1", `${opening.payloads.length} ${refusing.payloads.length} ${sends.abandoned.length}`);
     Assert.areEqual(0, sends.sent.length);
+  }
+
+  @TestMethod
+  @TestData("teammate_id", " ")
+  @TestData("text", "")
+  @TestData("organization_id", "")
+  public async refusesABlankArgumentOpeningAndSendingNothing(name: string, value: string): Promise<void> {
+    const handler = new RecordingMethod(() => Promise.resolve({ organizationId: "o1", chatId: "c7", made: false }));
+    const sends = new ScriptedSends();
+    const call = OrganizationToolsTests.callOf("c1/t1", { teammate_id: "t2", text: "Check this", [name]: value });
+
+    const failure = await Assert.throwsAsync(() => OrganizationToolsTests.toolOf(handler, sends).handleAsync(call), ToolFailureException);
+
+    Assert.areEqual(`Refused The argument ${name} needs text that isn't blank, so nothing changed.`, `${failure.failure.code} ${failure.failure.message}`);
+    Assert.areEqual("0 0", `${handler.payloads.length} ${sends.sent.length}`);
   }
 
   private static toolOf(handler: IMethodHandler, sends: ISenderSends): ReportTool {

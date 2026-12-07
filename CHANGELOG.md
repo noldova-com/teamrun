@@ -26,11 +26,12 @@ The pull request that then names the version here on `main` also adds the releas
   The "Worked for" line stays as the reply's status, with its time, spinner and live step, and no longer opens anything; a reply's wakes fold their runs in their own places too, and Copy copies the whole reply, in both modes.
   The new Show only a reply's last text setting, under Settings › TeamRun › Chat details and off by default, brings back the fold from before: a finished reply shows only its last text, and the rest folds under "Worked for".
   With it on, a working reply's newest text shows in its live step line, which each new text or step takes in turn, so the page doesn't jump as texts and steps alternate, and its answer shows once it ends (#661).
+- **Leads hear back from their reports:** a teammate that hands work to one of its direct reports with `teamrun_message_report` is always woken with a new turn and the replies' last text once they, and their hand-offs in that chat, end; the tool no longer takes `wake_when_done`, and `teamrun_send_message` still wakes only when asked (#678).
 
 ### Fixed
 
 - **Extra folders:** the folder button in a chat's header keeps showing a missing extra folder while the chat's record changes, such as when its title arrives, rather than losing the warning for a moment (#623).
-
+- **Woken replies:** a reply a background task woke joins the reply it continues from its first frame, even while its own task still runs, so the page no longer jumps when that task ends; the group's header counts the running tasks of all its replies (#682).
 - **Chat titles:** a chat's automatic title is in its first message's language, with no label such as "Titre de chat :", or the first characters stay (#624).
 - **Folder too large to checkpoint:** the note that no checkpoint was taken names its reason in plain words and shows once per chat until the reason changes; a folder too large to checkpoint shows it as a card you can dismiss, with a link to turn on Follow .gitignore files while that setting is off (#512).
 - **Deleting:** deleting a chat, messages, a project or an organization, or rewinding a chat, now removes their content from TeamRun's database, its change log and its search index, and gives the space back to the disk in the background, so the delete doesn't wait on it; before, deleted content stayed in the file and the file never shrank (#494).

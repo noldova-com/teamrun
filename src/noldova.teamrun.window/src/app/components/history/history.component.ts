@@ -199,7 +199,7 @@ export class HistoryComponent implements IRowReveal {
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
     this.groups.set(new ReplyGroups(t => source.heldAt(t), source.revision, this.isHidden,
-      t => Object.isNull(Resources.messageStatusLabels[t.status]) && this.tasks.runningCountOf(t.conversationId, t.id) === 0));
+      t => Object.isNull(Resources.messageStatusLabels[t.status])));
     this.source.set(source);
   }
 }

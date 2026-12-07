@@ -21,6 +21,9 @@ Very large chats and replies load, replies keep their texts in place, deleting g
 - **Replies keep their texts in place.**
   A reply folds only its runs of steps, so an answer written early in a reply stays where it was written.
   To fold a finished reply to its last text as before, turn on Show only a reply's last text under Settings › TeamRun › Chat details.
+  A reply a background task wakes joins the reply it continues from its first moment, so the page no longer jumps when that task ends.
+- **Leads hear back.**
+  A teammate that hands work to one of its direct reports is always woken with the replies' last text once they end.
 - **Plans fold.**
   Each plan in the Plans view folds to its header, and a finished plan folds by itself unless you opened it.
 - **Faster checkpoints.**
