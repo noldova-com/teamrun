@@ -530,13 +530,13 @@ describe("HistoryComponent", () => {
       await update(steer(), EventName.MessageCreated);
       await until(() => expect(steered()?.textContent).toContain("Keep it short."));
       expect(steered()?.classList.contains("nol-message-bubble")).toBe(true);
-      expect([isAbove(partOf("First part."), steered()), isAbove(replyHost()?.querySelector(".activity-line"), steered())]).toEqual([true, true]);
+      expect([isAbove(partOf("First part."), steered()), isAbove(steered(), replyHost()?.querySelector(".activity-line"))]).toEqual([true, true]);
       expect([hiddenRow()?.getBoundingClientRect().height, hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
       expect([...element().querySelectorAll(".nol-markdown-view")].filter(t => t.textContent?.trim() === "Keep it short." && t.getClientRects().length > 0)).toHaveLength(1);
 
       await update(reply(MessageStatus.Running, [text(0, "First part.", 2), command, text(2, "Second part.", 36)]), EventName.MessageUpdated);
       await until(() => expect(partOf("Second part.")).toBeDefined());
-      expect([isAbove(replyHost()?.querySelector(".activity-line"), steered()), isAbove(steered(), partOf("Second part."))]).toEqual([true, true]);
+      expect([isAbove(steered(), partOf("Second part.")), isAbove(partOf("Second part."), replyHost()?.querySelector(".activity-line"))]).toEqual([true, true]);
     });
 
     it("shows inside the ended reply after the chat opens again, with its file, between its steps and the part written after it, with the next message below the reply", async () => {
@@ -547,7 +547,7 @@ describe("HistoryComponent", () => {
       await until(() => expect(steered()?.textContent).toContain("Keep it short."));
       expect(steered()?.textContent).toContain("notes.txt");
       const thanksRow = element().querySelector('nol-teamrun-history-message[data-message-id="s3"]');
-      expect([isAbove(replyHost()?.querySelector(".activity-line"), steered()), isAbove(steered(), partOf("Second part.")), isAbove(replyHost(), thanksRow)])
+      expect([isAbove(steered(), partOf("Second part.")), isAbove(partOf("Second part."), replyHost()?.querySelector(".activity-line")), isAbove(replyHost(), thanksRow)])
         .toEqual([true, true, true]);
       expect([hiddenRow()?.getBoundingClientRect().height, hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
     });
@@ -1001,6 +1001,28 @@ describe("HistoryComponent", () => {
         await settle();
       };
 
+      it("keeps a reader at the feed's end at the end, with the reply's Working line in view just above its time row, as only a reply's last text is turned on and off while it works", async () => {
+        await workOn("left-step-end", [text, step], "Paragraph 29");
+        const lineInView = (): boolean => {
+          const line = slotOf(11)?.querySelector(".activity-line")?.getBoundingClientRect();
+          const view = viewport()?.getBoundingClientRect();
+          return !Object.isUndefined(line) && !Object.isUndefined(view) && line.top >= view.top && line.bottom <= view.bottom;
+        };
+        expect([fromEnd() <= 1, lineInView()]).toEqual([true, true]);
+
+        context.changeSetting(Resources.showLastTextOnlySetting, true);
+        await until(() => expect(paragraph("Paragraph 29")).toBeUndefined());
+        await settle();
+        expect(fromEnd()).toBeLessThanOrEqual(1);
+
+        context.changeSetting(Resources.showLastTextOnlySetting, false);
+        await until(() => expect(paragraph("Paragraph 29")).toBeDefined());
+        await settle();
+        expect([fromEnd() <= 1, lineInView()]).toEqual([true, true]);
+        expect(slotOf(11)?.querySelector(".activity-line")?.getBoundingClientRect().top)
+          .toBeGreaterThanOrEqual((paragraph("Paragraph 29")?.getBoundingClientRect().bottom ?? Number.NaN) - 0.5);
+      });
+
       it("keeps a reader at the feed's end at the end, and the reply's height, as its text gives its line to its next step, and as its answer comes, and the list's height follows the reply's, with only a reply's last text shown", async () => {
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         await workOn("left-step-end", [text], "Paragraph 0");
@@ -1068,21 +1090,21 @@ describe("HistoryComponent", () => {
         expect([slotOf(11)?.querySelector(".activity-step"), slotOf(11)?.textContent?.includes("The build passed."), fromEnd() <= 1]).toEqual([null, false, true]);
       });
 
-      it("keeps the text a reader is on where it was in every painted frame as the line appears above their view", async () => {
+      it("keeps the text a reader is on where it was in every painted frame as the line moves below their view, at the reply's end", async () => {
         await work("left-step-inside");
         const inside = await readAsync(() => paragraph("Paragraph 4"));
 
         const moved = await paintedAsync(inside, () => appear("left-step-inside"));
 
-        expect(slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().bottom).toBeLessThan(viewTop());
+        expect(slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().top).toBeGreaterThan(viewport()?.getBoundingClientRect().bottom ?? Number.NaN);
         expect(moved).toEqual([0]);
       });
 
-      it("keeps the text a reader is on where it was in every painted frame as the line goes from above their view", async () => {
+      it("keeps the text a reader is on where it was in every painted frame as the line goes from below their view", async () => {
         const id = "left-step-goes";
         await workOn(id, [step, answer], "Answer 29");
         const inside = await readAsync(() => paragraph("Answer 4"));
-        expect(slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().bottom).toBeLessThan(viewTop());
+        expect(slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().top).toBeGreaterThan(viewport()?.getBoundingClientRect().bottom ?? Number.NaN);
 
         const moved = await paintedAsync(inside, async () => {
           context.emit(EventName.MessageUpdated, replyOf(id, MessageStatus.Completed, [step, answer]).toJson());
@@ -1093,7 +1115,7 @@ describe("HistoryComponent", () => {
         expect(moved).toEqual([0]);
       });
 
-      it("keeps a block taller than the view where the reader is on it in every painted frame as the line appears above it", async () => {
+      it("keeps a block taller than the view where the reader is on it in every painted frame as the line moves below it, at the reply's end", async () => {
         const id = "left-step-tall";
         const tall = SampleData.detail(0, DetailKind.Text, "word ".repeat(20_000).trimEnd());
         await workOn(id, [tall], "word word");
@@ -1101,7 +1123,7 @@ describe("HistoryComponent", () => {
 
         const moved = await paintedAsync(inside, () => appear(id));
 
-        expect(slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().bottom).toBeLessThan(viewTop());
+        expect(slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().top).toBeGreaterThan(viewport()?.getBoundingClientRect().bottom ?? Number.NaN);
         expect(moved).toEqual([0]);
       });
 

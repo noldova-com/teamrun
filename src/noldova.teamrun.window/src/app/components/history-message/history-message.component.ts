@@ -762,8 +762,9 @@ export class HistoryMessageComponent implements OnInit {
   private replyBlocks(): readonly MessageBlock[] {
     const segments = this.segments();
     const blocks: MessageBlock[] = [];
-    if (!this.continued() && (this.message().author === MessageAuthor.Provider || this.hasActivity()))
-      blocks.push(new MessageSlot(Resources.activitySlot));
+    const working = !this.continued() && (this.message().author === MessageAuthor.Provider || this.hasActivity()) ? [new MessageSlot(Resources.activitySlot)] : [];
+    if (this.fold().isLastTextOnly)
+      blocks.push(...working);
     if (this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen())
       blocks.push(new MessageSlot(Resources.stepsSlot));
     const latest = this.timedSegments().at(-1)?.key ?? -1;
@@ -783,6 +784,8 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
     if (unplaced.has(latest))
       blocks.push(new MessageSlot(this.approvalsSlotOf(latest)));
+    if (!this.fold().isLastTextOnly)
+      blocks.push(...working);
     const wake = [...Object.isNull(this.wakeReceived()) ? [] : [new MessageSlot(Resources.wakeReceivedSlot)],
       ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
