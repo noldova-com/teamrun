@@ -278,6 +278,25 @@ describe("ClippedContentService", () => {
     expect(service.withLoaded(cut).details[0]?.payload).toEqual({ rows: [[0, 1, 2]], tail: "t", more: true });
   });
 
+  it("keeps only the entries of the last range's kind when a cut's ranges answer different kinds", async () => {
+    const listed = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0] }, SampleData.timestamp, null, [],
+      [new ContentClip("$.\"payload\".\"cells\"", 3)])]);
+    const fields = message.withDetails([new MessageDetail(2, DetailKind.Command, "$ run", { input: { a: 1 } }, SampleData.timestamp, null, [],
+      [new ContentClip("$.\"payload\".\"input\"", 3)])]);
+    context.answer(MethodName.MessageCutRead, t => {
+      const params = MessageContentReadParams.fromJson(t);
+      const ranges = params.path.endsWith("\"cells\"") ? [new CutRange({ a: 1 }, 1, false), new CutRange([1, 2], 3, true)]
+        : [new CutRange([0], 1, false), new CutRange({ a: 1, b: 2 }, 3, true)];
+      return ranges[params.offset]?.toJson() ?? null;
+    });
+
+    await service.loadAsync(listed, [1]);
+    expect(service.withLoaded(listed).details[0]?.payload).toEqual({ cells: [1, 2] });
+    await service.loadAsync(fields, [2]);
+
+    expect(service.withLoaded(fields).details[0]?.payload).toEqual({ input: { a: 1, b: 2 } });
+  });
+
   it("says a cut detail failed when a cut read stops moving", async () => {
     const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0] }, SampleData.timestamp, null, [],
       [new ContentClip("$.\"payload\".\"cells\"", 5)])]);

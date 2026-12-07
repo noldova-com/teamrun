@@ -253,11 +253,11 @@ export class Resources {
       + `read them with teamrun.readCut ${messageId} '${cut.path}' --detail ${String(sequence)}]`;
   }
 
-  public static formatCutRange(range: CutRange, offset: number, read: number): string {
+  public static formatCutRange(range: CutRange, offset: number): string {
     const clipped = range.clips.length === 0 ? String.empty
       : " Its long strings show their first characters; read them with teamrun.messageContentRead.";
     const next = range.isEnd ? "This is the end." : `Read on with --offset ${String(range.next)}.`;
-    return `${JSON.stringify(range.value)}\n[entries ${offset.toLocaleString("en-US")} to ${(offset + read - 1).toLocaleString("en-US")}.${clipped} ${next}]`;
+    return `${JSON.stringify(range.value)}\n[entries ${offset.toLocaleString("en-US")} to ${(range.next - 1).toLocaleString("en-US")}.${clipped} ${next}]`;
   }
 
   public static formatSender(sender: MessageSender, title: string | null): string {

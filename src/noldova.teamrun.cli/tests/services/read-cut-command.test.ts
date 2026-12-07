@@ -18,7 +18,7 @@ export class ReadCutCommandTests {
   @TestMethod
   public async readsACutFromAnOffsetAndSaysWhereToReadOnOrThatItEnded(): Promise<void> {
     const path = ContentClip.pathOf(["payload", "cells"]);
-    const ranges = [new CutRange([0, 1, 2], 3, false), new CutRange({ a: "long", b: 2 }, 2, true, [new ContentClip(ContentClip.pathOf(["payload", "a"]), 300_000)])];
+    const ranges = [new CutRange([0, 1, 2], 3, false), new CutRange({ a: "long", b: 2 }, 1_002, true, [new ContentClip(ContentClip.pathOf(["payload", "a"]), 300_000)])];
     const answers = [...ranges];
     const context = await RecordingCliContext.activateAsync();
     context.answer("teamrun.messageCutRead", () => answers.shift()?.toJson() ?? null);

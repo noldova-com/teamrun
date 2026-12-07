@@ -26,7 +26,6 @@ export class ReadCutCommand extends TeamRunCommand {
     const params = new MessageContentReadParams(values.readText(Resources.messageIdValue), values.readInteger(Resources.detailValue),
       values.readText(Resources.pathValue), offset);
     const range = CutRange.fromJson(await this.client.requestAsync(MethodName.MessageCutRead, params.toJson(), signal));
-    const read = Array.isArray(range.value) ? range.value.length : Object.isObject(range.value) ? Object.keys(range.value).length : 0;
-    return new CliCommandResult(range.toJson(), Resources.formatCutRange(range, offset, read));
+    return new CliCommandResult(range.toJson(), Resources.formatCutRange(range, offset));
   }
 }

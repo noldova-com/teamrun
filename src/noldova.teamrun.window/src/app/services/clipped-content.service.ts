@@ -142,7 +142,7 @@ export class ClippedContentService {
       ranges.push(range);
       if (range.isEnd)
         return new CutRange(Array.isArray(range.value) ? ranges.flatMap(t => Array.isArray(t.value) ? t.value : [])
-          : Object.fromEntries(ranges.flatMap(t => Object.isObject(t.value) && !Array.isArray(t.value) ? Object.entries(t.value) : [])), range.next, true,
+          : Object.fromEntries(ranges.flatMap(t => Array.isArray(t.value) ? [] : Object.entries(t.value))), range.next, true,
           ranges.flatMap(t => t.clips));
       if (range.next <= offset)
         throw new RangeError(Resources.formatContentReadStalled(cut.path, offset));

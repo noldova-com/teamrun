@@ -10772,7 +10772,7 @@ export declare class CutRange {
    * The entries read: an array for a cut array, an object for a cut object; at most `Resources.contentRangeLength` characters of
    * JSON, and at least one entry.
    */
-  public readonly value: JsonValue;
+  public readonly value: JsonObject | readonly JsonValue[];
 
   /**
    * The entry offset to read the next range from.

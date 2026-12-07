@@ -14,7 +14,7 @@ import { Resources } from "../resources.js";
 import { ContentClip } from "./content-clip.js";
 
 export class CutRange {
-  public readonly value: JsonValue;
+  public readonly value: JsonObject | readonly JsonValue[];
   public readonly next: number;
   public readonly isEnd: boolean;
   public readonly clips: readonly ContentClip[];
