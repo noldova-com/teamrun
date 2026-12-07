@@ -20,6 +20,7 @@ The pull request that then names the version here on `main` also adds the releas
 - **Checkpoints:** TeamRun ships Checkpoints 0.0.17.
 - **Browser:** TeamRun ships browser 0.0.9: your own click on a link to a site the workspace doesn't allow opens that site, as in any browser, and the site joins the workspace; a middle, Ctrl or Cmd click opens it in a tab behind the page; a teammate's clicks stay limited to the workspace's sites, and a teammate's navigation refused at a redirect fails at once, naming the refused site, instead of waiting until its deadline (#702).
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.39: a program TeamRun starts, such as a teammate's command, no longer waits for the disk to record it, which on Linux was most of a short command's time (#705).
+- **Chat folders:** a chat's header has one folder button, with the main folder's name and "+n" while it has extra folders, and one menu that lists the main folder and each extra folder with its glyph, name and full path, so two folders of one name tell apart; the main folder's Replace and Detach and each extra folder's remove button are there too (#703).
 
 ### Fixed
 
