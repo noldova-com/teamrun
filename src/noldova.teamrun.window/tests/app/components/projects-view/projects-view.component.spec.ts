@@ -2301,9 +2301,10 @@ describe("ProjectsViewComponent", () => {
       if (forcedColors === "none") {
         const muted = AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
         const colors: string[] = [];
-        for (const row of [missing, present]) {
-          await userEvent.hover(row);
-          colors.push(getComputedStyle(part(row, ".nol-teamrun-conversation-title")).color);
+        for (const chat of attachedChats()) {
+          await store.conversationInView(chat.id);
+          await settle();
+          colors.push(getComputedStyle(part(conversationRow(chat.title), ".nol-teamrun-conversation-title")).color);
         }
         expect(colors.map(t => t === muted)).toEqual([true, false]);
       }
