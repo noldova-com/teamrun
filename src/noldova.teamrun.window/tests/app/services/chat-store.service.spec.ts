@@ -1564,6 +1564,34 @@ describe("ChatStoreService", () => {
     expect(store.isDeleted("c4")).toBe(false);
   });
 
+  it("selects nothing when its project's folder, opened again before the chat was selected, lists the chat no longer while its messages load", async () => {
+    const elsewhere = new Conversation("c4", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    const listed = new Map([[SampleData.project.id, [SampleData.conversation]], [SampleData.otherProject.id, [elsewhere]]]);
+    const opening = new DeferredResponse();
+    context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+      .answer(MethodName.ConversationList, t => (listed.get(ConversationListParams.fromJson(t).projectId ?? String.empty) ?? []).map(u => u.toJson()))
+      .answer(MethodName.ProjectOpen, () => opening.promise);
+    await store.initialize();
+    await store.selectConversation("c1");
+    const page = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? page.promise : SampleData.page([], false, false).toJson());
+    const pages = context.count(MethodName.MessagePage);
+    const opened = store.openProject("D:\\other");
+    await Wait.until(() => expect(context.count(MethodName.ProjectOpen)).toBe(1));
+    const selecting = store.selectConversation("c4");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
+
+    listed.set(SampleData.otherProject.id, []);
+    opening.resolve(SampleData.otherProject.toJson());
+    await opened;
+    const dropped = [store.selectedConversationId(), store.selectedProjectId(), store.conversation("c4")];
+    page.resolve(SampleData.page([], false, false).toJson());
+    await selecting;
+
+    expect(dropped).toEqual(["c4", SampleData.otherProject.id, null]);
+    expect(store.selectedConversationId()).toBeNull();
+  });
+
   it("has no history while no conversation is selected", () => {
     expect(store.selectedConversationId()).toBeNull();
     expect(store.history()).toBeNull();
