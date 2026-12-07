@@ -12,13 +12,9 @@ import path from "node:path";
 import { type Locator, type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import { ElementBox } from "./fixtures/element-box.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 import type { OpenedLinks } from "./types/opened-links.ts";
-
-interface IEdges {
-  readonly left: number;
-  readonly right: number;
-}
 
 const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "github-double.ts");
 const USER_CODE: string = "E2ED-0001";
@@ -40,34 +36,9 @@ const LINK_CLICK_ROW: string = "Open a link you click";
 const IN_YOUR_BROWSER: string = "In your browser";
 const OTHER_VERIFICATION_URI: string = "https://teamrun-e2e.invalid/login/device";
 const OTHER_PAGE: string = "Appearance";
-const PAGES: string = "Settings pages";
-const TOLERANCE_REM: number = 0.05;
-
-const edgesOf = (locator: Locator): Promise<IEdges> => locator.evaluate(t => {
-  const box = t.getBoundingClientRect();
-  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return { left: box.left / rem, right: box.right / rem };
-});
-
-const expectAt = (actual: number, expected: number, what: string): void => {
-  expect(Math.abs(actual - expected), `${what}: ${actual} rem against ${expected} rem`).toBeLessThan(TOLERANCE_REM);
-};
-
-const choosePageAsync = async (page: Page, title: string): Promise<void> => {
-  const settings = page.locator("nol-settings");
-  const select = settings.locator(".nol-settings-page-select").getByRole("button");
-  const item = settings.locator(".nol-settings-pages").getByRole("treeitem", { name: title, exact: true, includeHidden: true });
-  await expect.poll(async () => await select.isVisible() || await item.isVisible(), TeamRunApp.pollOf(30_000)).toBe(true);
-  if (await select.isVisible()) {
-    await select.click();
-    await page.getByRole("listbox", { name: PAGES }).getByRole("option", { name: title, exact: true }).click();
-  } else
-    await item.click({ timeout: 30_000 });
-  await expect(item).toHaveAttribute("aria-selected", "true");
-};
 
 const openSignInAsync = async (page: Page): Promise<Locator> => {
-  await choosePageAsync(page, ACCOUNTS_PAGE);
+  await TeamRunApp.chooseSettingsPageAsync(page, ACCOUNTS_PAGE);
   await page.locator(GITHUB_CARD).getByRole("button", { name: SIGN_IN_CARD, exact: true }).click({ timeout: 30_000 });
   return page.getByRole("dialog", { name: SIGN_IN }).locator(".nol-git-github-setting");
 };
@@ -86,24 +57,24 @@ test("Settings' Accounts and hosts page lines up with Settings' other pages, and
     };
   });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await choosePageAsync(page, BROWSER_PAGE);
+  await TeamRunApp.chooseSettingsPageAsync(page, BROWSER_PAGE);
   const linkClick = page.getByRole("radiogroup", { name: LINK_CLICK_ROW });
   await linkClick.getByRole("radio", { name: IN_YOUR_BROWSER, exact: true }).click();
   await expect(linkClick.getByRole("radio", { checked: true })).toHaveText(IN_YOUR_BROWSER);
 
-  await choosePageAsync(page, OTHER_PAGE);
+  await TeamRunApp.chooseSettingsPageAsync(page, OTHER_PAGE);
   const row = page.locator("nol-setting-row").first();
   await expect(row).toBeVisible({ timeout: 30_000 });
-  const [column, rowTitle] = await Promise.all([edgesOf(page.locator(".nol-settings-column")), edgesOf(row.locator(".nol-setting-row-title").first())]);
+  const [column, rowTitle] = await Promise.all([ElementBox.ofAsync(page.locator(".nol-settings-column")), ElementBox.ofAsync(row.locator(".nol-setting-row-title").first())]);
 
-  await choosePageAsync(page, ACCOUNTS_PAGE);
+  await TeamRunApp.chooseSettingsPageAsync(page, ACCOUNTS_PAGE);
   const accounts = page.locator("nol-git-accounts section.accounts");
   await expect(accounts.getByRole("heading", { level: 2 })).toHaveText(ACCOUNTS_PAGE, { timeout: 30_000 });
   await expect(page.locator(GITHUB_CARD).getByRole("button", { name: SIGN_IN_CARD, exact: true })).toBeVisible({ timeout: 30_000 });
-  const [accountsColumn, accountsEdges] = await Promise.all([edgesOf(page.locator(".nol-settings-column")), edgesOf(accounts)]);
-  expectAt(accountsColumn.left, column.left, "the column's start");
-  expectAt(accountsColumn.right, column.right, "the column's end");
-  expectAt(accountsEdges.left, rowTitle.left, "the accounts section's start against a setting's title");
+  const [accountsColumn, accountsEdges] = await Promise.all([ElementBox.ofAsync(page.locator(".nol-settings-column")), ElementBox.ofAsync(accounts)]);
+  ElementBox.expectAt(accountsColumn.left, column.left, "the column's start");
+  ElementBox.expectAt(accountsColumn.right, column.right, "the column's end");
+  ElementBox.expectAt(accountsEdges.left, rowTitle.left, "the accounts section's start against a setting's title");
 
   const section = await openSignInAsync(page);
   const signIn = section.getByRole("button", { name: SIGN_IN, exact: true });
@@ -125,8 +96,8 @@ test("Settings' Accounts and hosts page lines up with Settings' other pages, and
   await expect(section.getByText(`Paste the code ${USER_CODE} on GitHub's page; it's copied.`)).toBeVisible();
   expect(await app.electronApp.evaluate(({ clipboard }) => clipboard.readText())).toBe(USER_CODE);
   await expect.poll(() => app.electronApp.evaluate(() => globalThis.openedLinks), TeamRunApp.pollOf()).toEqual([VERIFICATION_URI]);
-  const [accountTitle, codeEdges] = await Promise.all([edgesOf(section.locator(".nol-git-github-setting-title")), edgesOf(code)]);
-  expectAt(codeEdges.left, accountTitle.left, "the code's start against the Account title's");
+  const [accountTitle, codeEdges] = await Promise.all([ElementBox.ofAsync(section.locator(".nol-git-github-setting-title")), ElementBox.ofAsync(code)]);
+  ElementBox.expectAt(codeEdges.left, accountTitle.left, "the code's start against the Account title's");
 
   await section.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(signIn).toBeVisible({ timeout: 30_000 });
