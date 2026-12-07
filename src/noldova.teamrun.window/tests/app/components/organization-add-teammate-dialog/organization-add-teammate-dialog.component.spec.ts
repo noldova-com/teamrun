@@ -24,6 +24,7 @@ import { OrganizationStoreService } from "../../../../src/app/services/organizat
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { DialogBackdrop } from "../../../fixtures/dialog-backdrop.fixture";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -88,6 +89,10 @@ describe("OrganizationAddTeammateDialogComponent", () => {
     await Wait.until(() => expect(element().querySelector(".nol-dialog-title")?.textContent?.trim()).toBe(title));
     await settle();
   };
+
+  beforeAll(() => EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce"));
+
+  afterAll(() => EmulatedMediaFixture.resetAsync());
 
   beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light));
 
