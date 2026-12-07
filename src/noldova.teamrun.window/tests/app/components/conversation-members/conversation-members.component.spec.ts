@@ -560,12 +560,39 @@ describe("ConversationMembersComponent", () => {
     const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, ProviderAbilities.fromJson({ cells }));
     await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson(), SampleData.claude.toJson()]));
     await Wait.until(() => expect(store.kinds().some(t => !Object.isNull(t.reasonAgainst(ProviderAbility.ExtraFolders)))).toBe(true));
-    folders.button().click();
-    await settle();
-    const refusal = menuItem(Resources.formatExtraFoldersRefused("Codex", "no flag for a chat"));
+    const menu = await folders.openAsync();
+    const refusal = PartReads.one(menu, ".nol-teamrun-folder-refusal");
 
-    expect(refusal.getAttribute("aria-disabled")).toBe("true");
-    expect(menuItems().map(labelOf)).toEqual([Resources.addFolderLabel, Resources.formatExtraFoldersRefused("Codex", "no flag for a chat")]);
+    expect([refusal.textContent?.trim(), refusal.getAttribute("role"), refusal.getAttribute("aria-disabled")])
+      .toEqual([Resources.formatExtraFoldersRefused("Codex", "no flag for a chat"), "menuitem", "true"]);
+    expect(menuItems().map(labelOf)).toEqual([Resources.addFolderLabel]);
+  });
+
+  it("wraps a long refusal under Add's label inside the menu's end, keeping the menu within 32 rem", async () => {
+    const reason = "its command line has no flag that adds a folder to a chat, and its settings file names the working folder only, so a second folder never reaches it";
+    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot(reason)
+      : AbilityCell.works(AbilitySource.Outside)).toJson()]));
+    const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, ProviderAbilities.fromJson({ cells }));
+    await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson(), SampleData.claude.toJson()]));
+    await Wait.until(() => expect(store.kinds().some(t => !Object.isNull(t.reasonAgainst(ProviderAbility.ExtraFolders)))).toBe(true));
+    const menu = await folders.openAsync();
+    const refusal = PartReads.one(menu, ".nol-teamrun-folder-refusal");
+    const addLabel = PartReads.one(menuItem(Resources.addFolderLabel), ".nol-menu-item-label");
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const end = AppearanceFixture.measureLook("menu-item-inset") + AppearanceFixture.measureLook("menu-item-padding");
+    const lineHeight = Number.parseFloat(getComputedStyle(refusal).lineHeight);
+    const text = document.createRange();
+    text.selectNodeContents(refusal);
+
+    expect(window.innerWidth).toBeGreaterThan(32 * rem);
+    expect(Resources.formatExtraFoldersRefused("Codex", reason).length).toBeGreaterThan(140);
+    expect(box(menu).width).toBeLessThanOrEqual(32 * rem + 0.5);
+    AppearanceFixture.expectPixels(box(refusal).left, box(addLabel).left);
+    AppearanceFixture.expectPixels(box(refusal).right, box(menu).right - AppearanceFixture.measureLook("border-width"));
+    expect(text.getClientRects().length).toBeGreaterThanOrEqual(2);
+    expect(box(refusal).height).toBeGreaterThanOrEqual(2 * lineHeight);
+    expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(box(refusal).right - end + 0.5);
+    expect(refusal.scrollWidth).toBeLessThanOrEqual(refusal.clientWidth);
   });
 
   describe("with a main folder and extra folders", () => {

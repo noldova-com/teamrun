@@ -102,6 +102,25 @@
   }
 }
 
+.nol-teamrun-folders-menu {
+  max-width: min(32rem, calc(100cqw - var(--nol-space-4)));
+}
+
+.nol-teamrun-folder-refusal {
+  grid-column: 2;
+  margin: 0;
+  padding-block: calc(var(--nol-space-1) + var(--nol-tab-inset));
+  padding-inline-end: calc(var(--nol-menu-item-inset) + var(--nol-menu-item-padding));
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .nol-teamrun-folder-refusal {
+    color: GrayText;
+  }
+}
+
 .nol-teamrun-missing-folder {
   --nol-menu-text: var(--nol-text-muted);
 }

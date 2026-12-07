@@ -32,7 +32,7 @@ LICENSE file in the root directory of this source tree.
   }
 </button>
 <ng-template #foldersMenu>
-  <nol-menu>
+  <nol-menu class="nol-teamrun-folders-menu">
     @if (attachedFolder(); as folder) {
       <nol-menu-group [label]="resources.mainFolderLabel">
         <div class="nol-teamrun-folder" [class.nol-teamrun-missing-folder]="isMainMissing()">
@@ -68,7 +68,7 @@ LICENSE file in the root directory of this source tree.
     @if (refusals().length > 0) {
       <nol-menu-separator />
       @for (refusal of refusals(); track refusal) {
-        <button nol-menu-item [label]="refusal" [disabled]="true"></button>
+        <p class="nol-teamrun-folder-refusal" role="menuitem" aria-disabled="true">{{ refusal }}</p>
       }
     }
   </nol-menu>

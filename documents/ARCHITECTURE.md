@@ -813,7 +813,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   After a separator, under Extra folders, it lists each extra folder the same way, with a muted close button at the end of its name line, brighter under the pointer, named `Remove <name> from chat`, which removes the folder and closes the menu.
   An extra folder's path ends where its name can end, before the close button, so the button stands clear.
   The menu is at most 32 rem wide, and narrower in a narrow window, so a long path is cut rather than widening it; a cut path shows its whole text in a tooltip.
-  After a separator come Add a folder… and, for the chat's default teammate's and its members' providers that don't take extra folders, a disabled line saying so with the ability's reason.
+  After a separator come Add a folder… and, for the chat's default teammate's and its members' providers that don't take extra folders, a disabled line saying so with the ability's reason, muted and wrapped under Add's label, since a reason is a sentence.
   Without an attached folder the menu starts with the extra folders, or with Add a folder… alone.
   The arrow keys move through Replace, Detach, each close button and Add a folder… in that order.
   A folder's line is no menu item: Replace and Detach name its name and path as their description, and each close button its path, so a screen reader says which folder an action acts on, as two folders of one name, such as `CONTEXT` and `context`, would otherwise read alike.
