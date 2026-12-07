@@ -43,7 +43,7 @@ import {
 import { ThemeMode, VirtualListAlign, VirtualListPosition } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
-import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { ArrivingMessage } from "../../../fixtures/arriving-message.fixture";
 import { CutText } from "../../../fixtures/cut-text.fixture";
@@ -140,7 +140,7 @@ describe("HistoryComponent", () => {
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, ChatStoreService.provider,
-        { provide: ClockService, useValue: clock }, provideMarkdown(), provideCodeHighlighting()]
+        { provide: ClockService, useValue: clock }, provideMarkdown(), provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki]
     });
     fixture = TestBed.createComponent(HistoryComponent);
     fixture.componentRef.setInput("chatId", "c1");
