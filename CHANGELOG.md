@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Changed
+
+- **Plans view:** each plan folds to its header, with who wrote it, when, how many steps are done and Copy, from the header or by Enter or Space. A finished plan starts folded, and a running plan folds when it finishes, unless you opened it. While you read further up, a plan that finishes stays open until you're back at the end, so nothing moves under you. A plan you open or fold stays that way while the chat is open (#669).
+
 ### Fixed
 
 - **Chat titles:** a chat's automatic title is in its first message's language, with no label such as "Titre de chat :", or the first characters stay (#624).
