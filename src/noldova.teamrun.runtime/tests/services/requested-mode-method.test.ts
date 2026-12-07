@@ -72,6 +72,7 @@ export class RequestedModeMethodTests {
     const outside: JsonValue[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, null, t => {
       outside.push(t);
+
       return MessageSendParams.fromJson(t).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
     });
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "acceptEdits"), "p1").toJson();
@@ -82,6 +83,7 @@ export class RequestedModeMethodTests {
     const error = await method.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, failing)).then(() => null, (t: unknown) => t);
     const refused = RequestedModeMethodTests.wrapped([], answered, new ServiceException(ErrorCode.Unauthorized, "Refused", ["fake", "acceptEdits"]), t => {
       outside.push(t);
+
       return Promise.resolve("marked");
     });
     const unauthorized = await refused.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, send)).then(() => null, (t: unknown) => t);
