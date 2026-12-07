@@ -377,6 +377,7 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.message();
     const count = this.isPerson() || this.continued() ? 0
       : [message, ...this.followers()].reduce((sum, t) => sum + this.tasks.runningCountOf(t.conversationId, t.id), 0);
+
     return count > 0 ? Resources.formatRunningTasks(count) : null;
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
