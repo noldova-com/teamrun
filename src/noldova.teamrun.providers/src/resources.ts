@@ -1271,8 +1271,15 @@ export class Resources {
   public static readonly powershellCommandArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
   public static readonly processQueriedPrefix: string = "queried";
   public static readonly processQueriedPattern: RegExp = new RegExp(`^${Resources.processQueriedPrefix} (\\d+)\\r?$`, "m");
+  public static readonly processSessionPrefix: string = "session";
+  public static readonly processSessionPattern: RegExp = new RegExp(`^${Resources.processSessionPrefix} (\\d+)\\r?$`, "m");
+  public static readonly processStartedPrefix: string = "started";
+  public static readonly processStartedPattern: RegExp = new RegExp(`^${Resources.processStartedPrefix} (\\d+)\\r?$`, "m");
+  public static readonly powershellStartedScript: string = `'${Resources.processStartedPrefix} {0}' -f ` +
+    "[long]([DateTime]::Now - [System.Diagnostics.Process]::GetCurrentProcess().StartTime).TotalMilliseconds; ";
   public static readonly powershellProcessListScript: string = "$watch = [System.Diagnostics.Stopwatch]::StartNew(); " +
     "$cim = [Microsoft.Management.Infrastructure.CimSession]::Create([NullString]::Value); " +
+    `'${Resources.processSessionPrefix} {0}' -f $watch.ElapsedMilliseconds; ` +
     "try { foreach ($listed in $cim.QueryInstances('root/cimv2', 'WQL', 'SELECT ProcessId, ParentProcessId, CreationDate FROM Win32_Process')) { " +
     "$properties = $listed.CimInstanceProperties; $created = $properties['CreationDate'].Value; '{0} {1} {2}' -f $properties['ProcessId'].Value, " +
     "$properties['ParentProcessId'].Value, $(if ($created) { ([DateTimeOffset]$created).ToUnixTimeMilliseconds() } else { 'unknown' }) } } " +
@@ -3788,12 +3795,22 @@ export class Resources {
     return `Ending a process tree on Windows left ${String(processId)} running: ${reason}.`;
   }
 
-  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string): string {
-    return `A process listing on Windows through ${source} failed after ${String(milliseconds)} ms (${failure}).`;
+  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string, phases: string | null = null): string {
+    return `A process listing on Windows through ${source} failed after ${String(milliseconds)} ms (${failure}${Object.isNull(phases) ? "" : `; ${phases}`}).`;
   }
 
-  public static formatTreeListing(source: string, milliseconds: number, query: string | null): string {
-    return `${source} ${String(milliseconds)} ms${Object.isNull(query) ? "" : ` (query ${query} ms)`}`;
+  public static formatTreeListing(source: string, milliseconds: number, phases: string): string {
+    return `${source} ${String(milliseconds)} ms (${phases})`;
+  }
+
+  public static formatListingPhases(started: number | null | undefined, session: number | null, queried: number | null): string {
+    if (Object.isNull(started))
+      return "PowerShell not started";
+    const phases = Object.isUndefined(started) ? [] : [`PowerShell started in ${String(started)} ms`];
+    if (Object.isNull(session))
+      return [...phases, "no CIM session"].join(", ");
+
+    return [...phases, `CIM session in ${String(session)} ms`, Object.isNull(queried) ? "query unfinished" : `query in ${String(queried - session)} ms`].join(", ");
   }
 
   public static formatTreeEndTimes(milliseconds: number, listings: readonly string[]): string {
