@@ -20,6 +20,7 @@ import {
   ApprovalListParams,
   ApprovalPendingParams,
   ApprovalStatus,
+  AttachedFolderState,
   AttachmentContent,
   type AttachmentInput,
   AttachmentReadParams,
@@ -240,6 +241,7 @@ export class ChatStoreService {
   private readonly membersSignal: WritableSignal<readonly ConversationMember[]> = signal([]);
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly missingAttachedFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly setAsideConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly openingConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly organizationInViewSignal: WritableSignal<string | null> = signal(null);
@@ -439,6 +441,10 @@ export class ChatStoreService {
     return ChatStoreService.stores.get(context)?.resync() ?? Promise.resolve(true);
   }
 
+  public static refusesAttachmentLink(error: unknown): boolean {
+    return error instanceof RuntimeRequestException && ChatStoreService.refusedArguments(error).includes(ProtocolResources.attachmentLinkRefusal);
+  }
+
   public async initialize(): Promise<void> {
     this.disposed = false;
     if (this.subscriptions.length === 0) {
@@ -593,7 +599,8 @@ export class ChatStoreService {
           throw error;
         this.applyDeleted(saving.conversationId);
       }
-    }, t => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(Resources.formatDraftNotSaved(t)));
+    }, (t, error) => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(
+      Resources.formatDraftNotSaved(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t)));
     if (stale)
       throw new DraftStaleException();
     return draft;
@@ -637,6 +644,10 @@ export class ChatStoreService {
 
   public isFolderMissing(projectId: string): boolean {
     return this.missingFoldersSignal().has(projectId);
+  }
+
+  public isAttachedFolderMissing(conversation: Conversation): boolean {
+    return !Object.isNull(conversation.attachedFolder) && this.missingAttachedFoldersSignal().has(conversation.attachedFolder);
   }
 
   public conversationsOf(projectId: string | null): readonly Conversation[] {
@@ -2312,7 +2323,13 @@ export class ChatStoreService {
       case EventName.ProjectFolderChanged: {
         const change = ProjectFolderChange.fromJson(event.payload);
         this.captureEvent(event, JSON.stringify([EventName.ProjectFolderChanged, change.projectId]));
-        this.markFolder(change.projectId, change.folderMissing);
+        ChatStoreService.mark(this.missingFoldersSignal, change.projectId, change.folderMissing);
+        break;
+      }
+      case EventName.AttachedFolderChanged: {
+        const change = AttachedFolderState.fromJson(event.payload);
+        this.captureEvent(event, JSON.stringify([EventName.AttachedFolderChanged, change.folder]));
+        ChatStoreService.mark(this.missingAttachedFoldersSignal, change.folder, change.folderMissing);
         break;
       }
       case EventName.ConversationDeleted: {
@@ -2520,7 +2537,9 @@ export class ChatStoreService {
       const signIns = ProviderSignIns.fromJson(await this.request(MethodName.ProviderSignInList, null));
       const teammates = ChatStoreService.readArray(await this.request(MethodName.TeammateList, null), Teammate.fromJson);
       const preferred = await this.request(MethodName.DefaultTeammateRead, null);
-      const listings = ChatStoreService.readArray(await this.request(MethodName.ProjectList, null), ProjectListing.fromJson);
+      const [listed, listedAttached] = await Promise.all([this.request(MethodName.ProjectList, null), this.request(MethodName.AttachedFolderList, null)]);
+      const listings = ChatStoreService.readArray(listed, ProjectListing.fromJson);
+      const attached = ChatStoreService.readArray(listedAttached, AttachedFolderState.fromJson);
       const projects = listings.map(t => t.project);
       const conversations = new Map<string | null, readonly Conversation[]>();
       await Promise.all([...projects.map(t => t.id), null].map(async t => {
@@ -2542,6 +2561,7 @@ export class ChatStoreService {
       this.defaultTeammateSignal.set(Object.isNull(preferred) ? null : DefaultTeammate.fromJson(preferred));
       this.projectsSignal.set(projects);
       this.missingFoldersSignal.set(new Set(listings.filter(t => t.folderMissing).map(t => t.project.id)));
+      this.missingAttachedFoldersSignal.set(new Set(attached.filter(t => t.folderMissing).map(t => t.folder)));
       const existing = new Set([...conversations.values()].flat().map(t => t.id));
       const dropped = [...this.conversationsByProjectSignal().values()].flat().filter(t => !existing.has(t.id));
       conversations.forEach((listed, projectId) => conversations.set(projectId, [...listed, ...dropped.filter(t => t.projectId === projectId)]));
@@ -2590,13 +2610,13 @@ export class ChatStoreService {
     return events;
   }
 
-  private markFolder(projectId: string, missing: boolean): void {
-    const marked = new Set(this.missingFoldersSignal());
+  private static mark(missingSignal: WritableSignal<ReadonlySet<string>>, key: string, missing: boolean): void {
+    const marked = new Set(missingSignal());
     if (missing)
-      marked.add(projectId);
+      marked.add(key);
     else
-      marked.delete(projectId);
-    this.missingFoldersSignal.set(marked);
+      marked.delete(key);
+    missingSignal.set(marked);
   }
 
   private captureEvent(event: Event, key: string): void {

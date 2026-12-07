@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UsageException } from "@noldova/desktop.cli";
-import { type Conversation, ConversationListParams, DetailKind, Message, MessageAuthor, MessagePage, MessagePageParams, MessageSender, MessageStatus }
+import { ContentClip, type Conversation, ConversationListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessagePageParams, MessageSender, MessageStatus }
   from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -34,6 +34,19 @@ export class MessagesCommandTests {
     Assert.areEqual(JSON.stringify(page.toJson()), JSON.stringify(result.value));
     const params = MessagePageParams.fromJson(context.payloadsOf("teamrun.messagePage")[0]);
     Assert.areEqual("c1 null null 20", `${params.conversationId} ${params.beforeSequence} ${params.afterSequence} ${params.limit}`);
+  }
+
+  @TestMethod
+  public async notesHowMuchOfAClippedTextItShowsAndWhereToReadTheRest(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const clipped = new MessageDetail(0, DetailKind.Text, "Start", null, SampleData.time, null, [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);
+    const page = new MessagePage([SampleData.reply("m1", "c1", 0, MessageStatus.Completed, [clipped], SampleData.alice)], false, false, 1);
+    context.answer("teamrun.messagePage", () => page.toJson());
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual("#0 Alice (Completed): Start [showing the first 5 of 300,000 characters of detail 0; read the rest with teamrun.messageContentRead]",
+      result.text);
   }
 
   @TestMethod

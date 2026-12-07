@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { DetailKind, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, Provenance, ReplyPanel,
+import { ContentClip, ContentRange, DetailKind, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, Provenance, ReplyPanel,
   ReplyPlan, ReplySummary, ReplyUsage } from "@noldova/teamrun.protocol";
 import { DefaultTheme, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -379,6 +379,29 @@ describe("ReplyHistoryRowComponent", () => {
     await Wait.until(() => expect(element().querySelector(".diff")?.textContent ?? "").toContain("+late"));
     expect(element().querySelector("[role='status']")).toBeNull();
     expect(context.count(MethodName.MessageDetails)).toBe(1);
+  });
+
+  it("loads a clipped diff once its details are read, notes it loads the rest, offers Retry when the read fails, and shows the whole diff once read", async () => {
+    const plain = edited("r1", "D:\\repo\\a.ts", "la");
+    const reply = plain.withDetails([new MessageDetail(0, DetailKind.FileChange, "Edit: D:\\repo\\a.ts",
+      { tool: "Edit", input: { file_path: "D:\\repo\\a.ts", old_string: "a", new_string: "la" } }, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "input", "new_string"]), 4)])]);
+    const content = pending();
+    const contents = [content.promise];
+    context.answer(MethodName.MessageContentRead, () => contents.shift() ?? new ContentRange("late", 4, true).toJson());
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    await click("nol-teamrun-edited-files button.name");
+    await Wait.until(() => expect(element().querySelector(".clipped-note")?.textContent?.trim()).toBe(Resources.loadingRestLabel));
+
+    content.reject(new Error("Gone."));
+    await Wait.until(() => expect(element().querySelector(".clipped-note .nol-teamrun-note-line-text")?.textContent?.trim()).toBe(Resources.clippedDiffsNote));
+    const retry = within(element(), ".clipped-retry");
+    const look = [retry.textContent?.trim(), retry.classList.contains("nol-button-text")];
+    await click(".clipped-retry");
+
+    await Wait.until(() => expect(element().querySelector(".diff")?.textContent ?? "").toContain("+late"));
+    expect(look).toEqual([Resources.retryLabel, true]);
+    expect(element().querySelector(".clipped-note")).toBeNull();
   });
 
   it("shows only the open details of the reply it shows now, whichever reply's answer comes last, and their whole paths when no project is open", async () => {

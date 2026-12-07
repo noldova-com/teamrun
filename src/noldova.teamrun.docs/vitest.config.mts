@@ -9,11 +9,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { ShortScreenshotNames } from "@noldova/ui.components.angular/testing/node";
 import type { Alias } from "vite";
 import { defineConfig } from "vitest/config";
 
 import { ClassMetadataCoverage } from "../../scripts/angular/class-metadata-coverage.ts";
-import { ShortScreenshotNames } from "../../scripts/angular/short-screenshot-names.ts";
 
 const paths: Record<string, string[]> = JSON.parse(readFileSync(new URL("./tsconfig.json", import.meta.url), "utf8")).compilerOptions.paths;
 const wildcard = "*";

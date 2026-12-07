@@ -66,6 +66,7 @@ import {
   ProviderTool,
   ReplyUsage,
   RequestedSettings,
+  Resources as ProtocolResources,
   Teammate,
   TeammateMention,
   TeammateUpdateParams,
@@ -2915,6 +2916,44 @@ describe("ComposerComponent", () => {
     expect(sent()).toEqual([]);
     expect(rows()).toHaveLength(10);
     expect(alert()).toContain("could not be read");
+  });
+
+  it("says the attachments folder is reached through a link TeamRun doesn't follow when Core refuses a file for that, and keeps the draft", async () => {
+    context.answer(MethodName.AttachmentPrepare, t => {
+      const input = AttachmentInput.fromJson(t);
+      if (Object.isNull(input.path))
+        return new MessageAttachment(input.name, input.mediaType, 1, `D:/data/attachments/drafts/${input.name}`).toJson();
+      throw new RefusedError("Refused.", ErrorCode.InvalidParams, input.name, ProtocolResources.attachmentLinkRefusal);
+    });
+    await prepare();
+    await render();
+    await pick([sized("a.txt", 1)]);
+
+    await ready();
+    Required.of(root().querySelector("form")).dispatchEvent(new Event("submit", { cancelable: true }));
+
+    await Wait.until(() => expect(alert()).toBe(Resources.attachmentLinkRefused));
+    expect(sent()).toEqual([]);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("keeps the generic line for a refused file whose refusal names no link, even with the same code", async () => {
+    context.answer(MethodName.AttachmentPrepare, t => {
+      const input = AttachmentInput.fromJson(t);
+      if (Object.isNull(input.path))
+        return new MessageAttachment(input.name, input.mediaType, 1, `D:/data/attachments/drafts/${input.name}`).toJson();
+      throw new RefusedError(Resources.attachmentLinkRefused, ErrorCode.InvalidParams, input.name);
+    });
+    await prepare();
+    await render();
+    await pick([sized("a.txt", 1)]);
+
+    await ready();
+    Required.of(root().querySelector("form")).dispatchEvent(new Event("submit", { cancelable: true }));
+
+    await Wait.until(() => expect(alert()).toBe(Resources.attachmentReadFailed));
+    expect(sent()).toEqual([]);
+    expect(rows()).toHaveLength(1);
   });
 
   it("leaves a file pasted while a send prepares its files to the box, which is read-only then, as it refuses a drag, attaching nothing", async () => {

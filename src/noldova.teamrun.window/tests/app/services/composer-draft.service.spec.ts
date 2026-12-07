@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { AttachmentInput, ConversationIdParams, Draft, DraftSaveParams, ErrorCode, EventName, MessageAttachment, MethodName } from "@noldova/teamrun.protocol";
+import { AttachmentInput, ConversationIdParams, Draft, DraftSaveParams, ErrorCode, EventName, MessageAttachment, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
@@ -143,6 +143,23 @@ describe("ComposerDraftService", () => {
     expect(context.count(MethodName.AttachmentDiscard)).toBe(3);
     expect(context.discardedGrants).toEqual(["grant-2"]);
     expect(files.map(t => t.isSaved)).toEqual([false, false]);
+  });
+
+  it("says a draft saved on its interval whose file Core refuses for a link isn't saved, in the window's words, and saves it on a later interval once Core takes it", async () => {
+    context.refuse(MethodName.AttachmentPrepare, ErrorCode.InvalidParams, "Refused.", "notes.txt", ProtocolResources.attachmentLinkRefusal);
+    const files = [new PickedAttachment(new File(["a"], "notes.txt"))];
+    drafts.schedule(draft("Keep me", "c1", files));
+
+    clock.advance(Resources.draftSaveInterval);
+    await Wait.until(() => expect(context.noticeText()).toBe(Resources.formatDraftNotSaved(Resources.attachmentLinkRefused)));
+    expect(saved()).toEqual([]);
+
+    context.answer(MethodName.AttachmentPrepare, t => new MessageAttachment(AttachmentInput.fromJson(t).name, "text/plain", 1, "D:/data/attachments/drafts/notes.txt").toJson());
+    drafts.schedule(draft("Keep me", "c1", files));
+    clock.advance(Resources.draftSaveInterval);
+
+    await Wait.until(() => expect(saved().map(t => t.text)).toEqual(["Keep me"]));
+    expect(files.map(t => t.isSaved)).toEqual([true]);
   });
 
   it("says a draft whose file the window can't grant isn't saved, and asks the runtime nothing for it", async () => {

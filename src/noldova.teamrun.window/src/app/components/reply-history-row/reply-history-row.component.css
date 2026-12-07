@@ -80,3 +80,7 @@ nol-message.nol-teamrun-reply-plan {
   border-radius: var(--nol-radius-large);
   cursor: pointer;
 }
+
+.clipped-note {
+  align-items: center;
+}

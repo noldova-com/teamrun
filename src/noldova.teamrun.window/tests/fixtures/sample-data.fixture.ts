@@ -18,6 +18,7 @@ import {
   BackgroundTaskPage,
   ApprovalScope,
   ApprovalStatus,
+  AttachedFolderState,
   AttachmentInput,
   AuthStatus,
   ChatIdParams,
@@ -96,6 +97,11 @@ export class SampleData {
     null);
 
   public static readonly departmentType: NodeType = new NodeType("department", "Department", null, null, SampleData.timestamp, SampleData.timestamp);
+  public static readonly attachedChats: readonly Conversation[] = [
+    new Conversation("c5", null, "Site", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z", false, null, null, false, "/data/chats/c5")
+      .withAttachedFolder("D:/site", SampleData.timestamp),
+    new Conversation("c6", null, "Other", "2026-09-12T08:00:00.000Z", "2026-09-12T08:00:00.000Z", false, null, null, false, "/data/chats/c6")
+      .withAttachedFolder("E:/other", SampleData.timestamp)];
 
   public static organizationOf(departments: readonly Department[], placements: readonly TeammatePlacement[]): Organization {
     return new Organization(ProtocolResources.defaultOrganizationId, "My organization", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], departments, placements);
@@ -123,6 +129,11 @@ export class SampleData {
   public static tasks(tasks: readonly BackgroundTask[], hasLater: boolean = false,
     count: number = tasks.filter(t => !t.isRunning && Object.isNull(t.subAgentId)).length): JsonValue {
     return new BackgroundTaskPage(tasks, hasLater, count).toJson();
+  }
+
+  public static withMissingAttachedFolder(context: FakeWindowPartContext, folder: string): FakeWindowPartContext {
+    return context.answer(MethodName.AttachedFolderList, () => SampleData.attachedChats.flatMap(t => Object.isNull(t.attachedFolder) ? []
+      : [new AttachedFolderState(t.attachedFolder, t.attachedFolder === folder).toJson()]));
   }
 
   public static listed(project: Project, folderMissing: boolean = false): JsonValue {
@@ -180,6 +191,7 @@ export class SampleData {
       .answer(MethodName.ConversationResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ConversationListEmpty, () => [])
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
+      .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)
       .answer(MethodName.ProjectsLayoutSave, t => ProjectsLayoutSaveParams.fromJson(t).layout)
       .answer(MethodName.OrganizationLayoutRead, () => null)

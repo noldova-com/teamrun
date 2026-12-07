@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type IMethodHandler, ToolCall, ToolFailureException, ToolRisk } from "@noldova/desktop.runtime";
+import { ToolCall, ToolFailureException, ToolRisk } from "@noldova/desktop.runtime";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ISenderTokens } from "@noldova/teamrun.core";
 import { CommandTools, Resources, SubAgentTool } from "@noldova/teamrun.runtime";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
 @TestClass
 export class CommandToolsTests {
@@ -45,20 +47,14 @@ export class CommandToolsTests {
 
   @TestMethod
   public async refusesACallWhoseTurnHasEndedInTheCommandsOwnWords(): Promise<void> {
-    let calls = 0;
-    const handler: IMethodHandler = {
-      handleAsync: () => {
-        calls++;
-        return Promise.resolve({});
-      }
-    };
+    const handler = RecordingMethod.answering({});
     const tool = new SubAgentTool("teamrun", CommandTools.run, handler, new NoTokens(), CommandTools.runParamsOf, Resources.commandNoRunningTurn);
     const call = new ToolCall("s1", "c1/t1", {}, { command: "npm test", description: "Run the tests" }, 30_000, new AbortController().signal);
 
     const refused = await Assert.throwsAsync(() => tool.handleAsync(call), ToolFailureException);
 
     Assert.areEqual("Refused This call's turn has ended, so it can't start a background command.", `${refused.failure.code} ${refused.failure.message}`);
-    Assert.areEqual(JSON.stringify([0, false]), JSON.stringify([calls, call.hasMarkedSending]));
+    Assert.areEqual(JSON.stringify([0, false]), JSON.stringify([handler.requests.length, call.hasMarkedSending]));
   }
 }
 
