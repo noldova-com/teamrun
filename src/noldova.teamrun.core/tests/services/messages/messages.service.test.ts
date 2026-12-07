@@ -657,7 +657,7 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async listsTheFoldersOfTheFilesAChatsRepliesChangedEachOnceInOrder(): Promise<void> {
+  public async listsTheFoldersOfTheFilesAChatsRepliesChangedEachOnceInTheOrderLastWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
     const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
@@ -677,7 +677,7 @@ export class MessagesServiceTests {
     const running = await host.messages.listWrittenFoldersAsync(chat.id, "reply-2");
     const othersReply = await host.messages.listWrittenFoldersAsync(chat.id, "reply-3");
 
-    Assert.areEqual([join(own, "src"), own, elsewhere, join(own, "lib")].join("|"), folders.folders.join("|"));
+    Assert.areEqual([own, elsewhere, join(own, "src"), join(own, "lib")].join("|"), folders.folders.join("|"));
     Assert.areEqual(0, none.folders.length);
     Assert.areEqual([elsewhere, join(own, "src"), join(own, "lib")].join("|"), running.folders.join("|"));
     Assert.areEqual(0, othersReply.folders.length);

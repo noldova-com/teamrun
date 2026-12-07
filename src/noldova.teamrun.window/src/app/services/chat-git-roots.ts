@@ -98,7 +98,9 @@ export class ChatGitRoots {
     if (Object.isNull(chatId))
       return [];
     const folder = this.store.folderOf(chatId);
-    return [...new Set([...(Object.isNull(folder) ? [] : [folder]), ...this.store.conversation(chatId)?.extraFolders ?? [], ...this.written().get(chatId) ?? []])];
+    const written = [...this.written().get(chatId) ?? []].reverse().filter(t => t !== folder);
+
+    return [...new Set([...written, ...(Object.isNull(folder) ? [] : [folder]), ...this.store.conversation(chatId)?.extraFolders ?? []])];
   }
 
   private keepShown(): void {
@@ -136,7 +138,8 @@ export class ChatGitRoots {
     const folders = await this.readAsync(chatId, messageId);
     this.loading = false;
     if (!Object.isNull(folders))
-      this.written.set(new Map(this.written()).set(chatId, Object.isNull(messageId) ? folders : [...new Set([...this.written().get(chatId) ?? [], ...folders])]));
+      this.written.set(new Map(this.written()).set(chatId, Object.isNull(messageId) ? folders
+        : [...(this.written().get(chatId) ?? []).filter(t => !folders.includes(t)), ...folders]));
     if (this.again) {
       this.again = false;
       this.load(this.store.shownConversationId(), this.againReply);

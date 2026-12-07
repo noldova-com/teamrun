@@ -92,23 +92,23 @@ describe("ChatGitRoots", () => {
     localStorage.removeItem(Resources.chatGitRepositoriesStorageKey);
   });
 
-  it("gives the Git view the shown chat's folder, then each folder its replies changed a file in, each once", async () => {
+  it("gives the Git view each folder the shown chat's replies changed a file in, the most recent first, then the chat's folder, each once", async () => {
     await create();
     provide();
 
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\elsewhere", "D:\\repo\\src", "D:\\repo"]));
     expect(GitFolder.provideRoots).toHaveBeenCalledWith(context, roots, chosen);
   });
 
-  it("gives the chat's extra folders after its folder and before the written ones, each once, and follows a folder added to the chat", async () => {
+  it("gives the chat's extra folders after the written ones and its folder, each once, and follows a folder added to the chat", async () => {
     await create();
     context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\docs", "D:\\repo", "D:\\elsewhere"], SampleData.timestamp).toJson());
     provide();
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\elsewhere", "D:\\repo\\src", "D:\\repo"]));
 
     await store.addFolder("c1", "D:\\docs");
 
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\docs", "D:\\elsewhere", "D:\\repo\\src"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\elsewhere", "D:\\repo\\src", "D:\\repo", "D:\\docs"]));
     expect(asks()).toBe(1);
   });
 
@@ -135,6 +135,28 @@ describe("ChatGitRoots", () => {
     await Wait.until(() => expect([store.shownConversationId(), GitFolder.folder()]).toEqual(["c1", "D:\\clone"]));
   });
 
+  it.each([
+    { name: "shows the repository the chat's replies changed most recently ahead of the clones in the chat's folder, even after a write at that folder's top",
+      changed: ["D:\\work\\src", "D:\\context\\src", "D:\\repo"], choice: null, shown: "D:\\context" },
+    { name: "shows a kept choice over the repository the chat's replies changed", changed: ["D:\\context\\src"], choice: "D:\\repo\\web", shown: "D:\\repo\\web" },
+    { name: "shows the first clone in the chat's folder when its replies changed nothing", changed: [], choice: null, shown: "D:\\repo\\api" }
+  ])("$name, through Git's own roots, with no repository at the chat's folder and its extra folder a clone", async ({ changed, choice, shown }) => {
+    vi.mocked(GitFolder.provideRoots).mockRestore();
+    folders.set("c1", changed);
+    localStorage.setItem(Resources.chatGitRepositoriesStorageKey, JSON.stringify({ c1: choice }));
+    await create();
+    context.answerModule(GitNames.scanRepositoriesMethod, t => {
+      const folder = GitFolderParams.fromJson(t).folder;
+      return (folder === SampleData.project.rootPath ? new GitRepositoryScan(ScanEnd.Complete, ["D:\\repo\\api", "D:\\repo\\web"])
+        : new GitRepositoryScan(ScanEnd.Repository, [folder.split("\\").slice(0, 2).join("\\")])).toJson();
+    }).answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\context"], SampleData.timestamp).toJson());
+    await store.addFolder("c1", "D:\\context");
+
+    provide();
+
+    await Wait.until(() => expect(GitFolder.folder()).toBe(shown));
+  });
+
   it("drops an extra folder removed from the chat, and keeps a folder the chat's replies wrote inside it", async () => {
     folders.set("c1", ["D:\\docs\\api"]);
     await create();
@@ -142,15 +164,15 @@ describe("ChatGitRoots", () => {
       .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.withExtraFolders([], SampleData.timestamp).toJson());
     provide();
     await store.addFolder("c1", "D:\\docs");
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\docs", "D:\\docs\\api"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\docs\\api", "D:\\repo", "D:\\docs"]));
 
     await store.removeFolder("c1", "D:\\docs");
 
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\docs\\api"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\docs\\api", "D:\\repo"]));
     expect(asks()).toBe(1);
   });
 
-  it("asks for only the running reply's folders when it changes a file, adds them to the chat's, and asks nothing for a detail that changes none or another reply's", async () => {
+  it("asks for only the running reply's folders when it changes a file, puts them ahead of the chat's, and asks nothing for a detail that changes none or another reply's", async () => {
     await create();
     provide();
     await Wait.until(() => expect(asks()).toBe(1));
@@ -161,7 +183,7 @@ describe("ChatGitRoots", () => {
     const quiet = asks();
     context.emit(EventName.DetailUpdated, new DetailEventPayload(SampleData.reply.id, written).toJson());
 
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere", "D:\\api"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo\\src", "D:\\api", "D:\\elsewhere", "D:\\repo"]));
     expect([quiet, asked()]).toEqual([1, [null, SampleData.reply.id]]);
   });
 
@@ -178,7 +200,7 @@ describe("ChatGitRoots", () => {
 
     failed.reject(new Error("The runtime stopped."));
 
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\api", "D:\\repo\\src"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\repo\\src", "D:\\api", "D:\\repo"]));
     expect([waiting, asked()]).toEqual([1, [null, SampleData.reply.id]]);
   });
 
@@ -194,7 +216,7 @@ describe("ChatGitRoots", () => {
 
     first.resolve(new ChatWrittenFolders([]).toJson());
 
-    await Wait.until(() => expect(roots()).toEqual(["D:\\repo", "D:\\repo\\src", "D:\\elsewhere"]));
+    await Wait.until(() => expect(roots()).toEqual(["D:\\elsewhere", "D:\\repo\\src", "D:\\repo"]));
     expect(asked()).toEqual([null, null]);
   });
 
