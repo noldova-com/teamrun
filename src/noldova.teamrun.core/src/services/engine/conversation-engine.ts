@@ -13,7 +13,7 @@ import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  AuthStatus, ConversationMemberParams, ProviderAbility, RequestedSettings, Teammate, TeammateMention, MentionResolver,
+  AuthStatus, ConversationMemberParams, ProviderAbility, RequestedSettings, Teammate, TeammateMention,
   AttachmentContent,
   AttachmentInput,
   type AttachmentReadParams,
@@ -129,6 +129,7 @@ import { ChatWakes } from "./chat-wakes.js";
 import { ChildRuns } from "./child-runs.js";
 import { ReplySustain } from "./reply-sustain.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
+import { TeammateHandOffs } from "./teammate-hand-offs.js";
 import { TeammateReplies } from "./teammate-replies.js";
 import { WakeTurns } from "./wake-turns.js";
 import { WaitingSends } from "./waiting-sends.js";
@@ -140,7 +141,6 @@ import { TurnRequest } from "../../models/turn-request.js";
 import { TitleModel } from "../../models/title-model.js";
 import { WorkFolder } from "../../models/work-folder.js";
 import { ConversationTitle } from "../../models/conversation-title.js";
-import { HandOffResult } from "../../models/hand-off-result.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import { HeldWake } from "../../models/held-wake.js";
 import { LastingWork } from "../../models/lasting-work.js";
@@ -217,6 +217,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly childRuns: ChildRuns;
   private readonly summaries: HandoverSummaries;
   private readonly replySustain: ReplySustain;
+  private readonly teammateHandOffs: TeammateHandOffs;
   private readonly teammateReplies: TeammateReplies;
   private readonly usageHandOffs: UsageHandOffs;
   private readonly wakeTurns: WakeTurns;
@@ -331,6 +332,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       resolveProviderAsync: (requested, providerId, transaction) => this.resolveProviderAsync(requested, providerId, transaction)
     };
     this.teammateReplies = new TeammateReplies(services, callbacks);
+    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, readHopLimit, readTurnLimit);
     this.organization = new OrganizationService(context);
     this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
@@ -1325,90 +1327,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     }
   }
 
-  private async handOffAsync(item: ReplyWork, work: ReplyWork[]): Promise<void> {
-    const handed = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const found = await this.messages.findAsync(item.message.id, transaction);
-      if (Object.isNull(found))
-        return null;
-      const finished = item.run.isStoppedAfterTurn && found.status === MessageStatus.Completed
-        ? found.withStatus(MessageStatus.Cancelled, new Date().toISOString()) : found;
-      const handed = await this.handOffOfAsync(item, work, finished, transaction);
-      if (!Object.isNull(handed) || finished === found)
-        return handed;
-      await this.messages.updateAsync(finished, transaction);
-      return new HandOffResult(finished, [], [], false);
-    });
-    if (Object.isNull(handed))
-      return;
-    const { stored, pending, waiting, joined } = handed;
-    for (const open of waiting)
-      open.join(stored, item.hop + 1, item.turns + 1);
-    for (const next of pending) {
-      work.push(next);
-      this.state.runs.set(next.message.id, next.run);
-      if (item.run.isCancelled)
-        next.run.cancel();
-    }
-    this.events.publish(new Event(EventName.MessageUpdated, stored.toJson()));
-    for (const next of pending)
-      this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
-    if (joined)
-      this.events.publish(new Event(EventName.StateInvalidated, null));
-  }
-
-  private async handOffOfAsync(item: ReplyWork, work: ReplyWork[], finished: Message, transaction: SqlTransaction)
-    : Promise<HandOffResult | null> {
-    if (Object.isNull(finished.teammateId))
-      return null;
-    const halted = item.run.isCancelled;
-    if (finished.status !== MessageStatus.Completed && !halted)
-      return null;
-    const text = finished.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator);
-    const teammates = await this.teammates.listAsync(transaction);
-    const available = teammates.map(t => new TeammateMention(t.id, t.name));
-    const mentions = MentionResolver.resolveTeammateText(text, available);
-    if (mentions.length === 0)
-      return null;
-    const skipped = new Set([finished.teammateId, item.trigger.sender?.teammateId, ...item.sentTo]);
-    const others = MentionResolver.resolveAddressed(text, available).filter(t => !skipped.has(t.teammateId))
-      .flatMap(t => teammates.filter(u => u.id === t.teammateId));
-    const limit = this.readHopLimit();
-    const turnLimit = this.readTurnLimit();
-    const stopped = others.length > 0 && (halted || item.hop >= limit || item.turns >= turnLimit);
-    const now = new Date().toISOString();
-    const note = halted ? Resources.formatHandOffStopped(others.map(t => t.name))
-      : item.hop >= limit ? Resources.formatChainStopped(limit) : Resources.formatChainTurnsStopped(turnLimit);
-    const stored = stopped
-      ? finished.withMentions(mentions).withDetail(new MessageDetail(finished.details.length, DetailKind.Note, note, { source: Resources.handOffSource }, now))
-      : finished.withMentions(mentions);
-    const sequence = await this.messages.nextSequenceAsync(finished.conversationId, transaction);
-    const pending: ReplyWork[] = [];
-    const waiting: ReplyWork[] = [];
-    for (const teammate of stopped ? [] : others) {
-      const open = work.find(t => t.message.teammateId === teammate.id && !t.isEnded && Object.isNull(t.wake));
-      if (!Object.isUndefined(open)) {
-        waiting.push(open);
-        continue;
-      }
-      const next = await this.teammateReplies.prepareTeammateReplyAsync(teammate, stored, sequence + pending.length, now, item.hop + 1,
-        item.turns + 1, item.chain, null, transaction);
-      if (!Object.isNull(next))
-        pending.push(next);
-    }
-    let joined = false;
-    for (const teammate of stopped ? [] : others) {
-      const member = new ConversationMemberParams(finished.conversationId, teammate.id);
-      if (Object.isNull(await this.conversations.findMemberAsync(member, transaction))) {
-        await this.conversations.addMemberAsync(member, transaction);
-        joined = true;
-      }
-    }
-    await this.messages.updateAsync(stored, transaction);
-    for (const next of pending)
-      await this.messages.insertAsync(next.message, transaction);
-    return new HandOffResult(stored, pending, waiting, joined);
-  }
-
   private async isIdleAsync(chatId: string, transaction?: SqlTransaction, held: boolean = false): Promise<boolean> {
     return !this.permissions.hasAnswers(chatId) && Object.isNull(await this.messages.findOpenReplyAsync(chatId, transaction)) && Object.isNull(this.findGroup(chatId))
       && (held || !this.sendingChats.has(chatId));
@@ -1517,7 +1435,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
             await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
             this.followed.delete(item);
             this.releaseWake(item);
-            await this.handOffAsync(item, work);
+            await this.teammateHandOffs.handOffAsync(item, work);
             item.end();
             continue;
           }
@@ -1609,7 +1527,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
             work.splice(index + 1, 0, continuation);
           else
             await this.republishFailedAsync(reply.id);
-          await this.handOffAsync(item, work);
+          await this.teammateHandOffs.handOffAsync(item, work);
           item.end();
         }
         catch (error) {
