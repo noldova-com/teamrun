@@ -52,6 +52,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { KitMessage } from "../../../fixtures/kit-message.fixture";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { QuestionRowFixture } from "../../../fixtures/question-row.fixture";
 import { ReplyTexts } from "../../../fixtures/reply-texts.fixture";
@@ -1126,10 +1127,10 @@ describe("HistoryComponent", () => {
 
         const moved = await paintedAsync(inside, () => finish(id));
         expect(moved).toEqual([0]);
-        expect([paragraph("Paragraph 4") === undefined, paragraph("Answer 29") === undefined]).toEqual([true, false]);
+        expect([Object.isUndefined(paragraph("Paragraph 4")), Object.isUndefined(paragraph("Answer 29"))]).toEqual([true, false]);
 
         await backToEnd();
-        expect([paragraph("Paragraph 4") === undefined, paragraph("Answer 29") === undefined, fromEnd() <= 1]).toEqual([true, false, true]);
+        expect([Object.isUndefined(paragraph("Paragraph 4")), Object.isUndefined(paragraph("Answer 29")), fromEnd() <= 1]).toEqual([true, false, true]);
       });
 
       it("keeps a finished reply as it was, and the paragraph a reader is on where it was in every painted frame, when only a reply's last text is turned on while they are scrolled up, and folds its text once they are back at the end", async () => {
@@ -1144,14 +1145,14 @@ describe("HistoryComponent", () => {
           await settle();
         });
         expect(moved).toEqual([0]);
-        expect([paragraph("Paragraph 4") === undefined, slotOf(11)?.querySelectorAll(".run-toggle").length, slotOf(11)?.querySelector(".activity-toggle")])
+        expect([Object.isUndefined(paragraph("Paragraph 4")), slotOf(11)?.querySelectorAll(".run-toggle").length, slotOf(11)?.querySelector(".activity-toggle")])
           .toEqual([false, 1, null]);
 
         await backToEnd();
         await until(() => expect(paragraph("Paragraph 4")).toBeUndefined());
         await settle();
         expect([slotOf(11)?.querySelectorAll(".run-toggle").length, slotOf(11)?.querySelector(".activity-toggle")?.getAttribute("aria-expanded"),
-          paragraph("Answer 29") === undefined]).toEqual([0, "false", false]);
+          Object.isUndefined(paragraph("Answer 29"))]).toEqual([0, "false", false]);
         expect(fromEnd()).toBeLessThanOrEqual(1);
       });
 
@@ -1170,14 +1171,14 @@ describe("HistoryComponent", () => {
         const inside = await readAsync(() => paragraph("Paragraph 4"));
 
         const moved = await paintedAsync(inside, () => appear(id));
-        const scrolledUp = [paragraph("Paragraph 4") === undefined, paragraph("Paragraph 29") === undefined,
+        const scrolledUp = [Object.isUndefined(paragraph("Paragraph 4")), Object.isUndefined(paragraph("Paragraph 29")),
           [...(slotOf(11)?.querySelectorAll(".run-toggle") ?? [])].map(t => t.getAttribute("aria-expanded"))];
 
         await backToEnd();
         await settle();
         expect(moved).toEqual([0]);
         expect(scrolledUp).toEqual([false, false, ["false"]]);
-        expect([paragraph("Paragraph 4") === undefined, paragraph("Paragraph 29") === undefined,
+        expect([Object.isUndefined(paragraph("Paragraph 4")), Object.isUndefined(paragraph("Paragraph 29")),
           [...(slotOf(11)?.querySelectorAll(".run-toggle") ?? [])].map(t => t.getAttribute("aria-expanded"))]).toEqual([false, false, ["false"]]);
         expect(fromEnd()).toBeLessThanOrEqual(1);
         expect(slotOf(11)?.querySelector(".activity-step")).not.toBeNull();
@@ -1196,7 +1197,7 @@ describe("HistoryComponent", () => {
 
         await backToEnd();
         await settle();
-        expect([paragraph("Paragraph 4") === undefined, paragraph("Answer 29") === undefined]).toEqual([false, false]);
+        expect([Object.isUndefined(paragraph("Paragraph 4")), Object.isUndefined(paragraph("Answer 29"))]).toEqual([false, false]);
         expect([...(slotOf(11)?.querySelectorAll(".run-toggle") ?? [])].map(t => t.getAttribute("aria-expanded"))).toEqual(["false"]);
         expect(fromEnd()).toBeLessThanOrEqual(1);
       });
@@ -2226,6 +2227,26 @@ describe("HistoryComponent", () => {
       AppearanceFixture.expectPixels(row.left, reply.left);
       AppearanceFixture.expectPixels(row.height, AppearanceFixture.measureLook("pointer-target"));
       expect(row.right).toBeLessThanOrEqual(reply.right + 0.5);
+    });
+
+    it("opens a reply's Worked for and shows the folded text that holds a search hit's words when search shows the reply, with only a reply's last text shown", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "The build passed.", 0, 60,
+        [SampleData.detail(0, DetailKind.Text, "Looked at the build cache."), new MessageDetail(2, DetailKind.Command, "> npm run build", { tool: "Bash" }, WakeChat.at(10))])];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 2).toJson() : pageOf(t));
+      clock.advance(230_000);
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await open("c3");
+      await until(() => expect(replyOf("The build passed.")).toBeDefined());
+      await settle();
+      const reply = Required.of(replyOf("The build passed."));
+      expect([reply.querySelector(".activity-toggle")?.getAttribute("aria-expanded"), reply.querySelector("nol-teamrun-activity-block")]).toEqual(["false", null]);
+
+      await store().showMessage(new ConversationSearchHit("c3", "p1", "Build", "r1", "Looked at the build cache.", WakeChat.at(0), 1), "build cache");
+
+      await until(() => expect(reply.querySelector(".activity-toggle")?.getAttribute("aria-expanded")).toBe("true"));
+      await Wait.until(() => expect(reply.querySelector("nol-teamrun-activity-block .step-text")?.textContent?.trim()).toBe("Looked at the build cache."), MarkdownWait.coldImport);
     });
 
     it("draws the replies a teammate's wakes start inside its message, with one header and one Worked for that counts them all and grows while one runs, its spinner and step line, and a new header after a person's message, with only a reply's last text shown", async () => {

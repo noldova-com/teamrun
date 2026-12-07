@@ -241,6 +241,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly foldable: Signal<ReadonlySet<number>> = computed(() => {
     const segments = this.segments();
     const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive() ? segments.length : segments.findLastIndex(t => t.kind === SegmentKind.Activity);
+
     return new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key));
   });
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
@@ -252,6 +253,7 @@ export class HistoryMessageComponent implements OnInit {
     ? [new ActivityEntry(t.requiredDetail, null)] : t.kind === SegmentKind.Activity ? t.entries : []));
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
+
     return last?.kind === SegmentKind.Activity && this.isRunOpen(last.key);
   });
   protected readonly latestStep: Signal<ActivityStep | null> = computed(() => {
@@ -261,6 +263,7 @@ export class HistoryMessageComponent implements OnInit {
     if (running === this.message())
       return this.formatter.latestStepOf(running, this.stepEntries(), this.rootPath(), this.areStepsGrowing());
     const segments = this.formatter.segments(running);
+
     return this.formatter.latestStepOf(running, segments.flatMap(t => t.kind === SegmentKind.Activity ? t.entries
       : this.fold().isLastTextOnly && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []), this.rootPath(),
       segments.at(-1)?.kind === SegmentKind.Activity);

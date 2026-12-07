@@ -18,8 +18,8 @@ export class WakeChat {
   }
 
   public static reply(id: string, sequence: number, inReplyTo: string, text: string, start: number, seconds: number | null, details: readonly MessageDetail[]): Message {
-    return new Message(id, WakeChat.CHAT_ID, sequence, MessageAuthor.Provider, inReplyTo, seconds === null ? MessageStatus.Running : MessageStatus.Completed,
-      [...details, SampleData.detail(1, DetailKind.Text, text)], SampleData.provenance, WakeChat.at(start), WakeChat.at(start), seconds === null ? null : WakeChat.at(start + seconds));
+    return new Message(id, WakeChat.CHAT_ID, sequence, MessageAuthor.Provider, inReplyTo, Object.isNull(seconds) ? MessageStatus.Running : MessageStatus.Completed,
+      [...details, SampleData.detail(1, DetailKind.Text, text)], SampleData.provenance, WakeChat.at(start), WakeChat.at(start), Object.isNull(seconds) ? null : WakeChat.at(start + seconds));
   }
 
   public static asked(id: string, sequence: number, text: string, seconds: number): Message {

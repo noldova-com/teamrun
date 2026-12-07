@@ -117,7 +117,7 @@ describe("ActivityBlockComponent", () => {
     const fixture = render(new ReplyExpansion());
     fixture.componentRef.setInput("hasSummary", false);
     fixture.detectChanges();
-    const element = fixture.nativeElement as HTMLElement;
+    const element = PartReads.elementOf(fixture.nativeElement);
 
     expect(element.querySelector(".summary")).toBeNull();
     expect(element.querySelectorAll(".nol-tool-call-title")).toHaveLength(2);
