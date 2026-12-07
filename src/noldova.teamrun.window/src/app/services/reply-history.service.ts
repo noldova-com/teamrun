@@ -197,6 +197,11 @@ export class ReplyHistoryService {
     this.changed.set(messageId, changed);
   }
 
+  public forgetShownPlans(): void {
+    for (const expansion of this.expansions.values())
+      expansion.planFinished.set(null);
+  }
+
   public expansionOf(messageId: string): ReplyExpansion {
     const found = this.expansions.get(messageId);
     if (!Object.isUndefined(found))

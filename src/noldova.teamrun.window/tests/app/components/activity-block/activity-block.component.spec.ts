@@ -113,6 +113,16 @@ describe("ActivityBlockComponent", () => {
     expect([...element.querySelectorAll(".nol-tool-call-toggle")].map(t => t.getAttribute("aria-expanded"))).toEqual(["false", null]);
   });
 
+  it("leaves out its summary when the line that opens it already shows one, and keeps its steps", () => {
+    const fixture = render(new ReplyExpansion());
+    fixture.componentRef.setInput("hasSummary", false);
+    fixture.detectChanges();
+    const element = PartReads.elementOf(fixture.nativeElement);
+
+    expect(element.querySelector(".summary")).toBeNull();
+    expect(element.querySelectorAll(".nol-tool-call-title")).toHaveLength(2);
+  });
+
   it("shows the text between steps in its place among them, muted with a bar at its start, leaves it out of the summary, and passes on its links and files", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     const fixture = render(new ReplyExpansion());

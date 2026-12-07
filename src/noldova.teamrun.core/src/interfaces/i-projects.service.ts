@@ -8,7 +8,7 @@
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
-import type { Project, ProjectIdParams, ProjectListing, ProjectOpenParams, ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
+import type { AttachedFolderState, Project, ProjectIdParams, ProjectListing, ProjectOpenParams, ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
 
 import type { FolderState } from "../enums/folder-state.js";
 
@@ -16,6 +16,8 @@ export interface IProjectsService {
   listProjectsAsync(transaction?: SqlTransaction): Promise<readonly Project[]>;
   listAsync(): Promise<readonly ProjectListing[]>;
   checkFolderAsync(path: string, projectId: string | null): Promise<FolderState>;
+  listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
+  checkAttachedFolderAsync(path: string): Promise<FolderState>;
   checkLinkedFolderAsync(path: string): Promise<FolderState>;
   findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null>;
   openAsync(params: ProjectOpenParams, transaction?: SqlTransaction): Promise<Project>;

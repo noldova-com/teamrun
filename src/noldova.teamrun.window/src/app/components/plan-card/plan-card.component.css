@@ -72,7 +72,8 @@
     calc((var(--nol-code-header-height) + var(--nol-icon-button-target)) / 2 + var(--nol-space-2));
 }
 
-:host(.authored) .progress {
+:host(.authored) .progress,
+:host(.authored) .time + .chevron {
   margin-inline-start: auto;
 }
 
