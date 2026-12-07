@@ -17,6 +17,11 @@ The pull request that then names the version here on `main` also adds the releas
   A finished plan starts folded, and a running plan folds when it finishes, unless you opened it.
   While you read further up, a plan that finishes stays open until you're back at the end, so nothing moves under you.
   A plan you open or fold stays that way while the chat is open (#669).
+- **How a reply folds:** a reply keeps every text it writes in its place, in the order written, and folds only its steps: each run of steps between two texts, or before the first or after the last, folds into a line of its own that names what the run did and opens to show just that run.
+  Before, a finished reply folded every text written before its last step under "Worked for", so an answer written early in a reply was hidden.
+  The "Worked for" line stays as the reply's status, with its time, spinner and live step, and no longer opens anything; a reply's wakes fold their runs in their own places too, and Copy copies the whole reply, in both modes.
+  The new Show only a reply's last text setting, under Settings › TeamRun › Chat details and off by default, brings back the fold from before: a finished reply shows only its last text, and the rest folds under "Worked for".
+  With it on, a working reply's newest text shows in its live step line, which each new text or step takes in turn, so the page doesn't jump as texts and steps alternate, and its answer shows once it ends (#661).
 
 ### Fixed
 

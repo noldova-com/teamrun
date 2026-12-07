@@ -833,10 +833,10 @@ export class ChatStoreService {
       this.indexFor(conversationId).keep(message, controls);
   }
 
-  public async showMessage(hit: ConversationSearchHit): Promise<void> {
+  public async showMessage(hit: ConversationSearchHit, text: string | null = null): Promise<void> {
     await this.selectConversation(hit.conversationId);
     if (!Object.isNull(hit.messageId) && !Object.isNull(hit.sequence) && hit.conversationId === this.selectedConversationId())
-      this.focusMessage(new MessageFocus(hit.conversationId, hit.messageId, hit.sequence));
+      this.focusMessage(new MessageFocus(hit.conversationId, hit.messageId, hit.sequence, false, null, text));
   }
 
   public rememberPosition(conversationId: string, position: ReadingPosition | null): void {

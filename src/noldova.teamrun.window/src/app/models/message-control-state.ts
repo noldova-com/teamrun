@@ -17,6 +17,7 @@ export class MessageControlState {
   private readonly drafts: WritableSignal<ReadonlyMap<string, QuestionDraft>>;
 
   public readonly activityChoice: WritableSignal<boolean | null>;
+  public readonly openRuns: WritableSignal<ReadonlySet<number>>;
   public readonly wakeChoice: WritableSignal<boolean | null>;
   public readonly expansion: ReplyExpansion;
 
@@ -24,12 +25,13 @@ export class MessageControlState {
     this.wrapping = new Map();
     this.drafts = signal(new Map());
     this.activityChoice = signal(null);
+    this.openRuns = signal(new Set());
     this.wakeChoice = signal(null);
     this.expansion = new ReplyExpansion();
   }
 
   public get hasChanges(): boolean {
-    return !Object.isNull(this.activityChoice()) || !Object.isNull(this.wakeChoice()) || this.expansion.hasChanges || [...this.wrapping.values()].some(t => t.size > 0)
+    return !Object.isNull(this.activityChoice()) || this.openRuns().size > 0 || !Object.isNull(this.wakeChoice()) || this.expansion.hasChanges || [...this.wrapping.values()].some(t => t.size > 0)
       || [...this.drafts().values()].some(t => t.hasChanges);
   }
 

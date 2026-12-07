@@ -75,7 +75,8 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly settingOptions: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly refreshedSettings: string[] = [];
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,
-    Resources.showWakeReasonSetting, Resources.showTokenCountsSetting, Resources.followIgnoreFilesSetting];
+    Resources.showWakeReasonSetting, Resources.showTokenCountsSetting,
+    Resources.showLastTextOnlySetting, Resources.followIgnoreFilesSetting];
   public readonly lines: string[] = [];
   public readonly fileAddresses: Map<string, string> = new Map();
   public readonly discardedGrants: string[] = [];
