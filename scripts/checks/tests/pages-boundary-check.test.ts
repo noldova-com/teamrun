@@ -187,7 +187,9 @@ describe("PagesBoundaryCheck", () => {
       new ModuleReference("../models/pages/page-list-request.js", ["PageListRequest"], 9),
       new ModuleReference("../enums/pages/page-method-name.js", ["PageMethodName"], 6),
       new ModuleReference("../enums/pages/page-event-name.js", ["PageEventName"], 7),
-      new ModuleReference("../interfaces/pages/i-pages-clock.js", ["IPagesClock"], 8)), []);
+      new ModuleReference("../interfaces/pages/i-pages-clock.js", ["IPagesClock"], 8),
+      new ModuleReference("../interfaces/pages/i-pages-serving-context.js", ["IPagesServingContext"], 10),
+      new ModuleReference("../interfaces/pages/i-page-tool-registry.js", ["IPageToolRegistry"], 11)), []);
   });
 
   it("refuses TeamRun taking or exporting Pages' internals, or more than an entry's own name", () => {

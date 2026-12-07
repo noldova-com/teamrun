@@ -58,7 +58,7 @@ export class GeneralAcpAdapterTests {
   @TestMethod
   public async runsTheAgentsCommandsInItsTerminalsAndFollowsOneThatOutlivesItsToolCallUntilItsStop(): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
+    const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
     const listener = new RecordingTurnListener();
 
     try {
@@ -158,7 +158,7 @@ export class GeneralAcpAdapterTests {
   @TestMethod
   public async followsAQuietTerminalTheAgentReleasesUntilItEndsStopped(): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
+    const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
     const listener = new RecordingTurnListener();
 
     try {
@@ -176,7 +176,7 @@ export class GeneralAcpAdapterTests {
   public async endsAFollowedTerminalThatExitsByItselfAfterItsLastOutputCompletedOnZeroAndFailedOtherwise(): Promise<void> {
     const run = async (code: string): Promise<string> => {
       await using host = new GrokTestHost();
-      const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
+      const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
       const listener = new RecordingTurnListener();
       const tailBeforeEnd: boolean[] = [];
       const recordEndAsync = listener.onTaskEndedAsync.bind(listener);
@@ -202,7 +202,7 @@ export class GeneralAcpAdapterTests {
   @TestMethod
   public async stopsAForkedChildThatHoldsTheOutputAfterItsFirstProcessExitedAndEndsTheTask(): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
+    const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
     const listener = new RecordingTurnListener();
     const runs = (processId: number): boolean => {
       try {
@@ -324,7 +324,7 @@ export class GeneralAcpAdapterTests {
 
   private static async answersOfAsync(prompt: string, listener: RecordingTurnListener = new RecordingTurnListener()): Promise<readonly JsonReader[]> {
     await using host = new GrokTestHost();
-    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
+    const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
     try {
       await adapter.runTurn(host.request(prompt), listener, new AbortController().signal);
       return JsonReader.parse(listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join("")).readObjectArray("answers");

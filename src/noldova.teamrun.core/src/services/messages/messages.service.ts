@@ -11,8 +11,8 @@ import path from "node:path";
 import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { JsonReader } from "@noldova/context.json";
-import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageContentReadParams,
+import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageContentReadParams,
   type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary,
   ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -86,7 +86,34 @@ export class MessagesService implements IMessagesService {
     return new ContentRange(Object.isNull(text) ? record.readString(Resources.textColumn) : text.slice(params.offset, next), next, next >= length);
   }
 
-  private static valueAt(item: unknown, segments: readonly (string | number)[]): unknown {
+  public async readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange> {
+    const isEscaped = params.path.includes(ProtocolResources.contentPathEscape);
+    const path = Resources.formatDetailContentPath(params.sequence, isEscaped ? ProtocolResources.contentPathRoot : params.path);
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageCut, [path, path,
+      Resources.formatDetailSequencePath(params.sequence), params.messageId, params.sequence]));
+    const value = Object.isUndefined(record) ? undefined
+      : MessagesService.valueAt(JsonReader.parseValue(record.readString(Resources.textColumn)), isEscaped ? new ContentClip(params.path, 0).segments() : []);
+    if (!Object.isObject(value))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatCutNotFound(params.messageId, params.sequence, params.path), [params.messageId]);
+    const entries: readonly (readonly [string | number, JsonValue])[] = MessagesService.isArray(value)
+      ? value.map((t, index): readonly [number, JsonValue] => [index, t]) : Object.entries(value);
+    let next = params.offset;
+    let length = 0;
+    for (const [key, entry] of entries.slice(params.offset)) {
+      length += JSON.stringify(entry).length + (Object.isString(key) ? JSON.stringify(key).length + 2 : 1);
+      if (next > params.offset && length > ProtocolResources.contentRangeLength)
+        break;
+      next++;
+    }
+    const read = entries.slice(params.offset, next);
+    return new CutRange(MessagesService.isArray(value) ? read.map(t => t[1]) : Object.fromEntries(read), next, next >= entries.length);
+  }
+
+  private static isArray(value: JsonValue | undefined): value is readonly JsonValue[] {
+    return Array.isArray(value);
+  }
+
+  private static valueAt(item: JsonValue | undefined, segments: readonly (string | number)[]): JsonValue | undefined {
     let current = item;
     for (const segment of segments)
       current = Array.isArray(current) ? Object.isNumber(segment) ? current[segment] : undefined

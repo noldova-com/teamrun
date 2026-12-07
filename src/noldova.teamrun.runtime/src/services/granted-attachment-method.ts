@@ -6,22 +6,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { GrantedFile, IMethodHandler, IRuntimePartContext, RequestContext } from "@noldova/desktop.runtime";
+import type { GrantedFile, IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type IConversationEngine, Resources as CoreResources } from "@noldova/teamrun.core";
+import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { AttachmentInput, ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
+import type { ILoggingFilesContext } from "../interfaces/i-logging-files-context.js";
+import type { IOpenedAttachmentPreparer } from "../interfaces/i-opened-attachment-preparer.js";
 import { Resources } from "../resources.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 
 export class GrantedAttachmentMethod implements IMethodHandler {
   private readonly method: IMethodHandler;
-  private readonly context: Pick<IRuntimePartContext, "files" | "log">;
-  private readonly engine: Pick<IConversationEngine, "prepareOpenedAttachmentAsync">;
+  private readonly context: ILoggingFilesContext;
+  private readonly engine: IOpenedAttachmentPreparer;
 
-  public constructor(method: IMethodHandler, context: Pick<IRuntimePartContext, "files" | "log">, engine: Pick<IConversationEngine, "prepareOpenedAttachmentAsync">) {
+  public constructor(method: IMethodHandler, context: ILoggingFilesContext, engine: IOpenedAttachmentPreparer) {
     this.method = method;
     this.context = context;
     this.engine = engine;

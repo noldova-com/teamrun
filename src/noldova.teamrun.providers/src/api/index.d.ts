@@ -4462,6 +4462,22 @@ export declare class Resources {
   public static readonly processQueriedPrefix: string;
   public static readonly processQueriedPattern: RegExp;
   /**
+   * The word that starts the first line of `powershellProcessListScript`, which gives the milliseconds the script took to open its CIM session,
+   * and the pattern that reads them.
+   */
+  public static readonly processSessionPrefix: string;
+  public static readonly processSessionPattern: RegExp;
+  /**
+   * The word that starts the line of `powershellStartedScript`, which gives the milliseconds from its PowerShell's start to its script, and the
+   * pattern that reads them.
+   */
+  public static readonly processStartedPrefix: string;
+  public static readonly processStartedPattern: RegExp;
+  /**
+   * The statement a tree puts before a script it runs in a new PowerShell on Windows, which prints how long that PowerShell took to start it.
+   */
+  public static readonly powershellStartedScript: string;
+  /**
    * How long a tree's end on Windows may take, in milliseconds, before it writes each listing's time to its log: half of `processListTimeout`.
    */
   public static readonly processTreeSlowEnd: number;
@@ -6583,16 +6599,27 @@ export declare class Resources {
    * @param source Where it ran: `keptPowershellSource` or `newPowershellSource`.
    * @param milliseconds How long it ran.
    * @param failure The failure's type, or `listingTimedOut`.
+   * @param phases For a listing that ran out of time, the phases it reached, from `formatListingPhases`; `null` when it failed before it printed any.
    */
-  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string): string;
+  public static formatTreeListingFailed(source: string, milliseconds: number, failure: string, phases?: string | null): string;
 
   /**
    * One listing of a tree's end on Windows that answered, for `formatTreeEndTimes`.
    * @param source Where it ran: `keptPowershellSource` or `newPowershellSource`.
    * @param milliseconds How long it ran.
-   * @param query The milliseconds its script gave for the query, or `null` when it gave none.
+   * @param phases Its phases, from `formatListingPhases`.
    */
-  public static formatTreeListing(source: string, milliseconds: number, query: string | null): string;
+  public static formatTreeListing(source: string, milliseconds: number, phases: string): string;
+
+  /**
+   * The phases a listing on Windows reached, from the lines its script printed: how long a new PowerShell took to start the script, then the CIM
+   * session and the query, each ending at the first phase the listing didn't reach.
+   * @param started The milliseconds from a new PowerShell's start to its script, `null` when it printed none, or `undefined` for the kept PowerShell,
+   * which has no start of its own.
+   * @param session The milliseconds the script took to open its CIM session, or `null`.
+   * @param queried The milliseconds the script took to open its session and query, or `null`.
+   */
+  public static formatListingPhases(started: number | null | undefined, session: number | null, queried: number | null): string;
 
   /**
    * The line a tree's end on Windows writes to its log when it took longer than `processTreeSlowEnd`, or left the tree listed or a round failed.

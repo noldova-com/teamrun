@@ -9,16 +9,17 @@
 import type { ToolCall } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { type IConversationsService, Resources as CoreResources } from "@noldova/teamrun.core";
+import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { PageAuthor } from "@noldova/teamrun.protocol";
 
+import type { IConversationLookup } from "../interfaces/i-conversation-lookup.js";
 import type { IPagesHost } from "../interfaces/pages/i-pages-host.js";
 import { Resources } from "../resources.js";
 
 export class TeamRunPagesHost implements IPagesHost {
-  private readonly conversations: Pick<IConversationsService, "findAsync">;
+  private readonly conversations: IConversationLookup;
 
-  public constructor(conversations: Pick<IConversationsService, "findAsync">) {
+  public constructor(conversations: IConversationLookup) {
     this.conversations = conversations;
   }
 

@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { ChatWakeState } from "../../enums/chat-wake-state.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -26,6 +27,10 @@ export class ChatWakes {
     this.context = context;
     this.log = log;
     this.changed = changed;
+  }
+
+  public static taskViewOf(kind: string, name: string, ending: string | null, text: string | null): JsonObject {
+    return { [ProtocolResources.kindField]: kind, [ProtocolResources.nameField]: name, [ProtocolResources.endingField]: ending, [ProtocolResources.textField]: text };
   }
 
   public async addAsync(wake: ChatWake, transaction?: SqlTransaction): Promise<void> {
