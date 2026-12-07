@@ -371,6 +371,15 @@ export class WireContentTests {
   }
 
   @TestMethod
+  public leavesAnApprovalOverThePageLengthWithNothingUnderItsPayloadToCutAsItIs(): void {
+    const options = Array.from({ length: 20_000 }, (_, index) => new ApprovalOption(`o${String(index)}`, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once));
+    const approval = new Approval("a1", "m1", ApprovalKind.FileChange, "Write", "Write a.txt", null, options, ApprovalStatus.Pending, null, "t", null).toJson();
+
+    Assert.isTrue(WireContent.lengthOf(approval) > ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify(approval), JSON.stringify(WireContent.eventOf(approval)));
+  }
+
+  @TestMethod
   public leavesAMessageOverThePageLengthWithOneDetailThatIsNoObjectAsItIs(): void {
     const message = { ...WireContentTests.message(1, []).toJson(), details: ["x".repeat(ProtocolResources.messagePageLength)] };
 
