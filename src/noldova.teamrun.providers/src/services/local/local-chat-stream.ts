@@ -33,6 +33,7 @@ export interface LocalChatAnswer {
   readonly toolCalls: readonly LocalToolCall[];
   readonly promptTokens: number | null;
   readonly completionTokens: number | null;
+  readonly timings: unknown;
 }
 
 export interface ILocalChatListener {
@@ -57,6 +58,7 @@ export class LocalChatStream {
     let reasoning = "";
     let promptTokens: number | null = null;
     let completionTokens: number | null = null;
+    let timings: unknown = null;
     const calls: { id: string; name: string; arguments: string }[] = [];
     const decoder = new TextDecoder();
     let buffer = "";
@@ -80,6 +82,7 @@ export class LocalChatStream {
           promptTokens = prompt;
         if (typeof completion === "number")
           completionTokens = completion;
+        timings = LocalChatStream.field(event, "timings") ?? timings;
         const error = LocalChatStream.field(event, "error");
         if (!Object.isNullOrUndefined(error))
           throw new Error(LocalResources.formatAnswered(response.status, JSON.stringify(error).slice(0, 600)));
@@ -123,7 +126,8 @@ export class LocalChatStream {
       reasoning,
       toolCalls: calls.filter(t => t.name.length > 0).map((t, index) => ({ ...t, id: t.id.length > 0 ? t.id : `call_${String(index)}` })),
       promptTokens,
-      completionTokens
+      completionTokens,
+      timings
     };
   }
 

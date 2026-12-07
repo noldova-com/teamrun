@@ -104,6 +104,8 @@ export class LocalAdapter implements IProviderAdapter {
           }
         }, signal, thinking);
         await stream.flushAsync();
+        this.sources.noteTimings({ at: new Date().toISOString(), model: model.id, tools: tools.length, promptTokens: answer.promptTokens,
+          completionTokens: answer.completionTokens, timings: answer.timings });
         history.push({
           role: "assistant",
           content: answer.content,

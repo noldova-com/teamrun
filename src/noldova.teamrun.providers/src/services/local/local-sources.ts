@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import "@noldova/context.core";
@@ -45,6 +45,15 @@ export class LocalSources {
 
   public get pidFile(): string {
     return join(this.folder, LocalResources.serverFolderName, LocalResources.pidFileName);
+  }
+
+  public noteTimings(entry: object): void {
+    try {
+      appendFileSync(join(this.folder, LocalResources.serverFolderName, LocalResources.timingsFileName), `${JSON.stringify(entry)}\n`);
+    }
+    catch {
+      return;
+    }
   }
 
   public keyOf(model: LocalModel): string | null {

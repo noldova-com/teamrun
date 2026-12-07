@@ -16,6 +16,7 @@ export class LocalResources {
   public static readonly serverFileWindows: string = "llama-server.exe";
   public static readonly serverFilePosix: string = "llama-server";
   public static readonly pidFileName: string = "llama-server.pid";
+  public static readonly timingsFileName: string = "timings.jsonl";
   public static readonly sourcesFileName: string = "sources.json";
   public static readonly sessionsFolderName: string = "local-sessions";
   public static readonly modelExtension: string = ".gguf";
