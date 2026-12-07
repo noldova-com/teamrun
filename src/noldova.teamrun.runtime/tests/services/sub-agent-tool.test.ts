@@ -7,23 +7,19 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { type IMethodHandler, MethodFailureException, type RequestContext, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
+import { MethodFailureException, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import type { ISenderTokens } from "@noldova/teamrun.core";
 import { SubAgentTool, SubAgentTools } from "@noldova/teamrun.runtime";
 
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
 @TestClass
 export class SubAgentToolTests {
   @TestMethod
   public async callsTheMethodUnderTheTurnsTokenAndMarksSendingOnlyForAToolThatChangesSomething(): Promise<void> {
-    const contexts: RequestContext[] = [];
-    const handler: IMethodHandler = {
-      handleAsync: context => {
-        contexts.push(context);
-        return Promise.resolve({ ended: [], running: ["sub-1"] });
-      }
-    };
+    const handler = RecordingMethod.answering({ ended: [], running: ["sub-1"] });
     const start = SubAgentToolTests.callOf("s1", { agent: "helper", description: "Check the tests", brief: "Run them." });
     const wait = SubAgentToolTests.callOf("s1", {});
 
@@ -31,8 +27,8 @@ export class SubAgentToolTests {
     const waited = await new SubAgentTool("teamrun", SubAgentTools.wait, handler, new SessionTokens(), SubAgentTools.waitParamsOf).handleAsync(wait);
 
     Assert.areEqual(JSON.stringify([{ senderToken: "token-1", agent: "helper", description: "Check the tests", brief: "Run them." },
-      { senderToken: "token-1", subAgentIds: [], seconds: 30 }]), JSON.stringify(contexts.map(t => t.payload)));
-    const [started, waiting] = contexts;
+      { senderToken: "token-1", subAgentIds: [], seconds: 30 }]), JSON.stringify(handler.payloads));
+    const [started, waiting] = handler.requests;
     const [content] = waited.content;
     Assert.isDefined(started);
     Assert.isDefined(waiting);
@@ -46,9 +42,7 @@ export class SubAgentToolTests {
 
   @TestMethod
   public async refusesASessionWhoseTurnHasEndedAndPassesOnTheMethodsFailure(): Promise<void> {
-    const refusing: IMethodHandler = {
-      handleAsync: () => Promise.reject(new MethodFailureException(new Failure(FailureCode.NotFound, "This reply started no sub-agent sub-9.")))
-    };
+    const refusing = RecordingMethod.refusing(new MethodFailureException(new Failure(FailureCode.NotFound, "This reply started no sub-agent sub-9.")));
     const tool = new SubAgentTool("teamrun", SubAgentTools.stop, refusing, new SessionTokens(), SubAgentTools.stopParamsOf);
     const ended = SubAgentToolTests.callOf("s2", { sub_agent_id: "sub-1" });
 

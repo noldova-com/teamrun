@@ -53,6 +53,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { HandoverSummaryRow } from "../../fixtures/handover-summary-row.fixture.js";
 
 @TestClass
 export class ConversationsServiceTests {
@@ -120,13 +121,10 @@ export class ConversationsServiceTests {
     const rewound = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Removed", new RequestedSettings("fake", null, null), provider));
     await host.engine.waitForIdle();
     const connection = host.context.database.connection;
-    const saveAsync = async (chatId: string, teammateId: string, through: number, text: string): Promise<void> => {
-      await connection.executeAsync(new SqlQuery(Resources.upsertHandoverSummary, [chatId, teammateId, through, text, "fake"]));
-    };
-    await saveAsync(conversation.id, "before", 1, "Kept summary");
-    await saveAsync(conversation.id, "at", 2, "Summary at the rewind");
-    await saveAsync(conversation.id, "after", 3, ConversationsServiceTests.LARGE_TEXT);
-    await saveAsync(other.id, "after", 3, "Other chat's summary");
+    await new HandoverSummaryRow(conversation.id, "before", 1, "Kept summary").saveAsync(connection);
+    await new HandoverSummaryRow(conversation.id, "at", 2, "Summary at the rewind").saveAsync(connection);
+    await new HandoverSummaryRow(conversation.id, "after", 3, ConversationsServiceTests.LARGE_TEXT).saveAsync(connection);
+    await new HandoverSummaryRow(other.id, "after", 3, "Other chat's summary").saveAsync(connection);
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
     const file = join(host.directory.path, Resources.databaseFileName);
