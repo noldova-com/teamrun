@@ -20,7 +20,7 @@ import { ShellStep } from "../../models/shell-step.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LlamaServerProcess } from "./llama-server-process.js";
-import { type LocalChatAnswer, type LocalChatMessage, LocalChatStream, type LocalChatTool } from "./local-chat-stream.js";
+import { type LocalChatAnswer, type LocalChatMessage, LocalChatStream, type LocalChatTool, type LocalContentPart } from "./local-chat-stream.js";
 import { LocalResources } from "./local-resources.js";
 import { type LocalModel, LocalSources } from "./local-sources.js";
 import { LocalToolText } from "./local-tool-text.js";
@@ -57,7 +57,7 @@ export class LocalAdapter implements IProviderAdapter {
 
   public async listModels(_provider: Provider | null): Promise<ProviderModelList> {
     this.models = await this.sources.listAsync();
-    const models = this.models.map((t, index) => new ProviderModel(t.id, t.name, t.description, LocalResources.thinkingLevels, index === 0, null, false,
+    const models = this.models.map((t, index) => new ProviderModel(t.id, t.name, t.description, LocalResources.thinkingLevels, index === 0, null, t.images,
       LocalResources.thinkingOff, LocalResources.thinkingNames));
     return new ProviderModelList(models, true, models.length === 0, null, false, this.modes, this.defaultMode);
   }
@@ -82,8 +82,6 @@ export class LocalAdapter implements IProviderAdapter {
         history.push({ role: "system", content: split.fixed });
       const prompt = resumed ? request.prompt : request.freshPrompt ?? request.prompt;
       history.push({ role: "user", content: Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt) });
-      if (request.attachments.length > 0)
-        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(request.attachments.length), null, null));
       const host = request.tools?.host ?? null;
       const mode = request.requested.mode ?? LocalResources.askMode;
       const readOnly = mode === LocalResources.readOnlyMode;
@@ -97,6 +95,13 @@ export class LocalAdapter implements IProviderAdapter {
       } satisfies LocalChatTool))];
       const address = await this.addressOf(model, signal);
       leased = Object.isNull(model.address);
+      const sees = Object.isNull(model.address) ? this.server?.vision === true : model.images;
+      const images = sees ? request.attachments.filter(t => t.isImage) : [];
+      if (request.attachments.length > images.length)
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(request.attachments.length - images.length), null, null));
+      const asked = history[history.length - 1]?.content;
+      if (images.length > 0)
+        history[history.length - 1] = { role: "user", content: [{ type: "text", text: Object.isString(asked) ? asked : prompt }, ...images.map(t => LocalAdapter.imagePartOf(t.mediaType, readFileSync(t.path).toString("base64")))] };
       const key = this.sources.keyOf(model);
       let toolsAsText = false;
       const stream = new DeltaStream(listener, LocalResources.streamInterval);
@@ -160,6 +165,7 @@ export class LocalAdapter implements IProviderAdapter {
         LocalAdapter.writeHistory(folder, sessionId, history);
         if (answer.toolCalls.length === 0)
           break;
+        const toolImages: LocalContentPart[] = [];
         for (const call of answer.toolCalls) {
           const input = LocalAdapter.parseArguments(call.arguments);
           const itemId = `${turnId}-tool-${call.id}`;
@@ -191,7 +197,9 @@ export class LocalAdapter implements IProviderAdapter {
           else
             try {
               const result = await host.callToolAsync(call.name, input, signal);
-              output = LocalAdapter.textOf(result);
+              output = LocalAdapter.textOf(result, sees);
+              if (sees)
+                toolImages.push(...LocalAdapter.imagesOf(result));
               isError = result["isError"] === true;
             }
             catch (error) {
@@ -202,6 +210,8 @@ export class LocalAdapter implements IProviderAdapter {
           await listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input, toolUseId: call.id, ...shell, output, isError }, itemId));
           history.push({ role: "tool", tool_call_id: call.id, content: output });
         }
+        if (toolImages.length > 0)
+          history.push({ role: "user", content: [{ type: "text", text: LocalResources.toolImagesIntro }, ...toolImages] });
         LocalAdapter.writeHistory(folder, sessionId, history);
       }
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turnId);
@@ -285,7 +295,7 @@ export class LocalAdapter implements IProviderAdapter {
     }
     this.server?.stop();
     this.server = null;
-    const starting = LlamaServerProcess.startAsync(this.sources.serverFile, this.sources.pidFile, file, signal);
+    const starting = LlamaServerProcess.startAsync(this.sources.serverFile, this.sources.pidFile, file, model.projector, signal);
     this.starting = starting;
     try {
       this.server = await starting;
@@ -347,14 +357,31 @@ export class LocalAdapter implements IProviderAdapter {
     }
   }
 
-  private static textOf(result: JsonObject): string {
+  private static imagePartOf(mediaType: string, data: string): LocalContentPart {
+    return { type: "image_url", image_url: { url: `data:${mediaType};base64,${data}` } };
+  }
+
+  private static imagesOf(result: JsonObject): LocalContentPart[] {
+    const content = result["content"];
+    if (!Array.isArray(content))
+      return [];
+    return content.flatMap((t: unknown): LocalContentPart[] => {
+      if (Object.isNullOrUndefined(t) || typeof t !== "object" || Reflect.get(t, "type") !== "image")
+        return [];
+      const data: unknown = Reflect.get(t, "data");
+      const mediaType: unknown = Reflect.get(t, "mimeType");
+      return Object.isString(data) && Object.isString(mediaType) ? [LocalAdapter.imagePartOf(mediaType, data)] : [];
+    });
+  }
+
+  private static textOf(result: JsonObject, sees: boolean): string {
     const content = result["content"];
     if (!Array.isArray(content))
       return JSON.stringify(result);
-    return content.map((t: unknown) => LocalAdapter.partText(t)).join("\n");
+    return content.map((t: unknown) => LocalAdapter.partText(t, sees)).join("\n");
   }
 
-  private static partText(part: unknown): string {
+  private static partText(part: unknown, sees: boolean): string {
     if (Object.isNullOrUndefined(part) || typeof part !== "object" || Array.isArray(part))
       return LocalResources.formatPartDropped("unknown");
     const type: unknown = Reflect.get(part, "type");
@@ -362,7 +389,7 @@ export class LocalAdapter implements IProviderAdapter {
     if (Object.isString(text))
       return text;
     if (type === "image")
-      return LocalResources.imageDropped;
+      return sees ? LocalResources.imageAttached : LocalResources.imageDropped;
     const resource: unknown = Reflect.get(part, "resource");
     const resourceText: unknown = Object.isNullOrUndefined(resource) || typeof resource !== "object" ? null : Reflect.get(resource, "text");
     if (Object.isString(resourceText))

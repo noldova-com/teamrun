@@ -48,6 +48,11 @@ export class LocalResources {
   public static readonly usualSources: readonly { readonly name: string; readonly address: string }[] = [
     { name: "Ollama", address: "http://127.0.0.1:11434" },
     { name: "LM Studio", address: "http://127.0.0.1:1234" }];
+  public static readonly helperFilePattern: RegExp = /^(mmproj|mtp|dflash)-/iu;
+  public static readonly projectorFilePattern: RegExp = /^mmproj-/iu;
+  public static readonly quantSuffix: RegExp = /-(Q\d[\w]*|IQ\d[\w]*|BF16|F16|F32|MXFP4)$/iu;
+  public static readonly propsPath: string = "/props";
+  public static readonly toolImagesIntro: string = "Images from the tool results above:";
   public static readonly partPattern: RegExp = /-(\d{5})-of-(\d{5})\.gguf$/iu;
   public static readonly firstPart: string = "00001";
   public static readonly modelsPath: string = "/v1/models";
@@ -78,6 +83,7 @@ export class LocalResources {
   }
 
   public static readonly imageDropped: string = "[image: this model can't see images]";
+  public static readonly imageAttached: string = "[image: shown in the next message]";
 
   public static formatPartDropped(type: string, uri: string | null = null): string {
     return Object.isNull(uri) ? `[${type}: this model can't read this part]` : `[${type}: ${uri}]`;
@@ -100,6 +106,6 @@ export class LocalResources {
   }
 
   public static formatAttachmentsDropped(count: number): string {
-    return `${String(count)} attachment(s) weren't sent: local models get text only.`;
+    return `${String(count)} attachment(s) weren't sent: this model reads text only, or the files aren't images.`;
   }
 }

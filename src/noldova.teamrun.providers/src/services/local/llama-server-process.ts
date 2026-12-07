@@ -16,6 +16,7 @@ import { LocalResources } from "./local-resources.js";
 export class LlamaServerProcess {
   public readonly address: string;
   public readonly file: string;
+  public vision: boolean = false;
   private readonly child: ChildProcess;
   private readonly pidFile: string;
 
@@ -49,13 +50,14 @@ export class LlamaServerProcess {
     }
   }
 
-  public static async startAsync(serverFile: string, pidFile: string, modelFile: string, signal: AbortSignal): Promise<LlamaServerProcess> {
+  public static async startAsync(serverFile: string, pidFile: string, modelFile: string, projectorFile: string | null, signal: AbortSignal): Promise<LlamaServerProcess> {
     if (!existsSync(serverFile))
       throw new Error(LocalResources.formatServerMissing(serverFile));
     LlamaServerProcess.endLeftover(pidFile);
     const port = await LlamaServerProcess.freePortAsync();
     const args = ["--model", modelFile, "--host", LocalResources.loopback, "--port", String(port), "--ctx-size", String(LocalResources.contextSize),
-      "--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--checkpoint-min-step", String(LocalResources.checkpointStep), "--threads", String(LocalResources.serverThreads), "--jinja", "--no-webui"];
+      "--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--checkpoint-min-step", String(LocalResources.checkpointStep), "--threads", String(LocalResources.serverThreads), "--jinja", "--no-webui",
+      ...Object.isNull(projectorFile) ? [] : ["--mmproj", projectorFile]];
     const child = spawn(serverFile, args, { cwd: dirname(serverFile), stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     if (!Object.isUndefined(child.pid))
       writeFileSync(pidFile, String(child.pid));
@@ -74,8 +76,10 @@ export class LlamaServerProcess {
         if (!Object.isUndefined(code))
           throw new Error(LocalResources.formatServerEnded(code, log.trim().split("\n").slice(-3).join(" | ")));
         const health = await fetch(`${server.address}${LocalResources.healthPath}`).then(t => t.status, () => 0);
-        if (health === 200)
+        if (health === 200) {
+          server.vision = !Object.isNull(projectorFile) && await LlamaServerProcess.seesImagesAsync(server.address);
           return server;
+        }
         if (Date.now() - started > LocalResources.startTimeout)
           throw new Error(LocalResources.formatServerSlow(LocalResources.startTimeout / 1000));
       }
@@ -90,6 +94,17 @@ export class LlamaServerProcess {
     if (this.isRunning)
       this.child.kill();
     rmSync(this.pidFile, { force: true });
+  }
+
+  private static async seesImagesAsync(address: string): Promise<boolean> {
+    try {
+      const body: unknown = await (await fetch(`${address}${LocalResources.propsPath}`)).json();
+      const modalities: unknown = Object.isNullOrUndefined(body) || typeof body !== "object" ? null : Reflect.get(body, "modalities");
+      return !Object.isNullOrUndefined(modalities) && typeof modalities === "object" && Reflect.get(modalities, "vision") === true;
+    }
+    catch {
+      return false;
+    }
   }
 
   private static freePortAsync(): Promise<number> {

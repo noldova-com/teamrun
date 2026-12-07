@@ -15,9 +15,11 @@ export interface LocalToolCall {
   readonly arguments: string;
 }
 
+export type LocalContentPart = { readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } };
+
 export interface LocalChatMessage {
   readonly role: "system" | "user" | "assistant" | "tool";
-  readonly content: string | null;
+  readonly content: string | readonly LocalContentPart[] | null;
   readonly tool_calls?: readonly { readonly id: string; readonly type: "function"; readonly function: { readonly name: string; readonly arguments: string } }[];
   readonly tool_call_id?: string;
 }

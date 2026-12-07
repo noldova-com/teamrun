@@ -21,12 +21,15 @@ export interface LocalModel {
   readonly remoteId: string;
   readonly file: string | null;
   readonly keyVariable: string | null;
+  readonly projector: string | null;
+  readonly images: boolean;
 }
 
 interface UserRunSource {
   readonly name: string;
   readonly address: string;
   readonly keyVariable: string | null;
+  readonly images: boolean;
 }
 
 export class LocalSources {
@@ -66,7 +69,7 @@ export class LocalSources {
   }
 
   public async listAsync(): Promise<readonly LocalModel[]> {
-    const userRun = [...this.readSources(), ...LocalResources.usualSources.map(t => ({ ...t, keyVariable: null }))];
+    const userRun = [...this.readSources(), ...LocalResources.usualSources.map(t => ({ ...t, keyVariable: null, images: false }))];
     const seen = new Set<string>();
     const unique = userRun.filter(t => {
       const address = LocalSources.trimAddress(t.address);
@@ -83,7 +86,9 @@ export class LocalSources {
     const folder = join(this.folder, LocalResources.modelsFolderName);
     if (!existsSync(folder))
       return [];
-    const files = readdirSync(folder).filter(t => t.toLowerCase().endsWith(LocalResources.modelExtension)).sort();
+    const all = readdirSync(folder).filter(t => t.toLowerCase().endsWith(LocalResources.modelExtension)).sort();
+    const files = all.filter(t => !LocalResources.helperFilePattern.test(t));
+    const projectors = all.filter(t => LocalResources.projectorFilePattern.test(t));
     return files.filter(t => {
       const part = LocalResources.partPattern.exec(t);
       return Object.isNull(part) || part[1] === LocalResources.firstPart;
@@ -91,6 +96,7 @@ export class LocalSources {
       const base = file.replace(LocalResources.partPattern, "").replace(/\.gguf$/iu, "");
       const bytes = files.filter(t => t === file || (LocalResources.partPattern.test(t) && t.replace(LocalResources.partPattern, "") === base))
         .reduce((total, t) => total + statSync(join(folder, t)).size, 0);
+      const projector = LocalSources.projectorOf(base, projectors);
       return {
         id: [LocalResources.managedSource, base].join(LocalResources.modelSeparator),
         name: LocalSources.nameOf(base),
@@ -99,7 +105,9 @@ export class LocalSources {
         address: null,
         remoteId: base,
         file: join(folder, file),
-        keyVariable: null
+        keyVariable: null,
+        projector: Object.isNull(projector) ? null : join(folder, projector),
+        images: !Object.isNull(projector)
       };
     });
   }
@@ -118,8 +126,9 @@ export class LocalSources {
       const name: unknown = Reflect.get(entry, "name");
       const address: unknown = Reflect.get(entry, "address");
       const keyVariable: unknown = Reflect.get(entry, "keyVariable");
+      const images: unknown = Reflect.get(entry, "images");
       if (Object.isString(name) && Object.isString(address))
-        sources.push({ name, address, keyVariable: Object.isString(keyVariable) ? keyVariable : null });
+        sources.push({ name, address, keyVariable: Object.isString(keyVariable) ? keyVariable : null, images: images === true });
     }
     return sources;
   }
@@ -148,12 +157,21 @@ export class LocalSources {
           address,
           remoteId: id,
           file: null,
-          keyVariable: source.keyVariable
+          keyVariable: source.keyVariable,
+          projector: null,
+          images: source.images
         }));
     }
     catch {
       return [];
     }
+  }
+
+  private static projectorOf(base: string, projectors: readonly string[]): string | null {
+    const named = projectors.map(file => ({ file, stem: file.replace(LocalResources.projectorFilePattern, "").replace(/\.gguf$/iu, "").replace(LocalResources.quantSuffix, "") }))
+      .filter(t => base.toLowerCase().startsWith(`${t.stem.toLowerCase()}-`) || base.toLowerCase() === t.stem.toLowerCase())
+      .sort((a, b) => b.stem.length - a.stem.length);
+    return named[0]?.file ?? null;
   }
 
   private static trimAddress(address: string): string {
