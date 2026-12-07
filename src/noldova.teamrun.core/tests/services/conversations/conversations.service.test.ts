@@ -6,14 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { mock } from "node:test";
 
 import { ChangeOperation, DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import type { JsonObject } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, Resources } from "@noldova/teamrun.core";
 import { ChatFindParams, ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ConversationMemberParams, ConversationPosition, Harness, ObservedSettings, Provenance, ReadingPositionSaveParams, RunOutput,
@@ -45,15 +46,23 @@ import {
   Message,
   MessageAuthor,
   MessageDetail,
+  MessageIdParams,
   MessageListParams,
   MessageSender,
   MessageSendParams,
   MessageStatus,
+  MethodName,
+  ProjectIdParams,
+  Request,
   RequestedSettings
 } from "@noldova/teamrun.protocol";
 
+import { BusyFileError } from "../../fixtures/busy-file-error.fixture.js";
+import { CodedError } from "../../fixtures/coded-error.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { HandoverSummaryRow } from "../../fixtures/handover-summary-row.fixture.js";
+import { HeldCopy } from "../../fixtures/held-copy.fixture.js";
+import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
 export class ConversationsServiceTests {
@@ -1137,5 +1146,338 @@ export class ConversationsServiceTests {
     Assert.areEqual(`${ChangeEntity.Chat} ${none!.id} ${ChangeOperation.Update}`,
       (await host.context.database.changeFeed.readAfterAsync(0)).slice(logged).map(t => `${t.entity} ${t.entityId} ${t.operation}`).join(","));
     Assert.areEqual(0, (await host.conversations.moveProviderlessAsync(kind => kind === "fake" ? provider.id : null)).length);
+  }
+
+  @TestMethod
+  public async createsAChatWithoutAProjectInAnEmptyFolderOfItsOwnBeforeAnyTurn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const inProject = await host.createConversationAsync(project);
+
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Scratch"));
+
+    Assert.isNull(chat.projectId);
+    Assert.areEqual(join(host.directory.path, "chats", chat.id), chat.folder);
+    Assert.isTrue(existsSync(join(ConversationsServiceTests.folderOf(chat), ".git", "HEAD")));
+    Assert.areEqual(0, await host.conversations.countFolderFilesAsync(new ConversationIdParams(chat.id)));
+    Assert.isNull(inProject.folder);
+    Assert.areEqual(chat.id, (await host.conversations.listAsync(new ConversationListParams(null))).map(t => t.id).join(","));
+    Assert.areEqual(chat.id, (await host.conversations.listEmptyAsync(new ConversationListParams(null))).map(t => t.id).join(","));
+    Assert.areEqual(inProject.id, (await host.conversations.listAsync(new ConversationListParams(project.id))).map(t => t.id).join(","));
+    Assert.areEqual(chat.folder, (await host.conversations.findAsync(chat.id))?.folder);
+  }
+
+  @TestMethod
+  public async keepsAChatWithoutAProjectAndItsFolderThroughARestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    await host.context[Symbol.asyncDispose]();
+
+    await using reopened = await TestDatabase.openAsync(host.directory.path);
+    const record = (await reopened.database.connection.queryAsync(new SqlQuery("SELECT projectId, json FROM chats")))[0];
+
+    Assert.isNull(record?.readNullableString("projectId"));
+    Assert.areEqual(chat.folder, Conversation.fromJson(JsonReader.parse(record?.readString("json") ?? "").toJson()).folder);
+    Assert.isTrue(reopened.chatFolders.exists(chat.id));
+  }
+
+  @TestMethod
+  public async givesAChatWithoutAProjectTheFolderOfItsIdInTodaysDataFolderWhateverPathItWasStoredWith(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const stale = chat.withFolder(join(host.directory.path, "moved", "chats", chat.id));
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chats SET json = ? WHERE id = ?", [JSON.stringify(stale.toJson()), chat.id]));
+
+    Assert.areEqual(join(host.directory.path, "chats", chat.id), (await host.conversations.findAsync(chat.id))?.folder);
+    Assert.areEqual(chat.folder, (await host.conversations.listAsync(new ConversationListParams(null)))[0]?.folder);
+  }
+
+  @TestMethod
+  public async renamesAChatWithoutAProjectAndKeepsItWithoutOneInItsFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+
+    const renamed = await host.conversations.renameAsync(new ConversationRenameParams(chat.id, "Scratch"));
+
+    Assert.areEqual(`Scratch null ${folder}`, `${renamed.title} ${renamed.projectId} ${renamed.folder}`);
+    Assert.areEqual("Scratch", (await host.conversations.listAsync(new ConversationListParams(null))).map(t => t.title).join());
+    Assert.areEqual(folder, (await host.conversations.findAsync(chat.id))?.folder);
+    Assert.isTrue(existsSync(join(folder, ".git", "HEAD")));
+  }
+
+  @TestMethod
+  public async movesAChatIntoAProjectCopyingItsFilesSoTheNextTurnRunsThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    mkdirSync(join(ConversationsServiceTests.folderOf(chat), "src"));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "main.ts"), "code");
+
+    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove,
+      new ConversationMoveParams(chat.id, project.id).toJson()));
+    await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, chat.id, "Next"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(project.id, moved.projectId);
+    Assert.isNull(moved.folder);
+    Assert.areEqual("code", readFileSync(join(project.rootPath, "src", "main.ts"), "utf8"));
+    Assert.isFalse(existsSync(join(project.rootPath, ".git")));
+    Assert.isFalse(existsSync(ConversationsServiceTests.folderOf(chat)));
+    Assert.areEqual(`${chat.id} ${chat.folder}`, `${host.checkpoints.deletes[0]?.folder.identity} ${host.checkpoints.deletes[0]?.folder.path}`);
+    Assert.areEqual(project.rootPath, host.adapter.requests[0]?.workingDirectory);
+    Assert.areEqual(0, await host.conversations.countFolderFilesAsync(new ConversationIdParams(chat.id)));
+  }
+
+  @TestMethod
+  public async refusesTheWholeMoveWhenTheProjectHoldsAFileOfTheSameNameAndKeepsTheChatWhereItIs(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    writeFileSync(join(project.rootPath, "a.txt"), "theirs");
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "ours");
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "b.txt"), "ours");
+
+    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+
+    Assert.areEqual(ErrorCode.Conflict, refused.info?.name);
+    Assert.areEqual("a.txt", refused.info?.arguments.join(","));
+    Assert.areEqual("theirs", readFileSync(join(project.rootPath, "a.txt"), "utf8"));
+    Assert.isFalse(existsSync(join(project.rootPath, "b.txt")));
+    Assert.isNull((await host.conversations.findAsync(chat.id))?.projectId);
+    Assert.areEqual(2, await host.conversations.countFolderFilesAsync(new ConversationIdParams(chat.id)));
+    Assert.areEqual(0, host.checkpoints.deletes.length);
+  }
+
+  @TestMethod
+  public async answersOtherRequestsDuringAMovesCopyAndRefusesAnotherMoveOrADeleteOfThatChatUntilItEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const other = await host.openProjectAsync("beta");
+    mkdirSync(project.rootPath, { recursive: true });
+    mkdirSync(other.rootPath, { recursive: true });
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "ours");
+    using copy = ConversationsServiceTests.holdCopy(join(project.rootPath, "a.txt"));
+
+    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+    await copy.reached;
+    const listed = await ConversationsServiceTests.listAsync(host, MethodName.ConversationList);
+    const movedElsewhere = await host.dispatcher.dispatch(new Request("r2", MethodName.ConversationMove, new ConversationMoveParams(chat.id, other.id).toJson()));
+    const deleted = await host.dispatcher.dispatch(new Request("r3", MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson()));
+    copy.release();
+    const moved = await moving;
+
+    Assert.areEqual(chat.id, listed.map(t => t.id).join(","));
+    Assert.areEqual(`${ErrorCode.Conflict} ${ErrorCode.Conflict}`, `${movedElsewhere.info?.name} ${deleted.info?.name}`);
+    Assert.isFalse(moved.hasErrors);
+    Assert.areEqual(project.id, (await host.conversations.findAsync(chat.id))?.projectId);
+    Assert.areEqual("ours", readFileSync(join(project.rootPath, "a.txt"), "utf8"));
+    Assert.areEqual(0, readdirSync(other.rootPath).length);
+  }
+
+  @TestMethod
+  public async removesWhatTheCopyMadeAndLeavesTheChatWhereItWasWhenTheProjectIsForgottenDuringTheCopy(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    writeFileSync(join(project.rootPath, "kept.txt"), "theirs");
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "ours");
+    mkdirSync(join(ConversationsServiceTests.folderOf(chat), "src"));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "b.txt"), "ours");
+    using copy = ConversationsServiceTests.holdCopy(join(project.rootPath, "src", "b.txt"));
+
+    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+    await copy.reached;
+    const copiedBefore = readdirSync(project.rootPath).sort().join(",");
+    await ConversationsServiceTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
+    copy.release();
+    const refused = await moving;
+
+    copy[Symbol.dispose]();
+    const other = await host.openProjectAsync("beta");
+    mkdirSync(other.rootPath, { recursive: true });
+    const counted = await host.conversations.countFolderFilesAsync(new ConversationIdParams(chat.id));
+    const deletes = host.checkpoints.deletes.length;
+    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, other.id).toJson()));
+
+    Assert.areEqual("a.txt,kept.txt,src", copiedBefore);
+    Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
+    Assert.areEqual("kept.txt", readdirSync(project.rootPath).join(","));
+    Assert.areEqual(`2 0 ${other.id}`, `${counted} ${deletes} ${moved.projectId}`);
+    Assert.areEqual("ours", readFileSync(join(other.rootPath, "src", "b.txt"), "utf8"));
+    host.context.projectActivity.requireIdle(project.rootPath);
+  }
+
+  @TestMethod
+  public async removesWhatACopyThatFailedMadeSoAnotherMoveOfTheChatSucceeds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    writeFileSync(join(project.rootPath, "kept.txt"), "theirs");
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "ours");
+    mkdirSync(join(ConversationsServiceTests.folderOf(chat), "src"));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "b.txt"), "ours");
+    const refused = await ConversationsServiceTests.withFailingCopy(join(project.rootPath, "src", "b.txt"),
+      () => host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson())));
+    const left = readdirSync(project.rootPath).join(",");
+    const unchanged = (await host.conversations.findAsync(chat.id))?.projectId ?? null;
+
+    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+
+    Assert.areEqual(`${ErrorCode.Internal} ENOSPC: no space left on device`, `${refused.info?.name} ${refused.info?.message}`);
+    Assert.areEqual("kept.txt", left);
+    Assert.isNull(unchanged);
+    Assert.areEqual(project.id, moved.projectId);
+    Assert.areEqual("ours", readFileSync(join(project.rootPath, "src", "b.txt"), "utf8"));
+    Assert.areEqual("", host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async removesTheCopiesWhenAReplyOpenedInTheChatDuringTheCopyAndLogsOneItCouldntRemove(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "ours");
+    mkdirSync(join(ConversationsServiceTests.folderOf(chat), "src"));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "b.txt"), "ours");
+    const stuck = join(project.rootPath, "a.txt");
+    using copy = ConversationsServiceTests.holdCopy(join(project.rootPath, "src", "b.txt"));
+    using removal = ConversationsServiceTests.failRemoval(stuck);
+
+    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+    await copy.reached;
+    await host.messages.insertAsync(new Message("m1", chat.id, 0, MessageAuthor.User, null, MessageStatus.Running, [], null, new Date().toISOString(), null, null));
+    copy.release();
+    const refused = await moving;
+    removal[Symbol.dispose]();
+
+    Assert.areEqual(ErrorCode.Conflict, refused.info?.name);
+    Assert.areEqual("a.txt", readdirSync(project.rootPath).join(","));
+    Assert.isNull((await host.conversations.findAsync(chat.id))?.projectId);
+    Assert.areEqual(Resources.formatMoveCopiesKept(chat.id, [stuck]), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async refusesAMoveOrADeleteWhileAReplyRunsInTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "ours");
+    host.adapter.holdUntilAbort = true;
+    const sent = await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, chat.id, "Wait"));
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    await host.adapter.requested(1);
+    try {
+      const move = await Assert.throwsAsync(() => host.conversations.moveAsync(new ConversationMoveParams(chat.id, project.id)), ServiceException);
+      const deletion = await Assert.throwsAsync(() => host.conversations.deleteAsync(new ConversationIdParams(chat.id)), ServiceException);
+
+      Assert.areEqual(`${ErrorCode.Conflict} ${ErrorCode.Conflict}`, `${move.info.name} ${deletion.info.name}`);
+      Assert.isFalse(existsSync(join(project.rootPath, "a.txt")));
+      Assert.isTrue(existsSync(join(ConversationsServiceTests.folderOf(chat), "a.txt")));
+    }
+    finally {
+      await host.engine.cancelAsync(new MessageIdParams(reply.id));
+      await host.engine.waitForIdle();
+    }
+  }
+
+  @TestMethod
+  public async countsTheFilesOfAChatsFolderAndNoneForAChatInAProject(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "a");
+    mkdirSync(join(ConversationsServiceTests.folderOf(chat), "src"));
+    writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "b.txt"), "b");
+
+    const count = await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationFolderCount, new ConversationIdParams(chat.id).toJson());
+    const none = await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationFolderCount, new ConversationIdParams((await host.createConversationAsync()).id).toJson());
+    const missing = await host.dispatcher.dispatch(new Request("r1", MethodName.ConversationFolderCount, new ConversationIdParams("missing").toJson()));
+
+    Assert.areEqual("2 0", `${String(count)} ${String(none)}`);
+    Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
+  }
+
+  @TestMethod
+  public async listsTheChatsWithoutAProjectThroughTheDispatcher(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    await host.createConversationAsync();
+
+    const listed = await ConversationsServiceTests.listAsync(host, MethodName.ConversationList);
+    const empty = await ConversationsServiceTests.listAsync(host, MethodName.ConversationListEmpty);
+
+    Assert.areEqual(chat.id, listed.map(t => t.id).join(","));
+    Assert.areEqual(chat.id, empty.map(t => t.id).join(","));
+  }
+
+  private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {
+    return new MessageSendParams(conversationId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+  }
+
+  private static folderOf(chat: Conversation): string {
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    return folder;
+  }
+
+  private static async listAsync(host: CoreHost, method: MethodName): Promise<readonly Conversation[]> {
+    const listed = await ConversationsServiceTests.succeedAsync(host, method, new ConversationListParams(null).toJson());
+    return JsonReader.fromValue({ chats: listed }).readObjectArray("chats").map(t => Conversation.fromJson(t.toJson()));
+  }
+
+  private static holdCopy(path: string): HeldCopy {
+    const original = fs.promises.cp;
+    const held = new HeldCopy(path, () => {
+      copy.mock.restore();
+      syncBuiltinESMExports();
+    });
+    const copy = mock.method(fs.promises, "cp", async (...args: Parameters<typeof original>): Promise<void> => {
+      await held.passAsync(args[1]);
+      await original(...args);
+    });
+    syncBuiltinESMExports();
+    return held;
+  }
+
+  private static async withFailingCopy<T>(path: string, action: () => Promise<T>): Promise<T> {
+    const full = new CodedError("ENOSPC: no space left on device", "ENOSPC");
+    const original = fs.promises.cp;
+    const copy = mock.method(fs.promises, "cp", (...args: Parameters<typeof original>): Promise<void> =>
+      args[1] === path ? Promise.reject(full) : original(...args));
+    syncBuiltinESMExports();
+    try {
+      return await action();
+    }
+    finally {
+      copy.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
+
+  private static failRemoval(path: string): DisposableStack {
+    const original = fs.promises.rm;
+    const remove = mock.method(fs.promises, "rm", (...args: Parameters<typeof original>): Promise<void> =>
+      args[0] === path ? Promise.reject(new BusyFileError("EBUSY: resource busy or locked", null)) : original(...args));
+    syncBuiltinESMExports();
+    const restored = new DisposableStack();
+    restored.defer(() => {
+      remove.mock.restore();
+      syncBuiltinESMExports();
+    });
+    return restored;
+  }
+
+  private static async succeedAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {
+    const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+    Assert.isFalse(response.hasErrors);
+    return response.payload;
   }
 }
