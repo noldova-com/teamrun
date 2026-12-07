@@ -128,6 +128,6 @@ See [What each provider can do](provider-features.md).
 - **Open a link you click**, **In the app's browser** by default, or **In your browser**: where a link you click in the app opens; Ctrl+click (Cmd+click on macOS) opens it in the other place.
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
   A provider's sign-in page always opens in your own browser.
-- **GitHub** is where you sign in to GitHub.
+- **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
 - Light and dark mode, and the accent colour, follow the app's appearance settings.

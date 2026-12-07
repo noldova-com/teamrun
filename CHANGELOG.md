@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Added
+
+- **Azure DevOps:** TeamRun ships Git's Azure DevOps module, so Settings › Accounts and hosts offers Azure DevOps, with a sign-in by Microsoft account or by personal access token, and a repository on Azure DevOps shows its branch's pull request and checks, the pull request's page and your work items (#714).
+
 ### Fixed
 
 - **Git pane:** with no repository picked, a chat's Git pane opens on the repository its replies changed most recently, not on the first repository found in its folder, which can be a clone in a subfolder that the chat never changed; a repository you picked still wins, and a chat whose replies changed nothing opens as before (#700).
