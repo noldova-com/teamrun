@@ -499,7 +499,6 @@ export class Resources {
   public static readonly addFolderLabel: string = "Add a folder…";
   public static readonly mainFolderLabel: string = "Main folder";
   public static readonly extraFoldersLabel: string = "Extra folders";
-  public static readonly removeFolderLabel: string = "Remove from chat";
   public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
@@ -2515,8 +2514,12 @@ export class Resources {
     return `${label}: ${names.join(", ")}`;
   }
 
-  public static formatExtraFolderLine(folder: string, missing: boolean): string {
+  public static formatFolderLine(folder: string, missing: boolean): string {
     return missing ? `${folder} (missing)` : folder;
+  }
+
+  public static formatRemoveFolderLabel(folder: string): string {
+    return `Remove ${folder} from chat`;
   }
 
   public static formatExtraFoldersRefused(provider: string, reason: string): string {

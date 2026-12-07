@@ -29,6 +29,7 @@ export class FoldersButton {
     const element: unknown = button.nativeElement;
     if (!(element instanceof HTMLElement))
       throw new Error("No folder button is shown.");
+
     return new FoldersButton(element.getAttribute("aria-label"), element.classList.contains(FoldersButton.MISSING), button.injector.get(TooltipDirective).text());
   }
 }

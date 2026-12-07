@@ -6,15 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, type InputSignal, type Signal, type WritableSignal, computed, effect, inject, input, signal, untracked }
-  from "@angular/core";
+import {
+  Component, DestroyRef, type InputSignal, type Signal, type WritableSignal, computed, effect, inject, input, signal, untracked, viewChild
+} from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { NameOrder, ProviderAbility, type Teammate } from "@noldova/teamrun.protocol";
 import {
-  DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
-  TooltipDirective
+  DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent,
+  MenuTriggerDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -34,8 +35,8 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
 
 @Component({
   selector: "nol-teamrun-conversation-members",
-  imports: [IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, TeammateAvatarComponent,
-    TooltipDirective],
+  imports: [IconButtonComponent, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
+    TeammateAvatarComponent, TooltipDirective],
   providers: [ComposerDefaultService.provider],
   templateUrl: "./conversation-members.component.html",
   styleUrl: "./conversation-members.component.css",
@@ -67,7 +68,15 @@ export class ConversationMembersComponent {
   protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
   private readonly extrasLabel: Signal<string | null> = computed(() => this.extraFolders().length === 0 ? null
     : Resources.formatExtraFoldersLabel(this.extraFolders().length, this.extraFolders().filter(t => this.isMissing(t)).length));
-  protected readonly mainFolderId: string = `${this.folderIdPrefix}-main`;
+  protected readonly isMainMissing: Signal<boolean> = computed(() => {
+    const conversation = this.store.conversation(this.conversationId());
+
+    return !Object.isNull(conversation) && this.store.isAttachedFolderMissing(conversation);
+  });
+  protected readonly mainNameId: string = `${this.folderIdPrefix}-main-name`;
+  protected readonly mainPathId: string = `${this.folderIdPrefix}-main-path`;
+  protected readonly mainDescription: string = `${this.mainNameId} ${this.mainPathId}`;
+  private readonly foldersTrigger: Signal<MenuTriggerDirective> = viewChild.required("foldersTrigger", { read: MenuTriggerDirective });
   protected readonly foldersGlyph: Signal<IconName> = computed(() => Object.isNull(this.attachedFolder()) ? Resources.extraFoldersIcon
     : Resources.attachFolderIcon);
   protected readonly foldersLabel: Signal<string> = computed(() => {
@@ -78,7 +87,7 @@ export class ConversationMembersComponent {
     return parts.length === 0 ? Resources.addFolderLabel : parts.join(Resources.titleSeparator);
   });
   protected readonly foldersTooltip: Signal<string> = computed(() => {
-    const names = this.extraFolders().map(t => Resources.formatExtraFolderLine(this.folderNameOf(t), this.isMissing(t)));
+    const names = this.extraFolders().map(t => Resources.formatFolderLine(this.folderNameOf(t), this.isMissing(t)));
     const label = this.extrasLabel();
     const lines = [this.attachedFolder(), Object.isNull(label) ? null : Resources.formatExtraFoldersTooltip(label, names)]
       .filter((t): t is string => !Object.isNull(t));
@@ -151,8 +160,13 @@ export class ConversationMembersComponent {
     return this.missingFolders().includes(folder);
   }
 
-  protected extraFolderId(index: number): string {
-    return `${this.folderIdPrefix}-extra-${index}`;
+  protected extraPathId(index: number): string {
+    return `${this.folderIdPrefix}-extra-${index}-path`;
+  }
+
+  protected async removeFolder(folder: string): Promise<void> {
+    this.foldersTrigger().toggle();
+    await this.store.removeFolder(this.conversationId(), folder);
   }
 
   protected async replaceFolder(): Promise<void> {

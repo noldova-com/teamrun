@@ -125,15 +125,35 @@
   font-size: var(--nol-icon);
 }
 
+.nol-teamrun-folder-line {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-width: 0;
+}
+
 .nol-teamrun-folder-name,
 .nol-teamrun-folder-path {
-  grid-column: 2;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.nol-teamrun-folder-remove {
+  flex: none;
+  margin-block: calc((1lh - var(--nol-icon-button-target)) / 2);
+  margin-inline: auto calc((var(--nol-icon-button) - var(--nol-icon-button-target)) / 2);
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-folder-remove:hover {
+  color: var(--nol-icon-color);
+}
+
 .nol-teamrun-folder-path {
+  grid-column: 2;
   grid-row: 2;
   color: var(--nol-text-muted);
   font-family: var(--nol-font-mono);
