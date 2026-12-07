@@ -45,7 +45,7 @@ export class App {
   private static readonly WINDOW_APP_FOLDER: string = path.join("src", "noldova.teamrun.window.app");
   private static readonly NPM_PATH_VARIABLE: string = "npm_execpath";
   private static readonly LOCK_ARGUMENTS: readonly string[] =
-    ["install", "--package-lock-only", "--legacy-peer-deps", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
+    ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
   private static readonly LOCK_FOLDER_PREFIX: string = "teamrun-app-lock-";
   private static readonly ARCHIVES_SPEC_START: string = "file:../_packages/";
   private static readonly LISTED_UNLOCKED: number = 5;

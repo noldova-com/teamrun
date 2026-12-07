@@ -47,7 +47,7 @@ export class PackageBuilder {
   private static readonly BUILD_SCRIPT: readonly string[] = [PackageBuilder.SCRIPTS_FOLDER, "build.ts"];
   private static readonly LINE_BREAK: RegExp = /\r?\n/;
   private static readonly PACK_ARGUMENTS: readonly string[] = ["pack", "--ignore-scripts", "--loglevel=error", "--pack-destination"];
-  private static readonly INSTALL_ARGUMENTS: readonly string[] = ["install", "--no-save", "--legacy-peer-deps", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
+  private static readonly INSTALL_ARGUMENTS: readonly string[] = ["install", "--no-save", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
   private static readonly ARCHIVE_FOLDER: string = "package";
   private static readonly INPUTS_RULE: string = "A build script lists with --inputs only what the build copies into the package from outside it, each under its own name.";
 
