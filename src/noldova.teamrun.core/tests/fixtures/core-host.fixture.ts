@@ -81,7 +81,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly registry: ProviderKindRegistry = new ProviderKindRegistry();
   public readonly events: EventHub = new EventHub();
   public readonly listener: RecordingEventListener = new RecordingEventListener();
-  public readonly log: RecordingLog = new RecordingLog();
+  public readonly log: RecordingLog;
   public readonly checkpoints: FakeCheckpoints = new FakeCheckpoints();
   public readonly folderStat: HeldFolderStat = new HeldFolderStat();
   public readonly timer: ManualTimer = new ManualTimer();
@@ -115,11 +115,12 @@ export class CoreHost implements AsyncDisposable {
   private readonly sends: Set<Promise<void>> = new Set();
   private readonly sendErrors: unknown[] = [];
 
-  private constructor(directory: TemporaryDataDirectory, context: DatabaseContext, supportsFork: boolean, supportsSignIn: boolean, signInTimeout: number | undefined,
+  private constructor(directory: TemporaryDataDirectory, context: DatabaseContext, log: RecordingLog, supportsFork: boolean, supportsSignIn: boolean, signInTimeout: number | undefined,
     readHopLimit: (() => number) | undefined, readCommand: (() => Promise<TeammateCommand | null>) | undefined, tools: ITurnToolSessions | null, runsCommands: boolean,
     readTitleModel: (() => string) | undefined, readIdleCompaction: (() => boolean) | undefined, readTurnLimit: (() => number) | undefined) {
     this.directory = directory;
     this.context = context;
+    this.log = log;
     this.adapter = new FakeProviderAdapter("fake", supportsFork, supportsSignIn);
     const leave = this.context.projectActivity.leave.bind(this.context.projectActivity);
     this.context.projectActivity.leave = id => {
@@ -163,11 +164,12 @@ export class CoreHost implements AsyncDisposable {
     readIdleCompaction?: () => boolean, readTurnLimit?: () => number): Promise<CoreHost> {
     const directory = new TemporaryDataDirectory();
     try {
-      const context = await TestDatabase.openAsync(directory.path);
+      const log = new RecordingLog();
+      const context = await TestDatabase.openAsync(directory.path, log);
       const now = new Date().toISOString();
       const mine = new Organization(Resources.defaultOrganizationId, Resources.defaultOrganizationName, null, 0, now, now, [], [], []);
       await context.database.connection.executeAsync(new SqlQuery(Resources.insertOrganization, [mine.id, JSON.stringify(mine.toJson()), now, now]));
-      return new CoreHost(directory, context, supportsFork, supportsSignIn, signInTimeout, readHopLimit, readCommand, tools, runsCommands, readTitleModel,
+      return new CoreHost(directory, context, log, supportsFork, supportsSignIn, signInTimeout, readHopLimit, readCommand, tools, runsCommands, readTitleModel,
         readIdleCompaction, readTurnLimit);
     }
     catch (error) {

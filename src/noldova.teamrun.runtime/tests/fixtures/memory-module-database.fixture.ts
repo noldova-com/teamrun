@@ -10,10 +10,21 @@ import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementRe
 
 import type { IModuleDatabase, Migration } from "@noldova/desktop.runtime";
 
+class StatementWaiter {
+  public readonly statement: string;
+  public readonly resolve: () => void;
+
+  public constructor(statement: string, resolve: () => void) {
+    this.statement = statement;
+    this.resolve = resolve;
+  }
+}
+
 export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
   private readonly connection: DatabaseSync = new DatabaseSync(":memory:");
 
   public readonly statements: string[] = [];
+  private readonly waiters: StatementWaiter[] = [];
   public failsCommit: boolean = false;
 
   public constructor(migrations: readonly Migration[] = []) {
@@ -32,9 +43,17 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
 
   public run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
     this.statements.push(statement);
+    for (const waiter of this.waiters.filter(t => t.statement === statement)) {
+      this.waiters.splice(this.waiters.indexOf(waiter), 1);
+      waiter.resolve();
+    }
     if (this.failsCommit && statement === "COMMIT")
       throw new Error("The disk is full.");
     return this.connection.prepare(statement).run(...values);
+  }
+
+  public whenRunAsync(statement: string): Promise<void> {
+    return this.statements.includes(statement) ? Promise.resolve() : new Promise(resolve => this.waiters.push(new StatementWaiter(statement, resolve)));
   }
 
   public transaction<T>(action: () => T): T {

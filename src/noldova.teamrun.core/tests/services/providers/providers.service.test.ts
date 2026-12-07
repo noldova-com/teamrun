@@ -828,7 +828,7 @@ export class ProvidersServiceTests {
 
     Assert.areEqual(JSON.stringify(chosen.toJson()), JSON.stringify(kept?.toJson()));
     Assert.isNull(cleared);
-    Assert.areEqual(`${ChangeEntity.Preference} ${Resources.defaultTeammatePreference} ${ChangeOperation.Delete} ${JSON.stringify(chosen.toJson())}`,
+    Assert.areEqual(`${ChangeEntity.Preference} ${Resources.defaultTeammatePreference} ${ChangeOperation.Delete} ${JSON.stringify({ id: Resources.defaultTeammatePreference })}`,
       `${last?.entity} ${last?.entityId} ${last?.operation} ${last?.payload}`);
     Assert.areEqual(JSON.stringify(anyProvider.toJson()), JSON.stringify((await host.teammates.readDefaultAsync())?.toJson()));
   }

@@ -7,9 +7,19 @@
  */
 
 import "@noldova/context.core";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
+  Approval,
+  ApprovalKind,
+  ApprovalOption,
+  ApprovalOutcome,
+  ApprovalScope,
+  ApprovalStatus,
   DetailKind,
+  MessageDelivery,
+  MessageSendParams,
+  WaitingMessage,
   Message,
   MessageAuthor,
   MessageDetail,
@@ -20,8 +30,11 @@ import {
   MethodName,
   ObservedSettings,
   Provenance,
+  ReplyPage,
+  ReplySummary,
   RequestedSettings,
-  Resources as ProtocolResources
+  Resources as ProtocolResources,
+  WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { WireContent } from "@noldova/teamrun.runtime";
 
@@ -132,7 +145,8 @@ export class WireContentTests {
     const one = WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), [big.toJson(), WireContentTests.message(2, []).toJson()]);
 
     Assert.areEqual(JSON.stringify(messages.slice(0, 2)), JSON.stringify(cut));
-    Assert.areEqual(JSON.stringify([big.toJson()]), JSON.stringify(one));
+    Assert.isTrue(Array.isArray(one) && one.length === 1 && WireContent.lengthOf(one) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(big.id, Message.fromJson(Array.isArray(one) ? one[0] : null).id);
     Assert.areEqual(JSON.stringify(small), JSON.stringify(WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), small)));
     Assert.isNull(WireContent.replyOf(MethodName.MessageList, new MessageListParams("c1", null).toJson(), null));
   }
@@ -149,6 +163,43 @@ export class WireContentTests {
     Assert.areEqual("[1]", JSON.stringify(cut.messages.map(t => t.sequence)));
     Assert.isTrue(cut.hasLater);
     Assert.areEqual(JSON.stringify(small.toJson()), JSON.stringify(WireContent.replyOf(MethodName.MessagePage, forward, small.toJson())));
+  }
+
+  @TestMethod
+  public cutsAReplyPanelPageFromTheEndItReadsAndSaysMoreFollow(): void {
+    const page = new ReplyPage(Array.from({ length: 50 }, (_, index) => new ReplySummary(WireContentTests.large(50 - index), [])), false, false);
+    const small = new ReplyPage([new ReplySummary(WireContentTests.message(1, []), [])], false, false);
+    const backward = new MessagePageParams("c1", null, null, 50).toJson();
+    const forward = new MessagePageParams("c1", null, 0, 50).toJson();
+
+    const earlier = WireContent.replyOf(MethodName.MessageActivityPage, backward, page.toJson());
+    const later = WireContent.replyOf(MethodName.MessageSubAgentsPage, forward, page.toJson());
+    const newest = ReplyPage.fromJson(earlier);
+    const oldest = ReplyPage.fromJson(later);
+
+    Assert.isTrue(WireContent.lengthOf(page.toJson()) > ProtocolResources.frameLength);
+    Assert.isTrue(WireContent.lengthOf(earlier) <= ProtocolResources.messagePageLength);
+    Assert.areEqual("[50,49] true false", `${JSON.stringify(newest.replies.map(t => t.preview.sequence))} ${String(newest.hasEarlier)} ${String(newest.hasLater)}`);
+    Assert.areEqual("[2,1] false true", `${JSON.stringify(oldest.replies.map(t => t.preview.sequence))} ${String(oldest.hasEarlier)} ${String(oldest.hasLater)}`);
+    Assert.areEqual(JSON.stringify(earlier), JSON.stringify(WireContent.replyOf(MethodName.MessageChangesPage, backward, page.toJson())));
+    Assert.areEqual(JSON.stringify(earlier), JSON.stringify(WireContent.replyOf(MethodName.MessagePlanPage, backward, page.toJson())));
+    Assert.areEqual(JSON.stringify(small.toJson()), JSON.stringify(WireContent.replyOf(MethodName.MessageActivityPage, backward, small.toJson())));
+  }
+
+  @TestMethod
+  public cutsAWaitingListOfManyShortMessagesAtThePageLengthAndSaysMoreFollow(): void {
+    const listed = new WaitingMessagesPayload("c1", Array.from({ length: 5_000 }, (_, index) => WireContentTests.waiting(`w${String(index)}`,
+      "s".repeat(ProtocolResources.contentPreviewLength))));
+
+    const event = WireContent.eventOf(listed.toJson());
+    const reply = WireContent.replyOf(MethodName.WaitingMessageList, null, listed.toJson());
+    const cut = WaitingMessagesPayload.fromJson(event);
+
+    Assert.isTrue(WireContent.lengthOf(listed.toJson()) > ProtocolResources.frameLength);
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.isTrue(cut.hasLater && cut.messages.length > 0);
+    Assert.areEqual(JSON.stringify(listed.messages.slice(0, cut.messages.length).map(t => t.toJson())), JSON.stringify(cut.messages.map(t => t.toJson())));
+    Assert.areEqual(JSON.stringify(event), JSON.stringify(reply));
   }
 
   @TestMethod
@@ -177,6 +228,157 @@ export class WireContentTests {
       JSON.stringify(event));
     Assert.areEqual(JSON.stringify({ messageId: "m1", detail: { ...detail, text: "t".repeat(ProtocolResources.contentPreviewLength), clips: [held, clip] } }),
       JSON.stringify(again));
+  }
+
+  @TestMethod
+  public cutsAMessageOfManySmallStringsByItsDetailsFromTheOldestSoItsRestReadsOn(): void {
+    const details = Array.from({ length: 5_000 }, (_, index) => new MessageDetail(index, DetailKind.Command, "$ run", { output: "s".repeat(3_500) }, "t"));
+    const message = WireContentTests.message(1, details);
+
+    const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, afterSequence: null }, message.toJson());
+    const cut = Message.fromJson(reply);
+
+    Assert.isTrue(WireContent.lengthOf(message.toJson()) > ProtocolResources.frameLength);
+    Assert.isTrue(WireContent.lengthOf(reply) <= ProtocolResources.messagePageLength);
+    Assert.isTrue(cut.hasLaterDetails);
+    Assert.isTrue(cut.details.length > 200);
+    Assert.areEqual(JSON.stringify(cut.details.map((_, index) => index)), JSON.stringify(cut.details.map(t => t.sequence)));
+    Assert.areEqual(JSON.stringify(details.slice(0, cut.details.length).map(t => t.toJson())), JSON.stringify(cut.details.map(t => t.toJson())));
+  }
+
+  @TestMethod
+  public cutsEveryOpenReplyToItsShareOfThePageLengthKeepingThemAll(): void {
+    const open = Array.from({ length: 20 }, (_, index) => WireContentTests.message(index, Array.from({ length: 300 }, (__, detail) =>
+      new MessageDetail(detail, DetailKind.Command, "$ run", { output: "o".repeat(3_500) }, "t"))));
+    const small = [WireContentTests.message(1, [])];
+
+    const reply = WireContent.replyOf(MethodName.MessageListOpen, null, open.map(t => t.toJson()));
+    const cut = Array.isArray(reply) ? reply.map(t => Message.fromJson(t)) : [];
+
+    Assert.isTrue(WireContent.lengthOf(open.map(t => t.toJson())) > ProtocolResources.frameLength);
+    Assert.isTrue(WireContent.lengthOf(reply) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify(open.map(t => t.id)), JSON.stringify(cut.map(t => t.id)));
+    Assert.isTrue(cut.every(t => t.hasLaterDetails && t.details.length > 0 && t.details.length < 300));
+    Assert.areEqual(JSON.stringify(small.map(t => t.toJson())), JSON.stringify(WireContent.replyOf(MethodName.MessageListOpen, null, small.map(t => t.toJson()))));
+    Assert.areEqual("[7,{\"details\":7}]", JSON.stringify(WireContent.replyOf(MethodName.MessageListOpen, null, [7, { details: 7 }])));
+  }
+
+  @TestMethod
+  public clipsEveryLongStringOfAnApprovalToItsPreviewAndNamesItsPath(): void {
+    const content = "w".repeat(ProtocolResources.frameLength + 1);
+    const approval = WireContentTests.approval({ file_path: "a.txt", content, edits: ["e".repeat(ProtocolResources.contentPreviewLength + 1), "short"] });
+    const small = WireContentTests.approval({ file_path: "a.txt", content: "c".repeat(ProtocolResources.contentPreviewLength) });
+
+    const event = WireContent.eventOf(approval.toJson());
+    const listed = WireContent.replyOf(MethodName.ApprovalListPending, null, [approval.toJson(), small.toJson()]);
+
+    Assert.isTrue(WireContent.lengthOf(event) < ProtocolResources.contentPreviewLength * 4);
+    Assert.areEqual(JSON.stringify({ file_path: "a.txt", content: "w".repeat(ProtocolResources.contentPreviewLength),
+      edits: ["e".repeat(ProtocolResources.contentPreviewLength), "short"] }), JSON.stringify(Approval.fromJson(event).payload));
+    const clips = JSON.stringify([{ path: "$.\"payload\".\"content\"", length: content.length },
+      { path: "$.\"payload\".\"edits\"[0]", length: ProtocolResources.contentPreviewLength + 1 }]);
+    Assert.isTrue(JSON.stringify(event).includes(`"clips":${clips}`));
+    Assert.areEqual(JSON.stringify([event, small.toJson()]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public clipsAWaitingMessagesTextLikeADetailsAndItsListToThePageLength(): void {
+    const huge = WireContentTests.waiting("w1", "h".repeat(ProtocolResources.frameLength + 1));
+    const listed = new WaitingMessagesPayload("c1", Array.from({ length: 8 }, (_, index) => WireContentTests.waiting(`w${index}`, String(index).repeat(200_000 + index))));
+    const small = new WaitingMessagesPayload("c1", [WireContentTests.waiting("w1", "hello")]);
+
+    const one = WaitingMessage.fromJson(WireContent.replyOf(MethodName.WaitingMessageAdd, null, huge.toJson()));
+    const event = WireContent.eventOf(listed.toJson());
+    const clipped = WaitingMessagesPayload.fromJson(event).messages;
+
+    Assert.areEqual("h".repeat(ProtocolResources.contentPreviewLength), one.message.text);
+    Assert.areEqual(JSON.stringify([{ path: "$.\"message\".\"text\"", length: ProtocolResources.frameLength + 1 }]), JSON.stringify(one.clips.map(t => t.toJson())));
+    Assert.isTrue(WireContent.lengthOf(listed.toJson()) > ProtocolResources.messagePageLength);
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.areEqual("[5,6,7]", JSON.stringify(clipped.flatMap((t, index) => t.clips.length > 0 ? [index] : [])));
+    Assert.areEqual(JSON.stringify(small.toJson()), JSON.stringify(WireContent.eventOf(small.toJson())));
+  }
+
+  @TestMethod
+  public previewsTheLargestSmallStringsOfOneDetailShorterUntilItFitsAndNamesEachOnce(): void {
+    const lines = Array.from({ length: 400 }, (_, index) => `${String(index).padStart(3, "0")}${"l".repeat(3_497)}`);
+    const big = "b".repeat(5_000);
+    const detail = new MessageDetail(0, DetailKind.Command, "$ run", { big, lines }, "t");
+    const message = WireContentTests.message(1, [detail]);
+
+    const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, afterSequence: null }, message.toJson());
+    const event = WireContent.eventOf({ messageId: message.id, detail: detail.toJson() });
+    const clipped = Message.fromJson(reply).details[0];
+    const evented = MessageDetail.fromJson(WireContentTests.fieldOf(event, "detail"));
+
+    Assert.isTrue(WireContent.lengthOf(message.toJson()) > ProtocolResources.messagePageLength);
+    Assert.isTrue(WireContent.lengthOf(reply) <= ProtocolResources.messagePageLength);
+    Assert.isFalse(Message.fromJson(reply).hasLaterDetails);
+    Assert.isDefined(clipped);
+    Assert.areEqual(1, clipped.clips.filter(t => t.path === "$.\"payload\".\"big\"").length);
+    Assert.areEqual(5_000, clipped.clips.find(t => t.path === "$.\"payload\".\"big\"")?.length);
+    Assert.isTrue(JSON.stringify(clipped.payload).includes(`"big":"${"b".repeat(ProtocolResources.contentShortPreviewLength)}"`));
+    const shortened = clipped.clips.filter(t => t.path.startsWith("$.\"payload\".\"lines\""));
+    Assert.isTrue(shortened.length > 0 && shortened.length < 400);
+    Assert.isTrue(shortened.every(t => t.length === 3_500));
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.isTrue(evented.clips.length > 1);
+  }
+
+  @TestMethod
+  public cutsTheArraysOfAPayloadOfTinyFieldsFromTheEndAndNamesThem(): void {
+    const tiny = { cells: Array.from({ length: 200_000 }, (_, index) => index), labels: ["a", "b"] };
+    const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
+    const approval = WireContentTests.approval(tiny);
+
+    const event = WireContent.eventOf(approval.toJson());
+    const keyed = WireContent.eventOf(WireContentTests.approval(keys).toJson());
+    const payload = Approval.fromJson(event).payload;
+
+    Assert.isTrue(WireContent.lengthOf(approval.toJson()) > ProtocolResources.messagePageLength);
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify([{ path: "$.\"payload\".\"cells\"", length: 200_000 }]),
+      JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    const cells = WireContentTests.fieldOf(payload, "cells");
+    Assert.isTrue(Array.isArray(cells) && cells.length < 200_000 && JSON.stringify(WireContentTests.fieldOf(payload, "labels")) === "[\"a\",\"b\"]");
+    Assert.areEqual(JSON.stringify(WireContentTests.approval(keys).toJson()), JSON.stringify(keyed));
+  }
+
+  @TestMethod
+  public leavesAMessageOverThePageLengthWithOneDetailThatIsNoObjectAsItIs(): void {
+    const message = { ...WireContentTests.message(1, []).toJson(), details: ["x".repeat(ProtocolResources.messagePageLength)] };
+
+    Assert.areEqual(JSON.stringify(message), JSON.stringify(WireContent.replyOf(MethodName.MessageDetailsPage, null, message)));
+  }
+
+  @TestMethod
+  public cutsTheApprovalListsAtThePageLengthFromTheOldestEnd(): void {
+    const approvals = Array.from({ length: 400 }, (_, index) => WireContentTests.approval({ lines: Array.from({ length: 2 }, () => "q".repeat(3_000)) }, `a${String(index).padStart(3, "0")}`).toJson());
+
+    const listed = WireContent.replyOf(MethodName.ApprovalList, null, approvals);
+    const pending = WireContent.replyOf(MethodName.ApprovalListPending, null, approvals);
+
+    Assert.isTrue(WireContent.lengthOf(approvals) > ProtocolResources.messagePageLength);
+    Assert.isTrue(WireContent.lengthOf(listed) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify(listed), JSON.stringify(pending));
+    Assert.areEqual(JSON.stringify(approvals.slice(0, Array.isArray(listed) ? listed.length : 0)), JSON.stringify(listed));
+  }
+
+  private static fieldOf(value: JsonValue, field: string): JsonValue | undefined {
+    return WireContentTests.isObject(value) ? value[field] : undefined;
+  }
+
+  private static isObject(value: JsonValue): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
+  }
+
+  private static approval(payload: JsonValue, id: string = "a1"): Approval {
+    return new Approval(id, "m1", ApprovalKind.FileChange, "Write", "Write a.txt", payload,
+      [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null);
+  }
+
+  private static waiting(id: string, text: string): WaitingMessage {
+    return new WaitingMessage(id, MessageDelivery.Queue, new MessageSendParams("c1", text, new RequestedSettings("fake", null, null), null), "t");
   }
 
   private static page(): MessagePage {

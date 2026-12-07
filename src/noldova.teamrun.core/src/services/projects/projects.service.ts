@@ -116,6 +116,8 @@ export class ProjectsService implements IProjectsService {
       this.drafts?.removeChatFiles(conversation.id);
       this.drafts?.removeSentFiles(conversation.id, sent);
     }
+    if (Object.isUndefined(transaction))
+      this.context.reclaimSpace();
     return deleted.map(([t]) => t.id);
   }
 
@@ -132,7 +134,7 @@ export class ProjectsService implements IProjectsService {
       await this.conversations.deleteAsync(new ConversationIdParams(conversation.id), transaction);
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteProject, [params.projectId]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Project, project.id, ChangeOperation.Delete, JSON.stringify(project.toJson()), transaction);
+    await this.context.recordDeletionAsync(ChangeEntity.Project, project.id, transaction);
     return deleted;
   }
 

@@ -120,7 +120,7 @@ export class TeammatesService implements ITeammatesService {
       await this.conversations.removeTeammateMembersAsync(teammate.id, transaction);
       const departed = await this.organization.removeTeammateAsync(teammate.id, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteTeammate, [teammate.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Teammate, teammate.id, ChangeOperation.Delete, JSON.stringify(teammate.toJson()), transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Teammate, teammate.id, transaction);
       const updatedAt = new Date().toISOString();
       for (const other of (await this.listAsync(transaction)).filter(t => t.usageHandOffs.includes(teammate.id)))
         await this.saveAsync(TeammateUpdateParams.of(other.id, { usageHandOffs: other.usageHandOffs.filter(t => t !== teammate.id) }).applyTo(other, updatedAt), transaction);
@@ -152,8 +152,7 @@ export class TeammatesService implements ITeammatesService {
       if (Object.isNull(previous))
         return null;
       await transaction.executeAsync(new SqlQuery(Resources.deletePreference, [Resources.defaultTeammatePreference]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Preference, Resources.defaultTeammatePreference, ChangeOperation.Delete,
-        JSON.stringify(previous.toJson()), transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.Preference, Resources.defaultTeammatePreference, transaction);
       return null;
     }
     const json = JSON.stringify(chosen.toJson());

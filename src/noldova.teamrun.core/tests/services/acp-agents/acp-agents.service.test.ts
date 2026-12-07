@@ -316,7 +316,7 @@ export class AcpAgentsServiceTests {
       Assert.isFalse(host.registry.has("droid"));
       Assert.areEqual(1, adapter.shutdowns);
       Assert.areEqual(String.empty, await AcpAgentsServiceTests.rowsAsync(host));
-      Assert.areEqual(`${ChangeOperation.Insert},${ChangeOperation.Delete}`, await AcpAgentsServiceTests.feedAsync(host));
+      Assert.areEqual(ChangeOperation.Delete, await AcpAgentsServiceTests.feedAsync(host));
       Assert.areEqual(REFERENCE, host.secrets.removed.join(","));
       Assert.areEqual("droid", catalog.removed.join(","));
       Assert.areEqual(changes + 1, host.listener.count(EventName.ProviderKindsChanged));

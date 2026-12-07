@@ -331,12 +331,12 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
     this.permissions = new PermissionAsks(services, this.state, callbacks);
-    this.keptSessions = new KeptSessions(services, callbacks);
+    this.summaries = new HandoverSummaries(context, registry, join(context.dataDirectory, Resources.summarySessionsDirectoryName), timer, log);
+    this.keptSessions = new KeptSessions(services, callbacks, this.summaries);
     this.waitingSends = new WaitingSends(services, this.state, callbacks);
     this.timer = timer;
     this.limits = new AccountLimits(context);
     this.attempts = new SustainAttempts(context);
-    this.summaries = new HandoverSummaries(context, registry, join(context.dataDirectory, Resources.summarySessionsDirectoryName), timer, log);
     this.sustain = new SustainRouter(this.limits, () => this.planUsage?.list() ?? [], async t => this.canReply(await this.providers.findAsync(t)), timer);
   }
 

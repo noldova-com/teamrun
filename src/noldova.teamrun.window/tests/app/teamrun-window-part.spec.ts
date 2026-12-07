@@ -369,21 +369,20 @@ describe("TeamRun's window part", () => {
       .toEqual([[true, false, false], [false, false, false], [false, true, true], [true, false, false], []]);
   });
 
-  it("gives the Git view the shown chat's folder while active and frees it when deactivated", async () => {
+  it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {
     const context = new FakeWindowPartContext().answer(MethodName.MessageListOpen, () => []);
     const part = createPart();
 
+    const provideRoots = vi.spyOn(GitFolder, "provideRoots");
+    onTestFinished(() => provideRoots.mockRestore());
+
     await part.activateAsync(context);
-    const store = ChatStoreService.of(context);
-    vi.spyOn(store, "shownConversationId").mockReturnValue("c1");
-    vi.spyOn(store, "folderOf").mockImplementation(t => t === "c1" ? "/work/project" : null);
-    const folder = GitFolder.folder();
     expect(() => GitFolder.provide(context, signal(null))).toThrowError(GitFolderProvidedException);
     await part.deactivateAsync();
     const release = GitFolder.provide(context, signal("/other"));
+    onTestFinished(release);
 
-    expect([folder, GitFolder.folder()]).toEqual(["/work/project", "/other"]);
-    release();
+    expect([provideRoots.mock.calls.length, GitFolder.folder()]).toEqual([1, "/other"]);
   });
 
   it("provides the window's terminal owners while active and frees them when deactivated", async () => {

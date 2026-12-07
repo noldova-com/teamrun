@@ -44,8 +44,14 @@ export class ContentClip {
       : t[1].replace(Resources.contentPathEscapedPattern, "$1"));
   }
 
-  public filled(item: JsonValue, value: string): JsonValue {
+  public filled(item: JsonValue, value: JsonValue): JsonValue {
     return ContentClip.replaced(item, this.segments(), value);
+  }
+
+  public filledIn(item: JsonObject, value: JsonValue): JsonObject {
+    const [first, ...rest] = this.segments();
+    const entry = Object.isString(first) ? item[first] : undefined;
+    return !Object.isString(first) || Object.isUndefined(entry) ? item : { ...item, [first]: ContentClip.replaced(entry, rest, value) };
   }
 
   public toJson(): JsonObject {
@@ -55,7 +61,7 @@ export class ContentClip {
     };
   }
 
-  private static replaced(item: JsonValue, segments: readonly (string | number)[], value: string): JsonValue {
+  private static replaced(item: JsonValue, segments: readonly (string | number)[], value: JsonValue): JsonValue {
     const [first, ...rest] = segments;
     if (Object.isUndefined(first))
       return value;

@@ -783,6 +783,12 @@ export declare enum MethodName {
    */
   MessageDetailsAfter = "MessageDetailsAfter",
   /**
+   * Reads one message with its details, of every kind, after a sequence or from the first, using MessageDetailsPageParams, or null
+   * after deletion; a reply over 1 MB keeps its details from the oldest and sets `hasLaterDetails`, so a reader asks again after
+   * the last sequence it got.
+   */
+  MessageDetailsPage = "MessageDetailsPage",
+  /**
    * Reads at most 1 MB of one clipped value of a message's detail, from an offset, using MessageContentReadParams; the payload is a
    * ContentRange.
    */
@@ -793,7 +799,8 @@ export declare enum MethodName {
    */
   MessageListOpen = "MessageListOpen",
   /**
-   * Lists all currently pending approvals; the payload is null.
+   * Lists the currently pending approvals in the order they were stored, with `ApprovalPendingParams` or null to list from the first; a reply over 1 MB keeps
+   * them from the first, at least one, so a reader asks again after the last approval it got until a reply brings no new one.
    */
   ApprovalListPending = "ApprovalListPending",
   /**
@@ -1081,6 +1088,13 @@ export declare enum MethodName {
    */
   ChatFind = "ChatFind",
   /**
+   * Lists the folders of the files a chat's replies changed, each once, in the order the replies changed them, with a relative
+   * path resolved against the chat's folder. A file in the chat's scratch folder isn't listed. With a `messageId`, lists only
+   * that reply's folders. Parameters: `ChatWrittenFoldersParams`. Result: `ChatWrittenFolders`. A chat with no message, or a
+   * reply that isn't the chat's, lists none.
+   */
+  ChatWrittenFolders = "ChatWrittenFolders",
+  /**
    * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
    * none. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
@@ -1114,7 +1128,9 @@ export declare enum MethodName {
   ConversationCancel = "ConversationCancel",
   /**
    * Lists a chat's pending approvals and its `Question` approvals of any status, so an
-   * answered question stays in the reply. Parameters: `ChatIdParams`. Result: an array of `Approval`.
+   * answered question stays in the reply. Parameters: `ApprovalListParams`, whose `afterId` reads on after the last id a reader got,
+   * since a reply over 1 MB keeps them from the first, at least one; a reader asks again until a reply brings no new one. Result: an
+   * array of `Approval`.
    */
   ApprovalList = "ApprovalList",
   /**
@@ -1285,8 +1301,9 @@ export declare enum MethodName {
    */
   WaitingMessageAdd = "WaitingMessageAdd",
   /**
-   * Lists a chat's waiting messages in the order they go. Parameters: `ChatIdParams`. Result: `WaitingMessagesPayload`; an unknown
-   * chat is `NotFound`.
+   * Lists a chat's waiting messages in the order they go, after `afterId` when one is given. Parameters: `WaitingListParams`, or
+   * `ChatIdParams` to list from the first. Result: `WaitingMessagesPayload`, whose `hasLater` says a reply over 1 MB kept only the
+   * first ones; an unknown chat is `NotFound`.
    */
   WaitingMessageList = "WaitingMessageList",
   /**
@@ -2158,6 +2175,11 @@ export declare class Resources {
    */
   public static readonly clipsField: string;
   /**
+   * The cutsField protocol value: an item's field listing, by JSON path and full count, the arrays under its `payload` cut from the end
+   * because the item was still over its length with every string clipped; what was cut is not read back.
+   */
+  public static readonly cutsField: string;
+  /**
    * The longest value, in characters of its JSON text, that crosses a frame whole; a longer one crosses as a preview and a `ContentClip`.
    */
   public static readonly contentClipLength: number;
@@ -2165,6 +2187,11 @@ export declare class Resources {
    * The length of a clipped value's preview.
    */
   public static readonly contentPreviewLength: number;
+  /**
+   * The length of a clipped value's preview when one value, such as a detail or an approval, is still over its length once every
+   * value longer than `contentPreviewLength` is clipped: its next largest values are clipped to this many characters.
+   */
+  public static readonly contentShortPreviewLength: number;
   /**
    * The most characters one `MessageContentRead` range carries.
    */
@@ -5124,6 +5151,12 @@ export declare class Message {
    */
   public readonly sender: MessageSender | null;
   /**
+   * True on a message the runtime cut by its details to fit a reply or event under the frame limit: it holds its details up to
+   * some sequence, and `MessageDetailsPage` reads the rest after the last one it holds. False for a whole message; omitted from
+   * JSON when false.
+   */
+  public readonly hasLaterDetails: boolean;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5190,6 +5223,7 @@ export declare class Message {
    * waiting for its turn, and for one that ended before it ran.
    * @param endedAt ISO 8601 timestamp when the message reached an ended status, `null` while open.
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
+   * @param hasLaterDetails Whether the runtime cut the message's later details off; false by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5215,7 +5249,8 @@ export declare class Message {
     teammateId?: string | null,
     teammateName?: string | null,
     mentions?: readonly TeammateMention[],
-    sender?: MessageSender | null);
+    sender?: MessageSender | null,
+    hasLaterDetails?: boolean);
 
   /**
    * The chat's id, by its earlier name.
@@ -5273,9 +5308,10 @@ export declare class Message {
   /**
    * A copy with these details in place of the message's own.
    * @param details The details.
+   * @param hasLaterDetails Whether details after these were cut off; false by default.
    * @returns The copy.
    */
-  public withDetails(details: readonly MessageDetail[]): Message;
+  public withDetails(details: readonly MessageDetail[], hasLaterDetails?: boolean): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -7416,7 +7452,7 @@ export declare class ChatDeleteParams {
 }
 
 /**
- * Parameters of the methods that address one chat, such as `ConversationTouch` and `ApprovalList`.
+ * Parameters of the methods that address one chat, such as `ConversationTouch` and `ConversationListMembers`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9705,6 +9741,82 @@ export declare class ChatRewindScope {
 }
 
 /**
+ * Parameters of `ChatWrittenFolders`: the chat whose replies' folders to list, and the one reply to read, or `null` for every
+ * reply.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatWrittenFoldersParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The one reply to read, or `null` for every reply of the chat.
+   */
+  public readonly messageId: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param messageId The one reply to read, or `null` for every reply of the chat.
+   * @throws ArgumentException when `chatId` or a given `messageId` is blank.
+   */
+  public constructor(chatId: string, messageId: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId` and the nullable `messageId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatWrittenFoldersParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId` and `messageId`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `ChatWrittenFolders`: the folders of the files a chat's replies changed.
+ *
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatWrittenFolders {
+  /**
+   * The folders, absolute, each once, in the order the replies changed a file in them.
+   */
+  public readonly folders: readonly string[];
+
+  /**
+   * Initializes the result.
+   * @param folders The folders, absolute, each once.
+   */
+  public constructor(folders: readonly string[]);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `folders`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The result.
+   * @throws JsonException when the field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatWrittenFolders;
+
+  /**
+   * Renders the result.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Payload of `ConversationRewound`: which chat was cut and from which sequence on.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -10230,6 +10342,159 @@ export declare class BackgroundTasksClearedPayload {
 }
 
 /**
+ * Parameters of `ApprovalList`: a chat, and the last approval id a reader got, after which it reads on.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape. A payload of `ChatIdParams`, with no `afterId`, reads from the first.
+ */
+export declare class ApprovalListParams {
+  /** The `Chat` id. */
+  public readonly chatId: string;
+
+  /** The last approval id the reader got, or `null` to read from the first. */
+  public readonly afterId: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param afterId The last approval id the reader got; `null` by default.
+   * @throws ArgumentException when `chatId`, or a given `afterId`, is blank.
+   */
+  public constructor(chatId: string, afterId?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, with `chatId` and an optional `afterId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or of the wrong type.
+   * @throws ArgumentException when a value is blank.
+   */
+  public static fromJson(value: unknown, path?: string): ApprovalListParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId` and `afterId`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `WaitingMessageList`: a chat, and the last waiting message id a reader got, after which it reads on.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape. A payload of `ChatIdParams`, with no `afterId`, reads from the first.
+ */
+export declare class WaitingListParams {
+  /** The `Chat` id. */
+  public readonly chatId: string;
+
+  /** The last waiting message id the reader got, or `null` to read from the first. */
+  public readonly afterId: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param afterId The last waiting message id the reader got; `null` by default.
+   * @throws ArgumentException when `chatId`, or a given `afterId`, is blank.
+   */
+  public constructor(chatId: string, afterId?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, with `chatId` and an optional `afterId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or of the wrong type.
+   * @throws ArgumentException when a value is blank.
+   */
+  public static fromJson(value: unknown, path?: string): WaitingListParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId` and `afterId`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ApprovalListPending`: the last approval id a reader got, after which it reads on.
+ * @remarks
+ * Instances are immutable; a null payload reads from the first.
+ */
+export declare class ApprovalPendingParams {
+  /** The last approval id the reader got, or `null` to read from the first. */
+  public readonly afterId: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param afterId The last approval id the reader got, or `null`.
+   * @throws ArgumentException when a given `afterId` is blank.
+   */
+  public constructor(afterId: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON; null reads as no `afterId`.
+   * @param value The untrusted value, null or with `afterId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when `afterId` is missing or not a string or null.
+   * @throws ArgumentException when `afterId` is blank.
+   */
+  public static fromJson(value: unknown, path?: string): ApprovalPendingParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `afterId`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `MessageDetailsPage`: where to read on in a message the runtime cut by its details.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessageDetailsPageParams {
+  /**
+   * The `Message` id.
+   */
+  public readonly messageId: string;
+
+  /**
+   * The last detail sequence the reader holds, whose later details are read, or `null` to read from the first.
+   */
+  public readonly afterSequence: number | null;
+
+  /**
+   * Initializes the parameters.
+   * @param messageId The `Message` id.
+   * @param afterSequence The last detail sequence the reader holds, or `null`.
+   * @throws ArgumentException when `messageId` is blank.
+   * @throws ArgumentOutOfRangeException when `afterSequence` is not null and not a non-negative integer.
+   */
+  public constructor(messageId: string, afterSequence: number | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `messageId` and `afterSequence`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or of the wrong type; the exception names the
+   * field's path.
+   * @throws ArgumentOutOfRangeException when `afterSequence` is out of range.
+   */
+  public static fromJson(value: unknown, path?: string): MessageDetailsPageParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `messageId` and `afterSequence`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `MessageDetailsAfter`: the details a reader doesn't hold yet, and the ones it holds that changed.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -10336,12 +10601,20 @@ export declare class ContentClip {
   public segments(): readonly (string | number)[];
 
   /**
-   * Puts a value at the clip's path in an item, such as the full value read with `MessageContentRead`.
+   * Puts a value at the clip's path in an item, such as the full value read with `MessageContentRead`, or an array cut shorter.
    * @param item The item, such as a detail's JSON.
    * @param value The value to put.
    * @returns A copy of the item with the value at the path, or the item itself when the path is not in it.
    */
-  public filled(item: JsonValue, value: string): JsonValue;
+  public filled(item: JsonValue, value: JsonValue): JsonValue;
+
+  /**
+   * Puts a value at the clip's path in an object, as `filled` does, keeping the object's type.
+   * @param item The object, such as a detail's JSON.
+   * @param value The value to put.
+   * @returns A copy of the object with the value at the path, or the object itself when the path is not in it or doesn't start with a key.
+   */
+  public filledIn(item: JsonObject, value: JsonValue): JsonObject;
 
   /**
    * Renders the clip as JSON.
@@ -14274,21 +14547,28 @@ export declare class WaitingMessage {
    */
   public readonly fromOutside: boolean;
   /**
+   * The strings the runtime cut to their first 4,096 characters to fit a reply or event under the frame limit, such as a long
+   * `message.text`, each with its JSON path from the waiting message and its full length; empty when nothing was cut. The engine
+   * keeps and sends the whole text.
+   */
+  public readonly clips: readonly ContentClip[];
+  /**
    * Initializes the waiting message.
    * @throws ArgumentException when `id`, `createdAt` or a given `failure` is blank, or `message` has a sender token.
    */
-  public constructor(id: string, delivery: MessageDelivery, message: MessageSendParams, createdAt: string, failure?: string | null, fromOutside?: boolean);
+  public constructor(id: string, delivery: MessageDelivery, message: MessageSendParams, createdAt: string, failure?: string | null, fromOutside?: boolean,
+    clips?: readonly ContentClip[]);
   /** The `Chat` id, the message's. */
   public get chatId(): string;
-  /** The waiting message with another delivery, keeping its failure and whether it is from outside. */
+  /** The waiting message with another delivery, keeping its failure, its clips and whether it is from outside. */
   public withDelivery(delivery: MessageDelivery): WaitingMessage;
-  /** The waiting message with another send and no failure, from outside when `fromOutside` says so, by default as it was. */
+  /** The waiting message with another send, no failure and no clips, from outside when `fromOutside` says so, by default as it was. */
   public withMessage(message: MessageSendParams, fromOutside?: boolean): WaitingMessage;
-  /** The waiting message with the failure of its send, keeping whether it is from outside. */
+  /** The waiting message with the failure of its send, keeping its clips and whether it is from outside. */
   public withFailure(failure: string): WaitingMessage;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): WaitingMessage;
-  /** Returns the wire representation, with `id`, `chatId`, `delivery`, `message`, `createdAt`, `failure` when it failed and `fromOutside` when it is. */
+  /** Returns the wire representation, with `id`, `chatId`, `delivery`, `message`, `createdAt`, `failure` when it failed, `fromOutside` when it is and `clips` when any. */
   public toJson(): JsonObject;
 }
 
@@ -14299,13 +14579,24 @@ export declare class WaitingMessagesPayload {
   /** The waiting messages, possibly none. */
   public readonly messages: readonly WaitingMessage[];
   /**
+   * Whether more waiting messages follow the last one, since the runtime cut the list to fit one frame; a reader reads on
+   * with `WaitingMessageList` and `WaitingListParams` after the last id it holds.
+   */
+  public readonly hasLater: boolean;
+  /**
    * Initializes the payload.
+   * @param hasLater Whether more waiting messages follow; `false` by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
-  public constructor(chatId: string, messages: readonly WaitingMessage[]);
-  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId` and `messages`. */
+  /**
+   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with no later ones.
+   * @param id The last id a reader holds, or `null`.
+   */
+  public after(id: string | null): WaitingMessagesPayload;
+  /** Returns the wire representation, with `chatId`, `messages` and `hasLater` when it is true. */
   public toJson(): JsonObject;
 }
 

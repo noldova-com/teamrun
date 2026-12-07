@@ -3292,6 +3292,15 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.ConversationCancel)).toBe(1);
     });
 
+    it("leaves a waiting message whose text the runtime clipped out of an edit on Up", async () => {
+      await running();
+      await listed(WaitingMessage.fromJson({ ...waiting("w1", "first").toJson(), clips: [{ path: "$.\"message\".\"text\"", length: 300_000 }] }));
+
+      await key("ArrowUp");
+
+      expect([editingNote(), box().value]).toEqual([undefined, ""]);
+    });
+
     it("keeps an edit through an Escape that closes an input method's candidates, stopping nothing, and ends it on the next Escape", async () => {
       await running();
       await listed(waiting("w1", "first"));

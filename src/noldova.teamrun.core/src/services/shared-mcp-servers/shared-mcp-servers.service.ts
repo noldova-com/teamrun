@@ -114,7 +114,7 @@ export class SharedMcpServersService implements ISharedMcpServersService {
     const server = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const server = await this.requireAsync(params.serverId, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteSharedMcpServer, [server.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.SharedMcpServer, server.id, ChangeOperation.Delete, JSON.stringify(server.toJson()), transaction);
+      await this.context.recordDeletionAsync(ChangeEntity.SharedMcpServer, server.id, transaction);
       return server;
     });
     this.forget(server.secrets);

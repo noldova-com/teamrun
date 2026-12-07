@@ -151,6 +151,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatSearchHit);
     Assert.isDefined(api.ChatSearchParams);
     Assert.isDefined(api.ChatSearchResult);
+    Assert.isDefined(api.ChatWrittenFolders);
+    Assert.isDefined(api.ChatWrittenFoldersParams);
     Assert.isDefined(api.ChatFindHit);
     Assert.isDefined(api.ChatFindParams);
     Assert.isDefined(api.ChatFolderAttachParams);
@@ -189,6 +191,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.MessageAuthor);
     Assert.isDefined(api.MessageDetail);
     Assert.isDefined(api.MessageDetailsAfterParams);
+    Assert.isDefined(api.MessageDetailsPageParams);
+    Assert.isDefined(api.ApprovalListParams);
+    Assert.isDefined(api.WaitingListParams);
+    Assert.isDefined(api.ApprovalPendingParams);
     Assert.isDefined(api.MessageContentReadParams);
     Assert.isDefined(api.ContentClip);
     Assert.isDefined(api.ContentRange);

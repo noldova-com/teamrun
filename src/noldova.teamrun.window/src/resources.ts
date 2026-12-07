@@ -62,7 +62,9 @@ export class Resources {
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
+  public static readonly chatGitRepositoriesStorageKey: string = "teamrun.chatGitRepositories";
   public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
+  public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
   public static readonly defaultChoiceField: string = "defaultChoice";
   public static readonly chatChoicesField: string = "chats";
