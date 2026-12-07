@@ -103,11 +103,11 @@ export class OrganizationToolsTests {
   }
 
   @TestMethod
-  public async opensTheReportsChatAndSendsThereAsTheCallersTurnAskingWithItsOwnName(): Promise<void> {
+  public async opensTheReportsChatAndSendsThereAsTheCallersTurnAskingWithItsOwnNameAndAlwaysWakingIt(): Promise<void> {
     const handler = new RecordingMethod(() => Promise.resolve({ organizationId: "o1", chatId: "c7", made: true }));
     const sends = new ScriptedSends();
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
-    const call = OrganizationToolsTests.callOf("c1/t1", { teammate_id: "t2", text: "Please review @Bo", wake_when_done: true }, permissions);
+    const call = OrganizationToolsTests.callOf("c1/t1", { teammate_id: "t2", text: "Please review @Bo" }, permissions);
 
     const result = await OrganizationToolsTests.toolOf(handler, sends).handleAsync(call);
     await OrganizationToolsTests.toolOf(handler, sends).handleAsync(OrganizationToolsTests.callOf("c1/t1",
@@ -115,7 +115,7 @@ export class OrganizationToolsTests {
 
     Assert.areEqual(JSON.stringify([{ teammateId: "t1", reportId: "t2", organizationId: null }, { teammateId: "t1", reportId: "t2", organizationId: "o1" }]),
       JSON.stringify(handler.payloads));
-    Assert.areEqual(JSON.stringify([["c7", "Please review @Bo", ["t2"], "token-1", true], ["c7", "Next", [], "token-1", false]]),
+    Assert.areEqual(JSON.stringify([["c7", "Please review @Bo", ["t2"], "token-1", true], ["c7", "Next", [], "token-1", true]]),
       JSON.stringify(sends.sent.map(t => [t.chatId, t.text, t.mentionedTeammateIds, t.senderToken, t.wakeWhenDone])));
     Assert.areEqual("teamrun.messageReport,teamrun.messageReport", permissions.requests.map(t => t.action).join(","));
     Assert.areEqual(JSON.stringify({ organizationId: "o1", chatId: "c7", made: true, sent: sends.result.toJson() }), result.content[0]?.value);
@@ -123,6 +123,8 @@ export class OrganizationToolsTests {
     Assert.isTrue(call.hasMarkedSending);
     const schema = JSON.stringify(TeamRunChanges.messageReport.inputSchema);
     Assert.isTrue(schema.includes("\"required\":[\"teammate_id\",\"text\"]"), schema);
+    Assert.isFalse(schema.includes("wake_when_done"), schema);
+    Assert.isTrue(TeamRunChanges.messageReport.description.includes("a new turn always brings the replies' last text"), TeamRunChanges.messageReport.description);
     Assert.areEqual("Medium", TeamRunChanges.messageReport.risk?.default);
   }
 
@@ -164,6 +166,7 @@ export class OrganizationToolsTests {
       new TeammatePlacement("t9", OrganizationParent.teammate("t1"), 0)]),
     new Organization("o2", "Lab", null, 1, at, at, [], [], [new TeammatePlacement("t1", OrganizationParent.person, 0)]),
     new Organization("o3", "Shop", null, 2, at, at, [], [], [new TeammatePlacement("t2", OrganizationParent.person, 0)]));
+
     return new OrganizationReadTool(services.organizationService, services.teammatesService);
   }
 
@@ -210,11 +213,13 @@ class ScriptedSends implements ISenderSends {
 
   public sendAllowedAsync(params: MessageSendParams): Promise<MessageSendResult> {
     this.sent.push(params);
+
     return Promise.resolve(this.result);
   }
 
   public announceSend(): string | null {
     this.announced += 1;
+
     return `send-${this.announced}`;
   }
 

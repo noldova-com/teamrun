@@ -1654,7 +1654,7 @@ export declare class TeamRunChanges {
   /**
    * `teamrun_message_report`: sends `text` to the Organization chat of `teammate_id`, a direct report of the calling teammate, in
    * `organization_id` or the first organization where it reports to the caller, making the chat when there is none; it asks as `send` does,
-   * and takes `wake_when_done` as `send` does.
+   * and always wakes the calling turn with a new turn once the replies, and their hand-offs in that chat, have ended, so it takes no `wake_when_done`.
    */
   public static readonly messageReport: IToolDescriptor;
 }
@@ -1811,14 +1811,16 @@ export declare class SendTool implements IToolHandler {
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 
   /**
-   * Sends the call's `text` and `wake_when_done` to a chat, as `handleAsync` does, with the permission request naming the given tool.
+   * Sends the call's `text` to a chat, as `handleAsync` does, with the permission request naming the given tool.
    * @param call The call.
    * @param chatId The chat.
    * @param tool The tool name the permission request's action names.
+   * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
+   * `teamrun_message_report`.
    * @returns The send's result.
    * @throws ToolFailureException as `handleAsync` does.
    */
-  public sendToAsync(call: ToolCall, chatId: string, tool: string): Promise<JsonObject>;
+  public sendToAsync(call: ToolCall, chatId: string, tool: string, isWaking: boolean): Promise<JsonObject>;
 }
 
 /**
@@ -1884,7 +1886,7 @@ export declare class ReportTool implements IToolHandler {
   public constructor(moduleId: string, handler: IMethodHandler, send: SendTool);
 
   /**
-   * Opens the report's chat and sends to it.
+   * Opens the report's chat and sends to it, always waking the calling turn once the replies end.
    * @param call The call.
    * @returns The `organizationId`, `chatId` and `made` of the chat and the send's result as `sent`, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for the default teammate; the method's failure as `MethodFailures.ofRefusable` gives it, such as a teammate

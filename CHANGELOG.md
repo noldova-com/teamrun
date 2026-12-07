@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Changed
+
+- **Leads hear back from their reports:** a teammate that hands work to one of its direct reports with `teamrun_message_report` is always woken with a new turn and the replies' last text once they, and their hand-offs in that chat, end; the tool no longer takes `wake_when_done`, and `teamrun_send_message` still wakes only when asked (#678).
+
 ### Fixed
 
 - **Chat titles:** a chat's automatic title is in its first message's language, with no label such as "Titre de chat :", or the first characters stay (#624).
