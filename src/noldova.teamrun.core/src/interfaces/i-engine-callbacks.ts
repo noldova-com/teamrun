@@ -61,4 +61,5 @@ export interface IEngineCallbacks {
   createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings): ReplyRun;
   releaseWake(item: ReplyWork): void;
   runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]>;
+  resolveProviderAsync(requested: RequestedSettings, providerId: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
 }
