@@ -544,7 +544,7 @@ describe("ReplyHistoryComponent", () => {
     const viewport = element().querySelector<HTMLElement>(".nol-virtual-list-viewport") as HTMLElement;
     viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight - 200;
-    await settle();
+    await Wait.until(() => expect(element().querySelector(".nol-virtual-list-jump-shown")).not.toBeNull());
     await settle();
     const top = viewport.scrollTop;
     const shown = [...element().querySelectorAll<HTMLElement>("[data-nol-row]")].filter(t => t.getBoundingClientRect().bottom > viewport.getBoundingClientRect().top);
