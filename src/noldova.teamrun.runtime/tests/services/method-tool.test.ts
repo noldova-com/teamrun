@@ -12,18 +12,18 @@ import {
   type IToolCallPermissions,
   MethodFailureException,
   PermissionDecision,
-  type RequestContext,
   ToolCall,
   ToolFailureException
 } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import type { JsonObject } from "@noldova/context.json";
 import type { IOrganizationService } from "@noldova/teamrun.core";
 import { Conversation, Department, Harness, NodeType, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
 import { MethodTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
 import { FakeOrganizationService } from "../fixtures/fake-organization-service.fixture.js";
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js";
 
 @TestClass
@@ -43,7 +43,7 @@ export class MethodToolTests {
       .handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c2", title: "Known bugs" }, permissions));
 
     Assert.areEqual(JSON.stringify([{ title: null, projectId: "p1" }]), JSON.stringify(handler.payloads));
-    const [context] = handler.contexts;
+    const [context] = handler.requests;
     Assert.isDefined(context);
     Assert.areEqual(JSON.stringify(["teamrun.tools", 0]), JSON.stringify([context.client, context.connection]));
     Assert.isTrue(context.signal === call.signal);
@@ -797,24 +797,6 @@ class FirstFindOrganizationService extends FakeOrganizationService {
     const organization = this.found ? null : await super.findAsync(organizationId);
     this.found = true;
     return organization;
-  }
-}
-
-class RecordingMethod implements IMethodHandler {
-  public readonly contexts: RequestContext[] = [];
-  private readonly answer: () => Promise<JsonValue>;
-
-  public constructor(answer: () => Promise<JsonValue>) {
-    this.answer = answer;
-  }
-
-  public get payloads(): JsonObject[] {
-    return this.contexts.map(t => JsonReader.fromValue(t.payload).toJson());
-  }
-
-  public handleAsync(context: RequestContext): Promise<JsonValue> {
-    this.contexts.push(context);
-    return this.answer();
   }
 }
 

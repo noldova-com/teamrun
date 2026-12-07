@@ -9,16 +9,30 @@
 import { ShellClients } from "@noldova/desktop.protocol";
 import { ClientClosure, type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonValue } from "@noldova/context.json";
+import type { IWindowsService } from "@noldova/teamrun.core";
 import type { WindowIdParams } from "@noldova/teamrun.protocol";
 import { WindowClients } from "@noldova/teamrun.runtime";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
+class ClosingWindows implements Pick<IWindowsService, "close"> {
+  private readonly closed: string[];
+
+  public constructor(closed: string[]) {
+    this.closed = closed;
+  }
+
+  public close(params: WindowIdParams): void {
+    this.closed.push(params.windowId);
+  }
+}
 
 @TestClass
 export class WindowClientsTests {
   @TestMethod
   public async forgetsATeamRunWindowWhenAnotherPageReportsFromItsWindowAndKeepsOneThatReportsAgain(): Promise<void> {
     const closed: string[] = [];
-    const clients = new WindowClients(WindowClientsTests.method([]), WindowClientsTests.windows(closed));
+    const clients = new WindowClients(WindowClientsTests.method([]), new ClosingWindows(closed));
 
     await clients.handleAsync(WindowClientsTests.report("w1", 2, 7));
     await clients.handleAsync(WindowClientsTests.report("w1", 2, 7));
@@ -34,7 +48,7 @@ export class WindowClientsTests {
   @TestMethod
   public async keepsEveryTeamRunWindowThatReportsWithoutADesktopWindowUntilItsConnectionCloses(): Promise<void> {
     const closed: string[] = [];
-    const clients = new WindowClients(WindowClientsTests.method([]), WindowClientsTests.windows(closed));
+    const clients = new WindowClients(WindowClientsTests.method([]), new ClosingWindows(closed));
 
     await clients.handleAsync(WindowClientsTests.report("w1", 2, null));
     await clients.handleAsync(WindowClientsTests.report("w2", 2, null));
@@ -48,7 +62,7 @@ export class WindowClientsTests {
   @TestMethod
   public async forgetsTheTeamRunWindowsOfAClosedWindowOrConnectionOnce(): Promise<void> {
     const closed: string[] = [];
-    const clients = new WindowClients(WindowClientsTests.method([]), WindowClientsTests.windows(closed));
+    const clients = new WindowClients(WindowClientsTests.method([]), new ClosingWindows(closed));
     await clients.handleAsync(WindowClientsTests.report("w1", 2, 7));
     await clients.handleAsync(WindowClientsTests.report("w2", 2, 8));
     await clients.handleAsync(WindowClientsTests.report("w3", 3, 7));
@@ -66,9 +80,9 @@ export class WindowClientsTests {
   public async answersThroughItsMethodAndKeepsNoClientForAReportItsMethodRefuses(): Promise<void> {
     const closed: string[] = [];
     const requests: RequestContext[] = [];
-    const refusing: IMethodHandler = { handleAsync: () => Promise.reject(new Error("Refused.")) };
-    const clients = new WindowClients(WindowClientsTests.method(requests), WindowClientsTests.windows(closed));
-    const refused = new WindowClients(refusing, WindowClientsTests.windows(closed));
+    const refusing = RecordingMethod.refusing(new Error("Refused."));
+    const clients = new WindowClients(WindowClientsTests.method(requests), new ClosingWindows(closed));
+    const refused = new WindowClients(refusing, new ClosingWindows(closed));
     const request = WindowClientsTests.report("w1", 2, 7);
 
     const payload = await clients.handleAsync(request);
@@ -77,21 +91,13 @@ export class WindowClientsTests {
 
     Assert.areEqual("{\"answered\":true}", JSON.stringify(payload));
     Assert.isTrue(requests.length === 1 && requests[0] === request);
-    Assert.areEqual("Refused.", (error as Error).message);
+    Assert.isInstanceOf(error, Error);
+    Assert.areEqual("Refused.", error.message);
     Assert.areEqual("[]", JSON.stringify(closed));
   }
 
   private static method(requests: RequestContext[]): IMethodHandler {
-    return {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        requests.push(request);
-        return Promise.resolve({ answered: true });
-      }
-    };
-  }
-
-  private static windows(closed: string[]): { close(params: WindowIdParams): void } {
-    return { close: t => void closed.push(t.windowId) };
+    return RecordingMethod.answering({ answered: true }, requests);
   }
 
   private static report(windowId: string, connection: number, window: number | null): RequestContext {

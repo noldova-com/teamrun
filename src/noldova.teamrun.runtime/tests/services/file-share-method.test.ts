@@ -7,34 +7,75 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { type GrantedFile, type IFileShareOptions, type IMethodHandler, type IRuntimeFiles, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import { type GrantedFile, type IFileShareOptions, type IMethodHandler, type IRuntimeFiles, type IRuntimePartContext, MethodFailureException, RequestContext }
+  from "@noldova/desktop.runtime";
+import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonValue } from "@noldova/context.json";
 import { MessageAttachment } from "@noldova/teamrun.protocol";
 import { FileShareMethod } from "@noldova/teamrun.runtime";
 
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
+class FileShare {
+  public readonly file: string;
+  public readonly request: RequestContext;
+  public readonly options: IFileShareOptions | undefined;
+
+  public constructor(file: string, request: RequestContext, options: IFileShareOptions | undefined) {
+    this.file = file;
+    this.request = request;
+    this.options = options;
+  }
+}
+
+class SharingFiles implements IRuntimeFiles, Pick<IRuntimePartContext, "files"> {
+  public static readonly grant: string = "0123456789abcdef0123456789abcdef";
+  private readonly refusal: Error | null;
+  public readonly shares: FileShare[] = [];
+
+  public constructor(refusal: Error | null = null) {
+    this.refusal = refusal;
+  }
+
+  public get files(): IRuntimeFiles {
+    return this;
+  }
+
+  public redeemAsync(): Promise<GrantedFile> {
+    return Promise.reject(new Error("The test redeems no grants."));
+  }
+
+  public shareAsync(file: string, request: RequestContext, options?: IFileShareOptions): Promise<string> {
+    this.shares.push(new FileShare(file, request, options));
+
+    return Object.isNull(this.refusal) ? Promise.resolve(SharingFiles.grant) : Promise.reject(this.refusal);
+  }
+}
+
 @TestClass
 export class FileShareMethodTests {
-  private static readonly grant: string = "0123456789abcdef0123456789abcdef";
   private static readonly attachment: MessageAttachment = new MessageAttachment("shot.png", "image/png", 5, "/data/attachments/drafts/c1/shot.png");
 
   @TestMethod
   public async sharesTheFileItsMethodFindsWithThePageThatAskedAsItsMediaTypeAndAnswersOnlyTheGrant(): Promise<void> {
-    const shares: [string, RequestContext, IFileShareOptions | undefined][] = [];
+    const files = new SharingFiles();
     const request = FileShareMethodTests.request();
 
-    const payload = await new FileShareMethod(FileShareMethodTests.method(), FileShareMethodTests.context(shares)).handleAsync(request);
+    const payload = await new FileShareMethod(FileShareMethodTests.method(), files).handleAsync(request);
 
-    Assert.areEqual(JSON.stringify({ grant: FileShareMethodTests.grant }), JSON.stringify(payload));
-    Assert.areEqual(JSON.stringify([[FileShareMethodTests.attachment.path, { mediaType: "image/png", lifetime: 600000 }]]), JSON.stringify(shares.map(t => [t[0], t[2]])));
-    Assert.isTrue(shares[0]![1] === request);
+    Assert.areEqual(JSON.stringify({ grant: SharingFiles.grant }), JSON.stringify(payload));
+    Assert.areEqual(JSON.stringify([[FileShareMethodTests.attachment.path, { mediaType: "image/png", lifetime: 600000 }]]),
+      JSON.stringify(files.shares.map(t => [t.file, t.options])));
+    const [share] = files.shares;
+    Assert.isDefined(share);
+    Assert.isTrue(share.request === request);
   }
 
   @TestMethod
   public async passesDesktopCoresRefusalOfTheShareOnAsItIs(): Promise<void> {
     const refusal = new MethodFailureException(new Failure(FailureCode.InvalidParams, "The file is outside the module's folders."));
 
-    const error = await new FileShareMethod(FileShareMethodTests.method(), FileShareMethodTests.context([], refusal))
+    const error = await new FileShareMethod(FileShareMethodTests.method(), new SharingFiles(refusal))
       .handleAsync(FileShareMethodTests.request()).then(() => null, (t: unknown) => t);
 
     Assert.isTrue(error === refusal);
@@ -42,30 +83,19 @@ export class FileShareMethodTests {
 
   @TestMethod
   public async sharesNothingWhenItsMethodRefusesAndPassesTheRefusalOn(): Promise<void> {
-    const shares: [string, RequestContext, IFileShareOptions | undefined][] = [];
+    const files = new SharingFiles();
     const refusal = new MethodFailureException(new Failure(FailureCode.NotFound, "The attachment's file is gone or changed since it was saved."));
-    const method: IMethodHandler = { handleAsync: (): Promise<JsonValue> => Promise.reject(refusal) };
+    const method = RecordingMethod.refusing(refusal);
 
-    const error = await new FileShareMethod(method, FileShareMethodTests.context(shares)).handleAsync(FileShareMethodTests.request())
+    const error = await new FileShareMethod(method, files).handleAsync(FileShareMethodTests.request())
       .then(() => null, (t: unknown) => t);
 
     Assert.isTrue(error === refusal);
-    Assert.areEqual(0, shares.length);
+    Assert.areEqual(0, files.shares.length);
   }
 
   private static method(): IMethodHandler {
-    return { handleAsync: (): Promise<JsonValue> => Promise.resolve(FileShareMethodTests.attachment.toJson()) };
-  }
-
-  private static context(shares: [string, RequestContext, IFileShareOptions | undefined][], refusal: Error | null = null): { readonly files: IRuntimeFiles } {
-    const files: IRuntimeFiles = {
-      redeemAsync: (): Promise<GrantedFile> => Promise.reject(new Error("The test redeems no grants.")),
-      shareAsync: (file: string, request: RequestContext, options?: IFileShareOptions): Promise<string> => {
-        shares.push([file, request, options]);
-        return Object.isNull(refusal) ? Promise.resolve(FileShareMethodTests.grant) : Promise.reject(refusal);
-      }
-    };
-    return { files };
+    return RecordingMethod.answering(FileShareMethodTests.attachment.toJson());
   }
 
   private static request(): RequestContext {

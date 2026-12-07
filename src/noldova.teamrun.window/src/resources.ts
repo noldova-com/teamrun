@@ -103,6 +103,7 @@ export class Resources {
   public static readonly removeAttachmentLabel: string = "Remove attachment";
   public static readonly attachmentLimitExceeded: string = "Attach up to 10 files: 10 MiB per image and 100 MiB per file.";
   public static readonly attachmentReadFailed: string = "The attachment could not be read. Try adding it again.";
+  public static readonly attachmentLinkRefused: string = "The attachment can't be kept: the attachments folder, or a folder or file in it, is reached through a link to a network share or a device, or one TeamRun can't read. Replace that link with a folder on this computer, then send again.";
   public static readonly draftNotSaved: string = "The unsent message could not be saved.";
   public static readonly draftStale: string = "Another window changed the unsent message since this one read it.";
   public static readonly draftUnreadable: string = "The unsent message could not be read, so what is written here is not kept.";
@@ -603,6 +604,10 @@ export class Resources {
   public static readonly activitySlot: string = "activity";
   public static readonly stepsSlot: string = "steps";
   public static readonly filesSlot: string = "files";
+  public static readonly clippedFilesSlot: string = "clippedFiles";
+  public static readonly loadingRestLabel: string = "Loading the rest…";
+  public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
+  public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly attachedImagesSlot: string = "attachedImages";
@@ -2820,6 +2825,10 @@ export class Resources {
 
   public static formatImageSlot(key: number): string {
     return `image-${key}`;
+  }
+
+  public static formatClippedSlot(key: number): string {
+    return `clipped-${key}`;
   }
 
   public static formatPlanProgress(done: number, total: number): string {

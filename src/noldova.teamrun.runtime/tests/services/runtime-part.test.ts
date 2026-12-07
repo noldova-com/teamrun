@@ -169,6 +169,7 @@ import { OpenPermissionCenter } from "../fixtures/open-permission-center.fixture
 import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
+import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RecordingTerminalOwners } from "../fixtures/recording-terminal-owners.fixture.js";
 import { RefusingServer } from "../fixtures/refusing-server.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
@@ -1267,9 +1268,9 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    context.tools.registry.register("notes", new ToolDescriptor(RuntimePartTests.notesTool, ["notes_delete"]), {
-      handleAsync: async t => new ToolResult([ToolContent.fromText((await t.requestPermissionAsync(RuntimePartTests.notesRequest)).decision, null)])
-    }, ["notes_delete"], context.log);
+    context.tools.registry.register("notes", new ToolDescriptor(RuntimePartTests.notesTool, ["notes_delete"]),
+      new RecordingTool(async t => new ToolResult([ToolContent.fromText((await t.requestPermissionAsync(RuntimePartTests.notesRequest)).decision, null)])),
+      ["notes_delete"], context.log);
     const created: JsonValue[] = [];
     context.onPublished = (name, payload) => {
       if (name !== "teamrun.approvalCreated")
