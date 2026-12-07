@@ -8,6 +8,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
@@ -54,6 +55,7 @@ import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import type { FakeTurnToolSession } from "../../fixtures/fake-turn-tool-session.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 
 @TestClass
@@ -438,6 +440,47 @@ export class WakeTurnsTests {
     Assert.areEqual(2, tools.opened.length);
     Assert.areEqual(1, tools.opened[1]?.ends);
     Assert.areEqual(MessageStatus.Failed, (await host.messages.findAsync(woken?.id ?? String.empty))?.status);
+  }
+
+  @TestMethod
+  public async ignoresAFailedFollowOfAWakeRunAheadSoTheRunningReplyCarriesOnAndTheWakeReplyFails(): Promise<void> {
+    const tools = new FakeTurnToolSessions();
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, tools);
+    const conversation = await host.createConversationAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice run the tests", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = true;
+    const running = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice check the logs", null, null, [], [alice.id]));
+    const own = running.replies[0];
+    Assert.isDefined(own);
+    await host.adapter.requested(2);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    const refused = Promise.withResolvers<void>();
+    const opening = mock.method(tools, "open", (): FakeTurnToolSession => {
+      refused.resolve();
+      throw new RangeError("The tools could not open.");
+    });
+    try {
+      const wake = await listener.onWakeAsync(new TurnWake("item-1", "npm test"));
+      Assert.isNotNull(wake);
+      await refused.promise;
+      const shown = (await WakeTurnsTests.afterAsync(host, conversation.id, own.sequence))[0];
+      Assert.isDefined(shown);
+
+      Assert.areEqual(MessageStatus.Running, (await host.messages.findAsync(own.id))?.status);
+
+      await host.engine.cancelAsync(new MessageIdParams(own.id));
+      const failed = await Assert.throwsAsync(() => host.engine.waitForIdle(), RangeError);
+
+      Assert.areEqual("The tools could not open.", failed.message);
+      Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(own.id))?.status);
+      Assert.areEqual(MessageStatus.Failed, (await host.messages.findAsync(shown.id))?.status);
+    }
+    finally {
+      opening.mock.restore();
+    }
   }
 
   @TestMethod
