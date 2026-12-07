@@ -715,7 +715,7 @@ The app carries these third-party files, each under its own license:
 - `app/assets/dictionaries/en-US-10-1.bdic`, the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` beside it, built in the form the Hunspell dictionaries' `HUNSPELL-DICTIONARIES-COPYING.txt` covers: GPL 2.0, LGPL 2.1, MPL 1.1 or LGPL 3.0.
 - `app/assets/licenses/third-party`, the license texts of `@xterm/addon-serialize`, `@xterm/headless` (MIT, the xterm.js authors) and `standardwebhooks` (MIT, Svix), which the app ships and whose packages carry no license file of their own.
 
-The AI providers, Angular, Electron, GitHub, Hunspell, Linux, macOS, npm, Vitest, Windows and the other product names used here are names of their owners.
+The AI providers, Angular, Azure DevOps, Electron, GitHub, Hunspell, Linux, macOS, npm, Vitest, Windows and the other product names used here are names of their owners.
 
 ## Trademarks
 
