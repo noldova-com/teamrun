@@ -393,11 +393,23 @@ describe("HistoryMessageComponent", () => {
       new MessageAttachment("chart.png", "image/png", 13_800, "D:/data/attachments/chart.png", 1200, 900),
       new MessageAttachment("notes.txt", "text/plain", 2048, "D:/data/attachments/notes.txt")
     ];
+    const viewer = ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard));
+    const read = viewer.loadAsync.bind(viewer);
+    let started: (load: Promise<HTMLImageElement | null>) => void = () => undefined;
+    const loaded = new Promise<HTMLImageElement | null>(resolve => {
+      started = load => resolve(load);
+    });
+    vi.spyOn(viewer, "loadAsync").mockImplementation(image => {
+      const load = read(image);
+      started(load);
+      return load;
+    });
     render(new Message("m5", "c1", 4, author, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the chart.")], provenance, SampleData.timestamp,
       Object.isNull(provenance) ? null : SampleData.timestamp, SampleData.timestamp, attachments));
 
-    await Wait.until(() => expect(element().querySelector(".nol-teamrun-image")).not.toBeNull());
+    await Wait.settled(loaded, "The attached image's load");
     fixture.detectChanges();
+    expect(element().querySelector(".nol-teamrun-image")).not.toBeNull();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const frame = box(".nol-teamrun-image-frame");
     const area = box(column);
