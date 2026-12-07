@@ -2477,9 +2477,11 @@ export declare class EventForwarder implements IEventListener {
  * does not fit, the arrays under its payload cut from their ends, the shortest that holds the excess first, else the longest, and then its
  * objects' fields from their ends the same way, each only when emptying it frees more than its entry in `cuts` adds, and each named with
  * its full count in its `cuts`; if it is still over that length, its whole payload is cut, named by one entry.
+ * A `MessageCutRead` range has its strings longer than `Resources.contentClipLength` (protocol), and its longest ones until it fits that
+ * length, cut to their previews, each named in its `clips` by its path in the detail.
  * @remarks
  * Runs only at the runtime's edge, so the engine and its tools in the runtime keep the full values; a window reads a clipped value whole
- * with `MessageContentRead`, and a cut message's later details with `MessageDetailsPage`.
+ * with `MessageContentRead`, a cut array or object's rest with `MessageCutRead`, and a cut message's later details with `MessageDetailsPage`.
  */
 export declare class WireContent {
   /**

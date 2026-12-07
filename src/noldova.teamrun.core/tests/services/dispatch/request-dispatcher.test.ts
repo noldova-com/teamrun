@@ -933,6 +933,21 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async readsACutArrayThroughItsMethod(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync(await host.openProjectAsync());
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running,
+      [new MessageDetail(0, DetailKind.Command, "$ run", { cells: [1, 2, 3] }, "t")], provenance, "t", "t", null));
+
+    const read = await RequestDispatcherTests.succeed(host, MethodName.MessageCutRead, new MessageContentReadParams("reply", 0, "$.\"payload\".\"cells\"", 1).toJson());
+    const missing = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageCutRead, new MessageContentReadParams("reply", 0, "$.\"payload\".\"other\"", 0).toJson()));
+
+    Assert.areEqual(JSON.stringify({ value: [2, 3], next: 3, isEnd: true }), JSON.stringify(read));
+    Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
+  }
+
+  @TestMethod
   public async dispatchesASignInAndItsCancel(): Promise<void> {
     await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();

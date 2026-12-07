@@ -47,6 +47,7 @@ Run the AppImage with `--command-line`; no window opens:
 | `move-chat` | Moves a chat to another project. |
 | `delete-chat` | Deletes a chat and its messages. |
 | `list-messages` | Shows a chat's latest messages, 20 by default; `--limit` and `--before` page back. Your own show as `User`. |
+| `read-cut` | Reads, as JSON, the rest of a long list or many fields that a message's step had cut to fit, from `--offset` on. `list-messages` names each cut with the message, its `--detail` and its path. |
 
 ```sh
 teamrun teamrun search release notes --limit 5

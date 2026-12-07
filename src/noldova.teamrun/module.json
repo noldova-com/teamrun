@@ -25,7 +25,7 @@
       "teamrun.panelAnswered", "teamrun.providerOwnMcpServerList", "teamrun.sharedMcpServerList", "teamrun.sharedMcpServerCreate", "teamrun.sharedMcpServerUpdate",
       "teamrun.sharedMcpServerDelete", "teamrun.sharedMcpProviderSet", "teamrun.sharedMcpTeammateSet", "teamrun.sharedMcpSecretSet",
       "teamrun.sharedMcpSignInStart", "teamrun.sharedMcpSignOut",
-      "teamrun.messageDetailsAfter", "teamrun.messageDetailsPage", "teamrun.messageContentRead", "teamrun.computerUseGrantList", "teamrun.computerUseGrantRevoke", "teamrun.outsideConnectionRead", "teamrun.outsideTokenReset", "teamrun.teammateWorkRead",
+      "teamrun.messageDetailsAfter", "teamrun.messageDetailsPage", "teamrun.messageContentRead", "teamrun.messageCutRead", "teamrun.computerUseGrantList", "teamrun.computerUseGrantRevoke", "teamrun.outsideConnectionRead", "teamrun.outsideTokenReset", "teamrun.teammateWorkRead",
       "teamrun.waitingMessageAdd", "teamrun.waitingMessageList", "teamrun.waitingMessageEdit", "teamrun.waitingMessageRemove",
       "teamrun.waitingMessageSendNow",
       "teamrun.pageOpen", "teamrun.pageRead", "teamrun.pageRestore", "teamrun.pageList", "teamrun.pageEditedList"
@@ -66,7 +66,7 @@
     ],
     "cliCommands": [
       "teamrun.listProjects", "teamrun.openFolder", "teamrun.forgetProject", "teamrun.listChats", "teamrun.newChat", "teamrun.renameChat",
-      "teamrun.deleteChat", "teamrun.moveChat", "teamrun.search", "teamrun.listMessages", "teamrun.send", "teamrun.cancel", "teamrun.rewind", "teamrun.listApprovals", "teamrun.listProviders", "teamrun.checkProvider",
+      "teamrun.deleteChat", "teamrun.moveChat", "teamrun.search", "teamrun.listMessages", "teamrun.readCut", "teamrun.send", "teamrun.cancel", "teamrun.rewind", "teamrun.listApprovals", "teamrun.listProviders", "teamrun.checkProvider",
       "teamrun.addProvider", "teamrun.removeProvider", "teamrun.listModels", "teamrun.liveCheck", "teamrun.listTeammates"
     ]
   }

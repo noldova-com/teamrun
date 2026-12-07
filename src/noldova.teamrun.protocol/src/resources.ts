@@ -487,6 +487,7 @@ export class Resources {
   public static readonly contentPathEscapedPattern: RegExp = /\\(["\\])/gu;
   public static readonly contentPathPattern: RegExp = /^\$(?:\."(?:[^"\\]|\\["\\])*"|\[\d+\])+$/u;
   public static readonly contentPathSegmentPattern: RegExp = /\."((?:[^"\\]|\\["\\])*)"|\[(\d+)\]/gu;
+  public static readonly invalidCutRangeValue: string = "A cut range holds an array or an object.";
   public static readonly invalidContentPath: string = "A content path is a JSON path from the item's root, such as $.\"payload\".\"output\".";
   public static readonly contentClipLength: number = 262_144;
   public static readonly contentPreviewLength: number = 4_096;

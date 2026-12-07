@@ -22,9 +22,10 @@ export class MessageDetail {
   public readonly createdAt: string;
   public readonly parentSequence: number | null;
   public readonly clips: readonly ContentClip[];
+  public readonly cuts: readonly ContentClip[];
 
   public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence: number | null = null,
-    clips: readonly ContentClip[] = []) {
+    clips: readonly ContentClip[] = [], cuts: readonly ContentClip[] = []) {
     if (!Number.isInteger(sequence) || sequence < 0)
       throw new ArgumentOutOfRangeException(Resources.sequenceField, sequence);
     if (!Object.isNull(parentSequence) && (!Number.isInteger(parentSequence) || parentSequence < 0 || parentSequence >= sequence))
@@ -40,10 +41,15 @@ export class MessageDetail {
     this.createdAt = createdAt;
     this.parentSequence = parentSequence;
     this.clips = [...clips];
+    this.cuts = [...cuts];
   }
 
   public get isNested(): boolean {
     return !Object.isNull(this.parentSequence);
+  }
+
+  public get isPartial(): boolean {
+    return this.clips.length > 0 || this.cuts.length > 0;
   }
 
   public static fromJson(value: unknown, path?: string): MessageDetail {
@@ -55,7 +61,8 @@ export class MessageDetail {
       reader.readValue(Resources.payloadField),
       reader.readNonBlankString(Resources.createdAtField),
       reader.hasField(Resources.parentSequenceField) ? reader.readNullableInteger(Resources.parentSequenceField) : null,
-      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromJson(t.toJson(), t.path)) : []);
+      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromJson(t.toJson(), t.path)) : [],
+      reader.hasField(Resources.cutsField) ? reader.readObjectArray(Resources.cutsField).map(t => ContentClip.fromJson(t.toJson(), t.path)) : []);
   }
 
   public toJson(): JsonObject {
@@ -66,7 +73,8 @@ export class MessageDetail {
       [Resources.payloadField]: this.payload,
       [Resources.createdAtField]: this.createdAt,
       ...(Object.isNull(this.parentSequence) ? {} : { [Resources.parentSequenceField]: this.parentSequence }),
-      ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) })
+      ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) }),
+      ...(this.cuts.length === 0 ? {} : { [Resources.cutsField]: this.cuts.map(t => t.toJson()) })
     };
   }
 }

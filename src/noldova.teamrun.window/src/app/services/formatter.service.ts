@@ -426,7 +426,7 @@ export class FormatterService {
     isAwaiting: boolean = false, isAsking: boolean = false, asked: readonly PermissionPayload[] = [], messageId: string | null = null,
     clipped: ClippedContentService | null = null): ToolCall {
     const detail = entry.detail;
-    const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.clips.length > 0 ? [t.sequence] : []);
+    const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     const browser = BrowserStep.of(detail.payload);
     const isDenied = FormatterService.isDenied(detail) || (!Object.isNull(entry.result) && FormatterService.isDenied(entry.result)) || browser?.isDenied === true;
     const payload = FormatterService.payloadOf(detail);
@@ -474,7 +474,7 @@ export class FormatterService {
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
     const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result)].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
-    const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.clips.length > 0 ? [t.sequence] : []);
+    const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
