@@ -12,7 +12,7 @@ import {
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { NameOrder, ProviderAbility, type Teammate } from "@noldova/teamrun.protocol";
+import { type Conversation, NameOrder, ProviderAbility, type Teammate } from "@noldova/teamrun.protocol";
 import {
   DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent,
   MenuTriggerDirective, TooltipDirective
@@ -55,14 +55,15 @@ export class ConversationMembersComponent {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
-  private readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, inject(DialogService));
+  protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, inject(DialogService));
   private readonly folderIdPrefix: string = `nol-teamrun-folder-${ConversationMembersComponent.nextId++}`;
 
   public readonly conversationId: InputSignal<string> = input.required<string>();
 
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
-  protected readonly attachedFolder: Signal<string | null> = computed(() => this.store.conversation(this.conversationId())?.attachedFolder ?? null);
+  protected readonly conversation: Signal<Conversation | null> = computed(() => this.store.conversation(this.conversationId()));
+  protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
   protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
@@ -167,12 +168,6 @@ export class ConversationMembersComponent {
   protected async removeFolder(folder: string): Promise<void> {
     this.foldersTrigger().toggle();
     await this.store.removeFolder(this.conversationId(), folder);
-  }
-
-  protected async replaceFolder(): Promise<void> {
-    const conversation = this.store.conversation(this.conversationId());
-    if (!Object.isNull(conversation))
-      await this.placement.attachFolder(conversation);
   }
 
   protected async addFolder(): Promise<void> {

@@ -33,19 +33,21 @@ LICENSE file in the root directory of this source tree.
 </button>
 <ng-template #foldersMenu>
   <nol-menu class="nol-teamrun-folders-menu">
-    @if (attachedFolder(); as folder) {
-      <nol-menu-group [label]="resources.mainFolderLabel">
-        <div class="nol-teamrun-folder" [class.nol-teamrun-missing-folder]="isMainMissing()">
-          <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
-          <span class="nol-teamrun-folder-line">
-            <span class="nol-teamrun-folder-name" [id]="mainNameId" aria-hidden="true">{{ resources.formatFolderLine(folderNameOf(folder), isMainMissing()) }}</span>
-          </span>
-          <span class="nol-teamrun-folder-path" [id]="mainPathId" aria-hidden="true" [nolTooltip]="folder" [nolTooltipTruncated]="true">{{ folder }}</span>
-        </div>
-        <button nol-menu-item [label]="resources.replaceFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="replaceFolder()"></button>
-        <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="store.detachFolder(conversationId())"></button>
-      </nol-menu-group>
-      <nol-menu-separator />
+    @if (conversation(); as chat) {
+      @if (chat.attachedFolder; as folder) {
+        <nol-menu-group [label]="resources.mainFolderLabel">
+          <div class="nol-teamrun-folder" [class.nol-teamrun-missing-folder]="isMainMissing()">
+            <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
+            <span class="nol-teamrun-folder-line">
+              <span class="nol-teamrun-folder-name" [id]="mainNameId" aria-hidden="true">{{ resources.formatFolderLine(folderNameOf(folder), isMainMissing()) }}</span>
+            </span>
+            <span class="nol-teamrun-folder-path" [id]="mainPathId" aria-hidden="true" [nolTooltip]="folder" [nolTooltipTruncated]="true">{{ folder }}</span>
+          </div>
+          <button nol-menu-item [label]="resources.replaceFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="placement.attachFolder(chat)"></button>
+          <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="store.detachFolder(conversationId())"></button>
+        </nol-menu-group>
+        <nol-menu-separator />
+      }
     }
     @if (extraFolders().length > 0) {
       <nol-menu-group [label]="resources.extraFoldersLabel">
