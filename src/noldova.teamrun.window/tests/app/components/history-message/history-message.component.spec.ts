@@ -112,6 +112,7 @@ import { PlanStepShown } from "../../../fixtures/plan-step-shown.fixture";
 import { PlanTitleCase } from "../../../fixtures/plan-title-case.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { ReplyHeader } from "../../../fixtures/reply-header.fixture";
+import { ReplyLinePlace } from "../../../fixtures/reply-line-place.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -771,16 +772,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(shownTexts()).toEqual(["Over."]), MarkdownWait.coldImport);
     });
 
-    const lastShown = (): DOMRect => Required.of([...element().querySelectorAll<HTMLElement>(".nol-markdown-view, .run-toggle")]
-      .filter(t => Object.isNull(t.closest("nol-teamrun-activity-block"))).at(-1)).getBoundingClientRect();
-    const expectLineAtEnd = (): void => {
-      const footer = box(".nol-message-footer");
-      expect(box(".activity-line").top).toBeGreaterThanOrEqual(lastShown().bottom - 0.5);
-      const step = element().querySelector(".activity-step")?.getBoundingClientRect();
-      if (!Object.isUndefined(step))
-        expect(step.top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
-      expect((step ?? box(".activity-line")).bottom).toBeLessThanOrEqual(footer.top + 0.5);
-    };
+    const place = new ReplyLinePlace(element);
 
     it("keeps its Working line and live step under its newest text and step, just above its time and Stop row, as new texts and steps come and once it ends", async () => {
       render(running(ls, narration));
@@ -789,23 +781,23 @@ describe("HistoryMessageComponent", () => {
 
       expect(textOf(".activity-label")).toMatch(/^Working for/u);
       expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
-      expectLineAtEnd();
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit));
       await Wait.until(() => expect(element().querySelectorAll(".run-toggle")).toHaveLength(2));
       await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
-      expectLineAtEnd();
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit, detail(3, DetailKind.Text, "Checking.")));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit.", "Checking."]), MarkdownWait.coldImport);
-      expectLineAtEnd();
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit.", "Done."]), MarkdownWait.coldImport);
       await Wait.until(() => expect(textOf(".activity-label")).toMatch(/^Worked for/u));
 
       expect(element().querySelector(".activity-step")).toBeNull();
-      expectLineAtEnd();
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
     });
 
     it("keeps its Working line and live step above its texts and steps, running and finished, with only a reply's last text shown", async () => {
@@ -827,7 +819,7 @@ describe("HistoryMessageComponent", () => {
     it("moves its Working line between its top and its end at once as only a reply's last text is turned on and off while it works", async () => {
       render(running(ls, narration, edit));
       await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
-      expectLineAtEnd();
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
 
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       fixture.detectChanges();
@@ -839,7 +831,7 @@ describe("HistoryMessageComponent", () => {
       context.changeSetting(Resources.showLastTextOnlySetting, false);
       fixture.detectChanges();
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
-      expectLineAtEnd();
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
     });
 
     it("keeps its text in view in its place as its next step starts, folds that step into a run of its own after the text, and shows its answer after that run", async () => {
@@ -3083,16 +3075,18 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
       await Wait.until(() => expect(shown()).toEqual(["First a look.", "Then the rest."]), MarkdownWait.coldImport);
       await frames(() => textOf(".activity-step-title") === "> ls");
-      const rest = (): DOMRect => Required.of([...element().querySelectorAll(".nol-markdown-view")].find(t => t.textContent?.trim() === "Then the rest.")).getBoundingClientRect();
-      const tops = (): number[] => [box(".nol-markdown-view").top, box(".run-toggle").top, rest().top];
-      const working = tops();
+      const place = new ReplyLinePlace(element);
+      const working = place.topsTo("Then the rest.");
 
       await show(SampleData.withStatus(SampleData.reply, status, status === MessageStatus.Failed ? [...details, detail(3, DetailKind.Error, "The provider failed.")] : details));
       await Wait.until(() => expect(textOf(".activity-label")).toMatch(/^Worked for/u));
 
       expect(shown()).toEqual(["First a look.", "Then the rest."]);
-      tops().forEach((top, index) => AppearanceFixture.expectPixels(top, Required.of(working[index])));
-      expect(box(".activity-line").top).toBeGreaterThanOrEqual(rest().bottom - 0.5);
+      const ended = place.topsTo("Then the rest.");
+      AppearanceFixture.expectPixels(ended.firstText, working.firstText);
+      AppearanceFixture.expectPixels(ended.run, working.run);
+      AppearanceFixture.expectPixels(ended.lastText, working.lastText);
+      expect(box(".activity-line").top).toBeGreaterThanOrEqual(place.textBox("Then the rest.").bottom - 0.5);
       expect(box(".nol-message-footer").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
       expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
       await click(element().querySelector<HTMLButtonElement>(".run-toggle"));

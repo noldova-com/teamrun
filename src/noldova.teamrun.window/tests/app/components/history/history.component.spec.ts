@@ -1984,7 +1984,7 @@ describe("HistoryComponent", () => {
         .map(t => Object.isNull(t ?? null)))
         .toEqual([false, false]);
       expect(rows.replyOf("Started the build.")?.querySelector(".activity-line")).toBeNull();
-      await Wait.until(() => expect(rows.lineAtEndOf("The tests are running.")).toEqual([true, true]));
+      await Wait.until(() => expect([rows.isLineUnderText("The tests are running."), rows.isLineAboveTimeRow("The tests are running.")]).toEqual([true, true]));
       clock.advance(10_000);
       await Wait.until(() => expect(rows.replyOf("The tests are running.")?.querySelector(".activity-label")?.textContent?.trim())
         .toBe(Resources.formatWorkedFor("1m 40s")));

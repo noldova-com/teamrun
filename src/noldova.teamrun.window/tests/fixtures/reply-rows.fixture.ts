@@ -81,14 +81,20 @@ export class ReplyRows {
     return texts.slice(1).filter(t => t !== "Thanks.").map(t => this.workedOf(t));
   }
 
-  public lineAtEndOf(text: string): boolean[] {
+  public isLineUnderText(text: string): boolean {
     const row = this.replyOf(text);
     const newest = [...(row?.querySelectorAll(".nol-markdown-view") ?? [])].find(t => t.textContent?.trim() === text);
     const line = row?.querySelector(".activity-line");
-    const end = row?.querySelector(".activity-step") ?? line;
+
+    return !Object.isUndefined(newest) && !Object.isNullOrUndefined(line) && line.getBoundingClientRect().top >= newest.getBoundingClientRect().bottom - 0.5;
+  }
+
+  public isLineAboveTimeRow(text: string): boolean {
+    const row = this.replyOf(text);
+    const end = row?.querySelector(".activity-step") ?? row?.querySelector(".activity-line");
     const footer = row?.querySelector(".nol-message-footer");
-    return [!Object.isUndefined(newest) && !Object.isNullOrUndefined(line) && line.getBoundingClientRect().top >= newest.getBoundingClientRect().bottom - 0.5,
-      !Object.isNullOrUndefined(end) && !Object.isNullOrUndefined(footer) && end.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 0.5];
+
+    return !Object.isNullOrUndefined(end) && !Object.isNullOrUndefined(footer) && end.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 0.5;
   }
 
   public fontOf(line: HTMLElement | undefined): string {

@@ -57,6 +57,7 @@ export class StepLine {
 
   public isLineInView(): boolean {
     const line = this.view.slotOf(11)?.querySelector(".activity-line")?.getBoundingClientRect();
+
     return !Object.isUndefined(line) && line.top >= this.viewTop() && line.bottom <= this.viewBottom();
   }
 

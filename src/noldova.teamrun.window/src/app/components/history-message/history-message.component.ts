@@ -403,6 +403,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lineFollowers: Signal<readonly Message[]> = computed(() => {
     const head = this.lineHead();
     const groups = this.groups();
+
     return head === this.message() || Object.isNull(groups) ? this.followers() : groups.followersOf(head);
   });
   private readonly runningMember: Signal<Message | null> = computed(() => this.isActive() ? this.message()
@@ -412,6 +413,7 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.lineHead();
     const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(message.id) ? ReplyActivity.SavingCheckpoint
       : this.store.compactingReplies().has(message.id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(message.id) ? ReplyActivity.Thinking : null;
+
     return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers());
   });
   protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
