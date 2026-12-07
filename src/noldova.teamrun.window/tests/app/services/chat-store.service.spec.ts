@@ -1321,7 +1321,7 @@ describe("ChatStoreService", () => {
     expect([store.selectedConversationId(), store.selectedProjectId()]).toEqual(["c3", null]);
   });
 
-  it("marks only the chat being opened in a new tab while the chat selected stays in view, until its messages load", async () => {
+  it("selects and marks the chat being opened in a new tab as soon as it comes into view, before its messages load", async () => {
     context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.conversationInView("c1");
@@ -1337,7 +1337,50 @@ describe("ChatStoreService", () => {
     delayed.resolve(SampleData.page([], false, false).toJson());
     await opened;
 
-    expect([loading, [store.selectedConversationId(), store.markedConversationId()]]).toEqual([["c1", "c2"], ["c2", "c2"]]);
+    expect([loading, [store.selectedConversationId(), store.markedConversationId()]]).toEqual([["c2", "c2"], ["c2", "c2"]]);
+  });
+
+  it("focuses a hit's message once its chat, selected and still loading, has loaded, and none in a chat whose load fails", async () => {
+    const loose = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
+    await store.initialize();
+    const held = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c2" ? held.promise : SampleData.page([], false, false).toJson());
+
+    const selected = store.conversationInView("c2");
+    const shown = store.showMessage(new ConversationSearchHit("c2", "p1", "Second", "m1", "t1", SampleData.timestamp, 1));
+    held.resolve(SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Promise.all([selected, shown]);
+    const focused = store.focus();
+    context.fail(MethodName.MessagePage, "Refused");
+    await store.showMessage(new ConversationSearchHit("c3", null, "Loose", "m5", "t5", SampleData.timestamp, 1));
+
+    expect([focused, store.focus(), store.selectedConversationId(), store.isHistoryLoaded("c3")]).toEqual([new MessageFocus("c2", "m1", 1), new MessageFocus("c2", "m1", 1), "c3", false]);
+  });
+
+  it("keeps the chat selected last, and its project, when the held load of a chat selected before it ends later", async () => {
+    const loose = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
+    await store.initialize();
+    const held = new Map([["c3", new DeferredResponse()], ["c2", new DeferredResponse()]]);
+    context.answer(MethodName.MessagePage, t => held.get(MessagePageParams.fromJson(t).conversationId)?.promise ?? SampleData.page([], false, false).toJson());
+    const asked = (conversationId: string): boolean => context.requests.some(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage)
+      && MessagePageParams.fromJson(t.parameters).conversationId === conversationId);
+    const shown = (): (string | boolean | null)[] => [store.selectedConversationId(), store.shownConversationId(), store.selectedProjectId(), store.isHistoryLoaded("c2")];
+
+    const first = store.conversationInView("c3");
+    await Wait.until(() => expect(asked("c3")).toBe(true));
+    const selected = store.conversationInView("c2");
+    await Wait.until(() => expect(asked("c2")).toBe(true));
+    const steps = [shown()];
+    held.get("c3")?.resolve(SampleData.page([], false, false).toJson());
+    await first;
+    steps.push(shown());
+    held.get("c2")?.resolve(SampleData.page([], false, false).toJson());
+    await selected;
+    steps.push(shown());
+
+    expect(steps).toEqual([["c2", "c2", "p1", false], ["c2", "c2", "p1", false], ["c2", "c2", "p1", true]]);
   });
 
   it("selects a chat opened while its tab is already in view in another group, and the chat left in view once the selected one closes", async () => {

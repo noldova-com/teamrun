@@ -1482,6 +1482,30 @@ describe("ComposerComponent", () => {
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
   });
 
+  it("keeps a member chosen as the responder while its chat comes back on screen and its members still load", async () => {
+    const data = new TeammateFixture(context);
+    data.members = [new ConversationMember("c1", "alice", "t", null, false)];
+    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === "p1"
+      ? [SampleData.conversation.toJson(), new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()] : []);
+    const store = await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
+    await render();
+    await ready();
+    await store.selectConversation("c2");
+    const held = new DeferredResponse();
+    context.answer(MethodName.ConversationListMembers, () => held.promise);
+
+    const selected = store.selectConversation("c1");
+    await Wait.until(() => expect(store.screenConversationId()).toBe("c1"));
+    await fixture.whenStable();
+    const during = [store.areMembersLoaded("c1"), choice()?.responderTeammateId];
+    held.resolve(data.members.map(t => t.toJson()));
+    await selected;
+    await fixture.whenStable();
+
+    expect([during, [store.areMembersLoaded("c1"), choice()?.responderTeammateId]]).toEqual([[false, "alice"], [true, "alice"]]);
+  });
+
   it("names a chosen or served speed the provider gives no name by its id", async () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, [new ProviderSpeed("priority", "Fast"), new ProviderSpeed("flex")], null)]));
