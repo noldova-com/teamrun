@@ -2834,6 +2834,7 @@ export class ChatStoreService {
   private loadMessages(conversationId: string): Promise<void> {
     const loading = this.readMessages(conversationId);
     this.selecting = loading.then(() => true, () => false);
+
     return loading;
   }
 
