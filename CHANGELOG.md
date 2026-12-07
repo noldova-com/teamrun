@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Fixed
+
+- **Git pane:** with no repository picked, a chat's Git pane opens on the repository its replies changed most recently, not on the first repository found in its folder, which can be a clone in a subfolder that the chat never changed; a repository you picked still wins, and a chat whose replies changed nothing opens as before (#700).
+
 ## 0.0.18
 
 ### Added

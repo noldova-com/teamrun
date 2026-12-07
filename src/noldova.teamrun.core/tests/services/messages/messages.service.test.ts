@@ -657,7 +657,7 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async listsTheFoldersOfTheFilesAChatsRepliesChangedEachOnceInOrder(): Promise<void> {
+  public async listsTheFoldersOfTheFilesAChatsRepliesChangedEachOnceInTheOrderLastWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
     const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
@@ -677,10 +677,25 @@ export class MessagesServiceTests {
     const running = await host.messages.listWrittenFoldersAsync(chat.id, "reply-2");
     const othersReply = await host.messages.listWrittenFoldersAsync(chat.id, "reply-3");
 
-    Assert.areEqual([join(own, "src"), own, elsewhere, join(own, "lib")].join("|"), folders.folders.join("|"));
+    Assert.areEqual([own, elsewhere, join(own, "src"), join(own, "lib")].join("|"), folders.folders.join("|"));
     Assert.areEqual(0, none.folders.length);
     Assert.areEqual([elsewhere, join(own, "src"), join(own, "lib")].join("|"), running.folders.join("|"));
     Assert.areEqual(0, othersReply.folders.length);
+  }
+
+  @TestMethod
+  public async movesAFoldersPlaceToTheEndWhenOneReplyChangesAFileInItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const own = host.context.chatFolders.pathOf(chat.id);
+    const changed = (index: number, file: string): MessageDetail => new MessageDetail(index, DetailKind.FileChange, "Changed files", { changes: [{ path: file, kind: "update", diff: null }] }, "t");
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Running, null, [changed(0, "api/a.ts"), changed(1, "web/b.ts"), changed(2, "api/a.ts")]));
+
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id, null);
+    const running = await host.messages.listWrittenFoldersAsync(chat.id, "reply-1");
+
+    Assert.areEqual([join(own, "web"), join(own, "api")].join("|"), folders.folders.join("|"));
+    Assert.areEqual([join(own, "web"), join(own, "api")].join("|"), running.folders.join("|"));
   }
 
   @TestMethod
