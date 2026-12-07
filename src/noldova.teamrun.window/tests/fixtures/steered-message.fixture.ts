@@ -10,17 +10,17 @@ import "@noldova/context.core";
 import { DetailKind, type EventName, Message, MessageAttachment, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
-import { HistorySamples } from "./history-samples.fixture";
 import type { HistoryView } from "./history-view.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
+import { WakeChat } from "./wake-chat.fixture";
 
 export class SteeredMessage {
   public static readonly asked: Message = new Message("s0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Write the plan.", 0)], null,
-    HistorySamples.at(0), null, HistorySamples.at(0));
-  public static readonly command: MessageDetail = new MessageDetail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }, HistorySamples.at(5));
+    WakeChat.at(0), null, WakeChat.at(0));
+  public static readonly command: MessageDetail = new MessageDetail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }, WakeChat.at(5));
   public static readonly thanks: Message = new Message("s3", "c3", 3, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Thanks.", 50)], null,
-    HistorySamples.at(50), null, HistorySamples.at(50));
+    WakeChat.at(50), null, WakeChat.at(50));
   public static readonly ended: Message = SteeredMessage.reply(MessageStatus.Completed, [SteeredMessage.text(0, "First part.", 2), SteeredMessage.command,
     SteeredMessage.text(2, "Second part.", 36)]);
   private readonly view: HistoryView;
@@ -34,17 +34,17 @@ export class SteeredMessage {
   }
 
   public static text(sequence: number, body: string, seconds: number): MessageDetail {
-    return new MessageDetail(sequence, DetailKind.Text, body, null, HistorySamples.at(seconds));
+    return new MessageDetail(sequence, DetailKind.Text, body, null, WakeChat.at(seconds));
   }
 
   public static reply(status: MessageStatus, details: readonly MessageDetail[]): Message {
-    return new Message("s1", "c3", 1, MessageAuthor.Provider, "s0", status, [...details], SampleData.provenance, HistorySamples.at(1), HistorySamples.at(1),
-      status === MessageStatus.Running ? null : HistorySamples.at(40));
+    return new Message("s1", "c3", 1, MessageAuthor.Provider, "s0", status, [...details], SampleData.provenance, WakeChat.at(1), WakeChat.at(1),
+      status === MessageStatus.Running ? null : WakeChat.at(40));
   }
 
   public static steer(attachments: readonly MessageAttachment[] = []): Message {
     return new Message("s2", "c3", 2, MessageAuthor.User, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Text, "Keep it short.", { steeredInto: "s1" }, HistorySamples.at(12))], null, HistorySamples.at(12), null, HistorySamples.at(12),
+      [new MessageDetail(0, DetailKind.Text, "Keep it short.", { steeredInto: "s1" }, WakeChat.at(12))], null, WakeChat.at(12), null, WakeChat.at(12),
       [...attachments]);
   }
 

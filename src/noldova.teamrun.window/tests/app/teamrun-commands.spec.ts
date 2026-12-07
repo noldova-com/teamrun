@@ -22,6 +22,7 @@ import {
   ErrorCode,
   EventName,
   Harness,
+  MessagePageParams,
   MessageStatus,
   MethodName,
   Project,
@@ -317,6 +318,23 @@ describe("TeamRun's commands", () => {
 
     store.conversationOutOfView("c1");
     expect(open.isEnabled(null)).toBe(false);
+  });
+
+  it("opens the Browser page of the chat selected last while its messages still load, not the page of the chat selected before it", async () => {
+    await load(withConversations);
+    const open = command(Resources.openChatPageCommand);
+    await store.conversationInView("c1");
+    const held = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === older.id ? held.promise : SampleData.page([], false, false).toJson());
+
+    const selected = store.conversationInView(older.id);
+    await open.runAsync(null);
+    await Wait.until(() => expect(context.ranCommands).toEqual([{ name: "browser.openPage", commandArguments: { profileKey: "p1", instance: older.id } }]));
+    const loaded = store.isHistoryLoaded(older.id);
+    held.resolve(SampleData.page([], false, false).toJson());
+    await selected;
+
+    expect([loaded, store.isHistoryLoaded(older.id)]).toEqual([false, true]);
   });
 
   it("opens a new Browser tab on an empty page in the person's own browsing each time, with no key, is offered only while the Browser module is on, and says so when it can't", async () => {

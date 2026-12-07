@@ -482,7 +482,7 @@ describe("ProjectsViewComponent", () => {
     kept.destroy();
   });
 
-  it("marks only the chat clicked while it opens in a new tab beside the selected chat's, until its messages load", async () => {
+  it("marks only the chat clicked, and selects it, while it opens in a new tab beside the chat selected before and its messages load", async () => {
     conversations = [SampleData.conversation, second, scratch];
     const delayed = new DeferredResponse();
     await create(t => t.answer(MethodName.MessagePage, u => MessagePageParams.fromJson(u).conversationId === scratch.id
@@ -506,7 +506,7 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(store.selectedConversationId()).toBe(scratch.id));
     await settle();
 
-    expect([loading, marked()]).toEqual([[SampleData.conversation.id, [conversationRow(scratch.title)]], [conversationRow(scratch.title)]]);
+    expect([loading, marked()]).toEqual([[scratch.id, [conversationRow(scratch.title)]], [conversationRow(scratch.title)]]);
     opened.destroy();
     kept.destroy();
   });

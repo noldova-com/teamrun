@@ -175,9 +175,11 @@ export class Resources {
   public static readonly showLiveStepSetting: string = "teamrun.showLiveStep";
   public static readonly showWakeReasonSetting: string = "teamrun.showWakeReason";
   public static readonly showTokenCountsSetting: string = "teamrun.showTokenCounts";
+  public static readonly showLastTextOnlySetting: string = "teamrun.showLastTextOnly";
   public static readonly defaultShowLiveStep: boolean = true;
   public static readonly defaultShowWakeReason: boolean = false;
   public static readonly defaultShowTokenCounts: boolean = false;
+  public static readonly defaultShowLastTextOnly: boolean = false;
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
   public static readonly defaultTimeFormat: string = "h:mm a";
@@ -2817,6 +2819,10 @@ export class Resources {
 
   public static formatShowMoreFiles(count: number): string {
     return count === 1 ? "Show 1 more file" : `Show ${count} more files`;
+  }
+
+  public static formatRunSlot(key: number): string {
+    return `run-${key}`;
   }
 
   public static formatErrorSlot(key: number): string {

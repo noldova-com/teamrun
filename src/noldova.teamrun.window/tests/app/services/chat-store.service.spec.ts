@@ -154,6 +154,7 @@ import { KindReadRace } from "../../fixtures/kind-read-race.fixture";
 import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SelectionReading } from "../../fixtures/selection-reading.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 import { WaitingMessagesFixture } from "../../fixtures/waiting-messages.fixture";
@@ -1321,7 +1322,7 @@ describe("ChatStoreService", () => {
     expect([store.selectedConversationId(), store.selectedProjectId()]).toEqual(["c3", null]);
   });
 
-  it("marks only the chat being opened in a new tab while the chat selected stays in view, until its messages load", async () => {
+  it("selects and marks the chat being opened in a new tab as soon as it comes into view, before its messages load", async () => {
     context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.conversationInView("c1");
@@ -1337,7 +1338,67 @@ describe("ChatStoreService", () => {
     delayed.resolve(SampleData.page([], false, false).toJson());
     await opened;
 
-    expect([loading, [store.selectedConversationId(), store.markedConversationId()]]).toEqual([["c1", "c2"], ["c2", "c2"]]);
+    expect([loading, [store.selectedConversationId(), store.markedConversationId()]]).toEqual([["c2", "c2"], ["c2", "c2"]]);
+  });
+
+  it("focuses a hit's message once its chat, selected and still loading, has loaded, and none in a chat whose load fails", async () => {
+    const loose = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
+    await store.initialize();
+    const held = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c2" ? held.promise : SampleData.page([], false, false).toJson());
+
+    const selected = store.conversationInView("c2");
+    const shown = store.showMessage(new ConversationSearchHit("c2", "p1", "Second", "m1", "t1", SampleData.timestamp, 1));
+    held.resolve(SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Promise.all([selected, shown]);
+    const focused = store.focus();
+    context.fail(MethodName.MessagePage, "Refused");
+    await store.showMessage(new ConversationSearchHit("c3", null, "Loose", "m5", "t5", SampleData.timestamp, 1));
+
+    expect([focused, store.focus(), store.selectedConversationId(), store.isHistoryLoaded("c3")]).toEqual([new MessageFocus("c2", "m1", 1), new MessageFocus("c2", "m1", 1), "c3", false]);
+  });
+
+  it("keeps the chat selected last, and its project, when the held load of a chat selected before it ends later", async () => {
+    const loose = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
+    await store.initialize();
+    const held = new Map([["c3", new DeferredResponse()], ["c2", new DeferredResponse()]]);
+    context.answer(MethodName.MessagePage, t => held.get(MessagePageParams.fromJson(t).conversationId)?.promise ?? SampleData.page([], false, false).toJson());
+    const pages = context.count(MethodName.MessagePage);
+
+    const first = store.conversationInView("c3");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
+    const selected = store.conversationInView("c2");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 2));
+    const steps = [SelectionReading.of(store, "c2")];
+    held.get("c3")?.resolve(SampleData.page([], false, false).toJson());
+    await first;
+    steps.push(SelectionReading.of(store, "c2"));
+    held.get("c2")?.resolve(SampleData.page([], false, false).toJson());
+    await selected;
+    steps.push(SelectionReading.of(store, "c2"));
+
+    expect(steps).toEqual([new SelectionReading("c2", "c2", "p1", false), new SelectionReading("c2", "c2", "p1", false), new SelectionReading("c2", "c2", "p1", true)]);
+  });
+
+  it("focuses a hit's message in the first chat of a project being selected once that chat, still loading, has loaded", async () => {
+    const elsewhere = new Conversation("c4", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [elsewhere.toJson()]);
+    await store.initialize();
+    await store.selectConversation("c1");
+    const held = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? held.promise : SampleData.page([], false, false).toJson());
+    const pages = context.count(MethodName.MessagePage);
+
+    const selected = store.selectProject(SampleData.otherProject.id);
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
+    const shown = store.showMessage(new ConversationSearchHit("c4", SampleData.otherProject.id, "Elsewhere", "m1", "t1", SampleData.timestamp, 1));
+    held.resolve(SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Promise.all([selected, shown]);
+
+    expect([store.selectedConversationId(), store.focus()]).toEqual(["c4", new MessageFocus("c4", "m1", 1)]);
   });
 
   it("selects a chat opened while its tab is already in view in another group, and the chat left in view once the selected one closes", async () => {
@@ -1519,6 +1580,34 @@ describe("ChatStoreService", () => {
     expect(store.selectedConversationId()).toBeNull();
     expect(store.conversation("c1")?.id).toBe("c1");
     expect(store.isDeleted("c4")).toBe(false);
+  });
+
+  it("selects nothing when its project's folder, opened again before the chat was selected, lists the chat no longer while its messages load", async () => {
+    const elsewhere = new Conversation("c4", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    const listed = new Map([[SampleData.project.id, [SampleData.conversation]], [SampleData.otherProject.id, [elsewhere]]]);
+    const opening = new DeferredResponse();
+    context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+      .answer(MethodName.ConversationList, t => (listed.get(ConversationListParams.fromJson(t).projectId ?? String.empty) ?? []).map(u => u.toJson()))
+      .answer(MethodName.ProjectOpen, () => opening.promise);
+    await store.initialize();
+    await store.selectConversation("c1");
+    const page = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? page.promise : SampleData.page([], false, false).toJson());
+    const pages = context.count(MethodName.MessagePage);
+    const opened = store.openProject("D:\\other");
+    await Wait.until(() => expect(context.count(MethodName.ProjectOpen)).toBe(1));
+    const selecting = store.selectConversation("c4");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
+
+    listed.set(SampleData.otherProject.id, []);
+    opening.resolve(SampleData.otherProject.toJson());
+    await opened;
+    const dropped = [store.selectedConversationId(), store.selectedProjectId(), store.conversation("c4")];
+    page.resolve(SampleData.page([], false, false).toJson());
+    await selecting;
+
+    expect(dropped).toEqual(["c4", SampleData.otherProject.id, null]);
+    expect(store.selectedConversationId()).toBeNull();
   });
 
   it("has no history while no conversation is selected", () => {
@@ -2852,7 +2941,7 @@ describe("ChatStoreService", () => {
     await Wait.until(() => expect(store.selectedConversation()?.title).toBe("Fix the login page"));
   });
 
-  it("sends right after focus moves to another tab and leaves the shown page alone", async () => {
+  it("sends right after focus moves to another tab, selecting it before its page loads, and leaves the other chat alone", async () => {
     const untitled = (id: string): Conversation => new Conversation(id, "p1", "New chat", SampleData.timestamp, SampleData.timestamp);
     const opening = new DeferredResponse();
     const message = (id: string, conversationId: string, sequence: number): Message =>
@@ -2871,7 +2960,7 @@ describe("ChatStoreService", () => {
 
     const focusing = store.selectConversation("c1");
     expect(await store.send("Hello", settings, "c1")).toBe(true);
-    expect(store.selectedConversationId()).toBe("c2");
+    expect([store.selectedConversationId(), store.isHistoryLoaded("c1")]).toEqual(["c1", false]);
     expect(context.count(MethodName.MessagePage)).toBe(pages + 1);
     expect(store.conversation("c2")?.title).toBe("New chat");
     opening.resolve(SampleData.page([SampleData.userMessage], false, false).toJson());
@@ -6432,18 +6521,18 @@ describe("ChatStoreService", () => {
       second();
     });
 
-    it("selects the chat whose load failed again from Try again while it is still the one asked for", async () => {
+    it("keeps the chat whose load failed selected and loads it again from Try again while it is still the one asked for", async () => {
       await store.initialize();
       context.fail(MethodName.MessagePage, "The page is gone.");
       await store.conversationInView("c1");
       await Wait.until(() => expect(loads()).toEqual(["chat/c1"]));
-      expect(store.selectedConversationId()).toBeNull();
+      expect([store.selectedConversationId(), store.isHistoryLoaded("c1")]).toEqual(["c1", false]);
       context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
 
       await store.reload();
 
-      await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-      expect(loads()).toEqual([]);
+      await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
+      expect([store.selectedConversationId(), loads()]).toEqual(["c1", []]);
     });
 
     it("posts a chat whose existence couldn't be checked, and asks again from Try again", async () => {

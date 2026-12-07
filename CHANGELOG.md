@@ -7,23 +7,44 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+## 0.0.18
+
 ### Added
 
 - **Projects list:** a chat whose attached folder is missing or doesn't answer shows its title muted and a crossed-out folder after it, with the folder in its tooltip, as a project whose folder is gone does, so you see it before you send (#38).
 
+### Changed
+
+- **Git pane:** a chat's Git pane looks at every repository the chat works in, with a picker: the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside such a folder; the repository you chose stays for each chat, after a restart too (#537).
+- **Checkpoints:** TeamRun ships Checkpoints 0.0.16, with Git 0.0.32, which takes the same checkpoints protocol: a checkpoint after many changes in a large folder reads only what changed since the one before, and no file again once it settles, so saving a checkpoint takes less time (#664).
+- **Plans view:** each plan folds to its header, with who wrote it, when, how many steps are done and Copy, from the header or by Enter or Space.
+  A finished plan starts folded, and a running plan folds when it finishes, unless you opened it.
+  While you read further up, a plan that finishes stays open until you're back at the end, so nothing moves under you.
+  A plan you open or fold stays that way while the chat is open (#669).
+- **How a reply folds:** a reply keeps every text it writes in its place, in the order written, and folds only its steps: each run of steps between two texts, or before the first or after the last, folds into a line of its own that names what the run did and opens to show just that run.
+  Before, a finished reply folded every text written before its last step under "Worked for", so an answer written early in a reply was hidden.
+  The "Worked for" line stays as the reply's status, with its time, spinner and live step, and no longer opens anything; a reply's wakes fold their runs in their own places too, and Copy copies the whole reply, in both modes.
+  The new Show only a reply's last text setting, under Settings › TeamRun › Chat details and off by default, brings back the fold from before: a finished reply shows only its last text, and the rest folds under "Worked for".
+  With it on, a working reply's newest text shows in its live step line, which each new text or step takes in turn, so the page doesn't jump as texts and steps alternate, and its answer shows once it ends (#661).
+- **Leads hear back from their reports:** a teammate that hands work to one of its direct reports with `teamrun_message_report` is always woken with a new turn and the replies' last text once they, and their hand-offs in that chat, end; the tool no longer takes `wake_when_done`, and `teamrun_send_message` still wakes only when asked (#678).
+
 ### Fixed
 
+- **Extra folders:** the folder button in a chat's header keeps showing a missing extra folder while the chat's record changes, such as when its title arrives, rather than losing the warning for a moment (#623).
+- **Woken replies:** a reply a background task woke joins the reply it continues from its first frame, even while its own task still runs, so the page no longer jumps when that task ends; the group's header counts the running tasks of all its replies (#682).
 - **Chat titles:** a chat's automatic title is in its first message's language, with no label such as "Titre de chat :", or the first characters stay (#624).
 - **Folder too large to checkpoint:** the note that no checkpoint was taken names its reason in plain words and shows once per chat until the reason changes; a folder too large to checkpoint shows it as a card you can dismiss, with a link to turn on Follow .gitignore files while that setting is off (#512).
 - **Deleting:** deleting a chat, messages, a project or an organization, or rewinding a chat, now removes their content from TeamRun's database, its change log and its search index, and gives the space back to the disk in the background, so the delete doesn't wait on it; before, deleted content stayed in the file and the file never shrank (#494).
   A rewind also removes every handover summary that covers a message it removes, and a later handover to that point summarizes the chat again (#507).
 - **Listing a long chat:** listing a chat's messages through `teamrun.messageList` no longer fails on a chat too large for one frame: the list keeps messages from the oldest up to 1 MiB, at least one, and the caller reads on after the last one it got (#632).
 - **Very large replies, approvals and waiting messages:** a reply of thousands of small steps, a write of a very large file waiting for approval, many open replies at once, reply panels of many such replies, and many or long messages waiting to be sent no longer stop a chat, a panel or the whole window from loading: a reply too large even with its long values cut is sent in parts that the window reads before it shows it, an approval shows the first 4 KB of each long value, and a waiting message cut to fit can be sent or removed but not edited (#639).
+- **Steps with very many short fields:** a step, approval or waiting message whose details hold very many short fields and no long list, such as 100,000 keys, no longer goes past the page that keeps a chat loading: its fields are cut from the end, as long lists already are (#652).
 - **Many large images:** a chat whose shown rows load more than 64 MiB of long texts and images, such as about 25 large screenshots, no longer loads them again and again without end; each loads once and stays while its row shows (#637).
 - **Long texts and diffs:** a long reply text or error still loading, or failing to load, says how much of it shows, and a long plan says it shows only its first part, with Retry when it failed; a sub-agent's card loads its long result rather than showing it cut; Copy on a long text loads the rest and copies it whole, or copies nothing and says so when it can't; a long diff of a reply's files loads in full by itself; `teamrun.listMessages` says when a text is cut and how to read the rest; and a value that grew while it was loading loads again (#638).
 - **Attachments:** at start-up, TeamRun no longer empties the folder of prepared attachments when it is reached through a link to a network share or a device, or one it can't read, as its other clean-ups of attachments already do (#64).
 - **Attachments:** when the attachments folder in TeamRun's data folder is itself a link to a network share or a device, or one it can't read, TeamRun no longer removes or lists the files in it while cleaning up, and refuses to write a file into it, as it already did for the folders inside it; when such a link refuses a file you send or a draft's file, the composer or the notice says so and how to fix it, instead of saying that the file could not be read (#660).
 - **Moving a chat with an attached folder:** deleting the chat while it moves into a project is now refused, as for any other chat, instead of removing its folder while the move copies it (#63).
+- **Switching chats:** a chat counts as selected as soon as you select it, so the top bar's Browser button and the other commands for the shown chat act on it while its messages still load, not on the chat selected before (#684).
 
 ## 0.0.17
 
@@ -54,10 +75,9 @@ The pull request that then names the version here on `main` also adds the releas
 - **Default layout:** a fresh install and Reset the layout put Git on the left, as a tab beside Explorer, which stays first and shows, and start the bottom dock, with Activity and Changes, collapsed to their icons; the right dock keeps Background tasks and Pages above Plans and Sub-agents, and a layout you changed stays as you left it (#606).
 - **Pages view:** page rows sit flat on the view as other lists' rows do, with the hover fill only while hovered or focused from the keyboard and the selected fill on the open page; a row's More button sits on its title's line, and the Pages tab no longer counts the chat's pages.
 - **Plans view:** each plan card's copy button stays shown, in the muted text color and in the text color while hovered or focused from the keyboard, so the step counts of cards side by side line up; the teammate's avatar is 1.25rem, the copy icon's size (#516).
-- **Quit and update with checkpoints:** TeamRun ships Checkpoints 0.0.16, whose checkpoints protocol Git takes too, so the app holds one copy of it; the question before quitting or updating also lists a checkpoint being saved, restored or deleted, and a store's housekeeping, such as "Saving a checkpoint of <folder>."; Stop cancels it as a cancel would, leaving no checkpoint from a stopped save.
-  A checkpoint after many changes in a large folder reads only what changed since the one before, and no file again once it settles, so saving a checkpoint takes less time (#664).
+- **Quit and update with checkpoints:** TeamRun ships Checkpoints 0.0.15, whose checkpoints protocol Git takes too, so the app holds one copy of it; the question before quitting or updating also lists a checkpoint being saved, restored or deleted, and a store's housekeeping, such as "Saving a checkpoint of <folder>."; Stop cancels it as a cancel would, leaving no checkpoint from a stopped save.
 - **Quit and update:** Noldova Desktop now asks before quitting or updating while work runs apart from a reply, naming each by its teammate: a background task, a sub-agent, or a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder; Stop ends the tasks and sub-agents, and Wait waits for them (#546).
-- **Git:** TeamRun ships Git 0.0.32 with code-editor 0.0.6 (#530, #497, #592, #601, #627, #618, #664):
+- **Git:** TeamRun ships Git 0.0.31 with code-editor 0.0.6 (#530, #497, #592, #601, #627, #618):
   - the Git pane's changed files, a pull request's Files tab and a commit's files start as a tree; Folders and List stay in each layout menu;
   - clicking a changed file's name opens its diff as a document in the center, where you edit the working tree and stage, unstage or revert each change from the bar at its start; the row's expand button still shows the diff inline;
   - a branch's pull request checks are read again while they run, and the question before quitting or updating lists a Git write still running, such as "Git: Rebasing in site";

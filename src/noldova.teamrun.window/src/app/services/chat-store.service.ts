@@ -239,6 +239,7 @@ export class ChatStoreService {
   private readonly steersSignal: WritableSignal<readonly Message[]> = signal([]);
   private readonly planReads: Set<string> = new Set();
   private readonly membersSignal: WritableSignal<readonly ConversationMember[]> = signal([]);
+  private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly missingAttachedFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -310,6 +311,7 @@ export class ChatStoreService {
   private requestedConversationId: string | null = null;
   private requestedWindow: ConversationWindow | null = null;
   private selectedWindow: ConversationWindow | null = null;
+  private selecting: Promise<unknown> = Promise.resolve();
   private catalogReload: Promise<boolean> | null = null;
   private kindLoad: Promise<void> | null = null;
   private kindRequests: number = 0;
@@ -833,10 +835,10 @@ export class ChatStoreService {
       this.indexFor(conversationId).keep(message, controls);
   }
 
-  public async showMessage(hit: ConversationSearchHit): Promise<void> {
+  public async showMessage(hit: ConversationSearchHit, text: string | null = null): Promise<void> {
     await this.selectConversation(hit.conversationId);
-    if (!Object.isNull(hit.messageId) && !Object.isNull(hit.sequence) && hit.conversationId === this.selectedConversationId())
-      this.focusMessage(new MessageFocus(hit.conversationId, hit.messageId, hit.sequence));
+    if (!Object.isNull(hit.messageId) && !Object.isNull(hit.sequence) && hit.conversationId === this.selectedConversationId() && this.isHistoryLoaded(hit.conversationId))
+      this.focusMessage(new MessageFocus(hit.conversationId, hit.messageId, hit.sequence, false, null, text));
   }
 
   public rememberPosition(conversationId: string, position: ReadingPosition | null): void {
@@ -1023,6 +1025,10 @@ export class ChatStoreService {
 
   public membersOf(conversationId: string | null): readonly ConversationMember[] {
     return this.membersSignal().filter(t => t.conversationId === conversationId);
+  }
+
+  public areMembersLoaded(conversationId: string | null): boolean {
+    return !Object.isNull(conversationId) && this.membersLoadedSignal().has(conversationId);
   }
 
   public approvalsOf(messageId: string): readonly Approval[] {
@@ -1250,6 +1256,8 @@ export class ChatStoreService {
     const conversation = this.findConversation(conversationId);
     if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId)) {
       this.settleOpening(conversationId);
+      await this.selecting;
+
       return;
     }
     this.setAsideConversationIdSignal.set(null);
@@ -2449,6 +2457,7 @@ export class ChatStoreService {
       return;
     const loaded = ChatStoreService.readArray(result, ConversationMember.fromJson);
     this.membersSignal.update(t => [...t.filter(u => u.conversationId !== conversationId && this.holdsMembers(u.conversationId)), ...loaded]);
+    this.membersLoadedSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
   }
 
   private holdsMembers(conversationId: string): boolean {
@@ -2837,9 +2846,18 @@ export class ChatStoreService {
     return null;
   }
 
-  private async loadMessages(conversationId: string): Promise<void> {
+  private loadMessages(conversationId: string): Promise<void> {
+    const loading = this.readMessages(conversationId);
+    this.selecting = loading.then(() => true, () => false);
+
+    return loading;
+  }
+
+  private async readMessages(conversationId: string): Promise<void> {
     const generation = ++this.selectionGeneration;
     this.requestedConversationId = conversationId;
+    this.selectedConversationIdSignal.set(conversationId);
+    this.announceShown();
     const window = this.holdWindow(conversationId);
     this.holdRequested(window);
     if (!await this.waitLoaded(window) || generation !== this.selectionGeneration)
@@ -2852,9 +2870,7 @@ export class ChatStoreService {
       this.deselectConversation();
       return;
     }
-    this.selectedConversationIdSignal.set(conversationId);
     this.settleOpening(conversationId);
-    this.announceShown();
     this.selectedProjectIdSignal.set(conversation.projectId);
     this.requestedWindow = null;
     this.holdSelected(window);

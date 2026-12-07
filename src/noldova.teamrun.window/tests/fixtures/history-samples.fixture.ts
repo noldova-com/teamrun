@@ -16,26 +16,11 @@ export class HistorySamples {
   public static readonly wakeView: JsonObject = { wakeChatId: "c2", wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Done." }] };
   private static readonly agent: string = "The work you sent to chat \"Second\" (c2) has ended.\n\n@Bob replied (message n9):\nDone.\n\nRead a message whole with `teamrun_list_messages`.";
 
-  public static at(seconds: number): string {
-    return new Date(Date.parse(SampleData.timestamp) + seconds * 1000).toISOString();
-  }
-
   public static usageReply(id: string, sequence: number, text: string, handsOff: boolean): Message {
     const at = SampleData.timestamp;
 
     return new Message(id, "c3", sequence, MessageAuthor.Provider, "q0", MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Note, text, { source: "usageHandOff", handedOff: handsOff }, at)], SampleData.provenance, at, at, at);
-  }
-
-  public static workedReply(id: string, sequence: number, inReplyTo: string, text: string, start: number, seconds: number | null, details: readonly MessageDetail[]): Message {
-    return new Message(id, "c3", sequence, MessageAuthor.Provider, inReplyTo, Object.isNull(seconds) ? MessageStatus.Running : MessageStatus.Completed,
-      [...details, SampleData.detail(1, DetailKind.Text, text)], SampleData.provenance, HistorySamples.at(start), HistorySamples.at(start),
-      Object.isNull(seconds) ? null : HistorySamples.at(start + seconds));
-  }
-
-  public static asked(id: string, sequence: number, text: string, seconds: number): Message {
-    return new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)], null, HistorySamples.at(seconds),
-      null, HistorySamples.at(seconds));
   }
 
   public static chatWake(id: string, sequence: number, reply: string | null): Message {

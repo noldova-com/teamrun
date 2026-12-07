@@ -53,12 +53,28 @@ export class ReplyRows {
     return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-wake-line")];
   }
 
+  public lastRow(): HTMLElement | undefined {
+    return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1);
+  }
+
+  public shownOf(text: string, last: string): HTMLElement | undefined {
+    return text === last ? this.lastRow() : this.replyOf(text);
+  }
+
+  public headersIn(row: HTMLElement | undefined): number {
+    return row?.querySelector("nol-message")?.querySelectorAll(":scope > .nol-message-main > .nol-message-header").length ?? -1;
+  }
+
   public headersOf(text: string): number {
-    return this.replyOf(text)?.querySelector("nol-message")?.querySelectorAll(":scope > .nol-message-main > .nol-message-header").length ?? -1;
+    return this.headersIn(this.replyOf(text));
+  }
+
+  public workedIn(row: HTMLElement | undefined): string | null {
+    return row?.querySelector(".activity-line")?.querySelector(".activity-text, .activity-label")?.textContent?.trim() ?? null;
   }
 
   public workedOf(text: string): string | null {
-    return this.replyOf(text)?.querySelector(".activity-line")?.querySelector(".activity-text, .activity-label")?.textContent?.trim() ?? null;
+    return this.workedIn(this.replyOf(text));
   }
 
   public workedLines(texts: readonly string[]): (string | null)[] {

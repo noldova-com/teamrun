@@ -68,6 +68,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly flashStart: WritableSignal<Date | null> = signal(null);
   protected readonly flashesPlan: WritableSignal<boolean> = signal(false);
   protected readonly flashStep: WritableSignal<number | null> = signal(null);
+  protected readonly flashText: WritableSignal<string | null> = signal(null);
   protected readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
   protected readonly flashRowId: Signal<string | null> = computed(() => {
     const id = this.flashId();
@@ -171,6 +172,7 @@ export class HistoryComponent implements IRowReveal {
     this.flashId.set(focus.messageId);
     this.flashesPlan.set(focus.isPlan);
     this.flashStep.set(focus.step);
+    this.flashText.set(focus.text);
     this.flashChatId = focus.conversationId;
     this.rowWait = new AbortController();
     for (const type of Resources.viewMoveEvents)
@@ -187,6 +189,7 @@ export class HistoryComponent implements IRowReveal {
     this.flashId.set(null);
     this.flashesPlan.set(false);
     this.flashStep.set(null);
+    this.flashText.set(null);
     this.flashStart.set(null);
   }
 
@@ -196,7 +199,7 @@ export class HistoryComponent implements IRowReveal {
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
     this.groups.set(new ReplyGroups(t => source.heldAt(t), source.revision, this.isHidden,
-      t => Object.isNull(Resources.messageStatusLabels[t.status]) && this.tasks.runningCountOf(t.conversationId, t.id) === 0));
+      t => Object.isNull(Resources.messageStatusLabels[t.status])));
     this.source.set(source);
   }
 }

@@ -68,6 +68,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly expansion: InputSignal<ReplyExpansion> = input(new ReplyExpansion());
   public readonly changedFiles: InputSignal<readonly FileChangeSummary[] | null> = input<readonly FileChangeSummary[] | null>(null);
   public readonly compact: InputSignal<boolean> = input(false);
+  public readonly hasSummary: InputSignal<boolean> = input(true);
   public readonly beforeExpand: InputSignal<(() => Promise<boolean>) | null> = input<(() => Promise<boolean>) | null>(null);
   public readonly streaming: InputSignal<boolean> = input(false);
   public readonly entering: InputSignal<boolean> = input(false);

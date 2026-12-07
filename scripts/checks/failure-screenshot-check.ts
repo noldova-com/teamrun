@@ -13,9 +13,9 @@ import type { Writable } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 
 import "@noldova/context.core";
+import { ShortScreenshotNames } from "@noldova/ui.components.angular/testing/node";
 
 import type { AngularProject } from "../angular/angular-project.ts";
-import { ShortScreenshotNames } from "../angular/short-screenshot-names.ts";
 import { ProcessException } from "../processes/process.exception.ts";
 import type { ProcessResult } from "../processes/process-result.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";

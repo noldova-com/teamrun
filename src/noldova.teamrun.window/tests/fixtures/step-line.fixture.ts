@@ -50,6 +50,14 @@ export class StepLine {
     return this.view.viewport()?.getBoundingClientRect().top ?? Number.NaN;
   }
 
+  public stepTitle(): string | undefined {
+    return this.view.slotOf(11)?.querySelector(".activity-step-title")?.textContent?.trim();
+  }
+
+  public runsOpen(): (string | null)[] {
+    return [...(this.view.slotOf(11)?.querySelectorAll(".run-toggle") ?? [])].map(t => t.getAttribute("aria-expanded"));
+  }
+
   public paragraph(words: string): Element | undefined {
     return [...(this.view.slotOf(11)?.querySelectorAll("p") ?? [])].find(t => t.textContent?.trim() === words);
   }

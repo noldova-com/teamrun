@@ -5,6 +5,37 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.18
+
+*December 6, 2026*
+
+Very large chats and replies load, replies keep their texts in place, deleting gives the space back, the Git pane follows every repository a chat works in, and plans fold.
+
+- **Very large chats load.**
+  A reply of thousands of steps, a step with very many fields, a very large file waiting for approval, many large images and many long waiting messages no longer stop a chat or the window from loading.
+  A long text, plan or diff says how much of it shows and loads the rest, and Copy copies a long text whole.
+- **Deleting gives the space back.**
+  Deleting a chat, messages, a project or an organization, or rewinding a chat, removes its content from TeamRun's data and gives the space back to the disk.
+- **The Git pane follows the chat.**
+  A chat's Git pane offers every repository the chat works in, in a picker, and keeps your choice for each chat.
+- **Replies keep their texts in place.**
+  A reply folds only its runs of steps, so an answer written early in a reply stays where it was written.
+  To fold a finished reply to its last text as before, turn on Show only a reply's last text under Settings › TeamRun › Chat details.
+  A reply a background task wakes joins the reply it continues from its first moment, so the page no longer jumps when that task ends.
+- **Leads hear back.**
+  A teammate that hands work to one of its direct reports is always woken with the replies' last text once they end.
+- **Plans fold.**
+  Each plan in the Plans view folds to its header, and a finished plan folds by itself unless you opened it.
+- **Faster checkpoints.**
+  A checkpoint after many changes in a large folder reads only what changed.
+  When a folder is too large to checkpoint, a card says why, once per chat, with a link to turn on Follow .gitignore files.
+- **Clearer chats.**
+  A chat's automatic title is in its first message's language.
+  The Projects list marks a chat whose attached folder is missing, and a chat's header keeps warning of a missing extra folder.
+  A chat you select is the one the top bar's commands act on at once, even while its messages still load.
+- **Safer attachments.**
+  TeamRun no longer clears or writes attachments through a link to a network share or a device, and says so when such a link refuses a file.
+
 ## 0.0.17
 
 *December 6, 2026*

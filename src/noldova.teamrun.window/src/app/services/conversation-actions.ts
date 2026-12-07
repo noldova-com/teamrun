@@ -24,10 +24,10 @@ export class ConversationActions {
       { preview, breadcrumb: ConversationActions.breadcrumbOf(store, conversation.projectId, conversation.attachedFolder) });
   }
 
-  public static async show(context: IWindowPartContext, store: ChatStoreService, hit: ConversationSearchHit): Promise<void> {
+  public static async show(context: IWindowPartContext, store: ChatStoreService, hit: ConversationSearchHit, text: string | null): Promise<void> {
     store.conversationOpening(hit.conversationId);
     context.openDocument(Resources.conversationDocumentName, hit.conversationId, hit.title, { breadcrumb: ConversationActions.breadcrumbOf(store, hit.projectId, null) });
-    await store.showMessage(hit);
+    await store.showMessage(hit, text);
   }
 
   public static start(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,

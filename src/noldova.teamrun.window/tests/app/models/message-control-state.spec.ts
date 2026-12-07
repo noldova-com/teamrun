@@ -9,11 +9,16 @@
 import { MessageControlState } from "../../../src/app/models/message-control-state";
 
 describe("MessageControlState", () => {
-  it("has changes once an activity choice, an expansion or a wrapped line is set", () => {
+  it("has changes while a run is open, and once an activity choice, an expansion or a wrapped line is set", () => {
     expect(new MessageControlState().hasChanges).toBe(false);
+    const folded = new MessageControlState();
+    folded.activityChoice.set(false);
+    expect(folded.hasChanges).toBe(true);
     const chosen = new MessageControlState();
-    chosen.activityChoice.set(false);
+    chosen.openRuns.set(new Set([0]));
     expect(chosen.hasChanges).toBe(true);
+    chosen.openRuns.set(new Set());
+    expect(chosen.hasChanges).toBe(false);
     const expanded = new MessageControlState();
     expanded.expansion.allFiles.set(true);
     expect(expanded.hasChanges).toBe(true);

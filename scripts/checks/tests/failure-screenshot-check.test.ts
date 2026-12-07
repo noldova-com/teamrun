@@ -13,8 +13,9 @@ import path from "node:path";
 import { Writable } from "node:stream";
 import { describe, it } from "node:test";
 
+import { ShortScreenshotNames } from "@noldova/ui.components.angular/testing/node";
+
 import { AngularProject } from "../../angular/angular-project.ts";
-import { ShortScreenshotNames } from "../../angular/short-screenshot-names.ts";
 import { ProcessResult } from "../../processes/process-result.ts";
 import { ProcessRunner } from "../../processes/process-runner.ts";
 import { FailureScreenshotCheck } from "../failure-screenshot-check.ts";

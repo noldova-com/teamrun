@@ -116,6 +116,7 @@ It also stays still while your system asks for reduced motion.
 Every message you send a teammate from the organization tells it where it sits: which unit it leads or belongs to, whom it reports to, and who reports to it.
 When a teammate lists its teammates, it also sees each one's unit and manager.
 So a leader knows who's on its team, and can hand work to them.
+When it hands work to one of its direct reports, it always hears back: once that teammate's reply, and any work it passes on in that chat, has ended, the leader gets a new reply that starts with what came back, as [When work comes back](approving.md#when-work-comes-back) shows.
 
 More on this is on [Message your team](organization-messages.md#what-a-teammate-is-told).
 
