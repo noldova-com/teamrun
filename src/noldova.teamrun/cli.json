@@ -159,6 +159,41 @@
       ]
     },
     {
+      "name": "teamrun.readCut",
+      "summary": "Reads what was cut from a message's list or fields.",
+      "description": "Prints the entries of an array or the fields of an object cut from a message's detail to fit the page, as JSON, from an entry offset, as many as fit one read, and says the offset to read on from or that it reached the end. teamrun.listMessages names each cut with its path and detail. Long strings in what it prints show their first characters, and teamrun.messageContentRead reads them.",
+      "arguments": [
+        {
+          "name": "messageId",
+          "description": "The id of the message."
+        },
+        {
+          "name": "path",
+          "description": "The cut's path in the detail, such as $.\"payload\".\"cells\"."
+        }
+      ],
+      "options": [
+        {
+          "name": "detail",
+          "description": "The sequence of the detail that holds the cut.",
+          "type": "Number",
+          "required": true
+        },
+        {
+          "name": "offset",
+          "description": "The first entry to read.",
+          "type": "Number",
+          "default": 0
+        }
+      ],
+      "examples": [
+        {
+          "arguments": "m7 '$.\"payload\".\"cells\"' --detail 3 --offset 1000",
+          "description": "Reads the cells of message m7's detail 3 from entry 1,000."
+        }
+      ]
+    },
+    {
       "name": "teamrun.listApprovals",
       "summary": "Lists a chat's approvals.",
       "description": "Prints each approval's id, status, summary and options.",

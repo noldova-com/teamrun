@@ -2855,6 +2855,14 @@ export declare class Resources {
   /** Marks and punctuation around a title a model answered with. */
   public static readonly titleWrappingPattern: RegExp;
   /**
+   * The message for a cut read that finds no array or object at its path.
+   * @param messageId The message's id.
+   * @param sequence The detail's sequence.
+   * @param path The cut's content path in the detail.
+   * @returns The message.
+   */
+  public static formatCutNotFound(messageId: string, sequence: number, path: string): string;
+  /**
    * The message for a content read that finds no value at its path.
    * @param messageId The message's id.
    * @param sequence The detail's sequence.
