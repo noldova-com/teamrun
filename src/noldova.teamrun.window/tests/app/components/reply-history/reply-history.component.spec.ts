@@ -544,8 +544,9 @@ describe("ReplyHistoryComponent", () => {
     const viewport = element().querySelector<HTMLElement>(".nol-virtual-list-viewport") as HTMLElement;
     viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight - 200;
-    await Wait.until(() => expect(element().querySelector(".nol-virtual-list-jump-shown")).not.toBeNull());
+    viewport.dispatchEvent(new Event("scroll"));
     await settle();
+    expect(element().querySelector(".nol-virtual-list-jump-shown")).not.toBeNull();
     const top = viewport.scrollTop;
     const shown = [...element().querySelectorAll<HTMLElement>("[data-nol-row]")].filter(t => t.getBoundingClientRect().bottom > viewport.getBoundingClientRect().top);
     const first = shown[0] as HTMLElement;
@@ -562,6 +563,7 @@ describe("ReplyHistoryComponent", () => {
 
     viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     viewport.scrollTop = viewport.scrollHeight;
+    viewport.dispatchEvent(new Event("scroll"));
     await Wait.until(() => expect(toggle(11)?.getAttribute("aria-expanded")).toBe("false"));
   });
 
