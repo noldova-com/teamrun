@@ -11,7 +11,7 @@ import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import type { IProvidersService } from "@noldova/teamrun.core";
 import { AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { ProviderUpdateMethod, Resources } from "@noldova/teamrun.runtime";
@@ -68,11 +68,11 @@ export class ProviderUpdateMethodTests {
     const requests: RequestContext[] = [];
 
     const error = await ProviderUpdateMethodTests.handler(requests, ProviderUpdateMethodTests.stored())
-      .handleAsync(ProviderUpdateMethodTests.request(ShellClients.commandLine, JSON.parse(change) as JsonObject))
+      .handleAsync(ProviderUpdateMethodTests.request(ShellClients.commandLine, JsonReader.parse(change).toJson()))
       .then(() => null, (t: unknown) => t);
 
     Assert.isInstanceOf(error, MethodFailureException);
-    const failure = (error as MethodFailureException).failure;
+    const failure = error.failure;
     Assert.areEqual(FailureCode.Unauthorized, failure.code);
     Assert.areEqual(Resources.mainProcessOnly, failure.message);
     Assert.areEqual("{\"error\":\"Unauthorized\",\"arguments\":[]}", JSON.stringify(failure.details));
@@ -100,7 +100,7 @@ export class ProviderUpdateMethodTests {
       .then(() => null, (t: unknown) => t);
 
     Assert.isInstanceOf(error, MethodFailureException);
-    const failure = (error as MethodFailureException).failure;
+    const failure = error.failure;
     Assert.areEqual(FailureCode.Internal, failure.code);
     Assert.areEqual("The database is busy.", failure.message);
     Assert.areEqual(0, requests.length);
@@ -121,6 +121,7 @@ export class ProviderUpdateMethodTests {
 
   private static request(client: string, change: JsonObject): RequestContext {
     const payload = { providerId: "provider", label: "Renamed", profileDir: ProviderUpdateMethodTests.profileDir, ...change };
+
     return new RequestContext(client, payload, new AbortController().signal, 1);
   }
 }

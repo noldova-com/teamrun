@@ -28,15 +28,16 @@ export class WorkingMethodTests {
     const succeeding = method.handleAsync(WorkingMethodTests.request());
     const failing = method.handleAsync(WorkingMethodTests.request());
     const during = [...context.openWork];
-    answers[0]!.resolve({ done: true });
+    WorkingMethodTests.at(answers, 0).resolve({ done: true });
     const answered = await succeeding;
-    answers[1]!.reject(new Error("The rewind failed."));
+    WorkingMethodTests.at(answers, 1).reject(new Error("The rewind failed."));
     const failure = await failing.then(() => null, (t: unknown) => t);
 
     Assert.areEqual("A chat is rewinding.", during.join(","));
     Assert.areEqual(2, context.beganWork);
     Assert.areEqual(JSON.stringify({ done: true }), JSON.stringify(answered));
-    Assert.areEqual("The rewind failed.", (failure as Error).message);
+    Assert.isInstanceOf(failure, Error);
+    Assert.areEqual("The rewind failed.", failure.message);
     Assert.areEqual(0, context.openWork.size);
   }
 
@@ -54,10 +55,10 @@ export class WorkingMethodTests {
     const waiting = method.whenIdle().then(() => {
       idle = true;
     });
-    answers[1]!.reject(new Error("The rewind failed."));
+    WorkingMethodTests.at(answers, 1).reject(new Error("The rewind failed."));
     await second;
     const idleWithOneRunning = idle;
-    answers[0]!.resolve(null);
+    WorkingMethodTests.at(answers, 0).resolve(null);
     await first;
     await waiting;
 
@@ -76,12 +77,12 @@ export class WorkingMethodTests {
     method.close();
     const refused = await method.handleAsync(WorkingMethodTests.request()).then(() => null, (t: unknown) => t);
     const waiting = method.whenIdle();
-    answers[0]!.resolve(null);
+    WorkingMethodTests.at(answers, 0).resolve(null);
     await running;
     await waiting;
 
     Assert.isInstanceOf(refused, MethodFailureException);
-    Assert.areEqual(FailureCode.Unavailable, (refused as MethodFailureException).failure.code);
+    Assert.areEqual(FailureCode.Unavailable, refused.failure.code);
     Assert.areEqual(1, answers.length);
     Assert.areEqual(1, context.beganWork);
     Assert.areEqual(0, context.openWork.size);
@@ -90,7 +91,15 @@ export class WorkingMethodTests {
   private static pending(answers: PromiseWithResolvers<JsonValue>[]): Promise<JsonValue> {
     const answer = Promise.withResolvers<JsonValue>();
     answers.push(answer);
+
     return answer.promise;
+  }
+
+  private static at(answers: PromiseWithResolvers<JsonValue>[], index: number): PromiseWithResolvers<JsonValue> {
+    const answer = answers.at(index);
+    Assert.isDefined(answer);
+
+    return answer;
   }
 
   private static request(): RequestContext {

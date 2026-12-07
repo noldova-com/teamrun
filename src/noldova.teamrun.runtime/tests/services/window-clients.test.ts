@@ -91,7 +91,8 @@ export class WindowClientsTests {
 
     Assert.areEqual("{\"answered\":true}", JSON.stringify(payload));
     Assert.isTrue(requests.length === 1 && requests[0] === request);
-    Assert.areEqual("Refused.", (error as Error).message);
+    Assert.isInstanceOf(error, Error);
+    Assert.areEqual("Refused.", error.message);
     Assert.areEqual("[]", JSON.stringify(closed));
   }
 

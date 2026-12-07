@@ -165,6 +165,7 @@ export class OrganizationToolsTests {
       new TeammatePlacement("t9", OrganizationParent.teammate("t1"), 0)]),
     new Organization("o2", "Lab", null, 1, at, at, [], [], [new TeammatePlacement("t1", OrganizationParent.person, 0)]),
     new Organization("o3", "Shop", null, 2, at, at, [], [], [new TeammatePlacement("t2", OrganizationParent.person, 0)]));
+
     return new OrganizationReadTool(services.organizationService, services.teammatesService);
   }
 
@@ -193,11 +194,13 @@ class ScriptedSends implements ISenderSends {
 
   public sendAllowedAsync(params: MessageSendParams): Promise<MessageSendResult> {
     this.sent.push(params);
+
     return Promise.resolve(this.result);
   }
 
   public announceSend(): string | null {
     this.announced += 1;
+
     return `send-${this.announced}`;
   }
 
