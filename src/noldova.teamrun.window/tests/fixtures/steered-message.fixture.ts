@@ -1,0 +1,99 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { DetailKind, type EventName, Message, MessageAttachment, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+
+import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { HistorySamples } from "./history-samples.fixture";
+import type { HistoryView } from "./history-view.fixture";
+import { SampleData } from "./sample-data.fixture";
+import { Wait } from "./wait.fixture";
+
+export class SteeredMessage {
+  public static readonly asked: Message = new Message("s0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Write the plan.", 0)], null,
+    HistorySamples.at(0), null, HistorySamples.at(0));
+  public static readonly command: MessageDetail = new MessageDetail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }, HistorySamples.at(5));
+  public static readonly thanks: Message = new Message("s3", "c3", 3, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Thanks.", 50)], null,
+    HistorySamples.at(50), null, HistorySamples.at(50));
+  public static readonly ended: Message = SteeredMessage.reply(MessageStatus.Completed, [SteeredMessage.text(0, "First part.", 2), SteeredMessage.command,
+    SteeredMessage.text(2, "Second part.", 36)]);
+  private readonly view: HistoryView;
+  private readonly context: () => FakeWindowPartContext;
+  private readonly arrived: Message[];
+
+  public constructor(view: HistoryView, context: () => FakeWindowPartContext, arrived: Message[]) {
+    this.view = view;
+    this.context = context;
+    this.arrived = arrived;
+  }
+
+  public static text(sequence: number, body: string, seconds: number): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.Text, body, null, HistorySamples.at(seconds));
+  }
+
+  public static reply(status: MessageStatus, details: readonly MessageDetail[]): Message {
+    return new Message("s1", "c3", 1, MessageAuthor.Provider, "s0", status, [...details], SampleData.provenance, HistorySamples.at(1), HistorySamples.at(1),
+      status === MessageStatus.Running ? null : HistorySamples.at(40));
+  }
+
+  public static steer(attachments: readonly MessageAttachment[] = []): Message {
+    return new Message("s2", "c3", 2, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Keep it short.", { steeredInto: "s1" }, HistorySamples.at(12))], null, HistorySamples.at(12), null, HistorySamples.at(12),
+      [...attachments]);
+  }
+
+  public static isAbove(upper: Element | null | undefined, lower: Element | null | undefined): boolean {
+    return !Object.isNullOrUndefined(upper) && !Object.isNullOrUndefined(lower) && upper.getBoundingClientRect().bottom <= lower.getBoundingClientRect().top;
+  }
+
+  public replyHost(): HTMLElement | null {
+    return this.view.element().querySelector<HTMLElement>('nol-teamrun-history-message[data-message-id="s1"]');
+  }
+
+  public partOf(body: string): HTMLElement | undefined {
+    return [...this.replyHost()?.querySelectorAll<HTMLElement>(".nol-markdown-view") ?? []]
+      .find(t => t.textContent?.trim() === body && Object.isNull(t.closest(".steered-message")));
+  }
+
+  public steeredRow(): HTMLElement | null {
+    return this.replyHost()?.querySelector<HTMLElement>("nol-teamrun-history-message.steered-message") ?? null;
+  }
+
+  public steered(): HTMLElement | null {
+    return this.steeredRow()?.querySelector<HTMLElement>("nol-message") ?? null;
+  }
+
+  public hiddenRow(): HTMLElement | null {
+    return this.view.element().querySelector<HTMLElement>(".nol-virtual-list-slot-hidden");
+  }
+
+  public messageBox(id: string): DOMRect {
+    return this.view.element().querySelector(`nol-teamrun-history-message[data-message-id="${id}"]`)?.getBoundingClientRect() ?? new DOMRect(0, Number.NaN);
+  }
+
+  public part(selector: string): Element | null {
+    return this.steeredRow()?.querySelector(selector) ?? null;
+  }
+
+  public partBox(selector: string): DOMRect {
+    return this.part(selector)?.getBoundingClientRect() ?? new DOMRect(0, Number.NaN);
+  }
+
+  public async openAsync(): Promise<void> {
+    await this.view.showAsync("c3");
+    await Wait.until(() => expect(this.replyHost()).not.toBeNull());
+  }
+
+  public async updateAsync(message: Message, event: EventName): Promise<void> {
+    this.arrived.splice(0, this.arrived.length, ...this.arrived.filter(t => t.id !== message.id), message);
+    this.context().emit(event, message.toJson());
+    await this.view.fixture().whenStable();
+    this.view.fixture().detectChanges();
+  }
+}
