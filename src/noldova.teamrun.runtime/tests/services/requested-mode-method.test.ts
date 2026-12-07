@@ -11,11 +11,27 @@ import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
+import type { IConversationEngine } from "@noldova/teamrun.core";
 import { ErrorCode, MessageSendParams, RequestedSettings } from "@noldova/teamrun.protocol";
 import { RequestedModeMethod } from "@noldova/teamrun.runtime";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
+class ModeCheckingEngine implements Pick<IConversationEngine, "refuseRaisedModeAsync"> {
+  private readonly checked: string[];
+  private readonly refusal: Error | null;
+
+  public constructor(checked: string[], refusal: Error | null) {
+    this.checked = checked;
+    this.refusal = refusal;
+  }
+
+  public refuseRaisedModeAsync(params: MessageSendParams): Promise<void> {
+    this.checked.push(params.requested?.mode ?? "none");
+    return Object.isNull(this.refusal) ? Promise.resolve() : Promise.reject(this.refusal);
+  }
+}
 
 @TestClass
 export class RequestedModeMethodTests {
@@ -79,12 +95,7 @@ export class RequestedModeMethodTests {
 
   private static wrapped(checked: string[], answered: RequestContext[], refusal: Error | null,
     outside: ((payload: JsonValue) => Promise<JsonValue>) | null = null): RequestedModeMethod {
-    return new RequestedModeMethod(RecordingMethod.answering(null, answered), {
-      refuseRaisedModeAsync: (params: MessageSendParams): Promise<void> => {
-        checked.push(params.requested?.mode ?? "none");
-        return Object.isNull(refusal) ? Promise.resolve() : Promise.reject(refusal);
-      }
-    }, t => MessageSendParams.fromJson(t), outside);
+    return new RequestedModeMethod(RecordingMethod.answering(null, answered), new ModeCheckingEngine(checked, refusal), t => MessageSendParams.fromJson(t), outside);
   }
 
   private static request(client: string, payload: JsonValue): RequestContext {

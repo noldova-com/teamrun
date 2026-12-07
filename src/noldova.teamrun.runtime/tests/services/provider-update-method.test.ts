@@ -10,11 +10,27 @@ import { resolve } from "node:path";
 import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
+import type { IProvidersService } from "@noldova/teamrun.core";
 import { AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { ProviderUpdateMethod, Resources } from "@noldova/teamrun.runtime";
 
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
+class StoredProviders implements Pick<IProvidersService, "findAsync"> {
+  private readonly stored: Provider | null;
+  private readonly failure: Error | null;
+
+  public constructor(stored: Provider | null, failure: Error | null = null) {
+    this.stored = stored;
+    this.failure = failure;
+  }
+
+  public findAsync(): Promise<Provider | null> {
+    return Object.isNull(this.failure) ? Promise.resolve(this.stored) : Promise.reject(this.failure);
+  }
+}
 
 @TestClass
 export class ProviderUpdateMethodTests {
@@ -78,8 +94,7 @@ export class ProviderUpdateMethodTests {
   @TestMethod
   public async failsAsItsMethodWhenTheStoredProviderCannotBeRead(): Promise<void> {
     const requests: RequestContext[] = [];
-    const handler = new ProviderUpdateMethod(ProviderUpdateMethodTests.method(requests),
-      { findAsync: () => Promise.reject(new Error("The database is busy.")) });
+    const handler = new ProviderUpdateMethod(ProviderUpdateMethodTests.method(requests), new StoredProviders(null, new Error("The database is busy.")));
 
     const error = await handler.handleAsync(ProviderUpdateMethodTests.request(ShellClients.commandLine, {}))
       .then(() => null, (t: unknown) => t);
@@ -92,7 +107,7 @@ export class ProviderUpdateMethodTests {
   }
 
   private static handler(requests: RequestContext[], stored: Provider | null): ProviderUpdateMethod {
-    return new ProviderUpdateMethod(ProviderUpdateMethodTests.method(requests), { findAsync: () => Promise.resolve(stored) });
+    return new ProviderUpdateMethod(ProviderUpdateMethodTests.method(requests), new StoredProviders(stored));
   }
 
   private static stored(): Provider {

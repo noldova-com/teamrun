@@ -7,16 +7,17 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { type IMethodHandler, MethodFailureException, PermissionDecision, type RequestContext, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
+import { type IMethodHandler, MethodFailureException, PermissionDecision, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { JsonObject } from "@noldova/context.json";
 import { type ISenderSends, type ISenderTokens, SendAsk } from "@noldova/teamrun.core";
 import { Department, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus, NodeType, Organization, OrganizationParent,
   TeammatePlacement } from "@noldova/teamrun.protocol";
 import { OrganizationPlaceTool, OrganizationReadTool, ReportTool, SendTool, TeamRunChanges, TeamRunTools } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js";
 
 @TestClass
@@ -173,23 +174,6 @@ export class OrganizationToolsTests {
   }
 }
 
-class RecordingMethod implements IMethodHandler {
-  public readonly contexts: RequestContext[] = [];
-  private readonly answer: () => Promise<JsonValue>;
-
-  public constructor(answer: () => Promise<JsonValue>) {
-    this.answer = answer;
-  }
-
-  public get payloads(): JsonObject[] {
-    return this.contexts.map(t => t.payload as JsonObject);
-  }
-
-  public handleAsync(context: RequestContext): Promise<JsonValue> {
-    this.contexts.push(context);
-    return this.answer();
-  }
-}
 
 class SessionTokens implements ISenderTokens {
   public senderTokenOf(session: string): string | null {
