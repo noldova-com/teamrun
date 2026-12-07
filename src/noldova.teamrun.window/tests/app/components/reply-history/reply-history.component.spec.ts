@@ -530,6 +530,41 @@ describe("ReplyHistoryComponent", () => {
         expect(newest()?.textContent).toContain(mark);
     });
 
+  it("leaves a plan that finishes open while the reader is scrolled up in Plans, moving nothing in view, and folds it once the reader is back at the end", async () => {
+    const steps = (done: number): MessageDetail => new MessageDetail(0, DetailKind.Plan, "Plan",
+      new ReplyPlan(["Read", "Fix"].map((t, i) => new PlanStep(t, i < done ? PlanStepStatus.Completed : PlanStepStatus.Pending, null)), null).toJson(), SampleData.timestamp);
+    replies = [...Array.from({ length: 11 }, (_, i) => reply(`r${i}`, i * 2, [planText(0, `Plan ${i}`)])), reply("r11", 22, [steps(1)])];
+    await create(PlanViewComponent, false);
+    element().style.display = "block";
+    element().style.height = "300px";
+    await store.conversationInView(SampleData.conversation.id);
+    const viewport = element().querySelector<HTMLElement>(".nol-virtual-list-viewport") as HTMLElement;
+    const toggle = (row: number): HTMLElement | null => element().querySelector<HTMLElement>(`[data-nol-row='${String(row)}'] nol-teamrun-plan-card .header`);
+    await Wait.until(() => expect(toggle(11)?.getAttribute("aria-expanded")).toBe("true"), MarkdownWait.coldImport);
+    await settle();
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight - 200;
+    await settle();
+    await settle();
+    const top = viewport.scrollTop;
+    const shown = [...element().querySelectorAll<HTMLElement>("[data-nol-row]")].filter(t => t.getBoundingClientRect().bottom > viewport.getBoundingClientRect().top);
+    const first = shown[0] as HTMLElement;
+    const before = first.getBoundingClientRect().top;
+    const done = reply("r11", 22, [steps(2)]);
+    replies = [...replies.slice(0, 11), done];
+    context.emit(EventName.MessageUpdated, done.toJson());
+    await refresh();
+    await settle();
+
+    expect([toggle(11)?.getAttribute("aria-expanded"), element().querySelector("[data-nol-row='11'] .progress")?.textContent?.trim()]).toEqual(["true", "2 of 2"]);
+    expect(viewport.scrollTop).toBe(top);
+    AppearanceFixture.expectPixels(first.getBoundingClientRect().top, before);
+
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop = viewport.scrollHeight;
+    await Wait.until(() => expect(toggle(11)?.getAttribute("aria-expanded")).toBe("false"));
+  });
+
   it("adds a reply at the bottom once it shows activity, and drops one the runtime no longer has", async () => {
     await create(ActivityViewComponent);
     const running = reply("r4", 7, []);

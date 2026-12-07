@@ -114,10 +114,7 @@ export class ReplyHistoryRowComponent {
   protected readonly expansion: Signal<ReplyExpansion> = computed(() => this.history.expansionOf(this.summary().preview.id));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
   protected readonly isOpen: Signal<boolean> = computed(() => this.expansion().activity().size + this.expansion().files().size > 0);
-  protected readonly isPlanFinished: Signal<boolean> = computed(() => {
-    const plan = this.plan();
-    return !Object.isNull(plan) && (!plan.isUnfinished || this.history.isFinishedPlan(this.summary()));
-  });
+  protected readonly isPlanFinished: Signal<boolean> = computed(() => this.plan()?.isUnfinished === false);
   protected readonly isPlanOpenByItself: Signal<boolean> = linkedSignal({
     source: () => ({ id: this.summary().preview.id, isFinished: this.isPlanFinished(), isReaderAtEnd: this.isReaderAtEnd() }),
     computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? !source.isFinished : previous.value

@@ -533,7 +533,7 @@ describe("ReplyHistoryRowComponent", () => {
       expect([running.isOpen, running.body, running.chevron]).toEqual([false, null, Resources.collapsedIcon]);
     });
 
-    it("folds a running plan when its last step finishes, and a reply that ends with steps left, since both are finished", async () => {
+    it("folds a running plan when its last step finishes, and leaves open one whose reply ended with steps left, since its steps aren't done", async () => {
       const plan = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
       await show(PlanFold.reply("r1", MessageStatus.Running, 2));
       const whenDone = plan.isOpen;
@@ -541,7 +541,7 @@ describe("ReplyHistoryRowComponent", () => {
       const nextRunning = plan.isOpen;
       await show(PlanFold.reply("r2", MessageStatus.Interrupted, 0));
 
-      expect([whenDone, nextRunning, plan.isOpen, plan.body]).toEqual([false, true, false, null]);
+      expect([whenDone, nextRunning, plan.isOpen, plan.body !== null]).toEqual([false, true, true, true]);
     });
 
     it("keeps a running plan the person folded and opened again open when it finishes", async () => {
@@ -1024,7 +1024,6 @@ describe("ReplyHistoryRowComponent", () => {
       await fixture.whenStable();
 
       await Wait.until(() => expect(steps()).toEqual([["Read the code", false], ["Fixing the bug", true], ["Run the tests", false]]));
-      history.expansionOf("r1").planChoice.set(true);
       await show(planned(MessageStatus.Interrupted));
       const markers = [...element().querySelectorAll("nol-plan .nol-plan-marker")].map(t => t.getBoundingClientRect());
       expect(markers.length).toBe(3);
