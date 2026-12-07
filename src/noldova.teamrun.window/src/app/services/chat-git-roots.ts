@@ -10,6 +10,7 @@ import { computed, linkedSignal, signal, type Signal, type WritableSignal } from
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
+import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
 import { ChatWrittenFolders, ChatWrittenFoldersParams, ConversationRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName }
   from "@noldova/teamrun.protocol";
@@ -25,6 +26,7 @@ export class ChatGitRoots {
   private readonly context: IWindowPartContext;
   private readonly store: ChatStoreService;
   private readonly written: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
+  private readonly repositories: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private readonly subscriptions: readonly (() => void)[];
   private readonly hidden: () => void = () => this.keepShown();
   private loading: boolean = false;
@@ -98,7 +100,9 @@ export class ChatGitRoots {
     if (Object.isNull(chatId))
       return [];
     const folder = this.store.folderOf(chatId);
-    return [...new Set([...(Object.isNull(folder) ? [] : [folder]), ...this.store.conversation(chatId)?.extraFolders ?? [], ...this.written().get(chatId) ?? []])];
+    const written = [...this.written().get(chatId) ?? []].reverse().filter(t => t !== folder || this.repositories().get(t) === true);
+
+    return [...new Set([...written, ...(Object.isNull(folder) ? [] : [folder]), ...this.store.conversation(chatId)?.extraFolders ?? []])];
   }
 
   private keepShown(): void {
@@ -134,9 +138,13 @@ export class ChatGitRoots {
   private async loadAsync(chatId: string, messageId: string | null): Promise<void> {
     this.loading = true;
     const folders = await this.readAsync(chatId, messageId);
-    this.loading = false;
+    const folder = this.store.folderOf(chatId);
+    if (!Object.isNull(folder) && folders?.includes(folder) === true && (Object.isNull(messageId) || !this.repositories().has(folder)))
+      await this.scanAsync(folder);
     if (!Object.isNull(folders))
-      this.written.set(new Map(this.written()).set(chatId, Object.isNull(messageId) ? folders : [...new Set([...this.written().get(chatId) ?? [], ...folders])]));
+      this.written.set(new Map(this.written()).set(chatId, Object.isNull(messageId) ? folders
+        : [...(this.written().get(chatId) ?? []).filter(t => !folders.includes(t)), ...folders]));
+    this.loading = false;
     if (this.again) {
       this.again = false;
       this.load(this.store.shownConversationId(), this.againReply);
@@ -150,6 +158,16 @@ export class ChatGitRoots {
     }
     catch {
       return null;
+    }
+  }
+
+  private async scanAsync(folder: string): Promise<void> {
+    try {
+      const scan = GitRepositoryScan.fromJson(await this.context.requestAsync(GitNames.scanRepositoriesMethod, new GitFolderParams(folder).toJson()));
+      this.repositories.set(new Map(this.repositories()).set(folder, scan.end === ScanEnd.Repository));
+    }
+    catch {
+      return;
     }
   }
 

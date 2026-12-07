@@ -17,6 +17,10 @@ The pull request that then names the version here on `main` also adds the releas
 - **Browser:** TeamRun ships browser 0.0.9: your own click on a link to a site the workspace doesn't allow opens that site, as in any browser, and the site joins the workspace; a middle, Ctrl or Cmd click opens it in a tab behind the page; a teammate's clicks stay limited to the workspace's sites, and a teammate's navigation refused at a redirect fails at once, naming the refused site, instead of waiting until its deadline (#702).
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.39: a program TeamRun starts, such as a teammate's command, no longer waits for the disk to record it, which on Linux was most of a short command's time (#705).
 
+### Fixed
+
+- **Git pane:** with no repository picked, a chat's Git pane opens on the repository its replies changed most recently, not on the first repository found in its folder, which can be a clone in a subfolder that the chat never changed; a repository you picked still wins, and a chat whose replies changed nothing opens as before (#700).
+
 ## 0.0.18
 
 ### Added
