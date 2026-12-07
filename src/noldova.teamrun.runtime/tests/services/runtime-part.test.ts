@@ -160,6 +160,7 @@ import {
 } from "@noldova/teamrun.runtime";
 
 import { AnsweringAsker } from "../fixtures/answering-asker.fixture.js";
+import { ChainDeadline } from "../fixtures/chain-deadline.fixture.js";
 import { CheckpointsModule } from "../fixtures/checkpoints-module.fixture.js";
 import { ComputerUseHarness } from "../fixtures/computer-use-harness.fixture.js";
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
@@ -177,6 +178,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 @TestClass
 export class RuntimePartTests {
   private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 3 };
+  private static readonly chainDeadline: number = 20_000;
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
     "import { spawn } from \"node:child_process\";",
@@ -1034,7 +1036,12 @@ export class RuntimePartTests {
 
     const chainEnded = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [team[0]!.id]).toJson());
-    await chainEnded;
+    await ChainDeadline.endedAsync(chainEnded, RuntimePartTests.chainDeadline, async () => {
+      const shown = await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, null).toJson());
+      const replies = (Array.isArray(shown) ? shown : []).map((t: unknown) => Message.fromJson(t));
+      return [`Turns: ${adapter.turns}`, `Open work: ${[...context.openWork].join(", ")}; ${context.beganWork} begun`,
+        `Messages: ${replies.map(t => `${t.author} ${t.status}`).join(", ")}`, "Checkpoints log:", ...checkpoints.context.lines].join("\n");
+    });
     const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, null).toJson()));
     await part.deactivateAsync();
 
