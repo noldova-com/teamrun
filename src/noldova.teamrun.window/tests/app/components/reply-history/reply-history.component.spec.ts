@@ -542,8 +542,13 @@ describe("ReplyHistoryComponent", () => {
     await Wait.until(() => expect(toggle(11)?.getAttribute("aria-expanded")).toBe("true"), MarkdownWait.coldImport);
     await settle();
     const viewport = element().querySelector<HTMLElement>(".nol-virtual-list-viewport") as HTMLElement;
+    await Wait.until(async () => {
+      const height = viewport.scrollHeight;
+      await settle();
+      expect([viewport.scrollHeight, viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1]).toEqual([height, true]);
+    }, MarkdownWait.coldImport);
     viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
-    viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight - 200;
+    viewport.scrollTop = (viewport.scrollHeight - viewport.clientHeight) / 2;
     viewport.dispatchEvent(new Event("scroll"));
     await settle();
     expect(element().querySelector(".nol-virtual-list-jump-shown")).not.toBeNull();
