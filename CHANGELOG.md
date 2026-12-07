@@ -36,6 +36,7 @@ The pull request that then names the version here on `main` also adds the releas
 - **Attachments:** at start-up, TeamRun no longer empties the folder of prepared attachments when it is reached through a link to a network share or a device, or one it can't read, as its other clean-ups of attachments already do (#64).
 - **Attachments:** when the attachments folder in TeamRun's data folder is itself a link to a network share or a device, or one it can't read, TeamRun no longer removes or lists the files in it while cleaning up, and refuses to write a file into it, as it already did for the folders inside it; when such a link refuses a file you send or a draft's file, the composer or the notice says so and how to fix it, instead of saying that the file could not be read (#660).
 - **Moving a chat with an attached folder:** deleting the chat while it moves into a project is now refused, as for any other chat, instead of removing its folder while the move copies it (#63).
+- **Switching chats:** a chat counts as selected as soon as you select it, so the top bar's Browser button and the other commands for the shown chat act on it while its messages still load, not on the chat selected before (#684).
 
 ## 0.0.17
 
