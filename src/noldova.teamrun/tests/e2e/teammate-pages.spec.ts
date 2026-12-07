@@ -129,7 +129,8 @@ test("a teammate on an ACP provider lists, reads and edits a Codex teammate's pa
   await expect(card.locator(".meta-text")).toHaveText(new RegExp(`^v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
   expect(pagesOf(path.join(pages, chatId))).toEqual(["<h1>Final</h1>"]);
   const reply = panel.getByRole("article", { name: new RegExp(`^${SECOND}, `) });
-  await reply.getByRole("button", { name: /^Worked for / }).click();
+  for (const toggle of await reply.locator(".run-toggle").all())
+    await toggle.click();
   for (const step of ["Listed the chat's pages · 1 page", `Read a page · ${CodexDouble.PAGE_TITLE}, v1`, "Edited a page · v1 to v2"])
     await expect(reply.getByText(step, { exact: true })).toBeVisible({ timeout: 60_000 });
 

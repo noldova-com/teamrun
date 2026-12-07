@@ -127,14 +127,14 @@ describe("TeamRunSearchSources", () => {
       .toEqual([["c4", "Builder"], ["m3", "You in Untitled · just now"]]);
   });
 
-  it("opens a message's chat at that message, and nothing once its chat is deleted", async () => {
+  it("opens a message's chat at that message with the searched words to find its text by, and nothing once its chat is deleted", async () => {
     await load();
     const [found, other] = (await sources().messages.searchAsync("terminal", signal)).results;
 
     await found?.openAsync();
 
     expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c2", title: "Second", options: { breadcrumb: ["repo"] } }]);
-    await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c2", "m1", 0)));
+    await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c2", "m1", 0, false, null, "terminal")));
     context.emit(EventName.ConversationDeleted, new ConversationIdParams("c3").toJson());
     await other?.openAsync();
     expect(context.openedDocuments.length).toBe(1);
