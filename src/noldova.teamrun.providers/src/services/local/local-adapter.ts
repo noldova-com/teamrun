@@ -351,7 +351,23 @@ export class LocalAdapter implements IProviderAdapter {
     const content = result["content"];
     if (!Array.isArray(content))
       return JSON.stringify(result);
-    return content.map(t => !Object.isNullOrUndefined(t) && typeof t === "object" && !Array.isArray(t) && Object.isString(t["text"]) ? t["text"] : JSON.stringify(t))
-      .join("\n");
+    return content.map((t: unknown) => LocalAdapter.partText(t)).join("\n");
+  }
+
+  private static partText(part: unknown): string {
+    if (Object.isNullOrUndefined(part) || typeof part !== "object" || Array.isArray(part))
+      return LocalResources.formatPartDropped("unknown");
+    const type: unknown = Reflect.get(part, "type");
+    const text: unknown = Reflect.get(part, "text");
+    if (Object.isString(text))
+      return text;
+    if (type === "image")
+      return LocalResources.imageDropped;
+    const resource: unknown = Reflect.get(part, "resource");
+    const resourceText: unknown = Object.isNullOrUndefined(resource) || typeof resource !== "object" ? null : Reflect.get(resource, "text");
+    if (Object.isString(resourceText))
+      return resourceText;
+    const uri: unknown = Reflect.get(part, "uri");
+    return LocalResources.formatPartDropped(Object.isString(type) ? type : "unknown", Object.isString(uri) ? uri : null);
   }
 }

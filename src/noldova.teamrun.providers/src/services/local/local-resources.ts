@@ -77,6 +77,12 @@ export class LocalResources {
     return `The local model ${model} isn't available now. Choose another model.`;
   }
 
+  public static readonly imageDropped: string = "[image: this model can't see images]";
+
+  public static formatPartDropped(type: string, uri: string | null = null): string {
+    return Object.isNull(uri) ? `[${type}: this model can't read this part]` : `[${type}: ${uri}]`;
+  }
+
   public static formatChatContext(context: string, prompt: string): string {
     return `<chat-context>\n${context}\n</chat-context>\n\n${prompt}`;
   }
