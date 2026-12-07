@@ -497,6 +497,9 @@ export class Resources {
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
   public static readonly addFolderLabel: string = "Add a folder…";
+  public static readonly mainFolderLabel: string = "Main folder";
+  public static readonly extraFoldersLabel: string = "Extra folders";
+  public static readonly removeFolderLabel: string = "Remove from chat";
   public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
@@ -2497,10 +2500,6 @@ export class Resources {
 
   public static formatReplaceFolderText(attached: string, chosen: string): string {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
-  }
-
-  public static formatRemoveFolderLabel(name: string, missing: boolean): string {
-    return missing ? `Remove ${name} (missing)` : `Remove ${name}`;
   }
 
   public static formatExtraFoldersLabel(count: number, missing: number): string {

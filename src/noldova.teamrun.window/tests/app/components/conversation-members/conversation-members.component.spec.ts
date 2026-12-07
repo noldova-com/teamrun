@@ -26,9 +26,10 @@ import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
-import { ExtraFoldersButton } from "../../../fixtures/extra-folders-button.fixture";
+import { FolderMenuEntry } from "../../../fixtures/folder-menu-entry.fixture";
+import { FoldersButton } from "../../../fixtures/folders-button.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
-import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MenuItemColors } from "../../../fixtures/menu-item-colors.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -51,7 +52,7 @@ describe("ConversationMembersComponent", () => {
     return found;
   };
   const foldersButton = (): HTMLButtonElement => {
-    const found = element().querySelector<HTMLButtonElement>(".nol-teamrun-extra-folders");
+    const found = element().querySelector<HTMLButtonElement>(".nol-teamrun-folders");
     if (Object.isNull(found))
       throw new Error("No folder button is shown.");
     return found;
@@ -65,6 +66,46 @@ describe("ConversationMembersComponent", () => {
     if (Object.isUndefined(found))
       throw new Error(`No menu item reads ${label}.`);
     return found;
+  };
+  const openFoldersMenu = async (): Promise<HTMLElement> => {
+    foldersButton().click();
+    await settle();
+
+    return await Wait.until(() => {
+      const menu = document.querySelector<HTMLElement>("nol-menu");
+      if (Object.isNull(menu))
+        throw new Error("The folder menu isn't open.");
+
+      return menu;
+    });
+  };
+  const closeMenu = async (): Promise<void> => {
+    foldersButton().click();
+    await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+    await settle();
+  };
+  const folderRow = (name: string): HTMLElement => {
+    const found = [...document.querySelectorAll<HTMLElement>(".nol-teamrun-folder")]
+      .find(t => t.querySelector(".nol-teamrun-folder-name")?.textContent?.trim() === name);
+    if (Object.isUndefined(found))
+      throw new Error(`No folder row reads ${name}.`);
+
+    return found;
+  };
+  const partOf = (row: Element, part: string): HTMLElement => {
+    const found = row.querySelector<HTMLElement>(part);
+    if (Object.isNull(found))
+      throw new Error(`The row has no ${part}.`);
+
+    return found;
+  };
+  const removeUnder = (name: string): HTMLButtonElement => {
+    const row = folderRow(name);
+    const next = row.nextElementSibling;
+    if (!(next instanceof HTMLButtonElement) || next.getAttribute("aria-describedby") !== row.id || labelOf(next) !== Resources.removeFolderLabel)
+      throw new Error(`No Remove from chat follows ${name}.`);
+
+    return next;
   };
   const off = new Provider("a2", "codex", "Off", "D:\\profiles\\off", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, false);
   const onDisabledProvider = (context: FakeWindowPartContext): void => {
@@ -432,7 +473,7 @@ describe("ConversationMembersComponent", () => {
       folders = folders.filter(v => v !== ChatFolderAttachParams.fromJson(u).folder);
       return answer();
     }).answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, folders.filter(u => u.endsWith("gone"))).toJson()));
-    const count = (): string | null => foldersButton().querySelector(".nol-teamrun-extra-folders-count")?.textContent?.trim() ?? null;
+    const count = (): string | null => foldersButton().querySelector(".nol-teamrun-folders-count")?.textContent?.trim() ?? null;
     const empty = [foldersButton().getAttribute("aria-label"), count()];
 
     for (const folder of ["/work/api", "/work/gone"]) {
@@ -442,18 +483,18 @@ describe("ConversationMembersComponent", () => {
       menuItem(Resources.addFolderLabel).click();
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toContain(folder));
     }
-    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
-    const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-extra-folders")).injector.get(TooltipDirective).text();
-    foldersButton().click();
-    await settle();
-    const offered = menuItems().map(labelOf);
-    menuItem(Resources.formatRemoveFolderLabel("gone", true)).click();
+    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-folders-missing")).toBe(true));
+    const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-folders")).injector.get(TooltipDirective).text();
+    const offered = FolderMenuEntry.listIn(await openFoldersMenu());
+    removeUnder("gone (missing)").click();
     await Wait.until(() => expect(count()).toBe("+1"));
 
     expect(empty).toEqual([Resources.addFolderLabel, null]);
     expect(tooltip).toBe(`${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`);
-    expect(offered).toEqual([Resources.addFolderLabel, Resources.formatRemoveFolderLabel("api", false), Resources.formatRemoveFolderLabel("gone", true)]);
-    expect([folders.join(","), foldersButton().getAttribute("aria-label"), foldersButton().classList.contains("nol-teamrun-extra-folders-missing")])
+    expect(offered).toEqual([FolderMenuEntry.caption(Resources.extraFoldersLabel), FolderMenuEntry.folder("api", "/work/api"), FolderMenuEntry.item(Resources.removeFolderLabel),
+      FolderMenuEntry.folder("gone (missing)", "/work/gone"), FolderMenuEntry.item(Resources.removeFolderLabel), FolderMenuEntry.separator,
+      FolderMenuEntry.item(Resources.addFolderLabel)]);
+    expect([folders.join(","), foldersButton().getAttribute("aria-label"), foldersButton().classList.contains("nol-teamrun-folders-missing")])
       .toEqual(["/work/api", Resources.formatExtraFoldersLabel(1, 0), false]);
   });
 
@@ -465,7 +506,7 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(context.count(MethodName.ChatFolderCheck)).toBe(1));
     await settle();
 
-    expect([foldersButton().getAttribute("aria-label"), foldersButton().classList.contains("nol-teamrun-extra-folders-missing")])
+    expect([foldersButton().getAttribute("aria-label"), foldersButton().classList.contains("nol-teamrun-folders-missing")])
       .toEqual([Resources.formatExtraFoldersLabel(1, 0), false]);
   });
 
@@ -494,13 +535,13 @@ describe("ConversationMembersComponent", () => {
     await store.addFolder(SampleData.conversation.id, "/work/api");
     await Wait.until(() => expect(context.count(MethodName.ChatFolderCheck)).toBe(1));
     await store.addFolder(SampleData.conversation.id, "/work/gone");
-    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
+    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-folders-missing")).toBe(true));
     held.resolve(new ChatMissingFolders(SampleData.conversation.id, ["/work/api"]).toJson());
     await held.promise;
     await settle();
 
     expect([context.count(MethodName.ChatFolderCheck), foldersButton().getAttribute("aria-label")]).toEqual([2, Resources.formatExtraFoldersLabel(2, 1)]);
-    const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-extra-folders")).injector.get(TooltipDirective).text();
+    const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-folders")).injector.get(TooltipDirective).text();
     expect(tooltip).toBe(`${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`);
   });
 
@@ -514,15 +555,15 @@ describe("ConversationMembersComponent", () => {
         ? new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson() : later.promise));
 
     await store.addFolder(SampleData.conversation.id, "/work/gone");
-    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
-    const before = ExtraFoldersButton.of(fixture.debugElement);
+    await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-folders-missing")).toBe(true));
+    const before = FoldersButton.of(fixture.debugElement);
     await store.renameConversation(SampleData.conversation.id, "Renamed");
     await settle();
 
     const label = Resources.formatExtraFoldersLabel(2, 1);
-    expect(before).toEqual(new ExtraFoldersButton(label, true, `${label}: api, gone (missing)`));
+    expect(before).toEqual(new FoldersButton(label, true, `${label}: api, gone (missing)`));
     expect([store.conversation(SampleData.conversation.id)?.title, context.count(MethodName.ChatFolderCheck)]).toEqual(["Renamed", 1]);
-    expect(ExtraFoldersButton.of(fixture.debugElement)).toEqual(before);
+    expect(FoldersButton.of(fixture.debugElement)).toEqual(before);
   });
 
   it("applies only the newest check's answer when a resync asks again for the same folders before the first check answers", async () => {
@@ -543,7 +584,7 @@ describe("ConversationMembersComponent", () => {
     await settle();
 
     const label = Resources.formatExtraFoldersLabel(2, 0);
-    expect(ExtraFoldersButton.of(fixture.debugElement)).toEqual(new ExtraFoldersButton(label, false, `${label}: api, gone`));
+    expect(FoldersButton.of(fixture.debugElement)).toEqual(new FoldersButton(label, false, `${label}: api, gone`));
   });
 
   it("drops the missing warning when the chat's only extra folder, a missing one, is removed", async () => {
@@ -551,13 +592,13 @@ describe("ConversationMembersComponent", () => {
       .answer(MethodName.ChatFolderRemove, () => SampleData.conversation.withExtraFolders([], SampleData.timestamp).toJson())
       .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson()));
     await store.addFolder(SampleData.conversation.id, "/work/gone");
-    await Wait.until(() => expect(ExtraFoldersButton.of(fixture.debugElement).isMissing).toBe(true));
+    await Wait.until(() => expect(FoldersButton.of(fixture.debugElement).isMissing).toBe(true));
 
     await store.removeFolder(SampleData.conversation.id, "/work/gone");
     await settle();
 
-    expect([ExtraFoldersButton.of(fixture.debugElement), context.count(MethodName.ChatFolderCheck)])
-      .toEqual([new ExtraFoldersButton(Resources.addFolderLabel, false, Resources.addFolderLabel), 1]);
+    expect([FoldersButton.of(fixture.debugElement), context.count(MethodName.ChatFolderCheck)])
+      .toEqual([new FoldersButton(Resources.addFolderLabel, false, Resources.addFolderLabel), 1]);
   });
 
   it("says in the folder menu when the chat's provider doesn't get extra folders, with its reason", async () => {
@@ -572,6 +613,136 @@ describe("ConversationMembersComponent", () => {
 
     expect(refusal.getAttribute("aria-disabled")).toBe("true");
     expect(menuItems().map(labelOf)).toEqual([Resources.addFolderLabel, Resources.formatExtraFoldersRefused("Codex", "no flag for a chat")]);
+  });
+
+  describe("with a main folder and extra folders", () => {
+    let main: string | null = null;
+    let extras: readonly string[] = [];
+    const chat = () => SampleData.conversation.withExtraFolders(extras, SampleData.timestamp).withAttachedFolder(main, SampleData.timestamp).toJson();
+    const requested = (method: MethodName): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(method))
+      .map(t => ChatFolderAttachParams.fromJson(t.parameters).folder);
+    const createWithFolders = async (attached: string | null, added: readonly string[]): Promise<void> => {
+      main = null;
+      extras = [];
+      await create(t => t.answer(MethodName.ChatFolderAttach, u => {
+        main = ChatFolderAttachParams.fromJson(u).folder;
+
+        return chat();
+      }).answer(MethodName.ChatFolderDetach, () => {
+        main = null;
+
+        return chat();
+      }).answer(MethodName.ChatFolderAdd, u => {
+        extras = [...extras, ChatFolderAttachParams.fromJson(u).folder];
+
+        return chat();
+      }).answer(MethodName.ChatFolderRemove, u => {
+        const removed = ChatFolderAttachParams.fromJson(u).folder;
+        extras = extras.filter(v => v !== removed);
+
+        return chat();
+      }).answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
+      for (const folder of added)
+        await store.addFolder(SampleData.conversation.id, folder);
+      if (!Object.isNull(attached))
+        await store.attachFolder(SampleData.conversation.id, attached);
+      await settle();
+    };
+    const focusedLabel = (): string | undefined => {
+      const focused = document.activeElement;
+
+      return Object.isNull(focused) ? undefined : labelOf(focused);
+    };
+
+    it("lists the main folder, then the extra folders, then Add a folder…, each folder with its path under its name, and starts with the extra folders, or only Add, without a main folder", async () => {
+      await createWithFolders(null, []);
+      const none = FolderMenuEntry.listIn(await openFoldersMenu());
+      await closeMenu();
+      await store.addFolder(SampleData.conversation.id, "/work/api");
+      await settle();
+      const extrasOnly = FolderMenuEntry.listIn(await openFoldersMenu());
+      await closeMenu();
+      await store.attachFolder(SampleData.conversation.id, "/work/CONTEXT");
+      await settle();
+      const both = FolderMenuEntry.listIn(await openFoldersMenu());
+
+      const extraSection = [FolderMenuEntry.caption(Resources.extraFoldersLabel), FolderMenuEntry.folder("api", "/work/api"), FolderMenuEntry.item(Resources.removeFolderLabel),
+        FolderMenuEntry.separator];
+      expect(none).toEqual([FolderMenuEntry.item(Resources.addFolderLabel)]);
+      expect(extrasOnly).toEqual([...extraSection, FolderMenuEntry.item(Resources.addFolderLabel)]);
+      expect(both).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("CONTEXT", "/work/CONTEXT"),
+        FolderMenuEntry.item(Resources.replaceFolderLabel), FolderMenuEntry.item(Resources.detachFolderLabel), FolderMenuEntry.separator, ...extraSection,
+        FolderMenuEntry.item(Resources.addFolderLabel)]);
+    });
+
+    it("removes the extra folder named above its Remove from chat, and leaves a main folder of the same name", async () => {
+      await createWithFolders("/work/CONTEXT", ["/home/ada/context"]);
+      await openFoldersMenu();
+      const mainRow = folderRow("CONTEXT");
+      const described = [menuItem(Resources.replaceFolderLabel), menuItem(Resources.detachFolderLabel)].map(t => t.getAttribute("aria-describedby"));
+      const removeDescribed = document.getElementById(removeUnder("context").getAttribute("aria-describedby") ?? String.empty)?.textContent;
+
+      removeUnder("context").click();
+      await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual([]));
+
+      expect(described).toEqual([mainRow.id, mainRow.id]);
+      expect(removeDescribed).toContain("/home/ada/context");
+      expect([requested(MethodName.ChatFolderRemove), store.conversation(SampleData.conversation.id)?.attachedFolder, context.count(MethodName.ChatFolderDetach)])
+        .toEqual([["/home/ada/context"], "/work/CONTEXT", 0]);
+    });
+
+    it("replaces the main folder after asking, and detaches it, from the menu by the pointer", async () => {
+      await createWithFolders("/work/site", []);
+      context.chosenFolder = "/work/other";
+
+      await openFoldersMenu();
+      menuItem(Resources.replaceFolderLabel).click();
+      await settle();
+      const asked = document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim();
+      document.querySelector<HTMLButtonElement>("nol-teamrun-confirm-dialog .nol-teamrun-confirm")?.click();
+      await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.attachedFolder).toBe("/work/other"));
+      await openFoldersMenu();
+      menuItem(Resources.detachFolderLabel).click();
+      await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.attachedFolder).toBeNull());
+
+      expect(asked).toBe(Resources.formatReplaceFolderText("/work/site", "/work/other"));
+      expect(requested(MethodName.ChatFolderAttach)).toEqual(["/work/site", "/work/other"]);
+    });
+
+    it("runs Replace the folder…, Detach the folder, Add a folder… and Remove from chat from the menu by the keys", async () => {
+      await createWithFolders("/work/site", ["/work/api"]);
+      const openByKeysAsync = async (): Promise<void> => {
+        foldersButton().focus();
+        await userEvent.keyboard("{Enter}");
+        await Wait.until(() => expect(document.activeElement?.matches("button[nol-menu-item]")).toBe(true));
+      };
+
+      context.chosenFolder = "/work/other";
+      await openByKeysAsync();
+      const first = focusedLabel();
+      await userEvent.keyboard("{Enter}");
+      await settle();
+      document.querySelector<HTMLButtonElement>("nol-teamrun-confirm-dialog .nol-teamrun-confirm")?.click();
+      await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.attachedFolder).toBe("/work/other"));
+      await openByKeysAsync();
+      await userEvent.keyboard("{ArrowDown}");
+      const second = focusedLabel();
+      await userEvent.keyboard("{Enter}");
+      await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.attachedFolder).toBeNull());
+      context.chosenFolder = "/work/new";
+      await openByKeysAsync();
+      const removeFirst = focusedLabel();
+      await userEvent.keyboard("{ArrowDown}");
+      const add = focusedLabel();
+      await userEvent.keyboard("{Enter}");
+      await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/api", "/work/new"]));
+      await openByKeysAsync();
+      await userEvent.keyboard("{Enter}");
+      await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/new"]));
+
+      expect([first, second, removeFirst, add]).toEqual([Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.removeFolderLabel, Resources.addFolderLabel]);
+      expect(requested(MethodName.ChatFolderRemove)).toEqual(["/work/api"]);
+    });
   });
 
   it("offers no teammate to add when every teammate is a member already", async () => {
@@ -591,21 +762,22 @@ describe("ConversationMembersComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("dims a missing folder's Remove line, icon and text, in the muted colour and keeps it enabled, while a present folder's line keeps the menu's colour", async () => {
+    it("dims a missing folder's row and its Remove from chat in the muted colour and keeps Remove enabled, while a present folder's rows keep the menu's colour", async () => {
       await create(t => t.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp).toJson())
         .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson()));
       await store.addFolder(SampleData.conversation.id, "/work/gone");
-      await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
-      foldersButton().click();
-      await settle();
-      const missing = menuItem(Resources.formatRemoveFolderLabel("gone", true));
+      await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-folders-missing")).toBe(true));
+      await openFoldersMenu();
+      const missing = removeUnder("gone (missing)");
+      const nameColour = (name: string): string => getComputedStyle(partOf(folderRow(name), ".nol-teamrun-folder-name")).color;
 
       const muted = TokenColor.read("--nol-text-muted", foldersButton());
       const menuText = TokenColor.read("--nol-menu-text", foldersButton());
 
       expect(muted).not.toBe(menuText);
-      expect(MenuItemColors.of(missing)).toEqual(new MenuItemColors(muted, muted));
-      expect(MenuItemColors.of(menuItem(Resources.formatRemoveFolderLabel("api", false)))).toEqual(new MenuItemColors(menuText, menuText));
+      expect(MenuItemColors.of(missing)).toEqual(new MenuItemColors(muted, null));
+      expect(MenuItemColors.of(removeUnder("api"))).toEqual(new MenuItemColors(menuText, null));
+      expect([nameColour("gone (missing)"), nameColour("api")]).toEqual([muted, menuText]);
       expect([missing.disabled, missing.getAttribute("aria-disabled") === "true"]).toEqual([false, false]);
     });
   });
@@ -648,44 +820,39 @@ describe("ConversationMembersComponent", () => {
       expect(offline.scrollWidth).toBeLessThanOrEqual(offline.clientWidth);
     });
 
-    it("names an attached folder at its end, a rem inside it and centred, with the folder's path in its tooltip, cutting a long name inside the row, and drops it on a detach", async () => {
+    it("names the main folder in the folder button at its end, a rem inside it, after the folder glyph and centred, with its path in the tooltip, cuts a long name inside the row, and drops it on a detach", async () => {
       const long = `/home/ada/${"a-very-long-folder-name-".repeat(8)}end`;
       await create(t => t.answer(MethodName.ChatFolderAttach, u => SampleData.conversation.withAttachedFolder(ChatFolderAttachParams.fromJson(u).folder, SampleData.timestamp).toJson())
         .answer(MethodName.ChatFolderDetach, () => SampleData.conversation.toJson()));
-      const note = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-teamrun-attached-folder");
-      const shown = (): HTMLElement => {
-        const found = note();
-        if (Object.isNull(found))
-          throw new Error("No attached folder is shown.");
-        return found;
-      };
-      const before = note();
+      const name = (): HTMLElement | null => foldersButton().querySelector<HTMLElement>(".nol-teamrun-folders-name");
+      const shownName = (): HTMLElement => partOf(foldersButton(), ".nol-teamrun-folders-name");
+      const glyph = (): HTMLElement => partOf(foldersButton(), ".nol-teamrun-folders-glyph");
+      const centre = (target: DOMRect): number => target.top + target.height / 2;
+      const before = [name(), glyph().textContent?.trim()];
       await store.attachFolder(SampleData.conversation.id, "/work/site");
       await settle();
       const row = box(element());
-      const folder = box(shown());
-      const glyph = box(shown().querySelector(".nol-teamrun-attached-folder-glyph") ?? shown());
-      const name = shown().querySelector<HTMLElement>(".nol-teamrun-attached-folder-name");
-      const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-attached-folder")).injector.get(TooltipDirective).text();
+      const button = box(foldersButton());
 
-      expect(before).toBeNull();
-      expect([name?.textContent?.trim(), tooltip, shown().getAttribute("role"), shown().getAttribute("aria-label")])
-        .toEqual(["site", "/work/site", "note", Resources.formatAttachedFolderNote("/work/site")]);
-      AppearanceFixture.expectPixels(row.right - folder.right, AppearanceFixture.measureLook("space-4"));
-      AppearanceFixture.expectPixels(folder.top + folder.height / 2, row.top + row.height / 2);
-      AppearanceFixture.expectPixels(glyph.top + glyph.height / 2, row.top + row.height / 2);
-      expect(folder.left - box(addButton()).right).toBeGreaterThanOrEqual(AppearanceFixture.measureLook("space-2") - 0.5);
+      expect(before).toEqual([null, Resources.extraFoldersIcon]);
+      expect([shownName().textContent?.trim(), glyph().textContent?.trim(), FoldersButton.of(fixture.debugElement)])
+        .toEqual(["site", Resources.attachFolderIcon, new FoldersButton(Resources.formatAttachedFolderNote("/work/site"), false, "/work/site")]);
+      AppearanceFixture.expectPixels(row.right - button.right, AppearanceFixture.measureLook("space-4"));
+      AppearanceFixture.expectPixels(box(shownName()).left - box(glyph()).right, AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels(centre(button), centre(row));
+      AppearanceFixture.expectPixels(centre(box(glyph())), centre(row));
+      AppearanceFixture.expectPixels(centre(box(shownName())), centre(row));
+      expect(button.left - box(addButton()).right).toBeGreaterThanOrEqual(AppearanceFixture.measureLook("space-2") - 0.5);
       await store.attachFolder(SampleData.conversation.id, long);
       await settle();
-      const cut = shown().querySelector<HTMLElement>(".nol-teamrun-attached-folder-name");
-      expect(box(shown()).right).toBeLessThanOrEqual(box(element()).right - AppearanceFixture.measureLook("space-4") + 0.5);
-      expect([(cut?.scrollWidth ?? 0) > (cut?.clientWidth ?? 0), element().scrollWidth <= element().clientWidth]).toEqual([true, true]);
+      expect(box(foldersButton()).right).toBeLessThanOrEqual(box(element()).right - AppearanceFixture.measureLook("space-4") + 0.5);
+      expect([shownName().scrollWidth > shownName().clientWidth, element().scrollWidth <= element().clientWidth]).toEqual([true, true]);
       await store.detachFolder(SampleData.conversation.id);
       await settle();
-      expect(note()).toBeNull();
+      expect([name(), glyph().textContent?.trim()]).toEqual([null, Resources.extraFoldersIcon]);
     });
 
-    it("ends its folder button a rem inside its end, or half a rem before an attached folder, centred with its glyph, and colours it as a warning while a folder is missing", async () => {
+    it("sets the folder button's glyph, main folder's name and extra folders' count in that order, a quarter rem apart and centred, a rem inside its end, and colours it as a warning while an extra folder is missing", async () => {
       let missing: readonly string[] = [];
       await create(t => t.answer(MethodName.ChatFolderAttach, u => SampleData.conversation.withAttachedFolder(ChatFolderAttachParams.fromJson(u).folder, SampleData.timestamp)
         .withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp).toJson())
@@ -693,29 +860,71 @@ describe("ConversationMembersComponent", () => {
         .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, missing).toJson()));
       const row = (): DOMRect => box(element());
       const centre = (target: DOMRect): number => target.top + target.height / 2;
-      const glyph = (): DOMRect => box(foldersButton().querySelector(".nol-teamrun-extra-folders-glyph") ?? foldersButton());
       const alone = box(foldersButton());
       const plainColour = getComputedStyle(foldersButton()).color;
 
       AppearanceFixture.expectPixels(row().right - alone.right, AppearanceFixture.measureLook("space-4"));
       AppearanceFixture.expectPixels(centre(alone), centre(row()));
-      AppearanceFixture.expectPixels(centre(glyph()), centre(row()));
-      expect(alone.left - box(addButton()).right).toBeGreaterThanOrEqual(AppearanceFixture.measureLook("space-2") - 0.5);
       missing = ["/work/gone"];
       await store.addFolder(SampleData.conversation.id, "/work/gone");
-      await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-extra-folders-missing")).toBe(true));
+      await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-folders-missing")).toBe(true));
       await store.attachFolder(SampleData.conversation.id, "/work/site");
       await settle();
-      const attached = box(element().querySelector(".nol-teamrun-attached-folder") ?? element());
-      const shown = box(foldersButton());
+      const glyph = box(partOf(foldersButton(), ".nol-teamrun-folders-glyph"));
+      const name = box(partOf(foldersButton(), ".nol-teamrun-folders-name"));
+      const count = box(partOf(foldersButton(), ".nol-teamrun-folders-count"));
 
-      AppearanceFixture.expectPixels(attached.left - shown.right, AppearanceFixture.measureLook("space-2"));
-      AppearanceFixture.expectPixels(row().right - attached.right, AppearanceFixture.measureLook("space-4"));
-      AppearanceFixture.expectPixels(centre(shown), centre(row()));
-      AppearanceFixture.expectPixels(centre(glyph()), centre(row()));
+      expect(partOf(foldersButton(), ".nol-teamrun-folders-count").textContent?.trim()).toBe("+2");
+      AppearanceFixture.expectPixels(name.left - glyph.right, AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels(count.left - name.right, AppearanceFixture.measureLook("space-1"));
+      for (const part of [glyph, name, count])
+        AppearanceFixture.expectPixels(centre(part), centre(row()));
+      AppearanceFixture.expectPixels(row().right - box(foldersButton()).right, AppearanceFixture.measureLook("space-4"));
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
       if (forcedColors === "none")
         expect(getComputedStyle(foldersButton()).color).not.toBe(plainColour);
+    });
+
+    it("sets each folder's path on one muted mono line under its name, each action's label under the folder's name, the folders' glyphs over Add's icon, and cuts a long path with an ellipsis", async () => {
+      const long = `/home/ada/${"a-very-long-folder-name-".repeat(12)}end`;
+      await create(t => t.answer(MethodName.ChatFolderAttach, u => SampleData.conversation.withAttachedFolder(ChatFolderAttachParams.fromJson(u).folder, SampleData.timestamp)
+        .withExtraFolders([long], SampleData.timestamp).toJson())
+        .answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders([long], SampleData.timestamp).toJson())
+        .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
+      await store.addFolder(SampleData.conversation.id, long);
+      await store.attachFolder(SampleData.conversation.id, "/work/CONTEXT");
+      await settle();
+      const menu = await openFoldersMenu();
+      const mainRow = folderRow("CONTEXT");
+      const longName = `${"a-very-long-folder-name-".repeat(12)}end`;
+      const extraRow = folderRow(longName);
+      const glyph = partOf(mainRow, ".nol-teamrun-folder-glyph");
+      const name = partOf(mainRow, ".nol-teamrun-folder-name");
+      const path = partOf(mainRow, ".nol-teamrun-folder-path");
+      const longPath = partOf(extraRow, ".nol-teamrun-folder-path");
+      const caption = partOf(menu, ".nol-menu-label");
+      const actionLabels = [menuItem(Resources.replaceFolderLabel), menuItem(Resources.detachFolderLabel), removeUnder(longName)]
+        .map(t => partOf(t, ".nol-menu-item-label"));
+      const addIcon = partOf(menuItem(Resources.addFolderLabel), ".nol-menu-item-icon");
+      const mono = document.body.appendChild(document.createElement("span"));
+      mono.style.fontFamily = "var(--nol-font-mono)";
+      const monoFamily = getComputedStyle(mono).fontFamily;
+      mono.remove();
+      const lineHeight = (target: HTMLElement): number => box(target).height;
+
+      expect(box(caption).bottom).toBeLessThanOrEqual(box(mainRow).top + 0.5);
+      expect(box(path).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
+      AppearanceFixture.expectPixels(box(path).left, box(name).left);
+      AppearanceFixture.expectPixels(box(name).left - box(glyph).right, AppearanceFixture.measureLook("menu-item-padding"));
+      for (const label of actionLabels)
+        AppearanceFixture.expectPixels(box(label).left, box(name).left);
+      AppearanceFixture.expectPixels(box(glyph).left, box(addIcon).left);
+      expect([getComputedStyle(path).fontFamily, getComputedStyle(path).fontSize, getComputedStyle(longPath).textOverflow, getComputedStyle(longPath).whiteSpace])
+        .toEqual([monoFamily, `${AppearanceFixture.measureLook("text-small")}px`, "ellipsis", "nowrap"]);
+      if (forcedColors === "none")
+        expect(getComputedStyle(path).color).toBe(TokenColor.read("--nol-text-muted", menu));
+      expect([longPath.scrollWidth > longPath.clientWidth, lineHeight(longPath)]).toEqual([true, lineHeight(path)]);
+      expect(box(menu).right).toBeLessThanOrEqual(window.innerWidth);
     });
 
     it("sets its avatars and Add half a rem apart, a rem inside its start, Add half a rem inside its top and bottom, all centred, with no rule under them", async () => {
@@ -834,6 +1043,26 @@ describe("ConversationMembersComponent", () => {
       await withMembers();
       await AccessibilityFixture.expectFitsZoomedAsync(element(), settle);
       await AccessibilityFixture.zoomedAsync(async () => AccessibilityFixture.expectFitsZoomedAsync(await openMenu(), settle));
+    });
+
+    const withFolders = async (): Promise<void> => {
+      await create(t => t.answer(MethodName.ChatFolderAttach, u => SampleData.conversation.withAttachedFolder(ChatFolderAttachParams.fromJson(u).folder, SampleData.timestamp)
+        .withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp).toJson())
+        .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson()));
+      await store.attachFolder(SampleData.conversation.id, "/work/CONTEXT");
+      await Wait.until(() => expect(foldersButton().classList.contains("nol-teamrun-folders-missing")).toBe(true));
+    };
+
+    it("keeps the folder button and its menu, with each folder's name, path and actions, visible under forced colours", async () => {
+      await withFolders();
+      expect(await AccessibilityFixture.expectVisibleForcedAsync(element())).toBeGreaterThan(0);
+      await AccessibilityFixture.expectVisibleForcedAsync(await openFoldersMenu());
+    });
+
+    it("neither cuts, crosses nor loses the folder button or its menu at 200% zoom", async () => {
+      await withFolders();
+      await AccessibilityFixture.expectFitsZoomedAsync(element(), settle);
+      await AccessibilityFixture.zoomedAsync(async () => AccessibilityFixture.expectFitsZoomedAsync(await openFoldersMenu(), settle));
     });
   });
 });

@@ -20,30 +20,46 @@ LICENSE file in the root directory of this source tree.
   }
 </div>
 <button type="button" nol-icon-button class="nol-teamrun-add-member" [icon]="resources.addIcon" [label]="resources.addMemberLabel" [nolTooltip]="resources.addMemberLabel" [nolMenuTriggerFor]="addMenu"></button>
-<button type="button" class="nol-teamrun-extra-folders" [class.nol-teamrun-extra-folders-missing]="missingFolders().length > 0"
-  [attr.aria-label]="extraFoldersLabel()" [nolTooltip]="extraFoldersTooltip()"
+<button type="button" class="nol-teamrun-folders" [class.nol-teamrun-folders-missing]="missingFolders().length > 0"
+  [attr.aria-label]="foldersLabel()" [nolTooltip]="foldersTooltip()"
   [nolMenuTriggerFor]="foldersMenu">
-  <span class="nol-teamrun-extra-folders-glyph material-symbols-rounded" aria-hidden="true">{{ resources.extraFoldersIcon }}</span>
+  <span class="nol-teamrun-folders-glyph material-symbols-rounded" aria-hidden="true">{{ foldersGlyph() }}</span>
+  @if (attachedFolder(); as folder) {
+    <span class="nol-teamrun-folders-name" aria-hidden="true">{{ folderNameOf(folder) }}</span>
+  }
   @if (extraFolders().length > 0) {
-    <span class="nol-teamrun-extra-folders-count" aria-hidden="true">{{ resources.formatExtraFoldersShort(extraFolders().length) }}</span>
+    <span class="nol-teamrun-folders-count" aria-hidden="true">{{ resources.formatExtraFoldersShort(extraFolders().length) }}</span>
   }
 </button>
-@if (attachedFolder(); as folder) {
-  <span class="nol-teamrun-attached-folder" role="note" [attr.aria-label]="resources.formatAttachedFolderNote(folder)" [nolTooltip]="folder">
-    <span class="nol-teamrun-attached-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
-    <span class="nol-teamrun-attached-folder-name" aria-hidden="true">{{ folderNameOf(folder) }}</span>
-  </span>
-}
 <ng-template #foldersMenu>
   <nol-menu>
-    <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="resources.addFolderLabel" (triggered)="addFolder()"></button>
-    @if (extraFolders().length > 0) {
+    @if (attachedFolder(); as folder) {
+      <nol-menu-group [label]="resources.mainFolderLabel">
+        <div class="nol-teamrun-folder" [id]="mainFolderId" aria-hidden="true">
+          <span class="nol-teamrun-folder-glyph material-symbols-rounded">{{ resources.attachFolderIcon }}</span>
+          <span class="nol-teamrun-folder-name">{{ folderNameOf(folder) }}</span>
+          <span class="nol-teamrun-folder-path">{{ folder }}</span>
+        </div>
+        <button nol-menu-item [label]="resources.replaceFolderLabel" [attr.aria-describedby]="mainFolderId" (triggered)="replaceFolder()"></button>
+        <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainFolderId" (triggered)="store.detachFolder(conversationId())"></button>
+      </nol-menu-group>
       <nol-menu-separator />
-      @for (folder of extraFolders(); track folder) {
-        <button nol-menu-item [class.nol-teamrun-missing-folder]="isMissing(folder)" [icon]="resources.detachFolderIcon"
-          [label]="resources.formatRemoveFolderLabel(folderNameOf(folder), isMissing(folder))" [nolTooltip]="folder" (triggered)="store.removeFolder(conversationId(), folder)"></button>
-      }
     }
+    @if (extraFolders().length > 0) {
+      <nol-menu-group [label]="resources.extraFoldersLabel">
+        @for (folder of extraFolders(); track folder; let index = $index) {
+          <div class="nol-teamrun-folder" [class.nol-teamrun-missing-folder]="isMissing(folder)" [id]="extraFolderId(index)" aria-hidden="true">
+            <span class="nol-teamrun-folder-glyph material-symbols-rounded">{{ resources.attachFolderIcon }}</span>
+            <span class="nol-teamrun-folder-name">{{ resources.formatExtraFolderLine(folderNameOf(folder), isMissing(folder)) }}</span>
+            <span class="nol-teamrun-folder-path">{{ folder }}</span>
+          </div>
+          <button nol-menu-item [class.nol-teamrun-missing-folder]="isMissing(folder)" [label]="resources.removeFolderLabel" [attr.aria-describedby]="extraFolderId(index)"
+            (triggered)="store.removeFolder(conversationId(), folder)"></button>
+        }
+      </nol-menu-group>
+      <nol-menu-separator />
+    }
+    <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="resources.addFolderLabel" (triggered)="addFolder()"></button>
     @if (refusals().length > 0) {
       <nol-menu-separator />
       @for (refusal of refusals(); track refusal) {
