@@ -42,6 +42,7 @@ import {
   FxAdapter,
   GeneralAcpAdapter,
   GrokAdapter,
+  LocalAdapter,
   MuseAdapter,
   GrokInstaller,
   GrokRelease,
@@ -188,6 +189,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       timings, () => ProviderKindRegistryFactory.toCommand(locateMuse()), undefined, log),
       tool(ProviderResources.museKindId, locateMuse, ProviderResources.musePosixInstallCommand, ProviderResources.museWindowsInstallCommand, ProviderResources.museSubscribeUrl,
         hints(null, null, ProviderResources.updatesItselfHint)));
+    registry.register(new LocalAdapter(this.baseEnvironment));
 
     return registry;
   }
