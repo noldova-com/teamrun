@@ -5430,6 +5430,12 @@ export declare class MessageDetail {
   public get isNested(): boolean;
 
   /**
+   * Whether anything of the detail was clipped to a preview or cut from its end on the way to a window, so it reads on with
+   * `MessageContentRead` or `MessageCutRead`.
+   */
+  public get isPartial(): boolean;
+
+  /**
    * Reads a detail from untrusted JSON.
    * @param value The untrusted value, expected to carry the integer `sequence`, `kind`, `text`,
    * `payload`, and `createdAt`.

@@ -48,6 +48,10 @@ export class MessageDetail {
     return !Object.isNull(this.parentSequence);
   }
 
+  public get isPartial(): boolean {
+    return this.clips.length > 0 || this.cuts.length > 0;
+  }
+
   public static fromJson(value: unknown, path?: string): MessageDetail {
     const reader = JsonReader.fromValue(value, path);
     return new MessageDetail(

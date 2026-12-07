@@ -468,7 +468,8 @@ describe("FormatterService", () => {
     const message = reply([
       detail(0, DetailKind.Note, "Read: D:\\repo\\a.txt", { tool: "Read", toolUseId: "t1" }),
       new MessageDetail(1, DetailKind.Note, "a".repeat(10), { toolUseId: "t1" }, SampleData.timestamp, null, [clip]),
-      new MessageDetail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t2" }, SampleData.timestamp, null, [clip]),
+      new MessageDetail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t2", cells: [0] }, SampleData.timestamp, null, [],
+        [new ContentClip("$.\"payload\".\"cells\"", 5)]),
       detail(3, DetailKind.Note, "done", { toolUseId: "t2" })
     ]);
     const clipped = TestBed.inject(ClippedContentService);

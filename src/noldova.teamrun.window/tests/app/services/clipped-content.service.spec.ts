@@ -13,6 +13,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   ContentClip,
   ContentRange,
+  CutRange,
   DetailKind,
   ErrorCode,
   Message,
@@ -242,5 +243,50 @@ describe("ClippedContentService", () => {
     expect(service.withLoaded(second).details[0]?.clips).toHaveLength(0);
     await service.loadAsync(first, [1]);
     expect(context.count(MethodName.MessageContentRead)).toBe(3);
+  });
+  it("reads a cut array and object in ranges of entries, puts them back at their paths, and reads on the long strings their ranges clip", async () => {
+    const note = "n".repeat(12);
+    const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0], input: { a: 1 } }, SampleData.timestamp, null, [],
+      [new ContentClip("$.\"payload\".\"cells\"", 5), new ContentClip("$.\"payload\".\"input\"", 3)])]);
+    context.answer(MethodName.MessageCutRead, t => {
+      const params = MessageContentReadParams.fromJson(t);
+      if (params.path.endsWith("\"input\""))
+        return new CutRange({ a: 1, b: "nn", c: 3 }, 3, true, [new ContentClip("$.\"payload\".\"input\".\"b\"", note.length)]).toJson();
+      const next = Math.min(5, params.offset + 2);
+      return new CutRange([0, 1, 2, 3, 4].slice(params.offset, next), next, next === 5).toJson();
+    }).answer(MethodName.MessageContentRead, () => new ContentRange(note, note.length, true).toJson());
+
+    expect(service.withLoaded(cut)).toBe(cut);
+    await service.loadAsync(cut, [1]);
+    const shown = service.withLoaded(cut).details[0];
+
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageCutRead)).map(t => MessageContentReadParams.fromJson(t.parameters).offset))
+      .toEqual([0, 2, 4, 0]);
+    expect(shown?.payload).toEqual({ cells: [0, 1, 2, 3, 4], input: { a: 1, b: note, c: 3 } });
+    expect([shown?.clips, shown?.cuts, shown?.isPartial]).toEqual([[], [], false]);
+  });
+
+  it("reads a cut inside another cut once, through the outer one, in place of its own clips", async () => {
+    const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { rows: [[0]], tail: "t" }, SampleData.timestamp, null,
+      [new ContentClip("$.\"payload\".\"rows\"[0][0]", 300_000)], [new ContentClip("$.\"payload\".\"rows\"[0]", 3), new ContentClip("$.\"payload\"", 3)])]);
+    context.answer(MethodName.MessageCutRead, () => new CutRange({ rows: [[0, 1, 2]], tail: "t", more: true }, 3, true).toJson());
+
+    await service.loadAsync(cut, [1]);
+
+    expect(context.requests.map(t => [t.method, MessageContentReadParams.fromJson(t.parameters).path]))
+      .toEqual([[FakeWindowPartContext.qualify(MethodName.MessageCutRead), "$.\"payload\""]]);
+    expect(service.withLoaded(cut).details[0]?.payload).toEqual({ rows: [[0, 1, 2]], tail: "t", more: true });
+  });
+
+  it("says a cut detail failed when a cut read stops moving", async () => {
+    const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0] }, SampleData.timestamp, null, [],
+      [new ContentClip("$.\"payload\".\"cells\"", 5)])]);
+    context.answer(MethodName.MessageCutRead, () => new CutRange([0], 0, false).toJson());
+
+    expect(service.outputStateOf("m1", 1, [])).toBe(ToolCallOutputState.Idle);
+    await service.loadCallAsync(cut, "1");
+
+    expect(service.stateOf("m1", [1])).toBe(ToolCallOutputState.Failed);
+    expect(service.withLoaded(cut)).toBe(cut);
   });
 });

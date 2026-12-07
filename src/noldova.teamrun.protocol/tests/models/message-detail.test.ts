@@ -114,4 +114,12 @@ export class MessageDetailTests {
     Assert.isFalse(Object.hasOwn(whole.toJson(), Resources.cutsField));
     Assert.areEqual(0, whole.cuts.length);
   }
+
+  @TestMethod
+  public isPartialWhenItHasAClipOrACut(): void {
+    const clip = new ContentClip("$.\"payload\".\"cells\"", 2);
+
+    Assert.areEqual(JSON.stringify([false, true, true]), JSON.stringify([new MessageDetail(0, DetailKind.Text, "x", null, "t"),
+      new MessageDetail(0, DetailKind.Text, "x", null, "t", null, [clip]), new MessageDetail(0, DetailKind.Text, "x", null, "t", null, [], [clip])].map(t => t.isPartial)));
+  }
 }
