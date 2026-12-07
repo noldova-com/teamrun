@@ -172,6 +172,8 @@ export class ReplyHistoryComponent {
   }
 
   protected remember(position: VirtualListPosition): void {
+    if (position.isFollowing && !this.isReaderAtEnd())
+      this.history.forgetShownPlans();
     this.isReaderAtEnd.set(position.isFollowing);
     if (position.index < Resources.replyEdgeRows)
       void this.history.loadOlder();

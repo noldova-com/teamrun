@@ -33,7 +33,7 @@ export class PlanFold {
   }
 
   public get chevron(): string {
-    return this.one("nol-teamrun-plan-card .chevron").textContent?.trim() ?? "";
+    return this.one("nol-teamrun-plan-card .chevron").textContent?.trim() ?? String.empty;
   }
 
   public static reply(id: string, status: MessageStatus, done: number, steps: number = 2): Message {
