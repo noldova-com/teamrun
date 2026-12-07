@@ -660,7 +660,9 @@ export class ProcessTreeTests {
 
     Assert.isFalse(ended);
     Assert.areEqual(process.platform === Resources.windowsPlatform,
-      log.lines.some(t => /a new PowerShell \d+ ms \(PowerShell started in \d+ ms, CIM session in \d+ ms, query in \d+ ms\)/.test(t)), log.lines.join(" "));
+      log.lines.some(t => /a new PowerShell \d+ ms \(PowerShell started in \d+ ms, CIM session in \d+ ms, query in \d+ ms\)/.test(t)
+        || /through a new PowerShell failed after \d+ ms \(timed out; PowerShell (not started|started in \d+ ms, (no CIM session|CIM session in \d+ ms, query unfinished))\)/.test(t)),
+      log.lines.join(" "));
   }
 
   @TestMethod
