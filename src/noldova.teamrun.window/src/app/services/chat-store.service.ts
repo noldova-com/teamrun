@@ -597,7 +597,8 @@ export class ChatStoreService {
           throw error;
         this.applyDeleted(saving.conversationId);
       }
-    }, t => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(Resources.formatDraftNotSaved(t)));
+    }, (t, error) => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(
+      Resources.formatDraftNotSaved(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t)));
     if (stale)
       throw new DraftStaleException();
     return draft;
