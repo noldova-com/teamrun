@@ -79,6 +79,7 @@ import type {
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
 import type {
+  ContentClip,
   Event,
   IMcpTransport,
   McpToolCallParams,
@@ -1427,6 +1428,50 @@ export declare class SubAgentMethod {
   public readonly paramsOf: (input: JsonObject, token: string) => JsonObject;
   /** Creates the value. */
   public constructor(descriptor: IToolDescriptor, method: MethodName, paramsOf: (input: JsonObject, token: string) => JsonObject);
+}
+
+/**
+ * An array or object under an item's payload that `WireContent` may cut from its end: its path with its full count of entries, the
+ * container, its length as JSON, and the length each entry adds, its comma included.
+ */
+export declare class ContentCut {
+  /** The container's path in the item and its full count of entries, as its entry in `cuts` names it. */
+  public readonly clip: ContentClip;
+  /** The array or object. */
+  public readonly value: readonly JsonValue[] | JsonObject;
+  /** The container's length as JSON, with the cut and clip entries inside it when they are counted. */
+  public readonly length: number;
+  /** The length each entry adds, in order. */
+  public readonly sizes: readonly number[];
+
+  /**
+   * Initializes the cut.
+   * @param clip The container's path and full count.
+   * @param value The array or object.
+   * @param length Its length as JSON.
+   * @param sizes The length each entry adds.
+   */
+  public constructor(clip: ContentClip, value: readonly JsonValue[] | JsonObject, length: number, sizes: readonly number[]);
+}
+
+/**
+ * An entry of an item's `cuts` or `clips` while `WireContent` chooses its cuts: the path it names, the entry, and the length it adds.
+ */
+export declare class HeldCut {
+  /** The path and length the entry names. */
+  public readonly clip: ContentClip;
+  /** The entry as it crosses. */
+  public readonly entry: JsonValue;
+  /** The length the entry adds, its comma included. */
+  public readonly length: number;
+
+  /**
+   * Initializes the entry.
+   * @param clip The path and length it names.
+   * @param entry The entry.
+   * @param length The length it adds.
+   */
+  public constructor(clip: ContentClip, entry: JsonValue, length: number);
 }
 
 /**

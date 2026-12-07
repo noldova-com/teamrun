@@ -21,6 +21,8 @@ export { PermissionTitle } from "../models/permission-title.js";
 export { TeamRunChange } from "../models/teamrun-change.js";
 export { SubAgentMethod } from "../models/sub-agent-method.js";
 export { TeamRunTool } from "../models/teamrun-tool.js";
+export { ContentCut } from "../models/content-cut.js";
+export { HeldCut } from "../models/held-cut.js";
 export { ChangeSubjects } from "../services/change-subjects.js";
 export { CommandTool } from "../services/command-tool.js";
 export { DispatchedMethod } from "../services/dispatched-method.js";
