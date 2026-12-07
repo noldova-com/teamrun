@@ -85,9 +85,7 @@ export class LocalAdapter implements IProviderAdapter {
       const host = request.tools?.host ?? null;
       const mode = request.requested.mode ?? LocalResources.askMode;
       const own = request.isolated ? [] : LocalTools.definitions(mode === LocalResources.readOnlyMode);
-      const hosted = Object.isNull(host) ? [] : (await host.listToolsAsync(signal)).filter(t => LocalResources.hostTools.includes(String(t["name"]))
-        && (mode !== LocalResources.readOnlyMode || LocalAdapter.isReadOnly(t)));
-      const tools: LocalChatTool[] = [...own, ...hosted.map(t => ({
+      const tools: LocalChatTool[] = [...own, ...Object.isNull(host) ? [] : (await host.listToolsAsync(signal)).map(t => ({
         type: "function",
         function: { name: String(t["name"]), description: String(t["description"] ?? ""), parameters: t["inputSchema"] ?? { type: "object", properties: {} } }
       } satisfies LocalChatTool))];
@@ -241,11 +239,6 @@ export class LocalAdapter implements IProviderAdapter {
     if (existsSync(from))
       copyFileSync(from, join(folder, `${id}.json`));
     return Promise.resolve(new ForkedSession(LocalResources.kindId, request.provider?.id ?? null, id));
-  }
-
-  private static isReadOnly(tool: JsonObject): boolean {
-    const annotations = tool["annotations"];
-    return !Object.isNullOrUndefined(annotations) && typeof annotations === "object" && !Array.isArray(annotations) && Reflect.get(annotations, "readOnlyHint") === true;
   }
 
   public shutdown(): Promise<void> {

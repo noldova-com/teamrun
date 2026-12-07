@@ -32,8 +32,6 @@ export class LocalResources {
   public static readonly probeTimeout: number = 1500;
   public static readonly streamInterval: number = 50;
   public static readonly maxSteps: number = 24;
-  public static readonly hostTools: readonly string[] = ["git_status", "git_diff", "git_log", "browser_navigate", "browser_snapshot", "browser_console",
-    "teamrun_list_teammates", "teamrun_send_message"];
   public static readonly thinkingOff: string = "off";
   public static readonly toolTextNote: string = "The model's server couldn't read this model's tool call, so TeamRun asked again and reads the tool calls itself.";
   public static readonly askMode: string = "ask";
