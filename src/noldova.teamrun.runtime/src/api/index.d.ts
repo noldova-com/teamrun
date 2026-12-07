@@ -2601,6 +2601,22 @@ export declare class DispatchedMethod implements IMethodHandler {
 }
 
 /**
+ * An event listener that calls a callback for each event, whatever it names.
+ */
+export declare class EventCallback implements IEventListener {
+  /**
+   * Initializes the listener.
+   * @param callback The callback, called once per event.
+   */
+  public constructor(callback: () => void);
+
+  /**
+   * Calls the callback.
+   */
+  public onEvent(): void;
+}
+
+/**
  * Removes a deleted chat's pages through the Pages API when a `ConversationDeleted` event names it, logging a removal that fails for
  * Pages' sweep at the next start to finish; other events are left out.
  */
@@ -3429,6 +3445,28 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @returns A promise of a copy of the environment, which never rejects.
    */
   public readEnvironmentAsync(_own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv>;
+}
+
+/**
+ * The Noldova Desktop window and connection a TeamRun window reported from.
+ */
+export declare class WindowClient {
+  /**
+   * The connection the window reported over.
+   */
+  public readonly connection: number;
+
+  /**
+   * The Noldova Desktop window it reported from, or `null` when the report named none.
+   */
+  public readonly window: number | null;
+
+  /**
+   * Initializes the client.
+   * @param connection The connection the window reported over.
+   * @param window The Noldova Desktop window it reported from, or `null` when the report named none.
+   */
+  public constructor(connection: number, window: number | null);
 }
 
 /**
