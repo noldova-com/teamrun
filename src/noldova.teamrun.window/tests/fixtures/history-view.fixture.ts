@@ -92,7 +92,9 @@ export class HistoryView {
 
   public flashStartOf(index: number): number | null {
     const host = this.rowOf(index)?.querySelector("nol-teamrun-history-message");
-    const message = this.host().debugElement.queryAll(By.directive(HistoryMessageComponent)).find(t => t.nativeElement === host)
+    const message = this.host()
+      .debugElement.queryAll(By.directive(HistoryMessageComponent))
+      .find(t => t.nativeElement === host)
       ?.injector.get(HistoryMessageComponent);
 
     return message?.flashStart()?.getTime() ?? null;
@@ -159,12 +161,15 @@ export class HistoryView {
   }
 
   public pagesFrom(from: number): MessagePageParams[] {
-    return this.context().requests.slice(from)
-      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage)).map(t => MessagePageParams.fromJson(t.parameters));
+    return this.context()
+      .requests.slice(from)
+      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage))
+      .map(t => MessagePageParams.fromJson(t.parameters));
   }
 
   public written(): string[][] {
-    return this.context().requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ReadingPositionSave))
+    return this.context()
+      .requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ReadingPositionSave))
       .map(t => ReadingPositionSaveParams.fromJson(t.parameters).positions.map(u => u.messageId));
   }
 
@@ -214,7 +219,8 @@ export class HistoryView {
 
   public shownRows(): string {
     return [...this.element().querySelectorAll<HTMLElement>(".nol-virtual-list-slot")]
-      .map(t => `${t.getAttribute("data-nol-row")}: ${JSON.stringify(t.querySelector(".nol-markdown-view")?.textContent?.trim().slice(0, 16) ?? null)}`).join(", ");
+      .map(t => `${t.getAttribute("data-nol-row")}: ${JSON.stringify(t.querySelector(".nol-markdown-view")?.textContent?.trim().slice(0, 16) ?? null)}`)
+      .join(", ");
   }
 
   public async openAsync(conversationId: string): Promise<void> {

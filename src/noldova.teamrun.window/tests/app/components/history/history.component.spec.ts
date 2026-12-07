@@ -1480,7 +1480,8 @@ describe("HistoryComponent", () => {
 
   it("offers Approve plan on the newest reply once scrolled back after the rows above arrived before the rows between them and it, and takes it away once a later message comes", { timeout: 3 * HistoryView.revealLimit }, async () => {
     const between = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).beforeSequence === 4_950 ? between.promise : listed.pageOf(t))
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).beforeSequence === 4_950 ? between.promise : listed.pageOf(t))
       .answer(MethodName.ConversationSetPlanFirst, () => SampleData.conversation.withPlanFirst(true).toJson());
     const planned = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.Completed,
       [SampleData.detail(0, DetailKind.Text, "Message 5000"), new MessageDetail(1, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
@@ -1609,7 +1610,8 @@ describe("HistoryComponent", () => {
       SampleData.timestamp)], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp);
     const question = new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Draw Astra.")], null,
       SampleData.timestamp, null, SampleData.timestamp);
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage([question, reply], false, false, 2).toJson() : listed.pageOf(t))
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage([question, reply], false, false, 2).toJson() : listed.pageOf(t))
       .answer(MethodName.WrittenImageRead, () => new AttachmentContent("r1-0.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
 
     fixture.componentRef.setInput("chatId", "c3");
@@ -1874,7 +1876,8 @@ describe("HistoryComponent", () => {
       expect([rows.replyOf("Started the build."), rows.lastRow()].map(t => rows.headersIn(t))).toEqual([1, 0]);
       expect(rows.replyOf("Started the build.")?.querySelector(".activity-text")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 30s"));
       expect([rows.replyOf("Started the build.")?.querySelector(".activity-spinner"), rows.replyOf("Started the build.")?.querySelector(".activity-step")]
-        .map(t => Object.isNull(t ?? null))).toEqual([false, false]);
+        .map(t => Object.isNull(t ?? null)))
+        .toEqual([false, false]);
       expect(rows.lastRow()?.querySelector(".activity-line")).toBeNull();
       clock.advance(10_000);
       await Wait.until(() => expect(rows.replyOf("Started the build.")?.querySelector(".activity-text")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 40s")));
@@ -1941,7 +1944,8 @@ describe("HistoryComponent", () => {
       expect(["Started the build.", "The tests are running."].map(t => rows.headersOf(t))).toEqual([1, 0]);
       expect(rows.replyOf("Started the build.")?.querySelector(".activity-label")?.textContent?.trim()).toBe(Resources.formatWorkedFor("1m 30s"));
       expect([rows.replyOf("Started the build.")?.querySelector(".activity-spinner"), rows.replyOf("Started the build.")?.querySelector(".activity-step")]
-        .map(t => Object.isNull(t ?? null))).toEqual([false, false]);
+        .map(t => Object.isNull(t ?? null)))
+        .toEqual([false, false]);
       expect(rows.replyOf("The tests are running.")?.querySelector(".activity-line")).toBeNull();
       clock.advance(10_000);
       await Wait.until(() => expect(rows.replyOf("Started the build.")?.querySelector(".activity-label")?.textContent?.trim())

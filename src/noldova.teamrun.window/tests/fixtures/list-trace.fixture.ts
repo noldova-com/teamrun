@@ -20,7 +20,8 @@ export class ListTrace {
     this.traced = traced;
     for (const name of ["show", "scrollTo", "onScroll", "settle", "correct", "resolve"])
       this.record(traced, name, args => args.join(", "));
-    this.record(traced, "measure", args => (args[0] as readonly ResizeObserverEntry[]).map(t => `${t.target.getAttribute("data-nol-row") ?? "viewport"}: ${t.contentRect.height}`)
+    this.record(traced, "measure", args => (args[0] as readonly ResizeObserverEntry[])
+      .map(t => `${t.target.getAttribute("data-nol-row") ?? "viewport"}: ${t.contentRect.height}`)
       .join(", "));
     let cache: Record<string, unknown> | undefined;
     try {
@@ -46,8 +47,10 @@ export class ListTrace {
   }
 
   private static slots(nodes: NodeList): string {
-    return [...nodes].filter((t): t is HTMLElement => t instanceof HTMLElement && t.classList.contains("nol-virtual-list-slot"))
-      .map(t => t.getAttribute("data-nol-row")).join(", ");
+    return [...nodes]
+      .filter((t): t is HTMLElement => t instanceof HTMLElement && t.classList.contains("nol-virtual-list-slot"))
+      .map(t => t.getAttribute("data-nol-row"))
+      .join(", ");
   }
 
   private note(line: () => string): void {
