@@ -439,6 +439,10 @@ export class ChatStoreService {
     return ChatStoreService.stores.get(context)?.resync() ?? Promise.resolve(true);
   }
 
+  public static refusesAttachmentLink(error: unknown): boolean {
+    return error instanceof RuntimeRequestException && ChatStoreService.refusedArguments(error).includes(ProtocolResources.attachmentLinkRefusal);
+  }
+
   public async initialize(): Promise<void> {
     this.disposed = false;
     if (this.subscriptions.length === 0) {
@@ -593,7 +597,8 @@ export class ChatStoreService {
           throw error;
         this.applyDeleted(saving.conversationId);
       }
-    }, t => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(Resources.formatDraftNotSaved(t)));
+    }, (t, error) => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(
+      Resources.formatDraftNotSaved(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t)));
     if (stale)
       throw new DraftStaleException();
     return draft;

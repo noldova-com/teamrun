@@ -1346,8 +1346,8 @@ export class ComposerComponent {
         void this.drafts.discard(conversationId, arrivals);
       }
     }
-    catch {
-      this.attachmentError.set(Resources.attachmentReadFailed);
+    catch (error) {
+      this.attachmentError.set(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : Resources.attachmentReadFailed);
     }
     finally {
       this.preparing.set(false);
