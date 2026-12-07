@@ -17,6 +17,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import { ConversationTitle } from "../../models/conversation-title.js";
 import { SharedMcpValues } from "../../models/shared-mcp-values.js";
+import { TitleLanguage } from "../../models/title-language.js";
 import { TitleModel } from "../../models/title-model.js";
 import { TurnRequest } from "../../models/turn-request.js";
 import { Resources } from "../../resources.js";
@@ -25,7 +26,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 
 export class ChatTitles {
   private readonly asks: Map<string, AbortController> = new Map();
-  private readonly firstTurns: Set<string> = new Set();
+  private readonly firstTurns: Map<string, string> = new Map();
   private readonly running: Set<Promise<void>> = new Set();
   private readonly conversations: IConversationsService;
   private readonly providers: IProvidersService;
@@ -56,7 +57,7 @@ export class ChatTitles {
   }
 
   public async beginAsync(chatId: string, opening: string, chatModel: TitleModel | null): Promise<void> {
-    this.firstTurns.add(chatId);
+    this.firstTurns.set(chatId, opening.slice(0, Resources.titleOpeningLength));
     const ask = new AbortController();
     this.asks.set(chatId, ask);
     const models = await this.modelsOfAsync(chatModel);
@@ -77,7 +78,8 @@ export class ChatTitles {
 
   public async offerAsync(chatId: string, title: string): Promise<void> {
     const text = ConversationTitle.ofAnswer(title);
-    if (!this.firstTurns.has(chatId) || Object.isNull(text))
+    const opening = this.firstTurns.get(chatId);
+    if (Object.isUndefined(opening) || Object.isNull(text) || !this.inLanguageOf(text, opening))
       return;
     this.firstTurns.delete(chatId);
     this.asks.get(chatId)?.abort();
@@ -157,15 +159,24 @@ export class ChatTitles {
     timed.addEventListener(Resources.abortEvent, () => stopped.resolve(null), { once: true });
     try {
       mkdirSync(this.folder, { recursive: true });
-      const request = new TurnRequest(model.provider, this.folder, Resources.formatTitlePrompt(opening.slice(0, Resources.titleOpeningLength)),
+      const read = opening.slice(0, Resources.titleOpeningLength);
+      const request = new TurnRequest(model.provider, this.folder, Resources.formatTitlePrompt(read),
         new RequestedSettings(model.kind, model.model, null, null, null), null, [], null, null, {}, false, null, [], null, undefined, SharedMcpValues.none, null, true);
       const answer = await Promise.race([ask(request, timed), stopped.promise]);
-      return Object.isNull(answer) ? null : ConversationTitle.ofAnswer(answer);
+      const title = Object.isNull(answer) ? null : ConversationTitle.ofAnswer(answer);
+      return Object.isNull(title) || !this.inLanguageOf(title, read) ? null : title;
     }
     catch {
       this.log?.write(Resources.formatTitleAskFailed(model.kind));
       return null;
     }
+  }
+
+  private inLanguageOf(title: string, opening: string): boolean {
+    if (TitleLanguage.fits(title, opening))
+      return true;
+    this.log?.write(Resources.titleNotInLanguage);
+    return false;
   }
 
   private async applyAsync(chatId: string, title: string): Promise<void> {

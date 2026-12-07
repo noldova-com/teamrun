@@ -132,6 +132,7 @@ export { SemanticVersion } from "../models/semantic-version.js";
 export { ProfileSearch } from "../models/profile-search.js";
 export { TeammateCommand } from "../models/teammate-command.js";
 export { ConversationTitle } from "../models/conversation-title.js";
+export { TitleLanguage } from "../models/title-language.js";
 export { TitleModel } from "../models/title-model.js";
 export { ToolCallImage } from "../models/tool-call-image.js";
 export { ToolCallPermission } from "../models/tool-call-permission.js";
