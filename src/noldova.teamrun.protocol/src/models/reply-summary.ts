@@ -22,7 +22,8 @@ import { ReplyPlan } from "./reply-plan.js";
 
 export class ReplySummary {
   private static readonly previewFields: readonly string[] = [Resources.toolField, Resources.toolUseIdField, Resources.isErrorField,
-    Resources.sourceField, Resources.itemTypeField, Resources.statusField, Resources.deniedField, Resources.changesNoteField];
+    Resources.sourceField, Resources.itemTypeField, Resources.statusField, Resources.deniedField, Resources.changesNoteField,
+    Resources.checkpointReasonField, Resources.repeatedNoteField];
 
   public readonly preview: Message;
   public readonly files: readonly FileChangeSummary[];
@@ -42,7 +43,8 @@ export class ReplySummary {
     if (panel === ReplyPanel.SubAgents)
       return this.preview.details.some(t => t.kind === DetailKind.SubAgent);
     if (panel === ReplyPanel.Changes)
-      return this.files.length > 0 || this.preview.details.some(t => ReplySummary.isPayload(t.payload) && t.payload[Resources.changesNoteField] === true);
+      return this.files.length > 0 || this.preview.details.some(t => ReplySummary.isPayload(t.payload) && t.payload[Resources.changesNoteField] === true
+        && t.payload[Resources.repeatedNoteField] !== true);
     return this.preview.details.some(t => {
       const payload = t.payload;
       if (this.preview.status === MessageStatus.Cancelled && t.kind === DetailKind.Note && Resources.cancelledReplyNotes.includes(t.text))
