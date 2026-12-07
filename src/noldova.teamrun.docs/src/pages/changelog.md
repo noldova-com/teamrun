@@ -16,6 +16,7 @@ Azure DevOps beside GitHub, an easier diff document, links you follow in the bro
   A repository on Azure DevOps shows its branch's pull request and checks, the pull request's page and your work items.
 - **An easier diff document.**
   The diff a changed file opens is easier to read, with its change actions in the gutter.
+  In the Git view, the control the keyboard is on shows an outline.
   Every diff marks a changed line by its number's color and a stripe at its start, in place of a + or − sign, and a fold reads "Show n unchanged lines".
 - **Links you follow in the browser.**
   Your own click on a link to a site the workspace doesn't allow opens it, as in any browser, and the site joins the workspace; a middle, Ctrl or Cmd click opens it in a tab behind the page.
