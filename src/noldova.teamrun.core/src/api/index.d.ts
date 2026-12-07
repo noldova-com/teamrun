@@ -2832,8 +2832,16 @@ export declare class Resources {
   public static readonly titleNotKept: string;
   /** Logged when reading the Title model setting fails, which leaves the chat's model to name the chat. */
   public static readonly titleChoiceNotRead: string;
-  /** A label a model may start its title with. */
+  /** A label a model may start its title with, such as `Title:`, `Chat title:`, `Titre du chat :` or `Titel des Chats:`: the word for title, alone or as the chat's title, in one of several languages; a label that names something else, such as `Page title:`, isn't one. */
   public static readonly titleLabelPattern: RegExp;
+  /** Logged when a model's title isn't in the language of the chat's first message, so it isn't used. */
+  public static readonly titleNotInLanguage: string;
+  /** Between the words of a title or a message, for finding its language. */
+  public static readonly titleWordSeparatorPattern: RegExp;
+  /** The scripts a title's letters are counted in; the one with the most letters is its main script. Chinese and Japanese characters count as one. */
+  public static readonly titleScriptPatterns: readonly RegExp[];
+  /** Common words that mark a language, by the language's code, each found in only that language of the list. */
+  public static readonly titleLanguageWords: ReadonlyMap<string, ReadonlySet<string>>;
   /** Marks and punctuation around a title a model answered with. */
   public static readonly titleWrappingPattern: RegExp;
   /**
@@ -10301,6 +10309,20 @@ export declare class ConversationTitle {
    * @returns The title, or `null` when the answer holds none.
    */
   public static ofAnswer(answer: string): string | null;
+}
+
+/**
+ * Whether a model's title is in the language of the chat's first message.
+ */
+export declare class TitleLanguage {
+  /**
+   * Tells whether a title fits the message: its main script is one the message uses, and when the common words of both name a language, it is the same one.
+   * A title or a message whose common words name no single language passes that part, so a short title of names alone stays.
+   * @param title The title, as `ConversationTitle.ofAnswer` read it.
+   * @param opening The start of the chat's first message.
+   * @returns `false` when the title is in another script or language.
+   */
+  public static fits(title: string, opening: string): boolean;
 }
 
 /**
