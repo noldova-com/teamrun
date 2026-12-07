@@ -7,9 +7,11 @@
  */
 
 import { CliCommandResult } from "@noldova/desktop.cli";
-import type { IMethodHandler, IModuleSecrets, RequestContext } from "@noldova/desktop.runtime";
+import type { IModuleSecrets } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { InProcessCliContext, RuntimePartException } from "@noldova/teamrun.runtime";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
 @TestClass
 export class InProcessCliContextTests {
@@ -24,8 +26,7 @@ export class InProcessCliContextTests {
 
   @TestMethod
   public async keepsTheCommandsAndRunsTheirRequestsThroughTheRuntimePartsMethods(): Promise<void> {
-    const requests: RequestContext[] = [];
-    const handler: IMethodHandler = { handleAsync: context => { requests.push(context); return Promise.resolve(["p1"]); } };
+    const handler = RecordingMethod.answering(["p1"]);
     const context = new InProcessCliContext("teamrun", new Map([["teamrun.projectList", handler]]), InProcessCliContextTests.secretsOf(new Map()));
     const command = { handleAsync: () => Promise.resolve(new CliCommandResult(null, "(none)")) };
     const signal = new AbortController().signal;
@@ -36,8 +37,10 @@ export class InProcessCliContextTests {
     Assert.areEqual("teamrun", context.moduleId);
     Assert.areEqual(command, context.commands.get("teamrun.listProjects"));
     Assert.areEqual(JSON.stringify(["p1"]), JSON.stringify(answer));
-    Assert.areEqual(JSON.stringify([["teamrun.tools", { all: true }, 0]]), JSON.stringify(requests.map(t => [t.client, t.payload, t.connection])));
-    Assert.areEqual(signal, requests[0]!.signal);
+    Assert.areEqual(JSON.stringify([["teamrun.tools", { all: true }, 0]]), JSON.stringify(handler.requests.map(t => [t.client, t.payload, t.connection])));
+    const [request] = handler.requests;
+    Assert.isDefined(request);
+    Assert.areEqual(signal, request.signal);
   }
 
   @TestMethod

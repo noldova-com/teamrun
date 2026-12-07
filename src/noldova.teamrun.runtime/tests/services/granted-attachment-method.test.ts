@@ -18,6 +18,7 @@ import { AttachmentInput, MessageAttachment } from "@noldova/teamrun.protocol";
 import { GrantedAttachmentMethod, Resources } from "@noldova/teamrun.runtime";
 
 import { GrantedFiles } from "../fixtures/granted-files.fixture.js";
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -62,18 +63,14 @@ export class GrantedAttachmentMethodTests {
   public async passesAnInputByItsBytesOrSavedPathAndAPayloadItCantReadToItsMethodWithoutRedeeming(): Promise<void> {
     using directory = new TemporaryDirectory();
     const granted = new GrantedFiles();
-    const passed: JsonValue[] = [];
-    const method: IMethodHandler = { handleAsync: (request: RequestContext): Promise<JsonValue> => {
-      passed.push(request.payload);
-      return Promise.resolve("passed");
-    } };
+    const method = RecordingMethod.answering("passed");
     const payloads = [new AttachmentInput("a.txt", "text/plain", "YQ==", null).toJson(), new AttachmentInput("a.txt", "text/plain", null, "/data/a.txt").toJson(),
       { name: "a.txt", grant: "g1" }];
 
     for (const payload of payloads)
       Assert.areEqual("passed", await GrantedAttachmentMethodTests.method(directory.path, granted, method).handleAsync(GrantedAttachmentMethodTests.request(payload)));
 
-    Assert.areEqual(JSON.stringify(payloads), JSON.stringify(passed));
+    Assert.areEqual(JSON.stringify(payloads), JSON.stringify(method.payloads));
     Assert.areEqual(0, granted.redeemed.length);
   }
 
@@ -114,7 +111,7 @@ export class GrantedAttachmentMethodTests {
 
   private static method(folder: string, granted: GrantedFiles, method: IMethodHandler | null = null, logged: string[] = []): GrantedAttachmentMethod {
     const store = new AttachmentStore(folder);
-    const wrapped: IMethodHandler = method ?? { handleAsync: (): Promise<JsonValue> => Promise.reject(new Error("The test passes no inputs on.")) };
+    const wrapped = method ?? RecordingMethod.refusing(new Error("The test passes no inputs on."));
     return new GrantedAttachmentMethod(wrapped, { files: granted, log: { write: t => logged.push(t) } }, { prepareOpenedAttachmentAsync: (input, source) => store.prepareOpenedAsync(input, source) });
   }
 

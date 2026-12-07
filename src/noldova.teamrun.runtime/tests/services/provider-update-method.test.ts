@@ -10,9 +10,11 @@ import { resolve } from "node:path";
 import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { JsonObject } from "@noldova/context.json";
 import { AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { ProviderUpdateMethod, Resources } from "@noldova/teamrun.runtime";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
 @TestClass
 export class ProviderUpdateMethodTests {
@@ -99,12 +101,7 @@ export class ProviderUpdateMethodTests {
   }
 
   private static method(requests: RequestContext[]): IMethodHandler {
-    return {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        requests.push(request);
-        return Promise.resolve({ answered: true });
-      }
-    };
+    return RecordingMethod.answering({ answered: true }, requests);
   }
 
   private static request(client: string, change: JsonObject): RequestContext {

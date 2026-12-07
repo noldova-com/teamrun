@@ -13,6 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { WorkingMethod } from "@noldova/teamrun.runtime";
 
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
 
 @TestClass
@@ -22,7 +23,7 @@ export class WorkingMethodTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("module", database);
     const answers: PromiseWithResolvers<JsonValue>[] = [];
-    const method = new WorkingMethod({ handleAsync: () => WorkingMethodTests.pending(answers) }, context, "A chat is rewinding.");
+    const method = new WorkingMethod(new RecordingMethod(() => WorkingMethodTests.pending(answers)), context, "A chat is rewinding.");
 
     const succeeding = method.handleAsync(WorkingMethodTests.request());
     const failing = method.handleAsync(WorkingMethodTests.request());
@@ -44,7 +45,7 @@ export class WorkingMethodTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("module", database);
     const answers: PromiseWithResolvers<JsonValue>[] = [];
-    const method = new WorkingMethod({ handleAsync: () => WorkingMethodTests.pending(answers) }, context, "A chat is rewinding.");
+    const method = new WorkingMethod(new RecordingMethod(() => WorkingMethodTests.pending(answers)), context, "A chat is rewinding.");
     await method.whenIdle();
     let idle = false;
 
@@ -69,7 +70,7 @@ export class WorkingMethodTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("module", database);
     const answers: PromiseWithResolvers<JsonValue>[] = [];
-    const method = new WorkingMethod({ handleAsync: () => WorkingMethodTests.pending(answers) }, context, "A chat is rewinding.");
+    const method = new WorkingMethod(new RecordingMethod(() => WorkingMethodTests.pending(answers)), context, "A chat is rewinding.");
     const running = method.handleAsync(WorkingMethodTests.request());
 
     method.close();

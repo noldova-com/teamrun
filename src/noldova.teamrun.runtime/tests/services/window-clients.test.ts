@@ -9,9 +9,10 @@
 import { ShellClients } from "@noldova/desktop.protocol";
 import { ClientClosure, type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonValue } from "@noldova/context.json";
 import type { WindowIdParams } from "@noldova/teamrun.protocol";
 import { WindowClients } from "@noldova/teamrun.runtime";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
 @TestClass
 export class WindowClientsTests {
@@ -66,7 +67,7 @@ export class WindowClientsTests {
   public async answersThroughItsMethodAndKeepsNoClientForAReportItsMethodRefuses(): Promise<void> {
     const closed: string[] = [];
     const requests: RequestContext[] = [];
-    const refusing: IMethodHandler = { handleAsync: () => Promise.reject(new Error("Refused.")) };
+    const refusing = RecordingMethod.refusing(new Error("Refused."));
     const clients = new WindowClients(WindowClientsTests.method(requests), WindowClientsTests.windows(closed));
     const refused = new WindowClients(refusing, WindowClientsTests.windows(closed));
     const request = WindowClientsTests.report("w1", 2, 7);
@@ -82,12 +83,7 @@ export class WindowClientsTests {
   }
 
   private static method(requests: RequestContext[]): IMethodHandler {
-    return {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        requests.push(request);
-        return Promise.resolve({ answered: true });
-      }
-    };
+    return RecordingMethod.answering({ answered: true }, requests);
   }
 
   private static windows(closed: string[]): { close(params: WindowIdParams): void } {

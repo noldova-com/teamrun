@@ -9,9 +9,10 @@
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { type GrantedFile, type IFileShareOptions, type IMethodHandler, type IRuntimeFiles, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonValue } from "@noldova/context.json";
 import { MessageAttachment } from "@noldova/teamrun.protocol";
 import { FileShareMethod } from "@noldova/teamrun.runtime";
+
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
 @TestClass
 export class FileShareMethodTests {
@@ -44,7 +45,7 @@ export class FileShareMethodTests {
   public async sharesNothingWhenItsMethodRefusesAndPassesTheRefusalOn(): Promise<void> {
     const shares: [string, RequestContext, IFileShareOptions | undefined][] = [];
     const refusal = new MethodFailureException(new Failure(FailureCode.NotFound, "The attachment's file is gone or changed since it was saved."));
-    const method: IMethodHandler = { handleAsync: (): Promise<JsonValue> => Promise.reject(refusal) };
+    const method = RecordingMethod.refusing(refusal);
 
     const error = await new FileShareMethod(method, FileShareMethodTests.context(shares)).handleAsync(FileShareMethodTests.request())
       .then(() => null, (t: unknown) => t);
@@ -54,7 +55,7 @@ export class FileShareMethodTests {
   }
 
   private static method(): IMethodHandler {
-    return { handleAsync: (): Promise<JsonValue> => Promise.resolve(FileShareMethodTests.attachment.toJson()) };
+    return RecordingMethod.answering(FileShareMethodTests.attachment.toJson());
   }
 
   private static context(shares: [string, RequestContext, IFileShareOptions | undefined][], refusal: Error | null = null): { readonly files: IRuntimeFiles } {

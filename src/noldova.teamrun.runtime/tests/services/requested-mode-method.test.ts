@@ -7,7 +7,7 @@
  */
 
 import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
-import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
@@ -15,12 +15,14 @@ import { ErrorCode, MessageSendParams, RequestedSettings } from "@noldova/teamru
 import { RequestedModeMethod } from "@noldova/teamrun.runtime";
 import { ServiceException } from "@noldova/teamrun.services";
 
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
 @TestClass
 export class RequestedModeMethodTests {
   @TestMethod
   public async checksTheRequestedModeOfEveryClientButTheMainProcessBeforeItsMethodAndPassesAPayloadItCantRead(): Promise<void> {
     const checked: string[] = [];
-    const answered: JsonValue[] = [];
+    const answered: RequestContext[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, null);
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "bypass"), "p1").toJson();
 
@@ -35,7 +37,7 @@ export class RequestedModeMethodTests {
   @TestMethod
   public async refusesARequestCoreRefusesAsUnauthorizedBeforeItsMethodSeesIt(): Promise<void> {
     const checked: string[] = [];
-    const answered: JsonValue[] = [];
+    const answered: RequestContext[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, new ServiceException(ErrorCode.Unauthorized, "Refused", ["fake", "bypass"]));
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "bypass"), "p1").toJson();
 
@@ -49,7 +51,7 @@ export class RequestedModeMethodTests {
   @TestMethod
   public async answersEveryClientButTheMainProcessThroughItsOutsideHandlerOnceTheModePassesWithTheHandlersFailure(): Promise<void> {
     const checked: string[] = [];
-    const answered: JsonValue[] = [];
+    const answered: RequestContext[] = [];
     const outside: JsonValue[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, null, t => {
       outside.push(t);
@@ -72,18 +74,12 @@ export class RequestedModeMethodTests {
     Assert.areEqual(FailureCode.Unauthorized, unauthorized instanceof MethodFailureException ? unauthorized.failure.code : unauthorized);
     Assert.areEqual(JSON.stringify(["acceptEdits", "none"]), JSON.stringify(checked));
     Assert.areEqual(JSON.stringify([send, failing]), JSON.stringify(outside));
-    Assert.areEqual(JSON.stringify([send]), JSON.stringify(answered));
+    Assert.areEqual(JSON.stringify([send]), JSON.stringify(answered.map(t => t.payload)));
   }
 
-  private static wrapped(checked: string[], answered: JsonValue[], refusal: Error | null,
+  private static wrapped(checked: string[], answered: RequestContext[], refusal: Error | null,
     outside: ((payload: JsonValue) => Promise<JsonValue>) | null = null): RequestedModeMethod {
-    const inner: IMethodHandler = {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        answered.push(request.payload);
-        return Promise.resolve(null);
-      }
-    };
-    return new RequestedModeMethod(inner, {
+    return new RequestedModeMethod(RecordingMethod.answering(null, answered), {
       refuseRaisedModeAsync: (params: MessageSendParams): Promise<void> => {
         checked.push(params.requested?.mode ?? "none");
         return Object.isNull(refusal) ? Promise.resolve() : Promise.reject(refusal);

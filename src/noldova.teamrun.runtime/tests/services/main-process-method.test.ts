@@ -12,6 +12,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { JsonValue } from "@noldova/context.json";
 import { MainProcessMethod, Resources } from "@noldova/teamrun.runtime";
 
+import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+
 @TestClass
 export class MainProcessMethodTests {
   @TestMethod
@@ -62,12 +64,7 @@ export class MainProcessMethodTests {
   }
 
   private static method(requests: RequestContext[]): IMethodHandler {
-    return {
-      handleAsync: (request: RequestContext): Promise<JsonValue> => {
-        requests.push(request);
-        return Promise.resolve({ answered: true });
-      }
-    };
+    return RecordingMethod.answering({ answered: true }, requests);
   }
 
   private static request(client: string): RequestContext {
