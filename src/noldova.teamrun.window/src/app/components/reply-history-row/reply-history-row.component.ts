@@ -30,6 +30,7 @@ import type { ReplyExpansion } from "../../models/reply-expansion";
 import { TakenChanges } from "../../models/taken-changes";
 import { Resources } from "../../../resources";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { CheckpointNoteDismissalsService } from "../../services/checkpoint-note-dismissals.service";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
@@ -38,12 +39,13 @@ import { ReplyLinksService } from "../../services/reply-links.service";
 import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ActivityBlockComponent } from "../activity-block/activity-block.component";
+import { CheckpointNoteComponent } from "../checkpoint-note/checkpoint-note.component";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { PlanCardComponent } from "../plan-card/plan-card.component";
 
 @Component({
   selector: "nol-teamrun-reply-history-row",
-  imports: [ActivityBlockComponent, ButtonComponent, EditedFilesComponent, MessageComponent, MessageSlotDirective, PlanCardComponent],
+  imports: [ActivityBlockComponent, ButtonComponent, CheckpointNoteComponent, EditedFilesComponent, MessageComponent, MessageSlotDirective, PlanCardComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   host: { "[class.nol-teamrun-reply-plan-row]": "panel() === planPanel" },
   templateUrl: "./reply-history-row.component.html",
@@ -53,6 +55,7 @@ export class ReplyHistoryRowComponent {
   private readonly history: ReplyHistoryService = inject(ReplyHistoryService);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly dismissals: CheckpointNoteDismissalsService = inject(CheckpointNoteDismissalsService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -105,6 +108,8 @@ export class ReplyHistoryRowComponent {
   protected readonly stats: Signal<string | null> = computed(() => this.panel() === ReplyPanel.Activity && !this.formatter.isActive(this.summary().preview)
     ? this.usage.replyStats(this.summary().preview) : null);
   protected readonly changesNotes: Signal<readonly string[]> = computed(() => this.formatter.changesNotesOf(this.summary().preview));
+  protected readonly showsTooLargeNote: Signal<boolean> = computed(() => this.formatter.showsTooLargeNote(this.summary().preview)
+    && !this.dismissals.isDismissed(this.summary().preview.id));
   protected readonly expansion: Signal<ReplyExpansion> = computed(() => this.history.expansionOf(this.summary().preview.id));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
   protected readonly isOpen: Signal<boolean> = computed(() => this.expansion().activity().size + this.expansion().files().size > 0);
@@ -167,6 +172,10 @@ export class ReplyHistoryRowComponent {
 
   protected openFile(target: string): void {
     this.links.openFile(target, this.message(), this.rootPath());
+  }
+
+  protected dismissTooLargeNote(): void {
+    this.dismissals.dismiss(this.summary().preview.id);
   }
 
   protected retry(): void {
