@@ -1707,7 +1707,7 @@ describe("HistoryComponent", () => {
         HistorySamples.sentWake("w6", 6, "Your sub-agent \"Search\" (agent-1) ended as completed.", {}, [], "c3"),
         HistorySamples.sentWake("w7", 7, "TeamRun restarted before the work you sent to chat \"Second\" (c2) ended, so no result came back and this chat wasn't woken.", {}, []),
         HistorySamples.sentWake("w8", 8, "The chat gone-chat that you sent work to was deleted before its result came back, so this chat wasn't woken.", {}, [], "gone-chat"),
-        HistorySamples.sentWake("w9", 9, "The work you sent to chat \"Gone\" (gone-chat) has ended.", { ...view, wakeChatId: "gone-chat" }, [], "gone-chat")];
+        HistorySamples.sentWake("w9", 9, "The work you sent to chat \"Gone\" (gone-chat) has ended.", { ...HistorySamples.wakeView, wakeChatId: "gone-chat" }, [], "gone-chat")];
       context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 10).toJson() : listed.pageOf(t));
 
       fixture.componentRef.setInput("chatId", "c3");
