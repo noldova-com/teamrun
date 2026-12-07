@@ -497,6 +497,8 @@ export class Resources {
   public static readonly attachFolderIcon: IconName = "folder_open";
   public static readonly detachFolderIcon: IconName = "folder_off";
   public static readonly addFolderLabel: string = "Add a folder…";
+  public static readonly mainFolderLabel: string = "Main folder";
+  public static readonly extraFoldersLabel: string = "Extra folders";
   public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
@@ -2499,10 +2501,6 @@ export class Resources {
     return `From the next turn, this chat's teammates work in "${chosen}" instead of "${attached}". No files are copied, moved or changed.`;
   }
 
-  public static formatRemoveFolderLabel(name: string, missing: boolean): string {
-    return missing ? `Remove ${name} (missing)` : `Remove ${name}`;
-  }
-
   public static formatExtraFoldersLabel(count: number, missing: number): string {
     const folders = count === 1 ? "1 extra folder" : `${count} extra folders`;
     return missing === 0 ? folders : `${folders}, ${missing} missing`;
@@ -2516,8 +2514,12 @@ export class Resources {
     return `${label}: ${names.join(", ")}`;
   }
 
-  public static formatExtraFolderLine(folder: string, missing: boolean): string {
+  public static formatFolderLine(folder: string, missing: boolean): string {
     return missing ? `${folder} (missing)` : folder;
+  }
+
+  public static formatRemoveFolderLabel(folder: string): string {
+    return `Remove ${folder} from chat`;
   }
 
   public static formatExtraFoldersRefused(provider: string, reason: string): string {
