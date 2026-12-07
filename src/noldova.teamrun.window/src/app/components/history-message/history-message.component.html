@@ -136,8 +136,7 @@ LICENSE file in the root directory of this source tree.
           <nol-teamrun-activity-block [message]="message()" [entries]="segment.entries" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [shellRuns]="runsShell()" [revealStep]="revealsStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
-            (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()"
-            (shellRun)="runStepShell($event)" />
+            (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" />
         }
       }
     </ng-template>

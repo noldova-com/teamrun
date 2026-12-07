@@ -75,7 +75,6 @@ import { SegmentKind } from "../../enums/segment-kind";
 import type { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
-import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { ApprovalPermission } from "../../models/approval-permission";
@@ -601,10 +600,6 @@ export class HistoryMessageComponent implements OnInit {
 
   protected runShell(run: ShellRun, site: string = Resources.runBodySite): void {
     this.terminals?.run(this.message().conversationId, run, { messageId: this.message().id, site, block: run.block });
-  }
-
-  protected runStepShell(at: IShellRunAt): void {
-    this.runShell(at.run, at.site);
   }
 
   protected openLink(opened: LinkOpenEvent): void {
