@@ -14,7 +14,9 @@ import {
   ConversationIdParams,
   ConversationRewoundPayload,
   DetailEventPayload,
+  DetailKind,
   EventName,
+  MessageDetailsAfterParams,
   MessageStatus,
   MethodName,
   PlansClearedPayload,
@@ -113,6 +115,29 @@ describe("ReplyHistoryService", () => {
 
     expect(history.error()).toBe("The page is gone.");
     expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1", "r2"]);
+  });
+
+  it("reads on the details of a reply the runtime cut, after the last one it got, until none is left or the reply is gone", async () => {
+    const details = [0, 1, 2].map(t => SampleData.detail(t, DetailKind.Command, `step ${String(t)}`));
+    const reply = ReplyHistoryHost.reply("r1", 1).withDetails(details);
+    const after: number[] = [];
+    host.context.answer(MethodName.MessageDetails, () => reply.withDetails(details.slice(0, 1), true).toJson())
+      .answer(MethodName.MessageDetailsAfter, t => {
+        const params = MessageDetailsAfterParams.fromJson(t);
+        after.push(params.afterSequence);
+        return params.afterSequence === 1 && params.sequences.length === 0 ? reply.withDetails(details.slice(2)).toJson()
+          : reply.withDetails(details.filter(u => u.sequence === params.afterSequence + 1), true).toJson();
+      });
+
+    const read = await history.readDetails("r1");
+    const later = await history.readDetailsAfter("r1", 0, [0]);
+    host.context.answer(MethodName.MessageDetailsAfter, () => null);
+    const gone = await history.readDetails("r1");
+
+    expect([read?.hasLaterDetails, read?.details.map(t => t.sequence)]).toEqual([false, [0, 1, 2]]);
+    expect(later?.details.map(t => t.sequence)).toEqual([1, 2]);
+    expect(after).toEqual([0, 1, 0, 1]);
+    expect(gone).toBeNull();
   });
 
   it("reads no details for a reply the runtime no longer has", async () => {

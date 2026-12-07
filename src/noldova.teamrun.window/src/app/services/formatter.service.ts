@@ -243,7 +243,11 @@ export class FormatterService {
   }
 
   public changesNotesOf(message: Message): readonly string[] {
-    return message.details.filter(t => FormatterService.payloadOf(t)?.[ProtocolResources.changesNoteField] === true).map(t => t.text);
+    return FormatterService.shownChangesNotes(message, false).map(t => t.text);
+  }
+
+  public showsTooLargeNote(message: Message): boolean {
+    return FormatterService.shownChangesNotes(message, true).length > 0;
   }
 
   public offersModelChoice(detail: MessageDetail): boolean {
@@ -867,6 +871,14 @@ export class FormatterService {
     const own = payload?.[ProtocolResources.shellOutputField];
     const output = Object.isString(own) ? own : entry.result?.text ?? null;
     return Object.isNull(output) || String.isNullOrWhitespace(output) ? null : output.replace(Resources.outerLineBreaksPattern, String.empty);
+  }
+
+  private static shownChangesNotes(message: Message, isTooLarge: boolean): readonly MessageDetail[] {
+    return message.details.filter(t => {
+      const payload = FormatterService.payloadOf(t);
+      return !Object.isNull(payload) && payload[ProtocolResources.changesNoteField] === true && payload[ProtocolResources.repeatedNoteField] !== true
+        && (payload[ProtocolResources.checkpointReasonField] === ProtocolResources.checkpointTooLargeReason) === isTooLarge;
+    });
   }
 
   private static payloadOf(detail: MessageDetail): JsonObject | null {

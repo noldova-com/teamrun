@@ -18,6 +18,7 @@ import { RootInstall } from "../root-install.ts";
 const REQUESTS: readonly string[] = Array.from({ length: 7 }, (_, t) => `${t + 1} http fetch GET 200 https://registry.npmjs.org/package-${t}/-/package-${t}-1.0.0.tgz 12ms (cache miss)`);
 const STALLED: readonly string[] = [...REQUESTS, "8 error code ETIMEDOUT", "9 error syscall read", "10 error errno -60"];
 const ABORTED: readonly string[] = [...REQUESTS, "8 error code ECONNRESET", "9 error network aborted"];
+const IDLE: readonly string[] = [...REQUESTS, "8 error code EIDLETIMEOUT", "9 error Idle timeout reached for host `registry.npmjs.org:443`"];
 const CONNECTING: readonly string[] = [...REQUESTS, "8 error code ETIMEDOUT", "9 error syscall connect", "10 error errno -60"];
 const OTHER: readonly string[] = [...REQUESTS, "8 error code EINTEGRITY", "9 error syscall read"];
 
@@ -177,7 +178,7 @@ describe("RootInstall", () => {
     assert.deepEqual([exitCode, calls.length, waits], [0, 2, [5000]]);
     assert.deepEqual(calls.map(t => t.values), [["ci", "--ignore-scripts", "--no-audit", "--no-fund"], ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]]);
     assert.equal(text, "The root has no node_modules, so npm ci installs the root's and src/'s packages first, with install scripts off.\n"
-      + "npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs again in 5 seconds. Its last requests:\n"
+      + "npm ci stopped on a read that stalled, a connection that was reset or one that went idle, which npm doesn't retry, so it runs again in 5 seconds. Its last requests:\n"
       + REQUESTS.slice(-5).map(t => `${t}\n`).join(""));
   });
 
@@ -206,7 +207,7 @@ describe("RootInstall", () => {
       FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(1, STALLED), new PlannedRun(1, STALLED), new PlannedRun(3, STALLED), new PlannedRun(0)) }, false, 200000);
 
     assert.deepEqual([exitCode, NpmCall.readAll(record).length, waits], [3, 3, [5000, 30000]]);
-    assert.equal(text.endsWith("npm ci stopped on a read that stalled, and another run would start more than 10 minutes after the first, so the install fails.\n"), true);
+    assert.equal(text.endsWith("npm ci stopped on a read that stalled, a connection that was reset or one that went idle, and another run would start more than 10 minutes after the first, so the install fails.\n"), true);
   });
 
   it("stops after the first try alone, with the same reason, when that try stalled after 10 minutes", async () => {
@@ -216,7 +217,7 @@ describe("RootInstall", () => {
 
     assert.deepEqual([exitCode, NpmCall.readAll(record).length, waits], [1, 1, []]);
     assert.equal(text, "The root has no node_modules, so npm ci installs the root's and src/'s packages first, with install scripts off.\n"
-      + "npm ci stopped on a read that stalled, and another run would start more than 10 minutes after the first, so the install fails.\n");
+      + "npm ci stopped on a read that stalled, a connection that was reset or one that went idle, and another run would start more than 10 minutes after the first, so the install fails.\n");
   });
 
   it("starts the last try, after its 60 seconds, when that leaves it 10 seconds inside the 10 minutes", async () => {
@@ -246,6 +247,15 @@ describe("RootInstall", () => {
     assert.deepEqual(NpmCall.readAll(record).map(t => t.values), [["ci", "--no-audit", "--no-fund"]]);
   });
 
+  it("runs npm ci again after a pause when a connection went idle, which npm reports with no syscall, and passes when the second try does", async () => {
+    const { root, npm, record } = InstallRoot.create();
+
+    const { exitCode, text, waits } = await RootInstallOutcome.runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(1, IDLE), new PlannedRun(0)) });
+
+    assert.deepEqual([exitCode, NpmCall.readAll(record).length, waits], [0, 2, [5000]]);
+    assert.equal(text.includes("npm ci stopped on a read that stalled, a connection that was reset or one that went idle, which npm doesn't retry, so it runs again in 5 seconds. Its last requests:"), true);
+  });
+
   it("runs install:root's npm ci again after a pause when a connection was reset, with install scripts on both times", async () => {
     const { root, npm, record } = InstallRoot.create();
 
@@ -253,7 +263,7 @@ describe("RootInstall", () => {
 
     assert.deepEqual([exitCode, waits], [0, [5000]]);
     assert.deepEqual(NpmCall.readAll(record).map(t => t.values), [["ci", "--no-audit", "--no-fund"], ["ci", "--no-audit", "--no-fund"]]);
-    assert.equal(text.startsWith("npm ci stopped on a read that stalled or a connection that was reset"), true);
+    assert.equal(text.startsWith("npm ci stopped on a read that stalled, a connection that was reset or one that went idle"), true);
   });
 
   it("fails install:root with a reason when npm_execpath is not set", async () => {

@@ -32,6 +32,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
+import { TooLargeNoteCase } from "../../../fixtures/too-large-note-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ReplyHistoryRowComponent", () => {
@@ -534,6 +535,44 @@ describe("ReplyHistoryRowComponent", () => {
     await show(SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
       SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, []));
     expect(copied()).toBeNull();
+  });
+
+  describe("when no checkpoint was taken because the folder is too large", () => {
+    afterEach(() => localStorage.removeItem(Resources.dismissedCheckpointNotesStorageKey));
+
+    it("shows its card in the Changes panel in place of its text, the reply's other notes as text, and neither card nor text in a later reply that repeats it", async () => {
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
+
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element())]).toEqual([1, [TooLargeNoteCase.outsideText]]);
+      await show(TooLargeNoteCase.reply("r2", true));
+
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element())]).toEqual([0, [TooLargeNoteCase.outsideText]]);
+      fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+      await show(TooLargeNoteCase.reply("r1", false));
+
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(0);
+    });
+
+    it("hides a dismissed card for good, the reply's other notes staying, and still shows another reply's", async () => {
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
+      within(element(), ".nol-teamrun-checkpoint-note-dismiss").click();
+      await fixture.whenStable();
+
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element()), localStorage.getItem(Resources.dismissedCheckpointNotesStorageKey)])
+        .toEqual([0, [TooLargeNoteCase.outsideText], "[\"r1\"]"]);
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, ReplyHistoryService, provideMarkdown()]
+      });
+      history = TestBed.inject(ReplyHistoryService);
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
+
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(0);
+      await show(TooLargeNoteCase.reply("r2", false));
+
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(1);
+    });
   });
 
   describe.each([

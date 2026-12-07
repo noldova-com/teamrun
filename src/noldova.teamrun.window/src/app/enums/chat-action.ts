@@ -53,6 +53,7 @@ export enum ChatAction {
   RemoveAcpAgent = "RemoveAcpAgent",
   OpenPage = "OpenPage",
   OpenBrowser = "OpenBrowser",
+  OpenSettings = "OpenSettings",
   SaveTeammate = "SaveTeammate",
   SetDefaultTeammate = "SetDefaultTeammate",
   DeleteTeammate = "DeleteTeammate",

@@ -7,8 +7,8 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Chat, ContentRange, Message, MessageAttachment, MessageContentReadParams, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload, ReplyPage, ReplyPanel,
-  ReplySummary, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+import type { Chat, ChatWrittenFolders, ContentRange, Message, MessageAttachment, MessageContentReadParams, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload,
+  ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
@@ -24,10 +24,12 @@ export interface IMessagesService {
   findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
   findAttachmentAsync(conversationId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
   findCheckpointAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
+  findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null>;
   findCheckpointFolderAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
+  listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   nextSequenceAsync(conversationId: string, transaction?: SqlTransaction): Promise<number>;

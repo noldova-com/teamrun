@@ -656,6 +656,114 @@ export class MessagesServiceTests {
     Assert.isFalse(plans.flat().some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plans.map(t => t.join("; ")).join(" | "));
   }
 
+  @TestMethod
+  public async listsTheFoldersOfTheFilesAChatsRepliesChangedEachOnceInOrder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const own = host.context.chatFolders.pathOf(chat.id);
+    const elsewhere = join(host.directory.path, "elsewhere", "api");
+    const tool = (name: string, file: string): MessageDetail => new MessageDetail(0, DetailKind.Command, name, { tool: name, input: { file_path: file, content: "x" } }, "t");
+    const changed = (changes: JsonObject[]): MessageDetail => new MessageDetail(1, DetailKind.FileChange, "Changed files", { changes }, "t");
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2",
+      [changed([{ path: "src/app.ts", kind: "update", diff: null }, { path: "README.md", kind: "add", diff: null }])]));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 2, "tm-ada", MessageStatus.Running, null,
+      [tool("Read", join(host.directory.path, "read", "only.ts")), tool("Write", join(elsewhere, "index.ts")),
+        changed([{ path: "src/main.ts", kind: { type: "update", move_path: "lib/main.ts" }, diff: null }])]));
+    await host.messages.insertAsync(MessagesServiceTests.said(other.id, 3, "tm-ada", MessageStatus.Completed, "t2", [tool("Write", join(host.directory.path, "other", "x.ts"))]));
+
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id, null);
+    const none = await host.messages.listWrittenFoldersAsync("chat-unknown", null);
+    const running = await host.messages.listWrittenFoldersAsync(chat.id, "reply-2");
+    const othersReply = await host.messages.listWrittenFoldersAsync(chat.id, "reply-3");
+
+    Assert.areEqual([join(own, "src"), own, elsewhere, join(own, "lib")].join("|"), folders.folders.join("|"));
+    Assert.areEqual(0, none.folders.length);
+    Assert.areEqual([elsewhere, join(own, "src"), join(own, "lib")].join("|"), running.folders.join("|"));
+    Assert.areEqual(0, othersReply.folders.length);
+  }
+
+  @TestMethod
+  public async leavesOutTheFilesAChatsRepliesChangedInItsScratchFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const own = host.context.chatFolders.pathOf(chat.id);
+    const scratch = host.context.chatScratch.pathOf(chat.id);
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [
+      new MessageDetail(0, DetailKind.Command, "Write", { tool: "Write", input: { file_path: join(scratch, "probe.js"), content: "x" }, scratchRoot: scratch }, "t"),
+      new MessageDetail(1, DetailKind.FileChange, "Changed files", { changes: [{ path: join(scratch, "notes", "a.md"), kind: "add", diff: null },
+        { path: "src/app.ts", kind: "update", diff: null }], scratchRoot: scratch }, "t")]));
+
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id, null);
+
+    Assert.areEqual(join(own, "src"), folders.folders.join("|"));
+  }
+
+  @TestMethod
+  public async readsAChatsWrittenFoldersThroughTheChatsMessageIndexWithoutSorting(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReplies}`, ["chat-1"])))
+      .map(t => t.readString("detail"));
+
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX UX_messages_chatId_sequence (chatId=?)")), plan.join("; "));
+    Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
+  }
+
+  @TestMethod
+  public async readsOneReplysWrittenFoldersByItsIdWithoutScanningTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReply}`, ["chat-1", "reply-1"])))
+      .map(t => t.readString("detail"));
+
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING ") && t.includes("(id=?)")), plan.join("; "));
+    Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
+  }
+
+  @TestMethod
+  public async readsWhyTheChatsLatestEarlierReplyThatTriedTookNoCheckpointAndListsNoReplyWhoseOnlyNoteRepeats(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const other = await host.createConversationAsync();
+    const plain = new MessageDetail(0, DetailKind.Note, "Plain", { changesNote: true }, "t");
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, null, MessageStatus.Completed, "t", []));
+    await host.messages.setCheckpointAsync("reply-1", "checkpoint-1");
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 2, null, MessageStatus.Completed, "t", [plain, MessagesServiceTests.refused("TooLarge")]));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 3, null, MessageStatus.Completed, "t", [plain]));
+    await host.messages.insertAsync(MessagesServiceTests.said(other.id, 4, null, MessageStatus.Completed, "t", [MessagesServiceTests.refused("HeldUp")]));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 5, null, MessageStatus.Completed, "t",
+      [new MessageDetail(0, DetailKind.Note, "No checkpoint", { changesNote: true, checkpointReason: "LowDiskSpace", repeated: true }, "t")]));
+
+    const found = [
+      await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 1),
+      await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 2),
+      await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 3),
+      await host.messages.findEarlierCheckpointRefusalAsync(chat.id, 9),
+      await host.messages.findEarlierCheckpointRefusalAsync(other.id, 4),
+      await host.messages.findEarlierCheckpointRefusalAsync(other.id, 5)
+    ];
+
+    Assert.areEqual(JSON.stringify([null, null, "TooLarge", "LowDiskSpace", null, "HeldUp"]), JSON.stringify(found));
+    Assert.areEqual("reply-2,reply-3", (await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), ReplyPanel.Changes)).replies
+      .map(t => t.preview.id).sort().join(","));
+  }
+
+  @TestMethod
+  public async findsTheEarlierCheckpointAttemptThroughTheChatsSequenceWithoutSorting(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectEarlierCheckpointAttempt}`, ["chat-1", 5])))
+      .map(t => t.readString("detail"));
+
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING ") && t.includes("chatId=? AND sequence<?")), plan.join("; "));
+    Assert.isFalse(plan.some(t => /^SCAN (messages|m)/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
+  }
+
+  private static refused(reason: string): MessageDetail {
+    return new MessageDetail(0, DetailKind.Note, "No checkpoint", { changesNote: true, checkpointReason: reason }, "t");
+  }
+
   private static provenance(): Provenance {
     return new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
   }

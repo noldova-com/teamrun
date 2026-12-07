@@ -89,6 +89,20 @@ export class MessageTests {
   }
 
   @TestMethod
+  public keepsLaterDetailsCutAcrossCopiesUntilItsDetailsAreReplaced(): void {
+    const whole = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [MessageTests.text], null, "t", null, "t");
+    const cut = whole.withDetails(whole.details, true);
+
+    for (const copy of [cut.withStatus(MessageStatus.Completed, "end"), cut.withDetail(MessageTests.text), cut.withMentions([]), Message.fromJson(cut.toJson())])
+      Assert.isTrue(copy.hasLaterDetails);
+    Assert.isTrue(cut.toJson()["hasLaterDetails"] === true);
+    Assert.isFalse(cut.withDetails(cut.details).hasLaterDetails);
+    Assert.isFalse(whole.hasLaterDetails);
+    Assert.isFalse("hasLaterDetails" in whole.toJson());
+    Assert.isFalse(Message.fromJson(whole.toJson()).hasLaterDetails);
+  }
+
+  @TestMethod
   public refusesASenderOnAReplyOrATeamRunNote(): void {
     const sender = new MessageSender("c2", "alice", "Alice");
 

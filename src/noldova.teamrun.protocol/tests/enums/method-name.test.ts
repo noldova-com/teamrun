@@ -59,6 +59,7 @@ export class MethodNameTests {
     Assert.areEqual("ChatRewindScope", MethodName.ChatRewindScope);
     Assert.areEqual("ConversationSearch", MethodName.ConversationSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
+    Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
     Assert.areEqual("ChatFolderAttach", MethodName.ChatFolderAttach);
     Assert.areEqual("ChatFolderDetach", MethodName.ChatFolderDetach);
     Assert.areEqual("ChatFolderAdd", MethodName.ChatFolderAdd);
@@ -68,6 +69,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
     Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
+    Assert.areEqual("MessageDetailsPage", MethodName.MessageDetailsPage);
     Assert.areEqual("MessageCancel", MethodName.MessageCancel);
     Assert.areEqual("MessageApprovePlan", MethodName.MessageApprovePlan);
     Assert.areEqual("ConversationCancel", MethodName.ConversationCancel);

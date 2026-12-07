@@ -15,26 +15,35 @@ import { WaitingMessage } from "../waiting-message.js";
 export class WaitingMessagesPayload {
   public readonly chatId: string;
   public readonly messages: readonly WaitingMessage[];
+  public readonly hasLater: boolean;
 
-  public constructor(chatId: string, messages: readonly WaitingMessage[]) {
+  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (messages.some(t => t.chatId !== chatId))
       throw new ArgumentException(Resources.waitingMessageOfAnotherChat, Resources.messagesField);
 
     this.chatId = chatId;
     this.messages = [...messages];
+    this.hasLater = hasLater;
   }
 
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload {
     const reader = JsonReader.fromValue(value, path);
     return new WaitingMessagesPayload(reader.readNonBlankString(Resources.chatIdField),
-      reader.readObjectArray(Resources.messagesField).map(t => WaitingMessage.fromJson(t.toJson(), t.path)));
+      reader.readObjectArray(Resources.messagesField).map(t => WaitingMessage.fromJson(t.toJson(), t.path)),
+      reader.hasField(Resources.hasLaterField) && reader.readBoolean(Resources.hasLaterField));
+  }
+
+  public after(id: string | null): WaitingMessagesPayload {
+    const index = this.messages.findIndex(t => t.id === id);
+    return new WaitingMessagesPayload(this.chatId, this.messages.slice(index + 1));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.chatIdField]: this.chatId,
-      [Resources.messagesField]: this.messages.map(t => t.toJson())
+      [Resources.messagesField]: this.messages.map(t => t.toJson()),
+      ...(this.hasLater ? { [Resources.hasLaterField]: true } : {})
     };
   }
 }

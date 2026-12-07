@@ -1,0 +1,99 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  box-sizing: border-box;
+  margin: 0 0 var(--nol-space-2);
+  border: var(--nol-border-width) solid var(--nol-card-border);
+  border-radius: var(--nol-radius-medium);
+  background-color: var(--nol-raised);
+  font-size: var(--nol-text-message);
+  line-height: var(--nol-line-message);
+}
+
+.nol-teamrun-checkpoint-note-head,
+.nol-teamrun-checkpoint-note-setting {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nol-space-2);
+}
+
+.nol-teamrun-checkpoint-note-head {
+  align-items: center;
+  padding: var(--nol-space-1) var(--nol-space-1) 0 var(--nol-space-3);
+}
+
+.nol-teamrun-checkpoint-note-glyph {
+  flex: none;
+  width: var(--nol-icon);
+  overflow: hidden;
+  font-size: var(--nol-icon);
+  line-height: var(--nol-line-message);
+}
+
+.nol-teamrun-checkpoint-note-head .nol-teamrun-checkpoint-note-glyph {
+  color: var(--nol-warning);
+}
+
+.nol-teamrun-checkpoint-note-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--nol-weight-emphasis);
+  overflow-wrap: anywhere;
+}
+
+.nol-teamrun-checkpoint-note-dismiss {
+  flex: none;
+}
+
+.nol-teamrun-checkpoint-note-points {
+  margin: 0;
+  padding: var(--nol-space-1) var(--nol-space-3) var(--nol-space-2) calc(var(--nol-space-3) + var(--nol-icon) + var(--nol-space-2));
+  overflow-wrap: anywhere;
+}
+
+.nol-teamrun-checkpoint-note-setting {
+  padding: var(--nol-space-2) var(--nol-space-3);
+  border-top: var(--nol-border-width) solid var(--nol-card-border);
+}
+
+.nol-teamrun-checkpoint-note-setting .nol-teamrun-checkpoint-note-glyph {
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-checkpoint-note-setting-text {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--nol-space-2);
+  min-width: 0;
+}
+
+.nol-teamrun-checkpoint-note-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-link);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nol-teamrun-checkpoint-note-link:hover {
+  text-decoration: underline;
+}
+
+.nol-teamrun-checkpoint-note-hint {
+  color: var(--nol-text-muted);
+}
+
+@media (forced-colors: active) {
+  .nol-teamrun-checkpoint-note-link {
+    color: LinkText;
+  }
+}

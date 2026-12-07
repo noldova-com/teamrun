@@ -163,12 +163,25 @@ export class ReplyHistoryService {
 
   public async readDetails(messageId: string): Promise<Message | null> {
     const value = await this.request(MethodName.MessageDetails, new MessageIdParams(messageId).toJson());
-    return Object.isNull(value) ? null : Message.fromJson(value);
+    return Object.isNull(value) ? null : this.readOnAsync(Message.fromJson(value));
   }
 
   public async readDetailsAfter(messageId: string, afterSequence: number, sequences: readonly number[]): Promise<Message | null> {
     const value = await this.request(MethodName.MessageDetailsAfter, new MessageDetailsAfterParams(messageId, afterSequence, sequences).toJson());
-    return Object.isNull(value) ? null : Message.fromJson(value);
+    return Object.isNull(value) ? null : this.readOnAsync(Message.fromJson(value));
+  }
+
+  private async readOnAsync(message: Message): Promise<Message | null> {
+    let details = message.details;
+    for (let read = message; read.hasLaterDetails;) {
+      const last = details.reduce((sequence, t) => Math.max(sequence, t.sequence), 0);
+      const value = await this.request(MethodName.MessageDetailsAfter, new MessageDetailsAfterParams(message.id, last, []).toJson());
+      if (Object.isNull(value))
+        return null;
+      read = Message.fromJson(value);
+      details = [...details, ...read.details];
+    }
+    return message.hasLaterDetails ? message.withDetails(details) : message;
   }
 
   public takeChanged(messageId: string): ReadonlySet<number> {
