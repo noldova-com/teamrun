@@ -16,7 +16,7 @@ import { type Conversation, ConversationMemberParams, Harness, type Message, Mes
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
-export class UsageHandOffTurnsTests {
+export class UsageHandOffsTests {
   private static readonly hour: number = 3_600_000;
 
   @TestMethod
@@ -25,15 +25,15 @@ export class UsageHandOffTurnsTests {
     const conversation = await host.createConversationAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "two");
+    await UsageHandOffsTests.ask(host, conversation, bob, "two");
 
     Assert.areEqual([work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Completed,Rita:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).join("|"));
+    Assert.areEqual("Bob:Failed,Bob:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, conversation, true)).join("|"));
     const messages = await host.messages.listAsync(new MessageListParams(conversation.id, null));
     const asked = messages.filter(t => t.author === MessageAuthor.User).at(-1);
     const answer = messages.at(-1);
@@ -51,19 +51,19 @@ export class UsageHandOffTurnsTests {
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
     const other = await host.createProviderAsync("fake", "Other");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", other, []);
-    const listed = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", other, []);
+    const listed = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(listed.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
-    const sam = await UsageHandOffTurnsTests.teammateAsync(host, "Sam", spare, []);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const sam = await UsageHandOffsTests.teammateAsync(host, "Sam", spare, []);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "on the entry");
-    await UsageHandOffTurnsTests.runOut(host, conversation, sam, null);
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "every entry out");
+    await UsageHandOffsTests.ask(host, conversation, bob, "on the entry");
+    await UsageHandOffsTests.runOut(host, conversation, sam, null);
+    await UsageHandOffsTests.ask(host, conversation, bob, "every entry out");
 
     Assert.areEqual([work.id, spare.id, spare.id, spare.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Completed,Bob:Completed,Sam:Failed,Bob:Completed,Rita:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).join("|"));
+    Assert.areEqual("Bob:Failed,Bob:Completed,Bob:Completed,Sam:Failed,Bob:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, conversation, true)).join("|"));
   }
 
   @TestMethod
@@ -74,22 +74,22 @@ export class UsageHandOffTurnsTests {
     const spare = await host.createProviderAsync("fake", "Spare");
     const off = await host.createProviderAsync("fake", "Off");
     const other = await host.createProviderAsync("fake", "Other");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const dana = await UsageHandOffTurnsTests.teammateAsync(host, "Dana", off, []);
-    const carol = await UsageHandOffTurnsTests.teammateAsync(host, "Carol", other, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita, dana, carol]);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const dana = await UsageHandOffsTests.teammateAsync(host, "Dana", off, []);
+    const carol = await UsageHandOffsTests.teammateAsync(host, "Carol", other, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita, dana, carol]);
     const back = await host.teammates.updateAsync(TeammateUpdateParams.of(rita.id, { usageHandOffs: [bob.id] }));
     await host.providers.setEnabledAsync(new ProviderEnabledParams(off.id, false));
-    await UsageHandOffTurnsTests.runOut(host, conversation, back, null);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    await UsageHandOffsTests.runOut(host, conversation, back, null);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "to whoever has usage");
-    await UsageHandOffTurnsTests.ask(host, conversation, back, "back to Bob");
+    await UsageHandOffsTests.ask(host, conversation, bob, "to whoever has usage");
+    await UsageHandOffsTests.ask(host, conversation, back, "back to Bob");
 
     Assert.areEqual([spare.id, work.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Rita:Failed,Bob:Failed,Bob:Completed,Carol:Completed,Rita:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Carol"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).join("|"));
-    Assert.areEqual(Resources.formatUsageNoOneLeft("Rita"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, false)).join("|"));
+    Assert.areEqual("Rita:Failed,Bob:Failed,Bob:Completed,Carol:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Carol"), (await UsageHandOffsTests.linesAsync(host, conversation, true)).join("|"));
+    Assert.areEqual(Resources.formatUsageNoOneLeft("Rita"), (await UsageHandOffsTests.linesAsync(host, conversation, false)).join("|"));
   }
 
   @TestMethod
@@ -99,15 +99,15 @@ export class UsageHandOffTurnsTests {
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
     const other = await host.createProviderAsync("fake", "Other");
-    const carol = await UsageHandOffTurnsTests.teammateAsync(host, "Carol", other, []);
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita, carol]);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const carol = await UsageHandOffsTests.teammateAsync(host, "Carol", other, []);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita, carol]);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "first on the list");
+    await UsageHandOffsTests.ask(host, conversation, bob, "first on the list");
 
     Assert.areEqual([work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).join("|"));
+    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, conversation, true)).join("|"));
   }
 
   @TestMethod
@@ -116,17 +116,17 @@ export class UsageHandOffTurnsTests {
     const conversation = await host.createConversationAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
-    await UsageHandOffTurnsTests.runOut(host, conversation, rita, null);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    await UsageHandOffsTests.runOut(host, conversation, rita, null);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "anyone");
+    await UsageHandOffsTests.ask(host, conversation, bob, "anyone");
 
     Assert.areEqual(2, host.adapter.requests.length);
-    Assert.areEqual("Rita:Failed,Bob:Failed,Bob:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(Resources.formatUsageNoOneLeft("Bob"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, false)).join("|"));
-    Assert.areEqual(0, (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).length);
+    Assert.areEqual("Rita:Failed,Bob:Failed,Bob:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(Resources.formatUsageNoOneLeft("Bob"), (await UsageHandOffsTests.linesAsync(host, conversation, false)).join("|"));
+    Assert.areEqual(0, (await UsageHandOffsTests.linesAsync(host, conversation, true)).length);
   }
 
   @TestMethod
@@ -136,17 +136,17 @@ export class UsageHandOffTurnsTests {
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
     const other = await host.createProviderAsync("fake", "Other");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
-    const carol = await UsageHandOffTurnsTests.teammateAsync(host, "Carol", other, []);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    const carol = await UsageHandOffsTests.teammateAsync(host, "Carol", other, []);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
     host.adapter.turnTexts = [[], ["@Bob over to you"]];
 
-    await UsageHandOffTurnsTests.ask(host, conversation, carol, "start the chain");
+    await UsageHandOffsTests.ask(host, conversation, carol, "start the chain");
 
     Assert.areEqual([work.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Carol:Completed,Bob:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(Resources.formatUsageChainStopped("Bob", 1), (await UsageHandOffTurnsTests.linesAsync(host, conversation, false)).join("|"));
+    Assert.areEqual("Bob:Failed,Carol:Completed,Bob:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(Resources.formatUsageChainStopped("Bob", 1), (await UsageHandOffsTests.linesAsync(host, conversation, false)).join("|"));
     Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, rita.id)));
   }
 
@@ -156,16 +156,16 @@ export class UsageHandOffTurnsTests {
     const conversation = await host.createConversationAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
 
     await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob @Rita both", null, null, [], [bob.id, rita.id]));
     await host.engine.waitForIdle();
 
     Assert.areEqual([work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual(1, (await UsageHandOffTurnsTests.repliesAsync(host, conversation)).split(",").filter(t => t.startsWith("Rita:")).length);
-    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).join("|"));
+    Assert.areEqual(1, (await UsageHandOffsTests.repliesAsync(host, conversation)).split(",").filter(t => t.startsWith("Rita:")).length);
+    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, conversation, true)).join("|"));
   }
 
   @TestMethod
@@ -174,17 +174,17 @@ export class UsageHandOffTurnsTests {
     const conversation = await host.createConversationAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, new Date(UsageHandOffTurnsTests.hour).toISOString());
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "while out");
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    await UsageHandOffsTests.runOut(host, conversation, bob, new Date(UsageHandOffsTests.hour).toISOString());
+    await UsageHandOffsTests.ask(host, conversation, bob, "while out");
 
-    host.timer.jump(UsageHandOffTurnsTests.hour + 1);
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "after the reset");
+    host.timer.jump(UsageHandOffsTests.hour + 1);
+    await UsageHandOffsTests.ask(host, conversation, bob, "after the reset");
 
     Assert.areEqual([work.id, spare.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Completed,Rita:Completed,Bob:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(1, (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).length);
+    Assert.areEqual("Bob:Failed,Bob:Completed,Rita:Completed,Bob:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(1, (await UsageHandOffsTests.linesAsync(host, conversation, true)).length);
   }
 
   @TestMethod
@@ -193,14 +193,14 @@ export class UsageHandOffTurnsTests {
     const conversation = await host.createConversationAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
 
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
 
     Assert.areEqual(work.id, host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(0, [...await UsageHandOffTurnsTests.linesAsync(host, conversation, true), ...await UsageHandOffTurnsTests.linesAsync(host, conversation, false)].length);
+    Assert.areEqual("Bob:Failed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(0, [...await UsageHandOffsTests.linesAsync(host, conversation, true), ...await UsageHandOffsTests.linesAsync(host, conversation, false)].length);
     Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, rita.id)));
   }
 
@@ -209,13 +209,13 @@ export class UsageHandOffTurnsTests {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
     const work = await host.createProviderAsync("fake", "Work");
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, []);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, []);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "again");
+    await UsageHandOffsTests.ask(host, conversation, bob, "again");
 
     Assert.areEqual([work.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
+    Assert.areEqual("Bob:Failed,Bob:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
   }
 
   @TestMethod
@@ -225,24 +225,24 @@ export class UsageHandOffTurnsTests {
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
     const other = await host.createProviderAsync("fake", "Other");
-    const listed = await UsageHandOffTurnsTests.teammateAsync(host, "Alice", work, []);
+    const listed = await UsageHandOffsTests.teammateAsync(host, "Alice", work, []);
     const alice = await host.teammates.updateAsync(TeammateUpdateParams.of(listed.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", other, [alice]);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
-    host.adapter.limits.set(work.id, new UsageLimit(new Date(UsageHandOffTurnsTests.hour).toISOString()));
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", other, [alice]);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(UsageHandOffsTests.hour).toISOString()));
     host.adapter.turnTexts = [[], [], ["@Bob over to you"]];
     host.adapter.afterDetails = (): void => {
       if (host.adapter.requests.length !== 3)
         return;
       host.adapter.limits.delete(work.id);
-      host.timer.jump(UsageHandOffTurnsTests.hour + 1);
+      host.timer.jump(UsageHandOffsTests.hour + 1);
     };
 
-    await UsageHandOffTurnsTests.ask(host, conversation, alice, "start the chain");
+    await UsageHandOffsTests.ask(host, conversation, alice, "start the chain");
 
     Assert.areEqual([other.id, work.id, spare.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Alice:Failed,Alice:Completed,Bob:Completed,Alice:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Alice"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).join("|"));
+    Assert.areEqual("Bob:Failed,Alice:Failed,Alice:Completed,Bob:Completed,Alice:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Alice"), (await UsageHandOffsTests.linesAsync(host, conversation, true)).join("|"));
   }
 
   @TestMethod
@@ -252,21 +252,21 @@ export class UsageHandOffTurnsTests {
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
     const other = await host.createProviderAsync("fake", "Other");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", other, []);
-    const listed = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", other, []);
+    const listed = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(listed.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
     host.adapter.limits.set(work.id, new UsageLimit(null));
     host.adapter.limits.set(spare.id, new UsageLimit(null));
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "until every entry is out");
-    const before = await UsageHandOffTurnsTests.repliesAsync(host, conversation);
+    await UsageHandOffsTests.ask(host, conversation, bob, "until every entry is out");
+    const before = await UsageHandOffsTests.repliesAsync(host, conversation);
     host.adapter.limits.clear();
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "after");
+    await UsageHandOffsTests.ask(host, conversation, bob, "after");
 
     Assert.areEqual("Bob:Failed,Bob:Failed", before);
     Assert.areEqual([work.id, spare.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Failed,Bob:Completed,Rita:Completed", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffTurnsTests.linesAsync(host, conversation, true)).join("|"));
+    Assert.areEqual("Bob:Failed,Bob:Failed,Bob:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, conversation, true)).join("|"));
   }
 
   @TestMethod
@@ -275,9 +275,9 @@ export class UsageHandOffTurnsTests {
     const conversation = await host.createConversationAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
     const before = new Set((await host.messages.listAsync(new MessageListParams(conversation.id, null))).map(t => t.id));
     const list = host.teammates.listAsync.bind(host.teammates);
     const stops: Promise<Message>[] = [];
@@ -290,13 +290,13 @@ export class UsageHandOffTurnsTests {
       return list(transaction);
     };
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "stopped");
+    await UsageHandOffsTests.ask(host, conversation, bob, "stopped");
     await Promise.all(stops);
 
     Assert.areEqual(1, stops.length);
     Assert.areEqual(work.id, host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Cancelled", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
-    Assert.areEqual(0, [...await UsageHandOffTurnsTests.linesAsync(host, conversation, true), ...await UsageHandOffTurnsTests.linesAsync(host, conversation, false)].length);
+    Assert.areEqual("Bob:Failed,Bob:Cancelled", await UsageHandOffsTests.repliesAsync(host, conversation));
+    Assert.areEqual(0, [...await UsageHandOffsTests.linesAsync(host, conversation, true), ...await UsageHandOffsTests.linesAsync(host, conversation, false)].length);
     Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, rita.id)));
   }
 
@@ -306,9 +306,9 @@ export class UsageHandOffTurnsTests {
     const conversation = await host.createConversationAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
-    const rita = await UsageHandOffTurnsTests.teammateAsync(host, "Rita", spare, []);
-    const bob = await UsageHandOffTurnsTests.teammateAsync(host, "Bob", work, [rita]);
-    await UsageHandOffTurnsTests.runOut(host, conversation, bob, null);
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", spare, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    await UsageHandOffsTests.runOut(host, conversation, bob, null);
     const update = host.messages.updateAsync.bind(host.messages);
     const stops: Promise<Message>[] = [];
     host.messages.updateAsync = async (message: Message, transaction?: SqlTransaction): Promise<void> => {
@@ -317,12 +317,12 @@ export class UsageHandOffTurnsTests {
         stops.push(host.engine.cancelAsync(new MessageIdParams(message.id)));
     };
 
-    await UsageHandOffTurnsTests.ask(host, conversation, bob, "stopped");
+    await UsageHandOffsTests.ask(host, conversation, bob, "stopped");
     await Promise.all(stops);
 
     Assert.areEqual(1, stops.length);
     Assert.areEqual(work.id, host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Completed,Rita:Cancelled", await UsageHandOffTurnsTests.repliesAsync(host, conversation));
+    Assert.areEqual("Bob:Failed,Bob:Completed,Rita:Cancelled", await UsageHandOffsTests.repliesAsync(host, conversation));
   }
 
   private static async teammateAsync(host: CoreHost, name: string, provider: Provider, handOffs: readonly Teammate[]): Promise<Teammate> {
@@ -332,7 +332,7 @@ export class UsageHandOffTurnsTests {
 
   private static async runOut(host: CoreHost, conversation: Conversation, teammate: Teammate, resetsAt: string | null): Promise<void> {
     host.adapter.limits.set(teammate.providerId, new UsageLimit(resetsAt));
-    await UsageHandOffTurnsTests.ask(host, conversation, teammate, "until the limit");
+    await UsageHandOffsTests.ask(host, conversation, teammate, "until the limit");
     host.adapter.limits.delete(teammate.providerId);
   }
 

@@ -1,0 +1,109 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { ConversationMemberParams, DetailKind, Event, EventName, MessageDetail, MessageStatus, type Teammate } from "@noldova/teamrun.protocol";
+
+import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import type { ReplyWork } from "../../models/reply-work.js";
+import { UsageHandOff } from "../../models/usage-hand-off.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+import type { SustainRouter } from "../sustain/sustain-router.js";
+import type { EngineServices } from "./engine-services.js";
+import type { TurnState } from "./turn-state.js";
+
+export class UsageHandOffs {
+  private readonly context: DatabaseContext;
+  private readonly conversations: IConversationsService;
+  private readonly messages: IMessagesService;
+  private readonly providers: IProvidersService;
+  private readonly teammates: ITeammatesService;
+  private readonly events: IEventSink;
+  private readonly state: TurnState;
+  private readonly sustain: SustainRouter;
+  private readonly readHopLimit: () => number;
+  private readonly readTurnLimit: () => number;
+  private readonly canReply: IEngineCallbacks["canReply"];
+  private readonly cancelPendingAsync: IEngineCallbacks["cancelPendingAsync"];
+  private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
+
+  public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, callbacks: IEngineCallbacks, readHopLimit: () => number,
+    readTurnLimit: () => number) {
+    this.context = services.context;
+    this.conversations = services.conversations;
+    this.messages = services.messages;
+    this.providers = services.providers;
+    this.teammates = services.teammates;
+    this.events = services.events;
+    this.state = state;
+    this.sustain = sustain;
+    this.readHopLimit = readHopLimit;
+    this.readTurnLimit = readTurnLimit;
+    this.canReply = callbacks.canReply;
+    this.cancelPendingAsync = callbacks.cancelPendingAsync;
+    this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
+  }
+
+  public async handOffUsageAsync(item: ReplyWork, work: ReplyWork[], index: number): Promise<boolean> {
+    const reply = item.message;
+    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    if (Object.isNull(teammate) || teammate.usageHandOffs.length === 0 || !await this.sustain.isOutAsync(teammate))
+      return false;
+    const order = teammate.usageHandOffs;
+    const candidates: Teammate[] = [];
+    for (const candidate of await this.teammates.listAsync())
+      if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync(candidate.providerId)) && !await this.sustain.isOutAsync(candidate))
+        candidates.push(candidate);
+    if (item.run.isCancelled) {
+      await this.cancelPendingAsync(item);
+      return true;
+    }
+    const target = candidates.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id))[0] ?? null;
+    const limit = this.readHopLimit();
+    const turnLimit = this.readTurnLimit();
+    const to = Object.isNull(target) || item.hop >= limit || item.turns >= turnLimit ? null : target;
+    const stop = item.hop >= limit ? Resources.formatUsageChainStopped(teammate.name, limit) : Resources.formatUsageChainTurnsStopped(teammate.name, turnLimit);
+    const text = Object.isNull(target) ? Resources.formatUsageNoOneLeft(teammate.name)
+      : Object.isNull(to) ? stop : Resources.formatUsageHandedOff(teammate.name, to.name);
+    const now = new Date().toISOString();
+    const ended = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Note, text,
+      { source: Resources.usageHandOffSource, [Resources.handedOffField]: !Object.isNull(to) }, now)).withStatus(MessageStatus.Completed, now);
+    const { next, member } = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const next = Object.isNull(to) || work.some(t => t.message.teammateId === to.id && t.trigger.id === item.trigger.id) ? null
+        : await this.prepareTeammateReplyAsync(to, item.trigger, await this.messages.nextSequenceAsync(reply.conversationId, transaction), now, item.hop + 1,
+          item.turns + 1, item.chain, null, transaction);
+      const joining = Object.isNull(next) || Object.isNull(to) ? null : new ConversationMemberParams(reply.conversationId, to.id);
+      const member = Object.isNull(joining) || !Object.isNull(await this.conversations.findMemberAsync(joining, transaction)) ? null : joining;
+      if (!Object.isNull(member))
+        await this.conversations.addMemberAsync(member, transaction);
+      await this.messages.updateAsync(ended, transaction);
+      if (!Object.isNull(next))
+        await this.messages.insertAsync(next.message, transaction);
+      return new UsageHandOff(next, member);
+    });
+    if (!Object.isNull(next)) {
+      work.splice(index + 1, 0, next);
+      this.state.runs.set(next.message.id, next.run);
+      if (item.run.isCancelled)
+        next.run.cancel();
+    }
+    this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
+    if (!Object.isNull(next))
+      this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
+    if (!Object.isNull(member))
+      this.events.publish(new Event(EventName.StateInvalidated, null));
+    item.end();
+    return true;
+  }
+}
