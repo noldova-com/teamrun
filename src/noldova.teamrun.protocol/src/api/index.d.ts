@@ -9861,7 +9861,7 @@ export declare class ChatWrittenFoldersParams {
  */
 export declare class ChatWrittenFolders {
   /**
-   * The folders, absolute, each once, in the order the replies changed a file in them.
+   * The folders, absolute, each once, in the order the replies last changed a file in them, the most recent last.
    */
   public readonly folders: readonly string[];
 

@@ -12,6 +12,10 @@ The pull request that then names the version here on `main` also adds the releas
 - **Working line at a reply's end:** with Show only a reply's last text off, a running reply's "Working for" line and live step sit at the reply's end, under its newest text or step and just above its time and Stop row, so new texts and steps appear above them; a finished reply's "Worked for" line stays there too.
   With the setting on, the line stays at the reply's top, as before (#707).
 
+### Fixed
+
+- **Git pane:** with no repository picked, a chat's Git pane opens on the repository its replies changed most recently, not on the first repository found in its folder, which can be a clone in a subfolder that the chat never changed; a repository you picked still wins, and a chat whose replies changed nothing opens as before (#700).
+
 ## 0.0.18
 
 ### Added
