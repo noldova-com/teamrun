@@ -18,6 +18,7 @@ export class ReplyExpansion {
   public readonly fileList: WritableSignal<boolean>;
   public readonly allFiles: WritableSignal<boolean>;
   public readonly plan: WritableSignal<boolean>;
+  public readonly planChoice: WritableSignal<boolean | null>;
   public readonly handovers: WritableSignal<ReadonlySet<number>>;
 
   public constructor() {
@@ -30,6 +31,7 @@ export class ReplyExpansion {
     this.fileList = signal(false);
     this.allFiles = signal(false);
     this.plan = signal(false);
+    this.planChoice = signal(null);
     this.handovers = signal(new Set());
   }
 
@@ -39,6 +41,7 @@ export class ReplyExpansion {
     return opened > 0 ||
       this.fileList() ||
       this.allFiles() ||
-      this.plan();
+      this.plan() ||
+      !Object.isNull(this.planChoice());
   }
 }

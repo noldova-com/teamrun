@@ -12,8 +12,8 @@ LICENSE file in the root directory of this source tree.
     (click)="choose($event)">
     @if (plan(); as plan) {
       <ng-template [nolMessageSlot]="resources.planBlockSlot">
-        <nol-teamrun-plan-card class="nol-teamrun-reply-block" [plan]="plan" [collapsible]="false" [selected]="selected()" [fileLinks]="true" [author]="replyAuthor()" [time]="time()"
-          (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
+        <nol-teamrun-plan-card class="nol-teamrun-reply-block" [plan]="plan" [open]="isPlanOpen()" [selected]="selected()" [fileLinks]="true" [author]="replyAuthor()" [time]="time()"
+          (toggled)="togglePlan()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
       </ng-template>
     }
   </nol-message>

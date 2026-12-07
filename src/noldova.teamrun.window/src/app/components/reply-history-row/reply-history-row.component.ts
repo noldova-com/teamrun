@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, ElementRef, inject, input, type InputSignal, output, type OutputEmitterRef,
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, type InputSignal, linkedSignal, output, type OutputEmitterRef,
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
@@ -71,6 +71,7 @@ export class ReplyHistoryRowComponent {
   public readonly panel: InputSignal<ReplyPanel> = input.required<ReplyPanel>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
   public readonly selected: InputSignal<boolean> = input<boolean>(false);
+  public readonly isReaderAtEnd: InputSignal<boolean> = input<boolean>(true);
   public readonly resized: OutputEmitterRef<void> = output<void>();
   public readonly chosen: OutputEmitterRef<void> = output<void>();
 
@@ -113,6 +114,15 @@ export class ReplyHistoryRowComponent {
   protected readonly expansion: Signal<ReplyExpansion> = computed(() => this.history.expansionOf(this.summary().preview.id));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
   protected readonly isOpen: Signal<boolean> = computed(() => this.expansion().activity().size + this.expansion().files().size > 0);
+  protected readonly isPlanFinished: Signal<boolean> = computed(() => {
+    const plan = this.plan();
+    return !Object.isNull(plan) && (!plan.isUnfinished || this.history.isFinishedPlan(this.summary()));
+  });
+  protected readonly isPlanOpenByItself: Signal<boolean> = linkedSignal({
+    source: () => ({ id: this.summary().preview.id, isFinished: this.isPlanFinished(), isReaderAtEnd: this.isReaderAtEnd() }),
+    computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? !source.isFinished : previous.value
+  });
+  protected readonly isPlanOpen: Signal<boolean> = computed(() => this.expansion().planChoice() ?? this.isPlanOpenByItself());
 
   public readonly ensureDetails = (): Promise<boolean> => {
     if (this.loaded === this.summary())
@@ -164,6 +174,10 @@ export class ReplyHistoryRowComponent {
   protected choose(event: MouseEvent): void {
     if (!(event.target instanceof Element) || Object.isNull(event.target.closest(Resources.markdownLinkSelector)))
       this.chosen.emit();
+  }
+
+  protected togglePlan(): void {
+    this.expansion().planChoice.set(!this.isPlanOpen());
   }
 
   protected openLink(opened: LinkOpenEvent): void {

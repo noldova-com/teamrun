@@ -69,6 +69,7 @@ export class ReplyHistoryComponent {
     return this.history.hasMore() || (source?.items.some(t => this.history.isFinishedPlan(t)) ?? false);
   });
   protected readonly selectedId: WritableSignal<string | null> = signal(null);
+  protected readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
   protected readonly isEmpty: Signal<boolean> = computed(() =>
     (this.history.source()?.length() ?? 0) === 0 && !this.history.loading() && Object.isNull(this.history.error()));
 
@@ -84,6 +85,7 @@ export class ReplyHistoryComponent {
       untracked(() => {
         this.selectedId.set(null);
         this.shownFocus = null;
+        this.isReaderAtEnd.set(true);
         this.unpin();
         this.history.select(conversationId, panel);
       });
@@ -170,6 +172,7 @@ export class ReplyHistoryComponent {
   }
 
   protected remember(position: VirtualListPosition): void {
+    this.isReaderAtEnd.set(position.isFollowing);
     if (position.index < Resources.replyEdgeRows)
       void this.history.loadOlder();
   }
