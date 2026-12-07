@@ -17,6 +17,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Woken replies:** a reply a background task woke joins the reply it continues from its first frame, even while its own task still runs, so the page no longer jumps when that task ends; the group's header counts the running tasks of all its replies (#682).
 - **Chat titles:** a chat's automatic title is in its first message's language, with no label such as "Titre de chat :", or the first characters stay (#624).
 - **Folder too large to checkpoint:** the note that no checkpoint was taken names its reason in plain words and shows once per chat until the reason changes; a folder too large to checkpoint shows it as a card you can dismiss, with a link to turn on Follow .gitignore files while that setting is off (#512).
 - **Deleting:** deleting a chat, messages, a project or an organization, or rewinding a chat, now removes their content from TeamRun's database, its change log and its search index, and gives the space back to the disk in the background, so the delete doesn't wait on it; before, deleted content stayed in the file and the file never shrank (#494).

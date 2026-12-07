@@ -372,7 +372,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
   protected readonly runningTasksLabel: Signal<string | null> = computed(() => {
     const message = this.message();
-    const count = this.isPerson() ? 0 : this.tasks.runningCountOf(message.conversationId, message.id);
+    const count = this.isPerson() || this.continued() ? 0
+      : [message, ...this.followers()].reduce((sum, t) => sum + this.tasks.runningCountOf(t.conversationId, t.id), 0);
     return count > 0 ? Resources.formatRunningTasks(count) : null;
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
