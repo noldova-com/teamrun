@@ -1034,7 +1034,13 @@ export class RuntimePartTests {
 
     const chainEnded = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [team[0]!.id]).toJson());
+    const probeStart = performance.now();
     await chainEnded;
+    console.log(`PROBE475 case ${limit} chain ${Math.round(performance.now() - probeStart)} ms, ${adapter.turns} turns`);
+    for (const line of checkpoints.context.lines)
+      console.log(`PROBE475 log ${line}`);
+    if (limit === 100)
+      throw new Error("PROBE475 keeps this run's log");
     const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, null).toJson()));
     await part.deactivateAsync();
 
