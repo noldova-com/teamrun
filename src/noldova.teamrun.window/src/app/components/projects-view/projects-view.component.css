@@ -166,6 +166,10 @@ nol-section-header + p.nol-teamrun-row,
   color: var(--nol-text);
 }
 
+.nol-teamrun-conversation-row:is(:hover, .nol-teamrun-selected) .nol-teamrun-conversation-title.nol-teamrun-muted {
+  color: var(--nol-text-muted);
+}
+
 .nol-teamrun-twistie {
   display: flex;
   flex: none;
