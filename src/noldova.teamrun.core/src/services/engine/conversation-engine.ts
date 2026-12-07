@@ -108,7 +108,6 @@ import type { IPermissionAsker } from "../../interfaces/i-permission-asker.js";
 import type { ISenderSends } from "../../interfaces/i-sender-sends.js";
 import type { ISenderTokens } from "../../interfaces/i-sender-tokens.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
-import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
@@ -127,13 +126,11 @@ import { ReplyWork } from "../../models/reply-work.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import { SendAsk } from "../../models/send-ask.js";
 import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
-import { TaskEnd } from "../../models/task-end.js";
-import { TaskStart } from "../../models/task-start.js";
 import { ParticipantContext } from "./participant-context.js";
 import { ChatWake } from "../../models/chat-wake.js";
-import type { CommandExit } from "../../models/command-exit.js";
 import { AttachmentStore } from "./attachment-store.js";
 import { ChatWakes } from "./chat-wakes.js";
+import { ChildRuns } from "./child-runs.js";
 import { WaitingSends } from "./waiting-sends.js";
 import { FileSystemErrors } from "./file-system-errors.js";
 import { ProjectImageReader } from "./project-image.reader.js";
@@ -172,7 +169,6 @@ import type { HandoverPrompt } from "../sustain/handover-prompt.js";
 import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
 import { HandoverSummaries } from "../sustain/handover-summaries.js";
-import { ProjectActivity } from "../projects/project-activity.js";
 import { OrganizationService } from "../organization/organization.service.js";
 import { OrganizationChatOpening } from "../../models/organization-chat-opening.js";
 import { EngineServices } from "./engine-services.js";
@@ -186,9 +182,7 @@ import { ReplyRun } from "./reply-run.js";
 import { TurnState } from "./turn-state.js";
 import { SendPlan } from "./send-plan.js";
 import { ReplyCheckpoints } from "./reply-checkpoints.js";
-import { CommandRun } from "./command-run.js";
 import { StoppedCommands } from "./stopped-commands.js";
-import { SubAgentRun } from "./sub-agent-run.js";
 
 export class ConversationEngine implements IConversationEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
   private readonly adoptedSenders: Map<ReplyWork, string> = new Map();
@@ -197,11 +191,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly state: TurnState = new TurnState();
   private readonly completions: Map<string, Promise<void>> = new Map();
   private readonly followed: Map<ReplyWork, Promise<void>> = new Map();
-  private readonly subAgents: Map<string, SubAgentRun> = new Map();
-  private readonly commands: Map<string, CommandRun> = new Map();
-  private readonly startingCommands: Set<CommandRun> = new Set();
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
-  private readonly writers: Map<string, Promise<void>> = new Map();
   private readonly replyHops: Map<string, Map<string, ReplyStep>> = new Map();
   private readonly stopping: Map<ReplyWork, Promise<void>> = new Map();
   private readonly listedByStop: WeakSet<ReplyWork> = new WeakSet();
@@ -226,7 +216,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly tools: ITurnToolSessions | null;
   private readonly sharedServers: ISharedMcpServersService | null;
   private readonly checkpoints: ReplyCheckpoints | null;
-  private readonly commandStarter: ICommandStarter | null;
   private readonly titles: ChatTitles;
   private readonly outside: OutsideMessages;
   private readonly organization: OrganizationService;
@@ -234,6 +223,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly permissions: PermissionAsks;
   private readonly keptSessions: KeptSessions;
   private readonly waitingSends: WaitingSends;
+  private readonly childRuns: ChildRuns;
   private readonly timer: ITimer;
   private readonly limits: AccountLimits;
   private readonly attempts: SustainAttempts;
@@ -301,7 +291,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     this.tools = tools;
     this.sharedServers = sharedServers;
     this.checkpoints = Object.isNull(checkpoints) ? null : new ReplyCheckpoints(checkpoints, timer);
-    this.commandStarter = commandStarter;
     this.titles = new ChatTitles(conversations, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel, log);
     const services = new EngineServices(context, projects, conversations, messages, approvals, providers, teammates, registry, events, tools, log,
       this.checkpoints, this.attachments);
@@ -325,7 +314,12 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       beginSending: chatId => this.beginSending(chatId),
       endSending: chatId => this.endSending(chatId),
       track: (chatId, work) => this.track(chatId, work),
-      settleSafelyAsync: (conversationId, settleAsync) => this.settleSafelyAsync(conversationId, settleAsync)
+      settleSafelyAsync: (conversationId, settleAsync) => this.settleSafelyAsync(conversationId, settleAsync),
+      sharedOfAsync: (provider, teammateId, workingDirectory) => this.sharedOfAsync(provider, teammateId, workingDirectory),
+      extraFoldersOfAsync: (conversation, main) => this.extraFoldersOfAsync(conversation, main),
+      sendWakesAsync: conversationId => this.sendWakesAsync(conversationId),
+      changeWork: () => this.changeWork(),
+      requireTurn: token => this.requireTurn(token)
     };
     this.organization = new OrganizationService(context);
     this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
@@ -334,6 +328,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     this.summaries = new HandoverSummaries(context, registry, join(context.dataDirectory, Resources.summarySessionsDirectoryName), timer, log);
     this.keptSessions = new KeptSessions(services, callbacks, this.summaries);
     this.waitingSends = new WaitingSends(services, this.state, callbacks);
+    this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.timer = timer;
     this.limits = new AccountLimits(context);
     this.attempts = new SustainAttempts(context);
@@ -356,9 +351,9 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       work.push(new LastingWork(Resources.lastingTaskKey + task.id, Resources.formatLastingTask(await this.workerOfAsync(task.messageId), task.command),
         async () => { await tasks?.stop(new BackgroundTaskIdParams(task.id)); }));
     const replying = new Set([...this.state.replyRuns.keys()].map(t => t.message.id));
-    for (const run of [...this.subAgents.values()].filter(t => t.current.isRunning && !replying.has(t.messageId)))
+    for (const run of this.childRuns.subAgentRuns.filter(t => t.current.isRunning && !replying.has(t.messageId)))
       work.push(new LastingWork(Resources.lastingSubAgentKey + run.id, Resources.formatLastingSubAgent(await this.workerOfAsync(run.messageId), run.current.description),
-        () => this.stopSubAgentAsync(run)));
+        () => this.childRuns.stopSubAgentAsync(run)));
     for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
       work.push(new LastingWork(Resources.lastingWakeKey + wake.id, Resources.formatLastingWake(await this.workerOfAsync(wake.sourceMessageId), await this.watchedOfAsync(wake))));
     for (const [key, held] of this.heldWakes)
@@ -1076,132 +1071,20 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return this.permissions.askPermissionAsync(session, module, ask, signal);
   }
 
-  public async startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent> {
-    const turn = this.state.turns.get(params.senderToken);
-    const parent = Object.isUndefined(turn) ? undefined : this.state.replyRuns.get(turn);
-    if (Object.isUndefined(turn) || Object.isUndefined(parent) || turn.run.signal.aborted)
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    const isExplorer = params.agent === Resources.explorerAgent;
-    if (!isExplorer && params.agent !== Resources.helperAgent)
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSubAgentUnavailable(params.agent), [params.agent]);
-    const started = await this.startedRequestedAsync(turn.message);
-    const adapter = this.registry.get(started.kind);
-    const requested = isExplorer ? ConversationEngine.explorerRequested(started, adapter) : started;
-    const conversation = await this.requireConversationAsync(turn.message.conversationId);
-    const folder = await this.requireWorkFolderAsync(conversation, true);
-    if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    if (this.subAgentsOf(turn, []).filter(t => t.current.isRunning).length >= Resources.subAgentLimit)
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentLimitReached(Resources.subAgentLimit), [turn.message.id]);
-    const root = ProjectActivity.rootOf(folder.path);
-    const request = async (): Promise<TurnRequest> => {
-      const shared = isExplorer ? SharedMcpSelection.none : await this.sharedOfAsync(turn.provider, turn.message.teammateId, folder.path);
-      const scratch = this.context.chatScratch.prepare(turn.message.conversationId);
-      const extras = await this.extraFoldersOfAsync(conversation, folder.path);
-      return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras);
-    };
-    const child = new SubAgentRun(Guid.createVersion7().toString(), isExplorer ? Resources.explorerType : Resources.helperType, params.description,
-      requested.model, turn.message.id, parent, isExplorer);
-    this.subAgents.set(child.id, child);
-    turn.run.signal.addEventListener(Resources.abortEvent, () => {
-      if (turn.run.isCancelled)
-        void this.stopSubAgentAsync(child);
-    }, { once: true });
-    await child.beginAsync();
-    const ahead = isExplorer ? Promise.resolve() : this.writers.get(root) ?? Promise.resolve();
-    const run = (): Promise<void> => child.executeAsync(adapter, request);
-    const done = ahead.then(run, run);
-    if (!isExplorer)
-      this.writers.set(root, done);
-    const settle = (): void => {
-      this.keptSessions.noteSession(turn.message.conversationId, requested.kind, child.nativeSessionId);
-      if (this.writers.get(root) === done)
-        this.writers.delete(root);
-      if (!this.state.replyRuns.has(turn)) {
-        this.subAgents.delete(child.id);
-        void this.wakeForSubAgentAsync(turn, child);
-      }
-    };
-    void done.catch((error: unknown) => this.log?.write(Resources.formatSubAgentNotSaved(child.id, Resources.formatFailureKind(error)))).then(settle);
-    return child.current;
+  public startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent> {
+    return this.childRuns.startSubAgentAsync(params);
   }
 
-  public async waitSubAgents(params: SubAgentWaitParams): Promise<SubAgentWaitResult> {
-    const chosen = this.subAgentsOf(this.requireTurn(params.senderToken), params.subAgentIds);
-    const running = chosen.filter(t => t.current.isRunning);
-    if (running.length > 0) {
-      const timeout = Promise.withResolvers<void>();
-      const timer = setTimeout(timeout.resolve, params.seconds * Resources.millisecondsPerSecond);
-      await Promise.race([timeout.promise, ...running.map(t => t.ended)]);
-      clearTimeout(timer);
-    }
-    return new SubAgentWaitResult(chosen.filter(t => !t.current.isRunning).map(t => t.current), chosen.filter(t => t.current.isRunning).map(t => t.id));
+  public waitSubAgents(params: SubAgentWaitParams): Promise<SubAgentWaitResult> {
+    return this.childRuns.waitSubAgents(params);
   }
 
-  public async stopSubAgent(params: SubAgentStopParams): Promise<SubAgent> {
-    const child = this.subAgentOf(this.requireTurn(params.senderToken), params.subAgentId);
-    await child.stopAsync();
-    return child.current;
+  public stopSubAgent(params: SubAgentStopParams): Promise<SubAgent> {
+    return this.childRuns.stopSubAgent(params);
   }
 
-  public async startCommandAsync(params: CommandStartParams): Promise<BackgroundTask> {
-    const turn = this.state.turns.get(params.senderToken);
-    if (Object.isUndefined(turn) || !this.state.replyRuns.has(turn) || turn.run.signal.aborted)
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    const starter = this.commandStarter;
-    const tasks = this.tasks;
-    if (Object.isNull(starter) || Object.isNull(tasks))
-      throw new ServiceException(ErrorCode.Unavailable, Resources.commandsUnavailable, []);
-    const refusal = starter.refusalOf(params.command);
-    if (!Object.isNull(refusal))
-      throw new ServiceException(ErrorCode.InvalidParams, refusal, []);
-    const chatId = turn.message.conversationId;
-    const folder = await this.requireWorkFolderAsync(await this.requireConversationAsync(chatId), true);
-    if (!this.state.replyRuns.has(turn) || turn.run.signal.aborted)
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    if ([...this.commands.values(), ...this.startingCommands].filter(t => t.chatId === chatId && t.isRunning).length >= Resources.commandLimit)
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandLimitReached(Resources.commandLimit), [chatId]);
-    const run = new CommandRun(Guid.createVersion7().toString(), turn, params.description);
-    this.startingCommands.add(run);
-    let task: BackgroundTask | null;
-    try {
-      task = await tasks.startAsync(chatId, turn.message.id, turn.provenance.requested.kind, new TaskStart(run.key, params.command, () => this.stopCommand(run)),
-        turn.message.teammateId);
-    }
-    finally {
-      this.startingCommands.delete(run);
-    }
-    if (Object.isNull(task))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatConversationNotFound(chatId), [chatId]);
-    if (!this.state.replyRuns.has(turn) || turn.run.signal.aborted) {
-      await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    }
-    run.begin(task.id, starter.start(params.command, folder.path, text => {
-      run.write(text);
-      tasks.write(turn.message.id, run.key, text);
-    }));
-    if (run.wasStopped)
-      this.noteStopped(run);
-    this.commands.set(run.key, run);
-    turn.run.signal.addEventListener(Resources.abortEvent, () => {
-      if (turn.run.isCancelled)
-        void this.stopCommand(run);
-    }, { once: true });
-    void run.ended.then(exit => {
-      const ended = !this.state.replyRuns.has(turn);
-      if (ended)
-        this.commands.delete(run.key);
-      return this.endCommandAsync(tasks, run, exit, ended);
-    }).catch((error: unknown) => this.log?.write(Resources.formatBackgroundTaskNotSaved(run.id, Resources.formatFailureKind(error))));
-    return task;
-  }
-
-  private async endCommandAsync(tasks: IBackgroundTasksService, run: CommandRun, exit: CommandExit, wakes: boolean): Promise<void> {
-    await tasks.endAsync(run.turn.message.id, new TaskEnd(run.key, run.status, run.exitCode));
-    if (wakes)
-      await this.wakeForCommandAsync(run, exit);
+  public startCommandAsync(params: CommandStartParams): Promise<BackgroundTask> {
+    return this.childRuns.startCommandAsync(params);
   }
 
   public async shutdown(): Promise<void> {
@@ -1210,8 +1093,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     for (const run of this.state.runs.values())
       run.cancel();
     await this.titles.shutdown();
-    await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
-    await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
+    await this.childRuns.stopAllAsync();
     await this.waitForIdle();
   }
 
@@ -1615,79 +1497,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       throw new ServiceException(ErrorCode.Conflict, Resources.chatMovedWhileSent, [conversation.id]);
   }
 
-  private subAgentOf(turn: ReplyWork, id: string): SubAgentRun {
-    const child = this.subAgentsOf(turn, []).find(t => t.id === id);
-    if (Object.isUndefined(child))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatSubAgentNotFound(id), [id]);
-    return child;
-  }
-
-  private subAgentsOf(turn: ReplyWork, ids: readonly string[]): SubAgentRun[] {
-    const own = [...this.subAgents.values()].filter(t => t.messageId === turn.message.id);
-    const missing = ids.find(t => !own.some(u => u.id === t));
-    if (!Object.isUndefined(missing))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatSubAgentNotFound(missing), [missing]);
-    return ids.length === 0 ? own : own.filter(t => ids.includes(t.id));
-  }
-
-  private async stopSubAgentAsync(run: SubAgentRun): Promise<void> {
-    try {
-      await run.stopAsync();
-    }
-    catch (error) {
-      this.log?.write(Resources.formatSubAgentNotStopped(run.id, Resources.formatFailureKind(error)));
-    }
-  }
-
-  private stopCommand(run: CommandRun): Promise<void> {
-    if (run.isRunning && !run.wasStopped && !String.isNullOrEmpty(run.id))
-      this.noteStopped(run);
-    return run.stopAsync();
-  }
-
-  private noteStopped(run: CommandRun): void {
-    this.stoppedCommands.add(run.chatId, run.turn.message.teammateId, Resources.formatStoppedCommand(run.description, run.id));
-  }
-
-  private async forgetChildrenAsync(turn: ReplyWork): Promise<void> {
-    this.state.replyRuns.delete(turn);
-    const children = this.subAgentsOf(turn, []);
-    const commands = [...this.commands.values()].filter(t => t.turn === turn);
-    await this.forgetSubAgentsAsync(turn, children);
-    await this.forgetCommandsAsync(turn, commands);
-  }
-
-  private async forgetCommandsAsync(turn: ReplyWork, commands: readonly CommandRun[]): Promise<void> {
-    for (const run of commands) {
-      if (!run.isRunning)
-        this.commands.delete(run.key);
-      if (turn.run.isCancelled || this.state.closing)
-        continue;
-      await this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Command, turn.message.conversationId, turn.message.id,
-        turn.message.conversationId, [run.id], ChatWakeState.Waiting, null, null, new Date().toISOString(),
-        ConversationEngine.taskViewOf(ProtocolResources.wakeCommandTask, run.description, null, null)));
-      const exit = run.endedWith;
-      if (!Object.isNull(exit))
-        await this.wakeForCommandAsync(run, exit);
-    }
-  }
-
-  private async forgetSubAgentsAsync(turn: ReplyWork, children: readonly SubAgentRun[]): Promise<void> {
-    const running = children.filter(t => t.current.isRunning);
-    for (const child of children.filter(t => !running.includes(t)))
-      this.subAgents.delete(child.id);
-    for (const child of running) {
-      if (turn.run.isCancelled || this.state.closing)
-        continue;
-      await this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.SubAgent, turn.message.conversationId, turn.message.id,
-        turn.message.conversationId, [child.id], ChatWakeState.Waiting, null, null, new Date().toISOString(),
-        ConversationEngine.taskViewOf(ProtocolResources.wakeSubAgentTask, child.current.description, null, null)));
-      void child.ended.then(() => this.changeWork());
-      if (!child.current.isRunning)
-        await this.wakeForSubAgentAsync(turn, child);
-    }
-  }
-
   private async senderOfAsync(turn: ReplyWork): Promise<MessageSender> {
     const reply = turn.message;
     if (Object.isNull(reply.teammateId)) {
@@ -1804,7 +1613,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
                 this.keptSessions.noteSession(reply.conversationId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
               }
               finally {
-                await this.forgetChildrenAsync(item);
+                await this.childRuns.forgetChildrenAsync(item);
               }
             }
           }
@@ -2290,13 +2099,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   private static ignore(): void { }
 
-  private static explorerRequested(started: RequestedSettings, adapter: IProviderAdapter): RequestedSettings {
-    if (Object.isUndefined(adapter.explorerMode))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatExplorerUnavailable(adapter.descriptor.displayName, adapter.explorerUnavailable ?? null),
-        [started.kind]);
-    return new RequestedSettings(started.kind, started.model, started.effort, started.speed, adapter.explorerMode, false, started.contextWindow);
-  }
-
   private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string): Promise<SharedMcpSelection> {
     return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory) ?? Promise.resolve(SharedMcpSelection.none);
   }
@@ -2361,7 +2163,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
         this.toolCalls.closeTools(tools);
       }
       finally {
-        await this.forgetChildrenAsync(item);
+        await this.childRuns.forgetChildrenAsync(item);
       }
     }
   }
@@ -2559,40 +2361,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return below.chatId === above.watchedChatId && above.isContinuedFrom(below.sourceMessageId);
   }
 
-  private async wakeForSubAgentAsync(turn: ReplyWork, child: SubAgentRun): Promise<void> {
-    await this.settleSafelyAsync(turn.message.conversationId, async () => {
-      const ended = child.current;
-      const text = Resources.formatSubAgentWake(ended.description, child.id, ended.status, ended.summary);
-      const view = ConversationEngine.taskViewOf(ProtocolResources.wakeSubAgentTask, ended.description, Resources.formatSubAgentEnding(ended.status),
-        Object.isNull(ended.summary) ? null : Resources.formatWakeQuote(ended.summary));
-      const settled = await this.context.database.connection.runInTransactionAsync(async transaction => {
-        const waiting = (await this.wakes.listAsync(ChatWakeState.Waiting, transaction)).filter(t => t.kind === ChatWakeKind.SubAgent && t.watchedIds.includes(child.id));
-        for (const wake of waiting)
-          await this.wakes.updateAsync(wake.settled(child.wasStopped ? ChatWakeState.Undeliverable : ChatWakeState.Ready, text, turn.hop, turn.turns + 1, view),
-            transaction);
-        return waiting;
-      });
-      for (const wake of settled)
-        await this.sendWakesAsync(wake.chatId);
-    });
-  }
-
-  private async wakeForCommandAsync(run: CommandRun, exit: CommandExit): Promise<void> {
-    await this.settleSafelyAsync(run.chatId, async () => {
-      const settled = await this.context.database.connection.runInTransactionAsync(async transaction => {
-        const waiting = (await this.wakes.listAsync(ChatWakeState.Waiting, transaction)).filter(t => t.kind === ChatWakeKind.Command && t.watchedIds.includes(run.id));
-        for (const wake of waiting)
-          await this.wakes.updateAsync(wake.settled(run.wasStopped ? ChatWakeState.Undeliverable : ChatWakeState.Ready, run.wakeTextOf(exit), run.turn.hop,
-            run.turn.turns + 1,
-            ConversationEngine.taskViewOf(ProtocolResources.wakeCommandTask, run.description, Resources.formatCommandEnding(exit),
-              Resources.formatCommandQuote(run.lastLines))), transaction);
-        return waiting;
-      });
-      for (const wake of settled)
-        await this.sendWakesAsync(wake.chatId);
-    });
-  }
-
   private async settleSafelyAsync(conversationId: string, settleAsync: () => Promise<void>): Promise<void> {
     if (this.state.closing)
       return;
@@ -2788,10 +2556,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
           : new LostWake(Resources.formatWakeLost(watched.title, wake.watchedChatId), ProtocolResources.wakeLostEnd);
       }
     }
-  }
-
-  private static taskViewOf(kind: string, name: string, ending: string | null, text: string | null): JsonObject {
-    return { [ProtocolResources.kindField]: kind, [ProtocolResources.nameField]: name, [ProtocolResources.endingField]: ending, [ProtocolResources.textField]: text };
   }
 
   private async workerOfAsync(messageId: string): Promise<string> {
