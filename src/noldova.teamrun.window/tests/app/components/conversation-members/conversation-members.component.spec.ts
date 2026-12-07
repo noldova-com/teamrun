@@ -18,7 +18,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { ConversationMembersComponent } from "../../../../src/app/components/conversation-members/conversation-members.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -27,6 +27,7 @@ import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { FolderChat } from "../../../fixtures/folder-chat.fixture";
 import { FolderMenuEntry } from "../../../fixtures/folder-menu-entry.fixture";
 import { FoldersButton } from "../../../fixtures/folders-button.fixture";
@@ -781,6 +782,40 @@ describe("ConversationMembersComponent", () => {
       expect(line.height).toBeGreaterThanOrEqual(2 * lineHeight);
       expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(line.right - end + 0.5);
       expect(refusal.scrollWidth).toBeLessThanOrEqual(refusal.clientWidth);
+      expect(getComputedStyle(refusal).color).toBe(FocusRing.colorOf(menu, forcedColors === "active" ? "GrayText" : "var(--nol-text-muted)"));
+      expect(getComputedStyle(refusal).color).not.toBe(getComputedStyle(addLabel).color);
+    });
+
+    it("keeps the menu inside a window narrower than 32 rem at the kit's inset, with a long refusal still wrapping inside it", async () => {
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      await page.viewport(360, 640);
+      try {
+        const reason = "its command line has no flag that adds a folder to a chat, and its settings file names the working folder only, so a second folder never reaches it";
+        const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot(reason)
+          : AbilityCell.works(AbilitySource.Outside)).toJson()]));
+        const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, ProviderAbilities.fromJson({ cells }));
+        await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson(), SampleData.claude.toJson()]));
+        await Wait.until(() => expect(store.kinds().some(t => !Object.isNull(t.reasonAgainst(ProviderAbility.ExtraFolders)))).toBe(true));
+        const menu = await folders.openAsync();
+        const refusal = PartReads.one(menu, ".nol-teamrun-folder-refusal");
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const end = AppearanceFixture.measureLook("menu-item-inset") + AppearanceFixture.measureLook("menu-item-padding");
+        const text = document.createRange();
+        text.selectNodeContents(refusal);
+        const line = refusal.getBoundingClientRect();
+        const frame = menu.getBoundingClientRect();
+
+        expect(window.innerWidth).toBeLessThan(32 * rem);
+        AppearanceFixture.expectPixels(frame.width, window.innerWidth - AppearanceFixture.measureLook("space-4"));
+        expect([frame.left >= -0.5, frame.right <= window.innerWidth + 0.5]).toEqual([true, true]);
+        AppearanceFixture.expectPixels(line.right, frame.right - AppearanceFixture.measureLook("border-width"));
+        expect(text.getClientRects().length).toBeGreaterThanOrEqual(2);
+        expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(line.right - end + 0.5);
+        expect(refusal.scrollWidth).toBeLessThanOrEqual(refusal.clientWidth);
+      }
+      finally {
+        await page.viewport(viewport.width, viewport.height);
+      }
     });
 
     it("sizes and places a disabled provider's member avatar as the others, and fits its Add row's name and suffix on one line inside the row", async () => {
