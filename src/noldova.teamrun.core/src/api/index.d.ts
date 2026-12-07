@@ -135,6 +135,7 @@ import type {
   ReplyPanel,
   ReplySummary,
   ContentRange,
+  CutRange,
   MessageContentReadParams,
   Request,
   RequestedSettings,
@@ -1663,6 +1664,15 @@ export interface IMessagesService {
    */
   readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
   /**
+   * Reads one range of an array or object cut from a detail, its entries from the offset up to `Resources.contentRangeLength`
+   * characters of JSON and at least one, so a cut array or object is read whole in ranges.
+   * @param params The message id, the detail's sequence, the array or object's path in the detail and the entry offset.
+   * @param transaction The transaction to read in, or the connection.
+   * @returns The range, an array of entries or an object of fields, where the next one starts, and whether it reaches the end.
+   * @throws ServiceException with `NotFound` when the message or the detail does not exist, or no array or object is at the path.
+   */
+  readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange>;
+  /**
    * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
    * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
    * latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
@@ -2858,6 +2868,14 @@ export declare class Resources {
   public static readonly titleLanguageWords: ReadonlyMap<string, ReadonlySet<string>>;
   /** Marks and punctuation around a title a model answered with. */
   public static readonly titleWrappingPattern: RegExp;
+  /**
+   * The message for a cut read that finds no array or object at its path.
+   * @param messageId The message's id.
+   * @param sequence The detail's sequence.
+   * @param path The cut's content path in the detail.
+   * @returns The message.
+   */
+  public static formatCutNotFound(messageId: string, sequence: number, path: string): string;
   /**
    * The message for a content read that finds no value at its path.
    * @param messageId The message's id.
@@ -8695,6 +8713,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange>;
+
+  /**
+   * @inheritdoc
+   */
+  public readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange>;
 
   /**
    * @inheritdoc

@@ -11,14 +11,13 @@ import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
-import type { IConversationEngine } from "@noldova/teamrun.core";
 import { ErrorCode, MessageSendParams, RequestedSettings } from "@noldova/teamrun.protocol";
-import { RequestedModeMethod } from "@noldova/teamrun.runtime";
+import { type IRaisedModeRefuser, RequestedModeMethod } from "@noldova/teamrun.runtime";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
-class ModeCheckingEngine implements Pick<IConversationEngine, "refuseRaisedModeAsync"> {
+class ModeCheckingEngine implements IRaisedModeRefuser {
   private readonly checked: string[];
   private readonly refusal: Error | null;
 

@@ -11,7 +11,7 @@ import { Injectable, Injector, inject, signal, type WritableSignal } from "@angu
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { type ContentClip, ContentRange, DetailKind, type Message, MessageContentReadParams, MessageDetail, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type ContentClip, ContentRange, CutRange, DetailKind, type Message, MessageContentReadParams, MessageDetail, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ToolCallOutputState } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -32,7 +32,7 @@ export class ClippedContentService {
   private readonly requested: Map<string, string> = new Map();
 
   public withLoaded(message: Message): Message {
-    if (!message.details.some(t => t.clips.length > 0))
+    if (!message.details.some(t => t.isPartial))
       return message;
     const loaded = this.loadedSignal();
     const held = this.shown.get(message);
@@ -45,7 +45,7 @@ export class ClippedContentService {
 
   private filled(message: Message, loaded: ReadonlyMap<string, LoadedDetail>): Message {
     const details = message.details.map(t => {
-      const held = t.clips.length === 0 ? undefined : loaded.get(Resources.formatClippedDetailKey(message.id, t.sequence));
+      const held = !t.isPartial ? undefined : loaded.get(Resources.formatClippedDetailKey(message.id, t.sequence));
       return !Object.isUndefined(held) && held.clips === ClippedContentService.clipsOf(t) ? held.detail : t;
     });
     return details.every((t, index) => t === message.details[index]) ? message : message.withDetails(details);
@@ -69,12 +69,12 @@ export class ClippedContentService {
   }
 
   public async loadAsync(message: Message, sequences: readonly number[]): Promise<void> {
-    const details = message.details.filter(t => sequences.includes(t.sequence) && t.clips.length > 0);
+    const details = message.details.filter(t => sequences.includes(t.sequence) && t.isPartial);
     await Promise.all(details.map(t => this.loadDetailAsync(message.id, t)));
   }
 
   public loadShown(holder: object, message: Message): void {
-    const shown = message.details.filter(t => t.clips.length > 0 && (ClippedContentService.SHOWN_KINDS.includes(t.kind)
+    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind)
       || t.clips.every(u => ClippedContentService.isImage(u.segments()))));
     this.holders.set(holder, message.id);
     for (const detail of shown)
@@ -95,9 +95,20 @@ export class ClippedContentService {
     this.loadingSignal.update(t => new Set([...t, key]));
     this.failedSignal.update(t => new Set([...t].filter(u => u !== key)));
     try {
-      let item: JsonValue = { ...detail.toJson(), [ProtocolResources.clipsField]: [] };
+      let item: JsonValue = { ...detail.toJson(), [ProtocolResources.clipsField]: [], [ProtocolResources.cutsField]: [] };
       let length = 0;
-      for (const clip of detail.clips) {
+      const read: ContentClip[] = [];
+      const ranged: ContentClip[] = [];
+      for (const cut of detail.cuts.toSorted((a, b) => a.path.length - b.path.length)) {
+        if (read.some(t => cut.path.startsWith(t.path)))
+          continue;
+        const range = await this.readCutAsync(messageId, detail.sequence, cut);
+        length += JSON.stringify(range.value).length;
+        item = cut.filled(item, range.value);
+        read.push(cut);
+        ranged.push(...range.clips);
+      }
+      for (const clip of [...detail.clips.filter(t => !read.some(u => t.path.startsWith(u.path))), ...ranged]) {
         const value = await this.readAsync(messageId, detail.sequence, clip,
           ClippedContentService.isImage(clip.segments()) || detail.kind === DetailKind.FileChange ? Number.POSITIVE_INFINITY : Resources.outputShownLength);
         length += value.length;
@@ -119,6 +130,23 @@ export class ClippedContentService {
     finally {
       if (this.requested.get(key) === clips)
         this.loadingSignal.update(t => new Set([...t].filter(u => u !== key)));
+    }
+  }
+
+  private async readCutAsync(messageId: string, sequence: number, cut: ContentClip): Promise<CutRange> {
+    const ranges: CutRange[] = [];
+    let offset = 0;
+    for (;;) {
+      const range = CutRange.fromJson(await this.injector.get(WindowPartTokens.context).requestAsync(Resources.formatQualifiedName(MethodName.MessageCutRead),
+        new MessageContentReadParams(messageId, sequence, cut.path, offset).toJson()));
+      ranges.push(range);
+      if (range.isEnd)
+        return new CutRange(Array.isArray(range.value) ? ranges.flatMap(t => Array.isArray(t.value) ? t.value : [])
+          : Object.fromEntries(ranges.flatMap(t => Array.isArray(t.value) ? [] : Object.entries(t.value))), range.next, true,
+          ranges.flatMap(t => t.clips));
+      if (range.next <= offset)
+        throw new RangeError(Resources.formatContentReadStalled(cut.path, offset));
+      offset = range.next;
     }
   }
 
@@ -154,7 +182,7 @@ export class ClippedContentService {
   }
 
   private static clipsOf(detail: MessageDetail): string {
-    return JSON.stringify(detail.clips.map(t => t.toJson()));
+    return JSON.stringify([...detail.clips, ...detail.cuts].map(t => t.toJson()));
   }
 
   private static isImage(segments: readonly (string | number)[]): boolean {

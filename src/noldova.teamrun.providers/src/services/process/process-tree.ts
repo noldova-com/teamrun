@@ -243,7 +243,7 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
       if (!windows)
         return (await this.runner.run(new ProcessCommand(Resources.psExecutable, listArguments), environment, timeout)).stdout;
       return this.timed(stop, Resources.newPowershellSource, () => this.runner.run(new ProcessCommand(Resources.powershellExecutable,
-        [...Resources.powershellCommandArguments, script]), environment, timeout));
+        [...Resources.powershellCommandArguments, Resources.powershellStartedScript + script]), environment, timeout));
     };
     const session = stop.session;
     const limit = Math.min(Resources.powershellSessionAnswerLimit, Math.floor(this.timeout / 2));
@@ -263,10 +263,11 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
     try {
       const result = await work();
       const milliseconds = this.timer.now() - started;
+      const phases = ProcessTree.phasesOf(source, result.stdout);
       if (result.timedOut)
-        this.log?.write(Resources.formatTreeListingFailed(source, milliseconds, Resources.listingTimedOut));
+        this.log?.write(Resources.formatTreeListingFailed(source, milliseconds, Resources.listingTimedOut, phases));
       else
-        stop.listings.push(Resources.formatTreeListing(source, milliseconds, Resources.processQueriedPattern.exec(result.stdout)?.[1] ?? null));
+        stop.listings.push(Resources.formatTreeListing(source, milliseconds, phases));
       return result.stdout;
     }
     catch (error: unknown) {
@@ -289,6 +290,19 @@ export class ProcessTree implements IProcessTree, IOrphanSweep {
     catch {
       return false;
     }
+  }
+
+  private static phasesOf(source: string, stdout: string): string {
+    const started = source === Resources.newPowershellSource ? ProcessTree.phaseOf(stdout, Resources.processStartedPattern) : undefined;
+
+    return Resources.formatListingPhases(started, ProcessTree.phaseOf(stdout, Resources.processSessionPattern),
+      ProcessTree.phaseOf(stdout, Resources.processQueriedPattern));
+  }
+
+  private static phaseOf(stdout: string, pattern: RegExp): number | null {
+    const found = pattern.exec(stdout)?.[1];
+
+    return Object.isUndefined(found) ? null : Number(found);
   }
 
   private static treeOf(listing: ReadonlyMap<number, ProcessListRow>, known: ReadonlyMap<number, number>): Map<number, number> {

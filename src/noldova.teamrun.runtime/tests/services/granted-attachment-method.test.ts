@@ -10,18 +10,18 @@ import { existsSync, readdirSync, readFileSync, truncateSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 
 import { FailureCode } from "@noldova/desktop.protocol";
-import { type IMethodHandler, type IRuntimePartContext, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import { type IMethodHandler, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
-import { AttachmentStore, type IConversationEngine, type ILog, type IOpenedFile } from "@noldova/teamrun.core";
+import { AttachmentStore, type ILog, type IOpenedFile } from "@noldova/teamrun.core";
 import { AttachmentInput, MessageAttachment } from "@noldova/teamrun.protocol";
-import { GrantedAttachmentMethod, Resources } from "@noldova/teamrun.runtime";
+import { GrantedAttachmentMethod, type ILoggingFilesContext, type IOpenedAttachmentPreparer, Resources } from "@noldova/teamrun.runtime";
 
 import { GrantedFiles } from "../fixtures/granted-files.fixture.js";
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
-class LoggingFiles implements Pick<IRuntimePartContext, "files" | "log">, ILog {
+class LoggingFiles implements ILoggingFilesContext, ILog {
   public readonly files: GrantedFiles;
   public readonly lines: string[] = [];
 
@@ -38,7 +38,7 @@ class LoggingFiles implements Pick<IRuntimePartContext, "files" | "log">, ILog {
   }
 }
 
-class StoringEngine implements Pick<IConversationEngine, "prepareOpenedAttachmentAsync"> {
+class StoringEngine implements IOpenedAttachmentPreparer {
   private readonly store: AttachmentStore;
 
   public constructor(folder: string) {

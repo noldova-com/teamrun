@@ -6,19 +6,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, type InputSignal, type Signal, type WritableSignal, computed, effect, inject, input, signal, untracked }
-  from "@angular/core";
+import {
+  Component, DestroyRef, type InputSignal, type Signal, type WritableSignal, computed, effect, inject, input, signal, untracked, viewChild
+} from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { NameOrder, ProviderAbility, type Teammate } from "@noldova/teamrun.protocol";
-import { IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
+import { type Conversation, NameOrder, ProviderAbility, type Teammate } from "@noldova/teamrun.protocol";
+import {
+  DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent,
+  MenuTriggerDirective, TooltipDirective
+} from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { CatalogReads } from "../../models/catalog-reads";
 import { CatalogSource } from "../../models/catalog-source";
 import { ComposerSettings } from "../../models/composer-settings";
 import { ModelCatalog } from "../../models/model-catalog";
+import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ComposerChoicesService } from "../../services/composer-choices.service";
@@ -30,7 +35,8 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
 
 @Component({
   selector: "nol-teamrun-conversation-members",
-  imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, TeammateAvatarComponent, TooltipDirective],
+  imports: [IconButtonComponent, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
+    TeammateAvatarComponent, TooltipDirective],
   providers: [ComposerDefaultService.provider],
   templateUrl: "./conversation-members.component.html",
   styleUrl: "./conversation-members.component.css",
@@ -40,6 +46,8 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   }
 })
 export class ConversationMembersComponent {
+  private static nextId: number = 0;
+
   protected readonly resources: typeof Resources = Resources;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly choices: ComposerChoicesService = inject(ComposerChoicesService);
@@ -47,21 +55,45 @@ export class ConversationMembersComponent {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, inject(DialogService));
+  private readonly folderIdPrefix: string = `nol-teamrun-folder-${ConversationMembersComponent.nextId++}`;
 
   public readonly conversationId: InputSignal<string> = input.required<string>();
 
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
-  protected readonly attachedFolder: Signal<string | null> = computed(() => this.store.conversation(this.conversationId())?.attachedFolder ?? null);
+  protected readonly conversation: Signal<Conversation | null> = computed(() => this.store.conversation(this.conversationId()));
+  protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
   protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
-  protected readonly extraFoldersLabel: Signal<string> = computed(() => this.extraFolders().length === 0 ? Resources.addFolderLabel
+  private readonly extrasLabel: Signal<string | null> = computed(() => this.extraFolders().length === 0 ? null
     : Resources.formatExtraFoldersLabel(this.extraFolders().length, this.extraFolders().filter(t => this.isMissing(t)).length));
-  protected readonly extraFoldersTooltip: Signal<string> = computed(() => {
-    const names = this.extraFolders().map(t => Resources.formatExtraFolderLine(this.folderNameOf(t), this.isMissing(t)));
-    return [names.length === 0 ? this.extraFoldersLabel() : Resources.formatExtraFoldersTooltip(this.extraFoldersLabel(), names), ...this.refusals()]
-      .join(Resources.titleSeparator);
+  protected readonly isMainMissing: Signal<boolean> = computed(() => {
+    const conversation = this.store.conversation(this.conversationId());
+
+    return !Object.isNull(conversation) && this.store.isAttachedFolderMissing(conversation);
+  });
+  protected readonly mainNameId: string = `${this.folderIdPrefix}-main-name`;
+  protected readonly mainPathId: string = `${this.folderIdPrefix}-main-path`;
+  protected readonly mainDescription: string = `${this.mainNameId} ${this.mainPathId}`;
+  private readonly foldersTrigger: Signal<MenuTriggerDirective> = viewChild.required("foldersTrigger", { read: MenuTriggerDirective });
+  protected readonly foldersGlyph: Signal<IconName> = computed(() => Object.isNull(this.attachedFolder()) ? Resources.extraFoldersIcon
+    : Resources.attachFolderIcon);
+  protected readonly foldersLabel: Signal<string> = computed(() => {
+    const folder = this.attachedFolder();
+    const parts = [Object.isNull(folder) ? null : Resources.formatAttachedFolderNote(folder), this.extrasLabel()]
+      .filter((t): t is string => !Object.isNull(t));
+
+    return parts.length === 0 ? Resources.addFolderLabel : parts.join(Resources.titleSeparator);
+  });
+  protected readonly foldersTooltip: Signal<string> = computed(() => {
+    const names = this.extraFolders().map(t => Resources.formatFolderLine(this.folderNameOf(t), this.isMissing(t)));
+    const label = this.extrasLabel();
+    const lines = [this.attachedFolder(), Object.isNull(label) ? null : Resources.formatExtraFoldersTooltip(label, names)]
+      .filter((t): t is string => !Object.isNull(t));
+
+    return [...lines.length === 0 ? [Resources.addFolderLabel] : lines, ...this.refusals()].join(Resources.titleSeparator);
   });
   protected readonly others: Signal<readonly Teammate[]> = computed(() => this.store.teammates().filter(t => !this.members().includes(t)));
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
@@ -127,6 +159,15 @@ export class ConversationMembersComponent {
 
   protected isMissing(folder: string): boolean {
     return this.missingFolders().includes(folder);
+  }
+
+  protected extraPathId(index: number): string {
+    return `${this.folderIdPrefix}-extra-${index}-path`;
+  }
+
+  protected async removeFolder(folder: string): Promise<void> {
+    this.foldersTrigger().toggle();
+    await this.store.removeFolder(this.conversationId(), folder);
   }
 
   protected async addFolder(): Promise<void> {

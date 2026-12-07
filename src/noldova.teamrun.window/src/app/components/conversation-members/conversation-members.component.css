@@ -52,26 +52,12 @@
   flex: none;
 }
 
-.nol-teamrun-attached-folder {
+.nol-teamrun-folders {
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
   gap: var(--nol-space-1);
   min-width: 0;
-  margin-inline-start: auto;
-  color: var(--nol-text-muted);
-}
-
-.nol-teamrun-attached-folder-glyph {
-  flex: none;
-  color: var(--nol-icon-color);
-}
-
-.nol-teamrun-extra-folders {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--nol-space-1);
   margin: 0;
   margin-inline-start: auto;
   padding-block: 0;
@@ -84,28 +70,29 @@
   cursor: pointer;
 }
 
-.nol-teamrun-extra-folders + .nol-teamrun-attached-folder {
-  margin-inline-start: 0;
-}
-
-.nol-teamrun-extra-folders:hover {
+.nol-teamrun-folders:hover {
   background-color: var(--nol-hover);
 }
 
-.nol-teamrun-extra-folders-glyph {
+.nol-teamrun-folders-glyph {
+  flex: none;
   color: var(--nol-icon-color);
 }
 
-.nol-teamrun-extra-folders-missing,
-.nol-teamrun-extra-folders-missing .nol-teamrun-extra-folders-glyph {
-  color: var(--nol-warning);
-}
-
-.nol-teamrun-attached-folder-name {
+.nol-teamrun-folders-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.nol-teamrun-folders-count {
+  flex: none;
+}
+
+.nol-teamrun-folders-missing,
+.nol-teamrun-folders-missing .nol-teamrun-folders-glyph {
+  color: var(--nol-warning);
 }
 
 @container nol-teamrun-chat (height < 25rem) {
@@ -115,6 +102,89 @@
   }
 }
 
+.nol-teamrun-folders-menu {
+  max-width: min(32rem, calc(100cqw - var(--nol-space-4)));
+}
+
+.nol-teamrun-folder-refusal {
+  grid-column: 2;
+  margin: 0;
+  padding-block: calc(var(--nol-space-1) + var(--nol-tab-inset));
+  padding-inline-end: calc(var(--nol-menu-item-inset) + var(--nol-menu-item-padding));
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .nol-teamrun-folder-refusal {
+    color: GrayText;
+  }
+}
+
 .nol-teamrun-missing-folder {
   --nol-menu-text: var(--nol-text-muted);
+}
+
+.nol-teamrun-folder {
+  --nol-teamrun-folder-text: calc(32rem - 2 * var(--nol-border-width) - 3 * var(--nol-menu-item-padding)
+    - 2 * var(--nol-menu-item-inset) - var(--nol-icon));
+
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+  padding-block: calc(var(--nol-space-1) + var(--nol-tab-inset));
+  padding-inline: calc(var(--nol-menu-item-inset) + var(--nol-menu-item-padding));
+  color: var(--nol-menu-text);
+  white-space: nowrap;
+}
+
+.nol-teamrun-folder-glyph {
+  grid-column: 1;
+  grid-row: 1;
+  margin-inline-end: var(--nol-menu-item-padding);
+  font-size: var(--nol-icon);
+}
+
+.nol-teamrun-folder-line {
+  display: flex;
+  max-width: var(--nol-teamrun-folder-text);
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-width: 0;
+}
+
+.nol-teamrun-folder-name,
+.nol-teamrun-folder-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nol-teamrun-folder-remove {
+  flex: none;
+  margin-block: calc((1lh - var(--nol-icon-button-target)) / 2);
+  margin-inline: auto calc((var(--nol-icon-button) - var(--nol-icon-button-target)) / 2);
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-folder-remove:hover {
+  color: var(--nol-icon-color);
+}
+
+.nol-teamrun-folder-path {
+  grid-column: 2;
+  grid-row: 2;
+  max-width: var(--nol-teamrun-folder-text);
+  color: var(--nol-text-muted);
+  font-family: var(--nol-font-mono);
+  font-size: var(--nol-text-small);
+}
+
+.nol-teamrun-extra-folder .nol-teamrun-folder-path {
+  max-width: calc(var(--nol-teamrun-folder-text) - var(--nol-space-2) - (var(--nol-icon-button-target) + var(--nol-icon-button)) / 2);
+  margin-inline-end: calc(var(--nol-space-2) + (var(--nol-icon-button-target) + var(--nol-icon-button)) / 2);
 }

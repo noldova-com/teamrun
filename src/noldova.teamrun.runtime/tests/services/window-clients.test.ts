@@ -9,13 +9,12 @@
 import { ShellClients } from "@noldova/desktop.protocol";
 import { ClientClosure, type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { IWindowsService } from "@noldova/teamrun.core";
 import type { WindowIdParams } from "@noldova/teamrun.protocol";
-import { WindowClients } from "@noldova/teamrun.runtime";
+import { type IWindowCloser, WindowClients } from "@noldova/teamrun.runtime";
 
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 
-class ClosingWindows implements Pick<IWindowsService, "close"> {
+class ClosingWindows implements IWindowCloser {
   private readonly closed: string[];
 
   public constructor(closed: string[]) {

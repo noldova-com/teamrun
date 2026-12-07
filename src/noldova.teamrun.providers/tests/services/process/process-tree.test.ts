@@ -100,8 +100,10 @@ export class ProcessTreeTests {
     Assert.areEqual(3, runner.calls);
     Assert.isTrue(runner.commands.every(t => t.executable === "powershell.exe"));
     const deadline = `$deadline = [DateTime]::UtcNow.AddMilliseconds(${String(Resources.processExitWait)}); `;
-    Assert.areEqual(JSON.stringify([`$ids = @(${String(root)}, ${String(child)}); $starts = @(${String(start + 10_000)}, ${String(start + 20_000)}); ${deadline}`,
-      `$ids = @(${String(late)}); $starts = @(${String(start + 30_000)}); ${deadline}`]),
+    const started = Resources.powershellStartedScript;
+    Assert.areEqual(JSON.stringify([`${started}$ids = @(${String(root)}, ${String(child)}); ` +
+      `$starts = @(${String(start + 10_000)}, ${String(start + 20_000)}); ${deadline}`,
+      `${started}$ids = @(${String(late)}); $starts = @(${String(start + 30_000)}); ${deadline}`]),
       JSON.stringify(runner.commands.slice(1).map(t => t.arguments.at(-1)!.slice(0, t.arguments.at(-1)!.indexOf("for (")))));
   }
 
@@ -421,7 +423,8 @@ export class ProcessTreeTests {
     const script = runner.commands[1]?.arguments.at(-1);
     Assert.isDefined(script);
     Assert.areEqual(2, runner.calls);
-    Assert.areEqual(`$ids = @(${String(left)}, ${String(grandchild)}); $starts = @(${String(launched + 10_000)}, ${String(launched + 40_000)}); ` +
+    Assert.areEqual(`${Resources.powershellStartedScript}$ids = @(${String(left)}, ${String(grandchild)}); ` +
+      `$starts = @(${String(launched + 10_000)}, ${String(launched + 40_000)}); ` +
       `$deadline = [DateTime]::UtcNow.AddMilliseconds(${String(Resources.processExitWait)}); `, script.slice(0, script.indexOf("for (")));
   }
 
@@ -516,7 +519,7 @@ export class ProcessTreeTests {
     Assert.areEqual(JSON.stringify([Resources.powershellProcessListScript, ...Array.from({ length: Resources.processTreeFreezeRounds },
       () => Resources.formatProcessEndScript([task], [start + 10_000]))]), JSON.stringify(session.calls.map(t => t[0])));
     Assert.areEqual(JSON.stringify([Resources.formatTreeLeftListed([new ListedProcess(task, start + 10_000)]), Resources.formatTreeEndTimes(0,
-      Array.from({ length: Resources.processTreeFreezeRounds + 1 }, () => Resources.formatTreeListing(Resources.keptPowershellSource, 0, null)))]),
+      Array.from({ length: Resources.processTreeFreezeRounds + 1 }, () => Resources.formatTreeListing(Resources.keptPowershellSource, 0, Resources.formatListingPhases(undefined, null, null))))]),
     JSON.stringify(log.lines));
   }
 
@@ -540,19 +543,19 @@ export class ProcessTreeTests {
     Assert.areEqual(1, runner.calls);
     Assert.areEqual(JSON.stringify([Resources.formatTreeListingFailed(Resources.keptPowershellSource, 0, "Error"),
       Resources.formatTreeListingFailed(Resources.newPowershellSource, 0, failure), Resources.formatTreeEndRoundFailed(1, failure),
-      Resources.formatTreeEndTimes(0, [Resources.formatTreeListing(Resources.keptPowershellSource, 0, null)])]), JSON.stringify(log.lines));
+      Resources.formatTreeEndTimes(0, [Resources.formatTreeListing(Resources.keptPowershellSource, 0, Resources.formatListingPhases(undefined, null, null))])]), JSON.stringify(log.lines));
   }
 
   @TestMethod
   @TestData(Resources.processTreeSlowEnd / 2, false)
   @TestData(Resources.processTreeSlowEnd / 2 + 1, true)
-  public async writesEachListingsSourceTimeAndQueryOnlyWhenAWindowsEndRunsPastItsBound(each: number, logged: boolean): Promise<void> {
+  public async writesEachListingsSourceTimeAndPhasesOnlyWhenAWindowsEndRunsPastItsBound(each: number, logged: boolean): Promise<void> {
     const start = Math.floor(Date.now() / 1000) * 1000 - 60_000;
     const task = ProcessTreeTests.GONE - 1;
     const timer = new ManualTimer();
     const listings = new ListingPowershellSession([
-      `${ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start], [task, ProcessTreeTests.ANCESTOR, start + 10_000]])}${Resources.processQueriedPrefix} 40\r\n`,
-      `${ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start]])}${Resources.processQueriedPrefix} 30\r\n`]);
+      `${ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start], [task, ProcessTreeTests.ANCESTOR, start + 10_000]])}${Resources.processSessionPrefix} 10\r\n${Resources.processQueriedPrefix} 40\r\n`,
+      `${ProcessTreeTests.listing("win32", [[ProcessTreeTests.ANCESTOR, 1, start]])}${Resources.processSessionPrefix} 12\r\n${Resources.processQueriedPrefix} 30\r\n`]);
     const session: IPowershellSession = {
       run: (script, timeout) => {
         timer.jump(each);
@@ -565,8 +568,8 @@ export class ProcessTreeTests {
       .endTree(task, start + 30_000, ProcessTreeTests.ANCESTOR);
 
     Assert.isTrue(ended);
-    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeEndTimes(2 * each, [Resources.formatTreeListing(Resources.keptPowershellSource, each, "40"),
-      Resources.formatTreeListing(Resources.keptPowershellSource, each, "30")])] : []), JSON.stringify(log.lines));
+    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeEndTimes(2 * each, [`${Resources.keptPowershellSource} ${String(each)} ms (CIM session in 10 ms, query in 30 ms)`,
+      `${Resources.keptPowershellSource} ${String(each)} ms (CIM session in 12 ms, query in 18 ms)`])] : []), JSON.stringify(log.lines));
   }
 
   @TestMethod
@@ -621,17 +624,45 @@ export class ProcessTreeTests {
   }
 
   @TestMethod
-  @TestData("win32", true)
-  @TestData("linux", false)
-  public async writesANewPowershellsListingThatTimedOutToItsLogOnlyOnWindows(platform: string, logged: boolean): Promise<void> {
+  @TestData("win32", "", "PowerShell not started")
+  @TestData("win32", "started 900\r\n", "PowerShell started in 900 ms, no CIM session")
+  @TestData("win32", "started 900\r\nsession 30\r\n", "PowerShell started in 900 ms, CIM session in 30 ms, query unfinished")
+  @TestData("win32", "started 900\r\nsession 30\r\nqueried 70\r\n", "PowerShell started in 900 ms, CIM session in 30 ms, query in 40 ms")
+  @TestData("linux", "", null)
+  public async writesANewPowershellsListingThatTimedOutToItsLogWithThePhasesItReachedOnlyOnWindows(platform: string, output: string,
+    phases: string | null): Promise<void> {
     const log = new RecordingLog();
 
-    const ended = await new ProcessTree(platform, new ListingCommandRunner([""], null, undefined, true), process.env, 10_000, new RecordedDelayTimer(), 100,
+    const ended = await new ProcessTree(platform, new ListingCommandRunner([output], null, undefined, true), process.env, 10_000, new RecordedDelayTimer(), 100,
       undefined, null, undefined, log).endTree(process.pid, Date.now(), process.ppid);
 
     Assert.isFalse(ended);
-    Assert.areEqual(JSON.stringify(logged ? [Resources.formatTreeListingFailed(Resources.newPowershellSource, 0, Resources.listingTimedOut)] : []),
+    Assert.areEqual(JSON.stringify(Object.isNull(phases) ? [] : [`A process listing on Windows through a new PowerShell failed after 0 ms (timed out; ${phases}).`]),
       JSON.stringify(log.lines));
+  }
+
+  @Category("ProcessListing")
+  @TestMethod
+  public async timesThePowershellStartTheCimSessionAndTheQueryOfAListingThroughANewPowershellOnWindows(): Promise<void> {
+    const timer = new ManualTimer();
+    const session: IPowershellSession = {
+      run: () => {
+        timer.jump(Resources.processTreeSlowEnd + 1);
+
+        return Promise.reject(new Error("The session failed."));
+      }
+    };
+    const runner = new ListingCommandRunner([], new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))));
+    const log = new RecordingLog();
+
+    const ended = await new ProcessTree(process.platform, runner, process.env, Resources.processListTimeout, timer, 100, undefined, session, undefined, log)
+      .endTree(process.pid, Date.now(), ProcessTreeTests.GONE);
+
+    Assert.isFalse(ended);
+    Assert.areEqual(process.platform === Resources.windowsPlatform,
+      log.lines.some(t => /a new PowerShell \d+ ms \(PowerShell started in \d+ ms, CIM session in \d+ ms, query in \d+ ms\)/.test(t)
+        || /through a new PowerShell failed after \d+ ms \(timed out; PowerShell (not started|started in \d+ ms, (no CIM session|CIM session in \d+ ms, query unfinished))\)/.test(t)),
+      log.lines.join(" "));
   }
 
   @TestMethod
@@ -647,7 +678,7 @@ export class ProcessTreeTests {
     Assert.isTrue(ended);
     const scripts = [Resources.powershellProcessListScript, Resources.formatProcessEndScript([task, child], [start + 10_000, start + 20_000])];
     Assert.areEqual(JSON.stringify([[scripts[0], 5_000]]), JSON.stringify(session.calls));
-    Assert.areEqual(JSON.stringify(scripts.map(t => [Resources.powershellExecutable, ...Resources.powershellCommandArguments, t])),
+    Assert.areEqual(JSON.stringify(scripts.map(t => [Resources.powershellExecutable, ...Resources.powershellCommandArguments, Resources.powershellStartedScript + t])),
       JSON.stringify(runner.commands.map(t => [t.executable, ...t.arguments])));
     Assert.areEqual(JSON.stringify([5_000, 10_000]), JSON.stringify(runner.timeouts));
   }

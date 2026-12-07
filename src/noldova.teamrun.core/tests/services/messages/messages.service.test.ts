@@ -23,6 +23,7 @@ import {
   ConversationCreateParams,
   ConversationMemberParams,
   ContentClip,
+  type CutRange,
   DetailKind,
   ErrorCode,
   Harness,
@@ -880,6 +881,66 @@ export class MessagesServiceTests {
       Assert.areEqual(ErrorCode.NotFound, failure.info.name, params.path);
       Assert.areEqual(Resources.formatContentNotFound(params.messageId, params.sequence, params.path), failure.message);
     }
+  }
+
+  @TestMethod
+  public async readsACutArrayOrObjectInRangesOfEntriesUpToTheRangeLengthAndAtLeastOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const cells = Array.from({ length: 300_000 }, (_, index) => index);
+    const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
+    const large = ["x".repeat(ProtocolResources.contentRangeLength + 1), "y"];
+    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+      new MessageDetail(0, DetailKind.Command, "$ run", { cells, keys, large }, "t")]));
+
+    const read = async (path: string): Promise<readonly CutRange[]> => {
+      const ranges: CutRange[] = [];
+      for (let offset = 0; ;) {
+        const range = await host.messages.readCutAsync(new MessageContentReadParams("reply-1", 0, path, offset));
+        ranges.push(range);
+        if (range.isEnd)
+          return ranges;
+        offset = range.next;
+      }
+    };
+    const arrays = await read(ContentClip.pathOf(["payload", "cells"]));
+    const fields = await read(ContentClip.pathOf(["payload", "keys"]));
+    const longs = await read(ContentClip.pathOf(["payload", "large"]));
+
+    Assert.isTrue(arrays.length > 1 && arrays.every(t => JSON.stringify(t.value).length <= ProtocolResources.contentRangeLength));
+    Assert.areEqual(JSON.stringify(cells), JSON.stringify(arrays.flatMap(t => MessagesServiceTests.arrayOf(t.value))));
+    Assert.isTrue(fields.length > 1 && fields.every(t => JSON.stringify(t.value).length <= ProtocolResources.contentRangeLength));
+    Assert.areEqual(JSON.stringify(keys), JSON.stringify(Object.assign({}, ...fields.map(t => t.value))));
+    Assert.areEqual(JSON.stringify([[1, false], [2, true]]), JSON.stringify(longs.map(t => [t.next, t.isEnd])));
+  }
+
+  @TestMethod
+  public async readsACutObjectUnderAKeyWithAQuoteAndRefusesAPathWithNoArrayOrObject(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+      new MessageDetail(0, DetailKind.Command, "$ run", { ["a\"b"]: { c: 1, d: 2 }, output: "x" }, "t")]));
+    const cases: readonly MessageContentReadParams[] = [
+      new MessageContentReadParams("missing", 0, "$.\"payload\"", 0),
+      new MessageContentReadParams("reply-1", 1, "$.\"payload\"", 0),
+      new MessageContentReadParams("reply-1", 0, "$.\"payload\".\"output\"", 0),
+      new MessageContentReadParams("reply-1", 0, "$.\"payload\".\"other\"", 0),
+      new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(["payload", "a\"c"]), 0)
+    ];
+
+    const found = await host.messages.readCutAsync(new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(["payload", "a\"b"]), 1));
+
+    Assert.areEqual(JSON.stringify({ value: { d: 2 }, next: 2, isEnd: true }), JSON.stringify(found.toJson()));
+    for (const params of cases) {
+      const failure = await Assert.throwsAsync(() => host.messages.readCutAsync(params), ServiceException);
+
+      Assert.areEqual(ErrorCode.NotFound, failure.info.name, params.path);
+      Assert.areEqual(Resources.formatCutNotFound(params.messageId, params.sequence, params.path), failure.message);
+    }
+  }
+
+  private static arrayOf(value: JsonValue): readonly JsonValue[] {
+    return Array.isArray(value) ? value : [];
   }
 
   private static reply(conversationId: string, sequence: number, status: MessageStatus): Message {

@@ -7,7 +7,7 @@
  */
 
 import {
-  type Approval, type Conversation, type ConversationRewindResult, type ConversationSearchHit, DetailKind, type Message, type MessageSender, type MessageSendResult,
+  type Approval, type ContentClip, type Conversation, type ConversationRewindResult, type ConversationSearchHit, type CutRange, DetailKind, type Message, type MessageSender, type MessageSendResult,
   MessageStatus, type PlanWindow, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
@@ -30,6 +30,7 @@ export class Resources {
   public static readonly sendCommand: string = "teamrun.send";
   public static readonly cancelCommand: string = "teamrun.cancel";
   public static readonly approvalsCommand: string = "teamrun.listApprovals";
+  public static readonly readCutCommand: string = "teamrun.readCut";
   public static readonly providersCommand: string = "teamrun.listProviders";
   public static readonly checkProviderCommand: string = "teamrun.checkProvider";
   public static readonly addProviderCommand: string = "teamrun.addProvider";
@@ -60,6 +61,9 @@ export class Resources {
   public static readonly labelValue: string = "label";
   public static readonly folderValue: string = "folder";
   public static readonly messageIdValue: string = "messageId";
+  public static readonly pathValue: string = "path";
+  public static readonly detailValue: string = "detail";
+  public static readonly offsetValue: string = "offset";
   public static readonly restoreFilesValue: string = "restoreFiles";
   public static readonly promptValue: string = "prompt";
 
@@ -242,6 +246,18 @@ export class Resources {
   public static formatClippedText(text: string, sequence: number, length: number): string {
     return `${text} [showing the first ${text.length.toLocaleString("en-US")} of ${length.toLocaleString("en-US")} characters of detail ${sequence}; `
       + "read the rest with teamrun.messageContentRead]";
+  }
+
+  public static formatCutNote(messageId: string, sequence: number, cut: ContentClip): string {
+    return `[detail ${String(sequence)} shows the first entries of the ${cut.length.toLocaleString("en-US")} at ${cut.path}; `
+      + `read them with teamrun.readCut ${messageId} '${cut.path}' --detail ${String(sequence)}]`;
+  }
+
+  public static formatCutRange(range: CutRange, offset: number): string {
+    const clipped = range.clips.length === 0 ? String.empty
+      : " Its long strings show their first characters; read them with teamrun.messageContentRead.";
+    const next = range.isEnd ? "This is the end." : `Read on with --offset ${String(range.next)}.`;
+    return `${JSON.stringify(range.value)}\n[entries ${offset.toLocaleString("en-US")} to ${(range.next - 1).toLocaleString("en-US")}.${clipped} ${next}]`;
   }
 
   public static formatSender(sender: MessageSender, title: string | null): string {

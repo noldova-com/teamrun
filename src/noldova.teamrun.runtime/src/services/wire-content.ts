@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { ContentClip, MessagePageParams, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ContentClip, MessageContentReadParams, MessagePageParams, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ContentCut } from "../models/content-cut.js";
 import { HeldCut } from "../models/held-cut.js";
@@ -21,6 +21,8 @@ export class WireContent {
     MethodName.MessageSubAgentsPage];
 
   public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue {
+    if (method === MethodName.MessageCutRead && WireContent.isObject(result))
+      return WireContent.cutRangeOf(MessageContentReadParams.fromJson(payload), result);
     const clipped = WireContent.clippedOf(result);
     if (WireContent.LISTS.includes(method) && WireContent.isArray(clipped))
       return WireContent.fittedOf(clipped);
@@ -70,6 +72,27 @@ export class WireContent {
     if (!Object.isString(value[Resources.wireMessageIdField]) || !WireContent.isDetail(detail))
       return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, WireContent.clippedOf(entry)]));
     return { ...value, [Resources.wireDetailField]: WireContent.itemOf(detail, WireContent.lengthOf(value), ProtocolResources.contentClipLength) };
+  }
+
+  private static cutRangeOf(params: MessageContentReadParams, range: JsonObject): JsonObject {
+    const value = range[ProtocolResources.valueField];
+    const root = new ContentClip(params.path, 0).segments();
+    const shortest = ProtocolResources.contentPreviewLength;
+    const strings = WireContent.isArray(value) ? value.flatMap((t, index) => WireContent.valuesOf(t, [...root, params.offset + index], 0, shortest))
+      : WireContent.isObject(value) ? Object.entries(value).flatMap(([key, entry]) => WireContent.valuesOf(entry, [...root, key], 0, shortest)) : [];
+    const values = strings.toSorted((a, b) => b.wireLength - a.wireLength);
+    const chosen: ClippedValue[] = [];
+    let total = WireContent.lengthOf(range);
+    for (const found of values) {
+      if (found.wireLength <= ProtocolResources.contentClipLength && total <= ProtocolResources.messagePageLength)
+        break;
+      chosen.push(found);
+      total -= found.wireLength - ProtocolResources.contentPreviewLength;
+    }
+    const clipped = chosen.reduce((all, t) => new ContentClip(ContentClip.pathOf([ProtocolResources.valueField,
+      ...t.clip.segments().slice(root.length).map((u, index) => index === 0 && Object.isNumber(u) ? u - params.offset : u)]), 0)
+      .filledIn(all, WireContent.previewOf(t.value, ProtocolResources.contentPreviewLength)), range);
+    return chosen.length === 0 ? range : { ...clipped, [ProtocolResources.clipsField]: chosen.map(t => t.clip.toJson()) };
   }
 
   private static pageOf(page: JsonObject, field: string, fromEnd: boolean, flag: string): JsonObject {

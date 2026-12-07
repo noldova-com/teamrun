@@ -21,12 +21,12 @@ import {
   Provenance,
   RequestedSettings
 } from "@noldova/teamrun.protocol";
-import { ReplyFailureNotices, Resources } from "@noldova/teamrun.runtime";
+import { type IShownChats, ReplyFailureNotices, Resources } from "@noldova/teamrun.runtime";
 
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
 
-class ShownWindows {
+class ShownWindows implements IShownChats {
   public readonly shown: Set<string> = new Set();
   public readonly listeners: Set<(conversationId: string) => void> = new Set();
 

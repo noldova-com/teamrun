@@ -724,6 +724,17 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async endsItsAgentThroughTheHostsSettledTreeWithoutListingTheSystemsProcesses(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpAdapterTests.adapter(host, [model], resumable);
+
+    await AcpAdapterTests.run(adapter, host.request("refuse"));
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify(["endDescendants", "endLeftovers"]), JSON.stringify(host.tree.asked));
+  }
+
+  @TestMethod
   public async sendsTheAgentsSignInMetaWithATurnAndListsNoModelsWithoutAuthenticateWhenInitializeNamesNone(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
