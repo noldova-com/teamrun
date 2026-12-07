@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, ContentClip, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ContentClip, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { WireContent } from "@noldova/teamrun.runtime";
+
+import { WireItems } from "../fixtures/wire-items.fixture.js";
 
 @TestClass
 export class ContentCutTests {
@@ -18,8 +19,8 @@ export class ContentCutTests {
   public namesACutContainerByItsPathAndFullCountAndKeepsAsManyEntriesFromItsStartAsFitThePage(): void {
     const cells = Array.from({ length: 200_000 }, (_, index) => index);
 
-    const event = ContentCutTests.eventOf({ input: { cells } });
-    const kept = ContentCutTests.fieldOf(ContentCutTests.fieldOf(ContentCutTests.fieldOf(event, "payload"), "input"), "cells");
+    const event = WireItems.eventOf({ input: { cells } });
+    const kept = WireItems.fieldOf(WireItems.fieldOf(WireItems.fieldOf(event, "payload"), "input"), "cells");
     const count = Array.isArray(kept) ? kept.length : 0;
 
     Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "input", "cells"]), length: 200_000 }]), JSON.stringify(event["cuts"]));
@@ -32,26 +33,12 @@ export class ContentCutTests {
   public cutsAnObjectsFieldsFromItsEndByTheLengthEachKeyAndValueAdds(): void {
     const fields = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`key${String(index)}`, index]));
 
-    const event = ContentCutTests.eventOf(fields);
+    const event = WireItems.eventOf(fields);
     const kept = Object.keys(Object.isObject(event["payload"]) ? event["payload"] : {});
 
     Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 100_000 }]), JSON.stringify(event["cuts"]));
     Assert.areEqual(JSON.stringify(Object.keys(fields).slice(0, kept.length)), JSON.stringify(kept));
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
     Assert.isTrue(WireContent.lengthOf(event) + WireContent.lengthOf(`key${String(kept.length)}`) + WireContent.lengthOf(kept.length) + 2 > ProtocolResources.messagePageLength);
-  }
-
-  private static eventOf(payload: JsonValue): JsonObject {
-    const event = WireContent.eventOf(new Approval("a1", "m1", ApprovalKind.FileChange, "Write", "Write a.txt", payload,
-      [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null).toJson());
-    return ContentCutTests.isObject(event) ? event : {};
-  }
-
-  private static fieldOf(value: JsonValue | undefined, field: string): JsonValue | undefined {
-    return ContentCutTests.isObject(value) ? value[field] : undefined;
-  }
-
-  private static isObject(value: JsonValue | undefined): value is JsonObject {
-    return Object.isObject(value) && !Array.isArray(value);
   }
 }
