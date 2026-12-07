@@ -248,7 +248,7 @@ describe("HistoryComponent", () => {
       await feed.openAsync("c1");
       await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
       await feed.settleAsync();
-      const view = feed.viewport() as HTMLElement;
+      const view = Required.of(feed.viewport());
       view.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
       view.scrollTop -= 3_000;
       view.dispatchEvent(new Event("scroll"));
@@ -273,6 +273,7 @@ describe("HistoryComponent", () => {
         const params = MessagePageParams.fromJson(t);
         if (Object.isNull(params.beforeSequence) && Object.isNull(params.afterSequence))
           throw new Error("The runtime stopped.");
+
         return listed.pageOf(t);
       });
 
@@ -550,7 +551,7 @@ describe("HistoryComponent", () => {
         SampleData.detail(2, DetailKind.Text, LeftChat.paragraphs(60))]);
       await feed.settleAsync();
       expect(feed.slotOf(11)?.textContent).toContain("Paragraph 119");
-      const view = feed.viewport() as HTMLElement;
+      const view = Required.of(feed.viewport());
 
       const scrolled = feed.rowRevealedAsync();
       feed.store().focusMessage(new MessageFocus("left-plan", "left-plan-11", 11));
@@ -573,8 +574,8 @@ describe("HistoryComponent", () => {
       expect(feed.flashing()).toEqual([feed.slotOf(11)?.querySelector("nol-message")]);
       expect([feed.store().focus(), feed.store().planFocus()?.messageId]).toEqual([null, "left-plan-11"]);
 
-      const message = feed.slotOf(11)?.querySelector("nol-message") as HTMLElement;
-      const main = message.querySelector(".nol-message-main") as HTMLElement;
+      const message = Required.of(feed.slotOf(11)?.querySelector<HTMLElement>("nol-message"));
+      const main = Required.of(message.querySelector<HTMLElement>(".nol-message-main"));
       const flash = getComputedStyle(main, "::before");
       const during = KitMessage.partOffsetsOf(message);
       expect([flash.content, flash.gridRowStart, flash.gridRowEnd]).toEqual(["\"\"", "1", "3"]);
@@ -607,7 +608,7 @@ describe("HistoryComponent", () => {
         new MessageDetail(61, DetailKind.SubAgent, agent.description, agent.toJson(), SampleData.timestamp), SampleData.detail(62, DetailKind.Text, closing)]);
       await feed.settleAsync();
       expect(feed.slotOf(11)?.textContent).toContain("Done.");
-      const view = feed.viewport() as HTMLElement;
+      const view = Required.of(feed.viewport());
 
       const revealed = feed.partRevealedAsync();
       feed.store().showSubAgent(new MessageFocus("left-agent", "left-agent-11", 11, false, 61));
@@ -741,7 +742,7 @@ describe("HistoryComponent", () => {
         await steps.workAsync("left-step-inside");
         const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
 
-        const moved = await steps.paintedAsync(inside, () => steps.appearAsync("left-step-inside"));
+        const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync("left-step-inside"));
 
         expect(feed.slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().bottom).toBeLessThan(steps.viewTop());
         expect(moved).toEqual([0]);
@@ -753,7 +754,7 @@ describe("HistoryComponent", () => {
         const inside = await steps.readAsync(() => steps.paragraph("Answer 4"));
         expect(feed.slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().bottom).toBeLessThan(steps.viewTop());
 
-        const moved = await steps.paintedAsync(inside, async () => {
+        const moved = await steps.paintedAsync(() => inside.read(), async () => {
           context.emit(EventName.MessageUpdated, StepLine.replyOf(id, MessageStatus.Completed, [StepLine.step, StepLine.answer]).toJson());
           await Wait.until(() => expect(feed.slotOf(11)?.querySelector(".activity-step")).toBeNull());
           await feed.settleAsync();
@@ -768,7 +769,7 @@ describe("HistoryComponent", () => {
         await steps.workOnAsync(id, [tall], "word word");
         const inside = await steps.readAsync(() => [...(feed.slotOf(11)?.querySelectorAll("p") ?? [])].find(t => t.textContent?.startsWith("word")), -200);
 
-        const moved = await steps.paintedAsync(inside, () => steps.appearAsync(id));
+        const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync(id));
 
         expect(feed.slotOf(11)?.querySelector(".activity-step")?.getBoundingClientRect().bottom).toBeLessThan(steps.viewTop());
         expect(moved).toEqual([0]);
@@ -780,7 +781,7 @@ describe("HistoryComponent", () => {
         await steps.workOnAsync(id, [StepLine.text], "Paragraph 0");
         const inside = await steps.readAsync(() => feed.slotOf(3) ?? undefined);
 
-        const moved = await steps.paintedAsync(inside, () => steps.appearAsync(id));
+        const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync(id));
         expect(moved).toEqual([0]);
         await Wait.until(() => expect(steps.stepTitle()).toBe("> make"));
         expect(steps.paragraph("Paragraph 4")).toBeUndefined();
@@ -796,7 +797,7 @@ describe("HistoryComponent", () => {
         const inside = await steps.readAsync(() => feed.slotOf(3) ?? undefined);
         await steps.appearAsync(id);
 
-        const moved = await steps.paintedAsync(inside, () => steps.finishAsync(id));
+        const moved = await steps.paintedAsync(() => inside.read(), () => steps.finishAsync(id));
         expect(moved).toEqual([0]);
         expect([Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Answer 29"))]).toEqual([true, false]);
 
@@ -811,7 +812,7 @@ describe("HistoryComponent", () => {
         await steps.appearAsync(id);
         await steps.finishAsync(id);
 
-        const moved = await steps.paintedAsync(StepLine.onScreen(inside), async () => {
+        const moved = await steps.paintedAsync(() => inside.onScreen(), async () => {
           context.changeSetting(Resources.showLastTextOnlySetting, true);
           await feed.settleAsync();
         });
@@ -832,7 +833,7 @@ describe("HistoryComponent", () => {
         await steps.workAsync(id);
         const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
 
-        const moved = await steps.paintedAsync(inside, () => steps.appearAsync(id));
+        const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync(id));
         const scrolledUp = [Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Paragraph 29")), steps.runsOpen()];
 
         await steps.backToEndAsync();
@@ -850,9 +851,9 @@ describe("HistoryComponent", () => {
         const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
         await steps.appearAsync(id);
 
-        const moved = await steps.paintedAsync(StepLine.onScreen(inside), () => steps.finishAsync(id));
+        const moved = await steps.paintedAsync(() => inside.onScreen(), () => steps.finishAsync(id));
         expect(moved).toEqual([0]);
-        expect(Math.abs(inside() - 40)).toBeLessThan(1);
+        expect(Math.abs(inside.read() - 40)).toBeLessThan(1);
         expect([Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Answer 29"))]).toEqual([false, false]);
 
         await steps.backToEndAsync();
@@ -959,7 +960,7 @@ describe("HistoryComponent", () => {
     await feed.openAsync(far.id);
     await feed.settleAsync();
     expect(feed.rowOf(399)).not.toBeUndefined();
-    const view = feed.viewport() as HTMLElement;
+    const view = Required.of(feed.viewport());
     expect(feed.slotOf(5)).toBeNull();
 
     const revealed = feed.partRevealedAsync();
@@ -979,7 +980,7 @@ describe("HistoryComponent", () => {
     await feed.openAsync(farAgent.id);
     await feed.settleAsync();
     expect(feed.rowOf(399)).not.toBeUndefined();
-    const view = feed.viewport() as HTMLElement;
+    const view = Required.of(feed.viewport());
     expect(feed.slotOf(5)).toBeNull();
 
     const revealed = feed.partRevealedAsync();
@@ -999,7 +1000,7 @@ describe("HistoryComponent", () => {
     fixture.componentRef.setInput("chatId", far.id);
     await feed.openAsync(far.id);
     await feed.settleAsync();
-    const view = feed.viewport() as HTMLElement;
+    const view = Required.of(feed.viewport());
     let isHeld = true;
     const pages: (() => void)[] = [];
     context.answer(MethodName.MessagePage, parameters => {
@@ -1007,6 +1008,7 @@ describe("HistoryComponent", () => {
         return listed.pageOf(parameters);
       const page = new DeferredResponse();
       pages.push(() => page.resolve(listed.pageOf(parameters)));
+
       return page.promise;
     });
 
@@ -1039,7 +1041,7 @@ describe("HistoryComponent", () => {
     {
       away: "scrolls the list away",
       leave: async (): Promise<void> => {
-        const view = feed.viewport() as HTMLElement;
+        const view = Required.of(feed.viewport());
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: 400, bubbles: true }));
         view.scrollTop = view.scrollHeight;
         view.dispatchEvent(new Event("scroll"));
@@ -1069,6 +1071,7 @@ describe("HistoryComponent", () => {
         return listed.pageOf(parameters);
       const page = new DeferredResponse();
       pages.push(() => page.resolve(listed.pageOf(parameters)));
+
       return page.promise;
     });
     const parts = vi.spyOn(fixture.componentInstance, "revealPart");
@@ -1091,6 +1094,7 @@ describe("HistoryComponent", () => {
     context.answer(MethodName.MessagePage, async t => {
       await HistoryView.renderedFrameAsync();
       await HistoryView.renderedFrameAsync();
+
       return listed.pageOf(t);
     });
     await feed.openAsync("c1");
@@ -1258,15 +1262,15 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await Wait.until(() => expect(feed.rowOf(5_000)).toBeDefined());
     await feed.settleAsync();
-    const top = feed.offsetOf(5_000)!;
-    const height = feed.rowOf(5_000)!.getBoundingClientRect().height;
+    const top = Required.of(feed.offsetOf(5_000));
+    const height = Required.of(feed.rowOf(5_000)).getBoundingClientRect().height;
 
-    feed.rowOf(5_000)!.querySelector<HTMLElement>(".activity-toggle")!.click();
+    Required.of(Required.of(feed.rowOf(5_000)).querySelector<HTMLElement>(".activity-toggle")).click();
     await feed.settleAsync();
 
-    expect(feed.rowOf(5_000)!.querySelector(".activity-toggle")?.getAttribute("aria-expanded")).toBe("true");
-    expect(feed.rowOf(5_000)!.getBoundingClientRect().height).toBeGreaterThan(height + 8);
-    expect(Math.abs(feed.offsetOf(5_000)! - top)).toBeLessThan(1);
+    expect(Required.of(feed.rowOf(5_000)).querySelector(".activity-toggle")?.getAttribute("aria-expanded")).toBe("true");
+    expect(Required.of(feed.rowOf(5_000)).getBoundingClientRect().height).toBeGreaterThan(height + 8);
+    expect(Math.abs(Required.of(feed.offsetOf(5_000)) - top)).toBeLessThan(1);
   });
 
   it("keeps the top of the feed's last reply where it was when the reader opens a run of its steps, and the reply grows downward", async () => {
@@ -1305,17 +1309,17 @@ describe("HistoryComponent", () => {
     PartReads.one(Required.of(feed.rowOf(5_000)), "nol-teamrun-edited-files button.header").click();
     await feed.settleAsync();
     expect(Required.of(feed.rowOf(5_000)).getBoundingClientRect().height).toBeGreaterThan(folded + 8);
-    const top = feed.offsetOf(5_000)!;
-    const height = feed.rowOf(5_000)!.getBoundingClientRect().height;
-    const expand = feed.rowOf(5_000)!.querySelector<HTMLButtonElement>("nol-teamrun-edited-files button[aria-label=\"Expand diff\"]")!;
+    const top = Required.of(feed.offsetOf(5_000));
+    const height = Required.of(feed.rowOf(5_000)).getBoundingClientRect().height;
+    const expand = Required.of(Required.of(feed.rowOf(5_000)).querySelector<HTMLButtonElement>("nol-teamrun-edited-files button[aria-label=\"Expand diff\"]"));
 
     expand.click();
     await feed.settleAsync();
 
     expect(expand.getAttribute("aria-expanded")).toBe("true");
-    expect(feed.rowOf(5_000)!.querySelector("nol-teamrun-edited-files .diff")).not.toBeNull();
-    expect(feed.rowOf(5_000)!.getBoundingClientRect().height).toBeGreaterThan(height + 8);
-    expect(Math.abs(feed.offsetOf(5_000)! - top)).toBeLessThan(1);
+    expect(Required.of(feed.rowOf(5_000)).querySelector("nol-teamrun-edited-files .diff")).not.toBeNull();
+    expect(Required.of(feed.rowOf(5_000)).getBoundingClientRect().height).toBeGreaterThan(height + 8);
+    expect(Math.abs(Required.of(feed.offsetOf(5_000)) - top)).toBeLessThan(1);
   });
 
   it("reveals the message the store focuses, such as a search hit, flashes it on its own shape for 1.6 s from the time it was found, and clears the focus", { timeout: 2 * HistoryView.revealLimit }, async () => {
@@ -1347,6 +1351,7 @@ describe("HistoryComponent", () => {
     context.answer(MethodName.MessagePage, parameters => {
       const page = new DeferredResponse();
       pages.set(MessagePageParams.fromJson(parameters).beforeSequence, () => page.resolve(listed.pageOf(parameters)));
+
       return page.promise;
     });
 
@@ -1505,7 +1510,7 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, later.toJson());
     await Wait.until(() => expect(feed.rowOf(5_001)).toBeDefined(), { timeout: HistoryView.revealLimit });
     await feed.settleAsync();
-    expect([feed.rowOf(5_000) !== undefined, feed.rowOf(5_000)?.querySelector("nol-teamrun-plan-card") === null, feed.rowOf(5_000)?.querySelector("nol-teamrun-plan-card .approve") ?? null])
+    expect([!Object.isUndefined(feed.rowOf(5_000)), Object.isNull(feed.rowOf(5_000)?.querySelector("nol-teamrun-plan-card") ?? null), feed.rowOf(5_000)?.querySelector("nol-teamrun-plan-card .approve") ?? null])
       .toEqual([true, false, null]);
   });
 
@@ -1679,9 +1684,9 @@ describe("HistoryComponent", () => {
 
       await feed.store().forgetProject(SampleData.project.id);
       await Wait.until(() => expect(rows.openFolderButton()).not.toBeNull());
-      const text = feed.element().querySelector(".nol-teamrun-history-empty-text")!.getBoundingClientRect();
-      const shown = rows.openFolderButton()!.getBoundingClientRect();
-      const empty = feed.element().querySelector(".empty")!.getBoundingClientRect();
+      const text = Required.of(feed.element().querySelector(".nol-teamrun-history-empty-text")).getBoundingClientRect();
+      const shown = Required.of(rows.openFolderButton()).getBoundingClientRect();
+      const empty = Required.of(feed.element().querySelector(".empty")).getBoundingClientRect();
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect(rows.openFolderButton()?.textContent?.trim()).toBe(Resources.openFolderLabel);
@@ -1697,7 +1702,7 @@ describe("HistoryComponent", () => {
       await feed.store().detachFolder("c3");
       await Wait.until(() => expect(rows.openFolderButton()).not.toBeNull());
 
-      rows.openFolderButton()!.click();
+      Required.of(rows.openFolderButton()).click();
       await Wait.until(() => expect(context.parametersOf(MethodName.ProjectOpen)).toEqual({ rootPath: SampleData.project.rootPath }));
       await Wait.until(() => expect(rows.openFolderButton()).toBeNull());
       expect(feed.element().querySelector(".nol-teamrun-history-empty-text")?.textContent?.trim()).toBe(Resources.emptyHistoryText);

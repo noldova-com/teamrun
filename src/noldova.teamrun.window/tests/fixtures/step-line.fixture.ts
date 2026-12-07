@@ -12,6 +12,7 @@ import { DetailEventPayload, DetailKind, EventName, Message, MessageAuthor, Mess
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import type { HistoryView } from "./history-view.fixture";
 import type { LeftChat } from "./left-chat.fixture";
+import { PartOffset } from "./part-offset.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
 
@@ -22,6 +23,7 @@ export class StepLine {
   private readonly view: HistoryView;
   private readonly left: LeftChat;
   private readonly context: () => FakeWindowPartContext;
+  private frame: number = 0;
 
   public constructor(view: HistoryView, left: LeftChat, context: () => FakeWindowPartContext) {
     this.view = view;
@@ -32,10 +34,6 @@ export class StepLine {
   public static replyOf(conversationId: string, status: MessageStatus, details: readonly MessageDetail[]): Message {
     return new Message(`${conversationId}-11`, conversationId, 11, MessageAuthor.Provider, `${conversationId}-10`, status, [...details],
       SampleData.provenance, SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : SampleData.timestamp);
-  }
-
-  public static onScreen(inside: () => number): () => number {
-    return () => Number.isNaN(inside()) ? Number.POSITIVE_INFINITY : inside();
   }
 
   public heightOf(): number {
@@ -75,13 +73,13 @@ export class StepLine {
     return this.workOnAsync(conversationId, [StepLine.text], "Paragraph 29");
   }
 
-  public async readAsync(part: () => Element | undefined, at: number = 40): Promise<() => number> {
-    const inside = (): number => (part()?.getBoundingClientRect().top ?? Number.NaN) - this.viewTop();
+  public async readAsync(part: () => Element | undefined, at: number = 40): Promise<PartOffset> {
+    const inside = new PartOffset(part, () => this.view.viewport());
     const view = this.view.viewport();
     view?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     if (!Object.isNull(view))
-      view.scrollTop += inside() - at;
-    await Wait.until(() => expect(Math.abs(inside() - at)).toBeLessThan(1));
+      view.scrollTop += inside.read() - at;
+    await Wait.until(() => expect(Math.abs(inside.read() - at)).toBeLessThan(1));
     await this.view.settleAsync();
 
     return inside;
@@ -93,19 +91,17 @@ export class StepLine {
     const painted = new ResizeObserver(() => seen.push(Math.round(inside() - before) || 0));
     const tick = document.body.appendChild(document.createElement("div"));
     tick.style.cssText = "position: absolute; height: 1px; width: 1px";
-    for (const target of [this.view.slotOf(11), this.view.viewport()?.firstElementChild, tick])
-      if (!Object.isNull(target) && !Object.isUndefined(target))
-        painted.observe(target);
-    let frame = 0;
-    const eachFrame = (): void => {
-      tick.style.width = tick.style.width === "1px" ? "2px" : "1px";
-      frame = requestAnimationFrame(eachFrame);
-    };
-    frame = requestAnimationFrame(eachFrame);
-    await change();
-    cancelAnimationFrame(frame);
-    painted.disconnect();
-    tick.remove();
+    try {
+      for (const target of [this.view.slotOf(11), this.view.viewport()?.firstElementChild, tick])
+        if (!Object.isNull(target) && !Object.isUndefined(target))
+          painted.observe(target);
+      this.frame = requestAnimationFrame(() => this.flip(tick));
+      await change();
+    } finally {
+      cancelAnimationFrame(this.frame);
+      painted.disconnect();
+      tick.remove();
+    }
 
     return [...new Set([...seen, Math.round(inside() - before) || 0])];
   }
@@ -129,5 +125,10 @@ export class StepLine {
       view.scrollTop = view.scrollHeight;
     await Wait.until(() => expect(this.view.fromEnd()).toBeLessThanOrEqual(1));
     await this.view.settleAsync();
+  }
+
+  private flip(tick: HTMLElement): void {
+    tick.style.width = tick.style.width === "1px" ? "2px" : "1px";
+    this.frame = requestAnimationFrame(() => this.flip(tick));
   }
 }

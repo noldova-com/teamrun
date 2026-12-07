@@ -132,9 +132,8 @@ export class HistoryView {
   }
 
   public async decodedImageAsync(container: () => Element | null): Promise<HTMLImageElement> {
-    const shown = (): HTMLImageElement | null => container()?.querySelector<HTMLImageElement>(".nol-teamrun-image-frame img") ?? null;
-    const image = shown() ?? await new Promise<HTMLImageElement>(resolve => new MutationObserver((_, observer) => {
-      const added = shown();
+    const image = HistoryView.imageIn(container) ?? await new Promise<HTMLImageElement>(resolve => new MutationObserver((_, observer) => {
+      const added = HistoryView.imageIn(container);
       if (Object.isNull(added))
         return;
       observer.disconnect();
@@ -181,7 +180,7 @@ export class HistoryView {
   }
 
   public list(): VirtualListComponent<Message> {
-    return this.host().debugElement.query(By.directive(VirtualListComponent)).componentInstance as VirtualListComponent<Message>;
+    return this.host().debugElement.query(By.directive(VirtualListComponent)).injector.get<VirtualListComponent<Message>>(VirtualListComponent);
   }
 
   public rowRevealedAsync(): Promise<void> {
@@ -230,5 +229,9 @@ export class HistoryView {
   public async showAsync(conversationId: string): Promise<void> {
     this.host().componentRef.setInput("chatId", conversationId);
     await this.openAsync(conversationId);
+  }
+
+  private static imageIn(container: () => Element | null): HTMLImageElement | null {
+    return container()?.querySelector<HTMLImageElement>(".nol-teamrun-image-frame img") ?? null;
   }
 }

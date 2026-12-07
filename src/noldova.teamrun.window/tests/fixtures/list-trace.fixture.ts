@@ -64,7 +64,7 @@ export class ListTrace {
   private read(name: string): unknown {
     const value = this.traced[name];
 
-    return typeof value === "function" ? (value as () => unknown).call(this.traced) : value;
+    return Object.isFunction(value) ? value.call(this.traced) : value;
   }
 
   private where(): string {
@@ -76,7 +76,7 @@ export class ListTrace {
 
   private record(target: Record<string, unknown> | undefined, name: string, describe: (args: unknown[]) => string): void {
     const original = target?.[name];
-    if (Object.isUndefined(target) || typeof original !== "function") {
+    if (Object.isUndefined(target) || !Object.isFunction(original)) {
       this.note(() => `the trace skips ${name}, which the list doesn't have`);
 
       return;

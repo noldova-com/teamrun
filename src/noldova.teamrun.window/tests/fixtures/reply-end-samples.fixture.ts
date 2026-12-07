@@ -35,7 +35,7 @@ export class ReplyEndSamples {
 
   public row(): HTMLElement {
     const found = this.history.rowOf(5_000);
-    if (found === undefined)
+    if (Object.isUndefined(found))
       throw new Error("The history shows no row for the working reply.");
 
     return found;
