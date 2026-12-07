@@ -9,7 +9,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 6, 2026*
 
-Very large chats and replies load, deleting gives the space back, the Git pane follows every repository a chat works in, and plans fold.
+Very large chats and replies load, replies keep their texts in place, deleting gives the space back, the Git pane follows every repository a chat works in, and plans fold.
 
 - **Very large chats load.**
   A reply of thousands of steps, a very large file waiting for approval, many large images and many long waiting messages no longer stop a chat or the window from loading.
@@ -18,6 +18,9 @@ Very large chats and replies load, deleting gives the space back, the Git pane f
   Deleting a chat, messages, a project or an organization, or rewinding a chat, removes its content from TeamRun's data and gives the space back to the disk.
 - **The Git pane follows the chat.**
   A chat's Git pane offers every repository the chat works in, in a picker, and keeps your choice for each chat.
+- **Replies keep their texts in place.**
+  A reply folds only its runs of steps, so an answer written early in a reply stays where it was written.
+  To fold a finished reply to its last text as before, turn on Show only a reply's last text under Settings › TeamRun › Chat details.
 - **Plans fold.**
   Each plan in the Plans view folds to its header, and a finished plan folds by itself unless you opened it.
 - **Faster checkpoints.**
@@ -26,6 +29,7 @@ Very large chats and replies load, deleting gives the space back, the Git pane f
 - **Clearer chats.**
   A chat's automatic title is in its first message's language.
   The Projects list marks a chat whose attached folder is missing, and a chat's header keeps warning of a missing extra folder.
+  A chat you select is the one the top bar's commands act on at once, even while its messages still load.
 - **Safer attachments.**
   TeamRun no longer clears or writes attachments through a link to a network share or a device, and says so when such a link refuses a file.
 
