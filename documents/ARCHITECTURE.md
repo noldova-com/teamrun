@@ -811,6 +811,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its tooltip names the attached folder's path and each extra folder, with the missing ones marked, and it turns to the warning colour while one is missing.
   Its menu lists, under the caption Main folder, the attached folder's name and its path on a muted mono line cut with an ellipsis, a missing one dimmed and marked, then Replace the folder… and Detach the folder under it.
   After a separator, under Extra folders, it lists each extra folder the same way, with a muted close button at the end of its name line, brighter under the pointer, named `Remove <name> from chat`, which removes the folder and closes the menu.
+  An extra folder's path ends where its name can end, before the close button, so the button stands clear.
+  The menu is at most 32 rem wide, and narrower in a narrow window, so a long path is cut rather than widening it; a cut path shows its whole text in a tooltip.
   After a separator come Add a folder… and, for the chat's default teammate's and its members' providers that don't take extra folders, a disabled line saying so with the ability's reason.
   Without an attached folder the menu starts with the extra folders, or with Add a folder… alone.
   The arrow keys move through Replace, Detach, each close button and Add a folder… in that order.

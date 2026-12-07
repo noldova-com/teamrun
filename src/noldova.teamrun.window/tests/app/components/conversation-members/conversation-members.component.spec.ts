@@ -714,7 +714,8 @@ describe("ConversationMembersComponent", () => {
         expect(resting).toEqual([muted, muted]);
         expect([FoldersMenu.nameColour("gone (missing)"), FoldersMenu.nameColour("api")]).toEqual([muted, menuText]);
         expect([missing.disabled, missing.getAttribute("aria-disabled") === "true"]).toEqual([false, false]);
-      } finally {
+      }
+      finally {
         await userEvent.unhover(present);
       }
     });
@@ -864,6 +865,7 @@ describe("ConversationMembersComponent", () => {
       mono.remove();
       const face = AppearanceFixture.measureLook("icon-button");
       const end = AppearanceFixture.measureLook("menu-item-inset") + AppearanceFixture.measureLook("menu-item-padding");
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
       expect(box(caption).bottom).toBeLessThanOrEqual(box(mainRow).top + 0.5);
       expect(box(path).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
@@ -882,6 +884,17 @@ describe("ConversationMembersComponent", () => {
         expect(getComputedStyle(path).color).toBe(TokenColor.read("--nol-text-muted", menu));
       expect([longPath.scrollWidth > longPath.clientWidth, extraName.scrollWidth > extraName.clientWidth, box(longPath).height]).toEqual([true, true, box(path).height]);
       expect(box(menu).right).toBeLessThanOrEqual(window.innerWidth);
+      expect(box(longPath).right).toBeLessThanOrEqual(remove.left - AppearanceFixture.measureLook("space-2") + 0.5);
+      AppearanceFixture.expectPixels(box(longPath).right, box(extraName).right);
+      expect(window.innerWidth).toBeGreaterThan(32 * rem);
+      expect(box(menu).width).toBeLessThanOrEqual(32 * rem + 0.5);
+      await userEvent.hover(longPath);
+      try {
+        await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(long));
+      }
+      finally {
+        await userEvent.unhover(longPath);
+      }
     });
 
     it("sets its avatars and Add half a rem apart, a rem inside its start, Add half a rem inside its top and bottom, all centred, with no rule under them", async () => {

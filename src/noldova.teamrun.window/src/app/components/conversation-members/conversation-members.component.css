@@ -107,6 +107,9 @@
 }
 
 .nol-teamrun-folder {
+  --nol-teamrun-folder-text: calc(32rem - 2 * var(--nol-border-width) - 3 * var(--nol-menu-item-padding)
+    - 2 * var(--nol-menu-item-inset) - var(--nol-icon));
+
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -127,6 +130,7 @@
 
 .nol-teamrun-folder-line {
   display: flex;
+  max-width: var(--nol-teamrun-folder-text);
   grid-column: 2;
   grid-row: 1;
   align-items: center;
@@ -155,7 +159,13 @@
 .nol-teamrun-folder-path {
   grid-column: 2;
   grid-row: 2;
+  max-width: var(--nol-teamrun-folder-text);
   color: var(--nol-text-muted);
   font-family: var(--nol-font-mono);
   font-size: var(--nol-text-small);
+}
+
+.nol-teamrun-extra-folder .nol-teamrun-folder-path {
+  max-width: calc(var(--nol-teamrun-folder-text) - var(--nol-space-2) - (var(--nol-icon-button-target) + var(--nol-icon-button)) / 2);
+  margin-inline-end: calc(var(--nol-space-2) + (var(--nol-icon-button-target) + var(--nol-icon-button)) / 2);
 }

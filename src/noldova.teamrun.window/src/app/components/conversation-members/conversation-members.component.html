@@ -40,7 +40,7 @@ LICENSE file in the root directory of this source tree.
           <span class="nol-teamrun-folder-line">
             <span class="nol-teamrun-folder-name" [id]="mainNameId" aria-hidden="true">{{ resources.formatFolderLine(folderNameOf(folder), isMainMissing()) }}</span>
           </span>
-          <span class="nol-teamrun-folder-path" [id]="mainPathId" aria-hidden="true">{{ folder }}</span>
+          <span class="nol-teamrun-folder-path" [id]="mainPathId" aria-hidden="true" [nolTooltip]="folder" [nolTooltipTruncated]="true">{{ folder }}</span>
         </div>
         <button nol-menu-item [label]="resources.replaceFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="replaceFolder()"></button>
         <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="store.detachFolder(conversationId())"></button>
@@ -50,7 +50,7 @@ LICENSE file in the root directory of this source tree.
     @if (extraFolders().length > 0) {
       <nol-menu-group [label]="resources.extraFoldersLabel">
         @for (folder of extraFolders(); track folder; let index = $index) {
-          <div class="nol-teamrun-folder" [class.nol-teamrun-missing-folder]="isMissing(folder)">
+          <div class="nol-teamrun-folder nol-teamrun-extra-folder" [class.nol-teamrun-missing-folder]="isMissing(folder)">
             <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
             <span class="nol-teamrun-folder-line">
               <span class="nol-teamrun-folder-name" aria-hidden="true">{{ resources.formatFolderLine(folderNameOf(folder), isMissing(folder)) }}</span>
@@ -58,7 +58,7 @@ LICENSE file in the root directory of this source tree.
                 [label]="resources.formatRemoveFolderLabel(folderNameOf(folder))" [nolTooltip]="resources.formatRemoveFolderLabel(folderNameOf(folder))"
                 [attr.aria-describedby]="extraPathId(index)" (triggered)="removeFolder(folder)"></button>
             </span>
-            <span class="nol-teamrun-folder-path" [id]="extraPathId(index)" aria-hidden="true">{{ folder }}</span>
+            <span class="nol-teamrun-folder-path" [id]="extraPathId(index)" aria-hidden="true" [nolTooltip]="folder" [nolTooltipTruncated]="true">{{ folder }}</span>
           </div>
         }
       </nol-menu-group>
