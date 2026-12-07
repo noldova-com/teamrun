@@ -12,7 +12,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 Very large chats and replies load, replies keep their texts in place, deleting gives the space back, the Git pane follows every repository a chat works in, and plans fold.
 
 - **Very large chats load.**
-  A reply of thousands of steps, a very large file waiting for approval, many large images and many long waiting messages no longer stop a chat or the window from loading.
+  A reply of thousands of steps, a step with very many fields, a very large file waiting for approval, many large images and many long waiting messages no longer stop a chat or the window from loading.
   A long text, plan or diff says how much of it shows and loads the rest, and Copy copies a long text whole.
 - **Deleting gives the space back.**
   Deleting a chat, messages, a project or an organization, or rewinding a chat, removes its content from TeamRun's data and gives the space back to the disk.
