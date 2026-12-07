@@ -2468,7 +2468,7 @@ export declare class EventForwarder implements IEventListener {
  * `Resources.contentShortPreviewLength` (protocol) cut to that shorter preview until it fits, each named once in its `clips`, and if it still
  * does not fit, the arrays under its payload cut from their ends, the shortest that holds the excess first, else the longest, and then its
  * objects' fields from their ends the same way, each only when emptying it frees more than its entry in `cuts` adds, and each named with
- * its full count in its `cuts`.
+ * its full count in its `cuts`; if it is still over that length, its whole payload is cut, named by one entry.
  * A `MessageCutRead` range has its strings longer than `Resources.contentClipLength` (protocol), and its longest ones until it fits that
  * length, cut to their previews, each named in its `clips` by its path in the detail.
  * @remarks
