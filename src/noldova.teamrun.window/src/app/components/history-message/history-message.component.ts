@@ -426,10 +426,9 @@ export class HistoryMessageComponent implements OnInit {
       const state = this.state();
       if (Object.isNull(step) || Object.isNull(this.flashStart()))
         return;
-      const run = this.activitySegments().findLast(t => t.key <= step);
+      const runs = this.activitySegments().filter(t => t.key <= step).slice(-1).map(t => t.key);
       untracked(() => {
-        if (!Object.isUndefined(run))
-          state.openRuns.update(t => t.has(run.key) ? t : new Set([...t, run.key]));
+        state.openRuns.update(t => runs.every(u => t.has(u)) ? t : new Set([...t, ...runs]));
         state.expansion.activity.update(t => t.has(step) ? t : new Set([...t, step]));
       });
     });
