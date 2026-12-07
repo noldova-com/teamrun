@@ -77,9 +77,11 @@ export class LocalAdapter implements IProviderAdapter {
       const folder = this.sessionsFolder(request.provider);
       const history = resumed ? LocalAdapter.readHistory(folder, sessionId) : [];
       const instructions = Object.isNull(request.tools) ? request.instructionsWithoutTools ?? request.instructions : request.instructions;
-      if (history.length === 0 && !Object.isNull(instructions) && instructions.trim().length > 0)
-        history.push({ role: "system", content: instructions });
-      history.push({ role: "user", content: resumed ? request.prompt : request.freshPrompt ?? request.prompt });
+      const split = history.length === 0 && !Object.isNull(instructions) ? LocalAdapter.splitInstructions(instructions, request.workingDirectory) : null;
+      if (!Object.isNull(split) && split.fixed.length > 0)
+        history.push({ role: "system", content: split.fixed });
+      const prompt = resumed ? request.prompt : request.freshPrompt ?? request.prompt;
+      history.push({ role: "user", content: Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt) });
       if (request.attachments.length > 0)
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(request.attachments.length), null, null));
       const host = request.tools?.host ?? null;
@@ -301,6 +303,15 @@ export class LocalAdapter implements IProviderAdapter {
     const folder = join(provider?.profileDir ?? this.sources.folder, LocalResources.sessionsFolderName);
     mkdirSync(folder, { recursive: true });
     return folder;
+  }
+
+  private static splitInstructions(instructions: string, workingDirectory: string): { readonly fixed: string; readonly chat: string } {
+    const lines = instructions.split("\n");
+    const isChat = (line: string): boolean => LocalResources.chatIdPattern.test(line) || (workingDirectory.length > 0 && line.includes(workingDirectory));
+    return {
+      fixed: lines.filter(t => !isChat(t)).join("\n").replace(/\n{3,}/gu, "\n\n").trim(),
+      chat: lines.filter(t => isChat(t)).join("\n").trim()
+    };
   }
 
   private static readHistory(folder: string, sessionId: string): LocalChatMessage[] {

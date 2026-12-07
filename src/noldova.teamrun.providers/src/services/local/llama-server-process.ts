@@ -55,7 +55,7 @@ export class LlamaServerProcess {
     LlamaServerProcess.endLeftover(pidFile);
     const port = await LlamaServerProcess.freePortAsync();
     const args = ["--model", modelFile, "--host", LocalResources.loopback, "--port", String(port), "--ctx-size", String(LocalResources.contextSize),
-      "--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--threads", String(LocalResources.serverThreads), "--jinja", "--no-webui"];
+      "--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--checkpoint-min-step", String(LocalResources.checkpointStep), "--threads", String(LocalResources.serverThreads), "--jinja", "--no-webui"];
     const child = spawn(serverFile, args, { cwd: dirname(serverFile), stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     if (!Object.isUndefined(child.pid))
       writeFileSync(pidFile, String(child.pid));

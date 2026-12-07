@@ -27,11 +27,13 @@ export class LocalResources {
   public static readonly modelSeparator: string = "/";
   public static readonly contextSize: number = 65536;
   public static readonly serverThreads: number = 8;
+  public static readonly checkpointStep: number = 1024;
   public static readonly healthInterval: number = 250;
   public static readonly startTimeout: number = 180000;
   public static readonly probeTimeout: number = 1500;
   public static readonly streamInterval: number = 50;
   public static readonly maxSteps: number = 24;
+  public static readonly chatIdPattern: RegExp = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
   public static readonly thinkingOff: string = "off";
   public static readonly toolTextNote: string = "The model's server couldn't read this model's tool call, so TeamRun asked again and reads the tool calls itself.";
   public static readonly askMode: string = "ask";
@@ -73,6 +75,10 @@ export class LocalResources {
 
   public static formatModelMissing(model: string): string {
     return `The local model ${model} isn't available now. Choose another model.`;
+  }
+
+  public static formatChatContext(context: string, prompt: string): string {
+    return `<chat-context>\n${context}\n</chat-context>\n\n${prompt}`;
   }
 
   public static formatManagedDescription(size: string): string {
