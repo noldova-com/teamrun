@@ -2396,11 +2396,22 @@ describe("HistoryComponent", () => {
         context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : pageOf(t));
         clock.advance(230_000);
 
+        const states: string[] = [];
+        const watch = new MutationObserver(() => {
+          const rows = [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
+          if (rows.length === 3)
+            states.push(`${KitMessage.isContinuation(rows[1])} ${KitMessage.isContinuation(rows[2])}`);
+        });
+        watch.observe(element(), { childList: true, subtree: true, attributes: true });
+
         fixture.componentRef.setInput("chatId", "c3");
         await open("c3");
         await until(() => expect(replyOf("The build passed.")).toBeDefined());
         await settle();
+        watch.disconnect();
 
+        expect(states.length).toBeGreaterThan(0);
+        expect(states).toEqual(states.map(() => "false true"));
         expect([KitMessage.isContinuation(replyOf("Started the build.")), KitMessage.isContinuation(replyOf("The build passed."))]).toEqual([false, true]);
         await until(() => expect(replyOf("Started the build.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe(Resources.formatRunningTasks(1)));
         expect(replyOf("The build passed.")?.querySelector(".nol-teamrun-running-tasks")).toBeNull();
