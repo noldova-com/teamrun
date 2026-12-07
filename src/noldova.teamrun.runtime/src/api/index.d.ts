@@ -25,6 +25,7 @@ import type {
   IRuntimeFiles,
   IRuntimePart,
   IRuntimePartContext,
+  IRuntimeWebViews,
   IToolDescriptor,
   IToolHandler,
   IToolsContext,
@@ -33,6 +34,7 @@ import type {
   NotificationHandle,
   PermissionDecision,
   PermissionQuestion,
+  Registration,
   RequestContext,
   ToolCall,
   ToolFailure,
@@ -3542,6 +3544,48 @@ export interface IPagesClock {
 }
 
 /**
+ * Where Pages registers its tools.
+ */
+export interface IPageToolRegistry {
+  /**
+   * Registers a tool.
+   * @param descriptor The tool's descriptor.
+   * @param handler Handles the tool's calls.
+   * @returns The registration, which removes the tool when disposed.
+   */
+  register(descriptor: IToolDescriptor, handler: IToolHandler): Registration;
+}
+
+/**
+ * What Pages serves through: the module, its web views, and its methods and events.
+ */
+export interface IPagesServingContext {
+  /**
+   * The module's id.
+   */
+  readonly moduleId: string;
+
+  /**
+   * The module's web views, which show the pages.
+   */
+  readonly webViews: IRuntimeWebViews;
+
+  /**
+   * Registers a method.
+   * @param name The method's qualified name.
+   * @param handler Handles the method's requests.
+   */
+  registerMethod(name: string, handler: IMethodHandler): void;
+
+  /**
+   * Declares an event.
+   * @param name The event's qualified name.
+   * @returns The event's channel.
+   */
+  declareEvent(name: string): EventChannel;
+}
+
+/**
  * Pages, the part that lets a teammate show a page it wrote, behind the small API an app uses: its migrations, its tools, and a chat's
  * removal. It takes a connection to the app's database, data folder, log and an `IPagesHost`, and nothing else of the app, so that it can
  * move to its own module. Showing reads an HTML file of the chat's folder, links resolved, of at most 5 MB as read and as text; showing
@@ -3581,7 +3625,7 @@ export declare class Pages {
    * @param moduleId The module's id, which marks each answer's origin.
    * @param tools Where to register them.
    */
-  public register(moduleId: string, tools: Pick<IToolsContext, "register">): void;
+  public register(moduleId: string, tools: IPageToolRegistry): void;
 
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
@@ -3592,7 +3636,7 @@ export declare class Pages {
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.
    */
-  public serveAsync(context: Pick<IRuntimePartContext, "moduleId" | "webViews" | "registerMethod" | "declareEvent">, clock: IPagesClock): Promise<void>;
+  public serveAsync(context: IPagesServingContext, clock: IPagesClock): Promise<void>;
 
   /**
    * Stops the ping and closes the page server.

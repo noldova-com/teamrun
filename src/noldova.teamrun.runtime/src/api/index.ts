@@ -96,4 +96,6 @@ export { WindowClients } from "../services/window-clients.js";
 export { WorkingMethod } from "../services/working-method.js";
 export type { IPagesHost } from "../interfaces/pages/i-pages-host.js";
 export type { IPagesClock } from "../interfaces/pages/i-pages-clock.js";
+export type { IPagesServingContext } from "../interfaces/pages/i-pages-serving-context.js";
+export type { IPageToolRegistry } from "../interfaces/pages/i-page-tool-registry.js";
 export { Pages } from "../services/pages/pages.js";

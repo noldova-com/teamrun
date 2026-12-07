@@ -16,7 +16,7 @@ import type { SqlConnection } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
 import { PageAuthor } from "@noldova/teamrun.protocol";
-import { type IPagesHost, ModuleDatabaseConnection, Pages } from "@noldova/teamrun.runtime";
+import { type IPageToolRegistry, type IPagesHost, ModuleDatabaseConnection, Pages } from "@noldova/teamrun.runtime";
 
 import { MemoryModuleDatabase } from "./memory-module-database.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
@@ -53,7 +53,7 @@ export class FakePagesHost implements IPagesHost {
   }
 }
 
-export class PagesHarness implements Disposable {
+export class PagesHarness implements IPageToolRegistry, Disposable {
   public static readonly show: string = "teamrun_show_page";
   public static readonly list: string = "teamrun_list_pages";
   public static readonly read: string = "teamrun_read_page";

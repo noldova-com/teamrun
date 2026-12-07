@@ -9,14 +9,15 @@
 import { type IncomingHttpHeaders, request } from "node:http";
 
 import { QualifiedName, WebViewFailure, WebViewFailureKind, WebViewInfo, WebViewPane } from "@noldova/desktop.protocol";
-import { EventChannel, type IMethodHandler, type IRuntimePartContext, RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
+import { EventChannel, type IMethodHandler, RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 import { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import type { IPagesServingContext } from "@noldova/teamrun.runtime";
 
 export type PageAnswer = { readonly status: number; readonly headers: IncomingHttpHeaders; readonly body: string };
 
-export class PagesServing implements Pick<IRuntimePartContext, "moduleId" | "webViews" | "registerMethod" | "declareEvent"> {
+export class PagesServing implements IPagesServingContext {
   public readonly moduleId: string = "teamrun";
   public readonly webViews: FakeRuntimeWebViews = new FakeRuntimeWebViews();
   public readonly methods: Map<string, IMethodHandler> = new Map<string, IMethodHandler>();
