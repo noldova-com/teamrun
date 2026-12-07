@@ -9,7 +9,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 7, 2026*
 
-Azure DevOps beside GitHub, an easier diff document, links you follow in the browser, a Git pane that opens where the chat worked, one menu for a chat's folders, and quicker commands on Linux.
+Azure DevOps beside GitHub, an easier diff document, links you follow in the browser, a Git pane that opens where the chat worked, one menu for a chat's folders, a Working line at a reply's end, and quicker commands on Linux.
 
 - **Azure DevOps beside GitHub.**
   Settings › Accounts and hosts offers Azure DevOps, with a sign-in by Microsoft account or by personal access token.
@@ -24,6 +24,8 @@ Azure DevOps beside GitHub, an easier diff document, links you follow in the bro
   With no repository picked, a chat's Git pane opens on the repository its replies changed last.
 - **One menu for a chat's folders.**
   A chat's folder button opens one menu with its main folder and its extra folders, each with its full path, so two folders of one name tell apart.
+- **The Working line at a reply's end.**
+  With Show only a reply's last text off, a running reply's Working line and live step sit at its end, under what it wrote so far.
 - **Quicker commands on Linux.**
   A program TeamRun starts no longer waits for the disk to record it, so short commands finish sooner.
 

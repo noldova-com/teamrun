@@ -20,6 +20,9 @@ export class StepLine {
   public static readonly text: MessageDetail = SampleData.detail(0, DetailKind.Text, Array.from({ length: 30 }, (_, index) => `Paragraph ${index}`).join("\n\n"));
   public static readonly step: MessageDetail = new MessageDetail(1, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "t9" }, SampleData.timestamp);
   public static readonly answer: MessageDetail = SampleData.detail(2, DetailKind.Text, Array.from({ length: 30 }, (_, index) => `Answer ${index}`).join("\n\n"));
+  public static readonly edits: readonly MessageDetail[] = Array.from({ length: 60 }, (_, index) => new MessageDetail(index, DetailKind.FileChange,
+    `Edit: D:/repo/file-${index}.ts`, { tool: "Edit", toolUseId: `e${index}`, input: { file_path: `D:/repo/file-${index}.ts`, old_string: "a", new_string: "b" } },
+    SampleData.timestamp));
   private readonly view: HistoryView;
   private readonly left: LeftChat;
   private readonly context: () => FakeWindowPartContext;
@@ -46,6 +49,20 @@ export class StepLine {
 
   public viewTop(): number {
     return this.view.viewport()?.getBoundingClientRect().top ?? Number.NaN;
+  }
+
+  public viewBottom(): number {
+    return this.view.viewport()?.getBoundingClientRect().bottom ?? Number.NaN;
+  }
+
+  public isLineInView(): boolean {
+    const line = this.view.slotOf(11)?.querySelector(".activity-line")?.getBoundingClientRect();
+
+    return !Object.isUndefined(line) && line.top >= this.viewTop() && line.bottom <= this.viewBottom();
+  }
+
+  public editedFile(name: string): Element | undefined {
+    return [...(this.view.slotOf(11)?.querySelectorAll("nol-teamrun-edited-files .path") ?? [])].find(t => t.textContent?.endsWith(name) === true);
   }
 
   public stepTitle(): string | undefined {

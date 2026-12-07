@@ -1,0 +1,328 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { AuthStatus, type ConversationMember, ConversationMemberParams, DetailKind, Event, EventName, type Message, MessageDetail, type Provider,
+  RequestedSettings, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+
+import { SessionCarry } from "../../enums/session-carry.js";
+import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { ILog } from "../../interfaces/i-log.js";
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
+import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import type { ITimer } from "../../interfaces/i-timer.js";
+import { CarriedSession } from "../../models/carried-session.js";
+import { MovedSettings } from "../../models/moved-settings.js";
+import type { ReplyWork } from "../../models/reply-work.js";
+import { SustainChoice } from "../../models/sustain-choice.js";
+import { SustainedSettings } from "../../models/sustained-settings.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import type { AccountLimits } from "../sustain/account-limits.js";
+import { ChatSummary } from "../sustain/chat-summary.js";
+import { HandoverNote } from "../sustain/handover-note.js";
+import type { HandoverPrompt } from "../sustain/handover-prompt.js";
+import type { HandoverSummaries } from "../sustain/handover-summaries.js";
+import type { SustainAttempts } from "../sustain/sustain-attempts.js";
+import type { SustainRouter } from "../sustain/sustain-router.js";
+import type { EngineServices } from "./engine-services.js";
+import { ParticipantContext } from "./participant-context.js";
+import type { ReplyRun } from "./reply-run.js";
+import type { TurnState } from "./turn-state.js";
+
+export class ReplySustain {
+  private readonly context: DatabaseContext;
+  private readonly conversations: IConversationsService;
+  private readonly messages: IMessagesService;
+  private readonly providers: IProvidersService;
+  private readonly teammates: ITeammatesService;
+  private readonly registry: ProviderKindRegistry;
+  private readonly events: IEventSink;
+  private readonly log: ILog | null;
+  private readonly state: TurnState;
+  private readonly timer: ITimer;
+  private readonly planUsage: IPlanUsageService | null;
+  private readonly limits: AccountLimits;
+  private readonly attempts: SustainAttempts;
+  private readonly summaries: HandoverSummaries;
+  private readonly sustain: SustainRouter;
+  private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
+  private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
+  private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
+  private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
+  private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
+
+  public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null, limits: AccountLimits,
+    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, callbacks: IEngineCallbacks) {
+    this.context = services.context;
+    this.conversations = services.conversations;
+    this.messages = services.messages;
+    this.providers = services.providers;
+    this.teammates = services.teammates;
+    this.registry = services.registry;
+    this.events = services.events;
+    this.log = services.log;
+    this.state = state;
+    this.timer = timer;
+    this.planUsage = planUsage;
+    this.limits = limits;
+    this.attempts = attempts;
+    this.summaries = summaries;
+    this.sustain = sustain;
+    this.startedRequestedAsync = callbacks.startedRequestedAsync;
+    this.chatModeOfAsync = callbacks.chatModeOfAsync;
+    this.answersOutsideAsync = callbacks.answersOutsideAsync;
+    this.plansFirstAsync = callbacks.plansFirstAsync;
+    this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
+  }
+
+  private async chosenAsync(item: ReplyWork): Promise<SustainChoice | null> {
+    const reply = item.message;
+    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    if (Object.isNull(teammate) || !teammate.sustain)
+      return null;
+    const prepared = item.provenance.requested;
+    const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
+    const member = await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id));
+    const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id), current));
+  }
+
+  private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
+    if (Object.isNull(choice))
+      return null;
+    const { teammate, own, entry } = choice;
+    const reply = item.message;
+    const provider = await this.providers.findAsync(entry.providerId);
+    const member = await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id));
+    const from = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
+    if (!Object.isNull(provider))
+      item.moveTo(provider);
+    if (Object.isNull(provider) || (entry === own && (Object.isNull(from) || from === own.providerId)))
+      return null;
+    if (entry === own) {
+      const started = await this.startedRequestedAsync(reply);
+      return new SustainedSettings(started, await this.sustain.isOutAsync(teammate) ? null
+        : Resources.formatSustainReturned(this.kindNameOf(provider), provider.label, started.model));
+    }
+    const mode = await this.chatModeOfAsync(teammate, provider.kind, reply.conversationId, await this.answersOutsideAsync(reply));
+    const requested = new RequestedSettings(provider.kind, entry.model, entry.effort, null, mode, false, null)
+      .withPlanFirst(await this.plansFirstAsync(reply.conversationId, provider.kind, teammate.id));
+    const left = await this.providers.findAsync(from ?? own.providerId);
+    const note = from === entry.providerId || Object.isNull(left) ? null
+      : ReplySustain.movedNoteOf(carry, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));
+    return new SustainedSettings(requested, note);
+  }
+
+  public async movedOfAsync(item: ReplyWork, member: ConversationMember | null, context: ParticipantContext): Promise<MovedSettings> {
+    let summary: Promise<ChatSummary | null> | null = null;
+    let posted: Message | null = null;
+    for (;;) {
+      const choice = await this.chosenAsync(item);
+      const first = await this.sustainedAsync(item, choice, null);
+      const reply = item.message;
+      const requested = first?.requested ?? await this.startedRequestedAsync(reply);
+      const provider = item.provider;
+      const teammateId = reply.teammateId;
+      if (Object.isNull(teammateId) || Object.isNull(provider) || (Object.isNull(first) && Object.isNull(item.continued))
+        || (Object.isNull(item.continued) && !Object.isNull(await this.sessionOnAsync(member, provider))))
+        return new MovedSettings(first, requested, null, posted, null);
+      const carried = await this.carryOfAsync(member, provider);
+      const sustained = Object.isNull(carried) ? first : await this.sustainedAsync(item, choice, carried.carry);
+      const note = sustained?.note ?? null;
+      if (carried?.carry === SessionCarry.Carried)
+        return new MovedSettings(sustained, requested, null, posted, carried.sessionId);
+      summary ??= await context.compactedAsync(reply, item.continued) ? this.summaryOfAsync(item, teammateId, member, provider, requested, context, async () => {
+        posted = await this.postMovedAsync(reply, note);
+      }) : Promise.resolve(null);
+      const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
+        await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary);
+      if (!Object.isNull(handover) || await this.triedElseRecordNoRoomAsync(item, teammateId, provider.id))
+        return new MovedSettings(sustained, requested, handover, posted, null);
+    }
+  }
+
+  private async triedElseRecordNoRoomAsync(item: ReplyWork, teammateId: string, providerId: string): Promise<boolean> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const tried = (await this.attempts.triedAsync(item.chain, teammateId, transaction)).has(providerId);
+      if (!tried)
+        await this.attempts.recordAsync(item.message.conversationId, item.chain, teammateId, providerId, Resources.sustainAttemptNoRoom, transaction);
+      return tried;
+    });
+  }
+
+  public async continueAfterLimitAsync(item: ReplyWork, run: ReplyRun): Promise<ReplyWork | null> {
+    const reply = item.message;
+    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const failed = await this.messages.findAsync(reply.id);
+    const provider = item.provider;
+    if (Object.isNull(teammate) || !teammate.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed))
+      return null;
+    const tried = new Set(await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.attempts.recordAsync(reply.conversationId, item.chain, teammate.id, provider.id, Resources.sustainAttemptLimit, transaction);
+      return this.attempts.triedAsync(item.chain, teammate.id, transaction);
+    }));
+    const prepared = item.provenance.requested;
+    const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
+    const context = new ParticipantContext(this.messages, this.teammates, this.conversations);
+    const summary = await context.compactedAsync(failed, failed)
+      ? await this.compactionOfAsync(await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id))) : null;
+    for (let entry = await this.sustain.nextAsync(teammate, own, tried); ; entry = await this.sustain.nextAsync(teammate, own, tried)) {
+      if (Object.isNull(entry)) {
+        await this.noteAllOutAsync(run, teammate, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom));
+        return null;
+      }
+      const window = await this.messages.findWindowTokensAsync(entry.providerId, entry.model);
+      if (!Object.isNull(await context.createHandoverAsync(failed, item.trigger, failed, item.handOffs, window, item.instructions, summary)))
+        break;
+      await this.attempts.recordAsync(reply.conversationId, item.chain, teammate.id, entry.providerId, Resources.sustainAttemptNoRoom);
+      tried.add(entry.providerId);
+    }
+    const next = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const continued = await this.prepareTeammateReplyAsync(teammate, item.trigger, await this.messages.nextSequenceAsync(reply.conversationId, transaction),
+        new Date().toISOString(), item.hop, item.turns, item.chain, failed, transaction);
+      if (Object.isNull(continued) || item.run.isCancelled)
+        return null;
+      await this.messages.insertAsync(continued.message, transaction);
+      return continued;
+    });
+    if (Object.isNull(next))
+      return null;
+    this.state.runs.set(next.message.id, next.run);
+    this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
+    return next;
+  }
+
+  private async noteAllOutAsync(run: ReplyRun, teammate: Teammate, tried: ReadonlySet<string>, skipped: ReadonlySet<string>): Promise<void> {
+    const now = new Date(this.timer.now());
+    const providers = await this.providers.listAsync();
+    const listed = [teammate.providerId, ...teammate.fallbacks.map(t => t.providerId)].flatMap(id => providers.filter(t => t.id === id));
+    const out: boolean[] = [];
+    const resets: (string | null)[] = [];
+    for (const provider of listed) {
+      out.push(await this.sustain.isAccountOutAsync(provider.id));
+      resets.push(await this.sustain.resetOfAsync(provider.id));
+    }
+    const firstOut = listed.findIndex((_, index) => out[index] === true && !Object.isNull(resets[index] ?? null));
+    const entries = listed.map((t, index) => out[index] === true
+      ? Resources.formatSustainEntryReset(this.stoppedAccountOf(t), resets[index] ?? null, now, index === firstOut)
+      : skipped.has(t.id) ? Resources.formatSustainEntryNoRoom(this.stoppedAccountOf(t))
+        : tried.has(t.id) ? Resources.formatSustainEntryTried(this.stoppedAccountOf(t)) : Resources.formatSustainEntryUnavailable(this.stoppedAccountOf(t)));
+    await run.noteAllOutAsync(Resources.formatSustainAllOut(entries));
+  }
+
+  public async sessionOnAsync(member: ConversationMember | null, provider: Provider | null): Promise<string | null> {
+    if (Object.isNull(member) || Object.isNull(member.nativeSessionId))
+      return null;
+    const session = member.nativeSessionId;
+    return await this.accountOfSessionAsync(member) === provider?.id ? session : null;
+  }
+
+  private static movedNoteOf(carry: SessionCarry | null, kind: string, label: string, model: string | null, from: string, why: string): string {
+    if (carry === SessionCarry.Carried)
+      return Resources.formatSustainKept(kind, label, model, from, why);
+    if (carry === SessionCarry.Held)
+      return Resources.formatSustainHeld(kind, label, model, from, why);
+    return Resources.formatSustainMoved(kind, label, model, from, why);
+  }
+
+  private leftWhyOf(left: Provider): string {
+    if (!left.enabled)
+      return Resources.sustainTurnedOff;
+    if (left.authStatus === AuthStatus.LoggedOut)
+      return Resources.sustainSignedOut;
+    return this.registry.has(left.kind) ? Resources.sustainLimitReached : Resources.sustainKindMissing;
+  }
+
+  private async carryOfAsync(member: ConversationMember | null, provider: Provider): Promise<CarriedSession | null> {
+    if (Object.isNull(member) || Object.isNull(member.nativeSessionId))
+      return null;
+    const session = member.nativeSessionId;
+    const account = await this.accountOfSessionAsync(member);
+    const from = (await this.providers.listAsync()).find(t => t.id === account);
+    const adapter = this.registry.get(provider.kind);
+    if (Object.isUndefined(from) || from.id === provider.id || from.kind !== provider.kind || !adapter.descriptor.carriesSessions
+      || Object.isUndefined(adapter.carrySession))
+      return null;
+    return new CarriedSession(await adapter.carrySession(from, provider, session), session);
+  }
+
+  private async accountOfSessionAsync(member: ConversationMember): Promise<string | undefined> {
+    return member.sessionProviderId ?? (await this.teammates.findAsync(member.teammateId))?.providerId;
+  }
+
+  private async summaryOfAsync(item: ReplyWork, teammateId: string, member: ConversationMember | null, provider: Provider, requested: RequestedSettings,
+    context: ParticipantContext, askingAsync: () => Promise<void>): Promise<ChatSummary | null> {
+    const read = await this.compactionOfAsync(member);
+    const chatId = item.message.conversationId;
+    const window = await this.messages.findWindowTokensAsync(provider.id, requested.model);
+    const asked = Object.isNull(read) ? await context.createSummaryPromptAsync(item.message, item.trigger, item.continued, window) : null;
+    if (Object.isNull(asked))
+      return read;
+    const [through, prompt] = asked;
+    const kept = await this.summaries.findAsync(chatId, teammateId, through);
+    if (!Object.isNull(kept))
+      return kept;
+    await askingAsync();
+    return await this.summaries.writeAsync(chatId, teammateId, through, provider, requested, prompt, item.run.signal);
+  }
+
+  private async postMovedAsync(reply: Message, note: string | null): Promise<Message | null> {
+    if (Object.isNull(note))
+      return null;
+    const posted = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Note, note, { source: Resources.sustainSource },
+      new Date(this.timer.now()).toISOString()));
+    await this.messages.updateAsync(posted);
+    this.events.publish(new Event(EventName.MessageUpdated, posted.toJson()));
+    return posted;
+  }
+
+  private async compactionOfAsync(member: ConversationMember | null): Promise<ChatSummary | null> {
+    if (Object.isNull(member) || Object.isNull(member.nativeSessionId))
+      return null;
+    const session = member.nativeSessionId;
+    const account = await this.accountOfSessionAsync(member);
+    const provider = (await this.providers.listAsync()).find(t => t.id === account);
+    if (Object.isUndefined(provider))
+      return null;
+    try {
+      const text = await this.registry.get(provider.kind).readCompaction?.(provider, session) ?? null;
+      return Object.isNull(text) ? null : new ChatSummary(text, this.kindNameOf(provider), true);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatCompactionUnread(provider.id, Resources.formatFailureKind(error)));
+      return null;
+    }
+  }
+
+  public async noteLimitAsync(provider: Provider | null, run: ReplyRun): Promise<void> {
+    const limit = run.limit;
+    if (Object.isNull(provider) || Object.isNull(limit))
+      return;
+    const held = this.planUsage?.list().find(t => t.providerId === provider.id)?.usedUpUntil ?? null;
+    await this.limits.recordAsync(provider.id, new Date(this.timer.now()).toISOString(), limit.resetsAt ?? held);
+  }
+
+  public stoppedAccountOf(provider: Provider): string {
+    return Resources.formatStoppedAccount(this.kindNameOf(provider), provider.label);
+  }
+
+  public handoverNoteOf(prompt: string, handover: HandoverPrompt | null, provider: Provider | null): HandoverNote | null {
+    return Object.isNull(handover) ? null : new HandoverNote(prompt, handover.carried,
+      handover.leftOut && !Object.isNull(provider) ? Resources.formatHandoverReads(this.kindNameOf(provider)) : null);
+  }
+
+  private kindNameOf(provider: Provider): string {
+    return this.registry.get(provider.kind).descriptor.displayName;
+  }
+}

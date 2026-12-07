@@ -13,7 +13,7 @@ import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  AuthStatus, ConversationMemberParams, ProviderAbility, RequestedSettings, Teammate, TeammateFallback, TeammateMention, MentionResolver,
+  AuthStatus, ConversationMemberParams, ProviderAbility, RequestedSettings, Teammate, TeammateMention, MentionResolver,
   AttachmentContent,
   AttachmentInput,
   type AttachmentReadParams,
@@ -64,7 +64,6 @@ import {
   ReplyPlan,
   SenderEnvironment,
   Resources as ProtocolResources,
-  type ConversationMember,
   type Provider,
   type WrittenImageReadParams,
   WrittenImageReader,
@@ -88,7 +87,6 @@ import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
-import { SessionCarry } from "../../enums/session-carry.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { ICheckpointsService } from "../../interfaces/i-checkpoints.service.js";
@@ -119,7 +117,6 @@ import { DeliveredWake } from "../../models/delivered-wake.js";
 import { PlanApproval } from "../../models/plan-approval.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
 import { StoredSend } from "../../models/stored-send.js";
-import { UsageHandOff } from "../../models/usage-hand-off.js";
 import { PlacePeople } from "../../models/place-people.js";
 import { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
@@ -131,6 +128,8 @@ import { ChatWake } from "../../models/chat-wake.js";
 import { AttachmentStore } from "./attachment-store.js";
 import { ChatWakes } from "./chat-wakes.js";
 import { ChildRuns } from "./child-runs.js";
+import { ReplySustain } from "./reply-sustain.js";
+import { UsageHandOffs } from "./usage-hand-offs.js";
 import { WaitingSends } from "./waiting-sends.js";
 import { FileSystemErrors } from "./file-system-errors.js";
 import { ProjectImageReader } from "./project-image.reader.js";
@@ -142,19 +141,15 @@ import type { TurnWake } from "../../models/turn-wake.js";
 import { WakeTurn } from "../../models/wake-turn.js";
 import { WorkFolder } from "../../models/work-folder.js";
 import { ConversationTitle } from "../../models/conversation-title.js";
-import { CarriedSession } from "../../models/carried-session.js";
 import { HandOffResult } from "../../models/hand-off-result.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import { HeldWake } from "../../models/held-wake.js";
 import { LastingWork } from "../../models/lasting-work.js";
 import { LostWake } from "../../models/lost-wake.js";
-import { MovedSettings } from "../../models/moved-settings.js";
 import type { ReplyMode } from "../../models/reply-mode.js";
 import { SendAllowance } from "../../models/send-allowance.js";
 import { StoppedReply } from "../../models/stopped-reply.js";
 import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
-import { SustainChoice } from "../../models/sustain-choice.js";
-import { SustainedSettings } from "../../models/sustained-settings.js";
 import { UsableResponder } from "../../models/usable-responder.js";
 import { WakeStart } from "../../models/wake-start.js";
 import { WrittenImageFolder } from "../../models/written-image-folder.js";
@@ -163,9 +158,6 @@ import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import { NodeTimer } from "../node-timer.js";
 import { AccountLimits } from "../sustain/account-limits.js";
-import { ChatSummary } from "../sustain/chat-summary.js";
-import { HandoverNote } from "../sustain/handover-note.js";
-import type { HandoverPrompt } from "../sustain/handover-prompt.js";
 import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
 import { HandoverSummaries } from "../sustain/handover-summaries.js";
@@ -224,11 +216,9 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly keptSessions: KeptSessions;
   private readonly waitingSends: WaitingSends;
   private readonly childRuns: ChildRuns;
-  private readonly timer: ITimer;
-  private readonly limits: AccountLimits;
-  private readonly attempts: SustainAttempts;
   private readonly summaries: HandoverSummaries;
-  private readonly sustain: SustainRouter;
+  private readonly replySustain: ReplySustain;
+  private readonly usageHandOffs: UsageHandOffs;
   private readonly chosenModes: Map<string, Map<string, ProviderMode | null>> = new Map();
   private readonly sendingChats: Set<string> = new Set();
   private readonly heldWakes: Map<string, HeldWake> = new Map();
@@ -319,7 +309,14 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       extraFoldersOfAsync: (conversation, main) => this.extraFoldersOfAsync(conversation, main),
       sendWakesAsync: conversationId => this.sendWakesAsync(conversationId),
       changeWork: () => this.changeWork(),
-      requireTurn: token => this.requireTurn(token)
+      requireTurn: token => this.requireTurn(token),
+      chatModeOfAsync: (teammate, kind, conversationId, outside, transaction) => this.chatModeOfAsync(teammate, kind, conversationId, outside, transaction),
+      answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
+      plansFirstAsync: (conversationId, kind, teammateId, transaction) => this.plansFirstAsync(conversationId, kind, teammateId, transaction),
+      prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
+        this.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction),
+      canReply: provider => this.canReply(provider),
+      cancelPendingAsync: item => this.cancelPendingAsync(item)
     };
     this.organization = new OrganizationService(context);
     this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
@@ -329,10 +326,10 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     this.keptSessions = new KeptSessions(services, callbacks, this.summaries);
     this.waitingSends = new WaitingSends(services, this.state, callbacks);
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
-    this.timer = timer;
-    this.limits = new AccountLimits(context);
-    this.attempts = new SustainAttempts(context);
-    this.sustain = new SustainRouter(this.limits, () => this.planUsage?.list() ?? [], async t => this.canReply(await this.providers.findAsync(t)), timer);
+    const limits = new AccountLimits(context);
+    const sustain = new SustainRouter(limits, () => this.planUsage?.list() ?? [], async t => this.canReply(await this.providers.findAsync(t)), timer);
+    this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
+    this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, readHopLimit, readTurnLimit);
   }
 
   public get activeRunCount(): number {
@@ -1541,18 +1538,18 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
             item.end();
             continue;
           }
-          if (await this.handOffUsageAsync(item, work, index))
+          if (await this.usageHandOffs.handOffUsageAsync(item, work, index))
             continue;
           const conversation = await this.requireConversationAsync(reply.conversationId);
           const member = Object.isNull(reply.teammateId) ? null
             : await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, reply.teammateId));
-          const { sustained, requested, handover, posted, kept } = await this.movedOfAsync(item, member, context);
+          const { sustained, requested, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context);
           const fork = Object.isNull(reply.teammateId) ? conversation.forkedSession : null;
           const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
           const resume = Object.isNull(reply.teammateId)
             ? (conversation.sessionReset ? null : useFork ? fork.nativeSessionId
               : await this.messages.findResumableSessionAsync(reply.conversationId, requested.kind, item.provider?.id ?? null))
-            : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.sessionOnAsync(member, item.provider) : null;
+            : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
           const freshPrompt = Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, null, false, item.handOffs)
             : await context.createAsync(item.continued, item.trigger, null, false, item.handOffs) + Resources.transcriptSeparator
               + Resources.formatSustainContinued(ConversationEngine.writtenOf(item.continued));
@@ -1595,7 +1592,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
               await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
                 item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
                 useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-                this.readIdleCompaction(), scratch, extras), shared.notes, moved, Object.isNull(resume) ? this.handoverNoteOf(told(prompt), handover, item.provider) : null,
+                this.readIdleCompaction(), scratch, extras), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,
                 early);
               if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
                 this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);
@@ -1609,7 +1606,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
             finally {
               try {
                 this.releaseAdopted(item);
-                await this.noteLimitAsync(item.provider, run);
+                await this.replySustain.noteLimitAsync(item.provider, run);
                 this.keptSessions.noteSession(reply.conversationId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
               }
               finally {
@@ -1623,7 +1620,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
             if (useFork)
               await this.conversations.setForkedSessionAsync(conversation.id, null);
           }
-          const continuation = await this.continueAfterLimitAsync(item, run);
+          const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
           this.state.continuing.delete(reply.id);
           if (!Object.isNull(continuation))
             work.splice(index + 1, 0, continuation);
@@ -1663,306 +1660,14 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     }
   }
 
-  private async chosenAsync(item: ReplyWork): Promise<SustainChoice | null> {
-    const reply = item.message;
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
-    if (Object.isNull(teammate) || !teammate.sustain)
-      return null;
-    const prepared = item.provenance.requested;
-    const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
-    const member = await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id));
-    const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id), current));
-  }
-
-  private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
-    if (Object.isNull(choice))
-      return null;
-    const { teammate, own, entry } = choice;
-    const reply = item.message;
-    const provider = await this.providers.findAsync(entry.providerId);
-    const member = await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id));
-    const from = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
-    if (!Object.isNull(provider))
-      item.moveTo(provider);
-    if (Object.isNull(provider) || (entry === own && (Object.isNull(from) || from === own.providerId)))
-      return null;
-    if (entry === own) {
-      const started = await this.startedRequestedAsync(reply);
-      return new SustainedSettings(started, await this.sustain.isOutAsync(teammate) ? null
-        : Resources.formatSustainReturned(this.kindNameOf(provider), provider.label, started.model));
-    }
-    const mode = await this.chatModeOfAsync(teammate, provider.kind, reply.conversationId, await this.answersOutsideAsync(reply));
-    const requested = new RequestedSettings(provider.kind, entry.model, entry.effort, null, mode, false, null)
-      .withPlanFirst(await this.plansFirstAsync(reply.conversationId, provider.kind, teammate.id));
-    const left = await this.providers.findAsync(from ?? own.providerId);
-    const note = from === entry.providerId || Object.isNull(left) ? null
-      : ConversationEngine.movedNoteOf(carry, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));
-    return new SustainedSettings(requested, note);
-  }
-
-  private async movedOfAsync(item: ReplyWork, member: ConversationMember | null, context: ParticipantContext): Promise<MovedSettings> {
-    let summary: Promise<ChatSummary | null> | null = null;
-    let posted: Message | null = null;
-    for (;;) {
-      const choice = await this.chosenAsync(item);
-      const first = await this.sustainedAsync(item, choice, null);
-      const reply = item.message;
-      const requested = first?.requested ?? await this.startedRequestedAsync(reply);
-      const provider = item.provider;
-      const teammateId = reply.teammateId;
-      if (Object.isNull(teammateId) || Object.isNull(provider) || (Object.isNull(first) && Object.isNull(item.continued))
-        || (Object.isNull(item.continued) && !Object.isNull(await this.sessionOnAsync(member, provider))))
-        return new MovedSettings(first, requested, null, posted, null);
-      const carried = await this.carryOfAsync(member, provider);
-      const sustained = Object.isNull(carried) ? first : await this.sustainedAsync(item, choice, carried.carry);
-      const note = sustained?.note ?? null;
-      if (carried?.carry === SessionCarry.Carried)
-        return new MovedSettings(sustained, requested, null, posted, carried.sessionId);
-      summary ??= await context.compactedAsync(reply, item.continued) ? this.summaryOfAsync(item, teammateId, member, provider, requested, context, async () => {
-        posted = await this.postMovedAsync(reply, note);
-      }) : Promise.resolve(null);
-      const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
-        await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary);
-      if (!Object.isNull(handover) || await this.triedElseRecordNoRoomAsync(item, teammateId, provider.id))
-        return new MovedSettings(sustained, requested, handover, posted, null);
-    }
-  }
-
-  private async triedElseRecordNoRoomAsync(item: ReplyWork, teammateId: string, providerId: string): Promise<boolean> {
-    return this.context.database.connection.runInTransactionAsync(async transaction => {
-      const tried = (await this.attempts.triedAsync(item.chain, teammateId, transaction)).has(providerId);
-      if (!tried)
-        await this.attempts.recordAsync(item.message.conversationId, item.chain, teammateId, providerId, Resources.sustainAttemptNoRoom, transaction);
-      return tried;
-    });
-  }
-
   private async republishFailedAsync(replyId: string): Promise<void> {
     const ended = await this.messages.findAsync(replyId);
     if (!Object.isNull(ended) && ended.status === MessageStatus.Failed)
       this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
   }
 
-  private async continueAfterLimitAsync(item: ReplyWork, run: ReplyRun): Promise<ReplyWork | null> {
-    const reply = item.message;
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
-    const failed = await this.messages.findAsync(reply.id);
-    const provider = item.provider;
-    if (Object.isNull(teammate) || !teammate.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed))
-      return null;
-    const tried = new Set(await this.context.database.connection.runInTransactionAsync(async transaction => {
-      await this.attempts.recordAsync(reply.conversationId, item.chain, teammate.id, provider.id, Resources.sustainAttemptLimit, transaction);
-      return this.attempts.triedAsync(item.chain, teammate.id, transaction);
-    }));
-    const prepared = item.provenance.requested;
-    const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
-    const context = new ParticipantContext(this.messages, this.teammates, this.conversations);
-    const summary = await context.compactedAsync(failed, failed)
-      ? await this.compactionOfAsync(await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, teammate.id))) : null;
-    for (let entry = await this.sustain.nextAsync(teammate, own, tried); ; entry = await this.sustain.nextAsync(teammate, own, tried)) {
-      if (Object.isNull(entry)) {
-        await this.noteAllOutAsync(run, teammate, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom));
-        return null;
-      }
-      const window = await this.messages.findWindowTokensAsync(entry.providerId, entry.model);
-      if (!Object.isNull(await context.createHandoverAsync(failed, item.trigger, failed, item.handOffs, window, item.instructions, summary)))
-        break;
-      await this.attempts.recordAsync(reply.conversationId, item.chain, teammate.id, entry.providerId, Resources.sustainAttemptNoRoom);
-      tried.add(entry.providerId);
-    }
-    const next = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const continued = await this.prepareTeammateReplyAsync(teammate, item.trigger, await this.messages.nextSequenceAsync(reply.conversationId, transaction),
-        new Date().toISOString(), item.hop, item.turns, item.chain, failed, transaction);
-      if (Object.isNull(continued) || item.run.isCancelled)
-        return null;
-      await this.messages.insertAsync(continued.message, transaction);
-      return continued;
-    });
-    if (Object.isNull(next))
-      return null;
-    this.state.runs.set(next.message.id, next.run);
-    this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
-    return next;
-  }
-
-  private async noteAllOutAsync(run: ReplyRun, teammate: Teammate, tried: ReadonlySet<string>, skipped: ReadonlySet<string>): Promise<void> {
-    const now = new Date(this.timer.now());
-    const providers = await this.providers.listAsync();
-    const listed = [teammate.providerId, ...teammate.fallbacks.map(t => t.providerId)].flatMap(id => providers.filter(t => t.id === id));
-    const out: boolean[] = [];
-    const resets: (string | null)[] = [];
-    for (const provider of listed) {
-      out.push(await this.sustain.isAccountOutAsync(provider.id));
-      resets.push(await this.sustain.resetOfAsync(provider.id));
-    }
-    const firstOut = listed.findIndex((_, index) => out[index] === true && !Object.isNull(resets[index] ?? null));
-    const entries = listed.map((t, index) => out[index] === true
-      ? Resources.formatSustainEntryReset(this.stoppedAccountOf(t), resets[index] ?? null, now, index === firstOut)
-      : skipped.has(t.id) ? Resources.formatSustainEntryNoRoom(this.stoppedAccountOf(t))
-        : tried.has(t.id) ? Resources.formatSustainEntryTried(this.stoppedAccountOf(t)) : Resources.formatSustainEntryUnavailable(this.stoppedAccountOf(t)));
-    await run.noteAllOutAsync(Resources.formatSustainAllOut(entries));
-  }
-
   private static writtenOf(message: Message): string {
     return message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator).trim();
-  }
-
-  private async handOffUsageAsync(item: ReplyWork, work: ReplyWork[], index: number): Promise<boolean> {
-    const reply = item.message;
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
-    if (Object.isNull(teammate) || teammate.usageHandOffs.length === 0 || !await this.sustain.isOutAsync(teammate))
-      return false;
-    const order = teammate.usageHandOffs;
-    const candidates: Teammate[] = [];
-    for (const candidate of await this.teammates.listAsync())
-      if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync(candidate.providerId)) && !await this.sustain.isOutAsync(candidate))
-        candidates.push(candidate);
-    if (item.run.isCancelled) {
-      await this.cancelPendingAsync(item);
-      return true;
-    }
-    const target = candidates.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id))[0] ?? null;
-    const limit = this.readHopLimit();
-    const turnLimit = this.readTurnLimit();
-    const to = Object.isNull(target) || item.hop >= limit || item.turns >= turnLimit ? null : target;
-    const stop = item.hop >= limit ? Resources.formatUsageChainStopped(teammate.name, limit) : Resources.formatUsageChainTurnsStopped(teammate.name, turnLimit);
-    const text = Object.isNull(target) ? Resources.formatUsageNoOneLeft(teammate.name)
-      : Object.isNull(to) ? stop : Resources.formatUsageHandedOff(teammate.name, to.name);
-    const now = new Date().toISOString();
-    const ended = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Note, text,
-      { source: Resources.usageHandOffSource, [Resources.handedOffField]: !Object.isNull(to) }, now)).withStatus(MessageStatus.Completed, now);
-    const { next, member } = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const next = Object.isNull(to) || work.some(t => t.message.teammateId === to.id && t.trigger.id === item.trigger.id) ? null
-        : await this.prepareTeammateReplyAsync(to, item.trigger, await this.messages.nextSequenceAsync(reply.conversationId, transaction), now, item.hop + 1,
-          item.turns + 1, item.chain, null, transaction);
-      const joining = Object.isNull(next) || Object.isNull(to) ? null : new ConversationMemberParams(reply.conversationId, to.id);
-      const member = Object.isNull(joining) || !Object.isNull(await this.conversations.findMemberAsync(joining, transaction)) ? null : joining;
-      if (!Object.isNull(member))
-        await this.conversations.addMemberAsync(member, transaction);
-      await this.messages.updateAsync(ended, transaction);
-      if (!Object.isNull(next))
-        await this.messages.insertAsync(next.message, transaction);
-      return new UsageHandOff(next, member);
-    });
-    if (!Object.isNull(next)) {
-      work.splice(index + 1, 0, next);
-      this.state.runs.set(next.message.id, next.run);
-      if (item.run.isCancelled)
-        next.run.cancel();
-    }
-    this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
-    if (!Object.isNull(next))
-      this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
-    if (!Object.isNull(member))
-      this.events.publish(new Event(EventName.StateInvalidated, null));
-    item.end();
-    return true;
-  }
-
-  private async sessionOnAsync(member: ConversationMember | null, provider: Provider | null): Promise<string | null> {
-    if (Object.isNull(member) || Object.isNull(member.nativeSessionId))
-      return null;
-    const session = member.nativeSessionId;
-    return await this.accountOfSessionAsync(member) === provider?.id ? session : null;
-  }
-
-  private static movedNoteOf(carry: SessionCarry | null, kind: string, label: string, model: string | null, from: string, why: string): string {
-    if (carry === SessionCarry.Carried)
-      return Resources.formatSustainKept(kind, label, model, from, why);
-    if (carry === SessionCarry.Held)
-      return Resources.formatSustainHeld(kind, label, model, from, why);
-    return Resources.formatSustainMoved(kind, label, model, from, why);
-  }
-
-  private leftWhyOf(left: Provider): string {
-    if (!left.enabled)
-      return Resources.sustainTurnedOff;
-    if (left.authStatus === AuthStatus.LoggedOut)
-      return Resources.sustainSignedOut;
-    return this.registry.has(left.kind) ? Resources.sustainLimitReached : Resources.sustainKindMissing;
-  }
-
-  private async carryOfAsync(member: ConversationMember | null, provider: Provider): Promise<CarriedSession | null> {
-    if (Object.isNull(member) || Object.isNull(member.nativeSessionId))
-      return null;
-    const session = member.nativeSessionId;
-    const account = await this.accountOfSessionAsync(member);
-    const from = (await this.providers.listAsync()).find(t => t.id === account);
-    const adapter = this.registry.get(provider.kind);
-    if (Object.isUndefined(from) || from.id === provider.id || from.kind !== provider.kind || !adapter.descriptor.carriesSessions
-      || Object.isUndefined(adapter.carrySession))
-      return null;
-    return new CarriedSession(await adapter.carrySession(from, provider, session), session);
-  }
-
-  private async accountOfSessionAsync(member: ConversationMember): Promise<string | undefined> {
-    return member.sessionProviderId ?? (await this.teammates.findAsync(member.teammateId))?.providerId;
-  }
-
-  private async summaryOfAsync(item: ReplyWork, teammateId: string, member: ConversationMember | null, provider: Provider, requested: RequestedSettings,
-    context: ParticipantContext, askingAsync: () => Promise<void>): Promise<ChatSummary | null> {
-    const read = await this.compactionOfAsync(member);
-    const chatId = item.message.conversationId;
-    const window = await this.messages.findWindowTokensAsync(provider.id, requested.model);
-    const asked = Object.isNull(read) ? await context.createSummaryPromptAsync(item.message, item.trigger, item.continued, window) : null;
-    if (Object.isNull(asked))
-      return read;
-    const [through, prompt] = asked;
-    const kept = await this.summaries.findAsync(chatId, teammateId, through);
-    if (!Object.isNull(kept))
-      return kept;
-    await askingAsync();
-    return await this.summaries.writeAsync(chatId, teammateId, through, provider, requested, prompt, item.run.signal);
-  }
-
-  private async postMovedAsync(reply: Message, note: string | null): Promise<Message | null> {
-    if (Object.isNull(note))
-      return null;
-    const posted = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Note, note, { source: Resources.sustainSource },
-      new Date(this.timer.now()).toISOString()));
-    await this.messages.updateAsync(posted);
-    this.events.publish(new Event(EventName.MessageUpdated, posted.toJson()));
-    return posted;
-  }
-
-  private async compactionOfAsync(member: ConversationMember | null): Promise<ChatSummary | null> {
-    if (Object.isNull(member) || Object.isNull(member.nativeSessionId))
-      return null;
-    const session = member.nativeSessionId;
-    const account = await this.accountOfSessionAsync(member);
-    const provider = (await this.providers.listAsync()).find(t => t.id === account);
-    if (Object.isUndefined(provider))
-      return null;
-    try {
-      const text = await this.registry.get(provider.kind).readCompaction?.(provider, session) ?? null;
-      return Object.isNull(text) ? null : new ChatSummary(text, this.kindNameOf(provider), true);
-    }
-    catch (error) {
-      this.log?.write(Resources.formatCompactionUnread(provider.id, Resources.formatFailureKind(error)));
-      return null;
-    }
-  }
-
-  private async noteLimitAsync(provider: Provider | null, run: ReplyRun): Promise<void> {
-    const limit = run.limit;
-    if (Object.isNull(provider) || Object.isNull(limit))
-      return;
-    const held = this.planUsage?.list().find(t => t.providerId === provider.id)?.usedUpUntil ?? null;
-    await this.limits.recordAsync(provider.id, new Date(this.timer.now()).toISOString(), limit.resetsAt ?? held);
-  }
-
-  private stoppedAccountOf(provider: Provider): string {
-    return Resources.formatStoppedAccount(this.kindNameOf(provider), provider.label);
-  }
-
-  private handoverNoteOf(prompt: string, handover: HandoverPrompt | null, provider: Provider | null): HandoverNote | null {
-    return Object.isNull(handover) ? null : new HandoverNote(prompt, handover.carried,
-      handover.leftOut && !Object.isNull(provider) ? Resources.formatHandoverReads(this.kindNameOf(provider)) : null);
-  }
-
-  private kindNameOf(provider: Provider): string {
-    return this.registry.get(provider.kind).descriptor.displayName;
   }
 
   private closeRun(item: ReplyWork): void {
@@ -1988,7 +1693,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return new ReplyRun(message.withProvenance(started), started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory, this.conversations,
       this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.conversationId),
-      Object.isNull(item.provider) ? null : this.stoppedAccountOf(item.provider));
+      Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider));
   }
 
   private async startWakeAsync(source: Message, wake: TurnWake, ahead: boolean): Promise<WakeTurn | null> {
