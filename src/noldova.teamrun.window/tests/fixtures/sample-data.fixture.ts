@@ -180,6 +180,7 @@ export class SampleData {
       .answer(MethodName.ConversationResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ConversationListEmpty, () => [])
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
+      .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)
       .answer(MethodName.ProjectsLayoutSave, t => ProjectsLayoutSaveParams.fromJson(t).layout)
       .answer(MethodName.OrganizationLayoutRead, () => null)

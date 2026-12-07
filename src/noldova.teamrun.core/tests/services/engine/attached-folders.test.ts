@@ -16,6 +16,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ProjectActivity, Resources, TurnOutcome, TurnResult, TurnWake, WorkFolder } from "@noldova/teamrun.core";
 import {
+  AttachedFolderState,
   ChatFolderAttachParams,
   Conversation,
   ConversationCreateParams,
@@ -167,6 +168,57 @@ export class AttachedFoldersTests {
     Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatChatInProject(chat.id)}`, `${refused.info.name} ${refused.message}`);
     const found = await host.conversations.findAsync(chat.id);
     Assert.areEqual(`${project.id} null`, `${found?.projectId} ${found?.attachedFolder}`);
+  }
+
+  @TestMethod
+  public async marksTheAttachedFolderMissingWhenATurnFindsItGoneAndClearsItWhenAListingOrAnAttachFindsItBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = AttachedFoldersTests.folder(join(host.directory.path, "site"), { "a.txt": "a" });
+    const spare = AttachedFoldersTests.folder(join(host.directory.path, "spare"), {});
+    await AttachedFoldersTests.attachAsync(host, chat.id, site);
+    await AttachedFoldersTests.attachAsync(host, other.id, site);
+    const listedPresent = await AttachedFoldersTests.listAttachedAsync(host);
+    rmSync(site, { recursive: true });
+
+    await host.engine.sendAsync(await AttachedFoldersTests.paramsAsync(host, chat.id, "Work"));
+    await host.engine.waitForIdle();
+    const listedMissing = await AttachedFoldersTests.listAttachedAsync(host);
+    mkdirSync(site);
+    const listedBack = await AttachedFoldersTests.listAttachedAsync(host);
+    rmSync(site, { recursive: true });
+    await host.engine.sendAsync(await AttachedFoldersTests.paramsAsync(host, other.id, "Work"));
+    await host.engine.waitForIdle();
+    mkdirSync(site);
+    await AttachedFoldersTests.attachAsync(host, other.id, site);
+    await AttachedFoldersTests.attachAsync(host, chat.id, spare);
+
+    Assert.areEqual(`${site} false|${site} true|${site} false`, [listedPresent, listedMissing, listedBack].join("|"));
+    Assert.areEqual(`${site} true,${site} false,${site} true,${site} false`, AttachedFoldersTests.attachedChanges(host).join(","));
+    Assert.areEqual(`${site} false`, await AttachedFoldersTests.listAttachedAsync(host));
+  }
+
+  @TestMethod
+  public async answersTheAttachedFolderListWithTheLastKnownStateOnceItsWaitPassesAndPublishesWhatTheCheckFindsLater(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = AttachedFoldersTests.folder(join(host.directory.path, "site"), {});
+    await AttachedFoldersTests.attachAsync(host, chat.id, site);
+    host.folderStat.hold(site);
+    const asked = host.folderStat.paths.length;
+
+    const listing = AttachedFoldersTests.listAttachedAsync(host);
+    await host.until("the held folder check", () => host.folderStat.paths.length > asked);
+    host.timer.advance(500);
+    const listed = await listing;
+    const changed = host.listener.next(EventName.AttachedFolderChanged);
+    host.folderStat.release(site, false);
+    const change = AttachedFolderState.fromJson((await changed).payload);
+
+    Assert.areEqual(`${site} false`, listed);
+    Assert.areEqual(`${site} true`, `${change.folder} ${change.folderMissing}`);
+    Assert.areEqual(`${site} true`, await AttachedFoldersTests.listAttachedAsync(host));
   }
 
   @TestMethod
@@ -493,6 +545,17 @@ export class AttachedFoldersTests {
 
   private static async attachAsync(host: CoreHost, chatId: string, folder: string): Promise<Conversation> {
     return Conversation.fromJson(await AttachedFoldersTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chatId, folder).toJson()));
+  }
+
+  private static async listAttachedAsync(host: CoreHost): Promise<string> {
+    const listed = await AttachedFoldersTests.succeedAsync(host, MethodName.AttachedFolderList, null);
+    return JsonReader.fromValue({ items: listed }).readObjectArray("items").map(t => AttachedFolderState.fromJson(t.toJson()))
+      .map(t => `${t.folder} ${t.folderMissing}`).join(",");
+  }
+
+  private static attachedChanges(host: CoreHost): string[] {
+    return host.listener.events.filter(t => t.name === EventName.AttachedFolderChanged).map(t => AttachedFolderState.fromJson(t.payload))
+      .map(t => `${t.folder} ${t.folderMissing}`);
   }
 
   private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {

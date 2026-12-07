@@ -13,7 +13,7 @@ import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type Conversation, ConversationIdParams, ConversationListParams, ErrorCode, Event, EventName, Project, ProjectFolderChange, type ProjectIdParams, ProjectListing, type ProjectOpenParams,
+import { AttachedFolderState, type Conversation, ConversationIdParams, ConversationListParams, ErrorCode, Event, EventName, Project, ProjectFolderChange, type ProjectIdParams, ProjectListing, type ProjectOpenParams,
   type ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
@@ -37,6 +37,8 @@ export class ProjectsService implements IProjectsService {
   private readonly log: ILog | null;
   private readonly missingFolders: Set<string> = new Set();
   private readonly keptChecks: Map<string, number> = new Map();
+  private readonly missingAttachedFolders: Set<string> = new Set();
+  private readonly keptAttachedChecks: Map<string, number> = new Map();
   private checks: number = 0;
 
   public constructor(context: DatabaseContext, conversations: IConversationsService, drafts: IDraftsService | null, events: IEventSink | null,
@@ -65,6 +67,23 @@ export class ProjectsService implements IProjectsService {
     if (!Object.isNull(projectId) && (this.keptChecks.get(projectId) ?? 0) < check) {
       this.keptChecks.set(projectId, check);
       this.noteFolder(projectId, state !== FolderState.Present);
+    }
+    return state;
+  }
+
+  public async listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]> {
+    const chats = await this.conversations.listAsync(new ConversationListParams(null));
+    const folders = [...new Set(chats.flatMap(t => Object.isNull(t.projectId) && !Object.isNull(t.attachedFolder) ? [t.attachedFolder] : []))];
+    await this.folders.withinListWaitAsync(Promise.all(folders.map(t => this.checkAttachedFolderAsync(t))));
+    return folders.map(t => new AttachedFolderState(t, this.missingAttachedFolders.has(t)));
+  }
+
+  public async checkAttachedFolderAsync(path: string): Promise<FolderState> {
+    const check = ++this.checks;
+    const state = await this.folders.checkAsync(path);
+    if ((this.keptAttachedChecks.get(path) ?? 0) < check) {
+      this.keptAttachedChecks.set(path, check);
+      this.noteAttachedFolder(path, state !== FolderState.Present);
     }
     return state;
   }
@@ -164,6 +183,16 @@ export class ProjectsService implements IProjectsService {
     else
       this.missingFolders.delete(projectId);
     this.events?.publish(new Event(EventName.ProjectFolderChanged, new ProjectFolderChange(projectId, missing).toJson()));
+  }
+
+  private noteAttachedFolder(path: string, missing: boolean): void {
+    if (this.missingAttachedFolders.has(path) === missing)
+      return;
+    if (missing)
+      this.missingAttachedFolders.add(path);
+    else
+      this.missingAttachedFolders.delete(path);
+    this.events?.publish(new Event(EventName.AttachedFolderChanged, new AttachedFolderState(path, missing).toJson()));
   }
 
   private static nameOf(rootPath: string): string {

@@ -19,6 +19,7 @@ import {
   ApprovalKind,
   ApprovalQuestion,
   ApprovalStatus,
+  AttachedFolderState,
   ChatFolderAttachParams,
   Conversation,
   ConversationCreateParams,
@@ -226,6 +227,16 @@ describe("ProjectsViewComponent", () => {
       throw new Error("The row is not a project row.");
     return found.injector.get(TooltipDirective).text();
   };
+  const chatTooltipOf = (row: HTMLElement): string => {
+    const found = fixture.debugElement.queryAll(By.css(".nol-teamrun-conversation-row")).find(t => t.nativeElement === row);
+    if (Object.isUndefined(found))
+      throw new Error("The row is not a chat row.");
+    return found.injector.get(TooltipDirective).text();
+  };
+  const attachedChats = (): readonly Conversation[] => [scratchOf("c5", "Site", "2026-09-13T08:00:00.000Z").withAttachedFolder("D:/site", SampleData.timestamp),
+    scratchOf("c6", "Other", "2026-09-12T08:00:00.000Z").withAttachedFolder("E:/other", SampleData.timestamp)];
+  const withMissingAttachedFolder = (t: FakeWindowPartContext): FakeWindowPartContext =>
+    t.answer(MethodName.AttachedFolderList, () => [new AttachedFolderState("D:/site", true).toJson(), new AttachedFolderState("E:/other", false).toJson()]);
   const withMissingFolder = (t: FakeWindowPartContext): FakeWindowPartContext =>
     t.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject, true)]);
   const settle = async (): Promise<void> => {
@@ -613,6 +624,48 @@ describe("ProjectsViewComponent", () => {
     await fixture.whenStable();
 
     expect([...element().querySelectorAll(".nol-teamrun-folder-missing")].map(t => t.closest(".nol-teamrun-project-row"))).toEqual([present]);
+  });
+
+  it("marks only the chat whose attached folder is missing, with its title muted, a glyph after it and the folder in its tooltip, as the folders come and go", async () => {
+    conversations = [SampleData.conversation, ...attachedChats()];
+    await create(withMissingAttachedFolder);
+    await settle();
+    const missing = conversationRow("Site");
+    const present = conversationRow("Other");
+    const marked = (): (Element | null)[] => [...element().querySelectorAll(".nol-teamrun-folder-missing")].map(t => t.closest(".nol-teamrun-conversation-row"));
+
+    expect(marked()).toEqual([missing]);
+    expect(part(missing, ".nol-teamrun-folder-missing").textContent?.trim()).toBe(Resources.folderMissingIcon);
+    expect(part(missing, ".nol-teamrun-folder-missing").getAttribute("aria-label")).toBe(Resources.folderMissingLabel);
+    expect([missing, present].map(t => part(t, ".nol-teamrun-conversation-title").classList.contains("nol-teamrun-muted"))).toEqual([true, false]);
+    expect(chatTooltipOf(missing)).toBe(Resources.formatProjectFolderMissing("D:/site"));
+    expect(chatTooltipOf(present)).toContain("E:/other");
+    expect(chatTooltipOf(present)).not.toBe(Resources.formatProjectFolderMissing("E:/other"));
+
+    context.emit(EventName.AttachedFolderChanged, new AttachedFolderState("D:/site", false).toJson());
+    await fixture.whenStable();
+
+    expect(marked()).toEqual([]);
+    expect(part(missing, ".nol-teamrun-conversation-title").classList).not.toContain("nol-teamrun-muted");
+    expect(chatTooltipOf(missing)).toContain("D:/site");
+    expect(chatTooltipOf(missing)).not.toBe(Resources.formatProjectFolderMissing("D:/site"));
+
+    context.emit(EventName.AttachedFolderChanged, new AttachedFolderState("E:/other", true).toJson());
+    await fixture.whenStable();
+
+    expect(marked()).toEqual([present]);
+  });
+
+  it("marks no chat for a missing folder it isn't attached to, and none in a project", async () => {
+    conversations = [SampleData.conversation, scratchOf("c5", "Site", "2026-09-13T08:00:00.000Z")];
+    await create(t => t.answer(MethodName.AttachedFolderList, () => [new AttachedFolderState("D:/site", true).toJson()]));
+    await settle();
+
+    context.emit(EventName.AttachedFolderChanged, new AttachedFolderState(SampleData.project.rootPath, true).toJson());
+    await fixture.whenStable();
+
+    expect(element().querySelectorAll(".nol-teamrun-folder-missing")).toHaveLength(0);
+    expect(part(conversationRow("Site"), ".nol-teamrun-conversation-title").classList).not.toContain("nol-teamrun-muted");
   });
 
   it("marks a conversation whose reply waits for an approval with a raised hand in place of the spinner, and the spinner again once it is answered", async () => {
@@ -2228,6 +2281,26 @@ describe("ProjectsViewComponent", () => {
       if (forcedColors === "none") {
         const muted = AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
         expect([missing, present].map(t => getComputedStyle(part(t, ".nol-teamrun-project-name")).color === muted)).toEqual([true, false]);
+      }
+    });
+
+    it("puts a missing attached folder's glyph after the chat's title, within the row's inset, keeps the row's height and mutes only that title", async () => {
+      conversations = [SampleData.conversation, ...attachedChats()];
+      await create(withMissingAttachedFolder);
+      await settle();
+      const missing = conversationRow("Site");
+      const present = conversationRow("Other");
+      const glyph = part(missing, ".nol-teamrun-folder-missing");
+
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      AppearanceFixture.expectPixels(box(missing).height, box(present).height);
+      AppearanceFixture.expectPixels(box(missing).height, AppearanceFixture.measureLook("tree-row-height"));
+      AppearanceFixture.expectPixels(box(glyph).left - box(part(missing, ".nol-teamrun-conversation-title")).right, space(1));
+      expect(box(glyph).right).toBeLessThanOrEqual(box(part(missing, ".nol-teamrun-row-actions")).left);
+      AppearanceFixture.expectPixels(box(glyph).top + box(glyph).height / 2, box(missing).top + box(missing).height / 2);
+      if (forcedColors === "none") {
+        const muted = AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
+        expect([missing, present].map(t => getComputedStyle(part(t, ".nol-teamrun-conversation-title")).color === muted)).toEqual([true, false]);
       }
     });
 

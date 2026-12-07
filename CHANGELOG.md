@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Added
+
+- **Projects list:** a chat whose attached folder is missing or doesn't answer shows its title muted and a crossed-out folder after it, with the folder in its tooltip, as a project whose folder is gone does, so you see it before you send (#38).
+
 ### Fixed
 
 - **Chat titles:** a chat's automatic title is in its first message's language, with no label such as "Titre de chat :", or the first characters stay (#624).

@@ -23,6 +23,7 @@ import type {
   ApprovalKind,
   ApprovalOption,
   ApprovalQuestion,
+  AttachedFolderState,
   AttachmentContent,
   AttachmentInput,
   AttachmentReadParams,
@@ -1176,6 +1177,19 @@ export interface IProjectsService {
    * @returns What the check found.
    */
   checkFolderAsync(path: string, projectId: string | null): Promise<FolderState>;
+  /**
+   * Checks the attached folders of the chats without a project at once, waits up to the listing's wait for the checks, and answers
+   * each folder with its last known state.
+   * @returns Each attached folder once, with whether it is missing or unreachable.
+   */
+  listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
+  /**
+   * Checks a chat's attached folder within the probe's deadline, keeps the state found unless a check that began later already kept
+   * one, and publishes `AttachedFolderChanged` when it changes.
+   * @param path The attached folder's path.
+   * @returns What the check found.
+   */
+  checkAttachedFolderAsync(path: string): Promise<FolderState>;
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
@@ -8287,6 +8301,21 @@ export declare class ProjectsService implements IProjectsService {
    * @returns What the check found.
    */
   public checkFolderAsync(path: string, projectId: string | null): Promise<FolderState>;
+
+  /**
+   * Checks the attached folders of the chats without a project at once, waits up to the listing's wait for the checks, and answers
+   * each folder with its last known state.
+   * @returns Each attached folder once, with whether it is missing or unreachable.
+   */
+  public listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
+
+  /**
+   * Checks a chat's attached folder within the probe's deadline, keeps the state found unless a check that began later already kept
+   * one, and publishes `AttachedFolderChanged` when it changes.
+   * @param path The attached folder's path.
+   * @returns What the check found.
+   */
+  public checkAttachedFolderAsync(path: string): Promise<FolderState>;
 
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
