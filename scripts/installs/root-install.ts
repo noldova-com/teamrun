@@ -30,6 +30,7 @@ export class RootInstall {
   private static readonly FAILED_EXIT_CODE: number = 1;
   private static readonly ERROR_CODE_PATTERN: RegExp = /^\d+ error code (ETIMEDOUT|ECONNRESET)\r?$/m;
   private static readonly NETWORK_PATTERN: RegExp = /^\d+ error (syscall read|network aborted)\r?$/m;
+  private static readonly IDLE_PATTERN: RegExp = /^\d+ error code EIDLETIMEOUT\r?$/m;
   private static readonly REQUEST_PATTERN: RegExp = /^\d+ http fetch /;
   private static readonly LINE_PATTERN: RegExp = /\r?\n/;
   private static readonly REQUEST_LINES: number = 5;
@@ -55,15 +56,15 @@ export class RootInstall {
   }
 
   private static isNetworkFailure(log: string): boolean {
-    return RootInstall.ERROR_CODE_PATTERN.test(log) && RootInstall.NETWORK_PATTERN.test(log);
+    return (RootInstall.ERROR_CODE_PATTERN.test(log) && RootInstall.NETWORK_PATTERN.test(log)) || RootInstall.IDLE_PATTERN.test(log);
   }
 
   private static formatRetry(requests: readonly string[], pause: number): string {
-    return `npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:\n${requests.map(t => `${t}\n`).join("")}`;
+    return `npm ci stopped on a read that stalled, a connection that was reset or one that went idle, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:\n${requests.map(t => `${t}\n`).join("")}`;
   }
 
   private static formatOutOfTime(): string {
-    return `npm ci stopped on a read that stalled, and another run would start more than ${RootInstall.RETRY_LIMIT / 60000} minutes after the first, so the install fails.\n`;
+    return `npm ci stopped on a read that stalled, a connection that was reset or one that went idle, and another run would start more than ${RootInstall.RETRY_LIMIT / 60000} minutes after the first, so the install fails.\n`;
   }
 
   public async runAsync(): Promise<number> {
