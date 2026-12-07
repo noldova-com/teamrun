@@ -43,4 +43,11 @@ export interface IEngineCallbacks {
   sendWakesAsync(conversationId: string): Promise<void>;
   changeWork(): void;
   requireTurn(token: string): ReplyWork;
+  chatModeOfAsync(teammate: Teammate, kind: string, conversationId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
+  answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
+  plansFirstAsync(conversationId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
+  prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
+    continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
+  canReply(provider: Provider | null): boolean;
+  cancelPendingAsync(item: ReplyWork): Promise<void>;
 }
