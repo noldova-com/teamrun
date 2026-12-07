@@ -13,6 +13,7 @@ An easier diff document.
 
 - **An easier diff document.**
   The diff a changed file opens is easier to read, with its change actions in the gutter.
+  Every diff marks a changed line by its number's color and a stripe at its start, in place of a + or − sign, and a fold reads "Show n unchanged lines".
 
 ## 0.0.18
 

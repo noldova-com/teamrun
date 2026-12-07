@@ -11,7 +11,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Git:** TeamRun ships Git 0.0.33 with code-editor 0.0.7, whose diff document is easier to read, with its change actions in the gutter (noldova-com/git#369).
+- **Diffs:** TeamRun ships code-editor 0.0.7: a diff marks a changed line by its number's color and a stripe at the gutter's start, in place of a + or − sign, and a fold reads "Show n unchanged lines" (#699).
+- **Git:** TeamRun ships Git 0.0.33, whose diff document is easier to read, with its change actions in the gutter (noldova-com/git#369).
 - **Checkpoints:** TeamRun ships Checkpoints 0.0.17.
 - **Browser:** TeamRun ships browser 0.0.9.
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.39.
