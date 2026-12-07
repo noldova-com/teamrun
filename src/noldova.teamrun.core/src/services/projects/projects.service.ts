@@ -26,6 +26,7 @@ import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import { Guid } from "../../models/guid.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { FolderMarks } from "./folder-marks.js";
 import type { FolderProbe } from "./folder-probe.js";
 
 export class ProjectsService implements IProjectsService {
@@ -35,10 +36,8 @@ export class ProjectsService implements IProjectsService {
   private readonly events: IEventSink | null;
   private readonly folders: FolderProbe;
   private readonly log: ILog | null;
-  private readonly missingFolders: Set<string> = new Set();
-  private readonly keptChecks: Map<string, number> = new Map();
-  private readonly missingAttachedFolders: Set<string> = new Set();
-  private readonly keptAttachedChecks: Map<string, number> = new Map();
+  private readonly missingFolders: FolderMarks = new FolderMarks();
+  private readonly missingAttachedFolders: FolderMarks = new FolderMarks();
   private checks: number = 0;
 
   public constructor(context: DatabaseContext, conversations: IConversationsService, drafts: IDraftsService | null, events: IEventSink | null,
@@ -64,10 +63,10 @@ export class ProjectsService implements IProjectsService {
   public async checkFolderAsync(path: string, projectId: string | null): Promise<FolderState> {
     const check = ++this.checks;
     const state = await this.folders.checkAsync(path);
-    if (!Object.isNull(projectId) && (this.keptChecks.get(projectId) ?? 0) < check) {
-      this.keptChecks.set(projectId, check);
-      this.noteFolder(projectId, state !== FolderState.Present);
-    }
+    const missing = state !== FolderState.Present;
+    if (!Object.isNull(projectId) && this.missingFolders.record(projectId, check, missing))
+      this.events?.publish(new Event(EventName.ProjectFolderChanged, new ProjectFolderChange(projectId, missing).toJson()));
+
     return state;
   }
 
@@ -75,16 +74,17 @@ export class ProjectsService implements IProjectsService {
     const chats = await this.conversations.listAsync(new ConversationListParams(null));
     const folders = [...new Set(chats.flatMap(t => Object.isNull(t.projectId) && !Object.isNull(t.attachedFolder) ? [t.attachedFolder] : []))];
     await this.folders.withinListWaitAsync(Promise.all(folders.map(t => this.checkAttachedFolderAsync(t))));
+
     return folders.map(t => new AttachedFolderState(t, this.missingAttachedFolders.has(t)));
   }
 
   public async checkAttachedFolderAsync(path: string): Promise<FolderState> {
     const check = ++this.checks;
     const state = await this.folders.checkAsync(path);
-    if ((this.keptAttachedChecks.get(path) ?? 0) < check) {
-      this.keptAttachedChecks.set(path, check);
-      this.noteAttachedFolder(path, state !== FolderState.Present);
-    }
+    const missing = state !== FolderState.Present;
+    if (this.missingAttachedFolders.record(path, check, missing))
+      this.events?.publish(new Event(EventName.AttachedFolderChanged, new AttachedFolderState(path, missing).toJson()));
+
     return state;
   }
 
@@ -129,8 +129,7 @@ export class ProjectsService implements IProjectsService {
     const deleted = Object.isUndefined(transaction)
       ? await this.context.database.connection.runInTransactionAsync(t => this.forgetRecordAsync(params, t))
       : await this.forgetRecordAsync(params, transaction);
-    this.missingFolders.delete(params.projectId);
-    this.keptChecks.set(params.projectId, ++this.checks);
+    this.missingFolders.forget(params.projectId, ++this.checks);
     for (const [conversation, sent] of deleted) {
       this.drafts?.removeChatFiles(conversation.id);
       this.drafts?.removeSentFiles(conversation.id, sent);
@@ -173,26 +172,6 @@ export class ProjectsService implements IProjectsService {
         Object.isNull(previous) ? ChangeOperation.Insert : ChangeOperation.Update, json, transaction);
       return params.layout;
     });
-  }
-
-  private noteFolder(projectId: string, missing: boolean): void {
-    if (this.missingFolders.has(projectId) === missing)
-      return;
-    if (missing)
-      this.missingFolders.add(projectId);
-    else
-      this.missingFolders.delete(projectId);
-    this.events?.publish(new Event(EventName.ProjectFolderChanged, new ProjectFolderChange(projectId, missing).toJson()));
-  }
-
-  private noteAttachedFolder(path: string, missing: boolean): void {
-    if (this.missingAttachedFolders.has(path) === missing)
-      return;
-    if (missing)
-      this.missingAttachedFolders.add(path);
-    else
-      this.missingAttachedFolders.delete(path);
-    this.events?.publish(new Event(EventName.AttachedFolderChanged, new AttachedFolderState(path, missing).toJson()));
   }
 
   private static nameOf(rootPath: string): string {

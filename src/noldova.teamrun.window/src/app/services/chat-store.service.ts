@@ -2318,13 +2318,13 @@ export class ChatStoreService {
       case EventName.ProjectFolderChanged: {
         const change = ProjectFolderChange.fromJson(event.payload);
         this.captureEvent(event, JSON.stringify([EventName.ProjectFolderChanged, change.projectId]));
-        this.markFolder(change.projectId, change.folderMissing);
+        ChatStoreService.mark(this.missingFoldersSignal, change.projectId, change.folderMissing);
         break;
       }
       case EventName.AttachedFolderChanged: {
         const change = AttachedFolderState.fromJson(event.payload);
         this.captureEvent(event, JSON.stringify([EventName.AttachedFolderChanged, change.folder]));
-        this.markAttachedFolder(change.folder, change.folderMissing);
+        ChatStoreService.mark(this.missingAttachedFoldersSignal, change.folder, change.folderMissing);
         break;
       }
       case EventName.ConversationDeleted: {
@@ -2532,8 +2532,9 @@ export class ChatStoreService {
       const signIns = ProviderSignIns.fromJson(await this.request(MethodName.ProviderSignInList, null));
       const teammates = ChatStoreService.readArray(await this.request(MethodName.TeammateList, null), Teammate.fromJson);
       const preferred = await this.request(MethodName.DefaultTeammateRead, null);
-      const listings = ChatStoreService.readArray(await this.request(MethodName.ProjectList, null), ProjectListing.fromJson);
-      const attached = ChatStoreService.readArray(await this.request(MethodName.AttachedFolderList, null), AttachedFolderState.fromJson);
+      const [listed, listedAttached] = await Promise.all([this.request(MethodName.ProjectList, null), this.request(MethodName.AttachedFolderList, null)]);
+      const listings = ChatStoreService.readArray(listed, ProjectListing.fromJson);
+      const attached = ChatStoreService.readArray(listedAttached, AttachedFolderState.fromJson);
       const projects = listings.map(t => t.project);
       const conversations = new Map<string | null, readonly Conversation[]>();
       await Promise.all([...projects.map(t => t.id), null].map(async t => {
@@ -2604,22 +2605,13 @@ export class ChatStoreService {
     return events;
   }
 
-  private markFolder(projectId: string, missing: boolean): void {
-    const marked = new Set(this.missingFoldersSignal());
+  private static mark(missingSignal: WritableSignal<ReadonlySet<string>>, key: string, missing: boolean): void {
+    const marked = new Set(missingSignal());
     if (missing)
-      marked.add(projectId);
+      marked.add(key);
     else
-      marked.delete(projectId);
-    this.missingFoldersSignal.set(marked);
-  }
-
-  private markAttachedFolder(folder: string, missing: boolean): void {
-    const marked = new Set(this.missingAttachedFoldersSignal());
-    if (missing)
-      marked.add(folder);
-    else
-      marked.delete(folder);
-    this.missingAttachedFoldersSignal.set(marked);
+      marked.delete(key);
+    missingSignal.set(marked);
   }
 
   private captureEvent(event: Event, key: string): void {

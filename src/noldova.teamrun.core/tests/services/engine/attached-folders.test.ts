@@ -222,6 +222,29 @@ export class AttachedFoldersTests {
   }
 
   @TestMethod
+  public async keepsTheMarkOfANewerCheckWhenAnOlderListingCheckEndsLaterAndFindsTheFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = AttachedFoldersTests.folder(join(host.directory.path, "site"), {});
+    await AttachedFoldersTests.attachAsync(host, chat.id, site);
+    host.folderStat.hold(site);
+    const asked = host.folderStat.paths.length;
+
+    const listing = AttachedFoldersTests.listAttachedAsync(host);
+    await host.until("the held folder check", () => host.folderStat.paths.length > asked);
+    host.timer.advance(500);
+    const listed = await listing;
+    rmSync(site, { recursive: true });
+    await host.engine.sendAsync(await AttachedFoldersTests.paramsAsync(host, chat.id, "Work"));
+    await host.engine.waitForIdle();
+    host.folderStat.release(site, true);
+    const listedAfter = await AttachedFoldersTests.listAttachedAsync(host);
+
+    Assert.areEqual(`${site} false|${site} true`, [listed, listedAfter].join("|"));
+    Assert.areEqual(`${site} true`, AttachedFoldersTests.attachedChanges(host).join(","));
+  }
+
+  @TestMethod
   public async refusesADeleteOfTheChatWhileItMovesIntoAProject(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
@@ -549,6 +572,7 @@ export class AttachedFoldersTests {
 
   private static async listAttachedAsync(host: CoreHost): Promise<string> {
     const listed = await AttachedFoldersTests.succeedAsync(host, MethodName.AttachedFolderList, null);
+
     return JsonReader.fromValue({ items: listed }).readObjectArray("items").map(t => AttachedFolderState.fromJson(t.toJson()))
       .map(t => `${t.folder} ${t.folderMissing}`).join(",");
   }

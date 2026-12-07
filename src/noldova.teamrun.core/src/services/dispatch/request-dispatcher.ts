@@ -497,6 +497,7 @@ export class RequestDispatcher {
       case MethodName.ChatFolderAttach: {
         const params = ChatFolderAttachParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
+
         return (await this.conversations.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t))).toJson();
       }
       case MethodName.ChatFolderAdd:

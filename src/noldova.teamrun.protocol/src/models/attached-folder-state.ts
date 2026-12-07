@@ -25,6 +25,7 @@ export class AttachedFolderState {
 
   public static fromJson(value: unknown, path?: string): AttachedFolderState {
     const reader = JsonReader.fromValue(value, path);
+
     return new AttachedFolderState(reader.readNonBlankString(Resources.folderField), reader.readBoolean(Resources.folderMissingField));
   }
 
