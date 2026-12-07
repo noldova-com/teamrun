@@ -17,7 +17,11 @@ export class FolderChat {
   private main: string | null = null;
   private extras: readonly string[] = [];
 
-  public answerOn(context: FakeWindowPartContext): void {
+  public get extraFolders(): readonly string[] {
+    return this.extras;
+  }
+
+  public answerOn(context: FakeWindowPartContext, missing: readonly string[] = []): void {
     this.main = null;
     this.extras = [];
     context.answer(MethodName.ChatFolderAttach, t => {
@@ -37,7 +41,7 @@ export class FolderChat {
       this.extras = this.extras.filter(u => u !== removed);
 
       return this.chat();
-    }).answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, []).toJson());
+    }).answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, this.extras.filter(t => missing.includes(t))).toJson());
   }
 
   private chat(): JsonValue {

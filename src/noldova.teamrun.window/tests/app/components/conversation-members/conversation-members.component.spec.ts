@@ -425,15 +425,7 @@ describe("ConversationMembersComponent", () => {
   });
 
   it("adds an extra folder chosen in the folder picker from the folder menu, marks a missing one, and removes one by its close button in the same menu", async () => {
-    let chosen: readonly string[] = [];
-    const answer = () => SampleData.conversation.withExtraFolders(chosen, SampleData.timestamp).toJson();
-    await create(t => t.answer(MethodName.ChatFolderAdd, u => {
-      chosen = [...chosen, ChatFolderAttachParams.fromJson(u).folder];
-      return answer();
-    }).answer(MethodName.ChatFolderRemove, u => {
-      chosen = chosen.filter(v => v !== ChatFolderAttachParams.fromJson(u).folder);
-      return answer();
-    }).answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders(SampleData.conversation.id, chosen.filter(u => u.endsWith("gone"))).toJson()));
+    await create(t => folderChat.answerOn(t, ["/work/gone"]));
     const empty = [folders.button().getAttribute("aria-label"), folders.count()];
 
     for (const folder of ["/work/api", "/work/gone"]) {
@@ -454,7 +446,7 @@ describe("ConversationMembersComponent", () => {
     expect(offered).toEqual([FolderMenuEntry.caption(Resources.extraFoldersLabel), FolderMenuEntry.folder("api", "/work/api"),
       FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("api")), FolderMenuEntry.folder("gone (missing)", "/work/gone"),
       FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("gone")), FolderMenuEntry.separator, FolderMenuEntry.item(Resources.addFolderLabel)]);
-    expect([chosen.join(","), folders.button().getAttribute("aria-label"), folders.button().classList.contains("nol-teamrun-folders-missing")])
+    expect([folderChat.extraFolders.join(","), folders.button().getAttribute("aria-label"), folders.button().classList.contains("nol-teamrun-folders-missing")])
       .toEqual(["/work/api", Resources.formatExtraFoldersLabel(1, 0), false]);
   });
 
@@ -488,6 +480,7 @@ describe("ConversationMembersComponent", () => {
     const held = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, u => {
       chosen = [...chosen, ChatFolderAttachParams.fromJson(u).folder];
+
       return SampleData.conversation.withExtraFolders(chosen, SampleData.timestamp).toJson();
     }).answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? held.promise
       : new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson()));
@@ -713,14 +706,17 @@ describe("ConversationMembersComponent", () => {
       const resting = [getComputedStyle(missing).color, getComputedStyle(present).color];
 
       await userEvent.hover(present);
-      await Wait.until(() => expect(getComputedStyle(present).color).toBe(bright));
+      try {
+        await Wait.until(() => expect(getComputedStyle(present).color).toBe(bright));
 
-      expect(muted).not.toBe(menuText);
-      expect(muted).not.toBe(bright);
-      expect(resting).toEqual([muted, muted]);
-      expect([FoldersMenu.nameColour("gone (missing)"), FoldersMenu.nameColour("api")]).toEqual([muted, menuText]);
-      expect([missing.disabled, missing.getAttribute("aria-disabled") === "true"]).toEqual([false, false]);
-      await userEvent.unhover(present);
+        expect(muted).not.toBe(menuText);
+        expect(muted).not.toBe(bright);
+        expect(resting).toEqual([muted, muted]);
+        expect([FoldersMenu.nameColour("gone (missing)"), FoldersMenu.nameColour("api")]).toEqual([muted, menuText]);
+        expect([missing.disabled, missing.getAttribute("aria-disabled") === "true"]).toEqual([false, false]);
+      } finally {
+        await userEvent.unhover(present);
+      }
     });
 
     it("marks a missing main folder's row missing and dims it in the muted colour, and keeps Replace and Detach enabled in the menu's colour", async () => {
