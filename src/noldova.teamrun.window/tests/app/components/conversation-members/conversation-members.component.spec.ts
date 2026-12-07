@@ -568,35 +568,6 @@ describe("ConversationMembersComponent", () => {
     expect(menuItems().map(labelOf)).toEqual([Resources.addFolderLabel]);
   });
 
-  it("wraps a long refusal under Add's label inside the menu's end, keeping the menu within 32 rem", async () => {
-    const reason = "its command line has no flag that adds a folder to a chat, and its settings file names the working folder only, so a second folder never reaches it";
-    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot(reason)
-      : AbilityCell.works(AbilitySource.Outside)).toJson()]));
-    const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, ProviderAbilities.fromJson({ cells }));
-    await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson(), SampleData.claude.toJson()]));
-    await Wait.until(() => expect(store.kinds().some(t => !Object.isNull(t.reasonAgainst(ProviderAbility.ExtraFolders)))).toBe(true));
-    const menu = await folders.openAsync();
-    const refusal = PartReads.one(menu, ".nol-teamrun-folder-refusal");
-    const addLabel = PartReads.one(menuItem(Resources.addFolderLabel), ".nol-menu-item-label");
-    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const end = AppearanceFixture.measureLook("menu-item-inset") + AppearanceFixture.measureLook("menu-item-padding");
-    const lineHeight = Number.parseFloat(getComputedStyle(refusal).lineHeight);
-    const text = document.createRange();
-    text.selectNodeContents(refusal);
-    const line = refusal.getBoundingClientRect();
-    const frame = menu.getBoundingClientRect();
-
-    expect(window.innerWidth).toBeGreaterThan(32 * rem);
-    expect(Resources.formatExtraFoldersRefused("Codex", reason).length).toBeGreaterThan(140);
-    expect(frame.width).toBeLessThanOrEqual(32 * rem + 0.5);
-    AppearanceFixture.expectPixels(line.left, addLabel.getBoundingClientRect().left);
-    AppearanceFixture.expectPixels(line.right, frame.right - AppearanceFixture.measureLook("border-width"));
-    expect(text.getClientRects().length).toBeGreaterThanOrEqual(2);
-    expect(line.height).toBeGreaterThanOrEqual(2 * lineHeight);
-    expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(line.right - end + 0.5);
-    expect(refusal.scrollWidth).toBeLessThanOrEqual(refusal.clientWidth);
-  });
-
   describe("with a main folder and extra folders", () => {
     it("lists the main folder, then the extra folders, each with its close button, then Add a folder…, each folder with its path under its name, and starts with the extra folders, or only Add, without a main folder", async () => {
       await create(t => folderChat.answerOn(t));
@@ -782,6 +753,35 @@ describe("ConversationMembersComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("wraps a long refusal under Add's label inside the menu's end, keeping the menu within 32 rem", async () => {
+      const reason = "its command line has no flag that adds a folder to a chat, and its settings file names the working folder only, so a second folder never reaches it";
+      const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot(reason)
+        : AbilityCell.works(AbilitySource.Outside)).toJson()]));
+      const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, ProviderAbilities.fromJson({ cells }));
+      await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson(), SampleData.claude.toJson()]));
+      await Wait.until(() => expect(store.kinds().some(t => !Object.isNull(t.reasonAgainst(ProviderAbility.ExtraFolders)))).toBe(true));
+      const menu = await folders.openAsync();
+      const refusal = PartReads.one(menu, ".nol-teamrun-folder-refusal");
+      const addLabel = PartReads.one(menuItem(Resources.addFolderLabel), ".nol-menu-item-label");
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const end = AppearanceFixture.measureLook("menu-item-inset") + AppearanceFixture.measureLook("menu-item-padding");
+      const lineHeight = Number.parseFloat(getComputedStyle(refusal).lineHeight);
+      const text = document.createRange();
+      text.selectNodeContents(refusal);
+      const line = refusal.getBoundingClientRect();
+      const frame = menu.getBoundingClientRect();
+
+      expect(window.innerWidth).toBeGreaterThan(32 * rem);
+      expect(Resources.formatExtraFoldersRefused("Codex", reason).length).toBeGreaterThan(140);
+      expect(frame.width).toBeLessThanOrEqual(32 * rem + 0.5);
+      AppearanceFixture.expectPixels(line.left, addLabel.getBoundingClientRect().left);
+      AppearanceFixture.expectPixels(line.right, frame.right - AppearanceFixture.measureLook("border-width"));
+      expect(text.getClientRects().length).toBeGreaterThanOrEqual(2);
+      expect(line.height).toBeGreaterThanOrEqual(2 * lineHeight);
+      expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(line.right - end + 0.5);
+      expect(refusal.scrollWidth).toBeLessThanOrEqual(refusal.clientWidth);
+    });
 
     it("sizes and places a disabled provider's member avatar as the others, and fits its Add row's name and suffix on one line inside the row", async () => {
       await create(onDisabledProvider);
