@@ -466,6 +466,28 @@ export class AttachmentStoreTests {
   }
 
   @TestMethod
+  public leavesThePreparedFolderAtStartUpWhenItIsReachedThroughALinkToAShareOrADeviceOrOneItCannotRead(): void {
+    using directory = new TemporaryDataDirectory();
+    const prepared = new AttachmentStore(directory.path).prepare(new AttachmentInput("p.txt", "text/plain", "YQ==", null));
+    const folder = dirname(prepared.path);
+    const targets: LinkTarget[] = process.platform === "win32"
+      ? [new UnreadableLink(), new LinkPath(["", "", "noldova.invalid", "share"].join(sep)), new LinkPath(["", "", ".", "NUL"].join(sep))]
+      : [new UnreadableLink()];
+
+    const reached = targets.map(target => {
+      const touched: string[] = [];
+      AttachmentStoreTests.throughLink(folder, target, touched, () => new AttachmentStore(directory.path));
+      return AttachmentStoreTests.reached(touched, folder);
+    });
+    const keptThroughLinks = existsSync(prepared.path);
+    new AttachmentStore(directory.path);
+
+    Assert.areEqual(JSON.stringify(targets.map(() => [])), JSON.stringify(reached));
+    Assert.isTrue(keptThroughLinks);
+    Assert.isFalse(existsSync(prepared.path));
+  }
+
+  @TestMethod
   public refusesAFileOrDraftFolderReachedThroughALinkItCannotRead(): void {
     using directory = new TemporaryDataDirectory();
     const store = new AttachmentStore(directory.path);

@@ -31,7 +31,8 @@ export class AttachmentStore {
     this.directory = join(dataDirectory, Resources.attachmentsDirectoryName);
     this.drafts = join(this.directory, Resources.attachmentDraftsDirectoryName);
 
-    rmSync(this.drafts, { recursive: true, force: true });
+    if (!this.leadsAway(this.drafts))
+      rmSync(this.drafts, { recursive: true, force: true });
   }
 
   public prepare(input: AttachmentInput): MessageAttachment {
