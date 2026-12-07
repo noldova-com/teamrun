@@ -154,6 +154,7 @@ import { KindReadRace } from "../../fixtures/kind-read-race.fixture";
 import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SelectionReading } from "../../fixtures/selection-reading.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 import { WaitingMessagesFixture } from "../../fixtures/waiting-messages.fixture";
@@ -1364,23 +1365,40 @@ describe("ChatStoreService", () => {
     await store.initialize();
     const held = new Map([["c3", new DeferredResponse()], ["c2", new DeferredResponse()]]);
     context.answer(MethodName.MessagePage, t => held.get(MessagePageParams.fromJson(t).conversationId)?.promise ?? SampleData.page([], false, false).toJson());
-    const asked = (conversationId: string): boolean => context.requests.some(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage)
-      && MessagePageParams.fromJson(t.parameters).conversationId === conversationId);
-    const shown = (): (string | boolean | null)[] => [store.selectedConversationId(), store.shownConversationId(), store.selectedProjectId(), store.isHistoryLoaded("c2")];
+    const pages = context.count(MethodName.MessagePage);
 
     const first = store.conversationInView("c3");
-    await Wait.until(() => expect(asked("c3")).toBe(true));
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
     const selected = store.conversationInView("c2");
-    await Wait.until(() => expect(asked("c2")).toBe(true));
-    const steps = [shown()];
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 2));
+    const steps = [SelectionReading.of(store, "c2")];
     held.get("c3")?.resolve(SampleData.page([], false, false).toJson());
     await first;
-    steps.push(shown());
+    steps.push(SelectionReading.of(store, "c2"));
     held.get("c2")?.resolve(SampleData.page([], false, false).toJson());
     await selected;
-    steps.push(shown());
+    steps.push(SelectionReading.of(store, "c2"));
 
-    expect(steps).toEqual([["c2", "c2", "p1", false], ["c2", "c2", "p1", false], ["c2", "c2", "p1", true]]);
+    expect(steps).toEqual([new SelectionReading("c2", "c2", "p1", false), new SelectionReading("c2", "c2", "p1", false), new SelectionReading("c2", "c2", "p1", true)]);
+  });
+
+  it("focuses a hit's message in the first chat of a project being selected once that chat, still loading, has loaded", async () => {
+    const elsewhere = new Conversation("c4", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [elsewhere.toJson()]);
+    await store.initialize();
+    await store.selectConversation("c1");
+    const held = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? held.promise : SampleData.page([], false, false).toJson());
+    const pages = context.count(MethodName.MessagePage);
+
+    const selected = store.selectProject(SampleData.otherProject.id);
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
+    const shown = store.showMessage(new ConversationSearchHit("c4", SampleData.otherProject.id, "Elsewhere", "m1", "t1", SampleData.timestamp, 1));
+    held.resolve(SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Promise.all([selected, shown]);
+
+    expect([store.selectedConversationId(), store.focus()]).toEqual(["c4", new MessageFocus("c4", "m1", 1)]);
   });
 
   it("selects a chat opened while its tab is already in view in another group, and the chat left in view once the selected one closes", async () => {

@@ -1251,6 +1251,7 @@ export class ChatStoreService {
     if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId)) {
       this.settleOpening(conversationId);
       await this.selecting;
+
       return;
     }
     this.setAsideConversationIdSignal.set(null);
@@ -1259,9 +1260,7 @@ export class ChatStoreService {
       this.selectedProjectIdSignal.set(conversation.projectId);
       await this.loadMessages(conversationId);
     };
-    const selecting = this.loadChat(conversationId, select, () => this.requestedConversationId === conversationId ? select() : this.reloadWindow(conversationId));
-    this.selecting = selecting;
-    await selecting;
+    await this.loadChat(conversationId, select, () => this.requestedConversationId === conversationId ? select() : this.reloadWindow(conversationId));
   }
 
   public conversationOpening(conversationId: string): void {
@@ -2832,7 +2831,13 @@ export class ChatStoreService {
     return null;
   }
 
-  private async loadMessages(conversationId: string): Promise<void> {
+  private loadMessages(conversationId: string): Promise<void> {
+    const loading = this.readMessages(conversationId);
+    this.selecting = loading.then(() => true, () => false);
+    return loading;
+  }
+
+  private async readMessages(conversationId: string): Promise<void> {
     const generation = ++this.selectionGeneration;
     this.requestedConversationId = conversationId;
     this.selectedConversationIdSignal.set(conversationId);
