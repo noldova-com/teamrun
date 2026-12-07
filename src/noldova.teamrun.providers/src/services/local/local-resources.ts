@@ -32,6 +32,7 @@ export class LocalResources {
   public static readonly streamInterval: number = 50;
   public static readonly maxSteps: number = 24;
   public static readonly thinkingOff: string = "off";
+  public static readonly toolTextNote: string = "The model's server couldn't read this model's tool call, so TeamRun asked again and reads the tool calls itself.";
   public static readonly askMode: string = "ask";
   public static readonly readOnlyMode: string = "read-only";
   public static readonly allowAllMode: string = "allow-all";

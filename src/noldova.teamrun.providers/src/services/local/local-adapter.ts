@@ -20,9 +20,10 @@ import { ShellStep } from "../../models/shell-step.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LlamaServerProcess } from "./llama-server-process.js";
-import { type LocalChatMessage, LocalChatStream, type LocalChatTool } from "./local-chat-stream.js";
+import { type LocalChatAnswer, type LocalChatMessage, LocalChatStream, type LocalChatTool } from "./local-chat-stream.js";
 import { LocalResources } from "./local-resources.js";
 import { type LocalModel, LocalSources } from "./local-sources.js";
+import { LocalToolText } from "./local-tool-text.js";
 import { LocalTools } from "./local-tools.js";
 
 export class LocalAdapter implements IProviderAdapter {
@@ -38,6 +39,8 @@ export class LocalAdapter implements IProviderAdapter {
   private server: LlamaServerProcess | null = null;
   private starting: Promise<LlamaServerProcess> | null = null;
   private models: readonly LocalModel[] = [];
+  private using: number = 0;
+  private drained: (() => void)[] = [];
 
   public constructor(environment: NodeJS.ProcessEnv) {
     this.sources = new LocalSources(environment);
@@ -65,6 +68,7 @@ export class LocalAdapter implements IProviderAdapter {
     const thinking = request.requested.effort === LocalResources.thinkingOn;
     const effort = thinking ? LocalResources.thinkingOn : LocalResources.thinkingOff;
     let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, effort, null);
+    let leased = false;
     try {
       const model = await this.modelOf(request.requested.model);
       observed = new ObservedSettings(LocalResources.kindId, model.id, effort, null);
@@ -86,7 +90,9 @@ export class LocalAdapter implements IProviderAdapter {
         function: { name: String(t["name"]), description: String(t["description"] ?? ""), parameters: t["inputSchema"] ?? { type: "object", properties: {} } }
       } satisfies LocalChatTool))];
       const address = await this.addressOf(model, signal);
+      leased = Object.isNull(model.address);
       const key = this.sources.keyOf(model);
+      let toolsAsText = false;
       const stream = new DeltaStream(listener, LocalResources.streamInterval);
       const turnId = randomUUID();
       for (let step = 0; ; step++) {
@@ -96,13 +102,47 @@ export class LocalAdapter implements IProviderAdapter {
         }
         const textId = `${turnId}-text-${String(step)}`;
         const thoughtId = `${turnId}-thought-${String(step)}`;
-        const answer = await LocalChatStream.sendAsync(address, key, model.remoteId, history, tools, {
-          onText: delta => stream.append(textId, DetailKind.Text, delta),
-          onReasoning: delta => {
-            listener.onThinking();
-            stream.append(thoughtId, DetailKind.Reasoning, delta);
-          }
-        }, signal, thinking);
+        const send = (asText: boolean, attempt: string): Promise<LocalChatAnswer> => {
+          let shown = "";
+          let hidden = false;
+          const messages = asText ? LocalAdapter.withToolText(history, tools) : history;
+          return LocalChatStream.sendAsync(address, key, model.remoteId, messages, asText ? [] : tools, {
+            onText: delta => {
+              if (hidden)
+                return;
+              shown += delta;
+              const start = asText ? shown.indexOf(LocalToolText.openTag) : -1;
+              if (start >= 0) {
+                hidden = true;
+                const before = start - (shown.length - delta.length);
+                if (before > 0)
+                  stream.append(textId + attempt, DetailKind.Text, delta.slice(0, before));
+                return;
+              }
+              stream.append(textId + attempt, DetailKind.Text, delta);
+            },
+            onReasoning: delta => {
+              listener.onThinking();
+              stream.append(thoughtId + attempt, DetailKind.Reasoning, delta);
+            }
+          }, signal, thinking);
+        };
+        let answer: LocalChatAnswer;
+        try {
+          answer = await send(toolsAsText, "");
+        }
+        catch (error) {
+          if (toolsAsText || tools.length === 0 || !LocalToolText.isParseFailure(error))
+            throw error;
+          await stream.flushAsync();
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.toolTextNote, null, null));
+          toolsAsText = true;
+          answer = await send(true, "-again");
+        }
+        if (toolsAsText) {
+          const parsed = LocalToolText.parse(answer.content);
+          answer = { ...answer, content: parsed.text, toolCalls: parsed.calls };
+        }
         await stream.flushAsync();
         this.sources.noteTimings({ at: new Date().toISOString(), model: model.id, tools: tools.length, promptTokens: answer.promptTokens,
           completionTokens: answer.completionTokens, timings: answer.timings });
@@ -162,6 +202,30 @@ export class LocalAdapter implements IProviderAdapter {
       return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, sessionId, observed, null)
         : new TurnResult(TurnOutcome.Failed, sessionId, observed, FailureDescriber.describe(error));
     }
+    finally {
+      if (leased)
+        this.release();
+    }
+  }
+
+  private release(): void {
+    this.using -= 1;
+    if (this.using > 0)
+      return;
+    const waiting = this.drained;
+    this.drained = [];
+    for (const resume of waiting)
+      resume();
+  }
+
+  private static withToolText(history: readonly LocalChatMessage[], tools: readonly LocalChatTool[]): LocalChatMessage[] {
+    const text = LocalToolText.promptOf(tools);
+    const first = history[0];
+    const rest = history.map(t => t.role === "tool" ? { role: "user" as const, content: `Result of ${t.tool_call_id ?? "the tool"}:\n${t.content ?? ""}` }
+      : t.role === "assistant" && !Object.isUndefined(t.tool_calls) ? { role: "assistant" as const, content: [t.content ?? "", ...t.tool_calls.map(c =>
+        `<tool_call>\n${JSON.stringify({ name: c.function.name, arguments: LocalAdapter.parseArguments(c.function.arguments) })}\n</tool_call>`)].join("\n") } : t);
+    return first?.role === "system" ? [{ role: "system", content: `${first.content ?? ""}\n\n${text}` }, ...rest.slice(1)]
+      : [{ role: "system", content: text }, ...rest];
   }
 
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null> {
@@ -200,8 +264,14 @@ export class LocalAdapter implements IProviderAdapter {
       if (!Object.isNull(this.starting))
         await this.starting.catch(() => null);
       const server = this.server;
-      if (!Object.isNull(server) && server.isRunning && server.file === file)
+      if (!Object.isNull(server) && server.isRunning && server.file === file) {
+        this.using += 1;
         return server.address;
+      }
+      if (this.using > 0) {
+        await new Promise<void>(resume => this.drained.push(resume));
+        continue;
+      }
       if (Object.isNull(this.starting))
         break;
     }
@@ -211,6 +281,7 @@ export class LocalAdapter implements IProviderAdapter {
     this.starting = starting;
     try {
       this.server = await starting;
+      this.using += 1;
       return this.server.address;
     }
     finally {
