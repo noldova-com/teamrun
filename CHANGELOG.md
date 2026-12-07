@@ -11,6 +11,12 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **Azure DevOps:** TeamRun ships Git's Azure DevOps module, so Settings › Accounts and hosts offers Azure DevOps, with a sign-in by Microsoft account or by personal access token, and a repository on Azure DevOps shows its branch's pull request and checks, the pull request's page and your work items (#714).
 
+### Changed
+
+- **Working line at a reply's end:** with Show only a reply's last text off, a running reply's "Working for" line and live step sit at the reply's end, under its newest text or step and just above its time and Stop row, so new texts and steps appear above them; a finished reply's "Worked for" line stays there too.
+  Replies that a background task's end woke, joined to the reply they continue, share one line at the end of the last of them.
+  With the setting on, the line stays at the reply's top, as before (#707).
+
 ### Fixed
 
 - **Git pane:** with no repository picked, a chat's Git pane opens on the repository its replies changed most recently, not on the first repository found in its folder, which can be a clone in a subfolder that the chat never changed; a repository you picked still wins, and a chat whose replies changed nothing opens as before (#700).
