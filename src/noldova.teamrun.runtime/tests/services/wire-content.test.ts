@@ -416,6 +416,23 @@ export class WireContentTests {
   }
 
   @TestMethod
+  public cutsTheLongestArraysFirstWhileNoneHoldsTheExcess(): void {
+    const numbers = (count: number): number[] => Array.from({ length: count }, (_, index) => index);
+    const payload = { a: numbers(90_000), b: numbers(120_000), c: numbers(100_000), d: numbers(100_000) };
+
+    const event = WireContent.eventOf(WireContentTests.approval(payload).toJson());
+    const cut = Approval.fromJson(event).payload;
+    const kept = WireContentTests.fieldOf(cut, "a");
+
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "b"]), length: 120_000 }, { path: ContentClip.pathOf(["payload", "c"]), length: 100_000 },
+      { path: ContentClip.pathOf(["payload", "a"]), length: 90_000 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.areEqual("[[],[]]", JSON.stringify([WireContentTests.fieldOf(cut, "b"), WireContentTests.fieldOf(cut, "c")]));
+    Assert.areEqual(JSON.stringify(payload.d), JSON.stringify(WireContentTests.fieldOf(cut, "d")));
+    Assert.isTrue(Array.isArray(kept) && kept.length > 0 && kept.length < 90_000);
+  }
+
+  @TestMethod
   public leavesAnApprovalOverThePageLengthWithNothingUnderItsPayloadToCutAsItIs(): void {
     const options = Array.from({ length: 20_000 }, (_, index) => new ApprovalOption(`o${String(index)}`, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once));
     const approval = new Approval("a1", "m1", ApprovalKind.FileChange, "Write", "Write a.txt", null, options, ApprovalStatus.Pending, null, "t", null).toJson();
