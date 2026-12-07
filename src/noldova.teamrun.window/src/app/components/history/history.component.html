@@ -26,6 +26,7 @@ LICENSE file in the root directory of this source tree.
       } @else {
         <nol-teamrun-history-message [message]="shownOf(item)" [groups]="groups()" [labelId]="labelId" [flashStart]="item.id === flashRowId() ? flashStart() : null"
           [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"
+          [revealsText]="item.id === flashRowId() ? flashText() : null"
           [flashedSteerId]="item.id === flashRowId() && item.id !== flashId() ? flashId() : null"
           [awaitsFlash]="item.id === flashRowId() && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" (flashReady)="startFlash()" />
       }

@@ -93,7 +93,7 @@ describe("ConversationActions", () => {
   });
 
   it("opens a search hit's chat with its place and shows the hit's message in it", async () => {
-    const showing = ConversationActions.show(context, store, new ConversationSearchHit("c1", "p1", "First", "m1", "hello", SampleData.timestamp, 0));
+    const showing = ConversationActions.show(context, store, new ConversationSearchHit("c1", "p1", "First", "m1", "hello", SampleData.timestamp, 0), null);
     const marked = store.markedConversationId();
     await showing;
 

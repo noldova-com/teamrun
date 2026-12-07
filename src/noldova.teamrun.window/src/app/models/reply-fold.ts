@@ -14,4 +14,9 @@ export class ReplyFold {
     this.isLastTextOnly = isLastTextOnly;
     this.foldedKeys = foldedKeys;
   }
+
+  public withNewFolds(wanted: ReplyFold, lastKey: number): ReplyFold {
+    const added = [...wanted.foldedKeys].filter(t => t > lastKey);
+    return !this.isLastTextOnly || !wanted.isLastTextOnly || added.length === 0 ? this : new ReplyFold(true, new Set([...this.foldedKeys, ...added]));
+  }
 }

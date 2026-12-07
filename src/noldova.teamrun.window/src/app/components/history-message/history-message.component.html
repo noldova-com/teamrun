@@ -136,7 +136,7 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <nol-teamrun-activity-block [message]="message()" [entries]="stepEntries()" [rootPath]="rootPath()" [expansion]="state().expansion"
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()"
-        [shellRuns]="runsShell()" [revealStep]="revealsStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
+        [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
         (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event)" />
     }
   </ng-template>
@@ -150,7 +150,7 @@ LICENSE file in the root directory of this source tree.
         @if (isRunOpen(segment.key)) {
           <nol-teamrun-activity-block [message]="message()" [entries]="segment.entries" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
-            [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [shellRuns]="runsShell()" [revealStep]="revealsStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
+            [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
             (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" />
         }
       }

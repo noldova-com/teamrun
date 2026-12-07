@@ -89,6 +89,7 @@ import { MarkdownImageSource } from "../../models/markdown-image-source";
 import { MessageControlState } from "../../models/message-control-state";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyFold } from "../../models/reply-fold";
+import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
 import type { ReplyStats } from "../../models/reply-stats";
@@ -177,6 +178,7 @@ export class HistoryMessageComponent implements OnInit {
   public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
   public readonly revealsPlan: InputSignal<boolean> = input<boolean>(false);
   public readonly revealsStep: InputSignal<number | null> = input<number | null>(null);
+  public readonly revealsText: InputSignal<string | null> = input<string | null>(null);
   public readonly awaitsFlash: InputSignal<boolean> = input<boolean>(false);
   public readonly flashedSteerId: InputSignal<string | null> = input<string | null>(null);
   public readonly replyRow: InputSignal<number | null> = input<number | null>(null);
@@ -230,6 +232,7 @@ export class HistoryMessageComponent implements OnInit {
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
   protected readonly timedSegments: Signal<readonly TimedSegment[]> = computed(() => this.segments().flatMap(t =>
     (Object.isNull(t.detail) ? t.entries.map(u => u.detail) : [t.detail]).slice(0, 1).map(u => new TimedSegment(t.key, Date.parse(u.createdAt)))));
+  protected readonly revealedStep: Signal<number | null> = computed(() => this.revealsStep() ?? this.formatter.textStepOf(this.message(), this.revealsText()));
   protected readonly hasActivity: Signal<boolean> = computed(() => this.activitySegments().length > 0);
   protected readonly isActivityOpen: Signal<boolean> = computed(() => {
     const head = this.head();
@@ -237,23 +240,29 @@ export class HistoryMessageComponent implements OnInit {
   });
   private readonly foldable: Signal<ReadonlySet<number>> = computed(() => {
     const segments = this.segments();
-    const lastActivity = ChatDetails.lastTextOnly() ? segments.findLastIndex(t => t.kind === SegmentKind.Activity) : -1;
-    return new Set(segments.filter((t, index) => index < lastActivity && t.detail?.kind === DetailKind.Text).map(t => t.key));
+    const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive() ? segments.length : segments.findLastIndex(t => t.kind === SegmentKind.Activity);
+    return new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key));
   });
-  protected readonly fold: Signal<ReplyFold> = linkedSignal({
-    source: () => ({ id: this.message().id, fold: new ReplyFold(ChatDetails.lastTextOnly(), this.foldable()), isReaderAtEnd: this.isReaderAtEnd() }),
-    computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? source.fold : previous.value
+  protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
+    source: () => new ReplyFoldSource(this.message().id, new ReplyFold(ChatDetails.lastTextOnly(), this.foldable()), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
+    computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? source.fold
+      : previous.value.withNewFolds(source.fold, previous.source.lastKey)
   });
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t => this.fold().foldedKeys.has(t.key)
     ? [new ActivityEntry(t.requiredDetail, null)] : t.kind === SegmentKind.Activity ? t.entries : []));
+  private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
+    const last = this.segments().at(-1);
+    return last?.kind === SegmentKind.Activity && this.isRunOpen(last.key);
+  });
   protected readonly latestStep: Signal<ActivityStep | null> = computed(() => {
     const running = this.runningMember();
-    if (Object.isNull(running) || !ChatDetails.liveStep() || (this.fold().isLastTextOnly ? this.isActivityOpen() : this.state().openRuns().size > 0))
+    if (Object.isNull(running) || !ChatDetails.liveStep() || (this.fold().isLastTextOnly ? this.isActivityOpen() : running === this.message() && this.isLiveRunOpen()))
       return null;
     if (running === this.message())
       return this.formatter.latestStepOf(running, this.stepEntries(), this.rootPath(), this.areStepsGrowing());
     const segments = this.formatter.segments(running);
-    return this.formatter.latestStepOf(running, segments.flatMap(t => t.kind === SegmentKind.Activity ? t.entries : []), this.rootPath(),
+    return this.formatter.latestStepOf(running, segments.flatMap(t => t.kind === SegmentKind.Activity ? t.entries
+      : this.fold().isLastTextOnly && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []), this.rootPath(),
       segments.at(-1)?.kind === SegmentKind.Activity);
   });
   protected readonly edits: Signal<readonly FileEdit[]> = computed(() => new FileChangeReader().editedFilesOf(this.message()));
@@ -450,13 +459,15 @@ export class HistoryMessageComponent implements OnInit {
       untracked(() => this.store.rememberMessageControls(id, state, this.message().conversationId));
     });
     effect(() => {
-      const step = this.revealsStep();
+      const step = this.revealedStep();
       const state = this.state();
       if (Object.isNull(step) || Object.isNull(this.flashStart()))
         return;
-      const runs = this.activitySegments().filter(t => t.key <= step).slice(-1).map(t => t.key);
+      const runs = this.segments().filter(t => t.key <= step).slice(-1).filter(t => t.kind === SegmentKind.Activity).map(t => t.key);
+      const isFolded = runs.length > 0 || this.fold().foldedKeys.has(step);
       untracked(() => {
-        state.activityChoice.set(true);
+        if (isFolded)
+          state.activityChoice.set(true);
         state.openRuns.update(t => runs.every(u => t.has(u)) ? t : new Set([...t, ...runs]));
         state.expansion.activity.update(t => t.has(step) ? t : new Set([...t, step]));
       });
@@ -827,7 +838,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private copiedOf(message: Message): readonly MessageDetail[] {
-    return this.isPerson() ? message.details.filter(t => t.kind === DetailKind.Text) : this.formatter.answers(message).filter(t => !this.fold().foldedKeys.has(t.sequence));
+    return this.isPerson() ? message.details.filter(t => t.kind === DetailKind.Text) : this.formatter.answers(message);
   }
 
   private copyTextOf(message: Message): string {
