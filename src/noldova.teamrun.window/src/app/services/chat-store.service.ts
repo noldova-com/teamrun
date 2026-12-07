@@ -2836,7 +2836,6 @@ export class ChatStoreService {
     const generation = ++this.selectionGeneration;
     this.requestedConversationId = conversationId;
     this.selectedConversationIdSignal.set(conversationId);
-    this.settleOpening(conversationId);
     this.announceShown();
     const window = this.holdWindow(conversationId);
     this.holdRequested(window);
@@ -2850,6 +2849,7 @@ export class ChatStoreService {
       this.deselectConversation();
       return;
     }
+    this.settleOpening(conversationId);
     this.selectedProjectIdSignal.set(conversation.projectId);
     this.requestedWindow = null;
     this.holdSelected(window);

@@ -2895,7 +2895,7 @@ describe("ChatStoreService", () => {
     await Wait.until(() => expect(store.selectedConversation()?.title).toBe("Fix the login page"));
   });
 
-  it("sends right after focus moves to another tab and leaves the shown page alone", async () => {
+  it("sends right after focus moves to another tab, selecting it before its page loads, and leaves the other chat alone", async () => {
     const untitled = (id: string): Conversation => new Conversation(id, "p1", "New chat", SampleData.timestamp, SampleData.timestamp);
     const opening = new DeferredResponse();
     const message = (id: string, conversationId: string, sequence: number): Message =>
@@ -2914,7 +2914,7 @@ describe("ChatStoreService", () => {
 
     const focusing = store.selectConversation("c1");
     expect(await store.send("Hello", settings, "c1")).toBe(true);
-    expect(store.selectedConversationId()).toBe("c2");
+    expect([store.selectedConversationId(), store.isHistoryLoaded("c1")]).toEqual(["c1", false]);
     expect(context.count(MethodName.MessagePage)).toBe(pages + 1);
     expect(store.conversation("c2")?.title).toBe("New chat");
     opening.resolve(SampleData.page([SampleData.userMessage], false, false).toJson());
@@ -6475,18 +6475,18 @@ describe("ChatStoreService", () => {
       second();
     });
 
-    it("selects the chat whose load failed again from Try again while it is still the one asked for", async () => {
+    it("keeps the chat whose load failed selected and loads it again from Try again while it is still the one asked for", async () => {
       await store.initialize();
       context.fail(MethodName.MessagePage, "The page is gone.");
       await store.conversationInView("c1");
       await Wait.until(() => expect(loads()).toEqual(["chat/c1"]));
-      expect(store.selectedConversationId()).toBeNull();
+      expect([store.selectedConversationId(), store.isHistoryLoaded("c1")]).toEqual(["c1", false]);
       context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
 
       await store.reload();
 
-      await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-      expect(loads()).toEqual([]);
+      await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
+      expect([store.selectedConversationId(), loads()]).toEqual(["c1", []]);
     });
 
     it("posts a chat whose existence couldn't be checked, and asks again from Try again", async () => {
