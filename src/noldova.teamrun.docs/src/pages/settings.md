@@ -27,7 +27,7 @@ Only providers that can name a chat are offered.
 
 ## Chat details
 
-Each switch shows or hides one of a reply's extra lines, in every chat at once, a running reply included; the rest of the reply stays as it is.
+Each switch changes how replies show, in every chat at once, a running reply included.
 
 - **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line.
   Off, a reply's **Working for** line and live step sit at the reply's end, under its newest text or step and just above its time and Stop row, and its **Worked for** line stays there once it ends.
