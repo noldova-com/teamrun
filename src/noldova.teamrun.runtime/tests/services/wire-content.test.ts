@@ -472,6 +472,20 @@ export class WireContentTests {
   }
 
   @TestMethod
+  public dropsTheClipsInsideWhatACutRemoves(): void {
+    const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
+    const approval = WireContentTests.approval({ ...keys, last: { first: "x".repeat(10_000), second: "y".repeat(10_000) } });
+
+    const event = WireContent.eventOf(approval.toJson());
+    const payload = Approval.fromJson(event).payload;
+
+    Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 100_001 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.isTrue(Object.isUndefined(WireContentTests.fieldOf(payload, "last")));
+    Assert.areEqual("[]", JSON.stringify(WireContentTests.fieldOf(event, "clips")));
+  }
+
+  @TestMethod
   public cutsThePayloadWholeWhenTheFinerCutsLeaveTheItemOverThePage(): void {
     const options = Array.from({ length: 20_000 }, (_, index) => new ApprovalOption(`o${String(index)}`, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once));
     const of = (payload: JsonValue): JsonObject => new Approval("a1", "m1", ApprovalKind.FileChange, "Write", "Write a.txt", payload, options,
