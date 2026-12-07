@@ -40,7 +40,9 @@ export class LocalSources {
   }
 
   public get serverFile(): string {
-    return join(this.folder, LocalResources.serverFolderName, process.platform === "win32" ? LocalResources.serverFileWindows : LocalResources.serverFilePosix);
+    const named = this.environment[LocalResources.serverFolderVariable];
+    const folder = Object.isUndefined(named) || named.trim().length === 0 ? join(this.folder, LocalResources.serverFolderName) : named;
+    return join(folder, process.platform === "win32" ? LocalResources.serverFileWindows : LocalResources.serverFilePosix);
   }
 
   public get pidFile(): string {

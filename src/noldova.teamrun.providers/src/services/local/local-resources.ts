@@ -10,6 +10,7 @@ export class LocalResources {
   public static readonly kindId: string = "local";
   public static readonly displayName: string = "Local models";
   public static readonly folderVariable: string = "NOLDOVA_MODELS_DIR";
+  public static readonly serverFolderVariable: string = "NOLDOVA_LLAMA_SERVER_DIR";
   public static readonly folderSegments: readonly string[] = [".noldova", "models"];
   public static readonly modelsFolderName: string = "models";
   public static readonly serverFolderName: string = "llama-server";
