@@ -1176,10 +1176,9 @@ describe("HistoryMessageComponent", () => {
 
   it("keeps a working reply's line, with its spinner, out of its footer, shows its time once, keeps its steps closed until asked and open after it ends, and runs its clock until it ends", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
-    const expanded = (): string | null => element().querySelector(".run-toggle")?.getAttribute("aria-expanded") ?? null;
 
     expect(textOf(".activity-label")).toBe("Working for 12s");
-    expect(expanded()).toBe("false");
+    expect(element().querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("false");
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     const times = (time: string): number => Required.of(element().textContent).split(time).length - 1;
     expect(element().querySelector(".nol-message-footer :is(.run-toggle, .activity-label, nol-spinner)")).toBeNull();
@@ -1198,7 +1197,7 @@ describe("HistoryMessageComponent", () => {
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)));
     expect(textOf(".activity-label")).toBe("Worked for 0s");
     expect(element().querySelector("nol-spinner")).toBeNull();
-    expect(expanded()).toBe("true");
+    expect(element().querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("true");
     expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
     expect([element().querySelector(".cancel"), footerEnd()]).toEqual([null, ["stats"]]);
     expect(clock.running).toBe(0);
@@ -1926,23 +1925,22 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     fixture.detectChanges();
 
-    const text = (): DOMRect => box(".activity-label");
     const spinner = (): DOMRect => box(".activity-line nol-spinner");
     const gap = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".activity-line"))).columnGap);
     expect(textOf(".activity-label")).toBe("Thinking… 12s");
     expect(box(".activity-label").bottom).toBeLessThanOrEqual(box(".nol-message-footer").top);
     expect(element().querySelector(".run-toggle")).toBeNull();
     expect(spinner().left).toBeCloseTo(box(".activity-line").left, 1);
-    expect(text().left - spinner().right).toBeCloseTo(gap, 1);
-    expect(Math.abs(middleOf(spinner()) - middleOf(text()))).toBeLessThanOrEqual(1);
-    const before = [box(".activity-line"), text()];
+    expect(box(".activity-label").left - spinner().right).toBeCloseTo(gap, 1);
+    expect(Math.abs(middleOf(spinner()) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
+    const before = [box(".activity-line"), box(".activity-label")];
     clock.advance(2_000);
     fixture.detectChanges();
     expect(textOf(".activity-label")).toBe("Thinking… 14s");
 
     await show(SampleData.withStatus(running, MessageStatus.Running, steps.slice(0, 1)));
     expect(textOf(".activity-label")).toBe("Working for 14s");
-    const afterSteps = [box(".activity-line"), text()];
+    const afterSteps = [box(".activity-line"), box(".activity-label")];
     for (let index = 0; index < afterSteps.length; index++) {
       const after = Required.of(afterSteps[index]);
       const earlier = Required.of(before[index]);
@@ -1950,7 +1948,7 @@ describe("HistoryMessageComponent", () => {
       expect(after.left).toBeCloseTo(earlier.left, 1);
       expect(after.height).toBeCloseTo(earlier.height, 1);
     }
-    expect(text().left - spinner().right).toBeCloseTo(gap, 1);
+    expect(box(".activity-label").left - spinner().right).toBeCloseTo(gap, 1);
 
     context.emit(EventName.ReplyThinking, new MessageIdParams(running.id).toJson());
     await fixture.whenStable();

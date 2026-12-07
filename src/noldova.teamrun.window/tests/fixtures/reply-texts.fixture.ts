@@ -13,7 +13,7 @@ export class ReplyTexts {
   private static readonly STEPS: string = "nol-teamrun-activity-block";
 
   public static outsideSteps(root: ParentNode): string[] {
-    return [...root.querySelectorAll(ReplyTexts.TEXT)].filter(t => t.closest(ReplyTexts.STEPS) === null).map(t => Required.of(t.textContent).trim());
+    return [...root.querySelectorAll(ReplyTexts.TEXT)].filter(t => Object.isNull(t.closest(ReplyTexts.STEPS))).map(t => Required.of(t.textContent).trim());
   }
 
   public static holding(root: ParentNode, phrase: string): HTMLElement | undefined {
@@ -23,6 +23,7 @@ export class ReplyTexts {
   public static startOf(text: Node): number {
     const range = document.createRange();
     range.selectNodeContents(text);
+
     return range.getBoundingClientRect().left;
   }
 }
