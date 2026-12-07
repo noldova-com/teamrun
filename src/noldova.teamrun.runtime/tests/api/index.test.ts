@@ -14,7 +14,7 @@ export class RuntimeApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     const expected = [
-      "TitleModelSetting", "AfterFirstAnswerMethod", "ChangeGuard", "ChangeSubjects", "ChangeView", "ChatPagesRemover", "ChatTerminalsCloser", "CommandTool", "ContentCut", "HeldCut", "DispatchedMethod", "EventForwarder", "FileShareMethod", "GrantedAttachmentMethod", "HopLimitSetting", "IdleCompactionSetting",
+      "TitleModelSetting", "AfterFirstAnswerMethod", "ChangeGuard", "ChangeSubjects", "ChangeView", "ChatPagesRemover", "ChatTerminalsCloser", "CommandTool", "DispatchedMethod", "EventForwarder", "FileShareMethod", "GrantedAttachmentMethod", "HopLimitSetting", "IdleCompactionSetting",
       "HostedMigrations", "InProcessCliContext", "LastingWorkReport", "MainProcessMethod", "McpHttpEndpoint", "McpHttpTransport", "MethodFailures", "MethodTool", "ModuleDatabaseConnection", "OutsideConnectionMethod", "OutsideSessions", "PermissionTitle",
       "ModuleDatabaseProvider", "ModuleDatabaseSession", "PanelTool", "PermissionAnswerer", "ProviderCreateMethod", "ProviderKindRegistryFactory", "ProviderUpdateMethod", "ReplyFailureNotices", "ReplyWork", "RequestedModeMethod", "Resources", "RuntimeAppDescriptions",
       "RuntimeCommandStarter", "RuntimePart", "RuntimeException", "RuntimePartException", "ProcessNotStartedException", "RuntimeProcessStarter", "RuntimeRememberedAppGrants", "RuntimeToolSession", "RuntimeToolSessions", "SendTool", "OrganizationPlaceTool", "OrganizationReadTool", "ReportTool", "ServedCalls", "SharedMcpAccounts", "SharedMcpOauth", "SubAgentTool",
