@@ -185,21 +185,21 @@ export class WireContent {
   }
 
   private static withHeld(container: ContentCut, held: readonly (readonly [ContentClip, number])[]): ContentCut {
-    const sizes = [...container.sizes];
-    for (const [clip, size] of held) {
+    const children = held.flatMap(([clip, size]): (readonly [number, number])[] => {
       const child = WireContent.childOf(container, clip);
-      if (!Object.isNull(child))
-        sizes[child] = (sizes[child] ?? 0) + size;
-    }
+      return Object.isNull(child) ? [] : [[child, size]];
+    });
+    if (children.length === 0)
+      return container;
+    const sizes = container.sizes.map((t, index) => children.reduce((sum, [child, size]) => child === index ? sum + size : sum, t));
     return new ContentCut(container.clip, container.value, sizes.reduce((sum, t) => sum + t, 2), sizes);
   }
 
   private static childOf(container: ContentCut, clip: ContentClip): number | null {
-    if (clip.path === container.clip.path || !clip.path.startsWith(container.clip.path))
+    if (!clip.path.startsWith(container.clip.path))
       return null;
     const child = clip.segments()[container.clip.segments().length];
-    const index = Object.isString(child) && !WireContent.isArray(container.value) ? Object.keys(container.value).indexOf(child) : child;
-    return Object.isNumber(index) && index >= 0 ? index : null;
+    return Object.isNumber(child) ? child : Object.keys(container.value).indexOf(String(child));
   }
 
   private static measuredOf(value: JsonValue, segments: readonly (string | number)[], found: ContentCut[]): number {
