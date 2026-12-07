@@ -7,6 +7,15 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+## 0.0.19
+
+### Changed
+
+- **Git:** TeamRun ships Git 0.0.33 with code-editor 0.0.7, whose diff document is easier to read, with its change actions in the gutter (noldova-com/git#369).
+- **Checkpoints:** TeamRun ships Checkpoints 0.0.17.
+- **Browser:** TeamRun ships browser 0.0.9.
+- **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.39, with which a copy of TeamRun you own on a Mac restarts to update without asking for an administrator's password (noldova-com/desktop#610).
+
 ## 0.0.18
 
 ### Added

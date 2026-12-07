@@ -5,6 +5,17 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.19
+
+*December 7, 2026*
+
+An easier diff document, and updates on a Mac without an administrator's password.
+
+- **An easier diff document.**
+  The diff a changed file opens is easier to read, with its change actions in the gutter.
+- **Updates on a Mac.**
+  Restart to update no longer asks for an administrator's password when TeamRun on your Mac is a copy you own.
+
 ## 0.0.18
 
 *December 6, 2026*
