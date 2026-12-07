@@ -929,7 +929,7 @@ describe("HistoryComponent", () => {
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
         expect(cutting.views()).toBe(3);
 
-        await cut("left-cut-end");
+        await cutting.cutAsync("left-cut-end");
 
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
         expect(cutting.views()).toBe(2);
