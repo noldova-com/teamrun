@@ -29,6 +29,7 @@ class ModeCheckingEngine implements Pick<IConversationEngine, "refuseRaisedModeA
 
   public refuseRaisedModeAsync(params: MessageSendParams): Promise<void> {
     this.checked.push(params.requested?.mode ?? "none");
+
     return Object.isNull(this.refusal) ? Promise.resolve() : Promise.reject(this.refusal);
   }
 }
@@ -71,7 +72,7 @@ export class RequestedModeMethodTests {
     const outside: JsonValue[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, null, t => {
       outside.push(t);
-      return (t as { text: unknown }).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
+      return MessageSendParams.fromJson(t).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
     });
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "acceptEdits"), "p1").toJson();
     const failing = new MessageSendParams("c1", "Fail", new RequestedSettings("fake", null, null), "p1").toJson();

@@ -174,7 +174,6 @@ export class OrganizationToolsTests {
   }
 }
 
-
 class SessionTokens implements ISenderTokens {
   public senderTokenOf(session: string): string | null {
     return session === "s1" ? "token-1" : null;

@@ -47,6 +47,7 @@ class SharingFiles implements IRuntimeFiles, Pick<IRuntimePartContext, "files"> 
 
   public shareAsync(file: string, request: RequestContext, options?: IFileShareOptions): Promise<string> {
     this.shares.push(new FileShare(file, request, options));
+
     return Object.isNull(this.refusal) ? Promise.resolve(SharingFiles.grant) : Promise.reject(this.refusal);
   }
 }

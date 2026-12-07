@@ -800,7 +800,6 @@ class FirstFindOrganizationService extends FakeOrganizationService {
   }
 }
 
-
 class MethodCase {
   public readonly scope: string;
   public readonly input: JsonObject;

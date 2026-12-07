@@ -140,6 +140,7 @@ export class GrantedAttachmentMethodTests {
 
   private static method(folder: string, granted: GrantedFiles, method: IMethodHandler | null = null, context: LoggingFiles = new LoggingFiles(granted)): GrantedAttachmentMethod {
     const wrapped = method ?? RecordingMethod.refusing(new Error("The test passes no inputs on."));
+
     return new GrantedAttachmentMethod(wrapped, context, new StoringEngine(folder));
   }
 

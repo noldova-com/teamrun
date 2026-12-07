@@ -32,6 +32,7 @@ export class RecordingMethod implements IMethodHandler {
 
   public handleAsync(request: RequestContext): Promise<JsonValue> {
     this.requests.push(request);
+
     return this.answer();
   }
 }

@@ -22,6 +22,7 @@ class SavedSecrets implements IModuleSecrets {
 
   public saveAsync(name: string, value: string): Promise<void> {
     this.saved.set(name, value);
+
     return Promise.resolve();
   }
 
@@ -31,6 +32,7 @@ class SavedSecrets implements IModuleSecrets {
 
   public removeAsync(name: string): Promise<void> {
     this.saved.delete(name);
+
     return Promise.resolve();
   }
 
