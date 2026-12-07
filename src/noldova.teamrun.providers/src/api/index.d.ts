@@ -12249,6 +12249,7 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind;
   public readonly modes: readonly ProviderMode[];
   public readonly defaultMode: string | null;
+  public readonly explorerMode: string;
   public readonly takesTeamRunTools: boolean;
   /**
    * @param environment The environment that names the models folder and the keys' variables.

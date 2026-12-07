@@ -11,21 +11,28 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { type ForkRequest, type IProviderAdapter, type ITurnListener, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart }
+import { ApprovalAsk, type ForkRequest, type IProviderAdapter, type ITurnListener, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart }
   from "@noldova/teamrun.core";
-import { AuthStatus, DetailKind, ForkedSession, ObservedSettings, type Provider, ProviderKind, type ProviderMode, ProviderModel, ProviderModelList }
-  from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AuthStatus, DetailKind, ForkedSession, ObservedSettings, type Provider, ProviderKind,
+  ProviderMode, ProviderModel, ProviderModelList } from "@noldova/teamrun.protocol";
+import { ShellDialect } from "../../enums/shell-dialect.js";
+import { ShellStep } from "../../models/shell-step.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LlamaServerProcess } from "./llama-server-process.js";
 import { type LocalChatMessage, LocalChatStream, type LocalChatTool } from "./local-chat-stream.js";
 import { LocalResources } from "./local-resources.js";
 import { type LocalModel, LocalSources } from "./local-sources.js";
+import { LocalTools } from "./local-tools.js";
 
 export class LocalAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false);
-  public readonly modes: readonly ProviderMode[] = [];
-  public readonly defaultMode: string | null = null;
+  public readonly modes: readonly ProviderMode[] = [
+    new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command."),
+    new ProviderMode(LocalResources.readOnlyMode, "Read only", "Reads files only; it can't change them or run commands.", false, true),
+    new ProviderMode(LocalResources.allowAllMode, "Allow all", "Changes files and runs commands without asking.", true)];
+  public readonly defaultMode: string | null = LocalResources.askMode;
+  public readonly explorerMode: string = LocalResources.readOnlyMode;
   public readonly takesTeamRunTools: boolean = true;
   private readonly sources: LocalSources;
   private server: LlamaServerProcess | null = null;
@@ -49,7 +56,7 @@ export class LocalAdapter implements IProviderAdapter {
     this.models = await this.sources.listAsync();
     const models = this.models.map((t, index) => new ProviderModel(t.id, t.name, t.description, LocalResources.thinkingLevels, index === 0, null, false,
       LocalResources.thinkingOff, LocalResources.thinkingNames));
-    return new ProviderModelList(models, true, models.length === 0);
+    return new ProviderModelList(models, true, models.length === 0, null, false, this.modes, this.defaultMode);
   }
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
@@ -72,10 +79,12 @@ export class LocalAdapter implements IProviderAdapter {
       if (request.attachments.length > 0)
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(request.attachments.length), null, null));
       const host = request.tools?.host ?? null;
-      const tools: LocalChatTool[] = Object.isNull(host) ? [] : (await host.listToolsAsync(signal)).map(t => ({
+      const mode = request.requested.mode ?? LocalResources.askMode;
+      const own = request.isolated ? [] : LocalTools.definitions(mode === LocalResources.readOnlyMode);
+      const tools: LocalChatTool[] = [...own, ...Object.isNull(host) ? [] : (await host.listToolsAsync(signal)).map(t => ({
         type: "function",
         function: { name: String(t["name"]), description: String(t["description"] ?? ""), parameters: t["inputSchema"] ?? { type: "object", properties: {} } }
-      }));
+      } satisfies LocalChatTool))];
       const address = await this.addressOf(model, signal);
       const key = this.sources.keyOf(model);
       const stream = new DeltaStream(listener, LocalResources.streamInterval);
@@ -101,25 +110,46 @@ export class LocalAdapter implements IProviderAdapter {
           ...answer.toolCalls.length === 0 ? {} : { tool_calls: answer.toolCalls.map(t => ({ id: t.id, type: "function", function: { name: t.name, arguments: t.arguments } })) }
         });
         LocalAdapter.writeHistory(folder, sessionId, history);
-        if (answer.toolCalls.length === 0 || Object.isNull(host))
+        if (answer.toolCalls.length === 0)
           break;
         for (const call of answer.toolCalls) {
           const input = LocalAdapter.parseArguments(call.arguments);
           const itemId = `${turnId}-tool-${call.id}`;
-          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, call.name, { tool: call.name, input, toolUseId: call.id }, itemId));
+          const ownTool = own.some(t => t.function.name === call.name);
+          const kind = ownTool ? LocalTools.kindOf(call.name) : null;
+          const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
+          const command = call.name === LocalTools.runCommand ? String(input["command"] ?? "") : null;
+          const shell = Object.isNull(command) ? {} : new ShellStep(command, process.platform === "win32" ? ShellDialect.PowerShell : ShellDialect.Posix).toJson();
+          const target = command ?? (Object.isString(input["path"]) ? input["path"] : null);
+          const summary = Object.isNull(target) ? call.name : `${call.name}: ${target.slice(0, 500)}`;
+          await listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input, toolUseId: call.id, ...shell }, itemId));
           let output: string;
           let isError = false;
-          try {
-            const result = await host.callToolAsync(call.name, input, signal);
-            output = LocalAdapter.textOf(result);
-            isError = result["isError"] === true;
-          }
-          catch (error) {
-            signal.throwIfAborted();
-            output = FailureDescriber.describe(error);
+          if (ownTool && !Object.isNull(kind) && mode === LocalResources.askMode && !await LocalAdapter.allowedAsync(listener, call.id, kind, call.name, summary, input, signal)) {
+            output = "The person denied this.";
             isError = true;
           }
-          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, call.name, { tool: call.name, input, toolUseId: call.id, output, isError }, itemId));
+          else if (ownTool) {
+            const result = await LocalTools.runAsync(call.name, input, request.workingDirectory, signal);
+            output = result.output;
+            isError = result.isError;
+          }
+          else if (Object.isNull(host)) {
+            output = `There's no tool ${call.name}.`;
+            isError = true;
+          }
+          else
+            try {
+              const result = await host.callToolAsync(call.name, input, signal);
+              output = LocalAdapter.textOf(result);
+              isError = result["isError"] === true;
+            }
+            catch (error) {
+              signal.throwIfAborted();
+              output = FailureDescriber.describe(error);
+              isError = true;
+            }
+          await listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input, toolUseId: call.id, ...shell, output, isError }, itemId));
           history.push({ role: "tool", tool_call_id: call.id, content: output });
         }
         LocalAdapter.writeHistory(folder, sessionId, history);
@@ -184,6 +214,14 @@ export class LocalAdapter implements IProviderAdapter {
     finally {
       this.starting = null;
     }
+  }
+
+  private static async allowedAsync(listener: ITurnListener, id: string, kind: ApprovalKind, tool: string, summary: string, input: JsonObject,
+    signal: AbortSignal): Promise<boolean> {
+    const ask = new ApprovalAsk(id, kind, tool, summary, { tool, input }, [
+      new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)]);
+    return await listener.onApprovalRequested(ask, signal) === LocalResources.allowDecision;
   }
 
   private sessionsFolder(provider: Provider | null): string {

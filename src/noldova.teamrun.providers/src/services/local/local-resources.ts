@@ -31,6 +31,11 @@ export class LocalResources {
   public static readonly streamInterval: number = 50;
   public static readonly maxSteps: number = 24;
   public static readonly thinkingOff: string = "off";
+  public static readonly askMode: string = "ask";
+  public static readonly readOnlyMode: string = "read-only";
+  public static readonly allowAllMode: string = "allow-all";
+  public static readonly allowDecision: string = "allow";
+  public static readonly denyDecision: string = "deny";
   public static readonly effortModels: RegExp = /gpt-oss/iu;
   public static readonly thinkingOn: string = "on";
   public static readonly thinkingLevels: readonly string[] = ["off", "on"];
