@@ -48,7 +48,7 @@ interface IShellCommands {
 
 const SH: IShellCommands = {
   run: (shellFile, programFile, beatFile) =>
-    `echo e2e-ran; echo $$ > ${shellFile}; sh -c 'trap "exit 130" INT; echo $$ > ${programFile}; i=0; while :; do i=$((i+1)); echo $i > ${beatFile}.tmp && mv ${beatFile}.tmp ${beatFile}; sleep 0.2; done'`,
+    `echo e2e-ran; echo $$ > ${shellFile}; sh -c 'trap "trap - INT; kill -INT $$" INT; echo $$ > ${programFile}; i=0; while :; do i=$((i+1)); echo $i > ${beatFile}.tmp && mv ${beatFile}.tmp ${beatFile}; sleep 0.2; done'`,
   writePid: file => `echo $$ > ${file}`
 };
 
