@@ -90,7 +90,7 @@ export class MessagesService implements IMessagesService {
     let current = item;
     for (const segment of segments)
       current = Array.isArray(current) ? Object.isNumber(segment) ? current[segment] : undefined
-        : typeof current === "object" && current !== null && Object.isString(segment) ? Object.entries(current).find(([key]) => key === segment)?.[1] : undefined;
+        : Object.isObject(current) && Object.isString(segment) ? Object.entries(current).find(([key]) => key === segment)?.[1] : undefined;
     return current;
   }
 

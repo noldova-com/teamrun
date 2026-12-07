@@ -28,6 +28,8 @@ import {
   AttachmentReadParams,
   BackgroundTask,
   BackgroundTaskStatus,
+  ContentClip,
+  ContentRange,
   ContextUsage,
   Conversation,
   ConversationIdParams,
@@ -135,6 +137,7 @@ import { BackgroundTaskStoreService } from "../../../../src/app/services/backgro
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
+import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
@@ -546,6 +549,108 @@ describe("HistoryMessageComponent", () => {
     expect(alone).toEqual([[Resources.editedFilesGlyph, title, "+1-1"], ["src.ts"]]);
     expect([withLog, markedFalse]).toEqual([alone, alone]);
     expect(element().querySelector("nol-teamrun-edited-files")).toBeNull();
+  });
+
+  it("notes under a clipped answer how much of it shows, says it loads the rest while it reads, offers Retry when the read fails, and shows the whole answer once read", async () => {
+    const clipped = new MessageDetail(1, DetailKind.Text, "Start", null, SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [clipped]);
+    const read = new DeferredResponse();
+    const reads = [read];
+    context.answer(MethodName.MessageContentRead, () => reads.shift()?.promise ?? new ContentRange("Start and the rest.", 19, true).toJson());
+    render(reply);
+    await Wait.until(() => expect(textOf(".clipped-note")).toBe(Resources.loadingRestLabel));
+    const loading = element().querySelector(".clipped-retry");
+
+    read.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(textOf(".clipped-note .nol-teamrun-note-line-text")).toBe("Showing the first 5 of 300,000 characters.");
+    });
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Start"), MarkdownWait.coldImport);
+    const retry = one(".clipped-retry");
+    const look = [retry.textContent?.trim(), retry.classList.contains("nol-button-text"), one(".clipped-note").getAttribute("role")];
+    const startGap = box(".clipped-note").left - box(".nol-markdown-view").left;
+    const topGap = box(".clipped-note").top - box(".nol-markdown-view").bottom;
+    await click(retry);
+    await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.text).toBe("Start and the rest."));
+    await show(TestBed.inject(ClippedContentService).withLoaded(reply));
+
+    expect(loading).toBeNull();
+    expect(look).toEqual([Resources.retryLabel, true, "status"]);
+    expect(startGap).toBeCloseTo(0, 1);
+    expect(topGap).toBeGreaterThanOrEqual(0);
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Start and the rest."), MarkdownWait.coldImport);
+    expect(element().querySelector(".clipped-note")).toBeNull();
+  });
+
+  it("copies a clipped answer whole by reading the rest first, and copies nothing and says so while the rest can't be read", async () => {
+    const clipped = new MessageDetail(1, DetailKind.Text, "Start", null, SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["text"]), 19)]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [clipped]);
+    let reads = 0;
+    context.answer(MethodName.MessageContentRead, () => ++reads <= 2 ? Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"))
+      : new ContentRange("Start and the rest.", 19, true).toJson());
+    render(reply);
+    const writer = clipboard();
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(element().querySelector(".clipped-retry")).not.toBeNull();
+    });
+
+    await click(one(".nol-message-copy"));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(one(".nol-message-copy").getAttribute("aria-label")).toBe("Couldn't copy");
+    });
+    const refused = [...writer.texts];
+    await click(one(".nol-message-copy"));
+
+    await Wait.until(() => expect(writer.texts).toEqual(["Start and the rest."]));
+    expect(refused).toEqual([]);
+  });
+
+  it("loads a clipped diff of a reply's files on its own, notes it loads the rest, and offers Retry when the read fails", async () => {
+    const diff = "@@ -1 +1 @@\n-let a\n+let a;\n";
+    const change = new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["D:\\repo\\src.ts"], status: "completed", source: "workingTree",
+      changes: [{ path: "D:\\repo\\src.ts", kind: "update", diff: diff.slice(0, 12) }] }, SampleData.timestamp, null,
+    [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), diff.length)]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [change, detail(2, DetailKind.Text, "Done.")]);
+    const read = new DeferredResponse();
+    const reads = [read];
+    context.answer(MethodName.MessageContentRead, () => reads.shift()?.promise ?? new ContentRange(diff, diff.length, true).toJson());
+    render(reply);
+    await Wait.until(() => expect(textOf(".clipped-note")).toBe(Resources.loadingRestLabel));
+
+    read.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect(textOf(".clipped-note .nol-teamrun-note-line-text")).toBe(Resources.clippedDiffsNote);
+    });
+    await click(one(".clipped-retry"));
+    await Wait.until(() => expect(TestBed.inject(ClippedContentService).withLoaded(reply).details[0]?.clips).toEqual([]));
+    await show(TestBed.inject(ClippedContentService).withLoaded(reply));
+
+    expect(element().querySelector(".clipped-note")).toBeNull();
+    expect(textOf("nol-teamrun-edited-files .header .added")).toBe("+1");
+  });
+
+  it("notes under a clipped plan and a clipped error that they show only their first part, says it loads the rest while it reads, and offers Retry when the read fails", async () => {
+    const plan = new MessageDetail(0, DetailKind.Plan, "Move the cache", new ReplyPlan([], null, "## Move the cache").toJson(), SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "text"]), 300_000)]);
+    const error = new MessageDetail(1, DetailKind.Error, "The provider", null, SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);
+    const read = new DeferredResponse();
+    context.answer(MethodName.MessageContentRead, () => read.promise);
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [plan, error]));
+    await Wait.until(() => expect([...element().querySelectorAll(".clipped-note .nol-teamrun-note-line-text")].map(t => t.textContent?.trim()))
+      .toEqual([Resources.loadingRestLabel, Resources.loadingRestLabel]));
+
+    read.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => {
+      fixture.detectChanges();
+      expect([...element().querySelectorAll(".clipped-note .nol-teamrun-note-line-text")].map(t => t.textContent?.trim()).sort())
+        .toEqual(["Showing the first 12 of 300,000 characters.", Resources.clippedPlanNote].sort());
+    });
+
+    expect(element().querySelectorAll(".clipped-retry")).toHaveLength(2);
   });
 
   describe("the text a working reply writes between its steps", () => {
