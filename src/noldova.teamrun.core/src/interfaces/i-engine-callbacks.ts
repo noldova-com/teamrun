@@ -7,12 +7,13 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Conversation, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, ProviderMode, RequestedSettings,
-  Teammate } from "@noldova/teamrun.protocol";
+import type { Conversation, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provider, ProviderMode,
+  RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ReplyMode } from "../models/reply-mode.js";
 import type { ReplyWork } from "../models/reply-work.js";
 import type { SendAllowance } from "../models/send-allowance.js";
+import type { SharedMcpSelection } from "../models/shared-mcp-selection.js";
 import type { WorkFolder } from "../models/work-folder.js";
 
 export interface IEngineCallbacks {
@@ -37,4 +38,9 @@ export interface IEngineCallbacks {
   endSending(chatId: string): void;
   track(chatId: string, work: Promise<void>): void;
   settleSafelyAsync(conversationId: string, settleAsync: () => Promise<void>): Promise<void>;
+  sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string): Promise<SharedMcpSelection>;
+  extraFoldersOfAsync(conversation: Conversation, main: string): Promise<readonly string[]>;
+  sendWakesAsync(conversationId: string): Promise<void>;
+  changeWork(): void;
+  requireTurn(token: string): ReplyWork;
 }
