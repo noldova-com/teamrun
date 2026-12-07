@@ -112,7 +112,7 @@ test("Settings' Browser Links page lines up with Settings' other pages and keeps
       const group = row.getByRole("radiogroup", { name: choice.title });
       await expect(group.getByRole("radio")).toHaveText([...choice.options]);
       await expect(group.getByRole("radio", { checked: true })).toHaveText(choice.chosen);
-      const [title, pills] = await Promise.all([ElementBox.ofAsync(row.locator(".nol-setting-row-title")), Promise.all((await group.getByRole("radio").all()).map(boxOf))]);
+      const [title, pills] = await Promise.all([ElementBox.ofAsync(row.locator(".nol-setting-row-title")), Promise.all((await group.getByRole("radio").all()).map(t => ElementBox.ofAsync(t)))]);
       ElementBox.expectAt(pills[0]?.left ?? Number.NaN, title.left, `${look.name}, ${choice.title}: the first option against the title`);
       expect(pills.map(t => t.top), `${look.name}, ${choice.title}: the options share one line`).toEqual(pills.map(() => pills[0]?.top));
     }
