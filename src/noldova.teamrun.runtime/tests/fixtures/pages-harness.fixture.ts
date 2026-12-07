@@ -9,7 +9,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type IModuleDatabase, type IToolDescriptor, type IToolHandler, Registration, ToolCall, ToolFailureException, type ToolResult } from "@noldova/desktop.runtime";
+import { type IModuleDatabase, type IModuleLog, type IToolDescriptor, type IToolHandler, Registration, ToolCall, ToolFailureException, type ToolResult } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { DataSource } from "@noldova/context.data";
 import type { SqlConnection } from "@noldova/context.data.sql";
@@ -53,7 +53,7 @@ export class FakePagesHost implements IPagesHost {
   }
 }
 
-export class PagesHarness implements IPageToolRegistry, Disposable {
+export class PagesHarness implements IPageToolRegistry, IModuleLog, Disposable {
   public static readonly show: string = "teamrun_show_page";
   public static readonly list: string = "teamrun_list_pages";
   public static readonly read: string = "teamrun_read_page";
@@ -93,7 +93,7 @@ export class PagesHarness implements IPageToolRegistry, Disposable {
   }
 
   public open(connection: SqlConnection): Pages {
-    this.pages = new Pages(connection, this.data, this.host, { write: t => this.lines.push(t) });
+    this.pages = new Pages(connection, this.data, this.host, this);
     this.pages.register("teamrun", this);
     return this.pages;
   }
@@ -101,6 +101,10 @@ export class PagesHarness implements IPageToolRegistry, Disposable {
   public register(descriptor: IToolDescriptor, handler: IToolHandler): Registration {
     this.handlers.set(descriptor.name, handler);
     return new Registration(() => undefined);
+  }
+
+  public write(message: string): void {
+    this.lines.push(message);
   }
 
   public handlerOf(name: string): IToolHandler {

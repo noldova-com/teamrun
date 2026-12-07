@@ -26,6 +26,7 @@ import type { IAppWindowChanges } from "../interfaces/i-app-window-changes.js";
 import type { IEventSubscriptions } from "../interfaces/i-event-subscriptions.js";
 import type { IMcpEndpointHost } from "../interfaces/i-mcp-endpoint-host.js";
 import { Resources } from "../resources.js";
+import { EventCallback } from "./event-callback.js";
 import type { McpHttpEndpoint } from "./mcp-http-endpoint.js";
 
 export class OutsideSessions implements IMcpEndpointHost {
@@ -294,7 +295,7 @@ export class OutsideSessions implements IMcpEndpointHost {
         ended.removeEventListener(Resources.abortEvent, done);
         resolve();
       };
-      const subscription = events.subscribe({ onEvent: done });
+      const subscription = events.subscribe(new EventCallback(done));
       ended.addEventListener(Resources.abortEvent, done);
     });
   }
