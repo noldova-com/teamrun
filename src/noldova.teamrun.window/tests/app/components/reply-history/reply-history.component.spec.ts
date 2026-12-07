@@ -538,10 +538,10 @@ describe("ReplyHistoryComponent", () => {
     element().style.display = "block";
     element().style.height = "300px";
     await store.conversationInView(SampleData.conversation.id);
-    const viewport = element().querySelector<HTMLElement>(".nol-virtual-list-viewport") as HTMLElement;
     const toggle = (row: number): HTMLElement | null => element().querySelector<HTMLElement>(`[data-nol-row='${String(row)}'] nol-teamrun-plan-card .header`);
     await Wait.until(() => expect(toggle(11)?.getAttribute("aria-expanded")).toBe("true"), MarkdownWait.coldImport);
     await settle();
+    const viewport = element().querySelector<HTMLElement>(".nol-virtual-list-viewport") as HTMLElement;
     viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight - 200;
     await settle();
@@ -757,7 +757,7 @@ describe("ReplyHistoryComponent", () => {
     const viewport = element().querySelector<HTMLElement>(".nol-virtual-list-viewport") as HTMLElement;
     const top = viewport.scrollTop;
 
-    row("Plan 4")?.querySelector<HTMLElement>("nol-teamrun-plan-card .header")?.click();
+    row("Plan 4")?.querySelector<HTMLElement>("nol-teamrun-plan-card .body")?.click();
     await settle();
     const focus = store.planFocus();
     expect(selected()).toEqual(["Plan 4"]);
@@ -1050,7 +1050,7 @@ describe("ReplyHistoryComponent", () => {
       AppearanceFixture.expectPixels(rect(secondMessage).right - rect(block).right, space);
       expect(rect(secondMessage).bottom - rect(block).bottom).toBeGreaterThanOrEqual(space - 0.5);
       expect([".nol-markdown-view", "nol-plan"].map(t => block?.contains(second?.querySelector(t) ?? null))).toEqual([true, true]);
-      expect([block?.querySelector(".chevron"), block?.querySelector(".header")?.hasAttribute("aria-expanded")]).toEqual([null, false]);
+      expect([block?.querySelector(".chevron")?.textContent?.trim(), block?.querySelector(".header")?.getAttribute("aria-expanded")]).toEqual([Resources.expandedIcon, "true"]);
       expect([firstMessage, secondMessage].map(t => t?.classList.contains("nol-message-selected"))).toEqual([true, false]);
       AppearanceFixture.expectPixels(Number.parseFloat(style(firstMessage).borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
       AppearanceFixture.expectPixels(Number.parseFloat(style(firstMessage).borderBottomRightRadius), AppearanceFixture.measureLook("radius-large"));

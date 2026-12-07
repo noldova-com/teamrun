@@ -544,6 +544,18 @@ describe("ReplyHistoryRowComponent", () => {
       expect([whenDone, nextRunning, plan.isOpen, plan.body !== null]).toEqual([false, true, true, true]);
     });
 
+    it("chooses the plan's reply as it folds or opens it from the header, as a click on the card did before it folded", async () => {
+      const plan = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
+      let chosen = 0;
+      fixture.componentInstance.chosen.subscribe(() => chosen++);
+      plan.toggle.click();
+      await fixture.whenStable();
+      plan.toggle.click();
+      await fixture.whenStable();
+
+      expect([chosen, plan.isOpen]).toEqual([2, true]);
+    });
+
     it("keeps a running plan the person folded and opened again open when it finishes", async () => {
       const plan = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
       plan.toggle.click();
