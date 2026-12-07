@@ -38,7 +38,7 @@ import type {
   ToolSession
 } from "@noldova/desktop.runtime";
 import type { Exception } from "@noldova/context.exceptions";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
   ConversationEngine,
@@ -1805,22 +1805,33 @@ export declare class SendTool implements IToolHandler {
    * refuse raises no request, and then fails as Core refuses it.
    * @param call The call.
    * @returns The send's result as JSON, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` when the session's turn has ended, the person's answer as `MethodFailures.ofDecision` gives it when they
-   * didn't allow it, `Stale` when Starts changed before the allow, and Core's failure as `MethodFailures.of` gives it.
+   * @throws ToolFailureException `Refused` when `chat_id` or `text` is blank or the session's turn has ended, the person's answer as
+   * `MethodFailures.ofDecision` gives it when they didn't allow it, `Stale` when Starts changed before the allow, and Core's failure as
+   * `MethodFailures.of` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 
   /**
-   * Sends the call's `text` to a chat, as `handleAsync` does, with the permission request naming the given tool.
+   * Reads a tool call's required string argument.
+   * @param input The call's arguments.
+   * @param name The argument's name.
+   * @returns The argument, which is not blank.
+   * @throws ToolFailureException `Refused`, with the message naming the argument, when it is missing, not a string, or blank.
+   */
+  public static readArgument(input: JsonReader, name: string): string;
+
+  /**
+   * Sends text to a chat, as `handleAsync` does, with the permission request naming the given tool.
    * @param call The call.
    * @param chatId The chat.
+   * @param text The text, which may mention teammates as `@<name>`.
    * @param tool The tool name the permission request's action names.
    * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
    * `teamrun_message_report`.
    * @returns The send's result.
    * @throws ToolFailureException as `handleAsync` does.
    */
-  public sendToAsync(call: ToolCall, chatId: string, tool: string, isWaking: boolean): Promise<JsonObject>;
+  public sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject>;
 }
 
 /**
@@ -1889,8 +1900,9 @@ export declare class ReportTool implements IToolHandler {
    * Opens the report's chat and sends to it, always waking the calling turn once the replies end.
    * @param call The call.
    * @returns The `organizationId`, `chatId` and `made` of the chat and the send's result as `sent`, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` for the default teammate; the method's failure as `MethodFailures.ofRefusable` gives it, such as a teammate
-   * that isn't a direct report; and the send's failures as `SendTool.sendToAsync` gives them.
+   * @throws ToolFailureException `Refused` for the default teammate, and for a blank `teammate_id`, `text` or given `organization_id`; the method's
+   * failure as `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report; and the send's failures as `SendTool.sendToAsync`
+   * gives them.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

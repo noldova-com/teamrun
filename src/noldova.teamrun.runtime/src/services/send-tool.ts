@@ -18,7 +18,7 @@ import {
   ToolResult,
   ToolRisk
 } from "@noldova/desktop.runtime";
-import type { JsonObject } from "@noldova/context.json";
+import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import "@noldova/context.core";
 import { type ISenderSends, type ISenderTokens, type ITeammatesService, Resources as CoreResources, type SendAsk } from "@noldova/teamrun.core";
 import { MentionResolver, MessageSendParams, TeammateMention } from "@noldova/teamrun.protocol";
@@ -42,16 +42,27 @@ export class SendTool implements IToolHandler {
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
-    const result = await this.sendToAsync(call, call.arguments[Resources.chatIdArgument] as string, Resources.sendMessageTool,
-      call.arguments[Resources.wakeWhenDoneArgument] === true);
+    const input = JsonReader.fromValue(call.arguments);
+    const result = await this.sendToAsync(call, SendTool.readArgument(input, Resources.chatIdArgument), SendTool.readArgument(input, Resources.textArgument),
+      Resources.sendMessageTool, call.arguments[Resources.wakeWhenDoneArgument] === true);
     return new ToolResult([ToolContent.fromText(JSON.stringify(result), Resources.formatToolOrigin(Resources.sendMessageTool))]);
   }
 
-  public async sendToAsync(call: ToolCall, chatId: string, tool: string, isWaking: boolean): Promise<JsonObject> {
+  public static readArgument(input: JsonReader, name: string): string {
+    try {
+      return input.readNonBlankString(name);
+    }
+    catch (error) {
+      if (error instanceof JsonException)
+        throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, error.message));
+      throw error;
+    }
+  }
+
+  public async sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject> {
     const token = this.senders.senderTokenOf(call.session);
     if (Object.isNull(token))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.noRunningTurn));
-    const text = call.arguments[Resources.textArgument] as string;
     const mentioned = MentionResolver.resolveTeammateText(text, (await this.teammates.listAsync()).map(t => new TeammateMention(t.id, t.name))).map(t => t.teammateId);
     const params = new MessageSendParams(chatId, text, null, null, [], mentioned, null, token, isWaking);
     const sendId = this.sends.announceSend(params);

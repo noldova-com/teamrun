@@ -7,9 +7,10 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { type IMethodHandler, MethodFailureException, PermissionDecision, type RequestContext, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
+import { type IMethodHandler, MethodFailureException, PermissionDecision, type RequestContext, ToolCall, ToolFailureCode,
+  ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type ISenderSends, type ISenderTokens, SendAsk } from "@noldova/teamrun.core";
 import { Department, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus, NodeType, Organization, OrganizationParent,
@@ -149,6 +150,22 @@ export class OrganizationToolsTests {
     Assert.areEqual("Denied", denied.failure.code);
     Assert.areEqual("1 1 1", `${opening.payloads.length} ${refusing.payloads.length} ${sends.abandoned.length}`);
     Assert.areEqual(0, sends.sent.length);
+  }
+
+  @TestMethod
+  @TestData("teammate_id", " ")
+  @TestData("text", "")
+  @TestData("organization_id", "")
+  public async refusesABlankArgumentOpeningAndSendingNothing(name: string, value: string): Promise<void> {
+    const handler = new RecordingMethod(() => Promise.resolve({ organizationId: "o1", chatId: "c7", made: false }));
+    const sends = new ScriptedSends();
+    const call = OrganizationToolsTests.callOf("c1/t1", { teammate_id: "t2", text: "Check this", [name]: value });
+
+    const failure = await Assert.throwsAsync(() => OrganizationToolsTests.toolOf(handler, sends).handleAsync(call), ToolFailureException);
+
+    Assert.areEqual(ToolFailureCode.Refused, failure.failure.code);
+    Assert.isTrue(failure.failure.message.includes(name), failure.failure.message);
+    Assert.areEqual("0 0", `${handler.payloads.length} ${sends.sent.length}`);
   }
 
   private static toolOf(handler: IMethodHandler, sends: ISenderSends): ReportTool {
