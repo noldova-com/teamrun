@@ -115,6 +115,41 @@
       ]
     },
     {
+      "name": "teamrun.readCut",
+      "summary": "Reads what was cut from a message's list or fields.",
+      "description": "Prints the entries of an array or the fields of an object cut from a message's detail to fit the page, as JSON, from an entry offset, as many as fit one read, and says the offset to read on from or that it reached the end. teamrun.listMessages names each cut with its path and detail. Long strings in what it prints show their first characters, and teamrun.messageContentRead reads them.",
+      "arguments": [
+        {
+          "name": "messageId",
+          "description": "The id of the message."
+        },
+        {
+          "name": "path",
+          "description": "The cut's path in the detail, such as $.\"payload\".\"cells\"."
+        }
+      ],
+      "options": [
+        {
+          "name": "detail",
+          "description": "The sequence of the detail that holds the cut.",
+          "type": "Number",
+          "required": true
+        },
+        {
+          "name": "offset",
+          "description": "The first entry to read.",
+          "type": "Number",
+          "default": 0
+        }
+      ],
+      "examples": [
+        {
+          "arguments": "m7 '$.\"payload\".\"cells\"' --detail 3 --offset 1000",
+          "description": "Reads the cells of message m7's detail 3 from entry 1,000."
+        }
+      ]
+    },
+    {
       "name": "teamrun.send",
       "summary": "Sends a message to a chat.",
       "description": "Sends the message as the app does, with @mentions naming teammates, and prints the ids of the message and of the replies it started, without waiting for them. When it names no teammate and no kind, the default teammate answers, not the responder chosen in the chat's composer, with the model, effort and provider given here in place of its own. Run from a teammate's process in a chat, it sends as that teammate and chat, and a chat whose reply is running starts it after.",
@@ -156,41 +191,6 @@
       ],
       "examples": [
         { "arguments": "c41a m7 --restore-files", "description": "Removes message m7 of chat c41a and those after it, and puts their files back." }
-      ]
-    },
-    {
-      "name": "teamrun.readCut",
-      "summary": "Reads what was cut from a message's list or fields.",
-      "description": "Prints the entries of an array or the fields of an object cut from a message's detail to fit the page, as JSON, from an entry offset, as many as fit one read, and says the offset to read on from or that it reached the end. teamrun.listMessages names each cut with its path and detail. Long strings in what it prints show their first characters, and teamrun.messageContentRead reads them.",
-      "arguments": [
-        {
-          "name": "messageId",
-          "description": "The id of the message."
-        },
-        {
-          "name": "path",
-          "description": "The cut's path in the detail, such as $.\"payload\".\"cells\"."
-        }
-      ],
-      "options": [
-        {
-          "name": "detail",
-          "description": "The sequence of the detail that holds the cut.",
-          "type": "Number",
-          "required": true
-        },
-        {
-          "name": "offset",
-          "description": "The first entry to read.",
-          "type": "Number",
-          "default": 0
-        }
-      ],
-      "examples": [
-        {
-          "arguments": "m7 '$.\"payload\".\"cells\"' --detail 3 --offset 1000",
-          "description": "Reads the cells of message m7's detail 3 from entry 1,000."
-        }
       ]
     },
     {
