@@ -10,9 +10,10 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
+import { DetailKind, type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
+  ButtonSize,
   ButtonVariant,
   type LinkOpenEvent,
   type MessageAuthor as Author,
@@ -22,7 +23,8 @@ import {
   MessageSelectionLook,
   MessageSlot,
   MessageSlotDirective,
-  MessageTimeFormat
+  MessageTimeFormat,
+  ToolCallOutputState
 } from "@noldova/ui.components.angular";
 
 import type { ActivityEntry } from "../../models/activity-entry";
@@ -30,6 +32,7 @@ import type { ReplyExpansion } from "../../models/reply-expansion";
 import { TakenChanges } from "../../models/taken-changes";
 import { Resources } from "../../../resources";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { CheckpointNoteDismissalsService } from "../../services/checkpoint-note-dismissals.service";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
@@ -38,21 +41,23 @@ import { ReplyLinksService } from "../../services/reply-links.service";
 import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ActivityBlockComponent } from "../activity-block/activity-block.component";
+import { CheckpointNoteComponent } from "../checkpoint-note/checkpoint-note.component";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { PlanCardComponent } from "../plan-card/plan-card.component";
 
 @Component({
   selector: "nol-teamrun-reply-history-row",
-  imports: [ActivityBlockComponent, ButtonComponent, EditedFilesComponent, MessageComponent, MessageSlotDirective, PlanCardComponent],
+  imports: [ActivityBlockComponent, ButtonComponent, CheckpointNoteComponent, EditedFilesComponent, MessageComponent, MessageSlotDirective, PlanCardComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   host: { "[class.nol-teamrun-reply-plan-row]": "panel() === planPanel" },
   templateUrl: "./reply-history-row.component.html",
-  styleUrl: "./reply-history-row.component.css"
+  styleUrls: ["../note-line.css", "./reply-history-row.component.css"]
 })
 export class ReplyHistoryRowComponent {
   private readonly history: ReplyHistoryService = inject(ReplyHistoryService);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly dismissals: CheckpointNoteDismissalsService = inject(CheckpointNoteDismissalsService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -78,6 +83,7 @@ export class ReplyHistoryRowComponent {
   protected readonly raisedSelection: MessageSelectionLook = MessageSelectionLook.Raised;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly loading: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly message: Signal<Message> = computed(() => this.clipped.withLoaded(this.details() ?? this.summary().preview));
@@ -85,8 +91,11 @@ export class ReplyHistoryRowComponent {
   protected readonly activityFiles: Signal<readonly FileChangeSummary[]> = computed(() => this.summary().files.filter(t => !t.commandOutput));
   protected readonly edits: Signal<readonly FileEdit[] | null> = computed(() => {
     const details = this.details();
-    return Object.isNull(details) ? null : new FileChangeReader().editsOf(details);
+    return Object.isNull(details) ? null : new FileChangeReader().editsOf(this.message());
   });
+  protected readonly clippedChanges: Signal<readonly number[]> = computed(() => Object.isNull(this.details()) ? []
+    : this.message().details.filter(t => t.kind === DetailKind.FileChange && t.clips.length > 0).map(t => t.sequence));
+  protected readonly isClippedFailed: Signal<boolean> = computed(() => this.clipped.stateOf(this.message().id, this.clippedChanges()) === ToolCallOutputState.Failed);
   protected readonly author: Signal<string> = computed(() => this.formatter.authorLabel(this.summary().preview, this.store.kinds(), this.store.providers()));
   protected readonly replyAuthor: Signal<Author> = computed(() =>
     this.formatter.replyAuthor(this.summary().preview, this.store.kinds(), this.store.providers(),
@@ -105,6 +114,8 @@ export class ReplyHistoryRowComponent {
   protected readonly stats: Signal<string | null> = computed(() => this.panel() === ReplyPanel.Activity && !this.formatter.isActive(this.summary().preview)
     ? this.usage.replyStats(this.summary().preview) : null);
   protected readonly changesNotes: Signal<readonly string[]> = computed(() => this.formatter.changesNotesOf(this.summary().preview));
+  protected readonly showsTooLargeNote: Signal<boolean> = computed(() => this.formatter.showsTooLargeNote(this.summary().preview)
+    && !this.dismissals.isDismissed(this.summary().preview.id));
   protected readonly expansion: Signal<ReplyExpansion> = computed(() => this.history.expansionOf(this.summary().preview.id));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
   protected readonly isOpen: Signal<boolean> = computed(() => this.expansion().activity().size + this.expansion().files().size > 0);
@@ -167,6 +178,14 @@ export class ReplyHistoryRowComponent {
 
   protected openFile(target: string): void {
     this.links.openFile(target, this.message(), this.rootPath());
+  }
+
+  protected retryClipped(): void {
+    void this.clipped.loadAsync(this.message(), this.clippedChanges());
+  }
+
+  protected dismissTooLargeNote(): void {
+    this.dismissals.dismiss(this.summary().preview.id);
   }
 
   protected retry(): void {

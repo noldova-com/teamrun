@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { DetailKind, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, Provenance, ReplyPanel,
+import { ContentClip, ContentRange, DetailKind, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, Provenance, ReplyPanel,
   ReplyPlan, ReplySummary, ReplyUsage } from "@noldova/teamrun.protocol";
 import { DefaultTheme, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -32,6 +32,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
+import { TooLargeNoteCase } from "../../../fixtures/too-large-note-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ReplyHistoryRowComponent", () => {
@@ -379,6 +380,29 @@ describe("ReplyHistoryRowComponent", () => {
     expect(context.count(MethodName.MessageDetails)).toBe(1);
   });
 
+  it("loads a clipped diff once its details are read, notes it loads the rest, offers Retry when the read fails, and shows the whole diff once read", async () => {
+    const plain = edited("r1", "D:\\repo\\a.ts", "la");
+    const reply = plain.withDetails([new MessageDetail(0, DetailKind.FileChange, "Edit: D:\\repo\\a.ts",
+      { tool: "Edit", input: { file_path: "D:\\repo\\a.ts", old_string: "a", new_string: "la" } }, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "input", "new_string"]), 4)])]);
+    const content = pending();
+    const contents = [content.promise];
+    context.answer(MethodName.MessageContentRead, () => contents.shift() ?? new ContentRange("late", 4, true).toJson());
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    await click("nol-teamrun-edited-files button.name");
+    await Wait.until(() => expect(element().querySelector(".clipped-note")?.textContent?.trim()).toBe(Resources.loadingRestLabel));
+
+    content.reject(new Error("Gone."));
+    await Wait.until(() => expect(element().querySelector(".clipped-note .nol-teamrun-note-line-text")?.textContent?.trim()).toBe(Resources.clippedDiffsNote));
+    const retry = within(element(), ".clipped-retry");
+    const look = [retry.textContent?.trim(), retry.classList.contains("nol-button-text")];
+    await click(".clipped-retry");
+
+    await Wait.until(() => expect(element().querySelector(".diff")?.textContent ?? "").toContain("+late"));
+    expect(look).toEqual([Resources.retryLabel, true]);
+    expect(element().querySelector(".clipped-note")).toBeNull();
+  });
+
   it("shows only the open details of the reply it shows now, whichever reply's answer comes last, and their whole paths when no project is open", async () => {
     const earlier = edited("r1", "D:\\repo\\earlier.ts", "early");
     const later = edited("r2", "D:\\repo\\later.ts", "late");
@@ -511,6 +535,44 @@ describe("ReplyHistoryRowComponent", () => {
     await show(SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
       SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, []));
     expect(copied()).toBeNull();
+  });
+
+  describe("when no checkpoint was taken because the folder is too large", () => {
+    afterEach(() => localStorage.removeItem(Resources.dismissedCheckpointNotesStorageKey));
+
+    it("shows its card in the Changes panel in place of its text, the reply's other notes as text, and neither card nor text in a later reply that repeats it", async () => {
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
+
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element())]).toEqual([1, [TooLargeNoteCase.outsideText]]);
+      await show(TooLargeNoteCase.reply("r2", true));
+
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element())]).toEqual([0, [TooLargeNoteCase.outsideText]]);
+      fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+      await show(TooLargeNoteCase.reply("r1", false));
+
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(0);
+    });
+
+    it("hides a dismissed card for good, the reply's other notes staying, and still shows another reply's", async () => {
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
+      within(element(), ".nol-teamrun-checkpoint-note-dismiss").click();
+      await fixture.whenStable();
+
+      expect([TooLargeNoteCase.cardsIn(element()), TooLargeNoteCase.notesIn(element()), localStorage.getItem(Resources.dismissedCheckpointNotesStorageKey)])
+        .toEqual([0, [TooLargeNoteCase.outsideText], "[\"r1\"]"]);
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, ReplyHistoryService, provideMarkdown()]
+      });
+      history = TestBed.inject(ReplyHistoryService);
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
+
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(0);
+      await show(TooLargeNoteCase.reply("r2", false));
+
+      expect(TooLargeNoteCase.cardsIn(element())).toBe(1);
+    });
   });
 
   describe.each([

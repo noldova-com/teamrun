@@ -242,7 +242,8 @@ export class WakeRepliesTests {
 
     Assert.areEqual(JSON.stringify([[
       [DetailKind.Note, "Started when a background task ended.", { source: "wake" }],
-      [DetailKind.Note, Resources.checkpointNotTakenNote, { source: Resources.workingTreeSource, changesNote: true, partialEvidence: true }],
+      [DetailKind.Note, Resources.formatCheckpointNotTakenNote("FolderMissing"),
+        { source: Resources.workingTreeSource, changesNote: true, partialEvidence: true, checkpointReason: "FolderMissing" }],
       [DetailKind.Command, "> npm test", { command: "npm test" }]
     ]]), JSON.stringify(woken.map(t => t?.details.map(u => [u.kind, u.text, u.payload]))));
   }

@@ -7,7 +7,10 @@
  */
 
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { Conversation, ConversationListParams, DetailKind, type Message, MessagePage, MessagePageParams, MethodName, ProjectListing } from "@noldova/teamrun.protocol";
+import {
+  ContentClip, Conversation, ConversationListParams, DetailKind, type Message, type MessageDetail, MessagePage, MessagePageParams, MethodName, ProjectListing,
+  Resources as ProtocolResources
+} from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -39,9 +42,14 @@ export class MessagesCommand extends TeamRunCommand {
   }
 
   private static describe(message: Message, titles: ReadonlyMap<string, string>): string {
-    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.wordSeparator);
+    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => MessagesCommand.textOf(t)).join(Resources.wordSeparator);
     const sender = message.sender;
     const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.conversationId) ?? null);
     return Resources.formatMessage(message, author, text);
+  }
+
+  private static textOf(detail: MessageDetail): string {
+    const clip = detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField]));
+    return Object.isUndefined(clip) ? detail.text : Resources.formatClippedText(detail.text, detail.sequence, clip.length);
   }
 }

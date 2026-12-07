@@ -239,6 +239,11 @@ export class Resources {
     return `#${message.sequence} ${author} (${message.status}): ${text}`;
   }
 
+  public static formatClippedText(text: string, sequence: number, length: number): string {
+    return `${text} [showing the first ${text.length.toLocaleString("en-US")} of ${length.toLocaleString("en-US")} characters of detail ${sequence}; `
+      + "read the rest with teamrun.messageContentRead]";
+  }
+
   public static formatSender(sender: MessageSender, title: string | null): string {
     const name = Object.isNull(sender.teammateId) ? `the default teammate (${sender.name})` : `@${sender.name}`;
     return Object.isNull(title) ? `${name} in a deleted chat (${sender.conversationId})` : `${name} in chat ${JSON.stringify(title)} (${sender.conversationId})`;

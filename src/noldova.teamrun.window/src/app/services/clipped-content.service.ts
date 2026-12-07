@@ -20,7 +20,7 @@ import { ShownMessage } from "../models/shown-message";
 
 @Injectable({ providedIn: "root" })
 export class ClippedContentService {
-  private static readonly SHOWN_KINDS: readonly DetailKind[] = [DetailKind.Text, DetailKind.Reasoning, DetailKind.Plan, DetailKind.SubAgent, DetailKind.Error];
+  private static readonly SHOWN_KINDS: readonly DetailKind[] = [DetailKind.Text, DetailKind.Reasoning, DetailKind.Plan, DetailKind.SubAgent, DetailKind.Error, DetailKind.FileChange];
 
   private readonly injector: Injector = inject(Injector);
   private readonly loadedSignal: WritableSignal<ReadonlyMap<string, LoadedDetail>> = signal(new Map());
@@ -29,6 +29,7 @@ export class ClippedContentService {
   private readonly shown: WeakMap<Message, ShownMessage> = new WeakMap();
   private readonly calls: Map<string, readonly number[]> = new Map();
   private readonly holders: Map<object, string> = new Map();
+  private readonly requested: Map<string, string> = new Map();
 
   public withLoaded(message: Message): Message {
     if (!message.details.some(t => t.clips.length > 0))
@@ -50,9 +51,14 @@ export class ClippedContentService {
     return details.every((t, index) => t === message.details[index]) ? message : message.withDetails(details);
   }
 
-  public outputStateOf(messageId: string, sequences: readonly [number, ...number[]]): ToolCallOutputState {
+  public outputStateOf(messageId: string, sequence: number, others: readonly number[]): ToolCallOutputState {
+    const sequences = [sequence, ...others];
+    this.calls.set(Resources.formatClippedDetailKey(messageId, sequence), sequences);
+    return this.stateOf(messageId, sequences);
+  }
+
+  public stateOf(messageId: string, sequences: readonly number[]): ToolCallOutputState {
     const keys = sequences.map(t => Resources.formatClippedDetailKey(messageId, t));
-    this.calls.set(Resources.formatClippedDetailKey(messageId, sequences[0]), sequences);
     if (keys.some(t => this.loadingSignal().has(t)))
       return ToolCallOutputState.Loading;
     return keys.some(t => this.failedSignal().has(t)) ? ToolCallOutputState.Failed : ToolCallOutputState.Idle;
@@ -82,8 +88,10 @@ export class ClippedContentService {
   private async loadDetailAsync(messageId: string, detail: MessageDetail): Promise<void> {
     const key = Resources.formatClippedDetailKey(messageId, detail.sequence);
     const clips = ClippedContentService.clipsOf(detail);
-    if (this.loadingSignal().has(key) || this.loadedSignal().get(key)?.clips === clips)
+    const isLoading = this.loadingSignal().has(key) && this.requested.get(key) === clips;
+    if (isLoading || this.loadedSignal().get(key)?.clips === clips)
       return;
+    this.requested.set(key, clips);
     this.loadingSignal.update(t => new Set([...t, key]));
     this.failedSignal.update(t => new Set([...t].filter(u => u !== key)));
     try {
@@ -91,11 +99,13 @@ export class ClippedContentService {
       let length = 0;
       for (const clip of detail.clips) {
         const value = await this.readAsync(messageId, detail.sequence, clip,
-          ClippedContentService.isImage(clip.segments()) ? Number.POSITIVE_INFINITY : Resources.outputShownLength);
+          ClippedContentService.isImage(clip.segments()) || detail.kind === DetailKind.FileChange ? Number.POSITIVE_INFINITY : Resources.outputShownLength);
         length += value.length;
         item = clip.filled(item, value);
       }
       const full = MessageDetail.fromJson(item);
+      if (this.requested.get(key) !== clips)
+        return;
       this.loadedSignal.update(t => {
         const loaded = new Map(t);
         loaded.delete(key);
@@ -103,10 +113,12 @@ export class ClippedContentService {
       });
     }
     catch {
-      this.failedSignal.update(t => new Set([...t, key]));
+      if (this.requested.get(key) === clips)
+        this.failedSignal.update(t => new Set([...t, key]));
     }
     finally {
-      this.loadingSignal.update(t => new Set([...t].filter(u => u !== key)));
+      if (this.requested.get(key) === clips)
+        this.loadingSignal.update(t => new Set([...t].filter(u => u !== key)));
     }
   }
 

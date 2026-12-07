@@ -57,6 +57,19 @@ export class ConversationTitleTests {
   @TestData("Title: Fix the login page", "Fix the login page")
   @TestData("**title:** Fix  the   login page", "Fix the login page")
   @TestData("Don't panic", "Don't panic")
+  @TestData("Titre de chat : Lecture de marqueur et écriture de preuve", "Lecture de marqueur et écriture de preuve")
+  @TestData("Chat title: Read marker and write proof", "Read marker and write proof")
+  @TestData("**Título del chat:** Leer el marcador", "Leer el marcador")
+  @TestData("Название: Чтение файла", "Чтение файла")
+  @TestData("タイトル：ファイルを読む", "ファイルを読む")
+  @TestData("Login bug: the page hangs", "Login bug: the page hangs")
+  @TestData("Fix the page title: it shows twice", "Fix the page title: it shows twice")
+  @TestData("Page title: it shows twice", "Page title: it shows twice")
+  @TestData("Chat-Titel: Datei lesen", "Datei lesen")
+  @TestData("Titre du chat : Lecture du fichier", "Lecture du fichier")
+  @TestData("Título de chat: Leer el archivo", "Leer el archivo")
+  @TestData("Titel des Chats: Datei lesen", "Datei lesen")
+  @TestData("Titel der Unterhaltung: Datei lesen", "Datei lesen")
   public readsATitleFromAModelsAnswer(answer: string, title: string): void {
     Assert.areEqual(title, ConversationTitle.ofAnswer(answer));
   }

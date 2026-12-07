@@ -466,6 +466,63 @@ export class AttachmentStoreTests {
   }
 
   @TestMethod
+  public leavesThePreparedFolderAtStartUpWhenItIsReachedThroughALinkToAShareOrADeviceOrOneItCannotRead(): void {
+    using directory = new TemporaryDataDirectory();
+    const prepared = new AttachmentStore(directory.path).prepare(new AttachmentInput("p.txt", "text/plain", "YQ==", null));
+    const folder = dirname(prepared.path);
+    const targets: LinkTarget[] = process.platform === "win32"
+      ? [new UnreadableLink(), new LinkPath(["", "", "noldova.invalid", "share"].join(sep)), new LinkPath(["", "", ".", "NUL"].join(sep))]
+      : [new UnreadableLink()];
+
+    const reached = targets.map(target => {
+      const touched: string[] = [];
+      AttachmentStoreTests.throughLink(folder, target, touched, () => new AttachmentStore(directory.path));
+      return AttachmentStoreTests.reached(touched, folder);
+    });
+    const keptThroughLinks = existsSync(prepared.path);
+    new AttachmentStore(directory.path);
+
+    Assert.areEqual(JSON.stringify(targets.map(() => [])), JSON.stringify(reached));
+    Assert.isTrue(keptThroughLinks);
+    Assert.isFalse(existsSync(prepared.path));
+  }
+
+  @TestMethod
+  public cleansUpNothingWhenTheAttachmentsFolderItselfIsALinkToAShareOrADeviceOrOneItCannotRead(): void {
+    using directory = new TemporaryDataDirectory();
+    const store = new AttachmentStore(directory.path);
+    const [saved] = store.save([new AttachmentInput("a.txt", "text/plain", "YQ==", null)]);
+    const [drafted] = store.saveDraft("c", [new AttachmentInput("d.txt", "text/plain", "YQ==", null)]);
+    const [waiting] = store.saveWaiting("c", "w", [new AttachmentInput("w.txt", "text/plain", "YQ==", null)]);
+    Assert.isDefined(saved);
+    Assert.isDefined(drafted);
+    Assert.isDefined(waiting);
+    const prepared = store.prepare(new AttachmentInput("p.txt", "text/plain", "YQ==", null));
+    const attachments = join(directory.path, "attachments");
+    const targets: LinkTarget[] = process.platform === "win32"
+      ? [new UnreadableLink(), new LinkPath(["", "", "noldova.invalid", "share"].join(sep)), new LinkPath(["", "", ".", "NUL"].join(sep))]
+      : [new UnreadableLink()];
+
+    const results = targets.map(target => {
+      const touched: string[] = [];
+      const sent = AttachmentStoreTests.throughLink(attachments, target, touched, () => {
+        new AttachmentStore(directory.path);
+        store.discardPrepared(prepared);
+        store.removeDraftFiles("c");
+        store.removeWaitingFiles("c");
+        store.removeSent([saved.path]);
+        const refused = Assert.throws(() => store.save([new AttachmentInput("e.txt", "text/plain", "YQ==", null)]), ServiceException);
+        return [store.listSent(), refused.message, refused.info.arguments];
+      });
+      return [...sent, AttachmentStoreTests.reached(touched, attachments)];
+    });
+
+    Assert.areEqual(JSON.stringify(targets.map(() => [[], Resources.attachmentLinkRefused, ["e.txt", ProtocolResources.attachmentLinkRefusal], []])),
+      JSON.stringify(results));
+    Assert.areEqual("true true true true", [saved, drafted, waiting, prepared].map(t => existsSync(t.path)).join(" "));
+  }
+
+  @TestMethod
   public refusesAFileOrDraftFolderReachedThroughALinkItCannotRead(): void {
     using directory = new TemporaryDataDirectory();
     const store = new AttachmentStore(directory.path);
