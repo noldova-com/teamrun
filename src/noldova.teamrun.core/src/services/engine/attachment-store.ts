@@ -24,10 +24,12 @@ import { Resources } from "../../resources.js";
 import { ImageSizeReader } from "./image-size.reader.js";
 
 export class AttachmentStore {
+  private readonly data: string;
   private readonly directory: string;
   private readonly drafts: string;
 
   public constructor(dataDirectory: string) {
+    this.data = resolve(dataDirectory);
     this.directory = join(dataDirectory, Resources.attachmentsDirectoryName);
     this.drafts = join(this.directory, Resources.attachmentDraftsDirectoryName);
 
@@ -78,13 +80,15 @@ export class AttachmentStore {
   }
 
   public removeSent(paths: readonly string[]): void {
+    if (this.leadsAway(this.directory))
+      return;
     for (const path of paths)
       if (isAbsolute(path) && dirname(resolve(path)) === resolve(this.directory))
         rmSync(join(this.directory, basename(path)), { force: true });
   }
 
   public listSent(): readonly string[] {
-    if (!existsSync(this.directory))
+    if (this.leadsAway(this.directory) || !existsSync(this.directory))
       return [];
     return readdirSync(this.directory, { withFileTypes: true }).filter(t => t.isFile()).map(t => join(this.directory, t.name));
   }
@@ -259,7 +263,7 @@ export class AttachmentStore {
     if (path.split(Resources.attachmentPathSeparatorsPattern).some(t => t === Resources.currentDirectory || t === Resources.parentDirectory))
       return true;
     const target = resolve(path);
-    let current = AttachmentStore.isOutside(resolve(this.directory), target) ? parse(target).root : resolve(this.directory);
+    let current = AttachmentStore.isOutside(resolve(this.directory), target) ? parse(target).root : this.data;
     const names = AttachmentStore.namesBetween(current, target);
     let links = 0;
     try {

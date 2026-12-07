@@ -15,6 +15,7 @@ The pull request that then names the version here on `main` also adds the releas
 - **Very large replies, approvals and waiting messages:** a reply of thousands of small steps, a write of a very large file waiting for approval, many open replies at once, reply panels of many such replies, and many or long messages waiting to be sent no longer stop a chat, a panel or the whole window from loading: a reply too large even with its long values cut is sent in parts that the window reads before it shows it, an approval shows the first 4 KB of each long value, and a waiting message cut to fit can be sent or removed but not edited (#639).
 - **Many large images:** a chat whose shown rows load more than 64 MiB of long texts and images, such as about 25 large screenshots, no longer loads them again and again without end; each loads once and stays while its row shows (#637).
 - **Attachments:** at start-up, TeamRun no longer empties the folder of prepared attachments when it is reached through a link to a network share or a device, or one it can't read, as its other clean-ups of attachments already do (#64).
+- **Attachments:** when the attachments folder in TeamRun's data folder is itself a link to a network share or a device, or one it can't read, TeamRun no longer removes or lists the files in it while cleaning up, and refuses to write a file into it, as it already did for the folders inside it (#660).
 
 ## 0.0.17
 
