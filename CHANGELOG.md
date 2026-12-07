@@ -15,7 +15,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
-- **Diffs:** TeamRun ships code-editor 0.0.7: a diff marks a changed line by its number's color and a stripe at the gutter's start, in place of a + or − sign, and a fold reads "Show n unchanged lines" (#699).
+- **Diffs:** TeamRun ships code-editor 0.0.8: a diff marks a changed line by its number's color and a stripe at the gutter's start, in place of a + or − sign, and a fold reads "Show n unchanged lines" (#699).
 - **Git:** TeamRun ships Git 0.0.33, whose diff document is easier to read, with its change actions in the gutter (noldova-com/git#369).
 - **Checkpoints:** TeamRun ships Checkpoints 0.0.17.
 - **Browser:** TeamRun ships browser 0.0.9: your own click on a link to a site the workspace doesn't allow opens that site, as in any browser, and the site joins the workspace; a middle, Ctrl or Cmd click opens it in a tab behind the page; a teammate's clicks stay limited to the workspace's sites, and a teammate's navigation refused at a redirect fails at once, naming the refused site, instead of waiting until its deadline (#702).
