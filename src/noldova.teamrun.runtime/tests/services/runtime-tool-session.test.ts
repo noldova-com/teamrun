@@ -155,6 +155,7 @@ export class RuntimeToolSessionTests {
           options: [PermissionOption.AllowOnce, PermissionOption.Deny] })).decision);
       if (decisions.some(d => d !== PermissionDecision.AllowedOnce))
         throw new ToolFailureException(new ToolFailure(ToolFailureCode.Denied, "The person denied it."));
+
       return new ToolResult([]);
     }), ["browser_click"], { write: () => undefined });
     const records: ToolCallRecord[] = [];
@@ -408,6 +409,7 @@ export class RuntimeToolSessionTests {
         if (answer.decision !== PermissionDecision.AllowedOnce)
           throw new ToolFailureException(new ToolFailure(ToolFailureCode.Denied, "The person denied it."));
         ran.push(name);
+
         return new ToolResult([ToolContent.fromText(`${name} ran.`, null)]);
       }), [name], { write: () => undefined });
     const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
@@ -443,6 +445,7 @@ export class RuntimeToolSessionTests {
           bothStarted();
         await started;
         during.push(calls.ids.map(t => calls.find(t)));
+
         return new ToolResult([ToolContent.fromText("Clicked.", null)]);
       }), ["browser_click"], { write: () => undefined });
     const registered = context.openSession("c1/t1", {});
@@ -486,6 +489,7 @@ export class RuntimeToolSessionTests {
     context.registry.register("browser", new ToolDescriptor(RuntimeToolSessionTests.descriptor("browser_snapshot", "Reads the page."), ["browser_snapshot"]),
       new RecordingTool(() => {
         const failure = pageFailures.shift();
+
         return failure === undefined ? Promise.resolve(new ToolResult([ToolContent.fromText("A page.", null)]))
           : Promise.reject(new ToolFailureException(new ToolFailure(ToolFailureCode.Unavailable, "The page is closed.", failure, [])));
       }), ["browser_snapshot"], { write: () => undefined });
