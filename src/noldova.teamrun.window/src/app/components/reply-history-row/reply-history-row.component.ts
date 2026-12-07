@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, ElementRef, inject, input, type InputSignal, linkedSignal, output, type OutputEmitterRef,
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, type InputSignal, output, type OutputEmitterRef,
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
@@ -115,11 +115,10 @@ export class ReplyHistoryRowComponent {
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().conversationId));
   protected readonly isOpen: Signal<boolean> = computed(() => this.expansion().activity().size + this.expansion().files().size > 0);
   protected readonly isPlanFinished: Signal<boolean> = computed(() => this.plan()?.isUnfinished === false);
-  protected readonly isPlanOpenByItself: Signal<boolean> = linkedSignal({
-    source: () => ({ id: this.summary().preview.id, isFinished: this.isPlanFinished(), isReaderAtEnd: this.isReaderAtEnd() }),
-    computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? !source.isFinished : previous.value
+  protected readonly isPlanOpen: Signal<boolean> = computed(() => {
+    const expansion = this.expansion();
+    return expansion.planChoice() ?? !(expansion.planFinished() ?? this.isPlanFinished());
   });
-  protected readonly isPlanOpen: Signal<boolean> = computed(() => this.expansion().planChoice() ?? this.isPlanOpenByItself());
 
   public readonly ensureDetails = (): Promise<boolean> => {
     if (this.loaded === this.summary())
@@ -141,6 +140,15 @@ export class ReplyHistoryRowComponent {
       sizes.disconnect();
       this.revision++;
       this.clipped.release(this);
+    });
+    effect(() => {
+      const isFinished = this.isPlanFinished();
+      const isReaderAtEnd = this.isReaderAtEnd();
+      const expansion = this.expansion();
+      untracked(() => {
+        if (isReaderAtEnd || Object.isNull(expansion.planFinished()))
+          expansion.planFinished.set(isFinished);
+      });
     });
     effect(() => {
       const message = this.details() ?? this.summary().preview;
