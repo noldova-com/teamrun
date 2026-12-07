@@ -1485,8 +1485,9 @@ describe("ComposerComponent", () => {
   it("keeps a member chosen as the responder while its chat comes back on screen and its members still load", async () => {
     const data = new TeammateFixture(context);
     data.members = [new ConversationMember("c1", "alice", "t", null, false)];
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === "p1"
-      ? [SampleData.conversation.toJson(), new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()] : []);
+    context.answer(MethodName.ConversationListMembers, t => data.members.filter(u => u.conversationId === ConversationIdParams.fromJson(t).conversationId).map(u => u.toJson()))
+      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === "p1"
+        ? [SampleData.conversation.toJson(), new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()] : []);
     const store = await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
