@@ -677,6 +677,7 @@ describe("HistoryComponent", () => {
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         await Wait.until(() => expect(steps.paragraph("Paragraph 29")).toBeUndefined());
         await Wait.until(() => expect(feed.fromEnd()).toBeLessThanOrEqual(1));
+        await feed.settleAsync();
 
         context.changeSetting(Resources.showLastTextOnlySetting, false);
         await Wait.until(() => expect(steps.paragraph("Paragraph 29")).toBeDefined());
