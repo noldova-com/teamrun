@@ -86,8 +86,12 @@ export class LocalAdapter implements IProviderAdapter {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(request.attachments.length), null, null));
       const host = request.tools?.host ?? null;
       const mode = request.requested.mode ?? LocalResources.askMode;
-      const own = request.isolated ? [] : LocalTools.definitions(mode === LocalResources.readOnlyMode);
-      const tools: LocalChatTool[] = [...own, ...Object.isNull(host) ? [] : (await host.listToolsAsync(signal)).map(t => ({
+      const readOnly = mode === LocalResources.readOnlyMode;
+      const asks = !readOnly && mode !== LocalResources.allowAllMode;
+      const own = request.isolated ? [] : LocalTools.definitions(readOnly);
+      const listed = Object.isNull(host) ? [] : await host.listToolsAsync(signal);
+      const freeTools = new Set([...request.tools?.approvedTools ?? [], ...listed.filter(t => LocalAdapter.isReadOnly(t)).map(t => String(t["name"]))]);
+      const tools: LocalChatTool[] = [...own, ...listed.filter(t => !readOnly || LocalAdapter.isReadOnly(t)).map(t => ({
         type: "function",
         function: { name: String(t["name"]), description: String(t["description"] ?? ""), parameters: t["inputSchema"] ?? { type: "object", properties: {} } }
       } satisfies LocalChatTool))];
@@ -169,7 +173,9 @@ export class LocalAdapter implements IProviderAdapter {
           await listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input, toolUseId: call.id, ...shell }, itemId));
           let output: string;
           let isError = false;
-          if (ownTool && !Object.isNull(kind) && mode === LocalResources.askMode && !await LocalAdapter.allowedAsync(listener, call.id, kind, call.name, summary, input, signal)) {
+          const offered = tools.some(t => t.function.name === call.name);
+          const askKind = !offered ? null : ownTool ? kind : freeTools.has(call.name) ? null : ApprovalKind.Tool;
+          if (asks && !Object.isNull(askKind) && !await LocalAdapter.allowedAsync(listener, call.id, askKind, call.name, summary, input, signal)) {
             output = "The person denied this.";
             isError = true;
           }
@@ -178,7 +184,7 @@ export class LocalAdapter implements IProviderAdapter {
             output = result.output;
             isError = result.isError;
           }
-          else if (Object.isNull(host)) {
+          else if (Object.isNull(host) || !offered) {
             output = `There's no tool ${call.name}.`;
             isError = true;
           }
@@ -312,6 +318,11 @@ export class LocalAdapter implements IProviderAdapter {
       fixed: lines.filter(t => !isChat(t)).join("\n").replace(/\n{3,}/gu, "\n\n").trim(),
       chat: lines.filter(t => isChat(t)).join("\n").trim()
     };
+  }
+
+  private static isReadOnly(tool: JsonObject): boolean {
+    const annotations = tool["annotations"];
+    return !Object.isNullOrUndefined(annotations) && typeof annotations === "object" && !Array.isArray(annotations) && Reflect.get(annotations, "readOnlyHint") === true;
   }
 
   private static readHistory(folder: string, sessionId: string): LocalChatMessage[] {
