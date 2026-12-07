@@ -58,6 +58,7 @@ import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PlansHeader } from "../../../fixtures/plans-header.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -119,6 +120,19 @@ describe("ReplyHistoryComponent", () => {
     await Wait.until(() => expect(store.loaded()).toBe(true));
     if (select)
       await store.conversationInView(SampleData.conversation.id);
+    await settle();
+  };
+  const settleAtEnd = async (viewport: HTMLElement): Promise<void> => {
+    await Wait.until(async () => {
+      const height = viewport.scrollHeight;
+      await settle();
+      expect([viewport.scrollHeight, viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1]).toEqual([height, true]);
+    }, MarkdownWait.coldImport);
+  };
+  const scrollAsReader = async (viewport: HTMLElement, top: number): Promise<void> => {
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop = top;
+    viewport.dispatchEvent(new Event("scroll"));
     await settle();
   };
   const refresh = async (): Promise<void> => {
@@ -530,6 +544,62 @@ describe("ReplyHistoryComponent", () => {
         expect(newest()?.textContent).toContain(mark);
     });
 
+  it("leaves a plan that finishes open while the reader is scrolled up in Plans, moving nothing in view, and folds it once the reader is back at the end", async () => {
+    const steps = (done: number, count: number): MessageDetail => new MessageDetail(0, DetailKind.Plan, "Plan", new ReplyPlan(Array.from({ length: count },
+      (_, i) => new PlanStep(`Step ${String(i + 1)}`, i < done ? PlanStepStatus.Completed : PlanStepStatus.Pending, null)), null).toJson(), SampleData.timestamp);
+    replies = [...Array.from({ length: 11 }, (_, i) => reply(`r${i}`, i * 2, [steps(2, 2)])), reply("r11", 22, [steps(1, 8)])];
+    await create(PlanViewComponent, false);
+    element().style.display = "block";
+    element().style.height = "300px";
+    await store.conversationInView(SampleData.conversation.id);
+    const toggle = (row: number): HTMLElement | null => element().querySelector<HTMLElement>(`[data-nol-row='${String(row)}'] nol-teamrun-plan-card .header`);
+    await Wait.until(() => expect(toggle(11)?.getAttribute("aria-expanded")).toBe("true"), MarkdownWait.coldImport);
+    await settle();
+    const viewport = Required.of(element().querySelector<HTMLElement>(".nol-virtual-list-viewport"));
+    await settleAtEnd(viewport);
+    await scrollAsReader(viewport, (viewport.scrollHeight - viewport.clientHeight) / 2);
+    await Wait.until(() => expect(element().querySelector(".nol-virtual-list-jump-shown")).not.toBeNull());
+    const top = viewport.scrollTop;
+    const shown = [...element().querySelectorAll<HTMLElement>("[data-nol-row]")].filter(t => t.getBoundingClientRect().bottom > viewport.getBoundingClientRect().top);
+    const first = Required.of(shown[0]);
+    const before = first.getBoundingClientRect().top;
+    const done = reply("r11", 22, [steps(8, 8)]);
+    replies = [...replies.slice(0, 11), done];
+    context.emit(EventName.MessageUpdated, done.toJson());
+    await refresh();
+    await Wait.until(() => expect(element().querySelector("[data-nol-row='11'] .progress")?.textContent?.trim()).toBe("8 of 8"));
+
+    expect(toggle(11)?.getAttribute("aria-expanded")).toBe("true");
+    expect(viewport.scrollTop).toBe(top);
+    AppearanceFixture.expectPixels(first.getBoundingClientRect().top, before);
+
+    await scrollAsReader(viewport, viewport.scrollHeight);
+    await Wait.until(() => expect(toggle(11)?.getAttribute("aria-expanded")).toBe("false"));
+  });
+
+  it("forgets the finished state of every kept plan, drawn or not, once the reader is back at the end, so a row drawn later shows its plan's own state", async () => {
+    const steps = (done: number, count: number): MessageDetail => new MessageDetail(0, DetailKind.Plan, "Plan", new ReplyPlan(Array.from({ length: count },
+      (_, i) => new PlanStep(`Step ${String(i + 1)}`, i < done ? PlanStepStatus.Completed : PlanStepStatus.Pending, null)), null).toJson(), SampleData.timestamp);
+    replies = [...Array.from({ length: 11 }, (_, i) => reply(`r${String(i)}`, i * 2, [steps(2, 2)])), reply("r11", 22, [steps(1, 8)])];
+    await create(PlanViewComponent, false);
+    element().style.display = "block";
+    element().style.height = "300px";
+    await store.conversationInView(SampleData.conversation.id);
+    const toggle = (row: number): HTMLElement | null => element().querySelector<HTMLElement>(`[data-nol-row='${String(row)}'] nol-teamrun-plan-card .header`);
+    await Wait.until(() => expect(toggle(11)?.getAttribute("aria-expanded")).toBe("true"), MarkdownWait.coldImport);
+    const viewport = Required.of(element().querySelector<HTMLElement>(".nol-virtual-list-viewport"));
+    await settleAtEnd(viewport);
+    const undrawn = fixture.debugElement.query(By.directive(ReplyHistoryComponent)).injector.get(ReplyHistoryService).expansionOf("r-undrawn");
+    undrawn.planFinished.set(false);
+    await scrollAsReader(viewport, (viewport.scrollHeight - viewport.clientHeight) / 2);
+    await Wait.until(() => expect(element().querySelector(".nol-virtual-list-jump-shown")).not.toBeNull());
+    const keptWhileUp = undrawn.planFinished();
+    await scrollAsReader(viewport, viewport.scrollHeight);
+    await Wait.until(() => expect(element().querySelector(".nol-virtual-list-jump-shown")).toBeNull());
+
+    expect([keptWhileUp, undrawn.planFinished(), toggle(11)?.getAttribute("aria-expanded")]).toEqual([false, null, "true"]);
+  });
+
   it("adds a reply at the bottom once it shows activity, and drops one the runtime no longer has", async () => {
     await create(ActivityViewComponent);
     const running = reply("r4", 7, []);
@@ -722,7 +792,7 @@ describe("ReplyHistoryComponent", () => {
     const viewport = element().querySelector<HTMLElement>(".nol-virtual-list-viewport") as HTMLElement;
     const top = viewport.scrollTop;
 
-    row("Plan 4")?.querySelector<HTMLElement>("nol-teamrun-plan-card .header")?.click();
+    row("Plan 4")?.querySelector<HTMLElement>("nol-teamrun-plan-card .body")?.click();
     await settle();
     const focus = store.planFocus();
     expect(selected()).toEqual(["Plan 4"]);
@@ -1015,7 +1085,7 @@ describe("ReplyHistoryComponent", () => {
       AppearanceFixture.expectPixels(rect(secondMessage).right - rect(block).right, space);
       expect(rect(secondMessage).bottom - rect(block).bottom).toBeGreaterThanOrEqual(space - 0.5);
       expect([".nol-markdown-view", "nol-plan"].map(t => block?.contains(second?.querySelector(t) ?? null))).toEqual([true, true]);
-      expect([block?.querySelector(".chevron"), block?.querySelector(".header")?.hasAttribute("aria-expanded")]).toEqual([null, false]);
+      expect([block?.querySelector(".chevron")?.textContent?.trim(), block?.querySelector(".header")?.getAttribute("aria-expanded")]).toEqual([Resources.expandedIcon, "true"]);
       expect([firstMessage, secondMessage].map(t => t?.classList.contains("nol-message-selected"))).toEqual([true, false]);
       AppearanceFixture.expectPixels(Number.parseFloat(style(firstMessage).borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
       AppearanceFixture.expectPixels(Number.parseFloat(style(firstMessage).borderBottomRightRadius), AppearanceFixture.measureLook("radius-large"));

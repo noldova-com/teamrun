@@ -52,4 +52,13 @@ describe("ReplyExpansion", () => {
 
     expect([new ReplyExpansion().fileList(), list.hasChanges, all.hasChanges, plan.hasChanges]).toEqual([false, true, true, true]);
   });
+
+  it("has changes once the person opens or folds the plan's card in the Plans view, and leaves that choice to the view until then", () => {
+    const opened = new ReplyExpansion();
+    opened.planChoice.set(true);
+    const folded = new ReplyExpansion();
+    folded.planChoice.set(false);
+
+    expect([new ReplyExpansion().planChoice(), opened.hasChanges, folded.hasChanges]).toEqual([null, true, true]);
+  });
 });
