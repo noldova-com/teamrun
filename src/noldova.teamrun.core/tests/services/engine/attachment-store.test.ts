@@ -511,12 +511,14 @@ export class AttachmentStoreTests {
         store.removeDraftFiles("c");
         store.removeWaitingFiles("c");
         store.removeSent([saved.path]);
-        return [store.listSent(), Assert.throws(() => store.save([new AttachmentInput("e.txt", "text/plain", "YQ==", null)]), ServiceException).message];
+        const refused = Assert.throws(() => store.save([new AttachmentInput("e.txt", "text/plain", "YQ==", null)]), ServiceException);
+        return [store.listSent(), refused.message, refused.info.arguments];
       });
       return [...sent, AttachmentStoreTests.reached(touched, attachments)];
     });
 
-    Assert.areEqual(JSON.stringify(targets.map(() => [[], Resources.attachmentLinkRefused, []])), JSON.stringify(results));
+    Assert.areEqual(JSON.stringify(targets.map(() => [[], Resources.attachmentLinkRefused, ["e.txt", ProtocolResources.attachmentLinkRefusal], []])),
+      JSON.stringify(results));
     Assert.areEqual("true true true true", [saved, drafted, waiting, prepared].map(t => existsSync(t.path)).join(" "));
   }
 

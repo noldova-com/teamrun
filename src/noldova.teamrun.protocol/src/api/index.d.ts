@@ -1811,6 +1811,10 @@ export declare class Resources {
    */
   public static readonly sizeField: string;
   /**
+   * Argument of a refused attachment whose file or folder is reached through a link to a network or device path, or one that can't be read: `attachmentLink`.
+   */
+  public static readonly attachmentLinkRefusal: string;
+  /**
    * Invalid attachment source diagnostic.
    */
   public static readonly attachmentSourceRequired: string;

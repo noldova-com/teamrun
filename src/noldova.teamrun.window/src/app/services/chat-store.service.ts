@@ -439,6 +439,10 @@ export class ChatStoreService {
     return ChatStoreService.stores.get(context)?.resync() ?? Promise.resolve(true);
   }
 
+  public static refusesAttachmentLink(error: unknown): boolean {
+    return error instanceof RuntimeRequestException && ChatStoreService.refusedArguments(error).includes(ProtocolResources.attachmentLinkRefusal);
+  }
+
   public async initialize(): Promise<void> {
     this.disposed = false;
     if (this.subscriptions.length === 0) {

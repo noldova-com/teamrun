@@ -145,7 +145,7 @@ export class AttachmentStore {
       > Resources.attachmentReadFrameCharacters)
       throw new ServiceException(ErrorCode.TooLarge, Resources.attachmentNameTooLongToRead, [attachment.path]);
     if (this.leadsAway(attachment.path))
-      throw new ServiceException(ErrorCode.NotFound, Resources.attachmentLinkRefused, [attachment.path]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.attachmentLinkRefused, [attachment.path, ProtocolResources.attachmentLinkRefusal]);
     const path = this.resolveSaved(attachment.path);
     if (!AttachmentStore.orNotFound(attachment.path, () => statSync(path)).isFile())
       throw new ServiceException(ErrorCode.NotFound, Resources.attachmentChanged, [attachment.path]);
@@ -170,7 +170,7 @@ export class AttachmentStore {
 
   public locateSaved(attachment: MessageAttachment): MessageAttachment {
     if (this.leadsAway(attachment.path))
-      throw new ServiceException(ErrorCode.NotFound, Resources.attachmentLinkRefused, [attachment.path]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.attachmentLinkRefused, [attachment.path, ProtocolResources.attachmentLinkRefusal]);
     const path = this.resolveSaved(attachment.path);
     const stat = AttachmentStore.orNotFound(attachment.path, () => statSync(path));
     if (!stat.isFile() || stat.size !== attachment.size)
@@ -189,7 +189,7 @@ export class AttachmentStore {
           if (!isAbsolute(input.path) || AttachmentStore.isOutside(resolve(this.directory), resolve(input.path)))
             throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentOutsideStore, []);
           if (this.leadsAway(input.path))
-            throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLinkRefused, [input.name]);
+            throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLinkRefused, [input.name, ProtocolResources.attachmentLinkRefusal]);
           if (!existsSync(input.path))
             throw new ServiceException(ErrorCode.NotFound, Resources.formatDraftFileNotFound(input.name), [input.name]);
           if (dirname(resolve(input.path)) === directory) {
@@ -249,7 +249,7 @@ export class AttachmentStore {
     if (!isAbsolute(input.path as string) || AttachmentStore.isOutside(resolve(this.directory), resolve(input.path as string)))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentOutsideStore, []);
     if (this.leadsAway(input.path as string))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLinkRefused, [input.name]);
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLinkRefused, [input.name, ProtocolResources.attachmentLinkRefusal]);
     const path = realpathSync(input.path as string);
     if (AttachmentStore.isOutside(realpathSync(this.directory), path))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentOutsideStore, []);
@@ -355,7 +355,7 @@ export class AttachmentStore {
 
   private reserve(name: string, mediaType: string, directory: string): string {
     if (this.leadsAway(directory))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLinkRefused, [name]);
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLinkRefused, [name, ProtocolResources.attachmentLinkRefusal]);
     const extension = Resources.attachmentImageExtensions[mediaType] ?? extname(name);
     const suffix = Resources.attachmentExtensionPattern.test(extension) ? extension : String.empty;
     mkdirSync(directory, { recursive: true });
