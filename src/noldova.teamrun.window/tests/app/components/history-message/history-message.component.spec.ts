@@ -97,6 +97,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
+import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -398,11 +399,13 @@ describe("HistoryMessageComponent", () => {
       new MessageAttachment("chart.png", "image/png", 13_800, "D:/data/attachments/chart.png", 1200, 900),
       new MessageAttachment("notes.txt", "text/plain", 2048, "D:/data/attachments/notes.txt")
     ];
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     render(new Message("m5", "c1", 4, author, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the chart.")], provenance, SampleData.timestamp,
       Object.isNull(provenance) ? null : SampleData.timestamp, SampleData.timestamp, attachments));
 
-    await Wait.until(() => expect(element().querySelector(".nol-teamrun-image")).not.toBeNull());
+    await loads.settledAsync(1, "The attached image's load");
     fixture.detectChanges();
+    expect(element().querySelector(".nol-teamrun-image")).not.toBeNull();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const frame = box(".nol-teamrun-image-frame");
     const area = box(column);
@@ -441,24 +444,11 @@ describe("HistoryMessageComponent", () => {
       const size = Required.of(sizes.get(name));
       return new MessageAttachment(name, "image/png", 1000, `D:/data/attachments/${name}`, size.width, size.height);
     });
-    const viewer = ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard));
-    const read = viewer.loadAsync.bind(viewer);
-    const loads: Promise<HTMLImageElement | null>[] = [];
-    let started: () => void = () => undefined;
-    const allStarted = new Promise<void>(resolve => {
-      started = () => resolve();
-    });
-    vi.spyOn(viewer, "loadAsync").mockImplementation(image => {
-      const load = read(image);
-      loads.push(load);
-      if (loads.length === sizes.size)
-        started();
-      return load;
-    });
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     render(new Message("m6", "c1", 4, MessageAuthor.Provider, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "Three images.")], SampleData.provenance,
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, attachments));
 
-    await Wait.settled(allStarted.then(() => Promise.all(loads)), "The three attached images' loads");
+    await loads.settledAsync(sizes.size, "The three attached images' loads");
     fixture.detectChanges();
     expect(element().querySelectorAll(".nol-teamrun-image")).toHaveLength(3);
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -3437,6 +3427,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("shows the images a finished reply wrote in its project after the files it edited, each opening in the viewer among them", async () => {
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     const canvas = document.createElement("canvas");
     canvas.width = 30;
     canvas.height = 20;
@@ -3454,7 +3445,9 @@ describe("HistoryMessageComponent", () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, wrote));
     expect(element().querySelector("nol-teamrun-image-preview")).toBeNull();
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, wrote));
-    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame")).toHaveLength(2));
+    await loads.settledAsync(2, "The two written images' loads");
+    fixture.detectChanges();
+    expect(element().querySelectorAll(".nol-teamrun-image-frame")).toHaveLength(2);
 
     const previews = [...element().querySelectorAll<HTMLElement>("nol-teamrun-image-preview")];
     const files = element().querySelector("nol-teamrun-edited-files");
@@ -3476,6 +3469,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("shows each image a reply generated in its place among the answers, column-wide up to 24rem, each opening in the viewer among them", async () => {
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     const png = (width: number, height: number): string => {
       const canvas = document.createElement("canvas");
       canvas.width = width;
@@ -3518,9 +3512,10 @@ describe("HistoryMessageComponent", () => {
     element().style.display = "block";
     element().style.width = "40rem";
     await Wait.until(() => expect(shownBlocks()).toHaveLength(7), MarkdownWait.coldImport);
-    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(2));
-    await Wait.until(() => expect(element().querySelector(".nol-teamrun-image-failed")).not.toBeNull());
+    await loads.settledAsync(3, "The generated images' loads");
     fixture.detectChanges();
+    expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(2);
+    expect(element().querySelector(".nol-teamrun-image-failed")).not.toBeNull();
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const blocks = shownBlocks();
@@ -3627,6 +3622,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("draws each image a finished reply's Markdown takes from its project in its place in the text, opening in the viewer among them, and the alt text of any other", async () => {
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     const png = (width: number, height: number): string => {
       const canvas = document.createElement("canvas");
       canvas.width = width;
@@ -3658,9 +3654,10 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-image-preview")).toBeNull();
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, drew));
     await Wait.until(() => expect(images()).toHaveLength(alts.length));
-    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(2));
-    await Wait.until(() => expect(element().querySelector(".nol-teamrun-image-fallback")).not.toBeNull());
+    await loads.settledAsync(3, "The project images' loads");
     fixture.detectChanges();
+    expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(2);
+    expect(element().querySelector(".nol-teamrun-image-fallback")).not.toBeNull();
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const frames = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-image-frame")];
@@ -3695,6 +3692,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("draws a finished reply's Markdown image from a data URL in any chat, column-wide up to 24rem, opening in the viewer, and shows a web image as a link it never fetches, opened by a click or a middle click", async () => {
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     context.answer(MethodName.ProjectList, () => []);
     const canvas = document.createElement("canvas");
     canvas.width = 600;
@@ -3711,8 +3709,9 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(images()).toHaveLength(6), MarkdownWait.coldImport);
     expect(element().querySelector("nol-teamrun-image-preview")).toBeNull();
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]));
-    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(3));
+    await loads.settledAsync(3, "The data URL images' loads");
     fixture.detectChanges();
+    expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(3);
 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const frames = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-image-frame")];
@@ -4957,6 +4956,7 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("sets a reply's Markdown image inline in its line, 0.75rem above and below, at its own size in a frame of the border's width, with its alt text in its place while it loads", async () => {
+      const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
       const canvas = document.createElement("canvas");
       canvas.width = 48;
       canvas.height = 32;
@@ -4984,8 +4984,9 @@ describe("HistoryMessageComponent", () => {
       expect(rect(loading).bottom).toBeLessThanOrEqual(rect(paragraph).bottom + 0.5);
 
       release();
-      await Wait.until(() => expect(part(".nol-teamrun-image-frame img")).not.toBeNull());
+      await loads.settledAsync(1, "The chart's load");
       fixture.detectChanges();
+      expect(part(".nol-teamrun-image-frame img")).not.toBeNull();
       const holder = Required.of(part(".nol-markdown-image"));
       const preview = Required.of(holder.querySelector("nol-teamrun-image-preview"));
       const frame = Required.of(holder.querySelector(".nol-teamrun-image-frame"));
