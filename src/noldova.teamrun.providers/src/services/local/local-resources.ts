@@ -30,6 +30,10 @@ export class LocalResources {
   public static readonly probeTimeout: number = 1500;
   public static readonly streamInterval: number = 50;
   public static readonly maxSteps: number = 24;
+  public static readonly thinkingOff: string = "off";
+  public static readonly thinkingOn: string = "on";
+  public static readonly thinkingLevels: readonly string[] = ["off", "on"];
+  public static readonly thinkingNames: Readonly<Record<string, string>> = { off: "Thinking off", on: "Thinking on" };
   public static readonly usualSources: readonly { readonly name: string; readonly address: string }[] = [
     { name: "Ollama", address: "http://127.0.0.1:11434" },
     { name: "LM Studio", address: "http://127.0.0.1:1234" }];

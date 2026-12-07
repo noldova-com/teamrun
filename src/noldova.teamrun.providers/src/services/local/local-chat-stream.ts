@@ -42,11 +42,13 @@ export interface ILocalChatListener {
 
 export class LocalChatStream {
   public static async sendAsync(address: string, key: string | null, model: string, messages: readonly LocalChatMessage[], tools: readonly LocalChatTool[],
-    listener: ILocalChatListener, signal: AbortSignal): Promise<LocalChatAnswer> {
+    listener: ILocalChatListener, signal: AbortSignal, thinking: boolean | null = null, maxTokens: number | null = null): Promise<LocalChatAnswer> {
     const response = await fetch(`${address}${LocalResources.chatPath}`, {
       method: "POST",
       headers: { "content-type": "application/json", ...Object.isNull(key) ? {} : { authorization: `Bearer ${key}` } },
-      body: JSON.stringify({ model, messages, stream: true, stream_options: { include_usage: true }, ...tools.length === 0 ? {} : { tools } }),
+      body: JSON.stringify({ model, messages, stream: true, stream_options: { include_usage: true }, ...tools.length === 0 ? {} : { tools },
+        ...Object.isNull(thinking) ? {} : { chat_template_kwargs: { enable_thinking: thinking }, reasoning_effort: thinking ? "medium" : "low" },
+        ...Object.isNull(maxTokens) ? {} : { max_tokens: maxTokens } }),
       signal
     });
     if (!response.ok || Object.isNull(response.body))

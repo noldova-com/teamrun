@@ -47,17 +47,20 @@ export class LocalAdapter implements IProviderAdapter {
 
   public async listModels(_provider: Provider | null): Promise<ProviderModelList> {
     this.models = await this.sources.listAsync();
-    const models = this.models.map((t, index) => new ProviderModel(t.id, t.name, t.description, null, index === 0, null, false));
+    const models = this.models.map((t, index) => new ProviderModel(t.id, t.name, t.description, LocalResources.thinkingLevels, index === 0, null, false,
+      LocalResources.thinkingOff, LocalResources.thinkingNames));
     return new ProviderModelList(models, true, models.length === 0);
   }
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     const sessionId = request.resumeNativeSessionId ?? randomUUID();
     const resumed = !Object.isNull(request.resumeNativeSessionId);
-    let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, null, null);
+    const thinking = request.requested.effort === LocalResources.thinkingOn;
+    const effort = thinking ? LocalResources.thinkingOn : LocalResources.thinkingOff;
+    let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, effort, null);
     try {
       const model = await this.modelOf(request.requested.model);
-      observed = new ObservedSettings(LocalResources.kindId, model.id, null, null);
+      observed = new ObservedSettings(LocalResources.kindId, model.id, effort, null);
       await listener.onStartedAsync(new TurnStart(sessionId, resumed));
       await listener.onObservedAsync(observed);
       const folder = this.sessionsFolder(request.provider);
@@ -90,7 +93,7 @@ export class LocalAdapter implements IProviderAdapter {
             listener.onThinking();
             stream.append(thoughtId, DetailKind.Reasoning, delta);
           }
-        }, signal);
+        }, signal, thinking);
         await stream.flushAsync();
         history.push({
           role: "assistant",
