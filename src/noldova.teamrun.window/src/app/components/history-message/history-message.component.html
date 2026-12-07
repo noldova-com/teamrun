@@ -115,7 +115,7 @@ LICENSE file in the root directory of this source tree.
         @if (isGroupActive()) {
           <nol-spinner class="activity-spinner" />
         }
-        @if (groupHasActivity()) {
+        @if (fold().isLastTextOnly && groupHasActivity()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
             <span class="activity-text">{{ activityLabel() }}</span>
             <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
@@ -136,10 +136,26 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <nol-teamrun-activity-block [message]="message()" [entries]="stepEntries()" [rootPath]="rootPath()" [expansion]="state().expansion"
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()"
-        [shellRuns]="runsShell()" [revealStep]="revealsStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
+        [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
         (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event)" />
     }
   </ng-template>
+  @for (segment of activitySegments(); track segment.key) {
+    <ng-template [nolMessageSlot]="runSlotOf(segment.key)">
+      @if (areSlotsShown()) {
+        <button type="button" class="run-toggle" data-nol-resizes-row [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
+          <span class="run-text">{{ runSummaryOf(segment) }}</span>
+          <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
+        </button>
+        @if (isRunOpen(segment.key)) {
+          <nol-teamrun-activity-block [message]="message()" [entries]="segment.entries" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
+            [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
+            [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
+            (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" />
+        }
+      }
+    </ng-template>
+  }
   @for (segment of errorSegments(); track segment.key) {
     <ng-template [nolMessageSlot]="errorSlotOf(segment)" [nolMessageSlotAttached]="stoppedErrors().has(segment.detail)">
       @if (areSlotsShown() && stoppedErrors().has(segment.detail)) {

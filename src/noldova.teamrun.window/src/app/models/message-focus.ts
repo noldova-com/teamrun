@@ -12,12 +12,14 @@ export class MessageFocus {
   public readonly sequence: number;
   public readonly isPlan: boolean;
   public readonly step: number | null;
+  public readonly text: string | null;
 
-  public constructor(conversationId: string, messageId: string, sequence: number, isPlan: boolean = false, step: number | null = null) {
+  public constructor(conversationId: string, messageId: string, sequence: number, isPlan: boolean = false, step: number | null = null, text: string | null = null) {
     this.conversationId = conversationId;
     this.messageId = messageId;
     this.sequence = sequence;
     this.isPlan = isPlan;
     this.step = step;
+    this.text = text;
   }
 }

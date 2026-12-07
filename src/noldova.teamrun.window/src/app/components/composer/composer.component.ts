@@ -674,7 +674,8 @@ export class ComposerComponent {
     });
     effect(() => {
       const id = this.responderId();
-      if (Object.isNull(this.teammateId()) && !Object.isNull(id) && store.screenConversationId() === this.conversationId() && !this.memberTeammates().some(t => t.id === id))
+      if (Object.isNull(this.teammateId()) && !Object.isNull(id) && store.screenConversationId() === this.conversationId() && store.areMembersLoaded(this.conversationId())
+        && !this.memberTeammates().some(t => t.id === id))
         untracked(() => this.selectResponder(null, false));
     });
     effect(() => {
