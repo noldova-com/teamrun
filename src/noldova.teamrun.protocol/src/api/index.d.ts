@@ -2204,8 +2204,8 @@ export declare class Resources {
    */
   public static readonly clipsField: string;
   /**
-   * The cutsField protocol value: an item's field listing, by JSON path and full count, the arrays under its `payload` cut from the end
-   * because the item was still over its length with every string clipped; what was cut is not read back.
+   * The cutsField protocol value: an item's field listing, by JSON path and full count, the arrays under its `payload`, then its objects'
+   * fields, cut from the end because the item was still over its length with every string clipped; what was cut is not read back.
    */
   public static readonly cutsField: string;
   /**

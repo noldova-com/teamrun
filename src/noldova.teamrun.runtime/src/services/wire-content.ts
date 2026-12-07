@@ -10,7 +10,8 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ContentClip, MessagePageParams, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
-import { ArrayCut } from "../models/array-cut.js";
+import { ContentCut } from "../models/content-cut.js";
+import { HeldCut } from "../models/held-cut.js";
 import { ClippedValue } from "../models/clipped-value.js";
 import { Resources } from "../resources.js";
 
@@ -116,7 +117,7 @@ export class WireContent {
     if (WireContent.lengthOf(item) <= length)
       return item;
     const shortened = WireContent.shortenedOf(item, length);
-    return WireContent.lengthOf(shortened) <= length ? shortened : WireContent.arraysCutOf(shortened, length);
+    return WireContent.lengthOf(shortened) <= length ? shortened : WireContent.cutOf(shortened, length);
   }
 
   private static shortenedOf(item: JsonObject, length: number): JsonObject {
@@ -137,36 +138,96 @@ export class WireContent {
     return chosen.reduce((all, t) => t.clip.filledIn(all, WireContent.previewOf(t.value, ProtocolResources.contentShortPreviewLength)), marked);
   }
 
-  private static arraysCutOf(item: JsonObject, length: number): JsonObject {
-    const under = ContentClip.pathOf([Resources.wirePayloadField]);
-    const arrays = WireContent.arraysOf(item, []).filter(t => t.clip.path.startsWith(under))
-      .toSorted((a, b) => WireContent.lengthOf(b.array) - WireContent.lengthOf(a.array));
-    let cut = item;
+  private static cutOf(item: JsonObject, length: number): JsonObject {
     const cuts: JsonValue[] = [];
-    for (const found of arrays) {
-      if (WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: cuts }) <= length)
-        break;
-      let total = WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: [...cuts, found.clip.toJson()] });
-      let kept = found.array.length;
-      for (const entry of found.array.toReversed()) {
-        if (total <= length)
-          break;
-        total -= WireContent.lengthOf(entry) + 1;
-        kept--;
-      }
-      if (kept < found.array.length) {
-        cuts.push(found.clip.toJson());
-        cut = found.clip.filledIn(cut, found.array.slice(0, kept));
-      }
-    }
-    return cuts.length === 0 ? cut : { ...cut, [ProtocolResources.cutsField]: cuts };
+    const cut = WireContent.entriesCutOf(WireContent.entriesCutOf(item, cuts, length, true), cuts, length, false);
+    const fitted = cuts.length === 0 ? cut : { ...cut, [ProtocolResources.cutsField]: cuts };
+    const payload = item[Resources.wirePayloadField];
+    const count = WireContent.isArray(payload) ? payload.length : WireContent.isObject(payload) ? Object.keys(payload).length : 0;
+    if (WireContent.lengthOf(fitted) <= length || count === 0)
+      return fitted;
+    const whole = new ContentClip(ContentClip.pathOf([Resources.wirePayloadField]), count);
+    const clips = item[ProtocolResources.clipsField];
+    const kept = WireContent.isArray(clips) ? { [ProtocolResources.clipsField]: clips.filter(t => !ContentClip.fromJson(t).path.startsWith(whole.path)) } : {};
+    return { ...item, ...kept, [Resources.wirePayloadField]: WireContent.isArray(payload) ? [] : {}, [ProtocolResources.cutsField]: [whole.toJson()] };
   }
 
-  private static arraysOf(value: JsonValue, segments: readonly (string | number)[]): ArrayCut[] {
-    if (WireContent.isArray(value))
-      return [new ArrayCut(new ContentClip(ContentClip.pathOf(segments), value.length), value),
-        ...value.flatMap((t, index) => WireContent.arraysOf(t, [...segments, index]))];
-    return WireContent.isObject(value) ? Object.entries(value).flatMap(([key, entry]) => WireContent.arraysOf(entry, [...segments, key])) : [];
+  private static entriesCutOf(item: JsonObject, cuts: JsonValue[], length: number, isArrays: boolean): JsonObject {
+    const under = ContentClip.pathOf([Resources.wirePayloadField]);
+    let cut = item;
+    for (;;) {
+      const total = WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: cuts });
+      const clips = cut[ProtocolResources.clipsField];
+      const heldCuts = cuts.map(t => WireContent.heldOf(t));
+      const heldClips = WireContent.isArray(clips) ? clips.map(t => WireContent.heldOf(t)) : [];
+      const held = [...heldCuts, ...heldClips];
+      const found: ContentCut[] = [];
+      WireContent.measuredOf(cut, [], found);
+      const comma = cuts.length > 0 ? 1 : 0;
+      const open = found.filter(t => t.clip.path.startsWith(under) && WireContent.isArray(t.value) === isArrays && !heldCuts.some(u => u.clip.path === t.clip.path))
+        .map(t => WireContent.withHeld(t, held)).filter(t => t.length - 2 > WireContent.lengthOf(t.clip.toJson()) + comma);
+      if (total <= length || open.length === 0)
+        return cut;
+      const freedOf = (container: ContentCut): number => container.length - 2 - WireContent.lengthOf(container.clip.toJson()) - comma;
+      const holding = open.filter(t => freedOf(t) >= total - length);
+      const container = holding.length > 0 ? holding.reduce((a, b) => b.length < a.length ? b : a) : open.reduce((a, b) => freedOf(b) > freedOf(a) ? b : a);
+      let rest = total + WireContent.lengthOf(container.clip.toJson()) + comma;
+      let kept = container.sizes.length;
+      for (const size of container.sizes.toReversed()) {
+        if (rest <= length)
+          break;
+        rest -= size;
+        kept--;
+      }
+      const isLeft = (t: HeldCut): boolean => {
+        const child = WireContent.childOf(container, t.clip);
+        return Object.isNull(child) || child < kept;
+      };
+      cuts.splice(0, cuts.length, ...heldCuts.filter(isLeft).map(t => t.entry), container.clip.toJson());
+      cut = container.clip.filledIn(cut, WireContent.keptEntriesOf(container.value, kept));
+      if (heldClips.length > 0)
+        cut = { ...cut, [ProtocolResources.clipsField]: heldClips.filter(isLeft).map(t => t.entry) };
+    }
+  }
+
+  private static heldOf(entry: JsonValue): HeldCut {
+    return new HeldCut(ContentClip.fromJson(entry), entry, WireContent.lengthOf(entry) + 1);
+  }
+
+  private static withHeld(container: ContentCut, held: readonly HeldCut[]): ContentCut {
+    const extra = new Map<number, number>();
+    for (const t of held) {
+      const child = WireContent.childOf(container, t.clip);
+      if (!Object.isNull(child))
+        extra.set(child, (extra.get(child) ?? 0) + t.length);
+    }
+    if (extra.size === 0)
+      return container;
+    const sizes = container.sizes.map((t, index) => t + (extra.get(index) ?? 0));
+    return new ContentCut(container.clip, container.value, sizes.reduce((sum, t) => sum + t, 2), sizes);
+  }
+
+  private static childOf(container: ContentCut, clip: ContentClip): number | null {
+    if (!clip.path.startsWith(container.clip.path))
+      return null;
+    const child = clip.segments()[container.clip.segments().length];
+    return Object.isNumber(child) ? child : Object.keys(container.value).indexOf(String(child));
+  }
+
+  private static measuredOf(value: JsonValue, segments: readonly (string | number)[], found: ContentCut[]): number {
+    if (!WireContent.isArray(value) && !WireContent.isObject(value))
+      return WireContent.lengthOf(value);
+    const sizes = WireContent.isArray(value)
+      ? value.map((t, index) => WireContent.measuredOf(t, [...segments, index], found) + (index > 0 ? 1 : 0))
+      : Object.entries(value).map(([key, entry], index) => WireContent.measuredOf(entry, [...segments, key], found) + WireContent.lengthOf(key) + 1 + (index > 0 ? 1 : 0));
+    const length = sizes.reduce((sum, t) => sum + t, 2);
+    if (segments.length > 0)
+      found.push(new ContentCut(new ContentClip(ContentClip.pathOf(segments), sizes.length), value, length, sizes));
+    return length;
+  }
+
+  private static keptEntriesOf(value: readonly JsonValue[] | JsonObject, count: number): JsonValue {
+    return WireContent.isArray(value) ? value.slice(0, count) : Object.fromEntries(Object.entries(value).slice(0, count));
   }
 
   private static detailsOf(details: readonly JsonValue[], length: number): JsonValue[] {
