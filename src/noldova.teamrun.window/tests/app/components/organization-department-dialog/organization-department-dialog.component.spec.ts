@@ -14,6 +14,7 @@ import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { OrganizationDepartmentDialogPart } from "../../../fixtures/organization-department-dialog-part.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -22,6 +23,10 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("OrganizationDepartmentDialogComponent", () => {
   let part: OrganizationDepartmentDialogPart;
+
+  beforeAll(() => EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce"));
+
+  afterAll(() => EmulatedMediaFixture.resetAsync());
 
   beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light));
 

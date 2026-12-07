@@ -19,6 +19,7 @@ import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { OrganizationStoreService } from "../../../src/app/services/organization-store.service";
 import { Resources } from "../../../src/resources";
 import { DialogBackdrop } from "../../fixtures/dialog-backdrop.fixture";
+import { EmulatedMediaFixture } from "../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../fixtures/part-reads.fixture";
 import { RecordedRequest } from "../../fixtures/recorded-request.fixture";
@@ -55,6 +56,10 @@ describe("OrganizationAddTeammateDirective", () => {
     await Wait.until(() => expect(dialog()).toBeNull());
     await DialogBackdrop.goneAsync();
   };
+
+  beforeAll(() => EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce"));
+
+  afterAll(() => EmulatedMediaFixture.resetAsync());
 
   beforeEach(async () => {
     asked = [];

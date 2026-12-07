@@ -8,22 +8,14 @@
 
 import { type Locator, type Page, expect } from "playwright/test";
 
+import { ElementBox } from "./fixtures/element-box.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
-
-interface IBox {
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-  readonly bottom: number;
-}
 
 const ABILITIES_PAGE: string = "What each provider can do";
 const OTHER_PAGE: string = "Appearance";
-const PAGES: string = "Settings pages";
 const PROVIDER: string = "Provider";
 const ABILITY_COUNT: number = 43;
 const BUILT_IN_PROVIDERS: readonly string[] = ["Claude Code", "Codex", "GitHub Copilot", "Grok", "OpenCode", "Cursor", "Antigravity", "Pi", "fx", "Muse Code"];
-const TOLERANCE_REM: number = 0.05;
 const CENTRE_TOLERANCE_REM: number = 0.5;
 const WINDOW_MINIMUM: { readonly width: number; readonly height: number } = { width: 640, height: 720 };
 const LOOKS: readonly { readonly name: string; readonly colorScheme: "light" | "dark"; readonly forcedColors: "none" | "active" }[] = [
@@ -31,29 +23,6 @@ const LOOKS: readonly { readonly name: string; readonly colorScheme: "light" | "
   { name: "dark", colorScheme: "dark", forcedColors: "none" },
   { name: "forced colors", colorScheme: "light", forcedColors: "active" }
 ];
-
-const boxOf = (locator: Locator): Promise<IBox> => locator.evaluate(t => {
-  const box = t.getBoundingClientRect();
-  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return { left: box.left / rem, right: box.right / rem, top: box.top / rem, bottom: box.bottom / rem };
-});
-
-const expectAt = (actual: number, expected: number, what: string): void => {
-  expect(Math.abs(actual - expected), `${what}: ${actual} rem against ${expected} rem`).toBeLessThan(TOLERANCE_REM);
-};
-
-const choosePageAsync = async (page: Page, title: string): Promise<void> => {
-  const settings = page.locator("nol-settings");
-  const select = settings.locator(".nol-settings-page-select").getByRole("button");
-  const item = settings.locator(".nol-settings-pages").getByRole("treeitem", { name: title, exact: true, includeHidden: true });
-  await expect.poll(async () => await select.isVisible() || await item.isVisible(), TeamRunApp.pollOf(30_000)).toBe(true);
-  if (await select.isVisible()) {
-    await select.click();
-    await page.getByRole("listbox", { name: PAGES }).getByRole("option", { name: title, exact: true }).click();
-  } else
-    await item.click({ timeout: 30_000 });
-  await expect(item).toHaveAttribute("aria-selected", "true");
-};
 
 const rowsOf = (page: Page): Locator => page.locator("nol-settings-page-host .nol-teamrun-ability");
 
@@ -74,26 +43,26 @@ test("Settings' page of what each provider can do lines up with Settings' other 
 
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look.colorScheme, forcedColors: look.forcedColors });
-    await choosePageAsync(page, OTHER_PAGE);
+    await TeamRunApp.chooseSettingsPageAsync(page, OTHER_PAGE);
     const setting = page.locator("nol-setting-row").first();
     await expect(setting).toBeVisible({ timeout: 30_000 });
-    const [appearanceColumn, settingBox, settingTitle] = await Promise.all([boxOf(column), boxOf(setting), boxOf(setting.locator(".nol-setting-row-title").first())]);
+    const [appearanceColumn, settingBox, settingTitle] = await Promise.all([ElementBox.ofAsync(column), ElementBox.ofAsync(setting), ElementBox.ofAsync(setting.locator(".nol-setting-row-title").first())]);
 
-    await choosePageAsync(page, ABILITIES_PAGE);
+    await TeamRunApp.chooseSettingsPageAsync(page, ABILITIES_PAGE);
     await expect(page.locator(".nol-settings-column > h2.nol-settings-group-title")).toHaveText(ABILITIES_PAGE);
     await expect(rows).toHaveCount(ABILITY_COUNT, { timeout: 30_000 });
     const refused = rows.filter({ has: page.locator(".nol-teamrun-ability-answer", { hasText: /^(Can't|Not )/u }) }).first();
-    const ownColumn = await boxOf(column);
-    expectAt(ownColumn.left, appearanceColumn.left, `${look.name}: the column's start against Appearance's`);
-    expectAt(ownColumn.right, appearanceColumn.right, `${look.name}: the column's end against Appearance's`);
+    const ownColumn = await ElementBox.ofAsync(column);
+    ElementBox.expectAt(ownColumn.left, appearanceColumn.left, `${look.name}: the column's start against Appearance's`);
+    ElementBox.expectAt(ownColumn.right, appearanceColumn.right, `${look.name}: the column's end against Appearance's`);
     for (const row of [rows.first(), refused]) {
-      const [rowBox, heading, title, answer, description] = await Promise.all([boxOf(row), boxOf(row.locator(".nol-setting-row-heading")),
-        boxOf(row.locator(".nol-setting-row-title")), boxOf(row.locator(".nol-teamrun-ability-answer")), boxOf(row.locator(".nol-teamrun-ability-description"))]);
-      expectAt(rowBox.left, settingBox.left, `${look.name}: the row's start against Appearance's first row`);
-      expectAt(rowBox.right, settingBox.right, `${look.name}: the row's end against Appearance's first row`);
-      expectAt(title.left - rowBox.left, settingTitle.left - settingBox.left, `${look.name}: the ability's name in its row against a setting's title`);
-      expectAt(answer.right, heading.right, `${look.name}: the answer against the row heading's end`);
-      expectAt(description.left, title.left, `${look.name}: the description against the ability's name`);
+      const [rowBox, heading, title, answer, description] = await Promise.all([ElementBox.ofAsync(row), ElementBox.ofAsync(row.locator(".nol-setting-row-heading")),
+        ElementBox.ofAsync(row.locator(".nol-setting-row-title")), ElementBox.ofAsync(row.locator(".nol-teamrun-ability-answer")), ElementBox.ofAsync(row.locator(".nol-teamrun-ability-description"))]);
+      ElementBox.expectAt(rowBox.left, settingBox.left, `${look.name}: the row's start against Appearance's first row`);
+      ElementBox.expectAt(rowBox.right, settingBox.right, `${look.name}: the row's end against Appearance's first row`);
+      ElementBox.expectAt(title.left - rowBox.left, settingTitle.left - settingBox.left, `${look.name}: the ability's name in its row against a setting's title`);
+      ElementBox.expectAt(answer.right, heading.right, `${look.name}: the answer against the row heading's end`);
+      ElementBox.expectAt(description.left, title.left, `${look.name}: the description against the ability's name`);
       expect(answer.left, `${look.name}: the answer clears the ability's name`).toBeGreaterThanOrEqual(title.right);
       expect(answer.top, `${look.name}: the answer sits on the name's first line`).toBeLessThan(title.bottom);
     }
@@ -143,11 +112,11 @@ test("Settings search finds an ability by its title and opens the providers page
     return { left: (box.left + t.clientLeft) / rem, right: (box.left + t.clientLeft + t.clientWidth) / rem, top: (box.top + t.clientTop) / rem,
       bottom: (box.top + t.clientTop + t.clientHeight) / rem };
   });
-  const [rowBox, headingBox] = [await boxOf(row), await boxOf(heading)];
-  expect(rowBox.top, "the row starts below the column's visible top").toBeGreaterThanOrEqual(Math.max(visible.top, headingBox.bottom) - TOLERANCE_REM);
-  expect(rowBox.bottom, "the row ends above the column's visible bottom").toBeLessThanOrEqual(visible.bottom + TOLERANCE_REM);
-  expect(rowBox.left, "the row starts inside the column").toBeGreaterThanOrEqual(visible.left - TOLERANCE_REM);
-  expect(rowBox.right, "the row ends inside the column").toBeLessThanOrEqual(visible.right + TOLERANCE_REM);
+  const [rowBox, headingBox] = [await ElementBox.ofAsync(row), await ElementBox.ofAsync(heading)];
+  expect(rowBox.top, "the row starts below the column's visible top").toBeGreaterThanOrEqual(Math.max(visible.top, headingBox.bottom) - ElementBox.TOLERANCE_REM);
+  expect(rowBox.bottom, "the row ends above the column's visible bottom").toBeLessThanOrEqual(visible.bottom + ElementBox.TOLERANCE_REM);
+  expect(rowBox.left, "the row starts inside the column").toBeGreaterThanOrEqual(visible.left - ElementBox.TOLERANCE_REM);
+  expect(rowBox.right, "the row ends inside the column").toBeLessThanOrEqual(visible.right + ElementBox.TOLERANCE_REM);
   expect(Math.abs((rowBox.top + rowBox.bottom) / 2 - (visible.top + visible.bottom) / 2), "the row's centre against the column's centre")
     .toBeLessThan(CENTRE_TOLERANCE_REM);
   expect(app.unexpectedFailures).toEqual([]);
