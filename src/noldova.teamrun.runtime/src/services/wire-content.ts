@@ -168,43 +168,41 @@ export class WireContent {
 
   private static entriesCutOf(item: JsonObject, cuts: JsonValue[], length: number, isArrays: boolean): JsonObject {
     const under = ContentClip.pathOf([Resources.wirePayloadField]);
-    const found = WireContent.containersOf(item, []).filter(t => t.clip.path.startsWith(under) && WireContent.isArray(t.value) === isArrays)
-      .toSorted((a, b) => WireContent.lengthOf(b.value) - WireContent.lengthOf(a.value));
     let cut = item;
-    for (const container of found) {
-      if (WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: cuts }) <= length)
-        break;
-      let total = WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: [...cuts, container.clip.toJson()] });
-      const sizes = WireContent.entryLengthsOf(container.value);
-      let kept = sizes.length;
-      for (const size of sizes.toReversed()) {
-        if (total <= length)
+    for (;;) {
+      const total = WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: cuts });
+      const cutPaths = new Set(cuts.map(t => ContentClip.fromJson(t).path));
+      const found: ContentCut[] = [];
+      WireContent.measuredOf(cut, [], found);
+      const open = found.filter(t => t.clip.path.startsWith(under) && WireContent.isArray(t.value) === isArrays && t.sizes.length > 0 && !cutPaths.has(t.clip.path));
+      if (total <= length || open.length === 0)
+        return cut;
+      const holding = open.filter(t => t.length > total - length);
+      const container = holding.length > 0 ? holding.reduce((a, b) => b.length < a.length ? b : a) : open.reduce((a, b) => b.length > a.length ? b : a);
+      let rest = WireContent.lengthOf({ ...cut, [ProtocolResources.cutsField]: [...cuts, container.clip.toJson()] });
+      let kept = container.sizes.length;
+      for (const size of container.sizes.toReversed()) {
+        if (rest <= length)
           break;
-        total -= size;
+        rest -= size;
         kept--;
       }
-      if (kept < sizes.length) {
-        cuts.push(container.clip.toJson());
-        cut = container.clip.filledIn(cut, WireContent.keptEntriesOf(container.value, kept));
-      }
+      cuts.push(container.clip.toJson());
+      cut = container.clip.filledIn(cut, WireContent.keptEntriesOf(container.value, kept));
     }
-    return cut;
   }
 
-  private static containersOf(value: JsonValue, segments: readonly (string | number)[]): ContentCut[] {
-    if (WireContent.isArray(value))
-      return [new ContentCut(new ContentClip(ContentClip.pathOf(segments), value.length), value),
-        ...value.flatMap((t, index) => WireContent.containersOf(t, [...segments, index]))];
-    if (!WireContent.isObject(value))
-      return [];
-    const entries = Object.entries(value);
-    const nested = entries.flatMap(([key, entry]) => WireContent.containersOf(entry, [...segments, key]));
-    return segments.length === 0 ? nested : [new ContentCut(new ContentClip(ContentClip.pathOf(segments), entries.length), value), ...nested];
-  }
-
-  private static entryLengthsOf(value: readonly JsonValue[] | JsonObject): number[] {
-    return WireContent.isArray(value) ? value.map(t => WireContent.lengthOf(t) + 1)
-      : Object.entries(value).map(([key, entry]) => WireContent.lengthOf(key) + WireContent.lengthOf(entry) + 2);
+  private static measuredOf(value: JsonValue, segments: readonly (string | number)[], found: ContentCut[]): number {
+    if (!WireContent.isArray(value) && !WireContent.isObject(value))
+      return WireContent.lengthOf(value);
+    const entries: readonly (readonly [string | number, JsonValue])[] = WireContent.isArray(value)
+      ? value.map((t, index): readonly [number, JsonValue] => [index, t]) : Object.entries(value);
+    const sizes = entries.map(([key, entry], index) => WireContent.measuredOf(entry, [...segments, key], found)
+      + (Object.isString(key) ? WireContent.lengthOf(key) + 1 : 0) + (index > 0 ? 1 : 0));
+    const length = sizes.reduce((sum, t) => sum + t, 2);
+    if (segments.length > 0)
+      found.push(new ContentCut(new ContentClip(ContentClip.pathOf(segments), entries.length), value, length, sizes));
+    return length;
   }
 
   private static keptEntriesOf(value: readonly JsonValue[] | JsonObject, count: number): JsonValue {
