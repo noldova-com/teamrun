@@ -25,7 +25,7 @@ export class LocalResources {
   public static readonly managedSource: string = "this-pc";
   public static readonly managedSourceName: string = "This PC";
   public static readonly modelSeparator: string = "/";
-  public static readonly contextSize: number = 32768;
+  public static readonly contextSize: number = 65536;
   public static readonly serverThreads: number = 8;
   public static readonly healthInterval: number = 250;
   public static readonly startTimeout: number = 180000;
