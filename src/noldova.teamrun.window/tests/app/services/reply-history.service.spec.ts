@@ -194,6 +194,16 @@ describe("ReplyHistoryService", () => {
     expect(history.source()?.items.at(-1)?.preview.toJson()).toEqual(ReplySummary.fromMessage(later).preview.toJson());
   });
 
+  it("forgets the finished state every kept reply's plan showed, so each shows its plan's own state when it is drawn again", () => {
+    const [first, second] = [history.expansionOf("r1"), history.expansionOf("r2")];
+    first.planFinished.set(false);
+    second.planFinished.set(true);
+    first.planChoice.set(true);
+    history.forgetShownPlans();
+
+    expect([first.planFinished(), second.planFinished(), first.planChoice(), history.expansionOf("r1")]).toEqual([null, null, true, first]);
+  });
+
   it("finds no reply before a panel is chosen", async () => {
     expect(await history.indexOf("r1")).toBeNull();
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(0);

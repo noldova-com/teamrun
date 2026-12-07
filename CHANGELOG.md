@@ -17,6 +17,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **Git pane:** a chat's Git pane looks at every repository the chat works in, with a picker: the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside such a folder; the repository you chose stays for each chat, after a restart too (#537).
 - **Checkpoints:** TeamRun ships Checkpoints 0.0.16, with Git 0.0.32, which takes the same checkpoints protocol: a checkpoint after many changes in a large folder reads only what changed since the one before, and no file again once it settles, so saving a checkpoint takes less time (#664).
+- **Plans view:** each plan folds to its header, with who wrote it, when, how many steps are done and Copy, from the header or by Enter or Space.
+  A finished plan starts folded, and a running plan folds when it finishes, unless you opened it.
+  While you read further up, a plan that finishes stays open until you're back at the end, so nothing moves under you.
+  A plan you open or fold stays that way while the chat is open (#669).
 
 ### Fixed
 

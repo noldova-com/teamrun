@@ -9,7 +9,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 6, 2026*
 
-Very large chats and replies load, deleting gives the space back, and the Git pane follows every repository a chat works in.
+Very large chats and replies load, deleting gives the space back, the Git pane follows every repository a chat works in, and plans fold.
 
 - **Very large chats load.**
   A reply of thousands of steps, a very large file waiting for approval, many large images and many long waiting messages no longer stop a chat or the window from loading.
@@ -18,6 +18,8 @@ Very large chats and replies load, deleting gives the space back, and the Git pa
   Deleting a chat, messages, a project or an organization, or rewinding a chat, removes its content from TeamRun's data and gives the space back to the disk.
 - **The Git pane follows the chat.**
   A chat's Git pane offers every repository the chat works in, in a picker, and keeps your choice for each chat.
+- **Plans fold.**
+  Each plan in the Plans view folds to its header, and a finished plan folds by itself unless you opened it.
 - **Faster checkpoints.**
   A checkpoint after many changes in a large folder reads only what changed.
   When a folder is too large to checkpoint, a card says why, once per chat, with a link to turn on Follow .gitignore files.
