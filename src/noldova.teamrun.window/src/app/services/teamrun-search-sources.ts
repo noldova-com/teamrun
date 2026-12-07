@@ -82,13 +82,13 @@ export class TeamRunSearchSources {
     const detail = Resources.formatMessageSearchDetail(author, chat,
       Resources.formatSince(Math.max(0, now - Date.parse(hit.createdAt))));
     return new SearchResult(hit.messageId, hit.snippet, detail,
-      () => TeamRunSearchSources.open(context, store, new ChatSearchHit(hit.chatId, hit.projectId, chat, hit.messageId, hit.snippet, hit.createdAt, hit.sequence)),
+      () => TeamRunSearchSources.open(context, store, new ChatSearchHit(hit.chatId, hit.projectId, chat, hit.messageId, hit.snippet, hit.createdAt, hit.sequence), query),
       TeamRunSearchSources.rangeOf(hit.snippet, query));
   }
 
-  private static async open(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit): Promise<void> {
+  private static async open(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit, text: string | null = null): Promise<void> {
     if (!store.isDeleted(hit.conversationId))
-      await ConversationActions.show(context, store, hit);
+      await ConversationActions.show(context, store, hit, text);
   }
 
   private static rangeOf(text: string, query: string): TextRange | null {

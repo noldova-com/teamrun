@@ -355,18 +355,19 @@ describe("TeamRun's window part", () => {
     const context = SampleData.createContext();
     context.changeSetting(Resources.showLiveStepSetting, false);
     const part = createPart();
-    const shown = (): boolean[] => [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts()];
-    const before = shown();
+    const before = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
 
     await part.activateAsync(context);
-    const active = shown();
+    const active = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
     context.changeSetting(Resources.showWakeReasonSetting, true);
     context.changeSetting(Resources.showTokenCountsSetting, true);
-    const changed = shown();
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
     await part.deactivateAsync();
 
-    expect([before, active, changed, shown(), context.watchedSettings.filter(t => t.startsWith("teamrun.show"))])
-      .toEqual([[true, false, false], [false, false, false], [false, true, true], [true, false, false], []]);
+    expect([before, active, changed, [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()],
+      context.watchedSettings.filter(t => t.startsWith("teamrun.show"))])
+      .toEqual([[true, false, false, false], [false, false, false, false], [false, true, true, true], [true, false, false, false], []]);
   });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {

@@ -48,7 +48,7 @@ interface IShellCommands {
 
 const SH: IShellCommands = {
   run: (shellFile, programFile, beatFile) =>
-    `echo e2e-ran; echo $$ > ${shellFile}; sh -c 'echo $$ > ${programFile}; i=0; while :; do i=$((i+1)); echo $i > ${beatFile}.tmp && mv ${beatFile}.tmp ${beatFile}; sleep 0.2; done'`,
+    `echo e2e-ran; echo $$ > ${shellFile}; sh -c 'trap "trap - INT; kill -INT $$" INT; echo $$ > ${programFile}; i=0; while :; do i=$((i+1)); echo $i > ${beatFile}.tmp && mv ${beatFile}.tmp ${beatFile}; sleep 0.2; done'`,
   writePid: file => `echo $$ > ${file}`
 };
 
@@ -83,7 +83,7 @@ const sendAsync = async (app: TeamRunApp, command: string, variables: Readonly<R
     await page.getByRole("button", { name: /^Allow/ }).first().click({ timeout: 60_000 });
     await expect.poll(() => existsSync(app.codexLog) && readFileSync(app.codexLog, "utf8").includes(`${tool}: `), TeamRunApp.pollOf(30_000)).toBe(true);
   }
-  await expect(page.getByRole("button", { name: /^Worked for / }).first()).toHaveAttribute("aria-expanded", "false", { timeout: 60_000 });
+  await expect(page.getByText(/^Worked for /).first()).toBeVisible({ timeout: 60_000 });
   return page;
 };
 
@@ -168,7 +168,8 @@ test("an agent's command runs in a terminal tied to its chat, shows in the panel
   const command = commandOf(shellFile, programFile, beatFileOf(app));
   const page = await sendAsync(app, command);
 
-  await page.getByRole("button", { name: /^Worked for / }).first().click();
+  for (const toggle of await page.locator(".run-toggle").all())
+    await toggle.click();
   const step = page.getByRole("button", { name: /^Run in / }).first();
   await expect(step).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => TeamRunApp.readPid(programFile), TeamRunApp.pollOf(30_000)).not.toBeNull();

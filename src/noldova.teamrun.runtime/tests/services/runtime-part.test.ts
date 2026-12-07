@@ -160,6 +160,7 @@ import {
 } from "@noldova/teamrun.runtime";
 
 import { AnsweringAsker } from "../fixtures/answering-asker.fixture.js";
+import { ChainDeadline } from "../fixtures/chain-deadline.fixture.js";
 import { CheckpointsModule } from "../fixtures/checkpoints-module.fixture.js";
 import { ComputerUseHarness } from "../fixtures/computer-use-harness.fixture.js";
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
@@ -169,6 +170,7 @@ import { OpenPermissionCenter } from "../fixtures/open-permission-center.fixture
 import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
+import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RecordingTerminalOwners } from "../fixtures/recording-terminal-owners.fixture.js";
 import { RefusingServer } from "../fixtures/refusing-server.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
@@ -176,6 +178,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 @TestClass
 export class RuntimePartTests {
   private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 3 };
+  private static readonly chainDeadline: ChainDeadline = new ChainDeadline(20_000, 5_000);
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
     "import { spawn } from \"node:child_process\";",
@@ -1022,19 +1025,27 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project.id, title: null }) as { id: string };
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess) as { id: string };
-    const team: { id: string }[] = [];
+    const project = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path })).readString("id");
+    const chat = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.conversationCreate", { projectId: project, title: null })).readString("id");
+    const provider = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess)).readString("id");
+    const team: string[] = [];
     for (const name of ["Alice", "Bob"])
-      team.push(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
-        new TeammateCreateParams(name, name, provider.id, Harness.Provider, null, null).toJson()) as { id: string });
+      team.push(JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+        new TeammateCreateParams(name, name, provider, Harness.Provider, null, null).toJson())).readString("id"));
+    const [alice] = team;
+    Assert.isDefined(alice);
 
-    const chainEnded = context.whenWorkEnds();
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [team[0]!.id]).toJson());
-    await chainEnded;
-    const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, null).toJson()));
+    const workEnded = context.whenWorkEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice start", null, null, [], [alice]).toJson());
+    await RuntimePartTests.chainDeadline.endedAsync(workEnded, async () => {
+      const shown = await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat, null).toJson());
+      const replies = (Array.isArray(shown) ? shown : []).map((t: unknown) => Message.fromJson(t));
+
+      return [`Turns: ${adapter.turns}`, `Open work: ${[...context.openWork].join(", ")}; ${context.beganWork} begun`,
+        `Messages: ${replies.map(t => `${t.author} ${t.status}`).join(", ")}`, "Checkpoints log:", ...checkpoints.context.lines].join("\n");
+    }, () => part.deactivateAsync());
+    const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat, null).toJson()));
     await part.deactivateAsync();
 
     Assert.areEqual((handOffs ?? limit) + 1, adapter.turns);
@@ -1267,9 +1278,9 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    context.tools.registry.register("notes", new ToolDescriptor(RuntimePartTests.notesTool, ["notes_delete"]), {
-      handleAsync: async t => new ToolResult([ToolContent.fromText((await t.requestPermissionAsync(RuntimePartTests.notesRequest)).decision, null)])
-    }, ["notes_delete"], context.log);
+    context.tools.registry.register("notes", new ToolDescriptor(RuntimePartTests.notesTool, ["notes_delete"]),
+      new RecordingTool(async t => new ToolResult([ToolContent.fromText((await t.requestPermissionAsync(RuntimePartTests.notesRequest)).decision, null)])),
+      ["notes_delete"], context.log);
     const created: JsonValue[] = [];
     context.onPublished = (name, payload) => {
       if (name !== "teamrun.approvalCreated")

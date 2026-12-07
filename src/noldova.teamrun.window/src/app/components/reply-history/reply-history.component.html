@@ -22,7 +22,7 @@ LICENSE file in the root directory of this source tree.
       <ng-template [nolVirtualRow]="source" let-item let-index="index" let-labelId="labelId">
         <nol-teamrun-reply-history-row [class.nol-teamrun-reply-first]="index === 0" [class.nol-teamrun-reply-last]="index === source.length() - 1"
           [summary]="item" [panel]="panel()" [labelId]="labelId"
-          [selected]="item.preview.id === selectedId()" (resized)="keepPinned(source, list)"
+          [selected]="item.preview.id === selectedId()" [isReaderAtEnd]="isReaderAtEnd()" (resized)="keepPinned(source, list)"
           (chosen)="choose(item)" />
       </ng-template>
     </nol-virtual-list>

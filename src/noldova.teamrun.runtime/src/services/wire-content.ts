@@ -77,10 +77,10 @@ export class WireContent {
   private static cutRangeOf(params: MessageContentReadParams, range: JsonObject): JsonObject {
     const value = range[ProtocolResources.valueField];
     const root = new ContentClip(params.path, 0).segments();
-    const entries: readonly (readonly [string | number, JsonValue])[] = WireContent.isArray(value)
-      ? value.map((t, index): readonly [number, JsonValue] => [params.offset + index, t]) : WireContent.isObject(value) ? Object.entries(value) : [];
-    const values = entries.flatMap(([key, entry]) => WireContent.valuesOf(entry, [...root, key], 0, ProtocolResources.contentPreviewLength))
-      .toSorted((a, b) => b.wireLength - a.wireLength);
+    const shortest = ProtocolResources.contentPreviewLength;
+    const strings = WireContent.isArray(value) ? value.flatMap((t, index) => WireContent.valuesOf(t, [...root, params.offset + index], 0, shortest))
+      : WireContent.isObject(value) ? Object.entries(value).flatMap(([key, entry]) => WireContent.valuesOf(entry, [...root, key], 0, shortest)) : [];
+    const values = strings.toSorted((a, b) => b.wireLength - a.wireLength);
     const chosen: ClippedValue[] = [];
     let total = WireContent.lengthOf(range);
     for (const found of values) {

@@ -68,6 +68,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly flashStart: WritableSignal<Date | null> = signal(null);
   protected readonly flashesPlan: WritableSignal<boolean> = signal(false);
   protected readonly flashStep: WritableSignal<number | null> = signal(null);
+  protected readonly flashText: WritableSignal<string | null> = signal(null);
   protected readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
   protected readonly flashRowId: Signal<string | null> = computed(() => {
     const id = this.flashId();
@@ -171,6 +172,7 @@ export class HistoryComponent implements IRowReveal {
     this.flashId.set(focus.messageId);
     this.flashesPlan.set(focus.isPlan);
     this.flashStep.set(focus.step);
+    this.flashText.set(focus.text);
     this.flashChatId = focus.conversationId;
     this.rowWait = new AbortController();
     for (const type of Resources.viewMoveEvents)
@@ -187,6 +189,7 @@ export class HistoryComponent implements IRowReveal {
     this.flashId.set(null);
     this.flashesPlan.set(false);
     this.flashStep.set(null);
+    this.flashText.set(null);
     this.flashStart.set(null);
   }
 

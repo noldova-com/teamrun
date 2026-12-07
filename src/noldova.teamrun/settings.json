@@ -67,6 +67,17 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.showLastTextOnly",
+      "title": "Show only a reply's last text",
+      "description": "Folds everything a finished reply did before its last text under its Worked for line, its earlier texts with its steps. Off, every text shows in its place and each run of steps between them folds on its own.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.sendKey",
       "title": "Send a message with",
       "description": "The key that sends what you type in the composer. With Enter, Shift+Enter starts a new line; with Ctrl+Enter, or Cmd+Enter on macOS, Enter starts a new line.",

@@ -109,6 +109,12 @@ export class FormatterService {
     return message.details.filter(t => this.isAnswer(t));
   }
 
+  public textStepOf(message: Message, phrase: string | null): number | null {
+    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
+
+    return wanted.length === 0 ? null : message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted))?.sequence ?? null;
+  }
+
   public isGeneratedImage(detail: MessageDetail): boolean {
     const payload = FormatterService.payloadOf(detail);
     return !Object.isNull(payload) && payload[Resources.itemTypeField] === Resources.imageGenerationItemType;
@@ -542,7 +548,8 @@ export class FormatterService {
 
   public latestStepOf(message: Message, entries: readonly ActivityEntry[], rootPath: string | null, isGrowing: boolean): ActivityStep | null {
     const last = this.activity(message).at(-1)?.detail.sequence;
-    const entry = entries.findLast(t => this.subAgentOf(t.detail)?.isRunning ?? this.isOpen(t, last)) ?? entries.at(-1);
+    const newest = entries.at(-1);
+    const entry = newest?.detail.kind === DetailKind.Text ? newest : entries.findLast(t => this.subAgentOf(t.detail)?.isRunning ?? this.isOpen(t, last)) ?? newest;
     if (Object.isUndefined(entry))
       return null;
     const step = this.stepOf(entry, rootPath);

@@ -29,6 +29,7 @@ import { Resources } from "../../../../src/resources";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { PlanFold } from "../../../fixtures/plan-fold.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
@@ -537,6 +538,105 @@ describe("ReplyHistoryRowComponent", () => {
     expect(copied()).toBeNull();
   });
 
+  describe("folding a plan in the Plan view", () => {
+    const showPlan = async (message: Message): Promise<PlanFold> => {
+      await create(new Map(), message);
+      fixture.componentRef.setInput("panel", ReplyPanel.Plan);
+      await fixture.whenStable();
+      await Wait.until(() => expect(element().querySelector("nol-teamrun-plan-card .header .name")).not.toBeNull());
+      return new PlanFold(element());
+    };
+
+    it("starts a running plan open and a finished one folded, to its header alone", async () => {
+      const running = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
+      const wasOpen = [running.isOpen, running.body !== null, running.chevron];
+      await show(PlanFold.reply("r2", MessageStatus.Completed, 2));
+
+      expect(wasOpen).toEqual([true, true, Resources.expandedIcon]);
+      expect([running.isOpen, running.body, running.chevron]).toEqual([false, null, Resources.collapsedIcon]);
+    });
+
+    it("folds a running plan when its last step finishes, and leaves open one whose reply ended with steps left, since its steps aren't done", async () => {
+      const plan = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
+      await show(PlanFold.reply("r1", MessageStatus.Running, 2));
+      const whenDone = plan.isOpen;
+      await show(PlanFold.reply("r2", MessageStatus.Running, 0));
+      const nextRunning = plan.isOpen;
+      await show(PlanFold.reply("r2", MessageStatus.Interrupted, 0));
+
+      expect([whenDone, nextRunning, plan.isOpen, plan.body !== null]).toEqual([false, true, true, true]);
+    });
+
+    it("chooses the plan's reply as it folds or opens it from the header, as a click on the card did before it folded", async () => {
+      const plan = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
+      let chosen = 0;
+      fixture.componentInstance.chosen.subscribe(() => chosen++);
+      plan.toggle.click();
+      await fixture.whenStable();
+      plan.toggle.click();
+      await fixture.whenStable();
+
+      expect([chosen, plan.isOpen]).toEqual([2, true]);
+    });
+
+    it("keeps a running plan the person folded and opened again open when it finishes", async () => {
+      const plan = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
+      plan.toggle.click();
+      await fixture.whenStable();
+      const folded = [plan.isOpen, plan.body];
+      plan.toggle.click();
+      await fixture.whenStable();
+      await show(PlanFold.reply("r1", MessageStatus.Completed, 2));
+
+      expect(folded).toEqual([false, null]);
+      expect([plan.isOpen, plan.body !== null]).toEqual([true, true]);
+    });
+
+    it("keeps a plan the person opened or folded as they left it in a new row for the same reply while the chat is open, and each reply's choice its own", async () => {
+      const finished = await showPlan(PlanFold.reply("r1", MessageStatus.Completed, 2));
+      finished.toggle.click();
+      await fixture.whenStable();
+      await show(PlanFold.reply("r2", MessageStatus.Running, 1));
+      new PlanFold(element()).toggle.click();
+      await fixture.whenStable();
+      fixture.destroy();
+      const again = await showPlan(PlanFold.reply("r1", MessageStatus.Completed, 2));
+      const reopened = again.isOpen;
+      await show(PlanFold.reply("r2", MessageStatus.Running, 1));
+
+      expect([reopened, again.isOpen]).toEqual([true, false]);
+    });
+
+    it("flips the plan from its header button by Enter and by Space, the button saying whether it is open and named by the teammate, the time and the progress", async () => {
+      const plan = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
+      plan.toggle.focus();
+      await userEvent.keyboard("{Enter}");
+      await fixture.whenStable();
+      const afterEnter = plan.isOpen;
+      await userEvent.keyboard(" ");
+      await fixture.whenStable();
+      const name = plan.toggle.textContent?.replace(/\s+/g, " ").trim();
+
+      expect([afterEnter, plan.isOpen, document.activeElement === plan.toggle]).toEqual([false, true, true]);
+      expect([within(plan.toggle, ".name").textContent?.trim(), TestBed.inject(TimeFormatService).time(SampleData.timestamp), "1 of 2"].map(t => name?.includes(t ?? "-") ?? false))
+        .toEqual([true, true, true]);
+    });
+
+    it("leaves a plan that finishes open while the reader is scrolled up, so nothing moves under them, and folds it once they are back at the end", async () => {
+      const plan = await showPlan(PlanFold.reply("r1", MessageStatus.Running, 1));
+      fixture.componentRef.setInput("isReaderAtEnd", false);
+      await show(PlanFold.reply("r1", MessageStatus.Completed, 2));
+      const height = element().getBoundingClientRect().height;
+      const whileUp = [plan.isOpen, plan.body !== null];
+      fixture.componentRef.setInput("isReaderAtEnd", true);
+      await fixture.whenStable();
+
+      expect(whileUp).toEqual([true, true]);
+      expect(height).toBeGreaterThan(element().getBoundingClientRect().height);
+      expect([plan.isOpen, plan.body]).toEqual([false, null]);
+    });
+  });
+
   describe("when no checkpoint was taken because the folder is too large", () => {
     afterEach(() => localStorage.removeItem(Resources.dismissedCheckpointNotesStorageKey));
 
@@ -698,6 +798,7 @@ describe("ReplyHistoryRowComponent", () => {
       const card = within(message, "nol-teamrun-plan-card");
       const header = within(card, ".header");
       const parts = [...header.children].map(t => t.localName === "nol-avatar" ? "avatar" : t.classList[0]);
+      const chevron = within(header, ".chevron").getBoundingClientRect();
       const avatar = within(header, "nol-avatar").getBoundingClientRect();
       const name = within(header, ".name").getBoundingClientRect();
       const time = within(header, ".time").getBoundingClientRect();
@@ -708,11 +809,11 @@ describe("ReplyHistoryRowComponent", () => {
 
       expect([parts, name.width > 0, header.textContent?.includes(Resources.planTitle), message.querySelectorAll(".nol-message-header, .nol-message-author").length,
         header.querySelector(".name")?.textContent?.trim(), header.querySelector(".progress")?.textContent?.trim()])
-        .toEqual([["avatar", "name", "time", "progress"], true, false, 0, element().querySelector(".nol-message-label")?.textContent?.split(",")[0], "2 of 2"]);
+        .toEqual([["avatar", "name", "time", "progress", "chevron"], true, false, 0, element().querySelector(".nol-message-label")?.textContent?.split(",")[0], "2 of 2"]);
       expect(getComputedStyle(within(header, ".name")).fontWeight).toBe("400");
       if (forcedColors !== "active")
         expect(getComputedStyle(within(header, ".name")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
-      for (const part of [avatar, name, time, progress])
+      for (const part of [avatar, name, time, progress, chevron])
         AppearanceFixture.expectPixels(middle(part), middle(box));
       AppearanceFixture.expectPixels(name.left - avatar.right, gap);
       AppearanceFixture.expectPixels(time.left - name.right, gap);
@@ -724,7 +825,8 @@ describe("ReplyHistoryRowComponent", () => {
       AppearanceFixture.expectPixels(avatar.height, icon);
       AppearanceFixture.expectPixels(middle(avatar), middle(copy));
       AppearanceFixture.expectPixels(middle(copy), middle(box));
-      expect(copy.left).toBeGreaterThanOrEqual(progress.right + gap - 0.5);
+      AppearanceFixture.expectPixels(chevron.left - progress.right, gap);
+      expect(copy.left).toBeGreaterThanOrEqual(chevron.right + gap - 0.5);
       expect(copy.right).toBeLessThanOrEqual(card.getBoundingClientRect().right + 0.5);
     });
 
@@ -912,6 +1014,37 @@ describe("ReplyHistoryRowComponent", () => {
       AppearanceFixture.expectPixels(copy.top + copy.height / 2, header.top + header.height / 2);
       expect([padding.paddingTop, padding.paddingRight, padding.paddingBottom]).toEqual([padding.paddingLeft, padding.paddingLeft, padding.paddingLeft]);
       AppearanceFixture.expectPixels(Number.parseFloat(padding.paddingTop), AppearanceFixture.measureLook("space-2"));
+    });
+
+    it("folds a plan card in the Plan view to its header, the card ending one border below it, with its chevron at the header's end before Copy, and opens it again", async () => {
+      await create(new Map(), PlanFold.reply("r1", MessageStatus.Running, 1));
+      fixture.componentRef.setInput("panel", ReplyPanel.Plan);
+      await fixture.whenStable();
+      await Wait.until(() => expect(element().querySelector("nol-teamrun-plan-card .header .name")).not.toBeNull());
+      const plan = new PlanFold(element());
+      const open = plan.card.getBoundingClientRect().height;
+      plan.toggle.click();
+      await fixture.whenStable();
+      const card = plan.card.getBoundingClientRect();
+      const header = plan.toggle.getBoundingClientRect();
+      const border = Number.parseFloat(getComputedStyle(plan.card).borderBottomWidth);
+      const chevron = within(plan.toggle, ".chevron").getBoundingClientRect();
+      const copy = within(element(), ".nol-message-copy").getBoundingClientRect();
+      const gap = Number.parseFloat(getComputedStyle(plan.toggle).columnGap);
+
+      expect([plan.isOpen, plan.body]).toEqual([false, null]);
+      expect(border).toBeGreaterThan(0);
+      AppearanceFixture.expectPixels(card.bottom - header.bottom, border);
+      AppearanceFixture.expectPixels(header.top - card.top, border);
+      AppearanceFixture.expectPixels(header.height, AppearanceFixture.measureLook("code-header-height"));
+      expect(open).toBeGreaterThan(card.height);
+      AppearanceFixture.expectPixels(chevron.top + chevron.height / 2, header.top + header.height / 2);
+      expect(copy.left).toBeGreaterThanOrEqual(chevron.right + gap - 0.5);
+      if (forcedColors !== "active")
+        expect(getComputedStyle(within(plan.toggle, ".chevron")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
+      plan.toggle.click();
+      await fixture.whenStable();
+      AppearanceFixture.expectPixels(plan.card.getBoundingClientRect().height, open);
     });
 
     it("shows the step its reply left in progress as not done in the Plan view once the reply ends, its mark the size and place of a step not started", async () => {

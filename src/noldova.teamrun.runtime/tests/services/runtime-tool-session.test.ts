@@ -16,6 +16,7 @@ import {
   ToolFailureCode,
   ToolFailureException,
   ToolResult,
+  type ToolCall,
   ToolRisk
 } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
@@ -27,6 +28,7 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls } from "@noldova/teamrun.runtime";
 
 import { PageWindows } from "../fixtures/page-windows.fixture.js";
+import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RegistryToolsContext } from "../fixtures/registry-tools-context.fixture.js";
 
 @TestClass
@@ -146,17 +148,16 @@ export class RuntimeToolSessionTests {
     context.registry.register("browser", new ToolDescriptor({
       ...RuntimeToolSessionTests.descriptor("browser_click", "Clicks."), hints: { isReadOnly: false }, risk: { default: ToolRisk.Medium, maximum: ToolRisk.High },
       isResumable: true
-    }, ["browser_click"]), {
-      handleAsync: async t => {
-        const decisions: PermissionDecision[] = [];
-        for (const risk of [ToolRisk.Medium, ToolRisk.High])
-          decisions.push((await t.requestPermissionAsync({ action: "browser.click", title: "Click Pay", details: [], risk,
-            options: [PermissionOption.AllowOnce, PermissionOption.Deny] })).decision);
-        if (decisions.some(d => d !== PermissionDecision.AllowedOnce))
-          throw new ToolFailureException(new ToolFailure(ToolFailureCode.Denied, "The person denied it."));
-        return new ToolResult([]);
-      }
-    }, ["browser_click"], { write: () => undefined });
+    }, ["browser_click"]), new RecordingTool(async t => {
+      const decisions: PermissionDecision[] = [];
+      for (const risk of [ToolRisk.Medium, ToolRisk.High])
+        decisions.push((await t.requestPermissionAsync({ action: "browser.click", title: "Click Pay", details: [], risk,
+          options: [PermissionOption.AllowOnce, PermissionOption.Deny] })).decision);
+      if (decisions.some(d => d !== PermissionDecision.AllowedOnce))
+        throw new ToolFailureException(new ToolFailure(ToolFailureCode.Denied, "The person denied it."));
+
+      return new ToolResult([]);
+    }), ["browser_click"], { write: () => undefined });
     const records: ToolCallRecord[] = [];
     const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "/work/project", "p1", "Ada", call => records.push(call));
 
@@ -207,7 +208,7 @@ export class RuntimeToolSessionTests {
 
   @TestMethod
   public async callsTerminalsToolsWithTheChatsFolderNoSharedTerminalsAndTheChatAsOwner(): Promise<void> {
-    const called: JsonObject[] = [];
+    const called: ToolCall[] = [];
     const context = RuntimeToolSessionTests.tools(called);
     const tools = new RuntimeToolSessions(context, []);
     const session = tools.open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
@@ -217,7 +218,7 @@ export class RuntimeToolSessionTests {
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: "No terminals." }], isError: false }), JSON.stringify(listed));
     Assert.areEqual(JSON.stringify([{ "terminal.folder": "/work/project", "terminal.shared": [], "terminal.owner": "teamrun.chat/c1", "git.folder": "/work/project",
       page: "c1", profileKey: "p1", agentName: "Ada" }]),
-      JSON.stringify(called));
+      JSON.stringify(called.map(t => t.bindings)));
     Assert.areEqual(JSON.stringify([{ "terminal.folder": "/work/project", "terminal.shared": [], "terminal.owner": "teamrun.chat/c1", "git.folder": "/work/project",
       page: "c1", profileKey: "p1", agentName: "Ada" }]),
       JSON.stringify(context.sessions.map(t => t.bindings)));
@@ -373,7 +374,7 @@ export class RuntimeToolSessionTests {
     const context = RuntimeToolSessionTests.tools();
     for (const name of RuntimeToolSessionTests.GIT_TOOLS)
       context.registry.register("git", new ToolDescriptor(RuntimeToolSessionTests.descriptor(name, `Runs ${name}.`), [name]),
-        { handleAsync: () => Promise.resolve(new ToolResult([ToolContent.fromText(name, null)])) }, [name], { write: () => undefined });
+        RecordingTool.saying(name), [name], { write: () => undefined });
     const session = new RuntimeToolSession(context.openSession("c1/default", {}));
 
     const listed = (await session.listToolsAsync()).map(t => String(t["name"])).filter(t => t.startsWith("git_"));
@@ -402,16 +403,15 @@ export class RuntimeToolSessionTests {
       context.registry.register("git", new ToolDescriptor({
         ...RuntimeToolSessionTests.descriptor(name, `Runs ${name}.`), hints: { isReadOnly: false }, risk: { default: ToolRisk.Medium, maximum: ToolRisk.High },
         isResumable: true
-      }, [name]), {
-        handleAsync: async t => {
-          const answer = await t.requestPermissionAsync({ action, title: `Run ${name}`, details: [], risk: ToolRisk.Medium,
-            options: [PermissionOption.AllowOnce, PermissionOption.Deny] });
-          if (answer.decision !== PermissionDecision.AllowedOnce)
-            throw new ToolFailureException(new ToolFailure(ToolFailureCode.Denied, "The person denied it."));
-          ran.push(name);
-          return new ToolResult([ToolContent.fromText(`${name} ran.`, null)]);
-        }
-      }, [name], { write: () => undefined });
+      }, [name]), new RecordingTool(async t => {
+        const answer = await t.requestPermissionAsync({ action, title: `Run ${name}`, details: [], risk: ToolRisk.Medium,
+          options: [PermissionOption.AllowOnce, PermissionOption.Deny] });
+        if (answer.decision !== PermissionDecision.AllowedOnce)
+          throw new ToolFailureException(new ToolFailure(ToolFailureCode.Denied, "The person denied it."));
+        ran.push(name);
+
+        return new ToolResult([ToolContent.fromText(`${name} ran.`, null)]);
+      }), [name], { write: () => undefined });
     const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
 
     const commit = session.callToolAsync("git_commit", { message: "Say what the site is" }, new AbortController().signal);
@@ -439,15 +439,15 @@ export class RuntimeToolSessionTests {
       bothStarted = resolve;
     });
     const during: unknown[] = [];
-    context.registry.register("browser", new ToolDescriptor(RuntimeToolSessionTests.descriptor("browser_click", "Clicks."), ["browser_click"]), {
-      handleAsync: async () => {
+    context.registry.register("browser", new ToolDescriptor(RuntimeToolSessionTests.descriptor("browser_click", "Clicks."), ["browser_click"]),
+      new RecordingTool(async () => {
         if (calls.ids.length === 2)
           bothStarted();
         await started;
         during.push(calls.ids.map(t => calls.find(t)));
+
         return new ToolResult([ToolContent.fromText("Clicked.", null)]);
-      }
-    }, ["browser_click"], { write: () => undefined });
+      }), ["browser_click"], { write: () => undefined });
     const registered = context.openSession("c1/t1", {});
     const passed: (string | null)[] = [];
     const callAsync = registered.callAsync.bind(registered);
@@ -467,48 +467,40 @@ export class RuntimeToolSessionTests {
     Assert.areEqual(JSON.stringify(calls.ids), JSON.stringify(passed));
   }
 
-  private static tools(called: JsonObject[] = [], pageFailures: string[] = []): RegistryToolsContext {
+  private static tools(called: ToolCall[] = [], pageFailures: string[] = []): RegistryToolsContext {
     const context = new RegistryToolsContext("teamrun", { write: () => undefined }, RuntimeToolSessionTests.DECLARED);
-    context.register({ ...RuntimeToolSessionTests.descriptor("teamrun_picture", "Draws a picture."), title: "Picture", outputSchema: { type: "object" } }, {
-      handleAsync: () => Promise.resolve(new ToolResult([ToolContent.fromImage(RuntimeToolSessionTests.PICTURE, "image/png", null), ToolContent.fromText("A dot.", null)],
-        { count: 1 }))
-    });
-    context.register(RuntimeToolSessionTests.descriptor("teamrun_broken", "Breaks."), {
-      handleAsync: () => Promise.reject(new ToolFailureException(new ToolFailure(ToolFailureCode.Unavailable, "The index is down.", "teamrun.down",
-        [ToolContent.fromText("Try later.", null)])))
-    });
+    context.register({ ...RuntimeToolSessionTests.descriptor("teamrun_picture", "Draws a picture."), title: "Picture", outputSchema: { type: "object" } },
+      RecordingTool.answering([ToolContent.fromImage(RuntimeToolSessionTests.PICTURE, "image/png", null), ToolContent.fromText("A dot.", null)], { count: 1 }));
+    context.register(RuntimeToolSessionTests.descriptor("teamrun_broken", "Breaks."),
+      RecordingTool.refusing(new ToolFailure(ToolFailureCode.Unavailable, "The index is down.", "teamrun.down", [ToolContent.fromText("Try later.", null)])));
     context.register({
       ...RuntimeToolSessionTests.descriptor("teamrun_plain", "Answers."), hints: { isDestructive: false, isOpenWorld: true }, isResumable: true
-    }, { handleAsync: () => Promise.resolve(new ToolResult([ToolContent.fromText("Done.", null)])) });
-    context.registry.register("terminal", new ToolDescriptor(RuntimeToolSessionTests.descriptor("terminal_list", "Lists terminals."), ["terminal_list"]), {
-      handleAsync: call => {
-        called.push(call.bindings);
-        return Promise.resolve(new ToolResult([ToolContent.fromText("No terminals.", null)]));
-      }
-    }, ["terminal_list"], { write: () => undefined });
+    }, RecordingTool.saying("Done."));
+    context.registry.register("terminal", new ToolDescriptor(RuntimeToolSessionTests.descriptor("terminal_list", "Lists terminals."), ["terminal_list"]),
+      RecordingTool.saying("No terminals.", called), ["terminal_list"], { write: () => undefined });
     context.registry.register("other", new ToolDescriptor(RuntimeToolSessionTests.descriptor("other_tool", "Belongs elsewhere."), ["other_tool"]),
-      { handleAsync: () => Promise.resolve(new ToolResult([ToolContent.fromText("Elsewhere.", null)])) }, ["other_tool"], { write: () => undefined });
+      RecordingTool.saying("Elsewhere."), ["other_tool"], { write: () => undefined });
     context.registry.register("lookalike", new ToolDescriptor(RuntimeToolSessionTests.descriptor("terminal_spy", "Looks like Terminal's."), ["terminal_spy"]),
-      { handleAsync: () => Promise.resolve(new ToolResult([ToolContent.fromText("Spied.", null)])) }, ["terminal_spy"], { write: () => undefined });
+      RecordingTool.saying("Spied."), ["terminal_spy"], { write: () => undefined });
     context.registry.register("computer-use", new ToolDescriptor(RuntimeToolSessionTests.descriptor("computer_list_apps", "Lists apps."), ["computer_list_apps"]),
-      { handleAsync: () => Promise.resolve(new ToolResult([ToolContent.fromText("Notes.", null)])) }, ["computer_list_apps"], { write: () => undefined });
+      RecordingTool.saying("Notes."), ["computer_list_apps"], { write: () => undefined });
     context.registry.register("lookalike", new ToolDescriptor(RuntimeToolSessionTests.descriptor("computer_spy", "Looks like computer use's."), ["computer_spy"]),
-      { handleAsync: () => Promise.resolve(new ToolResult([ToolContent.fromText("Spied.", null)])) }, ["computer_spy"], { write: () => undefined });
-    context.registry.register("browser", new ToolDescriptor(RuntimeToolSessionTests.descriptor("browser_snapshot", "Reads the page."), ["browser_snapshot"]), {
-      handleAsync: () => {
+      RecordingTool.saying("Spied."), ["computer_spy"], { write: () => undefined });
+    context.registry.register("browser", new ToolDescriptor(RuntimeToolSessionTests.descriptor("browser_snapshot", "Reads the page."), ["browser_snapshot"]),
+      new RecordingTool(() => {
         const failure = pageFailures.shift();
+
         return failure === undefined ? Promise.resolve(new ToolResult([ToolContent.fromText("A page.", null)]))
           : Promise.reject(new ToolFailureException(new ToolFailure(ToolFailureCode.Unavailable, "The page is closed.", failure, [])));
-      }
-    }, ["browser_snapshot"], { write: () => undefined });
+      }), ["browser_snapshot"], { write: () => undefined });
     context.registry.register("git-github", new ToolDescriptor(RuntimeToolSessionTests.descriptor("git_github_read", "Reads an issue."), ["git_github_read"]),
-      { handleAsync: () => Promise.resolve(new ToolResult([ToolContent.fromText("An issue.", null)])) }, ["git_github_read"], { write: () => undefined });
+      RecordingTool.saying("An issue."), ["git_github_read"], { write: () => undefined });
     return context;
   }
 
   private static registerFields(context: RegistryToolsContext, moduleId: string, name: string, content: readonly ToolContent[], structured: JsonObject): void {
     context.registry.register(moduleId, new ToolDescriptor({ ...RuntimeToolSessionTests.descriptor(name, `Shows ${name}.`), outputSchema: { type: "object" } }, [name]),
-      { handleAsync: () => Promise.resolve(new ToolResult(content, structured)) }, [name], { write: () => undefined });
+      RecordingTool.answering(content, structured), [name], { write: () => undefined });
   }
 
   private static descriptor(name: string, description: string): IToolDescriptor {

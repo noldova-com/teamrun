@@ -23,8 +23,8 @@ import {
   WaitingMessage,
   Message,
   MessageAuthor,
-  MessageContentReadParams,
   MessageDetail,
+  MessageContentReadParams,
   MessageListParams,
   MessagePage,
   MessagePageParams,
@@ -39,6 +39,8 @@ import {
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { WireContent } from "@noldova/teamrun.runtime";
+
+import { WireItems } from "../fixtures/wire-items.fixture.js";
 
 @TestClass
 export class WireContentTests {
@@ -268,8 +270,8 @@ export class WireContentTests {
   @TestMethod
   public clipsEveryLongStringOfAnApprovalToItsPreviewAndNamesItsPath(): void {
     const content = "w".repeat(ProtocolResources.frameLength + 1);
-    const approval = WireContentTests.approval({ file_path: "a.txt", content, edits: ["e".repeat(ProtocolResources.contentPreviewLength + 1), "short"] });
-    const small = WireContentTests.approval({ file_path: "a.txt", content: "c".repeat(ProtocolResources.contentPreviewLength) });
+    const approval = WireItems.approval({ file_path: "a.txt", content, edits: ["e".repeat(ProtocolResources.contentPreviewLength + 1), "short"] });
+    const small = WireItems.approval({ file_path: "a.txt", content: "c".repeat(ProtocolResources.contentPreviewLength) });
 
     const event = WireContent.eventOf(approval.toJson());
     const listed = WireContent.replyOf(MethodName.ApprovalListPending, null, [approval.toJson(), small.toJson()]);
@@ -311,7 +313,7 @@ export class WireContentTests {
     const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, afterSequence: null }, message.toJson());
     const event = WireContent.eventOf({ messageId: message.id, detail: detail.toJson() });
     const clipped = Message.fromJson(reply).details[0];
-    const evented = MessageDetail.fromJson(WireContentTests.fieldOf(event, "detail"));
+    const evented = MessageDetail.fromJson(WireItems.fieldOf(event, "detail"));
 
     Assert.isTrue(WireContent.lengthOf(message.toJson()) > ProtocolResources.messagePageLength);
     Assert.isTrue(WireContent.lengthOf(reply) <= ProtocolResources.messagePageLength);
@@ -330,7 +332,7 @@ export class WireContentTests {
   @TestMethod
   public cutsTheArraysOfAPayloadOfTinyFieldsFromTheEndAndNamesThem(): void {
     const tiny = { cells: Array.from({ length: 200_000 }, (_, index) => index), labels: ["a", "b"] };
-    const approval = WireContentTests.approval(tiny);
+    const approval = WireItems.approval(tiny);
 
     const event = WireContent.eventOf(approval.toJson());
     const payload = Approval.fromJson(event).payload;
@@ -338,23 +340,23 @@ export class WireContentTests {
     Assert.isTrue(WireContent.lengthOf(approval.toJson()) > ProtocolResources.messagePageLength);
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
     Assert.areEqual(JSON.stringify([{ path: "$.\"payload\".\"cells\"", length: 200_000 }]),
-      JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
-    const cells = WireContentTests.fieldOf(payload, "cells");
-    Assert.isTrue(Array.isArray(cells) && cells.length < 200_000 && JSON.stringify(WireContentTests.fieldOf(payload, "labels")) === "[\"a\",\"b\"]");
+      JSON.stringify(WireItems.fieldOf(event, "cuts")));
+    const cells = WireItems.fieldOf(payload, "cells");
+    Assert.isTrue(Array.isArray(cells) && cells.length < 200_000 && JSON.stringify(WireItems.fieldOf(payload, "labels")) === "[\"a\",\"b\"]");
   }
 
   @TestMethod
   public cutsTheFieldsOfAPayloadOfTinyFieldsWithNoArraysFromTheEndAndNamesThem(): void {
     const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
-    const approval = WireContentTests.approval(keys);
+    const approval = WireItems.approval(keys);
 
     const event = WireContent.eventOf(approval.toJson());
     const payload = Approval.fromJson(event).payload;
-    const kept = WireContentTests.isObject(payload) ? Object.keys(payload) : [];
+    const kept = WireItems.isObject(payload) ? Object.keys(payload) : [];
 
     Assert.isTrue(WireContent.lengthOf(approval.toJson()) > ProtocolResources.messagePageLength);
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
-    Assert.areEqual(JSON.stringify([{ path: "$.\"payload\"", length: 100_000 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.areEqual(JSON.stringify([{ path: "$.\"payload\"", length: 100_000 }]), JSON.stringify(WireItems.fieldOf(event, "cuts")));
     Assert.isTrue(kept.length > 0 && kept.length < 100_000);
     Assert.areEqual(JSON.stringify(Object.keys(keys).slice(0, kept.length)), JSON.stringify(kept));
   }
@@ -364,12 +366,12 @@ export class WireContentTests {
     const both = { cells: Array.from({ length: 200_000 }, (_, index) => index),
       ...Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index])) };
 
-    const event = WireContent.eventOf(WireContentTests.approval(both).toJson());
+    const event = WireContent.eventOf(WireItems.approval(both).toJson());
 
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
     Assert.areEqual(JSON.stringify([{ path: "$.\"payload\".\"cells\"", length: 200_000 }, { path: "$.\"payload\"", length: 100_001 }]),
-      JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
-    Assert.areEqual("[]", JSON.stringify(WireContentTests.fieldOf(Approval.fromJson(event).payload, "cells")));
+      JSON.stringify(WireItems.fieldOf(event, "cuts")));
+    Assert.areEqual("[]", JSON.stringify(WireItems.fieldOf(Approval.fromJson(event).payload, "cells")));
   }
 
   @TestMethod
@@ -384,11 +386,11 @@ export class WireContentTests {
     const small = { value: { a: "short" }, next: 1, isEnd: true };
 
     Assert.areEqual(JSON.stringify([{ path: "$.\"payload\".\"cells\"[11]", length: 300_000 }, { path: "$.\"payload\".\"cells\"[12].\"output\"", length: 300_000 }]),
-      JSON.stringify(WireContentTests.fieldOf(range, "clips")));
+      JSON.stringify(WireItems.fieldOf(range, "clips")));
     Assert.areEqual(JSON.stringify([1, long.slice(0, ProtocolResources.contentPreviewLength), { output: long.slice(0, ProtocolResources.contentPreviewLength) }]),
-      JSON.stringify(WireContentTests.fieldOf(range, "value")));
+      JSON.stringify(WireItems.fieldOf(range, "value")));
     Assert.isTrue(WireContent.lengthOf(object) <= ProtocolResources.messagePageLength);
-    Assert.isTrue(JSON.stringify(WireContentTests.fieldOf(object, "clips")).startsWith("[{\"path\":\"$.\\\"payload\\\".\\\"k"));
+    Assert.isTrue(JSON.stringify(WireItems.fieldOf(object, "clips")).startsWith("[{\"path\":\"$.\\\"payload\\\".\\\"k"));
     Assert.areEqual(JSON.stringify(small), JSON.stringify(WireContent.replyOf(MethodName.MessageCutRead, fields, small)));
     Assert.areEqual(JSON.stringify({ value: "x", next: 1, isEnd: true }), JSON.stringify(WireContent.replyOf(MethodName.MessageCutRead, fields, { value: "x", next: 1, isEnd: true })));
     Assert.isNull(WireContent.replyOf(MethodName.MessageCutRead, fields, null));
@@ -398,27 +400,27 @@ export class WireContentTests {
   public cutsTheFieldsOfTheObjectInsideAPayloadThatHoldsTheExcess(): void {
     const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
 
-    const event = WireContent.eventOf(WireContentTests.approval({ input: keys, note: "n" }).toJson());
+    const event = WireContent.eventOf(WireItems.approval({ input: keys, note: "n" }).toJson());
     const payload = Approval.fromJson(event).payload;
-    const input = WireContentTests.fieldOf(payload, "input");
-    const kept = !Object.isUndefined(input) && WireContentTests.isObject(input) ? Object.keys(input).length : 0;
+    const input = WireItems.fieldOf(payload, "input");
+    const kept = !Object.isUndefined(input) && WireItems.isObject(input) ? Object.keys(input).length : 0;
 
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
-    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "input"]), length: 100_000 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "input"]), length: 100_000 }]), JSON.stringify(WireItems.fieldOf(event, "cuts")));
     Assert.isTrue(kept > 0 && kept < 100_000);
-    Assert.areEqual("\"n\"", JSON.stringify(WireContentTests.fieldOf(payload, "note")));
+    Assert.areEqual("\"n\"", JSON.stringify(WireItems.fieldOf(payload, "note")));
   }
 
   @TestMethod
   public cutsTheArrayInsideAnArrayThatHoldsTheExcess(): void {
     const rows = [Array.from({ length: 200_000 }, (_, index) => index), [1, 2]];
 
-    const event = WireContent.eventOf(WireContentTests.approval({ rows }).toJson());
-    const kept = WireContentTests.fieldOf(Approval.fromJson(event).payload, "rows");
+    const event = WireContent.eventOf(WireItems.approval({ rows }).toJson());
+    const kept = WireItems.fieldOf(Approval.fromJson(event).payload, "rows");
     const first = Array.isArray(kept) ? kept[0] : null;
 
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
-    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "rows", 0]), length: 200_000 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "rows", 0]), length: 200_000 }]), JSON.stringify(WireItems.fieldOf(event, "cuts")));
     Assert.isTrue(Array.isArray(kept) && kept.length === 2 && Array.isArray(first) && first.length > 0 && first.length < 200_000);
     Assert.areEqual("[1,2]", JSON.stringify(Array.isArray(kept) ? kept[1] : null));
   }
@@ -428,13 +430,13 @@ export class WireContentTests {
     const long = Array.from({ length: 150_000 }, (_, index) => index);
     const short = Array.from({ length: 40_000 }, (_, index) => index);
 
-    const event = WireContent.eventOf(WireContentTests.approval({ long, short }).toJson());
+    const event = WireContent.eventOf(WireItems.approval({ long, short }).toJson());
     const payload = Approval.fromJson(event).payload;
-    const kept = WireContentTests.fieldOf(payload, "short");
+    const kept = WireItems.fieldOf(payload, "short");
 
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
-    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "short"]), length: 40_000 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
-    Assert.areEqual(JSON.stringify(long), JSON.stringify(WireContentTests.fieldOf(payload, "long")));
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "short"]), length: 40_000 }]), JSON.stringify(WireItems.fieldOf(event, "cuts")));
+    Assert.areEqual(JSON.stringify(long), JSON.stringify(WireItems.fieldOf(payload, "long")));
     Assert.isTrue(Array.isArray(kept) && kept.length > 0 && kept.length < 40_000);
   }
 
@@ -443,39 +445,39 @@ export class WireContentTests {
     const numbers = (count: number): number[] => Array.from({ length: count }, (_, index) => index);
     const payload = { a: numbers(90_000), b: numbers(120_000), c: numbers(100_000), d: numbers(100_000) };
 
-    const event = WireContent.eventOf(WireContentTests.approval(payload).toJson());
+    const event = WireContent.eventOf(WireItems.approval(payload).toJson());
     const cut = Approval.fromJson(event).payload;
-    const kept = WireContentTests.fieldOf(cut, "a");
+    const kept = WireItems.fieldOf(cut, "a");
 
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
     Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload", "b"]), length: 120_000 }, { path: ContentClip.pathOf(["payload", "c"]), length: 100_000 },
-      { path: ContentClip.pathOf(["payload", "a"]), length: 90_000 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
-    Assert.areEqual("[[],[]]", JSON.stringify([WireContentTests.fieldOf(cut, "b"), WireContentTests.fieldOf(cut, "c")]));
-    Assert.areEqual(JSON.stringify(payload.d), JSON.stringify(WireContentTests.fieldOf(cut, "d")));
+      { path: ContentClip.pathOf(["payload", "a"]), length: 90_000 }]), JSON.stringify(WireItems.fieldOf(event, "cuts")));
+    Assert.areEqual("[[],[]]", JSON.stringify([WireItems.fieldOf(cut, "b"), WireItems.fieldOf(cut, "c")]));
+    Assert.areEqual(JSON.stringify(payload.d), JSON.stringify(WireItems.fieldOf(cut, "d")));
     Assert.isTrue(Array.isArray(kept) && kept.length > 0 && kept.length < 90_000);
   }
 
   @TestMethod
   public cutsTheContainerAboveAnArrayWhoseCutWouldAddMoreThanItFrees(): void {
     const key = "k".repeat(ProtocolResources.messagePageLength);
-    const approval = WireContentTests.approval({ [key]: [1, 2] });
+    const approval = WireItems.approval({ [key]: [1, 2] });
 
     const event = WireContent.eventOf(approval.toJson());
 
     Assert.isTrue(WireContent.lengthOf(approval.toJson()) > ProtocolResources.messagePageLength);
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
-    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 1 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 1 }]), JSON.stringify(WireItems.fieldOf(event, "cuts")));
     Assert.areEqual("{}", JSON.stringify(Approval.fromJson(event).payload));
   }
 
   @TestMethod
   public dropsTheCutsInsideWhatALaterCutRemovesSoAPathLongerThanThePageFits(): void {
-    const approval = WireContentTests.approval({ ["k".repeat(1_100_000)]: Array.from({ length: 300_000 }, (_, index) => index) });
+    const approval = WireItems.approval({ ["k".repeat(1_100_000)]: Array.from({ length: 300_000 }, (_, index) => index) });
 
     const event = WireContent.eventOf(approval.toJson());
 
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
-    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 1 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 1 }]), JSON.stringify(WireItems.fieldOf(event, "cuts")));
     Assert.areEqual("{}", JSON.stringify(Approval.fromJson(event).payload));
   }
 
@@ -486,26 +488,26 @@ export class WireContentTests {
     const siblings = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`${String(index)}${"k".repeat(500_000)}`, numbers.slice(0, 1_000)]));
 
     for (const payload of [nested, siblings]) {
-      const event = WireContent.eventOf(WireContentTests.approval(payload).toJson());
-      const cuts = WireContentTests.fieldOf(event, "cuts");
+      const event = WireContent.eventOf(WireItems.approval(payload).toJson());
+      const cuts = WireItems.fieldOf(event, "cuts");
 
       Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
-      Assert.isTrue(Array.isArray(cuts) && cuts.length > 0 && cuts.every(t => WireContentTests.isAt(event, ContentClip.fromJson(t).segments())));
+      Assert.isTrue(Array.isArray(cuts) && cuts.length > 0 && cuts.every(t => WireItems.isAt(event, ContentClip.fromJson(t).segments())));
     }
   }
 
   @TestMethod
   public dropsTheClipsInsideWhatACutRemoves(): void {
     const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
-    const approval = WireContentTests.approval({ ...keys, last: { first: "x".repeat(10_000), second: "y".repeat(10_000) } });
+    const approval = WireItems.approval({ ...keys, last: { first: "x".repeat(10_000), second: "y".repeat(10_000) } });
 
     const event = WireContent.eventOf(approval.toJson());
     const payload = Approval.fromJson(event).payload;
 
     Assert.isTrue(WireContent.lengthOf(event) <= ProtocolResources.messagePageLength);
-    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 100_001 }]), JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
-    Assert.isTrue(Object.isUndefined(WireContentTests.fieldOf(payload, "last")));
-    Assert.areEqual("[]", JSON.stringify(WireContentTests.fieldOf(event, "clips")));
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 100_001 }]), JSON.stringify(WireItems.fieldOf(event, "cuts")));
+    Assert.isTrue(Object.isUndefined(WireItems.fieldOf(payload, "last")));
+    Assert.areEqual("[]", JSON.stringify(WireItems.fieldOf(event, "clips")));
   }
 
   @TestMethod
@@ -518,11 +520,11 @@ export class WireContentTests {
     const clipped = WireContent.eventOf(of({ big: "x".repeat(300_000), cells }));
     const plain = WireContent.eventOf(of([cells, cells]));
 
-    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 2 }]), JSON.stringify(WireContentTests.fieldOf(clipped, "cuts")));
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 2 }]), JSON.stringify(WireItems.fieldOf(clipped, "cuts")));
     Assert.areEqual("{} []", `${JSON.stringify(Approval.fromJson(clipped).payload)} ${JSON.stringify(Approval.fromJson(plain).payload)}`);
-    Assert.areEqual("[]", JSON.stringify(WireContentTests.fieldOf(clipped, "clips")));
-    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 2 }]), JSON.stringify(WireContentTests.fieldOf(plain, "cuts")));
-    Assert.isTrue(Object.isUndefined(WireContentTests.fieldOf(plain, "clips")));
+    Assert.areEqual("[]", JSON.stringify(WireItems.fieldOf(clipped, "clips")));
+    Assert.areEqual(JSON.stringify([{ path: ContentClip.pathOf(["payload"]), length: 2 }]), JSON.stringify(WireItems.fieldOf(plain, "cuts")));
+    Assert.isTrue(Object.isUndefined(WireItems.fieldOf(plain, "clips")));
   }
 
   @TestMethod
@@ -543,7 +545,7 @@ export class WireContentTests {
 
   @TestMethod
   public cutsTheApprovalListsAtThePageLengthFromTheOldestEnd(): void {
-    const approvals = Array.from({ length: 400 }, (_, index) => WireContentTests.approval({ lines: Array.from({ length: 2 }, () => "q".repeat(3_000)) }, `a${String(index).padStart(3, "0")}`).toJson());
+    const approvals = Array.from({ length: 400 }, (_, index) => WireItems.approval({ lines: Array.from({ length: 2 }, () => "q".repeat(3_000)) }, `a${String(index).padStart(3, "0")}`).toJson());
 
     const listed = WireContent.replyOf(MethodName.ApprovalList, null, approvals);
     const pending = WireContent.replyOf(MethodName.ApprovalListPending, null, approvals);
@@ -552,27 +554,6 @@ export class WireContentTests {
     Assert.isTrue(WireContent.lengthOf(listed) <= ProtocolResources.messagePageLength);
     Assert.areEqual(JSON.stringify(listed), JSON.stringify(pending));
     Assert.areEqual(JSON.stringify(approvals.slice(0, Array.isArray(listed) ? listed.length : 0)), JSON.stringify(listed));
-  }
-
-  private static fieldOf(value: JsonValue, field: string): JsonValue | undefined {
-    return WireContentTests.isObject(value) ? value[field] : undefined;
-  }
-
-  private static isAt(value: JsonValue, segments: readonly (string | number)[]): boolean {
-    const [first, ...rest] = segments;
-    if (Object.isUndefined(first))
-      return true;
-    const entry = Array.isArray(value) && Object.isNumber(first) ? value[first] : WireContentTests.isObject(value) && Object.isString(first) ? value[first] : undefined;
-    return !Object.isUndefined(entry) && WireContentTests.isAt(entry, rest);
-  }
-
-  private static isObject(value: JsonValue): value is JsonObject {
-    return Object.isObject(value) && !Array.isArray(value);
-  }
-
-  private static approval(payload: JsonValue, id: string = "a1"): Approval {
-    return new Approval(id, "m1", ApprovalKind.FileChange, "Write", "Write a.txt", payload,
-      [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null);
   }
 
   private static waiting(id: string, text: string): WaitingMessage {
