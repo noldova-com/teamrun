@@ -19,7 +19,8 @@ Sign in from Settings › Accounts and hosts: choose **Sign in** on the Azure De
 Type the organization, as in `dev.azure.com/organization`, then either:
 
 - paste a personal access token made in that organization, with the scopes the dialog lists, and choose **Sign in**; or
-- choose **Sign in with Microsoft**, which opens Microsoft's sign-in page in your own browser. Your organization's admin may need to approve the app.
+- choose **Sign in with Microsoft**, which opens Microsoft's sign-in page in your own browser.
+  Your organization's admin may need to approve the app.
 
 The token or sign-in is kept in your computer's secret store.
 
