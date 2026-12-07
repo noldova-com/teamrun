@@ -198,6 +198,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.MessageContentReadParams);
     Assert.isDefined(api.ContentClip);
     Assert.isDefined(api.ContentRange);
+    Assert.isDefined(api.CutRange);
     Assert.isDefined(api.MessageIdParams);
     Assert.isDefined(api.MessageListParams);
     Assert.isDefined(api.MessageSendParams);

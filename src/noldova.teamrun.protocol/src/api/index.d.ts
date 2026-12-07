@@ -793,6 +793,11 @@ export declare enum MethodName {
    * ContentRange.
    */
   MessageContentRead = "MessageContentRead",
+  /**
+   * Reads the next entries of an array or object cut from a message's detail, from an entry offset, using MessageContentReadParams
+   * with `offset` counting entries; the payload is a CutRange.
+   */
+  MessageCutRead = "MessageCutRead",
 
   /**
    * Lists all currently open provider replies; the payload is null.
@@ -2244,6 +2249,10 @@ export declare class Resources {
    * One key or index of a content path, with the key, still escaped, in the first group and the index in the second.
    */
   public static readonly contentPathSegmentPattern: RegExp;
+  /**
+   * The message for a cut range whose value is neither an array nor an object.
+   */
+  public static readonly invalidCutRangeValue: string;
   /**
    * The message for a content path that isn't one.
    */
@@ -5373,6 +5382,11 @@ export declare class MessageDetail {
    * was cut.
    */
   public readonly clips: readonly ContentClip[];
+  /**
+   * The arrays and objects under the payload cut from their ends on the way to a window, each with its path in the detail and its
+   * full count of entries; `MessageCutRead` reads the rest. Empty when nothing was cut.
+   */
+  public readonly cuts: readonly ContentClip[];
 
   /**
    * Initializes the detail.
@@ -5385,11 +5399,12 @@ export declare class MessageDetail {
    * @param parentSequence The sequence of the `SubAgent` detail it belongs to, earlier than its own; `null`, the default, for a
    * detail of the reply itself.
    * @param clips The values cut to a preview, none by default.
+   * @param cuts The arrays and objects cut from their ends, none by default.
    * @throws ArgumentException when the creation timestamp is blank, or a `Text` detail names a parent; `ArgumentOutOfRangeException`
    * when the sequence is negative or not an integer, or the parent's sequence isn't a non-negative integer below it.
    */
   public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence?: number | null,
-    clips?: readonly ContentClip[]);
+    clips?: readonly ContentClip[], cuts?: readonly ContentClip[]);
 
   /**
    * Whether the detail belongs to a sub-agent rather than to the reply itself.
@@ -10670,7 +10685,64 @@ export declare class ContentRange {
 }
 
 /**
- * Parameters of `MessageContentRead`: one clipped value of a message's detail, read from an offset.
+ * A range of an array or object cut from a detail: its next entries, where the next range starts, whether it is the last, and the
+ * strings in it cut to a preview.
+ * @remarks
+ * Instances are immutable; `value` is an array of the entries read, or an object of the fields read, in their stored order.
+ */
+export declare class CutRange {
+  /**
+   * The entries read: an array for a cut array, an object for a cut object; at most `Resources.contentRangeLength` characters of
+   * JSON, and at least one entry.
+   */
+  public readonly value: JsonValue;
+
+  /**
+   * The entry offset to read the next range from.
+   */
+  public readonly next: number;
+
+  /**
+   * `true` when the range reaches the last entry.
+   */
+  public readonly isEnd: boolean;
+
+  /**
+   * The strings in the range cut to a preview, each with its path from the detail and its full length, read with
+   * `MessageContentRead`; empty when nothing was cut.
+   */
+  public readonly clips: readonly ContentClip[];
+
+  /**
+   * Initializes the range.
+   * @param value The entries read, an array or an object.
+   * @param next The offset of the next range.
+   * @param isEnd Whether the range reaches the end.
+   * @param clips The strings cut to a preview, none by default.
+   * @throws ArgumentException when `value` is neither an array nor an object; `ArgumentOutOfRangeException` when `next` isn't a
+   * non-negative integer.
+   */
+  public constructor(value: JsonValue, next: number, isEnd: boolean, clips?: readonly ContentClip[]);
+
+  /**
+   * Reads a range from untrusted JSON.
+   * @param value The untrusted value, expected to carry `value`, `next`, `isEnd` and optionally `clips`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The range.
+   * @throws JsonException when a field is missing or of the wrong type.
+   */
+  public static fromJson(value: unknown, path?: string): CutRange;
+
+  /**
+   * Renders the range as JSON.
+   * @returns The JSON object, with `clips` only when a string was cut.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `MessageContentRead`: one clipped value of a message's detail, read from an offset; and of `MessageCutRead`: one
+ * array or object cut from a detail, read from an entry offset.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -10692,7 +10764,7 @@ export declare class MessageContentReadParams {
   public readonly path: string;
 
   /**
-   * Where to start, `0` or a range's `next`.
+   * Where to start, `0` or a range's `next`: a character for `MessageContentRead`, an entry for `MessageCutRead`.
    */
   public readonly offset: number;
 

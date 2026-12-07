@@ -740,6 +740,8 @@ export class Resources {
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
+  public static readonly selectMessageCut: string = "SELECT value AS text FROM (SELECT json_extract(json, ?) AS value, json_type(json, ?) AS type, "
+    + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND type IN ('array', 'object')";
   public static readonly lengthColumn: string = "length";
   public static readonly selectMessagesByConversation: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByConversation: string =
@@ -1455,6 +1457,10 @@ export class Resources {
 
   public static formatDetailSequencePath(sequence: number): string {
     return `$."details"[${sequence}]."sequence"`;
+  }
+
+  public static formatCutNotFound(messageId: string, sequence: number, path: string): string {
+    return `The message "${messageId}" has no array or object at ${path} in its detail ${sequence}.`;
   }
 
   public static formatContentNotFound(messageId: string, sequence: number, path: string): string {

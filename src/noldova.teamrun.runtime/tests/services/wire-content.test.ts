@@ -22,6 +22,7 @@ import {
   WaitingMessage,
   Message,
   MessageAuthor,
+  MessageContentReadParams,
   MessageDetail,
   MessageListParams,
   MessagePage,
@@ -368,6 +369,28 @@ export class WireContentTests {
     Assert.areEqual(JSON.stringify([{ path: "$.\"payload\".\"cells\"", length: 200_000 }, { path: "$.\"payload\"", length: 100_001 }]),
       JSON.stringify(WireContentTests.fieldOf(event, "cuts")));
     Assert.areEqual("[]", JSON.stringify(WireContentTests.fieldOf(Approval.fromJson(event).payload, "cells")));
+  }
+
+  @TestMethod
+  public clipsTheLongStringsOfACutRangeAndNamesThemByTheirPathInTheDetail(): void {
+    const long = "x".repeat(300_000);
+    const params = new MessageContentReadParams("m1", 2, "$.\"payload\".\"cells\"", 10).toJson();
+    const fields = new MessageContentReadParams("m1", 2, "$.\"payload\"", 0).toJson();
+    const many = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`k${String(index)}`, String(index).repeat(200_000)]));
+
+    const range = WireContent.replyOf(MethodName.MessageCutRead, params, { value: [1, long, { output: long }], next: 13, isEnd: true });
+    const object = WireContent.replyOf(MethodName.MessageCutRead, fields, { value: many, next: 6, isEnd: false });
+    const small = { value: { a: "short" }, next: 1, isEnd: true };
+
+    Assert.areEqual(JSON.stringify([{ path: "$.\"payload\".\"cells\"[11]", length: 300_000 }, { path: "$.\"payload\".\"cells\"[12].\"output\"", length: 300_000 }]),
+      JSON.stringify(WireContentTests.fieldOf(range, "clips")));
+    Assert.areEqual(JSON.stringify([1, long.slice(0, ProtocolResources.contentPreviewLength), { output: long.slice(0, ProtocolResources.contentPreviewLength) }]),
+      JSON.stringify(WireContentTests.fieldOf(range, "value")));
+    Assert.isTrue(WireContent.lengthOf(object) <= ProtocolResources.messagePageLength);
+    Assert.isTrue(JSON.stringify(WireContentTests.fieldOf(object, "clips")).startsWith("[{\"path\":\"$.\\\"payload\\\".\\\"k"));
+    Assert.areEqual(JSON.stringify(small), JSON.stringify(WireContent.replyOf(MethodName.MessageCutRead, fields, small)));
+    Assert.areEqual(JSON.stringify({ value: "x", next: 1, isEnd: true }), JSON.stringify(WireContent.replyOf(MethodName.MessageCutRead, fields, { value: "x", next: 1, isEnd: true })));
+    Assert.isNull(WireContent.replyOf(MethodName.MessageCutRead, fields, null));
   }
 
   @TestMethod

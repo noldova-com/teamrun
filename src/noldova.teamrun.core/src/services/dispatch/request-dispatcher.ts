@@ -546,6 +546,8 @@ export class RequestDispatcher {
       }
       case MethodName.MessageContentRead:
         return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
+      case MethodName.MessageCutRead:
+        return (await this.messages.readCutAsync(MessageContentReadParams.fromJson(payload))).toJson();
       case MethodName.MessageDetailsPage: {
         const params = MessageDetailsPageParams.fromJson(payload);
         const message = await this.messages.findAsync(params.messageId);
