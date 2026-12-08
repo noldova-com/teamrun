@@ -9,7 +9,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 7, 2026*
 
-Azure DevOps beside GitHub, an easier diff document, links you follow in the browser, a Git pane that opens where the chat worked, one menu for a chat's folders, a Working line at a reply's end, and quicker commands on Linux.
+Azure DevOps beside GitHub, an easier diff document, every change in the Git view, links you follow in the browser, a Git pane that opens where the chat worked, one menu for a chat's folders, a Working line at a reply's end, and quicker commands on Linux.
 
 - **Azure DevOps beside GitHub.**
   Settings › Accounts and hosts offers Azure DevOps, with a sign-in by Microsoft account or by personal access token.
@@ -18,6 +18,9 @@ Azure DevOps beside GitHub, an easier diff document, links you follow in the bro
   The diff a changed file opens is easier to read, with its change actions in the gutter.
   In the Git view, the control the keyboard is on shows an outline.
   Every diff marks a changed line by its number's color and a stripe at its start, in place of a + or − sign, and a fold reads "Show n unchanged lines".
+- **Every change in the Git view.**
+  The Git view lists every change, however many, not only the first 10,000, and stage, unstage and discard take any number of them.
+  The repository picker shows each repository's full path.
 - **Links you follow in the browser.**
   Your own click on a link to a site the workspace doesn't allow opens it, as in any browser, and the site joins the workspace; a middle, Ctrl or Cmd click opens it in a tab behind the page.
   A teammate's clicks stay limited to the workspace's sites.
