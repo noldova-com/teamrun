@@ -147,11 +147,14 @@ export class App {
           await mkdir(path.dirname(path.join(work, file)), { recursive: true });
           await copyFile(path.join(this.folder, file), path.join(work, file));
         }
-      const npmArguments = [...App.LOCK_ARGUMENTS, ...archives];
+      const lockfile = await this.readLockfileAsync();
+      const moved = await lockfile.releaseMovedAsync(path.join(work, App.LOCKFILE_NAME),
+        [path.join(work, App.MANIFEST_NAME), path.join(work, App.WINDOW_APP_FOLDER, App.MANIFEST_NAME)]);
+      const npmArguments = [...App.LOCK_ARGUMENTS, ...archives, ...moved];
       const result = await this.npm.runAsync(npmArguments, work);
       if (!result.isSuccessful)
         throw new ProcessException(`"npm ${npmArguments.join(" ")}" in a copy of app/ failed with exit code ${result.exitCode}: ${result.errorOutput.trim()}`);
-      await (await this.readLockfileAsync()).writeAsync(path.join(work, App.LOCKFILE_NAME), path.join(this.folder, App.MANIFEST_NAME), path.join(this.folder, App.LOCKFILE_NAME));
+      await lockfile.writeAsync(path.join(work, App.LOCKFILE_NAME), path.join(this.folder, App.MANIFEST_NAME), path.join(this.folder, App.LOCKFILE_NAME));
     }
     finally {
       await folders.removeAsync(work);

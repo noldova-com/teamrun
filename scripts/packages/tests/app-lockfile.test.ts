@@ -7,11 +7,12 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 
+import { JsonFields } from "../../totals/json-fields.ts";
 import { AppLockfile } from "../app-lockfile.ts";
 
 const folders: string[] = [];
@@ -47,6 +48,23 @@ const findUnlockedAsync = async (sample: {
   for (const [location, manifest] of Object.entries(sample.archives ?? {}))
     write(path.join(app, location, "package.json"), manifest);
   return (await new AppLockfile(new Set([OWN]), ARCHIVES_START).findUnlockedAsync(locked, installed)).join(", ");
+};
+
+const releaseMovedAsync = async (locked: Readonly<Record<string, unknown>>, manifests: readonly (Readonly<Record<string, unknown>> | undefined)[]): Promise<string> => {
+  const app = mkdtempSync(path.join(tmpdir(), "app-lockfile-"));
+  folders.push(app);
+  const lockfile = path.join(app, "package-lock.json");
+  write(lockfile, { lockfileVersion: 3, packages: { "": {}, ...locked } });
+  const files: string[] = [];
+  for (const [index, manifest] of manifests.entries()) {
+    const file = path.join(app, String(index), "package.json");
+    files.push(file);
+    if (!Object.isUndefined(manifest))
+      write(file, manifest);
+  }
+  const named = await new AppLockfile(new Set([OWN]), ARCHIVES_START).releaseMovedAsync(lockfile, files);
+  const kept = Object.keys(JsonFields.record(JsonFields.record(JSON.parse(readFileSync(lockfile, "utf8")))["packages"]));
+  return `named: ${named.join(" ")}; kept: ${kept.join(", ")}`;
 };
 
 describe("AppLockfile", () => {
@@ -123,5 +141,32 @@ describe("AppLockfile", () => {
       locked: { ...lockedPackages, [location]: ownEntry({}, removed) },
       installed: { ...lockedPackages, [location]: { ...ownEntry({}, removed), integrity: "sha512-built" } }
     }), location);
+  });
+  it("names each package a pin moved off its locked version, and takes its entries out of the lockfile, nested ones too, so npm locks it anew", async () => {
+    assert.equal(await releaseMovedAsync({ ...lockedPackages, "node_modules/b/node_modules/a": entry("a"), "src/window": {} },
+      [{ dependencies: { a: "1.1.0", b: "1.0.0" } }]), "named: a@1.1.0; kept: , node_modules/b, src/window");
+  });
+
+  it("takes the TeamRun packages' entries out, which their archives lock anew, and names nothing when no pin moved", async () => {
+    assert.equal(await releaseMovedAsync({ ...lockedPackages, [OWN_LOCATION]: ownEntry({ a: "1.0.0" }) }, [{ dependencies: { a: "1.0.0", [OWN]: "0.0.2" } }]),
+      "named: ; kept: , node_modules/a, node_modules/b");
+  });
+
+  it("names no pin the lockfile doesn't hold yet, since npm adds it, and keeps a package whose name only starts with a moved one's", async () => {
+    assert.equal(await releaseMovedAsync({ ...lockedPackages, "node_modules/a-other": entry("a-other") }, [{ dependencies: { a: "1.1.0", c: "1.0.0" } }]),
+      "named: a@1.1.0; kept: , node_modules/b, node_modules/a-other");
+  });
+
+  it("reads the window app's development pins too and skips a manifest that isn't there", async () => {
+    assert.equal(await releaseMovedAsync(lockedPackages, [undefined, { devDependencies: { b: "2.0.0" } }]), "named: b@2.0.0; kept: , node_modules/a");
+  });
+
+  it("names nothing and writes no lockfile when there is none", async () => {
+    const app = mkdtempSync(path.join(tmpdir(), "app-lockfile-"));
+    folders.push(app);
+    const lockfile = path.join(app, "package-lock.json");
+
+    assert.deepEqual(await new AppLockfile(new Set([OWN]), ARCHIVES_START).releaseMovedAsync(lockfile, []), []);
+    assert.equal(existsSync(lockfile), false);
   });
 });

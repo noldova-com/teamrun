@@ -25,6 +25,8 @@ export class AppLockfile {
   private static readonly CHECKSUM_FIELD: string = "integrity";
   private static readonly NOTE_FIELD: string = "deprecated";
   private static readonly SOURCE_FIELD: string = "resolved";
+  private static readonly VERSION_FIELD: string = "version";
+  private static readonly VERSION_SEPARATOR: string = "@";
   private static readonly ENCODING: BufferEncoding = "utf8";
   private static readonly INDENT: number = 2;
 
@@ -44,7 +46,27 @@ export class AppLockfile {
       kept[location] = location === AppLockfile.ROOT_ENTRY ? AppLockfile.pin(entry, pins)
         : this.isOwn(location) ? this.locate(AppLockfile.without(entry, [AppLockfile.NOTE_FIELD, AppLockfile.CHECKSUM_FIELD]))
           : AppLockfile.without(entry, [AppLockfile.NOTE_FIELD]);
-    await writeFile(file, `${JSON.stringify({ ...lockfile, [AppLockfile.PACKAGES_FIELD]: kept }, null, AppLockfile.INDENT)}\n`);
+    await AppLockfile.writeLockfileAsync(file, lockfile, kept);
+  }
+
+  public async releaseMovedAsync(file: string, manifests: readonly string[]): Promise<readonly string[]> {
+    if (!existsSync(file))
+      return [];
+    const lockfile = await AppLockfile.readAsync(file);
+    const locked = AppLockfile.readRecord(lockfile, AppLockfile.PACKAGES_FIELD);
+    const moved = new Map<string, string>();
+    for (const manifest of manifests.filter(t => existsSync(t))) {
+      const pins = await AppLockfile.readAsync(manifest);
+      for (const section of AppLockfile.PINNED_SECTIONS)
+        for (const [name, pin] of Object.entries(AppLockfile.readRecord(pins, section)))
+          if (!this.own.has(name) && Object.hasOwn(locked, `${AppLockfile.FOLDER}${name}`)
+            && AppLockfile.asRecord(locked[`${AppLockfile.FOLDER}${name}`])[AppLockfile.VERSION_FIELD] !== pin)
+            moved.set(name, String(pin));
+    }
+    const kept = Object.fromEntries(Object.entries(locked).filter(([location]) => !location.includes(AppLockfile.FOLDER)
+      || !(this.isOwn(location) || moved.has(AppLockfile.nameAt(location)))));
+    await AppLockfile.writeLockfileAsync(file, lockfile, kept);
+    return [...moved].map(([name, pin]) => `${name}${AppLockfile.VERSION_SEPARATOR}${pin}`);
   }
 
   public async findUnlockedAsync(file: string, installed: string): Promise<readonly string[]> {
@@ -59,7 +81,11 @@ export class AppLockfile {
   }
 
   private isOwn(location: string): boolean {
-    return this.own.has(location.slice(location.lastIndexOf(AppLockfile.FOLDER) + AppLockfile.FOLDER.length));
+    return this.own.has(AppLockfile.nameAt(location));
+  }
+
+  private static nameAt(location: string): string {
+    return location.slice(location.lastIndexOf(AppLockfile.FOLDER) + AppLockfile.FOLDER.length);
   }
 
   private locate(entry: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
@@ -101,6 +127,10 @@ export class AppLockfile {
 
   private static without(entry: unknown, fields: readonly string[]): Readonly<Record<string, unknown>> {
     return Object.fromEntries(Object.entries(AppLockfile.asRecord(entry)).filter(([field]) => !fields.includes(field)));
+  }
+
+  private static async writeLockfileAsync(file: string, lockfile: Readonly<Record<string, unknown>>, packages: Readonly<Record<string, unknown>>): Promise<void> {
+    await writeFile(file, `${JSON.stringify({ ...lockfile, [AppLockfile.PACKAGES_FIELD]: packages }, null, AppLockfile.INDENT)}\n`);
   }
 
   private static async readAsync(file: string): Promise<Readonly<Record<string, unknown>>> {

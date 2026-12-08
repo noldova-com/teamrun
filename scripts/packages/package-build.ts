@@ -99,6 +99,7 @@ export class PackageBuild {
     const builder = this.createBuilder(versions);
     const archiveHashes = new Map<string, string>();
     const uninstalled: PackedPackage[] = [];
+    const ready: string[] = [];
     const steps = new SerialQueue();
     const dependenciesOf = (manifest: PackageManifest): readonly string[] => PackageBuild.collectDependencies(manifest, packages);
     await new DependencySchedule(packages, t => t.name, dependenciesOf, PackageBuild.PARALLEL_LIMIT).runAsync(async manifest => {
@@ -107,16 +108,18 @@ export class PackageBuild {
       const isCurrent = await steps.runAsync(async () => {
         if (!forced.includes(manifest.name) && await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts)) {
           await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
+          ready.push(this.layout.locateArchive(manifest, versions.version));
           return true;
         }
         if (uninstalled.some(t => dependenciesOf(manifest).includes(t.manifest.name)))
-          await this.installBuiltAsync(builder, archives, uninstalled);
+          await this.installBuiltAsync(builder, ready, uninstalled);
         return false;
       });
       if (!isCurrent) {
         await builder.compileSourceAsync(manifest);
         await steps.runAsync(async () => {
           await builder.packSourceAsync(manifest);
+          ready.push(this.layout.locateArchive(manifest, versions.version));
           uninstalled.push(new PackedPackage(manifest, inputs, artifacts));
         });
       }
