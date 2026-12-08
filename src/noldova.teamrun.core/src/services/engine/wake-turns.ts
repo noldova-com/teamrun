@@ -1,0 +1,206 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { randomBytes } from "node:crypto";
+import "@noldova/context.core";
+import { type Conversation, ConversationMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
+  ObservedSettings, Provenance, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
+
+import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import { Guid } from "../../models/guid.js";
+import type { ReplyStep } from "../../models/reply-step.js";
+import { ReplyWork } from "../../models/reply-work.js";
+import type { TurnWake } from "../../models/turn-wake.js";
+import { WakeTurn } from "../../models/wake-turn.js";
+import type { WorkFolder } from "../../models/work-folder.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+import type { ChildRuns } from "./child-runs.js";
+import type { EngineServices } from "./engine-services.js";
+import type { McpToolCalls } from "./mcp-tool-calls.js";
+import type { TurnState } from "./turn-state.js";
+
+export class WakeTurns {
+  private readonly context: DatabaseContext;
+  private readonly conversations: IConversationsService;
+  private readonly messages: IMessagesService;
+  private readonly providers: IProvidersService;
+  private readonly teammates: ITeammatesService;
+  private readonly events: IEventSink;
+  private readonly state: TurnState;
+  private readonly replyHops: Map<string, Map<string, ReplyStep>>;
+  private readonly followed: Map<ReplyWork, Promise<void>>;
+  private readonly toolCalls: McpToolCalls;
+  private readonly childRuns: ChildRuns;
+  private readonly readIdleCompaction: () => boolean;
+  private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
+  private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
+  private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
+  private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
+  private readonly adoptSender: IEngineCallbacks["adoptSender"];
+  private readonly holdWake: IEngineCallbacks["holdWake"];
+  private readonly interruptUnstartedAsync: IEngineCallbacks["interruptUnstartedAsync"];
+  private readonly findGroup: IEngineCallbacks["findGroup"];
+  private readonly runGroup: IEngineCallbacks["runGroup"];
+  private readonly createRun: IEngineCallbacks["createRun"];
+  private readonly releaseWake: IEngineCallbacks["releaseWake"];
+  private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
+  private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
+  private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
+
+  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
+    followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean) {
+    this.context = services.context;
+    this.conversations = services.conversations;
+    this.messages = services.messages;
+    this.providers = services.providers;
+    this.teammates = services.teammates;
+    this.events = services.events;
+    this.state = state;
+    this.replyHops = replyHops;
+    this.followed = followed;
+    this.toolCalls = toolCalls;
+    this.childRuns = childRuns;
+    this.readIdleCompaction = readIdleCompaction;
+    this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
+    this.findProviderAsync = callbacks.findProviderAsync;
+    this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
+    this.plansFirstAsync = callbacks.plansFirstAsync;
+    this.adoptSender = callbacks.adoptSender;
+    this.holdWake = callbacks.holdWake;
+    this.interruptUnstartedAsync = callbacks.interruptUnstartedAsync;
+    this.findGroup = callbacks.findGroup;
+    this.runGroup = callbacks.runGroup;
+    this.createRun = callbacks.createRun;
+    this.releaseWake = callbacks.releaseWake;
+    this.startedRequestedAsync = callbacks.startedRequestedAsync;
+    this.isIdleAsync = callbacks.isIdleAsync;
+    this.runningTasksAsync = callbacks.runningTasksAsync;
+  }
+
+  public async startWakeAsync(source: Message, wake: TurnWake, ahead: boolean): Promise<WakeTurn | null> {
+    const conversation = await this.conversations.findAsync(source.conversationId);
+    if (Object.isNull(conversation) || (wake.compaction && !await this.compactsWhenIdleAsync(conversation)))
+      return null;
+    const folder = await this.findWorkFolderAsync(conversation, true);
+    const teammate = Object.isNull(source.teammateId) ? null : await this.teammates.findAsync(source.teammateId);
+    const provenance = source.provenance;
+    if (this.state.closing || Object.isNull(folder) || Object.isNull(provenance) || (!Object.isNull(source.teammateId) && Object.isNull(teammate))
+      || (!Object.isNull(teammate) && Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(source.conversationId, teammate.id)))))
+      return null;
+    const provider = await this.findProviderAsync(provenance.providerId);
+    const usual = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind) : null;
+    if (provider?.enabled === false || usual?.enabled === false)
+      return null;
+    const now = new Date().toISOString();
+    const payload = {
+      source: Resources.wakeSource,
+      ...wake.compaction ? { [Resources.idleCompactionField]: true } : {},
+      ...Object.isNull(wake.taskId) ? {} : { [ProtocolResources.taskIdField]: wake.taskId },
+      ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command },
+      ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description }
+    };
+    const text = wake.compaction ? Resources.idleCompactionNote : Resources.formatWakeNote(wake.description, wake.command);
+    const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
+    const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
+    const requested = await this.wakeRequestedAsync(source, provenance.requested);
+    const turn = new WakeTurn(SenderEnvironment.of(token), await this.plansFirstAsync(source.conversationId, requested.kind, source.teammateId),
+      t => this.adoptSender(t, token), requested.mode);
+    const step = this.replyHops.get(source.conversationId)?.get(source.id);
+    if (Object.isUndefined(step) || this.state.closing)
+      return null;
+    const activity = this.context.projectActivity;
+    const lease = activity.tryEnterTurn(folder.path);
+    if (Object.isNull(lease)) {
+      const release = this.holdWake(source.id, source.conversationId, folder.path);
+      try {
+        await activity.whenReleasedAsync();
+      }
+      finally {
+        release();
+      }
+      return this.startWakeAsync(source, wake, ahead);
+    }
+    const reply = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const current = await this.conversations.findAsync(source.conversationId, transaction);
+      if (Object.isNull(current) || current.projectId !== conversation.projectId || Object.isNull(await this.messages.findAsync(source.id, transaction)))
+        return null;
+      const created = new Message(Guid.createVersion7().toString(), source.conversationId, await this.messages.nextSequenceAsync(source.conversationId, transaction),
+        MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
+        new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
+        now, null, null, [], teammate?.id ?? null, teammate?.name ?? null);
+      await this.messages.insertAsync(created, transaction);
+      return created;
+    }).catch((error: unknown) => {
+      activity.leave(lease);
+      throw error;
+    });
+    if (Object.isNull(reply) || this.state.closing) {
+      activity.leave(lease);
+      if (!Object.isNull(reply))
+        await this.interruptUnstartedAsync(reply);
+      return null;
+    }
+    const item = new ReplyWork(reply, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
+    this.state.runs.set(reply.id, item.run);
+    this.state.turns.set(token, item);
+    this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));
+    const group = this.findGroup(source.conversationId);
+    if (!Object.isNull(group)) {
+      group.push(item);
+      activity.leave(lease);
+      if (ahead)
+        this.followAhead(item, turn, folder);
+      return turn;
+    }
+
+    this.runGroup(reply.id, item, folder, lease);
+    return turn;
+  }
+
+  private async compactsWhenIdleAsync(conversation: Conversation): Promise<boolean> {
+    if (!this.readIdleCompaction() || conversation.sessionReset || !await this.isIdleAsync(conversation.id))
+      return false;
+    return (await this.runningTasksAsync(conversation.id)).length === 0;
+  }
+
+  private followAhead(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): void {
+    item.start();
+    const following = this.followWithToolsAsync(item, wake, folder).finally(() => this.releaseWake(item));
+    following.catch(WakeTurns.ignore);
+    this.followed.set(item, following);
+  }
+
+  public async followWithToolsAsync(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): Promise<void> {
+    const requested = await this.startedRequestedAsync(item.message);
+    const run = this.createRun(item, folder, requested);
+    const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
+    this.state.replyRuns.set(item, run);
+    for (const resume of this.state.runWaits.get(item) ?? [])
+      resume();
+    try {
+      await wake.useToolsAsync(tools);
+      await run.followAsync(wake);
+    }
+    finally {
+      try {
+        this.toolCalls.closeTools(tools);
+      }
+      finally {
+        await this.childRuns.forgetChildrenAsync(item);
+      }
+    }
+  }
+
+  private static ignore(): void { }
+}

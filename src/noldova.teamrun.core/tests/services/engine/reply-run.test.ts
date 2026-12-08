@@ -6,21 +6,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join, parse, relative } from "node:path";
 
 import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, ApprovalAsk, ConversationEngine, HandoverNote, type ITurnListener, PermissionAsk, QuestionAsk, ReplyCheckpoints, ReplyRun, Resources,
   SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail, TurnOutcome, TurnRequest, TurnStart, TurnSteer,
   TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
-  ContextUsage, ConversationIdParams, DetailKind, ErrorCode, EventName, Harness, Message, MessageAuthor, MessageDetail, MessageIdParams, MessageSendParams,
-  MessageStatus, ObservedSettings, PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyUsage, RequestedSettings,
-  SenderEnvironment, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams,
-  SubAgentStatus, SubAgentWaitParams, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+  ContextUsage, ConversationCreateParams, ConversationIdParams, ConversationRewindParams, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
+  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
+  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyUsage, RequestedSettings, SenderEnvironment,
+  SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
+  SubAgentWaitParams, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -28,6 +31,10 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
+import { ToolCall } from "../../fixtures/tool-call.fixture.js";
+
+type ProviderShape = "claude" | "codex" | "acp" | "pi";
+type NoteToolShape = "acp-move" | "acp-delete" | "codex-mcp" | "claude-mcp" | "pi-mcp";
 
 @TestClass
 export class ReplyRunTests {
@@ -37,6 +44,7 @@ export class ReplyRunTests {
   private static readonly png: string = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString("base64");
   private static readonly cart: { url: string; title: string } = { url: "https://shop.test/cart", title: "Cart" };
   private static readonly paid: { url: string; title: string } = { url: "https://shop.test/paid", title: "Paid" };
+  private static readonly MISSING: string = "ENOENT";
 
   @TestMethod
   public async ignoresAProvidersTitleWithNoChatTitlesToTakeIt(): Promise<void> {
@@ -754,6 +762,182 @@ export class ReplyRunTests {
     Assert.areEqual(1, host.listener.count(EventName.ApprovalCreated));
     active.cancel();
     await executed;
+  }
+
+  @TestMethod
+  @TestData("claude")
+  @TestData("codex")
+  @TestData("acp")
+  @TestData("pi")
+  public async listsNoChangesForAReplyThatOnlyReadWhileAFileChangedOnDisk(shape: ProviderShape): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "read.txt": "one\n", "pulled.txt": "before\n" });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    host.adapter.steps = [...ReplyRunTests.tool(shape, "read").steps, () => ReplyRunTests.changeOutside(folder, { "pulled.txt": "after\n" })];
+
+    const reply = await ReplyRunTests.send(host, conversation.id);
+
+    Assert.areEqual(MessageStatus.Completed, reply.status);
+    Assert.isUndefined(ReplyRunTests.ownChanges(reply));
+    Assert.areEqual(join(folder, "pulled.txt"), ReplyRunTests.outsideFiles(reply).join());
+    Assert.isTrue(reply.details.some(t => t.text === Resources.formatOutsideChanges(["pulled.txt"])));
+  }
+
+  @TestMethod
+  @TestData("claude")
+  @TestData("codex")
+  @TestData("acp")
+  @TestData("pi")
+  public async listsTheFileAReplysToolEditedButNotOneThatChangedOutsideMeanwhile(shape: ProviderShape): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "own.txt": "one\n", "other.txt": "one\n" });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const { open, close } = ReplyRunTests.tool(shape, "edit");
+    host.adapter.steps = [open, () => writeFileSync(join(folder, "own.txt"), "two\n"), close,
+      () => ReplyRunTests.changeOutside(folder, { "other.txt": "two\n" })];
+
+    const reply = await ReplyRunTests.send(host, conversation.id);
+    const own = ReplyRunTests.ownChanges(reply);
+
+    Assert.areEqual(Resources.formatWorkingTreeChanges("own.txt"), own?.text);
+    Assert.areEqual(join(folder, "own.txt"), ReplyRunTests.pathsOf(own, Resources.filesField).join());
+    Assert.areEqual(join(folder, "other.txt"), ReplyRunTests.outsideFiles(reply).join());
+  }
+
+  @TestMethod
+  @TestData("claude")
+  @TestData("codex")
+  @TestData("acp")
+  @TestData("pi")
+  public async listsNoChangesWhenTheBranchMovesOutsideDuringAReply(shape: ProviderShape): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "kept.txt": "one\n", "gone.txt": "one\n" });
+    ReplyRunTests.git(folder, "init", "-q");
+    ReplyRunTests.git(folder, "add", "-A");
+    ReplyRunTests.git(folder, "commit", "-q", "-m", "one");
+    ReplyRunTests.git(folder, "checkout", "-q", "-b", "next");
+    writeFileSync(join(folder, "kept.txt"), "two\n");
+    writeFileSync(join(folder, "added.txt"), "new\n");
+    ReplyRunTests.git(folder, "rm", "-q", "gone.txt");
+    ReplyRunTests.git(folder, "add", "-A");
+    ReplyRunTests.git(folder, "commit", "-q", "-m", "two");
+    ReplyRunTests.git(folder, "checkout", "-q", "-");
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const readings: Record<string, JsonValue> = {};
+    host.adapter.steps = [() => {
+      readings["beforeTool"] = Date.now();
+    }, ...ReplyRunTests.tool(shape, "status").steps, () => {
+      readings["afterTool"] = Date.now();
+      ReplyRunTests.git(folder, "checkout", "-q", "next");
+      readings["folderBeforeLater"] = ReplyRunTests.stampOf(folder);
+      readings["goneBeforeLater"] = ReplyRunTests.outcomeOf(join(folder, "gone.txt"));
+      ReplyRunTests.later([folder, join(folder, "kept.txt"), join(folder, "added.txt")]);
+      readings["folderAfterLater"] = ReplyRunTests.stampOf(folder);
+      readings["goneAfterLater"] = ReplyRunTests.outcomeOf(join(folder, "gone.txt"));
+    }];
+
+    const reply = await ReplyRunTests.send(host, conversation.id);
+    const own = ReplyRunTests.ownChanges(reply);
+
+    Assert.isUndefined(own, ReplyRunTests.readingsOf(readings, folder, [...ReplyRunTests.pathsOf(own, Resources.filesField),
+      ...ReplyRunTests.outsideFiles(reply)]));
+    Assert.areEqual(["added.txt", "gone.txt", "kept.txt"].map(t => join(folder, t)).join(), [...ReplyRunTests.outsideFiles(reply)].sort().join());
+  }
+
+  @TestMethod
+  @TestData("acp-move")
+  @TestData("acp-delete")
+  @TestData("codex-mcp")
+  @TestData("claude-mcp")
+  @TestData("pi-mcp")
+  public async listsTheFilesAToolStepReportedAsANoteChanged(shape: NoteToolShape): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "kept.txt": "one\n", "deleted.txt": "one\n" });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const { open, close } = ReplyRunTests.noteTool(shape);
+    host.adapter.steps = [open, () => {
+      writeFileSync(join(folder, "written.txt"), "new\n");
+      rmSync(join(folder, "deleted.txt"));
+    }, close];
+
+    const reply = await ReplyRunTests.send(host, conversation.id);
+
+    Assert.areEqual(["deleted.txt", "written.txt"].map(t => join(folder, t)).join(),
+      [...ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField)].sort().join());
+    Assert.areEqual(0, ReplyRunTests.outsideFiles(reply).length);
+  }
+
+  @TestMethod
+  @TestData("claude")
+  @TestData("codex")
+  @TestData("acp")
+  @TestData("pi")
+  public async listsBothNamesOfAFileAReplysToolMovedAndReportedThoughItKeepsItsOldModifiedTime(shape: ProviderShape): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "old.txt": "one\n" });
+    const old = new Date(Date.now() - 24 * 60 * 60 * 1_000);
+    utimesSync(join(folder, "old.txt"), old, old);
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const { open, close } = ReplyRunTests.tool(shape, "mv", { writes: ["old.txt", "new.txt"], unnamedWrites: [] });
+    host.adapter.steps = [open, () => renameSync(join(folder, "old.txt"), join(folder, "new.txt")), close];
+
+    const reply = await ReplyRunTests.send(host, conversation.id);
+
+    Assert.areEqual(["new.txt", "old.txt"].map(t => join(folder, t)).join(),
+      [...ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField)].sort().join());
+    Assert.areEqual(0, ReplyRunTests.outsideFiles(reply).length);
+  }
+
+  @TestMethod
+  public async namesTheFirstFiveOutsideChangesAndCountsTheRest(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "keep.txt": "one\n" });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const names = ["1.txt", "2.txt", "3.txt", "4.txt", "5.txt", "6.txt", "7.txt"];
+    host.adapter.steps = [() => ReplyRunTests.changeOutside(folder, Object.fromEntries(names.map(t => [t, "new\n"])))];
+
+    const reply = await ReplyRunTests.send(host, conversation.id);
+
+    Assert.areEqual(names.length, ReplyRunTests.outsideFiles(reply).length);
+    Assert.isTrue(reply.details.some(t => t.text === "Changed while this reply ran, but not by its tools: 1.txt, 2.txt, 3.txt, 4.txt, 5.txt and 2 more"));
+  }
+
+  @TestMethod
+  public async listsTheFilesAReplysBackgroundTaskWroteWhileItRan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "built.txt": "one\n", "other.txt": "one\n" });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    host.adapter.steps = [
+      () => host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => Promise.resolve(), null, false)),
+      () => writeFileSync(join(folder, "built.txt"), "two\n"),
+      () => host.adapter.lastListener?.onTaskEndedAsync(new TaskEnd("watch", BackgroundTaskStatus.Completed, 0)),
+      () => ReplyRunTests.changeOutside(folder, { "other.txt": "two\n" })
+    ];
+
+    const reply = await ReplyRunTests.send(host, conversation.id);
+
+    Assert.areEqual(join(folder, "built.txt"), ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField).join());
+    Assert.areEqual(join(folder, "other.txt"), ReplyRunTests.outsideFiles(reply).join());
+  }
+
+  @TestMethod
+  public async rewindsOnlyTheFileAReplysToolEditedLeavingFilesChangedOutsideItWhileItRanAndAfter(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "own.txt": "one\n", "pulled.txt": "before\n" });
+    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const { open, close } = ReplyRunTests.tool("codex", "edit");
+    host.adapter.steps = [open, () => writeFileSync(join(folder, "own.txt"), "two\n"), close,
+      () => ReplyRunTests.changeOutside(folder, { "pulled.txt": "after\n" })];
+    const reply = await ReplyRunTests.send(host, conversation.id);
+    writeFileSync(join(folder, "later.txt"), "later\n");
+
+    const result = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, String(reply.inReplyTo), true));
+
+    Assert.areEqual(join(folder, "pulled.txt"), ReplyRunTests.outsideFiles(reply).join());
+    Assert.areEqual(1, result.restoredFiles);
+    Assert.areEqual("one\n", readFileSync(join(folder, "own.txt"), "utf8"));
+    Assert.areEqual("after\n", readFileSync(join(folder, "pulled.txt"), "utf8"));
+    Assert.isTrue(existsSync(join(folder, "later.txt")));
   }
 
   private static questions(subAgent: string | null = null): QuestionAsk {
@@ -1543,6 +1727,29 @@ export class ReplyRunTests {
     Assert.areEqual(0, host.adapter.requests[0]?.sharedServers.length);
   }
 
+  @TestMethod
+  public async listsInChangesAndActivityWhatATurnDidInTheChatsFolderAndNotesACommandRunOutsideIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    const outside = parse(folder).root;
+    host.adapter.writeFiles = { "notes.md": "first\n" };
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Command, "ls", { command: "ls", cwd: outside }, null),
+      new TurnDetail(DetailKind.Command, "pwd", { command: "pwd", cwd: folder }, null)];
+
+    const result = await host.engine.sendAsync(await ReplyRunTests.paramsAsync(host, chat.id, "Write notes"));
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync(result.replies[0]?.id ?? String.empty);
+    Assert.isNotNull(reply);
+    const edits = new FileChangeReader().editsOf(reply);
+    const pageAsync = async (panel: ReplyPanel): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), panel)).replies.map(t => t.preview.id).join();
+
+    Assert.areEqual("notes.md:add", edits.map(t => `${relative(folder, t.path)}:${t.kind}`).join());
+    Assert.areEqual(Resources.formatCommandsOutsideFolders(outside), reply.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(`${reply.id} ${reply.id}`, `${await pageAsync(ReplyPanel.Changes)} ${await pageAsync(ReplyPanel.Activity)}`);
+  }
+
   private static async checkpointRunAsync(host: CoreHost, conversationId: string, id: string, sequence: number, module: ReplyCheckpoints | null,
     folder: WorkFolder | null): Promise<{ run: ReplyRun; active: ActiveRun }> {
     const reply = new Message(id, conversationId, sequence, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, [],
@@ -1585,5 +1792,133 @@ export class ReplyRunTests {
     Assert.isDefined(reply);
     Assert.isNotNull(reply);
     return reply;
+  }
+
+  private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {
+    return new MessageSendParams(conversationId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+  }
+
+  private static tool(shape: ProviderShape, id: string, reports: JsonObject = {}): ToolCall {
+    switch (shape) {
+      case "claude":
+        return new ToolCall(new TurnDetail(DetailKind.Command, "Bash", { tool: "Bash", input: { command: "true" }, toolUseId: `use-${id}`, ...reports }, `claude-${id}`),
+          new TurnDetail(DetailKind.Note, String.empty, { toolUseId: `use-${id}`, isError: false }, `claude-${id}-result`));
+      case "codex":
+        return new ToolCall(new TurnDetail(DetailKind.Command, "true", { command: "true", status: "inProgress", exitCode: null, ...reports }, `codex-${id}`),
+          new TurnDetail(DetailKind.Command, "true", { command: "true", status: "completed", exitCode: 0 }, `codex-${id}`));
+      case "acp":
+        return new ToolCall(new TurnDetail(DetailKind.Command, "true", { tool: "execute", status: "in_progress", ...reports }, `acp-tool-${id}`),
+          new TurnDetail(DetailKind.Command, "true", { tool: "execute", status: "completed" }, `acp-tool-${id}`));
+      case "pi":
+        return new ToolCall(new TurnDetail(DetailKind.Command, "bash", { tool: "bash", input: { command: "true" }, toolUseId: `pi-${id}`, ...reports }, `pi-${id}`),
+          new TurnDetail(DetailKind.Command, "bash", { tool: "bash", input: { command: "true" }, toolUseId: `pi-${id}`, output: String.empty, isError: false },
+            `pi-${id}`));
+    }
+  }
+
+  private static noteTool(shape: NoteToolShape): ToolCall {
+    switch (shape) {
+      case "acp-move":
+      case "acp-delete": {
+        const tool = shape === "acp-move" ? "move" : "delete";
+        return new ToolCall(new TurnDetail(DetailKind.Note, tool, { tool, status: "in_progress", files: [] }, "acp-tool-note"),
+          new TurnDetail(DetailKind.Note, tool, { tool, status: "completed", files: [] }, "acp-tool-note"));
+      }
+      case "codex-mcp":
+        return new ToolCall(new TurnDetail(DetailKind.Note, "fs/write_file", { server: "fs", tool: "write_file", status: "inProgress" }, "codex-mcp"),
+          new TurnDetail(DetailKind.Note, "fs/write_file", { server: "fs", tool: "write_file", status: "completed" }, "codex-mcp"));
+      case "claude-mcp":
+        return new ToolCall(new TurnDetail(DetailKind.Note, "write_file", { tool: "mcp__fs__write_file", input: {}, toolUseId: "use-mcp" }, "claude-mcp"),
+          new TurnDetail(DetailKind.Note, String.empty, { toolUseId: "use-mcp", isError: false }, "claude-mcp-result"));
+      case "pi-mcp":
+        return new ToolCall(new TurnDetail(DetailKind.Note, "write_file", { tool: "fs_write_file", input: {}, toolUseId: "pi-mcp" }, "pi-mcp"),
+          new TurnDetail(DetailKind.Note, "write_file", { tool: "fs_write_file", input: {}, toolUseId: "pi-mcp", output: String.empty, isError: false }, "pi-mcp"));
+    }
+  }
+
+  private static changeOutside(folder: string, files: Readonly<Record<string, string>>): void {
+    const paths = Object.entries(files).map(([name, content]) => {
+      const path = join(folder, name);
+      writeFileSync(path, content);
+      return path;
+    });
+    ReplyRunTests.later(paths);
+  }
+
+  private static later(paths: readonly string[]): void {
+    const time = new Date(Date.now() + 10 * Resources.toolWindowSlackMilliseconds);
+    for (const path of paths)
+      utimesSync(path, time, time);
+  }
+
+  private static readingsOf(readings: Readonly<Record<string, JsonValue>>, folder: string, paths: readonly string[]): string {
+    return `The reply listed changes of its own; readings: ${JSON.stringify({ ...readings, folderAtCheck: ReplyRunTests.stampOf(folder),
+      slack: Resources.toolWindowSlackMilliseconds, paths: paths.map(t => [t, ReplyRunTests.stampOf(t)]) })}`;
+  }
+
+  private static outcomeOf(path: string): JsonValue {
+    try {
+      const stats = statSync(path, { throwIfNoEntry: false });
+      return Object.isUndefined(stats) ? ReplyRunTests.MISSING : [stats.mtimeMs, stats.ctimeMs];
+    }
+    catch (error) {
+      return Resources.formatFailureReason(error);
+    }
+  }
+
+  private static stampOf(path: string): JsonValue {
+    try {
+      for (let current = path; ; current = dirname(current)) {
+        const stats = statSync(current, { throwIfNoEntry: false });
+        if (!Object.isUndefined(stats))
+          return [current, stats.mtimeMs, stats.ctimeMs];
+        if (dirname(current) === current)
+          return null;
+      }
+    }
+    catch (error) {
+      return Resources.formatFailureReason(error);
+    }
+  }
+
+  private static ownChanges(reply: Message): MessageDetail | undefined {
+    return reply.details.find(t => t.kind === DetailKind.FileChange && t.text.startsWith(Resources.formatWorkingTreeChanges(String.empty)));
+  }
+
+  private static outsideFiles(reply: Message): readonly string[] {
+    const note = reply.details.find(t => t.kind === DetailKind.Note && t.text.startsWith(Resources.formatOutsideChanges([])));
+    return ReplyRunTests.pathsOf(note, Resources.outsideFilesField);
+  }
+
+  private static pathsOf(detail: MessageDetail | undefined, field: string): readonly string[] {
+    const payload = detail?.payload;
+    const files = ReplyRunTests.isJsonObject(payload) ? payload[field] : undefined;
+    return Array.isArray(files) ? files.filter((t): t is string => Object.isString(t)) : [];
+  }
+
+  private static isJsonObject(value: JsonValue | undefined): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
+  }
+
+  private static async send(host: CoreHost, conversationId: string): Promise<Message> {
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversationId, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync(String(sent.replies[0]?.id));
+    if (Object.isNullOrUndefined(reply))
+      throw new Error("The reply wasn't stored.");
+    return reply;
+  }
+
+  private static git(folder: string, ...args: readonly string[]): void {
+    execFileSync("git", ["-c", "user.name=TeamRun", "-c", "user.email=teamrun@example.com", "-c", "commit.gpgsign=false", ...args],
+      { cwd: folder, windowsHide: true, stdio: "ignore" });
+  }
+
+  private static folder(path: string, files: Readonly<Record<string, string>>): string {
+    for (const [name, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(path, name)), { recursive: true });
+      writeFileSync(join(path, name), content);
+    }
+    return path;
   }
 }

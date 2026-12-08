@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { dirname, join, parse, sep } from "node:path";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -18,6 +19,7 @@ import { CaptureOutcome, ChangeStatus, CompareOutcome, PreviewOutcome, RestoreOu
 import { ApprovalAsk, ConversationEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
 import {
   Approval,
+  AttachmentContent,
   AttachmentInput,
   ApprovalDecideParams,
   ApprovalKind,
@@ -26,6 +28,7 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
+  Conversation,
   ConversationCreateParams,
   ConversationIdParams,
   ConversationMemberParams,
@@ -50,12 +53,14 @@ import {
   MessageSendParams,
   MessageSendResult,
   MessageStatus,
+  MethodName,
   ProjectFolderChange,
   Provenance,
   ProviderEnabledParams,
   ProviderIdParams,
   QuestionAnswer,
   QuestionOption,
+  Request,
   RequestedSettings,
   MessageDetail,
   ObservedSettings,
@@ -65,7 +70,9 @@ import {
   SubAgentStatus,
   type Teammate,
   TeammateCreateParams,
-  TeammatePlaceParams
+  TeammatePlaceParams,
+  WrittenImageReader,
+  WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -2680,6 +2687,40 @@ export class ConversationEngineTests {
     await host.engine.waitForIdle();
   }
 
+  @TestMethod
+  public async runsEachTurnInTheChatsFolderMakingItAgainWhenItIsGone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    rmSync(ConversationEngineTests.folderOf(chat), { recursive: true });
+
+    await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, chat.id, "Hello"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(chat.folder, host.adapter.requests[0]?.workingDirectory);
+    Assert.isTrue(existsSync(join(ConversationEngineTests.folderOf(chat), ".git", "HEAD")));
+    Assert.areEqual(`${chat.id} ${chat.folder}`, `${host.checkpoints.captures[0]?.folder.identity} ${host.checkpoints.captures[0]?.folder.path}`);
+  }
+
+  @TestMethod
+  public async readsAnImageAReplyDrewFromTheChatsFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    mkdirSync(join(ConversationEngineTests.folderOf(chat), "out"));
+    const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
+    writeFileSync(join(ConversationEngineTests.folderOf(chat), "out", "drawn.png"), png);
+    const message = new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Drew ![chart](out/drawn.png).", null, "t")], null, "t", null, "t");
+    await host.messages.insertAsync(message);
+    const [path] = new WrittenImageReader().markdownImagePathsOf(message, ConversationEngineTests.folderOf(chat));
+    Assert.isDefined(path);
+    rmSync(join(ConversationEngineTests.folderOf(chat), ".git"), { recursive: true });
+
+    const read = await ConversationEngineTests.succeedAsync(host, MethodName.WrittenImageRead, new WrittenImageReadParams(chat.id, "reply", path).toJson());
+
+    Assert.areEqual(png.toString("base64"), AttachmentContent.fromJson(read).data);
+    Assert.isFalse(existsSync(join(ConversationEngineTests.folderOf(chat), ".git")));
+  }
+
   private static async sendRefusedAsync(host: CoreHost, chatId: string, outcome: CaptureOutcome | null): Promise<Message | null> {
     host.checkpoints.captureOutcome = outcome;
     const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, chatId, "Go on"));
@@ -2755,5 +2796,17 @@ export class ConversationEngineTests {
       throw error;
     }
     throw new Error("The promise did not reject.");
+  }
+
+  private static folderOf(chat: Conversation): string {
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    return folder;
+  }
+
+  private static async succeedAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {
+    const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+    Assert.isFalse(response.hasErrors);
+    return response.payload;
   }
 }
