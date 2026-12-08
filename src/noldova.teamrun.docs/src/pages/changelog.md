@@ -5,6 +5,44 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.19
+
+*December 7, 2026*
+
+Azure DevOps beside GitHub, an easier diff document, every change in the Git view, actions on a whole folder, a steadier repository picker, links you follow in the browser, a Git pane that opens where the chat worked, one menu for a chat's folders, a Working line at a reply's end, cut lists that load back whole, checkpoints that give up on a drive that stops answering, and quicker commands on Linux.
+
+- **Azure DevOps beside GitHub.**
+  Settings › Accounts and hosts offers Azure DevOps, with a sign-in by Microsoft account or by personal access token.
+  A repository on Azure DevOps shows its branch's pull request and checks, the pull request's page and your work items.
+- **An easier diff document.**
+  The diff a changed file opens is easier to read, with its change actions in the gutter.
+  In the Git view, the control the keyboard is on shows an outline.
+  Every diff marks a changed line by its number's color and a stripe at its start, in place of a + or − sign, and a fold reads "Show n unchanged lines".
+- **Every change in the Git view.**
+  The Git view lists every change, however many, not only the first 10,000, and stage, unstage and discard take any number of them.
+- **Actions on a whole folder.**
+  In the Git view, a folder row offers Discard and Stage in Changes, and Unstage in Staged, for every file under it; Discard asks first.
+- **A steadier repository picker.**
+  The repository picker stays where it is when you open a file's diff, so the view doesn't jump.
+  Its list shows each repository's full path, and when two repositories share a name, the closed picker shows a hint after the branch to tell them apart.
+- **Links you follow in the browser.**
+  Your own click on a link to a site the workspace doesn't allow opens it, as in any browser, and the site joins the workspace; a middle, Ctrl or Cmd click opens it in a tab behind the page.
+  A teammate's clicks stay limited to the workspace's sites.
+- **The Git pane opens where the chat worked.**
+  With no repository picked, a chat's Git pane opens on the repository its replies changed last.
+- **One menu for a chat's folders.**
+  A chat's folder button opens one menu with its main folder and its extra folders, each with its full path, so two folders of one name tell apart.
+- **The Working line at a reply's end.**
+  With Show only a reply's last text off, a running reply's Working line and live step sit at its end, under what it wrote so far.
+- **Cut lists load back whole.**
+  A step's long list or many fields, cut to fit the page, now load back whole when you open its card.
+- **Checkpoints give up on a drive that stops answering.**
+  Checkpoints and rewinds of a folder on a drive that stops answering, such as a hung network drive, give up after a minute instead of holding the folder.
+- **Menus.**
+  A menu row with a description keeps its value, shortcut, check mark and arrow on the label's line.
+- **Quicker commands on Linux.**
+  A program TeamRun starts no longer waits for the disk to record it, so short commands finish sooner.
+
 ## 0.0.18
 
 *December 6, 2026*

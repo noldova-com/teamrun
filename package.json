@@ -1,6 +1,6 @@
 {
   "name": "@noldova/teamrun",
-  "version": "0.0.18",
+  "version": "0.0.19",
   "teamrun": {
     "protocolVersion": "0.2"
   },
@@ -41,8 +41,8 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.263",
     "@anthropic-ai/sdk": "0.127.0",
     "@modelcontextprotocol/sdk": "1.32.1",
-    "@noldova/checkpoints": "0.0.16",
-    "@noldova/checkpoints.protocol": "0.0.16",
+    "@noldova/checkpoints": "0.0.17",
+    "@noldova/checkpoints.protocol": "0.0.17",
     "@noldova/context.collections": "0.0.20",
     "@noldova/context.core": "0.0.20",
     "@noldova/context.data": "0.0.20",
