@@ -101,7 +101,7 @@ export class AppLockfile {
     for (const section of AppLockfile.PINNED_SECTIONS)
       if (!Object.isUndefined(saved[section])) {
         const kept = AppLockfile.readRecord(pins, section);
-        restored[section] = Object.fromEntries(Object.entries(AppLockfile.readRecord(saved, section)).filter(([name]) => this.own.has(name) || name in kept));
+        restored[section] = Object.fromEntries(Object.entries(AppLockfile.readRecord(saved, section)).filter(([name]) => this.own.has(name) || Object.hasOwn(kept, name)));
       }
     await writeFile(copy, `${JSON.stringify(restored, null, AppLockfile.INDENT)}\n`);
   }

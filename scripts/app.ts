@@ -169,6 +169,7 @@ export class App {
       await folders.removeAsync(work);
     }
     this.output.write(`Wrote ${App.FOLDER}/${App.LOCKFILE_NAME}, which locks every package the app installs, this checkout's ${archives.length} TeamRun packages at their archives in _packages/ without a checksum.\n`);
+
     return 0;
   }
 

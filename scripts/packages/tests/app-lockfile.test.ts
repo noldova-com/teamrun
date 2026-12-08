@@ -179,9 +179,9 @@ describe("AppLockfile", () => {
     assert.equal(existsSync(lockfile), false);
   });
 
-  it("takes out of the copy's manifest each pin the app's manifest doesn't hold, but keeps the TeamRun packages' archives", async () => {
+  it("takes out of the copy's manifest each pin the app's manifest doesn't hold, one named like an object's own field too, but keeps the TeamRun packages' archives", async () => {
     assert.deepEqual(await lockfiles.restoreAsync(
-      { name: "app", dependencies: { a: "1.0.0", b: "^2.0.0", [OWN]: "file:../_packages/noldova-teamrun.core-0.0.1.tgz" }, devDependencies: { c: "1.0.0" } },
+      { name: "app", dependencies: { a: "1.0.0", b: "^2.0.0", constructor: "^1.0.0", [OWN]: "file:../_packages/noldova-teamrun.core-0.0.1.tgz" }, devDependencies: { c: "1.0.0" } },
       { name: "app", dependencies: { a: "1.0.0", [OWN]: "0.0.1" } }),
     { name: "app", dependencies: { a: "1.0.0", [OWN]: "file:../_packages/noldova-teamrun.core-0.0.1.tgz" }, devDependencies: {} });
   });
