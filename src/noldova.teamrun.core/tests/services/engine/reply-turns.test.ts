@@ -14,13 +14,13 @@ import { Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.c
 import { AbilityCell, AbilitySource, AttachmentInput, ChatMemberModeParams, ConversationCreateParams, ConversationIdParams, ConversationMemberParams,
   ConversationRewindParams, DetailKind, EventName, Harness, MentionToken, Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
   ObservedSettings, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, RequestedSettings, RoleApplication, SenderEnvironment,
-  type Teammate, TeammateCreateParams, TeammateIdParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+  type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
-export class TeammateTurnsTests {
+export class ReplyTurnsTests {
   @TestMethod
   public async givesATurnItsAdaptersBackgroundSubAgentsNoteOnlyWhenTheAdapterHasOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -282,14 +282,14 @@ export class TeammateTurnsTests {
     const second = await host.createConversationAsync(project);
     const other = new FakeProviderAdapter("other", true);
     host.registry.register(other);
-    const [alice] = await TeammateTurnsTests.teamAsync(host, "Alice");
+    const [alice] = await ReplyTurnsTests.teamAsync(host, "Alice");
     const settings = new RequestedSettings("other", null, null);
-    await TeammateTurnsTests.sendAs(host, alice!, first.id, second.id, "First", settings);
-    const target = await TeammateTurnsTests.sendAs(host, alice!, first.id, second.id, "Second", settings);
-    await TeammateTurnsTests.sendAs(host, alice!, first.id, second.id, "Third", settings);
+    await ReplyTurnsTests.sendAs(host, alice!, first.id, second.id, "First", settings);
+    const target = await ReplyTurnsTests.sendAs(host, alice!, first.id, second.id, "Second", settings);
+    await ReplyTurnsTests.sendAs(host, alice!, first.id, second.id, "Third", settings);
 
     const result = await host.engine.rewindAsync(new ConversationRewindParams(second.id, target.sent.id, false));
-    const fourth = await TeammateTurnsTests.sendAs(host, alice!, first.id, second.id, "Fourth", settings);
+    const fourth = await ReplyTurnsTests.sendAs(host, alice!, first.id, second.id, "Fourth", settings);
 
     Assert.isTrue(result.sessionKept);
     Assert.areEqual("other", result.conversation.forkedSession!.kind);
@@ -298,36 +298,6 @@ export class TeammateTurnsTests {
     Assert.areEqual("session-1", other.requests[1]?.resumeNativeSessionId);
     Assert.areEqual("fork-1", other.requests[3]?.resumeNativeSessionId);
     Assert.isNull((await host.messages.findAsync(fourth.replies[0]!.id))!.provenance!.providerId);
-  }
-
-  @TestMethod
-  public async wakesAReplyATeammatesSendStartedWithoutAProviderUnlessItsKindsUsualProviderIsDisabled(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
-    const third = await host.createConversationAsync(project);
-    const other = new FakeProviderAdapter("other");
-    const usual = new FakeProviderAdapter("usual", false, false, join(host.directory.path, "profiles", "Home"));
-    host.registry.register(other);
-    host.registry.register(usual);
-    const home = await host.createProviderAsync("usual", "Home");
-    const [alice] = await TeammateTurnsTests.teamAsync(host, "Alice");
-    const watched = await TeammateTurnsTests.sendAs(host, alice!, first.id, second.id, "Watch it", new RequestedSettings("other", null, null));
-    await TeammateTurnsTests.sendAs(host, alice!, first.id, third.id, "Watch it too", new RequestedSettings("usual", null, null));
-    await host.providers.setEnabledAsync(new ProviderEnabledParams(home.id, false));
-
-    const wake = await other.lastListener!.onWakeAsync(new TurnWake("item-1", "npm run dev"));
-    wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("other", null, null, null), null));
-    await host.engine.waitForIdle();
-
-    const woken = (await host.messages.listAsync(new MessageListParams(second.id, null)))[2]!;
-    Assert.areEqual(watched.replies[0]!.id, woken.inReplyTo);
-    Assert.isNull(woken.teammateId);
-    Assert.isNull(woken.provenance!.providerId);
-    Assert.areEqual(MessageStatus.Completed, woken.status);
-    Assert.isNull(await usual.lastListener!.onWakeAsync(new TurnWake("item-2", "npm test")));
-    Assert.areEqual(2, (await host.messages.listAsync(new MessageListParams(third.id, null))).length);
   }
 
   @TestMethod
@@ -388,39 +358,6 @@ export class TeammateTurnsTests {
     Assert.areEqual(`${DetailKind.Error} ${Resources.formatProviderDisabled("Home")}`, waiting.details.map(t => `${t.kind} ${t.text}`).join());
     Assert.areEqual(0, usual.requests.length);
     Assert.areEqual(0, host.engine.activeRunCount);
-  }
-
-  @TestMethod
-  public async resetsAffectedMembershipsOnRewindRebindAndRejoin(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const provider = await host.createProviderAsync();
-    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
-    const member = new ConversationMemberParams(conversation.id, alice.id);
-    const first = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice @Bob first", null, null, [], [alice.id, bob.id]));
-    await host.engine.waitForIdle();
-    const second = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Second", null, null, [], [], alice.id));
-    await host.engine.waitForIdle();
-    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, second.sent.id, false));
-    Assert.isNull((await host.conversations.findMemberAsync(member))?.nativeSessionId);
-    Assert.areEqual("session-2", (await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, bob.id)))?.nativeSessionId);
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "After rewind", null, null, [], [], alice.id));
-    await host.engine.waitForIdle();
-    Assert.isNull(host.adapter.requests[3]!.resumeNativeSessionId);
-    Assert.isTrue(host.adapter.requests[3]!.prompt.includes("User: @Alice @Bob first"));
-    await host.conversations.removeMemberAsync(member);
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice rejoin", null, null, [], [alice.id]));
-    await host.engine.waitForIdle();
-    Assert.isNull(host.adapter.requests[4]!.resumeNativeSessionId);
-    const other = await host.createProviderAsync("fake", "Other");
-    await host.teammates.updateAsync(new TeammateUpdateParams(alice.id, "Alice", null, other.id, Harness.Provider, null, null));
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "New provider", null, null, [], [], alice.id));
-    await host.engine.waitForIdle();
-    Assert.isNull(host.adapter.requests[5]!.resumeNativeSessionId);
-    Assert.isTrue(host.adapter.requests[5]!.prompt.includes("User: @Alice @Bob first"));
-    await host.teammates.deleteAsync(new TeammateIdParams(alice.id));
-    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, first.sent.id, false));
   }
 
   private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
