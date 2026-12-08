@@ -7,5 +7,5 @@
  */
 
 export class InstallArguments {
-  public static readonly APP: readonly string[] = ["ci", "--legacy-peer-deps", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
+  public static readonly APP: readonly string[] = ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
 }
