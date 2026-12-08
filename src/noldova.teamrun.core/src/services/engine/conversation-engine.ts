@@ -13,7 +13,7 @@ import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  AuthStatus, ConversationMemberParams, ProviderAbility, RequestedSettings, Teammate, TeammateMention,
+  AuthStatus, ConversationMemberParams, ProviderAbility, RequestedSettings, Teammate,
   AttachmentContent,
   AttachmentInput,
   type AttachmentReadParams,
@@ -29,7 +29,6 @@ import {
   type ConversationRewindParams,
   ConversationRewindResult,
   type ChatRewindScope,
-  type Department,
   DetailEventPayload,
   DetailKind,
   type Draft,
@@ -100,6 +99,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { ISendPlannerCallbacks } from "../../interfaces/i-send-planner-callbacks.js";
 import type { IOutsideMessages } from "../../interfaces/i-outside-messages.js";
 import type { IPermissionAsker } from "../../interfaces/i-permission-asker.js";
 import type { ISenderSends } from "../../interfaces/i-sender-sends.js";
@@ -115,7 +115,6 @@ import { PermissionAsk } from "../../models/permission-ask.js";
 import { DeliveredWake } from "../../models/delivered-wake.js";
 import { PlanApproval } from "../../models/plan-approval.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
-import { StoredSend } from "../../models/stored-send.js";
 import { PlacePeople } from "../../models/place-people.js";
 import { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
@@ -129,6 +128,7 @@ import { ChatWakes } from "./chat-wakes.js";
 import { ChildRuns } from "./child-runs.js";
 import { ReplySustain } from "./reply-sustain.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
+import { SendPlanner } from "./send-planner.js";
 import { TeammateHandOffs } from "./teammate-hand-offs.js";
 import { TeammateReplies } from "./teammate-replies.js";
 import { WakeTurns } from "./wake-turns.js";
@@ -138,9 +138,7 @@ import { ProjectImageReader } from "./project-image.reader.js";
 import { SharedImages } from "./shared-images.js";
 import { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
-import { TitleModel } from "../../models/title-model.js";
 import { WorkFolder } from "../../models/work-folder.js";
-import { ConversationTitle } from "../../models/conversation-title.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import { HeldWake } from "../../models/held-wake.js";
 import { LastingWork } from "../../models/lasting-work.js";
@@ -149,7 +147,6 @@ import type { ReplyMode } from "../../models/reply-mode.js";
 import { SendAllowance } from "../../models/send-allowance.js";
 import { StoppedReply } from "../../models/stopped-reply.js";
 import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
-import { UsableResponder } from "../../models/usable-responder.js";
 import { WakeStart } from "../../models/wake-start.js";
 import { WrittenImageFolder } from "../../models/written-image-folder.js";
 import { Resources } from "../../resources.js";
@@ -165,13 +162,11 @@ import { OrganizationChatOpening } from "../../models/organization-chat-opening.
 import { EngineServices } from "./engine-services.js";
 import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
-import { MentionCheck } from "./mention-check.js";
 import { OutsideMessages } from "./outside-messages.js";
 import { PermissionAsks } from "./permission-asks.js";
 import { ChatTitles } from "./chat-titles.js";
 import { ReplyRun } from "./reply-run.js";
 import { TurnState } from "./turn-state.js";
-import { SendPlan } from "./send-plan.js";
 import { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { StoppedCommands } from "./stopped-commands.js";
 
@@ -217,6 +212,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly childRuns: ChildRuns;
   private readonly summaries: HandoverSummaries;
   private readonly replySustain: ReplySustain;
+  private readonly sendPlanner: SendPlanner;
   private readonly teammateHandOffs: TeammateHandOffs;
   private readonly teammateReplies: TeammateReplies;
   private readonly usageHandOffs: UsageHandOffs;
@@ -290,7 +286,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       requireConversationAsync: (id, transaction) => this.requireConversationAsync(id, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
       capEndsTasksAsync: (teammate, chatId) => this.capEndsTasksAsync(teammate, chatId),
-      sendMessageAsync: (params, prompt, allowed, signal, outside) => this.sendMessageAsync(params, prompt, allowed, signal, outside),
+      sendMessageAsync: (params, prompt, allowed, signal, outside) => this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside),
       refuseRaisedModeAsync: params => this.refuseRaisedModeAsync(params),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
       modeIn: requested => this.modeIn(requested),
@@ -337,6 +333,16 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
     this.permissions = new PermissionAsks(services, this.state, callbacks);
+    const sends: ISendPlannerCallbacks = {
+      closeRun: item => this.closeRun(item),
+      executeRepliesAsync: (work, folder) => this.executeRepliesAsync(work, folder),
+      failPendingRepliesAsync: (work, error) => this.failPendingRepliesAsync(work, error),
+      requireUnmovedAsync: (conversation, transaction) => this.requireUnmovedAsync(conversation, transaction),
+      sendQueuedAsync: chatId => this.sendQueuedAsync(chatId),
+      settleWakesAsync: (conversationId, work) => this.settleWakesAsync(conversationId, work)
+    };
+    this.sendPlanner = new SendPlanner(services, this.state, callbacks, sends, this.teammateReplies, this.permissions, this.titles, this.organization,
+      this.wakes, this.completions, this.followed, readHopLimit, readTurnLimit);
     this.summaries = new HandoverSummaries(context, registry, join(context.dataDirectory, Resources.summarySessionsDirectoryName), timer, log);
     this.keptSessions = new KeptSessions(services, callbacks, this.summaries);
     this.waitingSends = new WaitingSends(services, this.state, callbacks);
@@ -450,7 +456,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   }
 
   public async sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult> {
-    return this.sendMessageAsync(params, null, null, signal);
+    return this.sendPlanner.sendMessageAsync(params, null, null, signal);
   }
 
   public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false): Promise<WaitingMessage> {
@@ -475,7 +481,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   public async describeSendAsync(params: MessageSendParams): Promise<SendAsk | null> {
     try {
-      return await this.askOfAsync(await this.planSendAsync(params, false));
+      return await this.sendPlanner.askOfAsync(await this.sendPlanner.planSendAsync(params, false));
     }
     catch (error) {
       if (error instanceof ServiceException)
@@ -485,7 +491,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   }
 
   public async sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult> {
-    return this.sendMessageAsync(params, null, new SendAllowance(starts), undefined);
+    return this.sendPlanner.sendMessageAsync(params, null, new SendAllowance(starts), undefined);
   }
 
   public announceSend(params: MessageSendParams): string | null {
@@ -646,183 +652,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   public forgetOutsideAsync(): Promise<void> {
     return this.outside.forgetOutsideAsync();
-  }
-
-  private async organizationRoleAsync(conversation: Conversation, sender: MessageSender | null, transaction: SqlTransaction): Promise<JsonObject | null> {
-    const chat = conversation.organizationChat;
-    if (Object.isNull(chat) || !Object.isNull(sender))
-      return null;
-    const organization = await this.organization.findAsync(chat.organizationId, transaction);
-    if (Object.isNull(organization) || Object.isNull(organization.parentOf(OrganizationParent.teammate(chat.teammateId))))
-      return null;
-    const teammates = await this.teammates.listAsync(transaction);
-    const department = organization.departments.find(t => t.id === organization.departmentOf(chat.teammateId));
-    const place = Object.isUndefined(department) ? Resources.organizationNoDepartment
-      : department.leaderId === chat.teammateId ? Resources.formatOrganizationLeader(department.name) : Resources.formatOrganizationMember(department.name);
-    const managerId = organization.managerOf(chat.teammateId);
-    const manager = teammates.find(t => t.id === managerId)?.name ?? Resources.organizationReportsToPerson;
-    return {
-      [Resources.organizationRoleField]: Resources.formatOrganizationRole(place, manager, ConversationEngine.reportsOf(organization, chat.teammateId, teammates)),
-      [Resources.organizationRoleTeammateIdField]: chat.teammateId
-    };
-  }
-
-  private static reportsOf(organization: Organization, teammateId: string, teammates: readonly Teammate[]): readonly string[] {
-    const reports = teammates.filter(t => organization.managerOf(t.id) === teammateId);
-    const departmentOf = (id: string): Department | undefined => organization.departments.find(t => t.id === organization.departmentOf(id));
-    return reports.flatMap(t => {
-      const department = departmentOf(t.id);
-      if (!Object.isUndefined(department) && department.leaderId === t.id)
-        return [Resources.formatOrganizationDepartmentReport(department.name, t.name)];
-      if (Object.isUndefined(department) || !Object.isNull(department.leaderId))
-        return [t.name];
-      const members = reports.filter(u => departmentOf(u.id)?.id === department.id);
-      return members.indexOf(t) === 0 ? [Resources.formatOrganizationUnledReport(department.name, members.map(u => u.name))] : [];
-    });
-  }
-
-  private async sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
-    signal: AbortSignal | undefined, outside: MessageSender | null = null): Promise<MessageSendResult> {
-    if (!Object.isNull(params.senderToken) && !Object.isNull(params.requested) && !Object.isNull(params.requested.mode)) {
-      this.requireTurn(params.senderToken);
-      await this.refuseUnrestrictedAsync(params.requested, params.requested.mode, params.providerId);
-    }
-    let plan = await this.planSendAsync(params, true, null, outside);
-    if (!Object.isNull(plan.origin)) {
-      const shown = Object.isNull(allowed) ? await this.permissions.askSendAsync(plan.origin, await this.askOfAsync(plan), params.text, signal) : allowed.starts;
-      plan = await this.planSendAsync(params, true, plan.origin);
-      if ((await this.askOfAsync(plan)).starts !== shown)
-        throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [plan.conversation.id]);
-    }
-    const { conversation, folder, origin, sender, group, mentions, called, participants, defaultReply, providerId, hop, stopped } = plan;
-    const projectLease = this.context.projectActivity.enterTurn(folder.path);
-    let attachments: readonly MessageAttachment[] = [];
-    let sent: Message | null = null;
-    let work: readonly ReplyWork[] = [];
-    const completion = Promise.withResolvers<void>();
-    void completion.promise.catch(ConversationEngine.ignore);
-    try {
-      const now = new Date().toISOString();
-      attachments = this.attachments.save(params.attachments);
-      const { message, pending, wake, opening, joined, joining } = await this.context.database.connection.runInTransactionAsync(async transaction => {
-        await this.requireUnmovedAsync(conversation, transaction);
-        const busy = !Object.isNull(await this.messages.findOpenReplyAsync(conversation.id, transaction)) || !Object.isNull(this.findGroup(conversation.id));
-        const joining = Object.isNull(sender) ? null : this.findGroup(conversation.id);
-        if (busy && Object.isNull(joining))
-          throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(conversation.id), [conversation.id]);
-        if (!Object.isNull(origin) && (Object.isNull(params.senderToken) || this.state.turns.get(params.senderToken) !== origin))
-          throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-        if (!Object.isNull(group) && joining !== group)
-          throw new ServiceException(ErrorCode.Conflict, Resources.replyEndedWhileSent, [conversation.id]);
-        const sequence = await this.messages.nextSequenceAsync(conversation.id, transaction);
-        const opening = ConversationEngine.openingOf(conversation, sequence, params.text, attachments);
-        const told = Object.isNull(prompt) ? await this.organizationRoleAsync(conversation, sender ?? outside, transaction) : { [Resources.promptField]: prompt };
-        const question = new MessageDetail(0, DetailKind.Text, params.text, told, now);
-        const details = String.isNullOrEmpty(params.text) ? [] : [question];
-        const note = new MessageDetail(details.length, DetailKind.Note, plan.stopNote, { source: Resources.handOffSource }, now);
-        const message = new Message(Guid.createVersion7().toString(), conversation.id, sequence, MessageAuthor.User, null,
-          MessageStatus.Completed, stopped ? [...details, note] : details, null, now, null, now, attachments,
-          null, null, mentions.map(t => new TeammateMention(t.id, t.name)), sender ?? outside);
-        const pending: ReplyWork[] = [];
-        for (const participant of stopped ? [] : participants) {
-          const item = await this.teammateReplies.prepareTeammateReplyAsync(participant, message, sequence + pending.length + 1, now, hop, plan.turns,
-            null, null, transaction);
-          if (!Object.isNull(item))
-            pending.push(item);
-        }
-        if (!stopped && !Object.isNull(defaultReply))
-          pending.push(await this.teammateReplies.prepareDefaultReplyAsync(defaultReply, providerId, message, sequence + pending.length + 1, now, hop,
-            plan.turns, transaction));
-        const wake = params.wakeWhenDone && !Object.isNull(origin) && pending.length > 0
-          ? new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, origin.message.conversationId, origin.message.id, conversation.id,
-            pending.map(t => t.message.id), ChatWakeState.Waiting, null, origin.hop, now)
-          : null;
-        let joined = false;
-        for (const participant of called) {
-          const member = new ConversationMemberParams(conversation.id, participant.id);
-          if (Object.isNull(await this.conversations.findMemberAsync(member, transaction))) {
-            await this.conversations.addMemberAsync(member, transaction);
-            joined = true;
-          }
-        }
-        await this.messages.insertAsync(message, transaction);
-        for (const item of pending)
-          await this.messages.insertAsync(item.message, transaction);
-        if (!Object.isNull(wake))
-          await this.wakes.addAsync(wake, transaction);
-        if (!Object.isNull(opening))
-          await this.conversations.giveTitleAsync(conversation.id, new ConversationTitle(opening).text, transaction);
-        return new StoredSend(message, pending, wake, opening, joined, joining);
-      });
-      sent = message;
-      work = pending;
-      const into = Object.isNull(joining) ? null : this.findGroup(conversation.id);
-      if (!Object.isNull(into))
-        into.push(...pending);
-      origin?.recordSend([...mentions, ...participants].map(t => t.id));
-      if (Object.isNull(into) && pending.length > 0) {
-        this.state.groups.set(message.id, pending);
-        this.completions.set(message.id, completion.promise);
-      }
-      for (const item of pending)
-        this.state.runs.set(item.message.id, item.run);
-      this.events.publish(new Event(EventName.MessageCreated, message.toJson()));
-      for (const item of pending)
-        this.events.publish(new Event(EventName.MessageCreated, item.message.toJson()));
-      if (joined || !Object.isNull(opening))
-        this.events.publish(new Event(EventName.StateInvalidated, null));
-      if (!Object.isNull(opening))
-        await this.titles.beginAsync(conversation.id, opening,ConversationEngine.titleModelOf(pending[0]));
-      if (pending.length === 0 || !Object.isNull(into)) {
-        this.titles.end(conversation.id);
-        this.context.projectActivity.leave(projectLease);
-        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null);
-      }
-      const execution = this.executeRepliesAsync(pending, folder).finally(async () => {
-        for (const item of pending) {
-          item.end();
-          this.closeRun(item);
-          this.releaseWake(item);
-          this.followed.delete(item);
-        }
-        this.state.groups.delete(message.id);
-        this.completions.delete(message.id);
-        this.titles.end(message.conversationId);
-        this.context.projectActivity.leave(projectLease);
-        await this.sendQueuedAsync(message.conversationId);
-        await this.settleWakesAsync(message.conversationId, pending);
-      });
-      void execution.then(() => completion.resolve(), error => completion.reject(error));
-      return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null);
-    }
-    catch (error) {
-      const chatId = sent?.conversationId ?? null;
-      try {
-        if (Object.isNull(chatId))
-          this.attachments.discard(attachments);
-        else
-          await this.failPendingRepliesAsync(work, error);
-      }
-      finally {
-        if (!Object.isNull(sent)) {
-          this.state.groups.delete(sent.id);
-          this.completions.delete(sent.id);
-        }
-        for (const item of work) {
-          item.end();
-          this.closeRun(item);
-          this.releaseWake(item);
-          this.followed.delete(item);
-        }
-        this.context.projectActivity.leave(projectLease);
-        completion.resolve();
-        if (!Object.isNull(chatId)) {
-          await this.sendQueuedAsync(chatId);
-          await this.settleWakesAsync(chatId, work);
-        }
-      }
-      throw error;
-    }
   }
 
   public async reconcileAsync(): Promise<readonly Message[]> {
@@ -1112,95 +941,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     await this.waitForIdle();
   }
 
-  private static openingOf(conversation: Conversation, sequence: number, text: string, attachments: readonly MessageAttachment[]): string | null {
-    const opening = [text, ...attachments.map(t => t.name)].join(Resources.lineSeparator);
-    return sequence === 0 && conversation.title === Resources.defaultConversationTitle && !conversation.titleChosen && !String.isNullOrWhitespace(opening) ? opening : null;
-  }
-
-  private static titleModelOf(item: ReplyWork | undefined): TitleModel | null {
-    const provenance = item?.message.provenance ?? null;
-    return Object.isUndefined(item) || Object.isNull(provenance) ? null : new TitleModel(item.provider, provenance.requested.kind, provenance.requested.model);
-  }
-
-  private async planSendAsync(params: MessageSendParams, prepare: boolean, allowedFor: ReplyWork | null = null,
-    outside: MessageSender | null = null): Promise<SendPlan> {
-    const conversation = await this.requireConversationAsync(params.conversationId);
-    const folder = await this.requireWorkFolderAsync(conversation, prepare);
-    const origin = Object.isNull(params.senderToken) ? null : allowedFor ?? this.requireTurn(params.senderToken);
-    const sender = Object.isNull(origin) ? null : await this.senderOfAsync(origin);
-    const group = this.findGroup(conversation.id);
-    const busy = !Object.isNull(await this.messages.findOpenReplyAsync(conversation.id)) || !Object.isNull(group);
-    if (busy && (Object.isNull(group) || Object.isNull(sender)))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(conversation.id), [conversation.id]);
-
-    const fixedTo = Object.isNull(sender) && Object.isNull(outside) ? conversation.organizationChat?.teammateId ?? null : null;
-    const mentions: Teammate[] = [];
-    for (const id of Object.isNull(fixedTo) ? new Set(params.mentionedTeammateIds) : [])
-      mentions.push(await this.requireTeammateAsync(id));
-    const available = (await this.teammates.listAsync()).map(t => new TeammateMention(t.id, t.name));
-    const matches = !Object.isNull(fixedTo) || (!Object.isNull(outside) ? mentions.length === 0
-      : MentionCheck.matches(params.text, mentions.map(t => t.id), available, !Object.isNull(sender)));
-    if (!matches)
-      throw new ServiceException(ErrorCode.Conflict, Resources.mentionsChanged, []);
-    const called = Object.isNull(sender) ? mentions : mentions.filter(t => t.id !== sender.teammateId);
-    const responderId = params.responderTeammateId ?? fixedTo;
-    const responder = called.length > 0 || Object.isNull(responderId) ? null : await this.requireTeammateAsync(responderId);
-    const answersItself = !Object.isNull(responder) && responder.id === sender?.teammateId;
-    if (called.length === 0 && !Object.isNull(responder) && !answersItself
-      && Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, responder.id))))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(conversation.id, responder.id), [conversation.id, responder.id]);
-    const byChoice = called.length === 0 && !Object.isNull(sender) && Object.isNull(responder) && Object.isNull(params.requested);
-    const usable = byChoice ? await this.usableResponderOfAsync(conversation, sender) : null;
-    const choice = usable?.responder ?? null;
-    const replier = called.length > 0 || answersItself ? null : byChoice ? usable?.teammate ?? null : responder;
-    const participants: readonly Teammate[] = called.length > 0 ? called : Object.isNull(replier) ? [] : [replier];
-    const defaultReplies = called.length === 0 && !answersItself && (byChoice ? !Object.isNull(usable) && Object.isNull(usable.teammate) : Object.isNull(responder));
-    const defaultReply = defaultReplies ? choice?.requested ?? params.requested : null;
-    const providerId = Object.isNull(choice) ? params.providerId : choice.providerId;
-    if (Object.isNull(sender) && Object.isNull(providerId) && !Object.isNull(defaultReply))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderRequired(defaultReply.kind), [defaultReply.kind]);
-    if (Object.isNull(sender))
-      await this.refuseDisabledAsync(Object.isNull(defaultReply) ? participants : [...participants, null], providerId);
-    const hop = Object.isNull(origin) ? 0 : origin.hop + 1;
-    const turns = Object.isNull(origin) ? 1 : origin.turns + 1;
-    const limit = Object.isNull(sender) ? Number.POSITIVE_INFINITY : this.readHopLimit();
-    const turnLimit = Object.isNull(sender) ? Number.POSITIVE_INFINITY : this.readTurnLimit();
-    if (!Object.isNull(sender) && !Object.isNull(defaultReply) && hop <= limit && turns <= turnLimit)
-      await this.resolveProviderAsync(defaultReply, providerId);
-    return new SendPlan(conversation, folder, origin, sender, group, mentions, called, participants, defaultReply, providerId, hop, limit, turns, turnLimit);
-  }
-
-  private async askOfAsync(plan: SendPlan): Promise<SendAsk> {
-    const starts: string[] = [];
-    if (plan.stopped)
-      starts.push(Resources.sendStopsAtLimit);
-    else {
-      if (!Object.isNull(plan.defaultReply))
-        starts.push(Resources.sendDefaultTeammate);
-      for (const participant of plan.participants)
-        if (this.canReply(await this.providers.findAsync(participant.providerId)))
-          starts.push(participant.name);
-    }
-    const title = plan.conversation.title;
-    return new SendAsk(plan.conversation.id, title, Resources.formatSendMessageRequest(title),
-      starts.length === 0 ? Resources.sendStartsNoOne : starts.join(Resources.sendStartsSeparator));
-  }
-
-  private async usableResponderOfAsync(conversation: Conversation, sender: MessageSender): Promise<UsableResponder | null> {
-    const chosen = conversation.responder;
-    if (Object.isNull(chosen))
-      return null;
-    if (!Object.isNull(chosen.teammateId)) {
-      const teammate = await this.teammates.findAsync(chosen.teammateId);
-      return chosen.teammateId === sender.teammateId || Object.isNull(teammate)
-        || Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, chosen.teammateId))) ? null : new UsableResponder(chosen, teammate);
-    }
-    const kind = chosen.requested?.kind;
-    const provider = await this.findProviderAsync(chosen.providerId);
-    return Object.isUndefined(kind) || (Object.isNull(sender.teammateId) && sender.conversationId === conversation.id) || !this.registry.has(kind)
-      || provider?.kind !== kind || provider?.enabled !== true ? null : new UsableResponder(chosen, null);
-  }
-
   private async requireTeammateAsync(id: string, transaction?: SqlTransaction): Promise<Teammate> {
     const teammate = await this.teammates.findAsync(id, transaction);
     if (Object.isNull(teammate))
@@ -1393,19 +1133,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private async requireUnmovedAsync(conversation: Conversation, transaction: SqlTransaction): Promise<void> {
     if ((await this.requireConversationAsync(conversation.id, transaction)).projectId !== conversation.projectId)
       throw new ServiceException(ErrorCode.Conflict, Resources.chatMovedWhileSent, [conversation.id]);
-  }
-
-  private async senderOfAsync(turn: ReplyWork): Promise<MessageSender> {
-    const reply = turn.message;
-    if (Object.isNull(reply.teammateId)) {
-      const provenance = turn.provenance;
-      const kind = this.registry.get(provenance.requested.kind).descriptor.displayName;
-      const provider = (await this.providers.listAsync()).find(t => t.id === provenance.providerId);
-      const named = Object.isUndefined(provider) ? kind : Resources.formatProviderSender(kind, provider.label);
-      return new MessageSender(reply.conversationId, null, MessageSender.allowsDefaultName(named) ? named : kind);
-    }
-    const teammate = await this.requireTeammateAsync(reply.teammateId);
-    return new MessageSender(reply.conversationId, teammate.id, teammate.name);
   }
 
   private async executeRepliesAsync(work: ReplyWork[], folder: WorkFolder): Promise<void> {
@@ -1722,23 +1449,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     await this.messages.updateAsync(failed);
     this.events.publish(new Event(EventName.MessageUpdated, failed.toJson()));
     item.end();
-  }
-
-  private async refuseDisabledAsync(participants: readonly (Teammate | null)[], providerId: string | null): Promise<void> {
-    for (const participant of participants) {
-      const provider = await this.findProviderAsync(participant?.providerId ?? providerId);
-      if (Object.isNull(provider) || provider.enabled)
-        continue;
-      throw Object.isNull(participant)
-        ? new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id])
-        : new ServiceException(ErrorCode.Unavailable, Resources.formatTeammateProviderDisabled(participant.name, provider.label), [participant.id, provider.id]);
-    }
-  }
-
-  private async refuseUnrestrictedAsync(requested: RequestedSettings, mode: string, providerId: string | null): Promise<void> {
-    const list = await this.registry.get(requested.kind).listModels(await this.resolveProviderAsync(requested, providerId));
-    if (list.modes.some(t => t.id === mode && t.unrestricted))
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.unrestrictedModeRefused, [requested.kind, mode]);
   }
 
   private findProviderAsync(id: string | null): Promise<Provider | null> {
