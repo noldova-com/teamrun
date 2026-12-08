@@ -19,7 +19,7 @@ concurrency:
 jobs:
   docs:
     name: Docs
-    uses: noldova-com/.github/.github/workflows/docs-image.yml@f424253015eb75912aa950381dd575e1f09cd5ca # v2.63.3
+    uses: noldova-com/.github/.github/workflows/docs-image.yml@533bc386e1bff6ef088cfa1d52473f1973a6e4eb # v2.63.4
     permissions:
       contents: read
       packages: write
@@ -31,7 +31,7 @@ jobs:
   latest:
     name: Move the latest label
     needs: docs
-    uses: noldova-com/.github/.github/workflows/move-image-label.yml@f424253015eb75912aa950381dd575e1f09cd5ca # v2.63.3
+    uses: noldova-com/.github/.github/workflows/move-image-label.yml@533bc386e1bff6ef088cfa1d52473f1973a6e4eb # v2.63.4
     permissions:
       packages: write
     with:
