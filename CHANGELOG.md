@@ -16,8 +16,13 @@ The pull request that then names the version here on `main` also adds the releas
 ### Changed
 
 - **Diffs:** TeamRun ships code-editor 0.0.8: a diff marks a changed line by its number's color and a stripe at the gutter's start, in place of a + or − sign, and a fold reads "Show n unchanged lines" (#699).
-- **Git:** TeamRun ships Git 0.0.35, whose diff document is easier to read, with its change actions in the gutter, and whose views outline the control the keyboard is on; it shows every change, not only the first 10,000, and stage, unstage and discard take any number of them, and its repository picker gives each repository its full path (noldova-com/git#369, noldova-com/git#400, noldova-com/git#399, noldova-com/git#387).
-- **Checkpoints:** TeamRun ships Checkpoints 0.0.17.
+- **Git:** TeamRun ships Git 0.0.35.
+  Its diff document is easier to read, with its change actions in the gutter, and its views outline the control the keyboard is on.
+  It shows every change, not only the first 10,000, and stage, unstage and discard take any number of them.
+  A folder row in Changes offers Discard and Stage, and in Staged Unstage, on hover and keyboard focus, for every file under the folder, and Discard asks first.
+  The repository picker stays in place while a diff of one of its repositories is in front, so the view no longer jumps when you click a file; its open list gives each repository its full path, and the closed picker adds a muted hint after the branch when two repositories share a name (noldova-com/git#369, noldova-com/git#400, noldova-com/git#399, noldova-com/git#393, noldova-com/git#392, noldova-com/git#387).
+- **Checkpoints:** TeamRun ships Checkpoints 0.0.17: a checkpoint or rewind of a folder fails when nothing in the folder answers within 60 seconds, so a folder on a hung network drive no longer holds its checkpoints and restores (noldova-com/checkpoints#179).
+- **Menus:** TeamRun ships ui-components 0.0.69: a menu row with a description keeps its value, shortcut, check mark and arrow on the label's line.
 - **Browser:** TeamRun ships browser 0.0.9: your own click on a link to a site the workspace doesn't allow opens that site, as in any browser, and the site joins the workspace; a middle, Ctrl or Cmd click opens it in a tab behind the page; a teammate's clicks stay limited to the workspace's sites, and a teammate's navigation refused at a redirect fails at once, naming the refused site, instead of waiting until its deadline (#702).
 - **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.39: a program TeamRun starts, such as a teammate's command, no longer waits for the disk to record it, which on Linux was most of a short command's time (#705).
 - **Chat folders:** a chat's header has one folder button, with the main folder's name and "+n" while it has extra folders, and one menu that lists the main folder and each extra folder with its glyph, name and full path, so two folders of one name tell apart; the main folder's Replace and Detach and each extra folder's remove button are there too (#703).
@@ -27,6 +32,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Cut lists and fields read back:** a step's long list or many fields cut to fit the page now load back whole in the window when its card opens, as long outputs do (#658).
 - **Git pane:** with no repository picked, a chat's Git pane opens on the repository its replies changed most recently, not on the first repository found in its folder, which can be a clone in a subfolder that the chat never changed; a repository you picked still wins, and a chat whose replies changed nothing opens as before (#700).
 
 ## 0.0.18
@@ -61,7 +67,6 @@ The pull request that then names the version here on `main` also adds the releas
 - **Listing a long chat:** listing a chat's messages through `teamrun.messageList` no longer fails on a chat too large for one frame: the list keeps messages from the oldest up to 1 MiB, at least one, and the caller reads on after the last one it got (#632).
 - **Very large replies, approvals and waiting messages:** a reply of thousands of small steps, a write of a very large file waiting for approval, many open replies at once, reply panels of many such replies, and many or long messages waiting to be sent no longer stop a chat, a panel or the whole window from loading: a reply too large even with its long values cut is sent in parts that the window reads before it shows it, an approval shows the first 4 KB of each long value, and a waiting message cut to fit can be sent or removed but not edited (#639).
 - **Steps with very many short fields:** a step, approval or waiting message whose details hold very many short fields and no long list, such as 100,000 keys, no longer goes past the page that keeps a chat loading: its fields are cut from the end, as long lists already are (#652).
-- **Cut lists and fields read back:** a step's long list or many fields cut to fit the page now load back whole in the window when its card opens, as long outputs do (#658).
 - **Many large images:** a chat whose shown rows load more than 64 MiB of long texts and images, such as about 25 large screenshots, no longer loads them again and again without end; each loads once and stays while its row shows (#637).
 - **Long texts and diffs:** a long reply text or error still loading, or failing to load, says how much of it shows, and a long plan says it shows only its first part, with Retry when it failed; a sub-agent's card loads its long result rather than showing it cut; Copy on a long text loads the rest and copies it whole, or copies nothing and says so when it can't; a long diff of a reply's files loads in full by itself; `teamrun.listMessages` says when a text is cut and how to read the rest; and a value that grew while it was loading loads again (#638).
 - **Attachments:** at start-up, TeamRun no longer empties the folder of prepared attachments when it is reached through a link to a network share or a device, or one it can't read, as its other clean-ups of attachments already do (#64).
