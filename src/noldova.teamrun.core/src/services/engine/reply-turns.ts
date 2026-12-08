@@ -1,0 +1,230 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { randomBytes } from "node:crypto";
+
+import { ConversationMemberParams, DetailKind, Event, EventName, type Message, MessageDetail, MessageStatus, ProviderAbility,
+  SenderEnvironment } from "@noldova/teamrun.protocol";
+
+import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
+import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { FolderState } from "../../enums/folder-state.js";
+import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { ILog } from "../../interfaces/i-log.js";
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callbacks.js";
+import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
+import type { ReplyWork } from "../../models/reply-work.js";
+import type { TeammateCommand } from "../../models/teammate-command.js";
+import { TurnRequest } from "../../models/turn-request.js";
+import type { WorkFolder } from "../../models/work-folder.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import type { ChatWakes } from "./chat-wakes.js";
+import type { ChildRuns } from "./child-runs.js";
+import type { EngineServices } from "./engine-services.js";
+import type { KeptSessions } from "./kept-sessions.js";
+import type { McpToolCalls } from "./mcp-tool-calls.js";
+import { ParticipantContext } from "./participant-context.js";
+import type { ReplySustain } from "./reply-sustain.js";
+import type { StoppedCommands } from "./stopped-commands.js";
+import type { TeammateHandOffs } from "./teammate-hand-offs.js";
+import type { TurnState } from "./turn-state.js";
+
+export class ReplyTurns {
+  private readonly context: DatabaseContext;
+  private readonly conversations: IConversationsService;
+  private readonly messages: IMessagesService;
+  private readonly providers: IProvidersService;
+  private readonly registry: ProviderKindRegistry;
+  private readonly events: IEventSink;
+  private readonly tools: ITurnToolSessions | null;
+  private readonly log: ILog | null;
+  private readonly state: TurnState;
+  private readonly replySustain: ReplySustain;
+  private readonly keptSessions: KeptSessions;
+  private readonly childRuns: ChildRuns;
+  private readonly toolCalls: McpToolCalls;
+  private readonly stoppedCommands: StoppedCommands;
+  private readonly teammateHandOffs: TeammateHandOffs;
+  private readonly wakes: ChatWakes;
+  private readonly readCommand: () => Promise<TeammateCommand | null>;
+  private readonly readIdleCompaction: () => boolean;
+  private readonly adoptSender: IEngineCallbacks["adoptSender"];
+  private readonly createRun: IEngineCallbacks["createRun"];
+  private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
+  private readonly requireConversationAsync: IEngineCallbacks["requireConversationAsync"];
+  private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
+  private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
+
+  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
+    keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
+    wakes: ChatWakes, readCommand: () => Promise<TeammateCommand | null>, readIdleCompaction: () => boolean) {
+    this.context = services.context;
+    this.conversations = services.conversations;
+    this.messages = services.messages;
+    this.providers = services.providers;
+    this.registry = services.registry;
+    this.events = services.events;
+    this.tools = services.tools;
+    this.log = services.log;
+    this.state = state;
+    this.replySustain = replySustain;
+    this.keptSessions = keptSessions;
+    this.childRuns = childRuns;
+    this.toolCalls = toolCalls;
+    this.stoppedCommands = stoppedCommands;
+    this.teammateHandOffs = teammateHandOffs;
+    this.wakes = wakes;
+    this.readCommand = readCommand;
+    this.readIdleCompaction = readIdleCompaction;
+    this.adoptSender = callbacks.adoptSender;
+    this.createRun = callbacks.createRun;
+    this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
+    this.requireConversationAsync = callbacks.requireConversationAsync;
+    this.sharedOfAsync = callbacks.sharedOfAsync;
+    this.releaseAdopted = turns.releaseAdopted;
+  }
+
+  public async runTurnAsync(item: ReplyWork, work: ReplyWork[], index: number, folder: WorkFolder, context: ParticipantContext): Promise<void> {
+    const reply = item.message;
+    const conversation = await this.requireConversationAsync(reply.conversationId);
+    const member = Object.isNull(reply.teammateId) ? null
+      : await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, reply.teammateId));
+    const { sustained, requested, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context);
+    const fork = Object.isNull(reply.teammateId) ? conversation.forkedSession : null;
+    const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
+    const resume = Object.isNull(reply.teammateId)
+      ? (conversation.sessionReset ? null : useFork ? fork.nativeSessionId
+        : await this.messages.findResumableSessionAsync(reply.conversationId, requested.kind, item.provider?.id ?? null))
+      : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
+    const freshPrompt = Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, null, false, item.handOffs)
+      : await context.createAsync(item.continued, item.trigger, null, false, item.handOffs) + Resources.transcriptSeparator
+        + Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued));
+    const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
+      : Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs)
+        : Resources.formatSustainContinued(ReplyTurns.writtenOf(item.continued));
+    const command = await this.readCommand();
+    const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
+    const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
+    const compacts = ParticipantContext.asksToCompact(item.trigger);
+    const slashCommand = ParticipantContext.commandOf(item.trigger);
+    const run = this.createRun(item, folder, requested, posted ?? item.message);
+    const tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
+    this.state.turns.set(token, item);
+    this.state.replyRuns.set(item, run);
+    this.state.continuing.add(reply.id);
+    try {
+      const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path);
+      const descriptor = this.registry.get(requested.kind).descriptor;
+      const refusal = compacts ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
+      const moved = sustained?.note ?? null;
+      const early = posted?.details.at(-1)?.sequence ?? null;
+      if (!Object.isNull(refusal))
+        await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
+      else if (compacts && Object.isNull(resume))
+        await run.answerAsync(Resources.nothingToCompact, moved, early);
+      else {
+        const adapter = this.registry.get(requested.kind);
+        const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
+        const scratch = this.context.chatScratch.prepare(reply.conversationId);
+        const extras = await this.extraFoldersOfAsync(conversation, folder.path);
+        const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
+          adapter.backgroundSubAgentsNote ?? null, scratch, extras);
+        const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.conversationId, reply.teammateId);
+        const awaited = !compacts && await this.isAwaitedAsync(reply);
+        const told = (text: string): string => {
+          const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.awaitedReplyNote}` : text;
+          return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped)}${Resources.transcriptSeparator}${asked}`;
+        };
+        await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
+          item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
+          useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
+          this.readIdleCompaction(), scratch, extras), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,
+          early);
+        if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
+          this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);
+      }
+    }
+    finally {
+      this.state.turns.delete(token);
+      try {
+        this.toolCalls.closeTools(tools);
+      }
+      finally {
+        try {
+          this.releaseAdopted(item);
+          await this.replySustain.noteLimitAsync(item.provider, run);
+          this.keptSessions.noteSession(reply.conversationId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
+        }
+        finally {
+          await this.childRuns.forgetChildrenAsync(item);
+        }
+      }
+    }
+    if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
+      if (conversation.sessionReset)
+        await this.conversations.setSessionResetAsync(conversation.id, false);
+      if (useFork)
+        await this.conversations.setForkedSessionAsync(conversation.id, null);
+    }
+    const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
+    this.state.continuing.delete(reply.id);
+    if (!Object.isNull(continuation))
+      work.splice(index + 1, 0, continuation);
+    else
+      await this.republishFailedAsync(reply.id);
+    await this.teammateHandOffs.handOffAsync(item, work);
+    item.end();
+  }
+
+  public async failIfUnableAsync(item: ReplyWork, folder: WorkFolder, state: FolderState, isAttached: boolean): Promise<void> {
+    if (item.isEnded)
+      return;
+    const provenance = item.provenance;
+    const provider = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind)
+      : await this.providers.findAsync(provenance.providerId);
+    const reason = provider?.enabled === false ? Resources.formatProviderDisabled(provider.label)
+      : state === FolderState.Present ? null
+        : state === FolderState.Missing
+          ? isAttached ? Resources.formatAttachedFolderMissing(folder.path) : Resources.formatWorkFolderMissing(folder.path)
+          : isAttached ? Resources.formatAttachedFolderUnreachable(folder.path) : Resources.formatWorkFolderUnreachable(folder.path);
+    if (Object.isNull(reason) || item.isEnded)
+      return;
+    const now = new Date().toISOString();
+    const note = new MessageDetail(item.message.details.length, DetailKind.Error, reason, null, now);
+    const failed = item.message.withDetail(note).withStatus(MessageStatus.Failed, now);
+    await this.messages.updateAsync(failed);
+    this.events.publish(new Event(EventName.MessageUpdated, failed.toJson()));
+    item.end();
+  }
+
+  public async republishFailedAsync(replyId: string): Promise<void> {
+    const ended = await this.messages.findAsync(replyId);
+    if (!Object.isNull(ended) && ended.status === MessageStatus.Failed)
+      this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
+  }
+
+  private async isAwaitedAsync(reply: Message): Promise<boolean> {
+    try {
+      return (await this.wakes.listAsync(ChatWakeState.Waiting)).some(t => t.kind === ChatWakeKind.Reply && t.watchedIds.includes(reply.id));
+    }
+    catch (error) {
+      this.log?.write(Resources.formatAwaitedReplyUnread(reply.id, Resources.formatFailureKind(error)));
+      return false;
+    }
+  }
+
+  private static writtenOf(message: Message): string {
+    return message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator).trim();
+  }
+}

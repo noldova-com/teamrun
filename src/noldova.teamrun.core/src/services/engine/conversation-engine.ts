@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomBytes } from "node:crypto";
 import { isAbsolute, join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  AuthStatus, ConversationMemberParams, ProviderAbility, RequestedSettings, Teammate,
+  AuthStatus, ConversationMemberParams, RequestedSettings, Teammate,
   AttachmentContent,
   AttachmentInput,
   type AttachmentReadParams,
@@ -99,6 +98,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callbacks.js";
 import type { ISendPlannerCallbacks } from "../../interfaces/i-send-planner-callbacks.js";
 import type { IOutsideMessages } from "../../interfaces/i-outside-messages.js";
 import type { IPermissionAsker } from "../../interfaces/i-permission-asker.js";
@@ -128,6 +128,7 @@ import { ChatWakes } from "./chat-wakes.js";
 import { ChildRuns } from "./child-runs.js";
 import { ReplyStops } from "./reply-stops.js";
 import { ReplySustain } from "./reply-sustain.js";
+import { ReplyTurns } from "./reply-turns.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
 import { SendPlanner } from "./send-planner.js";
 import { TeammateHandOffs } from "./teammate-hand-offs.js";
@@ -138,7 +139,6 @@ import { FileSystemErrors } from "./file-system-errors.js";
 import { ProjectImageReader } from "./project-image.reader.js";
 import { SharedImages } from "./shared-images.js";
 import { TeammateCommand } from "../../models/teammate-command.js";
-import { TurnRequest } from "../../models/turn-request.js";
 import { WorkFolder } from "../../models/work-folder.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import { HeldWake } from "../../models/held-wake.js";
@@ -193,12 +193,9 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly sharedImages: SharedImages;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
-  private readonly readIdleCompaction: () => boolean;
   private readonly log: ILog | null;
-  private readonly readCommand: () => Promise<TeammateCommand | null>;
   private readonly tasks: IBackgroundTasksService | null;
   private readonly planUsage: IPlanUsageService | null;
-  private readonly tools: ITurnToolSessions | null;
   private readonly sharedServers: ISharedMcpServersService | null;
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly titles: ChatTitles;
@@ -212,6 +209,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly summaries: HandoverSummaries;
   private readonly replyStops: ReplyStops;
   private readonly replySustain: ReplySustain;
+  private readonly replyTurns: ReplyTurns;
   private readonly sendPlanner: SendPlanner;
   private readonly teammateHandOffs: TeammateHandOffs;
   private readonly teammateReplies: TeammateReplies;
@@ -263,7 +261,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     this.sharedImages = sharedImages ?? new SharedImages(join(context.dataDirectory, Resources.sharedImagesDirectoryName), undefined, undefined, undefined, log);
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
-    this.readIdleCompaction = readIdleCompaction;
     this.log = log;
     try {
       this.sharedImages.clean();
@@ -273,10 +270,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
         throw error;
       this.log?.write(Resources.formatSharedImagesNotCleaned(Resources.formatFailureKind(error)));
     }
-    this.readCommand = readCommand;
     this.tasks = tasks;
     this.planUsage = planUsage;
-    this.tools = tools;
     this.sharedServers = sharedServers;
     this.checkpoints = Object.isNull(checkpoints) ? null : new ReplyCheckpoints(checkpoints, timer);
     this.titles = new ChatTitles(conversations, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel, log);
@@ -322,7 +317,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       holdWake: (messageId, chatId, folder) => this.holdWake(messageId, chatId, folder),
       interruptUnstartedAsync: reply => this.replyStops.interruptUnstartedAsync(reply),
       runGroup: (key, item, folder, lease) => this.runGroup(key, item, folder, lease),
-      createRun: (item, folder, requested) => this.createRun(item, folder, requested),
+      createRun: (item, folder, requested, message) => this.createRun(item, folder, requested, message),
       releaseWake: item => this.releaseWake(item),
       runningTasksAsync: chatId => this.runningTasksAsync(chatId),
       resolveProviderAsync: (requested, providerId, transaction) => this.resolveProviderAsync(requested, providerId, transaction)
@@ -352,6 +347,9 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     const sustain = new SustainRouter(limits, () => this.planUsage?.list() ?? [], async t => this.canReply(await this.providers.findAsync(t)), timer);
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, readHopLimit, readTurnLimit);
+    const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
+    this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
+      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction);
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction);
   }
 
@@ -1088,7 +1086,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
             const conversation = await this.conversations.findAsync(reply.conversationId);
             checked ??= Object.isNullOrUndefined(conversation?.attachedFolder) ? this.projects.checkFolderAsync(folder.path, conversation?.projectId ?? null)
               : this.projects.checkAttachedFolderAsync(folder.path);
-            await this.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(conversation?.attachedFolder));
+            await this.replyTurns.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(conversation?.attachedFolder));
           }
           if (item.run.isCancelled)
             await this.replyStops.stopAsync(item);
@@ -1109,94 +1107,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
           }
           if (await this.usageHandOffs.handOffUsageAsync(item, work, index))
             continue;
-          const conversation = await this.requireConversationAsync(reply.conversationId);
-          const member = Object.isNull(reply.teammateId) ? null
-            : await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, reply.teammateId));
-          const { sustained, requested, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context);
-          const fork = Object.isNull(reply.teammateId) ? conversation.forkedSession : null;
-          const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
-          const resume = Object.isNull(reply.teammateId)
-            ? (conversation.sessionReset ? null : useFork ? fork.nativeSessionId
-              : await this.messages.findResumableSessionAsync(reply.conversationId, requested.kind, item.provider?.id ?? null))
-            : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
-          const freshPrompt = Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, null, false, item.handOffs)
-            : await context.createAsync(item.continued, item.trigger, null, false, item.handOffs) + Resources.transcriptSeparator
-              + Resources.formatSustainContinued(ConversationEngine.writtenOf(item.continued));
-          const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
-            : Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs)
-              : Resources.formatSustainContinued(ConversationEngine.writtenOf(item.continued));
-          const command = await this.readCommand();
-          const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
-          const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
-          const compacts = ParticipantContext.asksToCompact(item.trigger);
-          const slashCommand = ParticipantContext.commandOf(item.trigger);
-          const run = this.createRun(item, folder, requested, posted ?? item.message);
-          const tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
-          this.state.turns.set(token, item);
-          this.state.replyRuns.set(item, run);
-          this.state.continuing.add(reply.id);
-          try {
-            const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path);
-            const descriptor = this.registry.get(requested.kind).descriptor;
-            const refusal = compacts ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
-            const moved = sustained?.note ?? null;
-            const early = posted?.details.at(-1)?.sequence ?? null;
-            if (!Object.isNull(refusal))
-              await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
-            else if (compacts && Object.isNull(resume))
-              await run.answerAsync(Resources.nothingToCompact, moved, early);
-            else {
-              const adapter = this.registry.get(requested.kind);
-              const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
-              const scratch = this.context.chatScratch.prepare(reply.conversationId);
-              const extras = await this.extraFoldersOfAsync(conversation, folder.path);
-              const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-                adapter.backgroundSubAgentsNote ?? null, scratch, extras);
-              const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.conversationId, reply.teammateId);
-              const awaited = !compacts && await this.isAwaitedAsync(reply);
-              const told = (text: string): string => {
-                const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.awaitedReplyNote}` : text;
-                return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped)}${Resources.transcriptSeparator}${asked}`;
-              };
-              await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
-                item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
-                useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-                this.readIdleCompaction(), scratch, extras), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,
-                early);
-              if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
-                this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);
-            }
-          }
-          finally {
-            this.state.turns.delete(token);
-            try {
-              this.toolCalls.closeTools(tools);
-            }
-            finally {
-              try {
-                this.releaseAdopted(item);
-                await this.replySustain.noteLimitAsync(item.provider, run);
-                this.keptSessions.noteSession(reply.conversationId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
-              }
-              finally {
-                await this.childRuns.forgetChildrenAsync(item);
-              }
-            }
-          }
-          if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
-            if (conversation.sessionReset)
-              await this.conversations.setSessionResetAsync(conversation.id, false);
-            if (useFork)
-              await this.conversations.setForkedSessionAsync(conversation.id, null);
-          }
-          const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
-          this.state.continuing.delete(reply.id);
-          if (!Object.isNull(continuation))
-            work.splice(index + 1, 0, continuation);
-          else
-            await this.republishFailedAsync(reply.id);
-          await this.teammateHandOffs.handOffAsync(item, work);
-          item.end();
+          await this.replyTurns.runTurnAsync(item, work, index, folder, context);
         }
         catch (error) {
           const wasContinuing = this.state.continuing.delete(reply.id);
@@ -1205,7 +1116,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
           failures.push(error);
           try {
             if (wasContinuing)
-              await this.republishFailedAsync(reply.id);
+              await this.replyTurns.republishFailedAsync(reply.id);
           }
           catch (unpublished) {
             failures.push(unpublished);
@@ -1227,16 +1138,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     finally {
       this.closeGroup(work);
     }
-  }
-
-  private async republishFailedAsync(replyId: string): Promise<void> {
-    const ended = await this.messages.findAsync(replyId);
-    if (!Object.isNull(ended) && ended.status === MessageStatus.Failed)
-      this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
-  }
-
-  private static writtenOf(message: Message): string {
-    return message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator).trim();
   }
 
   private closeRun(item: ReplyWork): void {
@@ -1371,27 +1272,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     }
   }
 
-  private async failIfUnableAsync(item: ReplyWork, folder: WorkFolder, state: FolderState, isAttached: boolean): Promise<void> {
-    if (item.isEnded)
-      return;
-    const provenance = item.provenance;
-    const provider = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind)
-      : await this.providers.findAsync(provenance.providerId);
-    const reason = provider?.enabled === false ? Resources.formatProviderDisabled(provider.label)
-      : state === FolderState.Present ? null
-        : state === FolderState.Missing
-          ? isAttached ? Resources.formatAttachedFolderMissing(folder.path) : Resources.formatWorkFolderMissing(folder.path)
-          : isAttached ? Resources.formatAttachedFolderUnreachable(folder.path) : Resources.formatWorkFolderUnreachable(folder.path);
-    if (Object.isNull(reason) || item.isEnded)
-      return;
-    const now = new Date().toISOString();
-    const note = new MessageDetail(item.message.details.length, DetailKind.Error, reason, null, now);
-    const failed = item.message.withDetail(note).withStatus(MessageStatus.Failed, now);
-    await this.messages.updateAsync(failed);
-    this.events.publish(new Event(EventName.MessageUpdated, failed.toJson()));
-    item.end();
-  }
-
   private findProviderAsync(id: string | null): Promise<Provider | null> {
     return Object.isNull(id) ? Promise.resolve(null) : this.providers.findAsync(id);
   }
@@ -1445,16 +1325,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
         return t;
       }
     }));
-  }
-
-  private async isAwaitedAsync(reply: Message): Promise<boolean> {
-    try {
-      return (await this.wakes.listAsync(ChatWakeState.Waiting)).some(t => t.kind === ChatWakeKind.Reply && t.watchedIds.includes(reply.id));
-    }
-    catch (error) {
-      this.log?.write(Resources.formatAwaitedReplyUnread(reply.id, Resources.formatFailureKind(error)));
-      return false;
-    }
   }
 
   private async settleWakesAsync(conversationId: string, work: readonly ReplyWork[]): Promise<void> {

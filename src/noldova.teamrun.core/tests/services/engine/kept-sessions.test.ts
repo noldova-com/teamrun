@@ -18,16 +18,21 @@ import { ServiceException } from "@noldova/teamrun.services";
 import {
   ConversationCreateParams,
   ConversationIdParams,
+  ConversationMemberParams,
   ConversationMoveParams,
   ConversationRewindParams,
   ErrorCode,
   EventName,
+  Harness,
   MessageListParams,
   MessageSendParams,
   MethodName,
   ProjectIdParams,
   Request,
-  RequestedSettings
+  RequestedSettings,
+  TeammateCreateParams,
+  TeammateIdParams,
+  TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -449,6 +454,39 @@ export class KeptSessionsTests {
     Assert.areEqual("true", signals.map(t => String(t?.aborted === true && t.reason === stop.signal.reason)).join(","));
     Assert.areEqual(Resources.formatChatFolderKept(first ?? "", "AbortError"), host.log.lines.join("\n"));
     Assert.areEqual(2, host.context.chatFolders.list().length);
+  }
+
+  @TestMethod
+  public async resetsAffectedMembershipsOnRewindRebindAndRejoin(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const provider = await host.createProviderAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
+    const member = new ConversationMemberParams(conversation.id, alice.id);
+    const first = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice @Bob first", null, null, [], [alice.id, bob.id]));
+    await host.engine.waitForIdle();
+    const second = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Second", null, null, [], [], alice.id));
+    await host.engine.waitForIdle();
+    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, second.sent.id, false));
+    Assert.isNull((await host.conversations.findMemberAsync(member))?.nativeSessionId);
+    Assert.areEqual("session-2", (await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, bob.id)))?.nativeSessionId);
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "After rewind", null, null, [], [], alice.id));
+    await host.engine.waitForIdle();
+    Assert.isNull(host.adapter.requests[3]!.resumeNativeSessionId);
+    Assert.isTrue(host.adapter.requests[3]!.prompt.includes("User: @Alice @Bob first"));
+    await host.conversations.removeMemberAsync(member);
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice rejoin", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    Assert.isNull(host.adapter.requests[4]!.resumeNativeSessionId);
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(new TeammateUpdateParams(alice.id, "Alice", null, other.id, Harness.Provider, null, null));
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "New provider", null, null, [], [], alice.id));
+    await host.engine.waitForIdle();
+    Assert.isNull(host.adapter.requests[5]!.resumeNativeSessionId);
+    Assert.isTrue(host.adapter.requests[5]!.prompt.includes("User: @Alice @Bob first"));
+    await host.teammates.deleteAsync(new TeammateIdParams(alice.id));
+    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, first.sent.id, false));
   }
 
   private static deletedChats(host: CoreHost): readonly string[] {

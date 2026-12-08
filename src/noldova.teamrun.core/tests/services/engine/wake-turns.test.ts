@@ -40,6 +40,7 @@ import {
   MessageIdParams,
   MessageListParams,
   MessageSendParams,
+  type MessageSendResult,
   MessageStatus,
   ObservedSettings,
   ProviderEnabledParams,
@@ -966,6 +967,36 @@ export class WakeTurnsTests {
     Assert.areEqual(MessageStatus.AwaitingApproval, (await WakeTurnsTests.chatAsync(host, conversation.id)).at(-1)?.status);
   }
 
+  @TestMethod
+  public async wakesAReplyATeammatesSendStartedWithoutAProviderUnlessItsKindsUsualProviderIsDisabled(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createConversationAsync(project);
+    const second = await host.createConversationAsync(project);
+    const third = await host.createConversationAsync(project);
+    const other = new FakeProviderAdapter("other");
+    const usual = new FakeProviderAdapter("usual", false, false, join(host.directory.path, "profiles", "Home"));
+    host.registry.register(other);
+    host.registry.register(usual);
+    const home = await host.createProviderAsync("usual", "Home");
+    const [alice] = await WakeTurnsTests.teamAsync(host, "Alice");
+    const watched = await WakeTurnsTests.sendAs(host, alice!, first.id, second.id, "Watch it", new RequestedSettings("other", null, null));
+    await WakeTurnsTests.sendAs(host, alice!, first.id, third.id, "Watch it too", new RequestedSettings("usual", null, null));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(home.id, false));
+
+    const wake = await other.lastListener!.onWakeAsync(new TurnWake("item-1", "npm run dev"));
+    wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("other", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    const woken = (await host.messages.listAsync(new MessageListParams(second.id, null)))[2]!;
+    Assert.areEqual(watched.replies[0]!.id, woken.inReplyTo);
+    Assert.isNull(woken.teammateId);
+    Assert.isNull(woken.provenance!.providerId);
+    Assert.areEqual(MessageStatus.Completed, woken.status);
+    Assert.isNull(await usual.lastListener!.onWakeAsync(new TurnWake("item-2", "npm test")));
+    Assert.areEqual(2, (await host.messages.listAsync(new MessageListParams(third.id, null))).length);
+  }
+
   private static senderOf(request: TurnRequest | undefined): string {
     const token = SenderEnvironment.read(request?.environment ?? {});
     Assert.isNotNull(token);
@@ -1000,5 +1031,29 @@ export class WakeTurnsTests {
 
   private static chatAsync(host: CoreHost, conversationId: string): Promise<readonly Message[]> {
     return host.messages.listAsync(new MessageListParams(conversationId, null));
+  }
+
+  private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
+    const provider = await host.createProviderAsync();
+    const team: Teammate[] = [];
+    for (const name of names)
+      team.push(await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null)));
+    return team;
+  }
+
+  private static async sendAs(host: CoreHost, teammate: Teammate, fromId: string, toId: string, text: string, settings: RequestedSettings): Promise<MessageSendResult> {
+    const sent: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      const token = SenderEnvironment.read(host.adapter.requests[host.adapter.requests.length - 1]!.environment);
+      const sending = host.engine.sendAsync(new MessageSendParams(toId, text, settings, null, [], [], null, token));
+      sent.push(sending);
+      await sending;
+    };
+    await host.engine.sendAsync(new MessageSendParams(fromId, `@${teammate.name} go`, null, null, [], [teammate.id]));
+    await host.engine.waitForIdle();
+    host.adapter.afterDetails = null;
+    const result = await sent[0]!;
+    await host.engine.waitForIdle();
+    return result;
   }
 }
