@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import fs, { type CopyOptions, existsSync, mkdirSync, type PathLike, readdirSync, readFileSync, type RmOptions, statSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { mock } from "node:test";
@@ -1177,7 +1177,7 @@ export class ConversationsServiceTests {
     const record = (await reopened.database.connection.queryAsync(new SqlQuery("SELECT projectId, json FROM chats")))[0];
 
     Assert.isNull(record?.readNullableString("projectId"));
-    Assert.areEqual(chat.folder, Conversation.fromJson(JsonReader.parse(record?.readString("json") ?? "").toJson()).folder);
+    Assert.areEqual(chat.folder, Conversation.fromJson(JsonReader.parse(record?.readString("json") ?? String.empty).toJson()).folder);
     Assert.isTrue(reopened.chatFolders.exists(chat.id));
   }
 
@@ -1439,9 +1439,9 @@ export class ConversationsServiceTests {
       copy.mock.restore();
       syncBuiltinESMExports();
     });
-    const copy = mock.method(fs.promises, "cp", async (...args: Parameters<typeof original>): Promise<void> => {
-      await held.passAsync(args[1]);
-      await original(...args);
+    const copy = mock.method(fs.promises, "cp", async (source: string | URL, destination: string | URL, options?: CopyOptions): Promise<void> => {
+      await held.passAsync(destination);
+      await original(source, destination, options);
     });
     syncBuiltinESMExports();
     return held;
@@ -1450,8 +1450,8 @@ export class ConversationsServiceTests {
   private static async withFailingCopy<T>(path: string, action: () => Promise<T>): Promise<T> {
     const full = new CodedError("ENOSPC: no space left on device", "ENOSPC");
     const original = fs.promises.cp;
-    const copy = mock.method(fs.promises, "cp", (...args: Parameters<typeof original>): Promise<void> =>
-      args[1] === path ? Promise.reject(full) : original(...args));
+    const copy = mock.method(fs.promises, "cp", (source: string | URL, destination: string | URL, options?: CopyOptions): Promise<void> =>
+      destination === path ? Promise.reject(full) : original(source, destination, options));
     syncBuiltinESMExports();
     try {
       return await action();
@@ -1464,8 +1464,8 @@ export class ConversationsServiceTests {
 
   private static failRemoval(path: string): DisposableStack {
     const original = fs.promises.rm;
-    const remove = mock.method(fs.promises, "rm", (...args: Parameters<typeof original>): Promise<void> =>
-      args[0] === path ? Promise.reject(new BusyFileError("EBUSY: resource busy or locked", null)) : original(...args));
+    const remove = mock.method(fs.promises, "rm", (target: PathLike, options?: RmOptions): Promise<void> =>
+      target === path ? Promise.reject(new BusyFileError("EBUSY: resource busy or locked", null)) : original(target, options));
     syncBuiltinESMExports();
     const restored = new DisposableStack();
     restored.defer(() => {
