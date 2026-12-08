@@ -8,7 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, parse, relative } from "node:path";
 
 import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -19,10 +19,11 @@ import { ActiveRun, ApprovalAsk, ConversationEngine, HandoverNote, type ITurnLis
   SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail, TurnOutcome, TurnRequest, TurnStart, TurnSteer,
   TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
-  ContextUsage, ConversationIdParams, ConversationRewindParams, DetailKind, ErrorCode, EventName, Harness, Message, MessageAuthor, MessageDetail,
-  MessageIdParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption,
-  ReplyAction, ReplyUsage, RequestedSettings, SenderEnvironment, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition,
-  SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentWaitParams, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+  ContextUsage, ConversationCreateParams, ConversationIdParams, ConversationRewindParams, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
+  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
+  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyUsage, RequestedSettings, SenderEnvironment,
+  SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
+  SubAgentWaitParams, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -1726,6 +1727,29 @@ export class ReplyRunTests {
     Assert.areEqual(0, host.adapter.requests[0]?.sharedServers.length);
   }
 
+  @TestMethod
+  public async listsInChangesAndActivityWhatATurnDidInTheChatsFolderAndNotesACommandRunOutsideIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    const outside = parse(folder).root;
+    host.adapter.writeFiles = { "notes.md": "first\n" };
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Command, "ls", { command: "ls", cwd: outside }, null),
+      new TurnDetail(DetailKind.Command, "pwd", { command: "pwd", cwd: folder }, null)];
+
+    const result = await host.engine.sendAsync(await ReplyRunTests.paramsAsync(host, chat.id, "Write notes"));
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync(result.replies[0]?.id ?? String.empty);
+    Assert.isNotNull(reply);
+    const edits = new FileChangeReader().editsOf(reply);
+    const pageAsync = async (panel: ReplyPanel): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), panel)).replies.map(t => t.preview.id).join();
+
+    Assert.areEqual("notes.md:add", edits.map(t => `${relative(folder, t.path)}:${t.kind}`).join());
+    Assert.areEqual(Resources.formatCommandsOutsideFolders(outside), reply.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(`${reply.id} ${reply.id}`, `${await pageAsync(ReplyPanel.Changes)} ${await pageAsync(ReplyPanel.Activity)}`);
+  }
+
   private static async checkpointRunAsync(host: CoreHost, conversationId: string, id: string, sequence: number, module: ReplyCheckpoints | null,
     folder: WorkFolder | null): Promise<{ run: ReplyRun; active: ActiveRun }> {
     const reply = new Message(id, conversationId, sequence, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, [],
@@ -1768,6 +1792,10 @@ export class ReplyRunTests {
     Assert.isDefined(reply);
     Assert.isNotNull(reply);
     return reply;
+  }
+
+  private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {
+    return new MessageSendParams(conversationId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static tool(shape: ProviderShape, id: string, reports: JsonObject = {}): ToolCall {
