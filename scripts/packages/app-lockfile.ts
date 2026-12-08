@@ -27,6 +27,7 @@ export class AppLockfile {
   private static readonly SOURCE_FIELD: string = "resolved";
   private static readonly VERSION_FIELD: string = "version";
   private static readonly VERSION_SEPARATOR: string = "@";
+  private static readonly PATH_SEPARATOR: string = "/";
   private static readonly ENCODING: BufferEncoding = "utf8";
   private static readonly INDENT: number = 2;
 
@@ -38,35 +39,71 @@ export class AppLockfile {
     this.archivesStart = archivesStart;
   }
 
-  public async writeAsync(generated: string, manifest: string, file: string): Promise<void> {
+  public async writeAsync(generated: string, manifests: ReadonlyMap<string, string>, file: string): Promise<void> {
     const lockfile = await AppLockfile.readAsync(generated);
-    const pins = await AppLockfile.readAsync(manifest);
+    const pins = new Map<string, Readonly<Record<string, unknown>>>();
+    for (const [workspace, manifest] of manifests)
+      if (existsSync(manifest))
+        pins.set(workspace, await AppLockfile.readAsync(manifest));
     const kept: Record<string, unknown> = {};
-    for (const [location, entry] of Object.entries(AppLockfile.readRecord(lockfile, AppLockfile.PACKAGES_FIELD)))
-      kept[location] = location === AppLockfile.ROOT_ENTRY ? AppLockfile.pin(entry, pins)
+    for (const [location, entry] of Object.entries(AppLockfile.readRecord(lockfile, AppLockfile.PACKAGES_FIELD))) {
+      const manifest = pins.get(location);
+      kept[location] = !Object.isUndefined(manifest) ? AppLockfile.pin(entry, manifest)
         : this.isOwn(location) ? this.locate(AppLockfile.without(entry, [AppLockfile.NOTE_FIELD, AppLockfile.CHECKSUM_FIELD]))
           : AppLockfile.without(entry, [AppLockfile.NOTE_FIELD]);
+    }
     await AppLockfile.writeLockfileAsync(file, lockfile, kept);
   }
 
-  public async releaseMovedAsync(file: string, manifests: readonly string[]): Promise<readonly string[]> {
+  public async releaseMovedAsync(file: string, manifests: ReadonlyMap<string, string>): Promise<ReadonlyMap<string, readonly string[]>> {
+    const named = new Map<string, string[]>();
     if (!existsSync(file))
-      return [];
+      return named;
+
     const lockfile = await AppLockfile.readAsync(file);
     const locked = AppLockfile.readRecord(lockfile, AppLockfile.PACKAGES_FIELD);
-    const moved = new Map<string, string>();
-    for (const manifest of manifests.filter(t => existsSync(t))) {
+    const workspaces = [...manifests.keys()].filter(t => t !== AppLockfile.ROOT_ENTRY);
+    const released = new Set<string>();
+    const app = manifests.get(AppLockfile.ROOT_ENTRY);
+    const appPins = Object.isUndefined(app) || !existsSync(app) ? {} : await AppLockfile.readAsync(app);
+    const appNames = new Set(AppLockfile.PINNED_SECTIONS.flatMap(t => Object.keys(AppLockfile.readRecord(appPins, t))));
+    for (const [workspace, manifest] of manifests) {
+      if (!existsSync(manifest))
+        continue;
       const pins = await AppLockfile.readAsync(manifest);
       for (const section of AppLockfile.PINNED_SECTIONS)
-        for (const [name, pin] of Object.entries(AppLockfile.readRecord(pins, section)))
-          if (!this.own.has(name) && Object.hasOwn(locked, `${AppLockfile.FOLDER}${name}`)
-            && AppLockfile.asRecord(locked[`${AppLockfile.FOLDER}${name}`])[AppLockfile.VERSION_FIELD] !== pin)
-            moved.set(name, String(pin));
+        for (const [name, pin] of Object.entries(AppLockfile.readRecord(pins, section))) {
+          const copy = AppLockfile.resolve(locked, workspace, name);
+          if (this.own.has(name) || Object.isUndefined(copy) || AppLockfile.asRecord(locked[copy])[AppLockfile.VERSION_FIELD] === pin)
+            continue;
+          const owner = AppLockfile.ownerOf(copy, workspaces);
+          const spec = `${name}${AppLockfile.VERSION_SEPARATOR}${String(pin)}`;
+          const isAppCopy = workspace !== AppLockfile.ROOT_ENTRY && owner === AppLockfile.ROOT_ENTRY;
+          named.set(workspace, [...named.get(workspace) ?? [], spec]);
+          if (isAppCopy && appNames.has(name))
+            continue;
+          if (isAppCopy)
+            named.set(AppLockfile.ROOT_ENTRY, [...named.get(AppLockfile.ROOT_ENTRY) ?? [], spec]);
+          released.add(AppLockfile.locateCopy(owner, name));
+        }
     }
     const kept = Object.fromEntries(Object.entries(locked).filter(([location]) => !location.includes(AppLockfile.FOLDER)
-      || !(this.isOwn(location) || moved.has(AppLockfile.nameAt(location)))));
+      || !(this.isOwn(location) || released.has(AppLockfile.locateCopy(AppLockfile.ownerOf(location, workspaces), AppLockfile.nameAt(location))))));
     await AppLockfile.writeLockfileAsync(file, lockfile, kept);
-    return [...moved].map(([name, pin]) => `${name}${AppLockfile.VERSION_SEPARATOR}${pin}`);
+
+    return named;
+  }
+
+  public async restorePinsAsync(copy: string, original: string): Promise<void> {
+    const saved = await AppLockfile.readAsync(copy);
+    const pins = await AppLockfile.readAsync(original);
+    const restored: Record<string, unknown> = { ...saved };
+    for (const section of AppLockfile.PINNED_SECTIONS)
+      if (!Object.isUndefined(saved[section])) {
+        const kept = AppLockfile.readRecord(pins, section);
+        restored[section] = Object.fromEntries(Object.entries(AppLockfile.readRecord(saved, section)).filter(([name]) => this.own.has(name) || name in kept));
+      }
+    await writeFile(copy, `${JSON.stringify(restored, null, AppLockfile.INDENT)}\n`);
   }
 
   public async findUnlockedAsync(file: string, installed: string): Promise<readonly string[]> {
@@ -82,6 +119,18 @@ export class AppLockfile {
 
   private isOwn(location: string): boolean {
     return this.own.has(AppLockfile.nameAt(location));
+  }
+
+  private static resolve(locked: Readonly<Record<string, unknown>>, workspace: string, name: string): string | undefined {
+    return [AppLockfile.locateCopy(workspace, name), AppLockfile.locateCopy(AppLockfile.ROOT_ENTRY, name)].find(t => Object.hasOwn(locked, t));
+  }
+
+  private static ownerOf(location: string, workspaces: readonly string[]): string {
+    return workspaces.find(t => location.startsWith(`${t}${AppLockfile.PATH_SEPARATOR}${AppLockfile.FOLDER}`)) ?? AppLockfile.ROOT_ENTRY;
+  }
+
+  private static locateCopy(workspace: string, name: string): string {
+    return workspace === AppLockfile.ROOT_ENTRY ? `${AppLockfile.FOLDER}${name}` : `${workspace}${AppLockfile.PATH_SEPARATOR}${AppLockfile.FOLDER}${name}`;
   }
 
   private static nameAt(location: string): string {

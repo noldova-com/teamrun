@@ -99,7 +99,8 @@ export class PackageBuild {
     const builder = this.createBuilder(versions);
     const archiveHashes = new Map<string, string>();
     const uninstalled: PackedPackage[] = [];
-    const ready: string[] = [];
+    const stale = new Set([...forced, ...await this.findStaleAsync(packages, versions, common, builder, new Map<string, string>())]);
+    const ready = new Set(packages.filter(t => !stale.has(t.name)).map(t => this.layout.locateArchive(t, versions.version)));
     const steps = new SerialQueue();
     const dependenciesOf = (manifest: PackageManifest): readonly string[] => PackageBuild.collectDependencies(manifest, packages);
     await new DependencySchedule(packages, t => t.name, dependenciesOf, PackageBuild.PARALLEL_LIMIT).runAsync(async manifest => {
@@ -108,18 +109,20 @@ export class PackageBuild {
       const isCurrent = await steps.runAsync(async () => {
         if (!forced.includes(manifest.name) && await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts)) {
           await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
-          ready.push(this.layout.locateArchive(manifest, versions.version));
+          ready.add(this.layout.locateArchive(manifest, versions.version));
+
           return true;
         }
         if (uninstalled.some(t => dependenciesOf(manifest).includes(t.manifest.name)))
-          await this.installBuiltAsync(builder, ready, uninstalled);
+          await this.installBuiltAsync(builder, [...ready], uninstalled);
+
         return false;
       });
       if (!isCurrent) {
         await builder.compileSourceAsync(manifest);
         await steps.runAsync(async () => {
           await builder.packSourceAsync(manifest);
-          ready.push(this.layout.locateArchive(manifest, versions.version));
+          ready.add(this.layout.locateArchive(manifest, versions.version));
           uninstalled.push(new PackedPackage(manifest, inputs, artifacts));
         });
       }
@@ -223,6 +226,15 @@ export class PackageBuild {
 
   private async hashCurrentAsync(packages: readonly PackageManifest[], versions: PackageVersions, common: string, builder: PackageBuilder): Promise<string> {
     const archiveHashes = new Map<string, string>();
+    const stale = await this.findStaleAsync(packages, versions, common, builder, archiveHashes);
+    if (stale.length > 0)
+      throw new PackageException(`The built artifacts of ${stale.join(", ")} are missing or stale; run npm run build.`);
+
+    return PackageBuild.hashInstalled(packages, archiveHashes);
+  }
+
+  private async findStaleAsync(packages: readonly PackageManifest[], versions: PackageVersions, common: string, builder: PackageBuilder,
+    archiveHashes: Map<string, string>): Promise<readonly string[]> {
     const stale: string[] = [];
     for (const manifest of packages) {
       const inputs = await this.hashSourceInputsAsync(builder, manifest, packages, common, archiveHashes, versions);
@@ -231,9 +243,8 @@ export class PackageBuild {
         stale.push(manifest.name);
       archiveHashes.set(manifest.name, isCurrent ? await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.version)) : PackageBuild.STALE);
     }
-    if (stale.length > 0)
-      throw new PackageException(`The built artifacts of ${stale.join(", ")} are missing or stale; run npm run build.`);
-    return PackageBuild.hashInstalled(packages, archiveHashes);
+
+    return stale;
   }
 
   private async readVersionsAsync(): Promise<PackageVersions> {

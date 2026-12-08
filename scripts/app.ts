@@ -43,6 +43,9 @@ export class App {
   private static readonly INSTALLED_LOCKFILE: string = "node_modules/.package-lock.json";
   private static readonly MODULE_PACKAGE: string = "@noldova/teamrun";
   private static readonly WINDOW_APP_FOLDER: string = path.join("src", "noldova.teamrun.window.app");
+  private static readonly ROOT_WORKSPACE: string = "";
+  private static readonly WINDOW_APP_WORKSPACE: string = "src/noldova.teamrun.window.app";
+  private static readonly WORKSPACE_OPTION: string = "--workspace";
   private static readonly NPM_PATH_VARIABLE: string = "npm_execpath";
   private static readonly LOCK_ARGUMENTS: readonly string[] =
     ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
@@ -148,19 +151,31 @@ export class App {
           await copyFile(path.join(this.folder, file), path.join(work, file));
         }
       const lockfile = await this.readLockfileAsync();
-      const moved = await lockfile.releaseMovedAsync(path.join(work, App.LOCKFILE_NAME),
-        [path.join(work, App.MANIFEST_NAME), path.join(work, App.WINDOW_APP_FOLDER, App.MANIFEST_NAME)]);
-      const npmArguments = [...App.LOCK_ARGUMENTS, ...archives, ...moved];
-      const result = await this.npm.runAsync(npmArguments, work);
-      if (!result.isSuccessful)
-        throw new ProcessException(`"npm ${npmArguments.join(" ")}" in a copy of app/ failed with exit code ${result.exitCode}: ${result.errorOutput.trim()}`);
-      await lockfile.writeAsync(path.join(work, App.LOCKFILE_NAME), path.join(this.folder, App.MANIFEST_NAME), path.join(this.folder, App.LOCKFILE_NAME));
+      const manifests = new Map<string, string>();
+      manifests.set(App.ROOT_WORKSPACE, path.join(work, App.MANIFEST_NAME));
+      manifests.set(App.WINDOW_APP_WORKSPACE, path.join(work, App.WINDOW_APP_FOLDER, App.MANIFEST_NAME));
+      const named = await lockfile.releaseMovedAsync(path.join(work, App.LOCKFILE_NAME), manifests);
+      await this.runLockAsync([...App.LOCK_ARGUMENTS, ...archives, ...named.get(App.ROOT_WORKSPACE) ?? []], work);
+      await lockfile.restorePinsAsync(path.join(work, App.MANIFEST_NAME), path.join(this.folder, App.MANIFEST_NAME));
+      for (const [workspace, pins] of named)
+        if (workspace !== App.ROOT_WORKSPACE)
+          await this.runLockAsync([...App.LOCK_ARGUMENTS, App.WORKSPACE_OPTION, workspace, ...pins], work);
+      const pins = new Map<string, string>();
+      pins.set(App.ROOT_WORKSPACE, path.join(this.folder, App.MANIFEST_NAME));
+      pins.set(App.WINDOW_APP_WORKSPACE, path.join(this.folder, App.WINDOW_APP_FOLDER, App.MANIFEST_NAME));
+      await lockfile.writeAsync(path.join(work, App.LOCKFILE_NAME), pins, path.join(this.folder, App.LOCKFILE_NAME));
     }
     finally {
       await folders.removeAsync(work);
     }
     this.output.write(`Wrote ${App.FOLDER}/${App.LOCKFILE_NAME}, which locks every package the app installs, this checkout's ${archives.length} TeamRun packages at their archives in _packages/ without a checksum.\n`);
     return 0;
+  }
+
+  private async runLockAsync(npmArguments: readonly string[], work: string): Promise<void> {
+    const result = await this.npm.runAsync(npmArguments, work);
+    if (!result.isSuccessful)
+      throw new ProcessException(`"npm ${npmArguments.join(" ")}" in a copy of app/ failed with exit code ${result.exitCode}: ${result.errorOutput.trim()}`);
   }
 
   private async readLockfileAsync(): Promise<AppLockfile> {
