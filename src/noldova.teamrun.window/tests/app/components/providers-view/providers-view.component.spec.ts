@@ -2046,7 +2046,7 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect(headNote("antigravity")).toEqual(["Installing… 42%"]);
-    expect(accountOf("Space")).toBe(Resources.providerStatusLabels[AuthStatus.Unknown]);
+    expect([statusOf("Space"), accountOf("Space")]).toEqual([Resources.notInstalledLabel, Resources.notInstalledLabel]);
     expect(button(".nol-teamrun-step-install", row("Space")).getAttribute("aria-busy")).toBe("true");
     expect(await offersSignIn(row("Space"))).toBe(false);
     const cancel = button(".nol-teamrun-cancel-install", headOf("antigravity"));

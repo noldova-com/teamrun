@@ -81,6 +81,8 @@ export class ProviderRows {
       return Object.isNull(installation.reason)
         ? this.noted(provider, Resources.notInstalledLabel, Resources.quietStatusDot, false, null)
         : this.noted(provider, Resources.notInstalledLabel, Resources.failedStatusDot, true, null, installation.reason);
+    if (installation?.state === ProviderKindInstallState.Installing && Object.isNull(installation.version))
+      return this.noted(provider, Resources.notInstalledLabel, Resources.quietStatusDot, false, null);
     if (this.store.terminalSignOuts().has(id))
       return this.live(provider, Resources.signingOutLabel, Resources.quietStatusDot,
         this.store.kinds().some(t => t.id === provider.kind && t.signOutEndsWithCommand) ? Resources.terminalSigningOutCommandHint : Resources.terminalSigningOutHint,
