@@ -64,7 +64,7 @@ export class OutsideMessages implements IOutsideMessages {
 
   public async listOutsideChatsAsync(): Promise<readonly JsonObject[]> {
     const working = new Set((await this.messages.listOpenAsync()).map(t => t.conversationId));
-    const projects = new Map((await this.projects.listProjectsAsync()).map(t => [t.id, t.name]));
+    const projects = new Map((await this.projects.listProjectsAsync()).map(t => [t.id, t]));
     const named = (teammate: Teammate): JsonObject => ({ [Resources.outsideIdField]: teammate.id, [Resources.outsideNameField]: teammate.name });
     const listed: JsonObject[] = [];
     for (const chat of await this.conversations.listRecentAsync(Resources.outsideChatsListed)) {
@@ -73,7 +73,9 @@ export class OutsideMessages implements IOutsideMessages {
       listed.push({
         [Resources.outsideIdField]: chat.id,
         [Resources.outsideTitleField]: chat.title,
-        [Resources.outsideProjectField]: projects.get(chat.projectId ?? String.empty) ?? null,
+        [Resources.outsideProjectField]: projects.get(chat.projectId ?? String.empty)?.name ?? null,
+        [Resources.outsideMainFolderField]: projects.get(chat.projectId ?? String.empty)?.rootPath ?? chat.folder,
+        [Resources.outsideExtraFoldersField]: [...chat.extraFolders],
         [Resources.outsideTeammateField]: Object.isNull(answerer) ? null : named(answerer),
         [Resources.outsideTeammatesField]: members.map(named),
         [Resources.stateField]: working.has(chat.id) ? Resources.outsideWorkingState : Resources.outsideIdleState

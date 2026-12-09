@@ -3207,6 +3207,8 @@ export declare class Resources {
   public static readonly outsideTeammateOrChatRequired: string;
   public static readonly outsideTitleField: string;
   public static readonly outsideProjectField: string;
+  public static readonly outsideMainFolderField: string;
+  public static readonly outsideExtraFoldersField: string;
   public static readonly outsideTeammateField: string;
   public static readonly outsideTeammatesField: string;
   /**

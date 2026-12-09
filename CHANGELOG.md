@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Added
+
+- **Chat folders from a chat:** a teammate attaches a chat's main folder with `teamrun_attach_chat_folder`, and adds or removes its extra folders with `teamrun_add_chat_folder` and `teamrun_remove_chat_folder`, each after you allow it, so a lead can set up a new teammate's folders before its first message; with `teammate_id` they change a direct report's Organization chat, opening it when it doesn't exist yet. A folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked. `teamrun_list_chats` names each chat's main and extra folders (#740).
+
 ## 0.0.19
 
 ### Added

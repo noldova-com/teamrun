@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IConversationsService, IOrganizationService, IProjectsService, IProvidersService, ITeammatesService } from "@noldova/teamrun.core";
-import { type Conversation, type ConversationIdParams, type ConversationMemberParams, Harness, type Organization, type Project, type ProjectIdParams, type Provider, type Teammate } from "@noldova/teamrun.protocol";
+import { FolderState, type IConversationsService, type IOrganizationService, type IProjectsService, type IProvidersService, type ITeammatesService } from "@noldova/teamrun.core";
+import { Conversation, type ConversationIdParams, type ConversationMemberParams, Harness, type Organization, type Project, type ProjectIdParams, type Provider, type Teammate } from "@noldova/teamrun.protocol";
 import { ChangeSubjects } from "@noldova/teamrun.runtime";
 
 import { FakeOrganizationService } from "./fake-organization-service.fixture.js";
@@ -18,11 +18,11 @@ export class ChangeServices {
     { id: "p2", name: "Docs", rootPath: "/work/docs" } as Project
   ];
   public readonly chats: Conversation[] = [
-    { id: "c1", projectId: "p1", title: "Release", responder: null } as Conversation,
-    { id: "c2", projectId: "p1", title: "Bugs", responder: null } as Conversation,
-    { id: "c3", projectId: "p2", title: "Guide", responder: null } as Conversation,
-    { id: "c4", projectId: null, title: "Notes", responder: null } as Conversation,
-    { id: "c5", projectId: null, title: "Scratch", responder: null } as Conversation
+    ChangeServices.chatOf("c1", "p1", "Release"),
+    ChangeServices.chatOf("c2", "p1", "Bugs", null, ["/work/docs"]),
+    ChangeServices.chatOf("c3", "p2", "Guide"),
+    ChangeServices.chatOf("c4", null, "Notes", "/work/notes", ["/work/site"]),
+    ChangeServices.chatOf("c5", null, "Scratch")
   ];
   public readonly members: [string, string][] = [["c1", "t1"], ["c2", "t1"], ["c2", "t2"]];
   public readonly folderFiles: Map<string, number> = new Map([["c5", 3]]);
@@ -35,9 +35,19 @@ export class ChangeServices {
   ];
   public readonly providers: Provider[] = [{ id: "v1", label: "Claude" } as Provider, { id: "v2", label: "Codex" } as Provider];
   public readonly organizations: Organization[] = [];
+  public readonly folderStates: Map<string, FolderState> = new Map([["/work/gone", FolderState.Missing], ["/work/far", FolderState.Unreachable]]);
+  public readonly checkedFolders: string[] = [];
 
   public get projectsService(): IProjectsService {
-    return { findAsync: async (id: string) => this.projects.find(t => t.id === id) ?? null } as IProjectsService;
+    const check = async (kind: string, path: string): Promise<FolderState> => {
+      this.checkedFolders.push(`${kind} ${path}`);
+      return this.folderStates.get(path) ?? FolderState.Present;
+    };
+    return {
+      findAsync: async (id: string) => this.projects.find(t => t.id === id) ?? null,
+      checkFolderAsync: (path: string, projectId: string | null) => check(`folder of ${String(projectId)}`, path),
+      checkAttachedFolderAsync: (path: string) => check("attached", path)
+    } as unknown as IProjectsService;
   }
 
   public get conversationsService(): IConversationsService {
@@ -63,6 +73,11 @@ export class ChangeServices {
 
   public get organizationService(): IOrganizationService {
     return new FakeOrganizationService(this.organizations);
+  }
+
+  private static chatOf(id: string, projectId: string | null, title: string, attachedFolder: string | null = null, extraFolders: readonly string[] = []): Conversation {
+    const at = "2026-11-28T10:00:00.000Z";
+    return new Conversation(id, projectId, title, at, at, false, null, null, false, null, false, [], false, false, attachedFolder, null, null, extraFolders);
   }
 
   public createSubjects(): ChangeSubjects {
