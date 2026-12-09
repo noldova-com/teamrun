@@ -651,6 +651,43 @@ export class SendPlannerTests {
   }
 
   @TestMethod
+  public async letsAnUnlimitedLoopOfMessagesBetweenTwoChatsRunPastAHundredHandOffsAndStopsItAtTheTurnLimit(): Promise<void> {
+    await using host = await CoreHost.createAsync(false, false, undefined, () => Number.POSITIVE_INFINITY, undefined, null, true, undefined, undefined, () => 102);
+    const project = await host.openProjectAsync();
+    const first = await host.createConversationAsync(project);
+    const second = await host.createConversationAsync(project);
+    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    Assert.isDefined(alice);
+    Assert.isDefined(bob);
+    const crossed: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      const fromFirst = host.adapter.requests.length % 2 === 1;
+      crossed.push(host.engine.sendAsync(fromFirst ? SendPlannerTests.from(host, second.id, "@Bob again", [bob])
+        : SendPlannerTests.from(host, first.id, "@Alice again", [alice])));
+      await Promise.allSettled(crossed);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    for (let index = 0; index < 102; index++) {
+      await host.until("the next crossed send", () => crossed.length > index, host.runs());
+      await crossed[index];
+      await host.engine.waitForIdle();
+    }
+
+    Assert.areEqual(102, crossed.length);
+    Assert.areEqual(102, host.adapter.requests.length);
+    const sends = await Promise.all(crossed);
+    Assert.areEqual(`${"1,".repeat(101)}0`, sends.map(t => t.replies.length).join(","));
+    const last = sends.at(-1);
+    Assert.isDefined(last);
+    const stopped = await host.messages.findAsync(last.sent.id);
+    Assert.isNotNull(stopped);
+    Assert.areEqual(`${DetailKind.Note} The chain stopped after 102 turns since your message. You can change this limit in Settings › TeamRun. Mention a teammate to go on.`,
+      stopped.details.slice(1, 2).map(t => `${t.kind} ${t.text}`).join());
+    Assert.areEqual(0, host.engine.activeRunCount);
+  }
+
+  @TestMethod
   public async startsNoOneInEitherChatWhenEachReplyNamesTheTeammateOfTheOtherChatInPassing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

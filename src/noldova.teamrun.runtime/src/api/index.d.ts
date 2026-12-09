@@ -2892,8 +2892,9 @@ export declare class ClaudeMemorySetting {
  */
 export declare class HopLimitSetting {
   /**
-   * Returns a function that reads the limit each time it is called, so a change applies to the next hand-off; it gives 0, no hand-offs,
-   * for a value that isn't a number.
+   * Returns a function that reads the limit each time it is called, so a change applies to the next hand-off; it gives
+   * `Number.POSITIVE_INFINITY`, no limit, for Unlimited, which the setting stores as `null`, and 0, no hand-offs, for any other value that
+   * isn't a number.
    * @param settings The module's settings.
    */
   public static readerOf(settings: IModuleSettings): () => number;

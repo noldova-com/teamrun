@@ -1010,11 +1010,13 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  @TestData(0, null)
-  @TestData(2, null)
-  @TestData(10, null)
-  @TestData(100, 11)
-  public async stopsATeammateChainAtTheHandOffLimitTheWindowSetAndGivesItTheToolsAndTheProductsCommandFolder(limit: number, handOffs: number | null): Promise<void> {
+  @TestData(0, null, 50, 1, "0 hand-offs")
+  @TestData(2, null, 50, 3, "2 hand-offs")
+  @TestData(10, null, 50, 11, "10 hand-offs")
+  @TestData(100, 11, 50, 12, "100 hand-offs")
+  @TestData(null, null, 102, 102, "102 turns since your message")
+  public async stopsATeammateChainAtTheLimitsTheWindowSetAndGivesItTheToolsAndTheProductsCommandFolder(limit: number | null, handOffs: number | null, turnLimit: number,
+    turns: number, note: string): Promise<void> {
     using product = new ProductFile();
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -1022,6 +1024,7 @@ export class RuntimePartTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const settings = new DeclaredSettings();
     settings.writeFromWindow("teamrun.chainHopLimit", limit);
+    settings.writeFromWindow("teamrun.chainTurnLimit", turnLimit);
     context.settings = settings;
     const registry = new ProviderKindRegistry();
     const adapter = new MentioningAdapter();
@@ -1052,8 +1055,8 @@ export class RuntimePartTests {
     const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat, null).toJson()));
     await part.deactivateAsync();
 
-    Assert.areEqual((handOffs ?? limit) + 1, adapter.turns);
-    Assert.areEqual(Object.isNull(handOffs), listed.includes(`${limit} hand-offs`));
+    Assert.areEqual(turns, adapter.turns);
+    Assert.areEqual(Object.isNull(handOffs), listed.includes(note));
     Assert.isTrue(adapter.instructions.every(t => t?.includes("`teamrun_send_message` sends a message") === true && !t.includes(`${product.slug} teamrun`)));
     Assert.isTrue(existsSync(join(directory.path, "command", product.slug)));
     Assert.isTrue(adapter.environments.every(t => Object.values(t).some(u => u.startsWith(join(directory.path, "command")))));
