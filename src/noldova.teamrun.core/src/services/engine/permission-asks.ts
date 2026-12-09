@@ -113,9 +113,16 @@ export class PermissionAsks {
       this.log?.write(Resources.formatPermissionWithoutTurn(module, ask.action));
       return PermissionAnswer.Denied;
     }
-    if ((await this.toolModeOfAsync(turn))?.unrestricted === true && ask.offersAllowOnce && !ask.remembersInChat && PermissionPayload.fromJson(ask.payload).risk !== PermissionRisk.High)
+    if ((await this.toolModeOfAsync(turn))?.unrestricted !== true)
+      return await turn.run.onPermissionRequested(ask, signal);
+    const payload = PermissionPayload.fromJson(ask.payload);
+    const reason = PermissionAsks.unrestrictedReasonOf(ask, payload);
+    if (Object.isNull(reason))
       return PermissionAnswer.AllowedOnce;
-    return await turn.run.onPermissionRequested(ask, signal);
+    const explained = new PermissionPayload(payload.module, payload.subject, payload.risk,
+      [...payload.details, new PermissionDetail(Resources.unrestrictedAskReasonLabel, PermissionDetailKind.Text, reason)], payload.served);
+    return await turn.run.onPermissionRequested(new PermissionAsk(ask.action, ask.title, explained.toJson(), ask.remembersInChat, ask.allowAlwaysLabel,
+      ask.takeOverLabel, ask.id, ask.offersAllowOnce, ask.isSessionOwned), signal);
   }
 
   public async askSendAsync(origin: ReplyWork, ask: SendAsk, text: string, signal: AbortSignal | undefined): Promise<string> {
@@ -225,6 +232,14 @@ export class PermissionAsks {
     const decided = Object.isNull(queued) ? answered : queued.approval;
     await this.approvals.updateAsync(decided, transaction);
     return new DecidedApproval(decided, queued);
+  }
+
+  private static unrestrictedReasonOf(ask: PermissionAsk, payload: PermissionPayload): string | null {
+    if (ask.remembersInChat)
+      return Resources.unrestrictedAskForChat;
+    if (!ask.offersAllowOnce)
+      return Resources.unrestrictedAskLasting;
+    return payload.risk === PermissionRisk.High && !ask.isSessionOwned ? Resources.unrestrictedAskOutsideSession : null;
   }
 
   private static withAnswerUnsent(approval: Approval, replyTo: string, isUnsent: boolean): Approval {
