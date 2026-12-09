@@ -7,7 +7,7 @@
  */
 import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal } from "@angular/core";
 import "@noldova/context.core";
-import { type Provider } from "@noldova/teamrun.protocol";
+import { type Provider, type ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, LinkOpenEvent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -29,7 +29,15 @@ export class ProviderStepComponent {
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
+  protected readonly states: typeof ProviderKindInstallState = ProviderKindInstallState;
   protected readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
+  protected readonly installation: Signal<ProviderKindInstallation | null> = computed(() => {
+    const provider = this.provider();
+    const installation = this.store().installations().get(provider.kind) ?? null;
+    const isOffered = installation?.state === ProviderKindInstallState.NotInstalled || installation?.state === ProviderKindInstallState.Installing;
+    return isOffered && provider.enabled && Object.isNull(provider.binaryPath) ? installation : null;
+  });
+
   protected readonly needsSignIn: Signal<boolean> = computed(() => {
     const store = this.store();
     const provider = this.provider();
@@ -42,6 +50,15 @@ export class ProviderStepComponent {
     return Object.isNull(provider.lastError) && !this.store().unfinishedSignIns().has(provider.id) && !Resources.signInAgainStatuses.includes(provider.authStatus)
       ? Resources.signInLabel : Resources.signInAgainLabel;
   });
+
+  protected async install(kind: string): Promise<void> {
+    const store = this.store();
+    const report = this.report();
+    await store.installKind(kind, report);
+    if (store.installations().get(kind)?.state !== ProviderKindInstallState.Installed)
+      return;
+    await Promise.all(store.providers().filter(t => t.kind === kind && t.enabled && Object.isNull(t.binaryPath)).map(t => store.checkProvider(t.id, report)));
+  }
 
   protected async openSignInLink(event: MouseEvent, providerId: string, link: string): Promise<void> {
     if (event.type === Resources.auxclickEventName && event.button !== Resources.middleButton)

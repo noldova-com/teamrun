@@ -2031,7 +2031,7 @@ describe("ProvidersViewComponent", () => {
     expect([Resources.signingInLabel, Resources.signingOutLabel]).not.toContain(statusOf("Home"));
   });
 
-  it("shows a kind's install on its heading with its percent and Cancel, leaves its providers' rows as they were, and offers Sign in once it's installed",
+  it("shows a kind's install on its heading with its percent and Cancel, holds its providers' Install busy, and offers Sign in once it's installed",
     async () => {
     await createWithInstall(installation(ProviderKindInstallState.NotInstalled), t => t.answer(MethodName.ProviderKindInstallCancel, () => null));
 
@@ -2047,6 +2047,7 @@ describe("ProvidersViewComponent", () => {
 
     expect(headNote("antigravity")).toEqual(["Installing… 42%"]);
     expect(accountOf("Space")).toBe(Resources.providerStatusLabels[AuthStatus.Unknown]);
+    expect(button(".nol-teamrun-step-install", row("Space")).getAttribute("aria-busy")).toBe("true");
     expect(await offersSignIn(row("Space"))).toBe(false);
     const cancel = button(".nol-teamrun-cancel-install", headOf("antigravity"));
     expect([cancel.textContent?.trim(), cancel.getAttribute("aria-label")]).toEqual(["Cancel", "Cancel Antigravity"]);
@@ -2058,6 +2059,44 @@ describe("ProvidersViewComponent", () => {
 
     expect([headNote("antigravity"), headActions("antigravity"), statusOf("Space")]).toEqual([[], [], Resources.providerStatusLabels[AuthStatus.Unknown]]);
     expect(await offOf([".nol-teamrun-sign-in"], row("Space"))).toEqual([false]);
+  });
+
+  it("installs a Not installed provider's kind from its row as Add provider does, with its progress on the heading, then checks the kind's providers and " +
+    "offers Sign in in Install's place", async () => {
+    const install = new DeferredResponse();
+    providers.push(new Provider("a9", "antigravity", "Chosen", "D:\\profiles\\chosen", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp, true, false,
+      "D:\\agy\\agy_acp_server.exe"), new Provider("a10", "antigravity", "Off", "D:\\profiles\\off", AuthStatus.LoggedOut, null, null, null, null,
+      SampleData.timestamp, false));
+    await createWithInstall(installation(ProviderKindInstallState.NotInstalled), t => t.answer(MethodName.ProviderKindInstall, () => install.promise));
+    const steps = (label: string): string[] => texts("nol-teamrun-provider-step button", row(label));
+    const action = button(".nol-teamrun-step-install", row("Space"));
+
+    expect([steps("Space"), steps("Off"), row("Chosen").querySelector(".nol-teamrun-step-install"), action.getAttribute("aria-label")])
+      .toEqual([[Resources.installLabel], [], null, "Install Space"]);
+    action.click();
+    await settle();
+    context.emit(EventName.ProviderKindInstallationChanged, installation(ProviderKindInstallState.Installing, null, 420, 1000).toJson());
+    await settle();
+
+    expect([ProviderKindParams.fromJson(context.parametersOf(MethodName.ProviderKindInstall)).kind, headNote("antigravity"), installLines(),
+      button(".nol-teamrun-step-install", row("Space")).getAttribute("aria-busy")]).toEqual(["antigravity", ["Installing… 42%"], [], "true"]);
+    const checked = context.count(MethodName.ProviderCheck);
+    install.resolve(installation(ProviderKindInstallState.Installed).toJson());
+    await Wait.until(() => expect(steps("Space")).toEqual([Resources.signInLabel]));
+
+    expect([context.count(MethodName.ProviderCheck) - checked, ProviderIdParams.fromJson(context.parametersOf(MethodName.ProviderCheck)).providerId, statusOf("Space"),
+      headNote("antigravity"), element().querySelector("nol-teamrun-provider-add"), context.count(MethodName.ProviderCreate)])
+      .toEqual([1, "a4", Resources.providerStatusLabels[AuthStatus.LoggedOut], [], null, 0]);
+  });
+
+  it("keeps Install on a Not installed provider's row and says why in the view's error line when its kind's install fails, checking no provider", async () => {
+    await createWithInstall(installation(ProviderKindInstallState.NotInstalled), t => t.fail(MethodName.ProviderKindInstall, "The download failed its check."));
+    const checked = context.count(MethodName.ProviderCheck);
+
+    button(".nol-teamrun-step-install", row("Space")).click();
+    await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["The download failed its check."]));
+
+    expect([texts("nol-teamrun-provider-step button", row("Space")), context.count(MethodName.ProviderCheck) - checked]).toEqual([[Resources.installLabel], 0]);
   });
 
   it("shows a type's update on its heading while its providers keep their accounts, plans and limits, with no Cancel once it is setting up", async () => {
@@ -2747,6 +2786,25 @@ describe("ProvidersViewComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("puts a Not installed provider's Install inside its row, a space-2 gap before its menu and centred on it, and Sign in in the same place once its kind is " +
+      "installed", async () => {
+      await createWithInstall(installation(ProviderKindInstallState.NotInstalled),
+        t => t.answer(MethodName.ProviderKindInstall, () => installation(ProviderKindInstallState.Installed).toJson()));
+      const item = row("Space");
+      const menu = box(part(item, ".nol-teamrun-row-menu"));
+      const install = box(part(item, ".nol-teamrun-step-install"));
+
+      expect([install.top >= box(item).top, install.bottom <= box(item).bottom, install.width > 0]).toEqual([true, true, true]);
+      AppearanceFixture.expectPixels(menu.left - install.right, space(2));
+      AppearanceFixture.expectPixels(install.top + install.height / 2, menu.top + menu.height / 2);
+      part(item, ".nol-teamrun-step-install").click();
+      await Wait.until(() => expect(row("Space").querySelector(".nol-teamrun-step-sign-in")).not.toBeNull());
+      const signIn = box(part(row("Space"), ".nol-teamrun-step-sign-in"));
+
+      AppearanceFixture.expectPixels(signIn.right, install.right);
+      AppearanceFixture.expectPixels(signIn.top + signIn.height / 2, menu.top + menu.height / 2);
+    });
 
     it("insets the view by the window's document padding, spaces the error line, its dismiss button and the form apart, and puts the names notice under the form in muted " +
       "text", async () => {
