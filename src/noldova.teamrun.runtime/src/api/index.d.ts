@@ -2773,6 +2773,19 @@ export declare class IdleCompactionSetting {
 }
 
 /**
+ * Reads `teamrun.claudeMemory`, whether a teammate's Claude Code memory follows the teammate into its own folder, the default, or stays in
+ * Claude Code's usual folder.
+ */
+export declare class ClaudeMemorySetting {
+  /**
+   * Makes a reader of the setting's current value.
+   * @param settings The module's settings.
+   * @returns A function giving `false` only when the person chose the usual folder, and `true` otherwise.
+   */
+  public static readerOf(settings: IModuleSettings): () => boolean;
+}
+
+/**
  * Reads the chain's limits for the chat engine: how deep it goes, `teamrun.chainHopLimit`, and how many turns it takes, `teamrun.chainTurnLimit`.
  */
 export declare class HopLimitSetting {

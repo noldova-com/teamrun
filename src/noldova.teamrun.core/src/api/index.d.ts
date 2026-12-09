@@ -3764,6 +3764,14 @@ export declare class Resources {
    * The data directory's folder that holds the chats' scratch folders: `scratch`.
    */
   public static readonly scratchDirectoryName: string;
+  /**
+   * The data directory's folder that holds each teammate's own memory folder: `memory`.
+   */
+  public static readonly memoryDirectoryName: string;
+  /**
+   * The memory folder's name for a chat's default teammate, which has no teammate id: `default`.
+   */
+  public static readonly defaultTeammateMemoryName: string;
   public static readonly gitHeadFileName: string;
   public static readonly gitConfigFileName: string;
   public static readonly gitObjectsDirectoryName: string;
@@ -3897,6 +3905,14 @@ export declare class Resources {
    */
   public static readonly scratchDirectoryParameterName: string;
   public static readonly extraDirectoriesParameterName: string;
+  /**
+   * Parameter name of a turn's own memory folder.
+   */
+  public static readonly ownFolderParameterName: string;
+  /**
+   * Parameter name of the profile folders a turn's memory merges from.
+   */
+  public static readonly profileFoldersParameterName: string;
   /**
    * Parameter name of a background task's status.
    */
@@ -7098,6 +7114,37 @@ export declare class TurnDetail {
 }
 
 /**
+ * Where a teammate's memory is kept for one turn, for a provider whose memory lives in its profile folder, such as Claude Code's auto memory,
+ * so that it stays with the teammate whichever of the person's accounts runs the turn.
+ */
+export declare class TurnMemory {
+  /**
+   * The teammate's own memory folder in TeamRun's data folder, `memory/<teammate id>`, or `memory/default` for a chat's default teammate.
+   * The provider keeps the memory under it while `followsTeammate` holds, and its records of where the memory went last either way.
+   */
+  public readonly ownFolder: string;
+  /**
+   * Whether the memory follows the teammate into `ownFolder`, the default setting; `false` keeps it in the provider's usual folder, shared
+   * with the person's own sessions.
+   */
+  public readonly followsTeammate: boolean;
+  /**
+   * The profile folders of every provider of the turn's kind, whose memory is merged into the new place the first time a teammate's memory
+   * goes there; copied.
+   */
+  public readonly profileFolders: readonly string[];
+
+  /**
+   * Initializes the memory's place.
+   * @param ownFolder The teammate's own memory folder; must not be blank.
+   * @param followsTeammate Whether the memory follows the teammate.
+   * @param profileFolders The profile folders of every provider of the turn's kind; none may be blank.
+   * @throws ArgumentException when a folder is blank.
+   */
+  public constructor(ownFolder: string, followsTeammate: boolean, profileFolders: readonly string[]);
+}
+
+/**
  * What an adapter needs to run one turn.
  */
 export declare class TurnRequest {
@@ -7191,6 +7238,11 @@ export declare class TurnRequest {
    * the working folder; none for a turn without them.
    */
   public readonly extraDirectories: readonly string[];
+  /**
+   * Where the teammate's memory is kept, for a provider whose memory lives in its profile folder, or `null`, the default, for a turn that
+   * leaves memory where the provider keeps it, such as a title's or a handover summary's. An adapter whose memory doesn't follow its profile ignores it.
+   */
+  public readonly memory: TurnMemory | null;
 
   /**
    * Initializes the request.
@@ -7214,6 +7266,8 @@ export declare class TurnRequest {
    * @param command The message as a `/` command, or `null`, the default; a non-null command must not be blank.
    * @param compactsWhenIdle Whether the provider may compact the chat's live session while it is idle; `false` by default.
    * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
+   * @param extraDirectories The chat's extra folders that are present; none by default, and none may be blank.
+   * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -7237,7 +7291,8 @@ export declare class TurnRequest {
     command?: string | null,
     compactsWhenIdle?: boolean,
     scratchDirectory?: string | null,
-    extraDirectories?: readonly string[]);
+    extraDirectories?: readonly string[],
+    memory?: TurnMemory | null);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -10763,6 +10818,8 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
    * @param readTurnLimit Reads, as a teammate's mention, send or wake would start a turn, how many turns a chain may take along its path from the
    * person's message: a mention's or a send's reply is one past its sender, and a wake's turn one past the latest work it waited for;
    * `Resources.defaultTurnLimit` by default.
+   * @param readMemoryFollowsTeammate Reads, as each chat or sub-agent turn starts, whether a teammate's memory follows it into its own folder in the
+   * data folder, `memory/<teammate id>`, whichever account runs it, rather than staying in the provider's usual folder; `true` by default.
    */
   public constructor(
     context: DatabaseContext,
@@ -10788,7 +10845,8 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
     readTitleModel?: () => string,
     readIdleCompaction?: () => boolean,
     timer?: ITimer,
-    readTurnLimit?: () => number);
+    readTurnLimit?: () => number,
+    readMemoryFollowsTeammate?: () => boolean);
 
   /**
    * The number of active sends, including their queued replies and finalization.

@@ -67,6 +67,7 @@ import { AfterFirstAnswerMethod } from "./after-first-answer-method.js";
 import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
+import { ClaudeMemorySetting } from "./claude-memory-setting.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
@@ -274,7 +275,8 @@ export class RuntimePart implements IRuntimePart {
     const engine = new ConversationEngine(database, projects, conversations, messages, approvals, providers, teammates, registry, events, attachments,
       HopLimitSetting.readerOf(context.settings), context.log, () => this.readCommandAsync(context, command), tasks, planUsage, new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
-      TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings));
+      TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
+      ClaudeMemorySetting.readerOf(context.settings));
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));

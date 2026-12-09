@@ -35,6 +35,7 @@ import type {
   SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
+  TurnMemory,
   TurnOutcome,
   TurnRequest,
   TurnResult,
@@ -4529,6 +4530,50 @@ export declare class Resources {
    */
   public static readonly claudeProjectsField: string;
   public static readonly claudeProjectsFolder: string;
+  /**
+   * The folder of a project's folder in `projects` that holds Claude Code's auto memory: `memory`.
+   */
+  public static readonly claudeMemoryFolder: string;
+  /**
+   * The folder in a teammate's own memory folder that records, per project, the memory folder its last Claude turn used: `records`.
+   */
+  public static readonly claudeMemoryRecordsFolder: string;
+  /**
+   * The index file of Claude Code's auto memory, whose lines a merge joins: `MEMORY.md`.
+   */
+  public static readonly claudeMemoryIndexFile: string;
+  /**
+   * The line break a merge splits `MEMORY.md` at, with or without a carriage return.
+   */
+  public static readonly claudeMemoryLineBreak: RegExp;
+  /**
+   * The person's Claude Code settings file in the usual folder: `settings.json`.
+   */
+  public static readonly claudeSettingsFile: string;
+  /**
+   * The Claude Code setting that names the auto memory folder, which a chat turn passes in its flag settings: `autoMemoryDirectory`.
+   */
+  public static readonly claudeAutoMemoryDirectoryField: string;
+  /**
+   * The characters Claude Code turns into `-` when it names a project's folder after its path.
+   */
+  public static readonly claudeProjectNameCharacters: RegExp;
+  /**
+   * What each of `claudeProjectNameCharacters` becomes, and what joins a long name to its hash: `-`.
+   */
+  public static readonly claudeProjectNameReplacement: string;
+  /**
+   * The longest project folder name, in characters, before it is cut and a hash added: 200.
+   */
+  public static readonly claudeProjectNameLimit: number;
+  /**
+   * The factor of the hash a name longer than `claudeProjectNameLimit` ends with: 31.
+   */
+  public static readonly claudeProjectHashFactor: number;
+  /**
+   * The radix the hash is written in: 36.
+   */
+  public static readonly claudeProjectHashRadix: number;
   public static readonly claudeSessionFileExtension: string;
   public static readonly claudeCompactSummaryMarker: string;
   public static readonly jsonlTailChunkBytes: number;
@@ -7377,6 +7422,24 @@ export declare class Resources {
   public static formatClaudeProjectServersUnread(error: string): string;
 
   /**
+   * Formats the log line for a teammate's memory folder not prepared, so the chat turn keeps memory in the provider's own folder.
+   * @param error The reason.
+   * @returns The text.
+   */
+  public static formatClaudeMemoryUnplaced(error: string): string;
+  /**
+   * Formats the message for the person's Claude settings in the usual folder that can't be read.
+   * @param file The settings file.
+   * @returns The text.
+   */
+  public static formatClaudeSettingsUnreadable(file: string): string;
+  /**
+   * Formats the message for the person's Claude settings in the usual folder that are too large to read.
+   * @param file The settings file.
+   * @returns The text.
+   */
+  public static formatClaudeSettingsTooLarge(file: string): string;
+  /**
    * Formats the log line for Claude's folder trust not read for a chat.
    * @param error The reason.
    * @returns The text.
@@ -8652,6 +8715,50 @@ export declare class ClaudeCompactionReader {
    * entry; it rejects when the projects folder or the file can't be read, the entry isn't JSON with a message and content, or its content isn't text.
    */
   public static read(configDir: string, sessionId: string): Promise<string | null>;
+}
+
+/**
+ * Chooses the folder a Claude chat turn keeps the teammate's auto memory in, passed to Claude Code as `autoMemoryDirectory`, so the memory
+ * no longer follows the provider's profile folder.
+ */
+export declare class ClaudeMemoryFolder {
+  /**
+   * Names a project's folder in `projects` as Claude Code does: every character but an ASCII letter or digit becomes `-`; a name longer than
+   * 200 characters is cut there and ends with `-` and a hash of the path, TeamRun's own, which may differ from Claude Code's.
+   * @param root The project's root: its repository's main working tree, or the folder itself outside a repository.
+   * @returns The name.
+   */
+  public static nameOf(root: string): string;
+  /**
+   * Finds the memory folder for a turn and makes it: `projects/<name>/memory` in the teammate's own folder while the memory follows the teammate,
+   * and otherwise the `autoMemoryDirectory` the person's own `settings.json` in the usual folder names, with `~/` for the home folder, or
+   * `projects/<name>/memory` in the usual folder. When the folder differs from the one the teammate's last turn in the project used, as on its first
+   * turn there or after the setting changed, the memory of the project in every profile folder, the usual folder and the teammate's own folder is
+   * merged into it first, as `ClaudeMemoryMerge` does, and the folder recorded in `records/<name>` in the teammate's own folder.
+   * @param memory Where the teammate's memory is kept.
+   * @param workingDirectory The turn's folder; it must exist.
+   * @param usualFolder Claude Code's usual folder: `~/.claude`, or the `CLAUDE_CONFIG_DIR` of the environment TeamRun passes on.
+   * @param home The home folder `~/` stands for.
+   * @returns The memory folder.
+   * @throws ConfigurationUnreadableException when the person's settings can't be read, or are too large, under the usual folder's choice.
+   */
+  public static placeAsync(memory: TurnMemory, workingDirectory: string, usualFolder: string, home: string): Promise<string>;
+}
+
+/**
+ * Merges Claude Code auto memory from other folders into one, copying and never moving or deleting.
+ */
+export declare class ClaudeMemoryMerge {
+  /**
+   * Merges every file of the sources, at any depth, into the target: `MEMORY.md` at the top keeps the target's text, or the newest copy's when the
+   * target has none, followed by each line the other copies hold that it lacks, newest copy first, so no entry is lost; any other file takes the
+   * newest copy unless the target's is the same or newer. A written file keeps the newest copy's time and is written in full before it replaces the
+   * target's. A source that doesn't exist adds nothing.
+   * @param target The memory folder merged into, made when a file goes to it.
+   * @param sources The memory folders merged from.
+   * @returns A promise that settles once every file is merged, and rejects when a folder or file can't be read or written.
+   */
+  public static mergeAsync(target: string, sources: readonly string[]): Promise<void>;
 }
 
 /**

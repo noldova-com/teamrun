@@ -95,6 +95,14 @@ Your next message then starts from a summary instead of paying to write the whol
 It never happens while a turn, background task or sub-agent runs, and the chat shows a row when it does.
 Off, no chat is compacted while idle.
 
+**Claude memory**, Follow the teammate by default: where Claude Code keeps what a teammate saves to its memory.
+On its own, Claude Code keeps memory in each Claude provider's folder, so a teammate that moves to another provider, as at a usage limit, wouldn't find what it saved.
+- **Follow the teammate** keeps each teammate's memory in its own folder in TeamRun's data folder, `memory/<teammate>/projects/<project>/memory`, whichever provider runs it.
+- **The usual folder** keeps it in `~/.claude/projects/<project>/memory`, or under the folder your own `CLAUDE_CONFIG_DIR` names, shared by every Claude provider and by your own Claude Code sessions.
+
+The first time a teammate's memory for a project goes to a place, the memory the Claude providers' folders and the other place hold for that project is copied in: of files with the same name the newest is kept, and `MEMORY.md` keeps the lines of every copy.
+Nothing is moved or deleted, so the old memory stays where it was.
+
 ## Outside sessions
 
 **Outside sessions**, off by default, lets a coding agent running outside TeamRun on this computer list your recent chats, post into them or into a teammate's own chat for outside messages, and read the replies to its own messages.

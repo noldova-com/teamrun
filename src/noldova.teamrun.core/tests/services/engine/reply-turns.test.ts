@@ -56,6 +56,30 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
+  public async handsEachTurnItsTeammatesOwnMemoryFolderTheSettingAsItStartsAndEveryProfileOfItsKind(): Promise<void> {
+    let follows = true;
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, null, true, undefined, undefined, undefined, () => follows);
+    const conversation = await host.createConversationAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const home = await host.createProviderAsync("fake", "Home");
+    host.registry.register(new FakeProviderAdapter("other"));
+    const other = await host.createProviderAsync("other", "Other");
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
+
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "go", new RequestedSettings("fake", null, null), home.id));
+    await host.engine.waitForIdle();
+    follows = false;
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob go", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+
+    const memory = join(host.context.dataDirectory, "memory");
+    Assert.areEqual(JSON.stringify([[join(memory, "default"), true], [join(memory, bob.id), false]]),
+      JSON.stringify(host.adapter.requests.map(t => [t.memory?.ownFolder, t.memory?.followsTeammate])));
+    Assert.areEqual(JSON.stringify([work.profileDir, home.profileDir].sort()), JSON.stringify([...host.adapter.requests.at(1)?.memory?.profileFolders ?? []].sort()));
+    Assert.isFalse(host.adapter.requests.some(t => t.memory?.profileFolders.includes(other.profileDir) ?? true));
+  }
+
+  @TestMethod
   public async retainsAFreshSessionRequirementAfterAnAttemptFailsBeforeStarting(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();

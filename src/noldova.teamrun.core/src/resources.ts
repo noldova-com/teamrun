@@ -333,6 +333,8 @@ export class Resources {
   public static readonly gitDirectoryName: string = ".git";
   public static readonly chatsDirectoryName: string = "chats";
   public static readonly scratchDirectoryName: string = "scratch";
+  public static readonly memoryDirectoryName: string = "memory";
+  public static readonly defaultTeammateMemoryName: string = "default";
   public static readonly gitHeadFileName: string = "HEAD";
   public static readonly gitConfigFileName: string = "config";
   public static readonly gitObjectsDirectoryName: string = "objects";
@@ -362,6 +364,8 @@ export class Resources {
   public static readonly commandParameterName: string = "command";
   public static readonly scratchDirectoryParameterName: string = "scratchDirectory";
   public static readonly extraDirectoriesParameterName: string = "extraDirectories";
+  public static readonly ownFolderParameterName: string = "ownFolder";
+  public static readonly profileFoldersParameterName: string = "profileFolders";
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
   public static readonly taskKeySeparator: string = "\n";

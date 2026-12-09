@@ -46,6 +46,8 @@ export class Resources {
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
   public static readonly idleCompactionSetting: string = "teamrun.idleCompaction";
+  public static readonly claudeMemorySetting: string = "teamrun.claudeMemory";
+  public static readonly usualClaudeMemory: string = "Usual";
   public static readonly outsideSessionsSetting: string = "teamrun.outsideSessions";
   public static readonly outsidePortSetting: string = "teamrun.outsidePort";
   public static readonly outsideDefaultPort: number = 47391;
