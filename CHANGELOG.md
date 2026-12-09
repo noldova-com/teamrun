@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Added
+
+- **Providers:** a Not installed provider's row offers Install, the same install as Add provider's, with its progress on the kind's heading, and then Sign in when the provider isn't signed in (#737).
+
 ## 0.0.19
 
 ### Added
