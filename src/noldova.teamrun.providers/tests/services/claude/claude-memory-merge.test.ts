@@ -22,7 +22,7 @@ export class ClaudeMemoryMergeTests {
   private static readonly NEWEST: Date = new Date("2026-12-08T10:00:00.000Z");
 
   @TestMethod
-  public async keepsTheTargetsIndexAndAddsEachLineTheOtherCopiesHoldThatItLacksNewestCopyFirst(): Promise<void> {
+  public async keepsTheTargetsIndexInItsOrderAndAddsEachLineTheOtherCopiesHoldThatItLacksExactlyNewestCopyFirst(): Promise<void> {
     using directory = new TemporaryDirectory();
     ClaudeMemoryMergeTests.write(directory.resolve("target", "MEMORY.md"), "# Memory\n- [Tabs](tabs.md)\n\n", ClaudeMemoryMergeTests.OLD);
     ClaudeMemoryMergeTests.write(directory.resolve("a", "MEMORY.md"), "- [Tabs](tabs.md)  \r\n- [Paths](paths.md)\r\n", ClaudeMemoryMergeTests.NEW);
@@ -30,7 +30,8 @@ export class ClaudeMemoryMergeTests {
 
     await ClaudeMemoryMerge.mergeAsync(directory.resolve("target"), [directory.resolve("a"), directory.resolve("b")]);
 
-    Assert.areEqual("# Memory\n- [Tabs](tabs.md)\n\n- [Waits](waits.md)\n- [Paths](paths.md)\n", readFileSync(directory.resolve("target", "MEMORY.md"), "utf8"));
+    Assert.areEqual("# Memory\n- [Tabs](tabs.md)\n\n- [Waits](waits.md)\n- [Paths](paths.md)\n- [Tabs](tabs.md)  \n",
+      readFileSync(directory.resolve("target", "MEMORY.md"), "utf8"));
     Assert.areEqual(ClaudeMemoryMergeTests.NEWEST.getTime(), statSync(directory.resolve("target", "MEMORY.md")).mtimeMs);
   }
 

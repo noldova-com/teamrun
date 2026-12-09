@@ -744,18 +744,19 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async keepsAChatTurnsMemoryInTheUsualFolderAndLeavesItToTheProfileWithALogLineWhenThePersonsSettingsCantBeRead(): Promise<void> {
+  public async keepsAChatTurnsMemoryInTheUsualFolderAndLeavesItToTheProfileWithANoteWhenThePersonsSettingsCantBeRead(): Promise<void> {
     using host = new ClaudeTestHost();
     const usual = host.directory.resolve("usual");
     const log = new RecordingLog();
     const adapter = host.createAdapter({ ...host.environment, CLAUDE_CONFIG_DIR: usual }, undefined, undefined, host.directory.resolve("home"), log);
     const name = ClaudeMemoryFolder.nameOf(realpathSync(host.directory.path));
+    const listener = new RecordingTurnListener();
     const run = async (): Promise<unknown> => {
       const request = host.createRequest("Remember tabs", host.createProvider());
       host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
       await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
         null, () => false, SharedMcpValues.none, null, false, null, false, null, [], new TurnMemory(host.directory.resolve("own"), false, [])),
-      new RecordingTurnListener(), new AbortController().signal);
+      listener, new AbortController().signal);
       await adapter.shutdown();
       return host.factory.lastOptions?.settings;
     };
@@ -767,8 +768,9 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(JSON.stringify({ fastMode: false, autoMemoryDirectory: join(usual, "projects", name, "memory") }), JSON.stringify(shared));
     Assert.areEqual(JSON.stringify({ fastMode: false }), JSON.stringify(unread));
-    Assert.areEqual(1, log.lines.filter(t => t === Resources.formatClaudeMemoryUnplaced(Resources.formatClaudeSettingsUnreadable(join(usual, "settings.json")))).length,
-      JSON.stringify(log.lines));
+    const note = Resources.formatClaudeMemoryUnplaced(Resources.formatClaudeSettingsUnreadable(join(usual, "settings.json")));
+    Assert.areEqual(1, log.lines.filter(t => t === note).length, JSON.stringify(log.lines));
+    Assert.areEqual(1, listener.texts.filter(t => t === note).length, JSON.stringify(listener.texts));
   }
 
   @TestMethod

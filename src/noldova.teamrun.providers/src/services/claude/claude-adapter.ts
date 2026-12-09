@@ -588,7 +588,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)) };
     const trusted = !request.isolated && await this.trustsAsync(request);
-    const memory = await this.memoryFolderOfAsync(request, base);
+    const memory = await this.memoryFolderOfAsync(request, base, listener);
     const query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory),
       this.originOf(request.provider));
     chat.attach(query, ClaudeAdapter.startModeOf(request));
@@ -670,7 +670,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  private async memoryFolderOfAsync(request: TurnRequest, base: NodeJS.ProcessEnv): Promise<string | null> {
+  private async memoryFolderOfAsync(request: TurnRequest, base: NodeJS.ProcessEnv, listener: ITurnListener): Promise<string | null> {
     if (request.isolated || Object.isNull(request.memory))
       return null;
     try {
@@ -678,7 +678,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         UsualFolder.of(base, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, this.homeDirectory), this.homeDirectory);
     }
     catch (error) {
-      this.log?.write(Resources.formatClaudeMemoryUnplaced(FailureDescriber.describe(error)));
+      const text = Resources.formatClaudeMemoryUnplaced(FailureDescriber.describe(error));
+      this.log?.write(text);
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, text, null, null));
       return null;
     }
   }

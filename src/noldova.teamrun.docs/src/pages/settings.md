@@ -102,6 +102,7 @@ On its own, Claude Code keeps memory in each Claude provider's folder, so a team
 
 The first time a teammate's memory for a project goes to a place, the memory the Claude providers' folders and the other place hold for that project is copied in: of files with the same name the newest is kept, and `MEMORY.md` keeps the lines of every copy.
 Nothing is moved or deleted, so the old memory stays where it was.
+With Follow the teammate, teammates that work in the same folder no longer share its memory: each starts with a copy of what they shared, then keeps its own.
 
 ## Outside sessions
 

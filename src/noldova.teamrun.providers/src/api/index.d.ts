@@ -7422,7 +7422,8 @@ export declare class Resources {
   public static formatClaudeProjectServersUnread(error: string): string;
 
   /**
-   * Formats the log line for a teammate's memory folder not prepared, so the chat turn keeps memory in the provider's own folder.
+   * Formats the log line and the reply's note for a teammate's memory folder not prepared, so the chat turn keeps the memory it had, in the
+   * provider's own folder.
    * @param error The reason.
    * @returns The text.
    */
@@ -8750,13 +8751,15 @@ export declare class ClaudeMemoryFolder {
  */
 export declare class ClaudeMemoryMerge {
   /**
-   * Merges every file of the sources, at any depth, into the target: `MEMORY.md` at the top keeps the target's text, or the newest copy's when the
-   * target has none, followed by each line the other copies hold that it lacks, newest copy first, so no entry is lost; any other file takes the
+   * Merges every file of the sources, at any depth, into the target, and only reads the sources: `MEMORY.md` at the top keeps the target's text in
+   * its order, or the newest copy's when the target has none, followed by each non-blank line the other copies hold that it lacks exactly, newest
+   * copy first, so no entry is lost and no exact duplicate added; it is never cut to Claude Code's index limit; any other file takes the
    * newest copy unless the target's is the same or newer. A written file keeps the newest copy's time and is written in full before it replaces the
    * target's. A source that doesn't exist adds nothing.
    * @param target The memory folder merged into, made when a file goes to it.
    * @param sources The memory folders merged from.
-   * @returns A promise that settles once every file is merged, and rejects when a folder or file can't be read or written.
+   * @returns A promise that settles once every file is merged, and rejects when a folder or file can't be read or written; a file is replaced only
+   * whole, so a rejection leaves each target file as it was or as merged.
    */
   public static mergeAsync(target: string, sources: readonly string[]): Promise<void>;
 }

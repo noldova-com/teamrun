@@ -47,12 +47,12 @@ export class ClaudeMemoryMerge {
     const current = await ClaudeMemoryMerge.readOrNullAsync(into);
     const texts = await Promise.all(newestFirst.map(t => readFile(t.file, Resources.utf8Encoding)));
     const base = current ?? texts.reduce(newest => newest);
-    const seen = new Set(ClaudeMemoryMerge.linesOf(base));
+    const seen = new Set(base.split(Resources.claudeMemoryLineBreak));
     const added: string[] = [];
     for (const text of texts)
       for (const line of text.split(Resources.claudeMemoryLineBreak))
-        if (!String.isNullOrWhitespace(line) && !seen.has(line.trim())) {
-          seen.add(line.trim());
+        if (!String.isNullOrWhitespace(line) && !seen.has(line)) {
+          seen.add(line);
           added.push(line);
         }
     if (!Object.isNull(current) && added.length === 0)
@@ -60,10 +60,6 @@ export class ClaudeMemoryMerge {
     const joined = added.length === 0 ? base
       : `${base}${base.length === 0 || base.endsWith(Resources.lineSeparator) ? String.empty : Resources.lineSeparator}${added.join(Resources.lineSeparator)}${Resources.lineSeparator}`;
     await ClaudeMemoryMerge.writeAsync(into, joined, Math.max(...newestFirst.map(t => t.modified)));
-  }
-
-  private static linesOf(text: string): readonly string[] {
-    return text.split(Resources.claudeMemoryLineBreak).map(t => t.trim()).filter(t => t.length > 0);
   }
 
   private static async filesOfAsync(folder: string): Promise<readonly string[]> {
