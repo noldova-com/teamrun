@@ -412,10 +412,6 @@ export class ClaudeChat {
     }
     this.discarding = false;
     this.unstarted.stop();
-    if (message.type === Resources.resultMessageType && unstamped && this.stamped && Object.isNull(this.replying) && !this.waking) {
-      this.currentSessionId = message.session_id;
-      return;
-    }
     if (message.type === Resources.userMessageType && this.stamped && Object.isNull(this.replying) && !this.waking && !Object.isNull(this.pending)) {
       this.early.push(message);
       return;
