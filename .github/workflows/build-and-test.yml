@@ -34,7 +34,7 @@ jobs:
 
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@66808d50da8934c71d096d2a948e35b1741b1992 # dev5/tray-host
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@2f9b7358cf5b93c7ba46150c99e55dd8b3249e6f # dev5/tray-host
     permissions:
       contents: read
       packages: read
