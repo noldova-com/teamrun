@@ -924,6 +924,25 @@ export class MethodToolTests {
       [["Chat", "Text", "Plans"], ["Folder", "Code", plans], ["As given", "Code", dotted]],
       [["Chat", "Text", "Plans"], ["Folder", "Code", plans]]
     ]), JSON.stringify(permissions.requests.map(t => t.details.map(u => [u.label, u.kind, u.value]))));
+    Assert.areEqual(JSON.stringify([`folder of null ${linked}`, `folder of null ${linked}`]), JSON.stringify(services.checkedFolders));
+  }
+
+  @TestMethod
+  public async removesAnUnreachableExtraFolderByItsPathWithoutCheckingItAndRefusesAnUnreachableFolderThatIsntOne(): Promise<void> {
+    const far = resolve("/work/far");
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const services = new ChangeServices();
+    services.chats.push(ChangeServices.chatOf("c6", null, "Far", null, [far]));
+
+    await MethodToolTests.toolOf("teamrun_remove_chat_folder", services, handler).handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c6", folder: far }, permissions));
+    const removed = JSON.stringify([handler.payloads, services.checkedFolders]);
+    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_remove_chat_folder", services, handler)
+      .handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c4", folder: far }, permissions)), ToolFailureException);
+
+    Assert.areEqual(JSON.stringify([[{ chatId: "c6", folder: far }], []]), removed);
+    Assert.areEqual(`Refused The folder "${far}" isn't one of the chat "Notes"'s extra folders, so nothing changed.`, `${failure.failure.code} ${failure.failure.message}`);
+    Assert.areEqual(JSON.stringify([1, [`folder of null ${far}`]]), JSON.stringify([permissions.requests.length, services.checkedFolders]));
   }
 
   @TestMethod
