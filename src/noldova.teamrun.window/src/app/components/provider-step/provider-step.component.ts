@@ -42,7 +42,7 @@ export class ProviderStepComponent {
     const store = this.store();
     const provider = this.provider();
     return provider.enabled && Resources.signInStatuses.includes(provider.authStatus) && !store.signingIn().has(provider.id) &&
-      !store.terminalSignIns().has(provider.id) && !store.terminalSignOuts().has(provider.id) && store.canSignIn(provider) && store.hasServer(provider);
+      !store.terminalSignIns().has(provider.id) && !store.terminalSignOuts().has(provider.id) && !store.installChecks().has(provider.id) && store.canSignIn(provider) && store.hasServer(provider);
   });
 
   protected readonly signInLabel: Signal<string> = computed(() => {
@@ -50,15 +50,6 @@ export class ProviderStepComponent {
     return Object.isNull(provider.lastError) && !this.store().unfinishedSignIns().has(provider.id) && !Resources.signInAgainStatuses.includes(provider.authStatus)
       ? Resources.signInLabel : Resources.signInAgainLabel;
   });
-
-  protected async install(kind: string): Promise<void> {
-    const store = this.store();
-    const report = this.report();
-    await store.installKind(kind, report);
-    if (store.installations().get(kind)?.state !== ProviderKindInstallState.Installed)
-      return;
-    await Promise.all(store.providers().filter(t => t.kind === kind && t.enabled && Object.isNull(t.binaryPath)).map(t => store.checkProvider(t.id, report)));
-  }
 
   protected async openSignInLink(event: MouseEvent, providerId: string, link: string): Promise<void> {
     if (event.type === Resources.auxclickEventName && event.button !== Resources.middleButton)
