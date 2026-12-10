@@ -324,17 +324,13 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
-  public saysItCantCompactInsteadOfSendingCompactToAResumedSession(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
-      const listener = new RecordingTurnListener();
-      const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete", "old-session", null, null, true), listener,
-        new AbortController().signal);
-
-      Assert.areEqual(TurnOutcome.Completed, result.outcome);
-      Assert.areEqual("old-session", result.nativeSessionId);
-      Assert.isTrue(listener.texts.includes("Antigravity can't compact its context."));
-      Assert.isFalse(listener.texts.includes("/compact"));
-    });
+  public async sendsCompactToAResumedSessionThatListsItAndAnswersAnUnlistedOneItself(): Promise<void> {
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "old-session", [Resources.formatContextCompacted("Antigravity"), "Summary written."], true]),
+      await AntigravityAdapterTests.compactAsync("compact,review", "in_progress,completed"));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "old-session", ["Summary written.", Resources.formatCompactionUnreported("Antigravity")], true]),
+      await AntigravityAdapterTests.compactAsync("compact", ""));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "old-session", [Resources.formatCommandUnlisted("Antigravity", "/compact", ["review"])], false]),
+      await AntigravityAdapterTests.compactAsync("review", "completed"));
   }
 
   @TestMethod
@@ -698,6 +694,21 @@ export class AntigravityAdapterTests {
     finally {
       await adapter.shutdown();
     }
+  }
+
+  private static async compactAsync(commands: string, reports: string): Promise<string> {
+    let outcome = String.empty;
+    await AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+      const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "/compact", "old-session", null, null, true), listener,
+        new AbortController().signal);
+      const prompts = host.directory.resolve("prompts.txt");
+      const sent = existsSync(prompts) && readFileSync(prompts, "utf8").includes(JSON.stringify({ text: "/compact" }));
+      outcome = JSON.stringify([result.outcome, result.nativeSessionId, listener.texts, sent]);
+    }, {}, process.platform, undefined, t => t.timings, t => ({ TEAMRUN_FAKE_ACP_COMMANDS: commands,
+      TEAMRUN_FAKE_ACP_PROMPTS: t.directory.resolve("prompts.txt"), TEAMRUN_FAKE_ACP_COMPACT_ANSWER: "Summary written.",
+      TEAMRUN_FAKE_ACP_COMPACT_REPORTS: reports }));
+    return outcome;
   }
 
   private static async withAdapter(version: string,

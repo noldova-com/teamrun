@@ -643,7 +643,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   fx's session lists its `provider` option before its `model` option, both in the `model` category, beside `fast`, so the agent's `modelOption` names `model` as the one the adapter lists and sets; `effort` is its `thought_level` option, and the provider stays as fx's profile has it.
   A chat resumes through `session/resume`; the prompt answer's `usage` names the input, output, cache-read, cache-write and reasoning tokens, which `FxUsageReader` reports.
   Every fx provider would use that one fx, so fx's kind has `singleAccount` on every platform.
-  fx's ACP server offers no fork, `/compact` command, plan usage, sub-agent rows or stop for a background command, so those stay off for it, each with its reason.
+  fx's ACP server offers no fork, plan usage, sub-agent rows or stop for a background command, so those stay off for it, each with its reason.
   fx's turns aren't checked live: its Vercel AI Gateway refuses a signed-in turn with HTTP 403 `customer_verification_required` until a card is on file, and the maintainer chose not to add one (Nov 3, 2026), so the ability table's fx cells stay, and what waits on a signed-in capture stays as this document says; a live run of fx 0.0.16 on Linux x64 checked its own `fx login` sign-in and that `fx status --json` then reads it signed in.
   The person chooses an existing folder, or TeamRun makes a new, empty one at `profiles/<kind>/<name>` in the module's folder, private to the person, in the same transaction as the provider's row; its name is the label made safe for every platform by the protocol's `ProfileFolderName`, which the window also uses to show the folder before it's made, and a label whose folder already exists is refused.
   The kind's `prepareProfile` readies that new folder in the same transaction, since the window opens the sign-in terminal as soon as the provider is added, before any check or turn: Cursor claims it as TeamRun's and makes its sign-in folders there, as its first launch would, because a sign-in that wrote into the unclaimed folder made that launch refuse it as not TeamRun's; a failure removes the folder and adds no provider.
@@ -2454,7 +2454,7 @@ This table shows a platform's own answer after the shared one, as `macOS: Can't`
 | Run and stop a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Resume a chat | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Rewind within the provider's session | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Works, outside ACP | Can't | Can't |
-| Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
+| Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Images in a message | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Files in a message | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Extra folders beside the main folder | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Can't | Not checked yet | Not checked yet | Can't | Works, outside ACP | Can't | Not checked yet |
@@ -2496,7 +2496,7 @@ The `/` commands each provider has get a table of their own, from the same rows,
 
 | Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
+| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Commands the provider lists | Can't | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Other built-in commands | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Not checked yet | Can't | Works, ACP | Can't | Not checked yet | Works, ACP |
 | Custom commands, prompts and skills | Can't | Works, outside ACP | Works, ACP | Not checked yet | Works, ACP | Not checked yet | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
@@ -2560,7 +2560,8 @@ The technical detail behind each one follows, by provider, where the person's te
 - Cursor, "List the person's own servers": TeamRun reads the names in `~/.cursor/mcp.json`, which cursor-agent 2026.10.22's `mcp list` read on Linux on Nov 9, 2026 whatever `CURSOR_CONFIG_DIR` said, so every profile lists the same servers.
   `mcp list` connects to each server to show its state, so TeamRun reads the file instead, and a project's `.cursor/mcp.json` isn't listed.
 - fx, "Rewind within the provider's session", "Plan-limit meters" and "Rows for the provider's own sub-agents": fx 0.0.16's ACP server has none.
-- fx, "Compact the context": fx 0.0.16's ACP server has no `/compact`.
+- fx, "Compact the context": fx 0.0.20's ACP server lists `compact` and answers a bare `/compact`, which TeamRun sends when listed.
+  fx reports it in its reply, not in a `compaction_update`, so TeamRun adds no warning; it also compacts on its own at 80% of the context.
 - fx, "TeamRun's approved tools run without asking": fx 0.0.16 names a tool only as `mcp_<server>_<tool>`, which another server's tool can take.
 - fx, "The provider asks the person questions": fx 0.0.16 runs an ACP prompt as not interactive (`src/acp/prompt.zig`), so its `ask_user_question` tool has no one to ask, and answers its model "only available in the interactive shell; ask the user freeform instead" (`src/tools/agent/ask_user_question.zig`, `src/core/tooling/tool_runtime.zig`); fx's main after 0.0.16 does the same.
 - fx, "Read-only mode": fx 0.0.16's modes in `src/builtins/modes.zig` all keep every tool, with the tool policy `full`.
@@ -2579,7 +2580,8 @@ The technical detail behind each one follows, by provider, where the person's te
 - fx, "Choose a fast speed": Standard or Fast from its session's `fast` option, set before each turn; fx's turns aren't checked live, so whether a model serves Fast is fx's to say in the option's answer.
   Its Ultra mode, a launch flag, isn't offered, since fx's listing doesn't say which models support it.
 - Antigravity, "Rewind within the provider's session": over ACP, 1.3.0 offers only list and resume.
-- Antigravity, "Compact the context": `/compact` sent alone answers, and it lists only `/plan` and `/logout`.
+- Antigravity, "Compact the context": its 1.5.2 ACP server lists `/compact`, which TeamRun sends when listed, and reports it with `compaction_update`.
+  It also compacts on its own near the context limit.
 - Antigravity, "Choose a fast speed": seen with 1.3.0.
 - Antigravity, "Plan mode": its 1.3.0 ACP server has only the Default, Auto Edit and YOLO modes, and lists `/plan`, "Plan carefully before executing a task (generates an implementation plan artifact and awaits user approval)", as a command, not a mode.
   A live `/plan` turn in Default mode on Linux on Nov 9, 2026 asked to run a shell command and to create a file, both refused, then ended with the plan in its reply and no request for its approval; a mode that approves its tools on its own would have run them, and the person could approve the plan only by writing back.

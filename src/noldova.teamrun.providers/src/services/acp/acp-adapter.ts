@@ -565,7 +565,7 @@ export class AcpAdapter implements IProviderAdapter {
       await this.reportPlanUsage(client, request.provider, listener, turn.lastText);
       if (request.compacts)
         this.sessionsWithoutHome.add(sessionId);
-      unreported = listedCompaction && !turn.compacted;
+      unreported = listedCompaction && !turn.compacted && this.agent.reportsCompactionInReply !== true;
       const confirmed = Object.isNull(confirming) || await this.confirm(confirming, signal);
       if (!Object.isNull(key))
         keeping = new AcpKeptSession(client, launchEnvironment, sessionId, key, JSON.stringify(params), initialized, started, toolsUnlisted, taken?.sender ?? sender,

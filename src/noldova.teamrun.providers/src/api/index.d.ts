@@ -7288,7 +7288,7 @@ export declare class Resources {
    */
   public static formatCompactionUnreported(kind: string): string;
   /**
-   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Antigravity can't compact its context.".
+   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Cursor can't compact its context.".
    * @param kind The kind's display name.
    * @returns The note.
    */
@@ -13655,6 +13655,12 @@ export interface IAcpAgent {
   readonly compactsIfListed?: boolean;
 
   /**
+   * Whether the agent reports a compaction `/compact` asked for in its own reply rather than in ACP's `compaction_update`, so a reply without one
+   * doesn't say the context may not be compacted.
+   */
+  readonly reportsCompactionInReply?: boolean;
+
+  /**
    * Whether TeamRun offers the agent ACP's client terminals: it runs each command the agent asks for in the chat's folder, and a terminal still
    * running when its tool call or turn ends becomes a background command the person can follow and stop.
    */
@@ -15296,6 +15302,8 @@ export declare class FxAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
   public readonly compacts: boolean;
+  public readonly compactsIfListed: boolean;
+  public readonly reportsCompactionInReply: boolean;
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
@@ -15423,6 +15431,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
   public readonly compacts: boolean;
+  public readonly compactsIfListed: boolean;
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
