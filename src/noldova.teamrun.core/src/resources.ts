@@ -9,7 +9,7 @@
 import { constants } from "node:fs";
 
 import "@noldova/context.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, MessageAuthor, MessageStatus, PlanStepStatus,
+import { ApiKeyVendor, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, MessageAuthor, MessageStatus, PlanStepStatus,
   ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
@@ -27,6 +27,13 @@ export class Resources {
   public static readonly guidGroupSeparator: string = "-";
   public static readonly guidPattern: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   public static readonly guidTextInvalid: string = "The text is not a Guid in the hyphenated form of thirty-two hexadecimal digits.";
+  public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google", [ApiKeyVendor.ModelServer]: "model server"
+  };
+  public static readonly apiKeyVendorKeys: Readonly<Record<ApiKeyVendor, string>> = {
+    [ApiKeyVendor.Anthropic]: "an Anthropic key", [ApiKeyVendor.OpenAI]: "an OpenAI key", [ApiKeyVendor.Google]: "a Google key",
+    [ApiKeyVendor.ModelServer]: "a model server key"
+  };
   public static readonly timestampParameterName: string = "timestamp";
   public static readonly guidTimestampInvalid: string = "The timestamp must be an integer number of milliseconds since the Unix epoch that fits in 48 bits.";
   public static readonly guidTimestampLowByteIndex: number = 4;
@@ -1216,8 +1223,17 @@ export class Resources {
     return `${displayName} doesn't run on an API key TeamRun keeps.`;
   }
 
-  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string {
-    return `${displayName} runs on ${vendor} API keys, and ${label} isn't one.`;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: ApiKeyVendor, label: string): string {
+    return `${displayName} runs on ${Resources.apiKeyVendorNames[vendor]} API keys, and ${label} isn't one.`;
+  }
+
+  public static formatServerKeysUnsupported(displayName: string): string {
+    return `${displayName} sends no API key to a model server.`;
+  }
+
+  public static formatApiKeyForAnotherVendor(label: string, vendor: ApiKeyVendor, needed: ApiKeyVendor): string {
+    return `The API key ${label} is ${Resources.apiKeyVendorKeys[vendor]}, and this provider runs on ${Resources.apiKeyVendorKeys[needed]}. `
+      + "Choose another key for it in Settings.";
   }
 
   public static formatApiKeyUnreadable(label: string, reason: string): string {

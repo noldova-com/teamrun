@@ -41,7 +41,8 @@ export class ProviderKindTests {
     carriesSessions: false,
     sessionsChecked: true,
     apiKeyVendor: "OpenAI",
-    takesServerAddress: true
+    takesServerAddress: true,
+    takesServerKey: false
   };
 
   @TestMethod
@@ -111,6 +112,21 @@ export class ProviderKindTests {
     Assert.isTrue(takes.withNamesChats(true).takesServerAddress);
     Assert.areEqual("$.takesServerAddress",
       Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerAddress: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public namesTheVendorOfTheKeyAProviderRunsOnFromWhetherItNamesAModelServer(): void {
+    const keyed = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
+      false, false, true, false, ApiKeyVendor.Anthropic, true, true);
+    const keyless = ProviderKind.fromJson(ProviderKindTests.json);
+
+    Assert.areEqual(JSON.stringify([ApiKeyVendor.Anthropic, ApiKeyVendor.ModelServer, ApiKeyVendor.OpenAI, null, null]),
+      JSON.stringify([keyed.keyVendorOf(null), keyed.keyVendorOf("http://127.0.0.1:1234"), keyless.keyVendorOf(null),
+        keyless.keyVendorOf("http://127.0.0.1:1234"), new ProviderKind("codex", "Codex", true).keyVendorOf(null)]));
+    Assert.isTrue(ProviderKind.fromJson(keyed.toJson()).takesServerKey);
+    Assert.isTrue(keyed.withNamesChats(true).takesServerKey);
+    Assert.isFalse(ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerKey: undefined }).takesServerKey);
+    Assert.areEqual("$.takesServerKey", Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerKey: "yes" }), JsonException).path);
   }
 
   @TestMethod

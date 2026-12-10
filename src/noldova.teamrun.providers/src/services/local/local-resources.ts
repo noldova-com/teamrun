@@ -74,6 +74,7 @@ export class LocalResources {
   public static readonly idField: string = "id";
   public static readonly postMethod: string = "POST";
   public static readonly jsonHeaders: Readonly<Record<string, string>> = { "content-type": "application/json" };
+  public static readonly keyRefusedStatuses: readonly number[] = [401, 403];
   public static readonly studioModelsPath: string = "/api/v0/models";
   public static readonly studioTypeField: string = "type";
   public static readonly studioVisionType: string = "vlm";
@@ -179,6 +180,14 @@ export class LocalResources {
 
   public static formatServerDown(address: string): string {
     return `The model server at ${address} isn't answering. Start it, or check the provider's server address in Providers.`;
+  }
+
+  public static formatServerWantsKey(address: string): string {
+    return `The model server at ${address} wants an API key. Choose its key for the provider in Providers.`;
+  }
+
+  public static formatServerRefusedKey(address: string): string {
+    return `The model server at ${address} refused the provider's API key. Check the key in Settings › API keys.`;
   }
 
   public static formatServerDescription(address: string): string {

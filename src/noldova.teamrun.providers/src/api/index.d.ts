@@ -52,7 +52,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
-import type { MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
  * How a shell quotes its words and joins its commands.
@@ -8802,9 +8802,22 @@ export declare class ClaudeKeyServer {
    * Reads the provider's key and, when it has one, starts listening the first time, then grants one process a new random token for that
    * provider's key and writes the token to an owner-only file; a failed read throws, and nothing is granted.
    * @param provider The provider whose key the process may read; `null` for none.
-   * @returns The grant, or `null` when there are no API keys, no provider or the provider has no key.
+   * @param vendor The vendor whose key the provider runs on now: `ApiKeyVendor.Anthropic`, or `ApiKeyVendor.ModelServer` for a provider with a
+   * server address; `null` for none.
+   * @returns The grant, or `null` when there are no API keys, no provider or vendor, or the provider has no key.
+   * @throws ServiceException when the provider's key is gone, of another vendor or unreadable.
    */
-  public issueAsync(provider: Provider | null): Promise<ClaudeKeyGrant | null>;
+  public issueAsync(provider: Provider | null, vendor: ApiKeyVendor | null): Promise<ClaudeKeyGrant | null>;
+
+  /**
+   * Reads the value of the provider's key in this process, for TeamRun's own requests to the provider's model server; it goes in no
+   * environment, argument or log.
+   * @param provider The provider.
+   * @param vendor The vendor whose key the provider runs on now.
+   * @returns The value, or `null` when there are no API keys or the provider has no key.
+   * @throws ServiceException when the provider's key is gone, of another vendor or unreadable.
+   */
+  public readAsync(provider: Provider, vendor: ApiKeyVendor): Promise<string | null>;
 
   /**
    * Drops the grant's token, so it reads nothing more, and removes its token folder; called when its process ends.

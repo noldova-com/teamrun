@@ -990,7 +990,11 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google", [ApiKeyVendor.ModelServer]: "Model server"
+  };
+  public static readonly apiKeyVendorKeys: Readonly<Record<ApiKeyVendor, string>> = {
+    [ApiKeyVendor.Anthropic]: "Anthropic keys", [ApiKeyVendor.OpenAI]: "OpenAI keys", [ApiKeyVendor.Google]: "Google keys",
+    [ApiKeyVendor.ModelServer]: "model server keys"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -3095,8 +3099,8 @@ export class Resources {
     return `The API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendor: string): string {
-    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  public static formatProviderApiKeyHint(keys: string): string {
+    return `An API key replaces the provider's own sign-in. Add ${keys} under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null): string {

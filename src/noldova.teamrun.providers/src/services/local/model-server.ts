@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { SignInCheck, type TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, ProviderContextWindows, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings } from "@noldova/teamrun.protocol";
+import { LocalEndpoint } from "../../models/local-endpoint.js";
 import { FailureDescriber } from "../failure-describer.js";
 import type { LocalModel } from "./local-model.js";
 import { LocalModelFacts } from "./local-model-facts.js";
@@ -16,9 +17,9 @@ import { LocalResources } from "./local-resources.js";
 import { LocalSources } from "./local-sources.js";
 
 export class ModelServer {
-  public static async checkAsync(address: string): Promise<SignInCheck> {
+  public static async checkAsync(endpoint: LocalEndpoint): Promise<SignInCheck> {
     try {
-      await LocalSources.listIdsAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
+      await LocalSources.listIdsAsync(endpoint, AbortSignal.timeout(LocalResources.checkTimeout));
       return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
     }
     catch (error) {
@@ -26,10 +27,10 @@ export class ModelServer {
     }
   }
 
-  public static async listAsync(address: string, modes: readonly ProviderMode[], defaultMode: string | null): Promise<ProviderModelList> {
+  public static async listAsync(endpoint: LocalEndpoint, modes: readonly ProviderMode[], defaultMode: string | null): Promise<ProviderModelList> {
     let listed: readonly LocalModel[];
     try {
-      listed = await LocalSources.listServerAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
+      listed = await LocalSources.listServerAsync(endpoint, AbortSignal.timeout(LocalResources.checkTimeout));
     }
     catch {
       return new ProviderModelList([], null, false, null, false, modes, defaultMode, false, null, true);
@@ -39,17 +40,18 @@ export class ModelServer {
     return new ProviderModelList(models, true, models.length === 0, null, false, modes, defaultMode);
   }
 
-  public static async withModelAsync(request: TurnRequest): Promise<TurnRequest> {
+  public static async withModelAsync(request: TurnRequest, key: string | null): Promise<TurnRequest> {
     const provider = request.provider;
     const requested = request.requested;
     if (Object.isNull(provider) || Object.isNull(provider.serverAddress) || (!Object.isNull(requested.model) && !Object.isNull(requested.contextWindow)))
       return request;
     const signal = AbortSignal.timeout(LocalResources.checkTimeout);
-    const model = Object.isNull(requested.model) ? (await LocalSources.listIdsAsync(provider.serverAddress, signal))[0] : requested.model;
+    const endpoint = new LocalEndpoint(provider.serverAddress, key);
+    const model = Object.isNull(requested.model) ? (await LocalSources.listIdsAsync(endpoint, signal))[0] : requested.model;
     if (Object.isUndefined(model))
       return request;
     const window = Object.isNull(requested.contextWindow)
-      ? (await LocalModelFacts.readAsync(provider.serverAddress, model, signal)).contextLength : requested.contextWindow;
+      ? (await LocalModelFacts.readAsync(endpoint, model, signal)).contextLength : requested.contextWindow;
     return request.withRequested(new RequestedSettings(requested.kind, model, requested.effort, requested.speed, requested.mode, requested.planFirst, window));
   }
 

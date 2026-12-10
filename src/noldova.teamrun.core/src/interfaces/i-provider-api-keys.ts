@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Provider } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
 export interface IProviderApiKeys {
-  readAsync(provider: Provider): Promise<string | null>;
+  readAsync(provider: Provider, vendor: ApiKeyVendor): Promise<string | null>;
 }

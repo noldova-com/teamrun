@@ -76,6 +76,7 @@ import { CodexThreadRelease } from "../../models/codex-thread-release.js";
 import { CodexToolGrant } from "../../models/codex-tool-grant.js";
 import { CodexVersionCheck } from "../../models/codex-version-check.js";
 import { CommandSource } from "../../models/command-source.js";
+import { LocalEndpoint } from "../../models/local-endpoint.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -223,7 +224,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async checkSignIn(provider: Provider): Promise<SignInCheck> {
     if (!Object.isNull(provider.serverAddress))
-      return ModelServer.checkAsync(provider.serverAddress);
+      return ModelServer.checkAsync(new LocalEndpoint(provider.serverAddress, null));
     try {
       return await this.useClient(provider, async client => {
         const codexAccount = await this.readAccount(client);
@@ -240,7 +241,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async checkFoundSignIn(provider: Provider): Promise<SignInCheck> {
     if (!Object.isNull(provider.serverAddress))
-      return ModelServer.checkAsync(provider.serverAddress);
+      return ModelServer.checkAsync(new LocalEndpoint(provider.serverAddress, null));
     const command = this.commands.current;
     if (Object.isNull(command))
       return new SignInCheck(AuthStatus.Error, null, null, Resources.codexNotFound);
@@ -254,7 +255,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
-      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode);
+      return ModelServer.listAsync(new LocalEndpoint(provider.serverAddress, null), CodexAdapter.modes, Resources.codexDefaultMode);
     return this.useClient(provider, async client => {
       const catalog = await this.readCatalog(client, workingDirectory,
         t => CodexAdapter.withWindows(t, this.reportedWindows.get(CodexAdapter.windowKey(provider, t.id)) ?? null));
@@ -325,7 +326,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async runTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
-    const request = await ModelServer.withModelAsync(asked);
+    const request = await ModelServer.withModelAsync(asked, null);
     const command = CodexCommand.of(request);
     const refused = Object.isNull(command) ? CommandRefusal.of(this.descriptor.displayName, request, t => Resources.codexCommandNames.includes(t)
       || t.startsWith(Resources.codexPromptCommandPrefix) ? Resources.codexListedCommandsAbility : null) : null;

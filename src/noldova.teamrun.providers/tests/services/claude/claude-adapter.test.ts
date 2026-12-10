@@ -19,8 +19,9 @@ import {
   Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
   TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
 } from "@noldova/teamrun.core";
-import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings,
-  Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import {
+  ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage,
+  RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand, ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
@@ -4483,21 +4484,59 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async givesAModelServerNoSavedKeyAsync(): Promise<void> {
+  public async runsOnAKeyedModelServerThroughTheKeyHelperAndSendsTheKeyOnlyFromThisProcessAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await LocalChatServer.start();
+    server.key = FixedApiKeys.value;
+    const keys = new FixedApiKeys();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, undefined, host.idleTimer, keys, data.resolve("keys", "claude"));
+    const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
+
+    const check = await adapter.checkSignIn(provider);
+    const list = await adapter.listModels(provider);
+    const result = await adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), new AbortController().signal);
+    const options = host.factory.lastOptions;
+    const sent = [...server.authorizations];
+    const keyless = await adapter.checkFoundSignIn(provider.withApiKey(null));
+    server.key = "another-placeholder";
+    const refused = await adapter.checkSignIn(provider);
+    await adapter.shutdown();
+    const tokens = ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
+
+    Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, LocalChatServer.MODEL, TurnOutcome.Completed]),
+      JSON.stringify([check.authStatus, list.models.map(t => t.id).join(","), result.outcome]));
+    Assert.areEqual(JSON.stringify(["", "", "8192"]),
+      JSON.stringify([...tokens.map(t => options?.env?.[t]), options?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
+    Assert.isTrue(tokens.every(t => JSON.stringify(options?.settings).includes(`"${t}":""`)), JSON.stringify(options?.settings));
+    Assert.isTrue(JSON.stringify(options?.settings).includes("apiKeyHelper"), JSON.stringify(options?.settings));
+    Assert.isFalse(JSON.stringify(options).includes(FixedApiKeys.value));
+    Assert.isTrue(sent.length > 0 && sent.every(t => t === `Bearer ${FixedApiKeys.value}`), JSON.stringify(sent));
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, `The model server at ${server.address} wants an API key. Choose its key for the provider in Providers.`]),
+      JSON.stringify([keyless.authStatus, keyless.error]));
+    Assert.areEqual(`The model server at ${server.address} refused the provider's API key. Check the key in Settings › API keys.`, refused.error);
+    Assert.isTrue(keys.vendors.length > 0 && keys.vendors.every(t => t === ApiKeyVendor.ModelServer), JSON.stringify(keys.vendors));
+  }
+
+  @TestMethod
+  public async failsAKeyedModelServersCheckWithTheReasonItsKeyCantBeReadAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
     await using server = await LocalChatServer.start();
     const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
-      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
+      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(new Error("The keyring is locked.")), data.resolve("keys", "claude"));
     const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
-    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
 
-    const result = await adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), new AbortController().signal);
+    const check = await adapter.checkSignIn(provider);
+    const listed = await adapter.listModels(provider).then(() => "listed", (error: unknown) => error instanceof Error ? error.message : String(error));
     await adapter.shutdown();
 
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.isFalse(JSON.stringify(host.factory.lastOptions?.settings).includes("apiKeyHelper"), JSON.stringify(host.factory.lastOptions?.settings));
-    Assert.areEqual("", host.factory.lastOptions?.env?.["ANTHROPIC_API_KEY"]);
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, "The keyring is locked.", "The keyring is locked."]),
+      JSON.stringify([check.authStatus, check.error, listed]));
+    Assert.areEqual(0, server.authorizations.length);
   }
 
   @TestMethod

@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
+import type { LocalEndpoint } from "../../models/local-endpoint.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalModelFacts {
@@ -19,9 +20,9 @@ export class LocalModelFacts {
     this.images = images;
   }
 
-  public static async readAsync(address: string, id: string, signal: AbortSignal): Promise<LocalModelFacts> {
+  public static async readAsync(endpoint: LocalEndpoint, id: string, signal: AbortSignal): Promise<LocalModelFacts> {
     try {
-      return await LocalModelFacts.askAsync(address, id, signal);
+      return await LocalModelFacts.askAsync(endpoint, id, signal);
     }
     catch {
       signal.throwIfAborted();
@@ -29,20 +30,21 @@ export class LocalModelFacts {
     }
   }
 
-  private static async askAsync(address: string, id: string, signal: AbortSignal): Promise<LocalModelFacts> {
-    const studio = await LocalModelFacts.readJsonAsync(`${address}${LocalResources.studioModelsPath}/${encodeURIComponent(id)}`, null, signal);
+  private static async askAsync(endpoint: LocalEndpoint, id: string, signal: AbortSignal): Promise<LocalModelFacts> {
+    const address = endpoint.address;
+    const studio = await LocalModelFacts.readJsonAsync(endpoint, `${address}${LocalResources.studioModelsPath}/${encodeURIComponent(id)}`, null, signal);
     if (!Object.isNull(studio) && studio.hasField(LocalResources.studioTypeField)) {
       const sees = studio.readString(LocalResources.studioTypeField) === LocalResources.studioVisionType;
       return new LocalModelFacts(LocalModelFacts.studioContextOf(studio), sees);
     }
-    const shown = await LocalModelFacts.readJsonAsync(`${address}${LocalResources.ollamaShowPath}`, JSON.stringify({ model: id }), signal);
+    const shown = await LocalModelFacts.readJsonAsync(endpoint, `${address}${LocalResources.ollamaShowPath}`, JSON.stringify({ model: id }), signal);
     if (!Object.isNull(shown) && shown.hasField(LocalResources.ollamaCapabilitiesField)) {
-      const running = await LocalModelFacts.readJsonAsync(`${address}${LocalResources.ollamaRunningPath}`, null, signal);
+      const running = await LocalModelFacts.readJsonAsync(endpoint, `${address}${LocalResources.ollamaRunningPath}`, null, signal);
       const loaded = Object.isNull(running) ? null : LocalModelFacts.ollamaLoadedContextOf(running, id);
       return new LocalModelFacts(Object.isNull(loaded) ? LocalModelFacts.ollamaSetContextOf(shown) : loaded,
         shown.readStringArray(LocalResources.ollamaCapabilitiesField).includes(LocalResources.ollamaVisionCapability));
     }
-    const props = await LocalModelFacts.readJsonAsync(`${address}${LocalResources.propsPath}`, null, signal);
+    const props = await LocalModelFacts.readJsonAsync(endpoint, `${address}${LocalResources.propsPath}`, null, signal);
     if (!Object.isNull(props) && props.hasField(LocalResources.llamaSettingsField))
       return LocalModelFacts.llamaServerFactsOf(props);
     return new LocalModelFacts(null, false);
@@ -74,11 +76,11 @@ export class LocalModelFacts {
     return Object.isNull(match) ? null : Number(match[1]);
   }
 
-  private static async readJsonAsync(url: string, body: string | null, signal: AbortSignal): Promise<JsonReader | null> {
+  private static async readJsonAsync(endpoint: LocalEndpoint, url: string, body: string | null, signal: AbortSignal): Promise<JsonReader | null> {
     const timed = AbortSignal.any([signal, AbortSignal.timeout(LocalResources.probeTimeout)]);
     try {
-      const response = await fetch(url, Object.isNull(body) ? { signal: timed }
-        : { method: LocalResources.postMethod, headers: LocalResources.jsonHeaders, body, signal: timed });
+      const response = await fetch(url, Object.isNull(body) ? { headers: endpoint.headers, signal: timed }
+        : { method: LocalResources.postMethod, headers: endpoint.headers, body, signal: timed });
       return response.ok ? JsonReader.fromValue(await response.json()) : null;
     }
     catch {

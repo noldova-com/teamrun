@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { ApiKey, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
+import { ApiKey, type ApiKeyVendor, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IProviderApiKeys } from "../../interfaces/i-provider-api-keys.js";
@@ -40,10 +40,12 @@ export class ApiKeyStore implements IProviderApiKeys {
     return stored;
   }
 
-  public async readAsync(provider: Provider): Promise<string | null> {
+  public async readAsync(provider: Provider, vendor: ApiKeyVendor): Promise<string | null> {
     if (Object.isNull(provider.apiKeyId))
       return null;
     const stored = await this.requireAsync(provider.apiKeyId);
+    if (stored.key.vendor !== vendor)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatApiKeyForAnotherVendor(stored.key.label, stored.key.vendor, vendor), [stored.id]);
     let value: string | null;
     try {
       value = await this.secrets.readAsync(stored.reference);

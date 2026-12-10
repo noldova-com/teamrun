@@ -50,6 +50,7 @@ export class ResourcesTests {
     Assert.areEqual("binaryPath", Resources.binaryPathField);
     Assert.areEqual("serverAddress", Resources.serverAddressField);
     Assert.areEqual("takesServerAddress", Resources.takesServerAddressField);
+    Assert.areEqual("takesServerKey", Resources.takesServerKeyField);
     Assert.areEqual("http:", Resources.httpProtocol);
     Assert.areEqual(JSON.stringify(["http:", "https:"]), JSON.stringify(Resources.serverProtocols));
     Assert.isTrue(Resources.loopbackHostPattern.test("127.0.0.1"));

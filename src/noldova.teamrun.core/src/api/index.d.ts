@@ -19,6 +19,7 @@ import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
   ApiKey,
+  ApiKeyVendor,
   ApiKeyCreateParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
@@ -3388,8 +3389,16 @@ export declare class Resources {
   public static readonly apiKeyReferenceTaken: string;
   public static formatApiKeySecretKept(label: string, reason: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
+  /** Each vendor's name as a sentence names its keys: `Anthropic`, `OpenAI`, `Google` and `model server`. */
+  public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>>;
+  /** One key of each vendor, as a sentence names it: `an Anthropic key`, `an OpenAI key`, `a Google key` and `a model server key`. */
+  public static readonly apiKeyVendorKeys: Readonly<Record<ApiKeyVendor, string>>;
   public static formatApiKeysUnsupported(displayName: string): string;
-  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: ApiKeyVendor, label: string): string;
+  /** Refusal of a key for a provider of a kind that sends none to the model server its address names. */
+  public static formatServerKeysUnsupported(displayName: string): string;
+  /** Refusal to read a provider's key whose vendor isn't the one it runs on now, as after its server address changed. */
+  public static formatApiKeyForAnotherVendor(label: string, vendor: ApiKeyVendor, needed: ApiKeyVendor): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
@@ -13089,10 +13098,13 @@ export interface IApiKeysService {
 export interface IProviderApiKeys {
   /**
    * The value, or `null` when the provider runs on its own sign-in.
-   * @throws ServiceException named `ErrorCode.NotFound` when its key is gone, or `ErrorCode.Unavailable` when the secret store can't give its value;
-   * neither names the value.
+   * @param provider The provider.
+   * @param vendor The vendor whose key the provider runs on now, `ProviderKind.keyVendorOf` its `serverAddress`.
+   * @throws ServiceException named `ErrorCode.NotFound` when its key is gone, `ErrorCode.InvalidParams` when its key is of another vendor, as when
+   * its server address was set or cleared after the key was chosen, or `ErrorCode.Unavailable` when the secret store can't give its value;
+   * none names the value.
    */
-  readAsync(provider: Provider): Promise<string | null>;
+  readAsync(provider: Provider, vendor: ApiKeyVendor): Promise<string | null>;
 }
 
 /**
@@ -13108,7 +13120,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
    * @throws ServiceException named `ErrorCode.NotFound` when there's none.
    */
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
-  public readAsync(provider: Provider): Promise<string | null>;
+  public readAsync(provider: Provider, vendor: ApiKeyVendor): Promise<string | null>;
 }
 
 /**

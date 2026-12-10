@@ -10,6 +10,7 @@ import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyVendor, ErrorCode, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { SelectOption } from "@noldova/ui.components.angular";
 
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ApiKeysPage } from "../../../fixtures/api-keys-page.fixture";
@@ -80,6 +81,8 @@ describe("ApiKeysPageComponent", () => {
 
   it("adds a key of the vendor chosen, and an Anthropic one for a choice it doesn't list", async () => {
     await page.openAsync();
+    expect(page.vendors().options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => t.title))
+      .toEqual(["Anthropic", "OpenAI", "Google", "Model server"]);
 
     page.vendors().valueChange.emit(ApiKeyVendor.OpenAI);
     await page.addAsync("Team", value);

@@ -10,7 +10,7 @@ import { createServer, request } from "node:http";
 import { basename, dirname, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { Provider } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, type Provider } from "@noldova/teamrun.protocol";
 import { type ClaudeKeyGrant, ClaudeKeyCommand, ClaudeKeyServer } from "@noldova/teamrun.providers";
 
 import { AddresslessServer } from "../../fixtures/addressless-server.fixture.js";
@@ -35,11 +35,12 @@ export class ClaudeKeyServerTests {
     const keys = new NamedApiKeys();
     const keyed = new ClaudeKeyServer(keys, folder.path, server);
 
-    const grants = [await new ClaudeKeyServer(null, folder.path).issueAsync(host.createProvider().withApiKey("k1")), await keyed.issueAsync(null),
-      await keyed.issueAsync(host.createProvider())];
+    const grants = [await new ClaudeKeyServer(null, folder.path).issueAsync(host.createProvider().withApiKey("k1"), ApiKeyVendor.Anthropic),
+      await keyed.issueAsync(null, ApiKeyVendor.Anthropic), await keyed.issueAsync(host.createProvider(), ApiKeyVendor.Anthropic),
+      await keyed.issueAsync(host.createProvider().withApiKey("k1"), null)];
     await keyed.revokeAsync(null);
 
-    Assert.areEqual("[null,null,null]", JSON.stringify(grants));
+    Assert.areEqual("[null,null,null,null]", JSON.stringify(grants));
     Assert.areEqual(1, keys.reads);
     Assert.isFalse(server.listening);
     Assert.areEqual(0, readdirSync(folder.path).length);
@@ -138,15 +139,34 @@ export class ClaudeKeyServerTests {
   }
 
   @TestMethod
+  public async readsAProvidersKeyOfTheVendorItRunsOnInItsOwnProcessAndGrantsAHelperThatVendorsKey(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using folder = new TemporaryDirectory();
+    const named = new NamedApiKeys();
+    const keys = new ClaudeKeyServer(named, folder.path);
+    const provider = host.createProvider().withApiKey("k1");
+
+    const values = [await new ClaudeKeyServer(null, folder.path).readAsync(provider, ApiKeyVendor.ModelServer),
+      await keys.readAsync(provider, ApiKeyVendor.ModelServer)];
+    const grant = await ClaudeKeyServerTests.serverGrantAsync(keys, provider);
+    const read = await KeyCommandRun.runAsync(new ClaudeKeyCommand(process.platform).commandOf(grant));
+    await keys.revokeAsync(grant);
+
+    Assert.areEqual(JSON.stringify([null, NamedApiKeys.valueOf("k1")]), JSON.stringify(values));
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, read);
+    Assert.areEqual(JSON.stringify([ApiKeyVendor.ModelServer, ApiKeyVendor.ModelServer, ApiKeyVendor.ModelServer]), JSON.stringify(named.vendors));
+  }
+
+  @TestMethod
   public async failsTheGrantWhenItsServerCannotListenOrGetsNoPort(): Promise<void> {
     using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
     const addressless = new AddresslessServer();
     const provider = host.createProvider().withApiKey("k1");
 
-    const refused = await new ClaudeKeyServer(new NamedApiKeys(), folder.path, new RefusingServer()).issueAsync(provider)
+    const refused = await new ClaudeKeyServer(new NamedApiKeys(), folder.path, new RefusingServer()).issueAsync(provider, ApiKeyVendor.Anthropic)
       .then(() => "granted", (error: unknown) => error instanceof Error ? error.message : String(error));
-    const portless = await new ClaudeKeyServer(new NamedApiKeys(), folder.path, addressless).issueAsync(provider)
+    const portless = await new ClaudeKeyServer(new NamedApiKeys(), folder.path, addressless).issueAsync(provider, ApiKeyVendor.Anthropic)
       .then(() => "granted", (error: unknown) => error instanceof Error ? error.message : String(error));
     addressless.close();
 
@@ -156,7 +176,14 @@ export class ClaudeKeyServerTests {
   }
 
   private static async grantAsync(keys: ClaudeKeyServer, provider: Provider): Promise<ClaudeKeyGrant> {
-    const grant = await keys.issueAsync(provider);
+    const grant = await keys.issueAsync(provider, ApiKeyVendor.Anthropic);
+    if (Object.isNull(grant))
+      throw new Error("No grant.");
+    return grant;
+  }
+
+  private static async serverGrantAsync(keys: ClaudeKeyServer, provider: Provider): Promise<ClaudeKeyGrant> {
+    const grant = await keys.issueAsync(provider, ApiKeyVendor.ModelServer);
     if (Object.isNull(grant))
       throw new Error("No grant.");
     return grant;

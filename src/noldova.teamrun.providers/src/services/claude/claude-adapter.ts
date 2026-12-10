@@ -32,6 +32,7 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import type { ClaudeKeyGrant } from "../../models/claude-key-grant.js";
 import { ClaudeRun } from "../../models/claude-run.js";
 import { CommandSource } from "../../models/command-source.js";
+import { LocalEndpoint } from "../../models/local-endpoint.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -159,12 +160,12 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public checkSignIn(provider: Provider): Promise<SignInCheck> {
-    return Object.isNull(provider.serverAddress) ? this.check(provider, {}) : ModelServer.checkAsync(provider.serverAddress);
+    return Object.isNull(provider.serverAddress) ? this.check(provider, {}) : this.checkServerAsync(provider, provider.serverAddress);
   }
 
   public async checkFoundSignIn(provider: Provider): Promise<SignInCheck> {
     if (!Object.isNull(provider.serverAddress))
-      return ModelServer.checkAsync(provider.serverAddress);
+      return this.checkServerAsync(provider, provider.serverAddress);
     const check = await this.check(provider, { [Resources.claudeNonessentialTrafficVariable]: Resources.enabledValue });
     return new SignInCheck(check.authStatus, null, check.harnessVersion, check.error);
   }
@@ -178,7 +179,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
     let grant: ClaudeKeyGrant | null;
     try {
-      grant = await this.keys.issueAsync(provider);
+      grant = await this.keys.issueAsync(provider, ApiKeyVendor.Anthropic);
     }
     catch (error) {
       return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
@@ -207,7 +208,7 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   public listModels(provider: Provider | null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
-      return ModelServer.listAsync(provider.serverAddress, ClaudeModes.all, Resources.acceptEditsPermissionMode);
+      return this.listServerModelsAsync(provider, provider.serverAddress);
     return this.control(provider, Resources.modelDiscoveryTimedOut, async (query, timeout) => {
       const signedIn = query.accountInfo().then(t => this.signInReader.signedIn(t), () => null);
       const models = await Promise.race([query.supportedModels(), timeout]);
@@ -252,7 +253,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     let run: ClaudeRun | null = null;
     let timer: NodeJS.Timeout | undefined;
     try {
-      grant = await this.keys.issueAsync(provider);
+      grant = await this.keys.issueAsync(provider, ApiKeyVendor.Anthropic);
       const query = this.queryFactory.start(ClaudeAdapter.emptyPrompt(), {
         pathToClaudeCodeExecutable: command.executable,
         env: ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider?.profileDir ?? null), this.appVersion),
@@ -336,7 +337,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const listed = await this.withListedSpeed(asked, signal);
     if (Object.isNull(listed))
       return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null);
-    const request = await ModelServer.withModelAsync(listed);
+    const request = await ModelServer.withModelAsync(listed, await this.serverKeyAsync(listed.provider));
 
     const effort = request.requested.effort as EffortLevel | null;
 
@@ -426,10 +427,34 @@ export class ClaudeAdapter implements IProviderAdapter {
     return { family, version: Object.isUndefined(minor) ? major : `${major}.${minor}` };
   }
 
-  private static serverEnvironmentOf(request: TurnRequest): Readonly<Record<string, string>> {
+  private static serverEnvironmentOf(request: TurnRequest, grant: ClaudeKeyGrant | null): Readonly<Record<string, string>> {
     const provider = request.provider;
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : ClaudeEnvironment.serverOf(provider.serverAddress, request.requested.model,
-      request.requested.contextWindow);
+      request.requested.contextWindow, !Object.isNull(grant));
+  }
+
+  private async checkServerAsync(provider: Provider, address: string): Promise<SignInCheck> {
+    let endpoint: LocalEndpoint;
+    try {
+      endpoint = new LocalEndpoint(address, await this.keys.readAsync(provider, ApiKeyVendor.ModelServer));
+    }
+    catch (error) {
+      return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
+    }
+    return await ModelServer.checkAsync(endpoint);
+  }
+
+  private async listServerModelsAsync(provider: Provider, address: string): Promise<ProviderModelList> {
+    const endpoint = new LocalEndpoint(address, await this.keys.readAsync(provider, ApiKeyVendor.ModelServer));
+    return await ModelServer.listAsync(endpoint, ClaudeModes.all, Resources.acceptEditsPermissionMode);
+  }
+
+  private async serverKeyAsync(provider: Provider | null): Promise<string | null> {
+    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? null : await this.keys.readAsync(provider, ApiKeyVendor.ModelServer);
+  }
+
+  private static keyVendorOf(provider: Provider | null): ApiKeyVendor {
+    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? ApiKeyVendor.Anthropic : ApiKeyVendor.ModelServer;
   }
 
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
@@ -496,7 +521,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return new ProviderKind(Resources.claudeKindId, Resources.claudeDisplayName, true, false, null,
       new ProviderProfile(Resources.claudeConfigDirVariable, Resources.claudeSignInCommand, usual, null, {}, {}, [usual]),
       true, null, false, null, false, Resources.claudeOwnMcpServersNote, ProviderAbilityTable.claude, false, false, undefined,
-      Resources.claudeOwnMcpServersShortNote, false, true, true, false, ApiKeyVendor.Anthropic, true);
+      Resources.claudeOwnMcpServersShortNote, false, true, true, false, ApiKeyVendor.Anthropic, true, true);
   }
 
   private keySettingsOf(grant: ClaudeKeyGrant | null): Settings {
@@ -648,15 +673,15 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
-        .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
-      ...ClaudeAdapter.serverEnvironmentOf(request) };
+        .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)) };
     let query: IClaudeQuery;
     try {
       const trusted = !request.isolated && await this.trustsAsync(request);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
-      grant = Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress) ? await this.keys.issueAsync(request.provider) : null;
+      grant = await this.keys.issueAsync(request.provider, ClaudeAdapter.keyVendorOf(request.provider));
+      Object.assign(environment, ClaudeAdapter.serverEnvironmentOf(request, grant));
       query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory, grant),
         this.originOf(request.provider));
     }
@@ -941,7 +966,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const chosen = request.requested.contextWindow;
     const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null : chosen;
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
-      ...ClaudeAdapter.serverEnvironmentOf(request) };
+      ...ClaudeAdapter.serverEnvironmentOf(request, grant) };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
       ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...this.keySettingsOf(grant) };
