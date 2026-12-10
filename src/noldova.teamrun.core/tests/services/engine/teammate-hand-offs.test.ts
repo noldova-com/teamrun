@@ -53,6 +53,7 @@ import {
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 class SentTurn {
   public readonly token: string | null;
@@ -970,6 +971,37 @@ export class TeammateHandOffsTests {
     Assert.isDefined(bobReply);
     Assert.areEqual(MessageStatus.Completed, bobReply.status);
     Assert.isTrue(bobReply.details.some(t => t.text === Resources.formatHandOffModeNotAllowed("Bob", "edit", "Alice", "plan")));
+  }
+
+  @TestMethod
+  public async asksBeforeAHandOffFromATeammateWhoseProviderIsGoneAndNamesItsModeAsUnknown(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, bob } = await TeammateHandOffsTests.modedAsync(host, "ask", "bypass");
+    const gone = new FakeProviderAdapter("gone");
+    gone.modeIds = ["ask"];
+    gone.turnTexts = [["@Bob go on"]];
+    gone.holdTurn = () => {
+      host.registry.unregister("gone");
+      return Promise.resolve();
+    };
+    host.registry.register(gone);
+    const provider = await host.createProviderAsync("gone", "Gone");
+    const alice = await host.teammates.findAsync(conversation.alice);
+    Assert.isNotNull(alice);
+    await host.teammates.updateAsync(TeammateHandOffsTests.onProvider(alice, provider.id));
+    host.adapter.turnTexts = [["Bob done"]];
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice go", null, null, [], [conversation.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, conversation.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, conversation.id, bob.id);
+    Assert.isDefined(card);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.denyOptionId));
+    await host.engine.waitForIdle();
+    Assert.areEqual(0, host.adapter.requests.length);
+    const bobReply = (await TeammateHandOffsTests.chatAsync(host, conversation.id)).find(t => t.teammateId === bob.id);
+    Assert.isDefined(bobReply);
+    Assert.isTrue(bobReply.details.some(t => t.text === Resources.formatHandOffModeNotAllowed("Bob", "bypass", "Alice", "its provider's default mode")));
   }
 
   @TestMethod

@@ -239,14 +239,15 @@ export class ReplyTurns {
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
     const sender = item.trigger;
-    if (!Object.isNull(item.continued) || sender.author !== MessageAuthor.Provider || Object.isNull(sender.teammateId) || Object.isNull(sender.provenance))
+    if (!Object.isNull(item.continued) || sender.author !== MessageAuthor.Provider || Object.isNull(sender.teammateName) || Object.isNull(sender.provenance)
+      || Object.isNull(item.message.teammateName))
       return null;
     const from = this.modeOf(sender.provenance.requested);
     const to = this.modeOf(requested);
     if (Object.isNull(to) || ReplyTurns.levelOf(to) <= ReplyTurns.levelOf(from))
       return null;
-    const senderName = sender.teammateName ?? sender.teammateId;
-    const name = item.message.teammateName ?? Resources.handOffTeammateFallback;
+    const senderName = sender.teammateName;
+    const name = item.message.teammateName;
     const fromName = Object.isNull(from) ? Resources.handOffModeUnknown : from.name;
     const payload = new PermissionPayload(Resources.sendMessageModule, item.message.conversationId, PermissionRisk.Medium, [
       new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(senderName, fromName)),

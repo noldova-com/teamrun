@@ -114,7 +114,6 @@ export class Resources {
   public static readonly handOffModeAction: string = "teamrun.handOff";
   public static readonly handOffFromLabel: string = "From";
   public static readonly handOffToLabel: string = "To";
-  public static readonly handOffTeammateFallback: string = "A teammate";
   public static readonly handOffModeUnknown: string = "its provider's default mode";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";
