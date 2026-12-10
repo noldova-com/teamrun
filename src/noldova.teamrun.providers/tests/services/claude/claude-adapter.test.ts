@@ -4406,6 +4406,8 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([server.address, "local", ...Array.from({ length: 5 }, () => LocalChatServer.MODEL), "8192", LocalChatServer.MODEL]),
       JSON.stringify([...variables.map(t => options?.env?.[t]), options?.model]));
     Assert.isFalse(JSON.stringify(options?.settings).includes("autoCompactWindow"));
+    Assert.isTrue(JSON.stringify(options?.settings).includes(`"env":${JSON.stringify(Object.fromEntries(variables.map(t => [t, options?.env?.[t]])))}`),
+      JSON.stringify(options?.settings));
     Assert.areEqual(JSON.stringify([server.address, "local"]),
       JSON.stringify([unlisted?.env?.["ANTHROPIC_BASE_URL"], unlisted?.env?.["ANTHROPIC_AUTH_TOKEN"]]));
     Assert.areEqual(JSON.stringify([false, false, false]), JSON.stringify([Object.hasOwn(unlisted?.env ?? {}, "ANTHROPIC_MODEL"),
