@@ -67,7 +67,7 @@ Once it's installed, TeamRun checks the provider again, and a signed-out one off
 
 The **⋯** at a row's end has only what applies:
 
-- **Sign in** and **Sign out**;
+- **Sign in** and **Sign out**, or **Stop sign-out** while one runs in a terminal;
 - **Edit…**: rename the provider, or choose another profile folder;
 - **Check again**;
 - **Show profile folder**;
@@ -76,6 +76,17 @@ The **⋯** at a row's end has only what applies:
   Its folder and sign-in stay on your computer.
 
 A different profile folder clears the last sign-in check, and chats with that provider start fresh sessions.
+
+### Sign out in a terminal
+
+GitHub Copilot, Pi, OpenCode and Muse Code sign out with their own tool, so their **Sign out** asks first, and **Open terminal** opens one below in the provider's profile folder:
+
+- **OpenCode and Muse Code:** TeamRun runs `opencode auth logout` or `muse logout`, where you choose what to sign out of, and closes the terminal once the command ends without an error.
+- **GitHub Copilot and Pi:** TeamRun starts the tool itself; type `/logout` in it, then leave it.
+  The tool may keep its sign-in in your computer's keychain, which other providers can share, so they may sign out too.
+
+Meanwhile the row reads **Signing out…**, and its **⋯** offers **Stop sign-out**.
+TeamRun checks the sign-in again once the command or tool ends, if the terminal can tell, or when you close the terminal.
 
 ### Sign out from a chat
 
