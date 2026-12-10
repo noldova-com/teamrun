@@ -97,7 +97,8 @@ export class ProviderAbilities {
       const cell = cells.readObject(t);
       return [t, AbilityCell.fromJson(cell.toJson(), cell.path)];
     })) as Record<ProviderAbility, AbilityCell>,
-    reader.hasField(Resources.abilityPlatformField) ? reader.readNullableString(Resources.abilityPlatformField) as AbilityPlatform | null : null);
+    reader.hasField(Resources.abilityPlatformField) && !Object.isNull(reader.readNullableString(Resources.abilityPlatformField))
+      ? reader.readOneOf(Resources.abilityPlatformField, Object.values(AbilityPlatform)) : null);
   }
 
   public toJson(): JsonObject {

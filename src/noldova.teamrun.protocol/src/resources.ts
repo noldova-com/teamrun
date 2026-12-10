@@ -656,7 +656,7 @@ export class Resources {
   public static readonly abilitySourceOnlyWhenWorks: string = "An ability that works names where it comes from, and only one that works does.";
   public static readonly abilityDetailRequired: string = "An ability that can't work or isn't built says why, and a detail is never blank.";
   public static readonly unknownAbility: string = "A provider's abilities name only known abilities.";
-  public static readonly invalidAbilityPlatform: string = "An ability's platform is darwin, linux or win32.";
+  public static readonly invalidAbilityPlatform: string = "An ability's platform is Mac, Linux or Windows.";
   public static readonly abilityPlatformNested: string = "An answer for one platform holds no answers for other platforms.";
   public static readonly abilityRunTurnName: string = "Run and stop a turn";
   public static readonly abilityResumeName: string = "Resume a chat";

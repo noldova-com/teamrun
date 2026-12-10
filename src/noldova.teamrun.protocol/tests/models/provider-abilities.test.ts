@@ -31,7 +31,7 @@ export class ProviderAbilitiesTests {
   }
 
   @TestMethod
-  public answersForItsPlatformAndKeepsEveryPlatformsAnswers(): void {
+  public answersForItsPlatformKeepsEveryPlatformsAnswersAndRefusesAPlatformItDoesNotKnow(): void {
     const several = AbilityCell.works(AbilitySource.Outside).except({ [AbilityPlatform.Mac]: AbilityCell.cannot("one per Mac") });
     const shared = new ProviderAbilities({ ...ProviderAbilitiesTests.cells, [ProviderAbility.SeveralAccounts]: several });
     const mac = ProviderAbilities.fromJson(shared.forPlatform("darwin").toJson());
@@ -43,6 +43,7 @@ export class ProviderAbilitiesTests {
     Assert.areEqual(JSON.stringify(several.toJson()), JSON.stringify(mac.cells[ProviderAbility.SeveralAccounts].toJson()));
     Assert.isNull(ProviderAbilities.fromJson({ cells: shared.toJson()["cells"] }).platform);
     Assert.throws(() => new ProviderAbilities(ProviderAbilitiesTests.cells, "aix" as AbilityPlatform), ArgumentException);
+    Assert.throws(() => ProviderAbilities.fromJson({ ...mac.toJson(), platform: "darwin" }), JsonException);
   }
 
   @TestMethod
