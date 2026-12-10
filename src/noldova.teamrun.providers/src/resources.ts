@@ -1359,7 +1359,22 @@ export class Resources {
   public static readonly enabledValue: string = "1";
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
-  public static readonly anthropicApiKeyVariable: string = "ANTHROPIC_API_KEY";
+  public static readonly claudeSettingsArgument: string = "--settings";
+  public static readonly claudeKeyTokenBytes: number = 32;
+  public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
+  public static readonly claudeKeyTokenFile: string = "token";
+  public static readonly claudeKeyPath: string = "/";
+  public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
+  public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  public static readonly claudeKeyHelperFailedExit: number = 1;
+  public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
+  public static readonly newFileFlag: string = "wx";
+  public static readonly ownerOnlyFileMode: number = 0o600;
+  public static readonly loopbackAddress: string = "127.0.0.1";
+  public static readonly requestEvent: string = "request";
+  public static readonly getMethod: string = "GET";
+  public static readonly okStatus: number = 200;
+  public static readonly notFoundStatus: number = 404;
   public static readonly claudeCredentialVariablePattern: RegExp = /^(CLAUDE_|CLAUDEPID$|CLAUDECODE$|ANTHROPIC_)/i;
   public static readonly claudeSettingVariables: ReadonlySet<string> = new Set([
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
@@ -3365,6 +3380,22 @@ export class Resources {
 
   public static formatAcpHttpServerUnsupported(provider: string, server: string): string {
     return `${provider} takes no HTTP MCP servers, so TeamRun can't pass it the shared server ${server}.`;
+  }
+
+  public static formatLoopbackHost(port: number): string {
+    return `${Resources.loopbackAddress}:${port}`;
+  }
+
+  public static formatPosixKeyHelper(program: string, script: string, port: number, tokenFile: string): string {
+    return `ELECTRON_RUN_AS_NODE=1 ${Resources.quotePosix(program)} ${Resources.quotePosix(script)} ${port} ${Resources.quotePosix(tokenFile)}`;
+  }
+
+  private static quotePosix(value: string): string {
+    return `'${value.replaceAll("'", "'\\''")}'`;
+  }
+
+  public static formatWindowsKeyHelper(program: string, script: string, port: number, tokenFile: string): string {
+    return `set ELECTRON_RUN_AS_NODE=1&& "${program}" "${script}" ${port} "${tokenFile}"`;
   }
 
   public static formatBearerValue(token: string): string {

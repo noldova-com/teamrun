@@ -1514,6 +1514,7 @@ export class RuntimePartTests {
       ["teamrun.sharedMcpTeammateSet", { serverId: "s1", teammateId: "t1", setting: "on" }],
       ["teamrun.sharedMcpSecretSet", { serverId: "s1", variable: "TOKEN", reference: "teamrun.outsideToken" }],
       ["teamrun.apiKeyCreate", { vendor: "Anthropic", label: "Work", reference: `teamrun.apiKey${"0".repeat(32)}` }],
+      ["teamrun.apiKeyRename", { apiKeyId: "k1", label: "Home" }],
       ["teamrun.apiKeyRemove", { apiKeyId: "k1" }],
       ["teamrun.providerApiKeySet", { providerId: provider.id, apiKeyId: null }],
       ["teamrun.providerCreate", { kind: MentioningAdapter.id, label: "Chosen", profileDir: join(directory.path, "chosen") }]
