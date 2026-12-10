@@ -4522,6 +4522,7 @@ export class ClaudeAdapterTests {
       JSON.stringify([check.authStatus, list.models.map(t => t.id).join(","), result.outcome]));
     Assert.areEqual(JSON.stringify(["", "", "8192"]),
       JSON.stringify([...tokens.map(t => options?.env?.[t]), options?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
+    Assert.isFalse(JSON.stringify(options).includes("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"), JSON.stringify(options?.env));
     Assert.isTrue(tokens.every(t => JSON.stringify(options?.settings).includes(`"${t}":""`)), JSON.stringify(options?.settings));
     Assert.isTrue(JSON.stringify(options?.settings).includes("apiKeyHelper"), JSON.stringify(options?.settings));
     Assert.isFalse(JSON.stringify(options).includes(FixedApiKeys.value));
