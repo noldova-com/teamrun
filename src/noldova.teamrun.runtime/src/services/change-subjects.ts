@@ -275,8 +275,8 @@ export class ChangeSubjects {
     if (Object.isNull(teammate))
       return null;
     const valueOf = (field: string, now: string | null): string | null => reader.hasField(field) ? reader.readNullableString(field) : now;
-    const providerId = valueOf(Resources.providerIdField, teammate.providerId);
-    const provider = Object.isNull(providerId) ? null : await this.providers.findAsync(providerId);
+    const providerId = reader.hasField(Resources.providerIdField) ? reader.readString(Resources.providerIdField) : teammate.providerId;
+    const provider = await this.providers.findAsync(providerId);
     if (Object.isNull(provider) && providerId !== teammate.providerId)
       return null;
 

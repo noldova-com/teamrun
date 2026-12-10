@@ -34,6 +34,7 @@ export { Resources } from "../resources.js";
 export { ChangeView } from "../models/change-view.js";
 export { PermissionTitle } from "../models/permission-title.js";
 export { ServedCall } from "../models/served-call.js";
+export { SharedMcpSavedSignIn } from "../models/shared-mcp-saved-sign-in.js";
 export { TeamRunChange } from "../models/teamrun-change.js";
 export { SubAgentMethod } from "../models/sub-agent-method.js";
 export { TeamRunTool } from "../models/teamrun-tool.js";
