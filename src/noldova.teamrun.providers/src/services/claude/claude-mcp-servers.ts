@@ -63,6 +63,10 @@ export class ClaudeMcpServers {
     }
   }
 
+  public static projectRootOf(folder: string): string {
+    return ClaudeMcpServers.mainRootOf(PersonInstructions.repositoryRoot(realpathSync(folder)));
+  }
+
   private static async readAsync(file: string): Promise<{ readonly user: Record<string, unknown>; readonly projects: Record<string, unknown> }> {
     const text = await ConfigurationText.readAsync(file, t => Resources.formatOwnMcpConfigUnreadable(t), t => Resources.formatOwnMcpConfigTooLarge(t));
     if (Object.isNull(text))
@@ -99,7 +103,7 @@ export class ClaudeMcpServers {
   }
 
   private static projectKeyOf(folder: string): string {
-    return ClaudeMcpServers.mainRootOf(PersonInstructions.repositoryRoot(realpathSync(folder))).replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator);
+    return ClaudeMcpServers.projectRootOf(folder).replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator);
   }
 
   private static mainRootOf(root: string): string {

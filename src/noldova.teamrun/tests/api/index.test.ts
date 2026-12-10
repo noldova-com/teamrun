@@ -140,18 +140,23 @@ export class TeamRunApiTests {
   }
 
   @TestMethod
-  public declaresEverySettingModuleJsonNamesWithTheSendKeyAndOutsideSessionsAsTheirPartsReadThem(): void {
+  public declaresEverySettingModuleJsonNamesWithTheSendKeyClaudeMemoryAndOutsideSessionsAsTheirPartsReadThem(): void {
     const settings = (TeamRunApiTests.read("settings.json") as { readonly settings: readonly Readonly<Record<string, unknown>>[] }).settings;
     const declared = (TeamRunApiTests.read("module.json")["contributes"] as Readonly<Record<string, unknown>>)["settings"];
     const of = (name: string): readonly unknown[] => {
       const setting = settings.find(t => t["name"] === name);
       return [setting?.["default"], setting?.["locality"], setting?.["page"], setting?.["group"]];
     };
-    const sendKey = settings.find(t => t["name"] === "teamrun.sendKey")?.["type"] as { readonly kind: string; readonly options: readonly { readonly value: string }[] } | undefined;
+    const choice = (name: string): { readonly kind: string; readonly options: readonly { readonly value: string; readonly title: string }[] } | undefined =>
+      settings.find(t => t["name"] === name)?.["type"] as { readonly kind: string; readonly options: readonly { readonly value: string; readonly title: string }[] } | undefined;
+    const sendKey = choice("teamrun.sendKey");
+    const memory = choice("teamrun.claudeMemory");
 
     Assert.areEqual(JSON.stringify(declared), JSON.stringify(settings.map(t => t["name"])));
     Assert.areEqual(JSON.stringify(["Choice", ["Enter", "ModEnter"], "Enter", "Device", "TeamRun", "Composer"]),
       JSON.stringify([sendKey?.kind, sendKey?.options.map(t => t.value), ...of("teamrun.sendKey")]));
+    Assert.areEqual(JSON.stringify(["Choice", [["Teammate", "Follow the teammate"], ["Usual", "The usual folder"]], "Teammate", "Shared", "TeamRun", "Teammates and providers"]),
+      JSON.stringify([memory?.kind, memory?.options.map(t => [t.value, t.title]), ...of("teamrun.claudeMemory")]));
     Assert.areEqual(JSON.stringify([[false, "Shared", "TeamRun", "Outside sessions"], [47391, "Shared", "TeamRun", "Outside sessions"]]),
       JSON.stringify([of("teamrun.outsideSessions"), of("teamrun.outsidePort")]));
   }
