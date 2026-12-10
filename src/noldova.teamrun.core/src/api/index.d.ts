@@ -179,6 +179,7 @@ import type {
   ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
+  ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
   OrganizationUpdateParams
@@ -2615,6 +2616,15 @@ export interface IConversationEngine {
    * @throws ServiceException `NotFound` when the chat, the organization or the unit doesn't exist, or the teammate isn't placed there.
    */
   placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
+
+  /**
+   * Resets a teammate's session in a chat, or the chat's default teammate's, as `MethodName.ChatSessionReset` describes it.
+   * @param params The chat, the teammate or `null`, and the resetting turn's token or `null` for the person.
+   * @returns The divider posted in the chat.
+   * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat or the
+   * sender's turn runs in another chat; `Unauthorized` when the sender's turn has ended.
+   */
+  resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
 
   /**
    * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
@@ -5798,6 +5808,19 @@ export declare class Resources {
    * said when it resets.
    */
   public static formatSustainEntryReset(account: string, resetsAt: string | null, now: Date, named: boolean): string;
+
+  /**
+   * The text of a session reset's divider.
+   * @param name The name of the teammate whose session was reset, or `null` for the chat's default teammate.
+   * @param by The name of the teammate that reset it, or `null` for the person.
+   */
+  public static formatSessionReset(name: string | null, by: string | null): string;
+
+  /**
+   * The refusal of a teammate's session reset in a chat other than its turn's.
+   * @param chatId The chat it asked for.
+   */
+  public static formatSessionResetOutsideChat(chatId: string): string;
 
   /**
    * Missing membership diagnostic.
@@ -11126,6 +11149,11 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   public placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
 
   /**
+   * See {@link IConversationEngine.resetSessionAsync}.
+   */
+  public resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
+
+  /**
    * See {@link IConversationEngine.readOrganizationPlaceAsync}.
    */
   public readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
@@ -13354,4 +13382,19 @@ export declare class ParticipantContext {
    * @param continued The reply that stopped at a usage limit, or null.
    */
   public compactedAsync(reply: Message, continued: Message | null): Promise<boolean>;
+
+  /**
+   * Whether the reply's teammate had its session in the reply's chat reset after the reply was created, by a divider later in the chat, so a
+   * turn that was running or queued when the reset landed doesn't save its session.
+   * @param messages The messages to read the chat's later dividers from.
+   * @param reply The reply whose teammate's reset is looked for.
+   */
+  public static isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
+
+  /**
+   * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.
+   * @param message The message to check.
+   * @param teammateId The teammate whose reset is looked for, or null for the default teammate.
+   */
+  public static isResetOf(message: Message, teammateId: string | null): boolean;
 }
