@@ -629,7 +629,8 @@ export class FormatterService {
   }
 
   public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
-    return [message, ...followers].findLast(t => this.isActive(t)) ?? null;
+    const members = [message, ...followers];
+    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }
 
   public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = []): string {

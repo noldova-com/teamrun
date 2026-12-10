@@ -1039,6 +1039,8 @@ describe("FormatterService", () => {
       .map(t => formatter().activityLabel(reply([]), start + 60_000, t === asking ? ReplyActivity.Compacting : null, [t])))
       .toEqual(["Working for 20s", "Thinking… 20s", "Compacting context… 20s", "Waiting for its turn", "Worked for 10s"]);
     expect([formatter().liveOf(reply([]), [done, thinking])?.id, formatter().liveOf(reply([]), [done])]).toEqual(["f2", null]);
+    expect([formatter().liveOf(reply([]), [working, waiting])?.id, formatter().liveOf(reply([]), [done, waiting])?.id]).toEqual(["f1", "f4"]);
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [working, waiting])).toBe("Working for 20s");
   });
 
   it("labels activity with the duration and the step count", () => {
