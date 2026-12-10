@@ -33,9 +33,17 @@ export class ChatCommand extends TeamRunCommand {
     await this.client.requestAsync(MethodName.ConversationListMembers, new ConversationIdParams(chatId).toJson(), signal);
     const printer = new ReplyPrinter(console, chatId, t => this.readRestAsync(t, signal));
     const hear = (payload: JsonValue): void => printer.take(Message.fromJson(payload));
-    using listeners = new DisposableStack();
-    for (const name of [EventName.MessageCreated, EventName.MessageUpdated])
-      listeners.use(console.onEvent(Resources.formatQualifiedName(name), hear));
+    const listeners = [EventName.MessageCreated, EventName.MessageUpdated].map(t => console.onEvent(Resources.formatQualifiedName(t), hear));
+    try {
+      return await this.chatAsync(chatId, values, printer, signal, console);
+    }
+    finally {
+      for (const listener of listeners)
+        listener[Symbol.dispose]();
+    }
+  }
+
+  private async chatAsync(chatId: string, values: CommandValues, printer: ReplyPrinter, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
     const results: JsonValue[] = [];
     for (;;) {
       const line = await console.askAsync(Resources.chatPrompt);
