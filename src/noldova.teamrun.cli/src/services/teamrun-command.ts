@@ -7,7 +7,7 @@
  */
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { CliCommandResult, ICliCommandHandler } from "@noldova/desktop.cli";
+import type { CliCommandResult, ICliCommandConsole, ICliCommandHandler } from "@noldova/desktop.cli";
 
 import { CommandValues } from "./command-values.js";
 import type { RuntimeClient } from "./runtime-client.js";
@@ -21,11 +21,11 @@ export abstract class TeamRunCommand implements ICliCommandHandler {
     this.client = client;
   }
 
-  public handleAsync(values: Readonly<Record<string, JsonValue>>, signal: AbortSignal): Promise<CliCommandResult> {
-    return this.runAsync(new CommandValues(values), signal);
+  public handleAsync(values: Readonly<Record<string, JsonValue>>, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
+    return this.runAsync(new CommandValues(values), signal, console);
   }
 
-  protected abstract runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult>;
+  protected abstract runAsync(values: CommandValues, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult>;
 
   protected static reported(values: Readonly<Record<string, JsonValue | undefined>>): JsonObject {
     return Object.fromEntries(Object.entries(values).filter((t): t is [string, JsonValue] => !Object.isNullOrUndefined(t[1])));

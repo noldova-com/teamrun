@@ -3459,6 +3459,33 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async startsNoQueryForATurnStillTellingItsMemoryWasNotPlacedWhenItShutsDown(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    const provider = host.createProvider("acc-1", "work");
+    const blocked = host.directory.resolve("data", "file");
+    mkdirSync(host.directory.resolve("data"), { recursive: true });
+    writeFileSync(blocked, "not a folder");
+    const request = host.createRequest("Hi", provider);
+    const listener = new RecordingTurnListener();
+    const told = Promise.withResolvers<void>();
+    listener.heldDetail = told.promise;
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    const running = Assert.throwsAsync(() => adapter.runTurn(new TurnRequest(provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false,
+      null, [], null, () => false, SharedMcpValues.none, null, false, null, false, null, [], new TurnMemory(join(blocked, "t1"), true, [])), listener,
+      new AbortController().signal), ProviderStoppedException);
+    await Wait.until(() => listener.details.length === 1, "The turn did not tell that its memory was not placed.");
+
+    await adapter.shutdown();
+    told.resolve();
+
+    Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await running).message);
+    Assert.isTrue(listener.texts[0]?.startsWith(Resources.formatClaudeMemoryUnplaced("").trimEnd()) ?? false, listener.texts.join("\n"));
+    Assert.areEqual(0, host.factory.queries.length);
+    Assert.areEqual(0, adapter.activeRunCount);
+  }
+
+  @TestMethod
   public async startsNoQueryForATurnStillListingTheModelsForItsSpeedWhenItShutsDown(): Promise<void> {
     using host = new ClaudeTestHost();
     const query = new FakeClaudeQuery([]);
