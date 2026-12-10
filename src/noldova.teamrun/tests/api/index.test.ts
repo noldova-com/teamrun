@@ -108,7 +108,7 @@ export class TeamRunApiTests {
   }
 
   @TestMethod
-  public saysChatNeverChatInEveryTextItsDeclarationsHold(): void {
+  public saysChatNeverConversationInEveryTextItsDeclarationsHold(): void {
     const texts = TeamRunApiTests.declarationTexts();
 
     Assert.isTrue(texts.includes("Chat"));
