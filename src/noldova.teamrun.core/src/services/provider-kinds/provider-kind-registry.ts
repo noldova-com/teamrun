@@ -18,6 +18,8 @@ import { Resources } from "../../resources.js";
 export class ProviderKindRegistry {
   private readonly adapters: Map<string, IProviderAdapter> = new Map();
   private readonly toolsByKind: Map<string, IProviderTool> = new Map();
+  private readonly refreshes: Map<string, Promise<boolean>> = new Map();
+  private readonly changeListeners: Set<() => void> = new Set();
 
   public register(adapter: IProviderAdapter, tool: IProviderTool | null = null): void {
     if (this.adapters.has(adapter.descriptor.id))
@@ -53,5 +55,33 @@ export class ProviderKindRegistry {
 
   public tools(): readonly IProviderTool[] {
     return [...this.toolsByKind.values()];
+  }
+
+  public onDescriptorChanged(listener: () => void): void {
+    this.changeListeners.add(listener);
+  }
+
+  public refreshDescriptorAsync(adapter: IProviderAdapter, fresh: boolean): Promise<boolean> {
+    const kind = adapter.descriptor.id;
+    const running = this.refreshes.get(kind);
+    if (!Object.isUndefined(running) && !fresh)
+      return running;
+    const refresh = Object.isUndefined(running) ? this.rebuildAsync(adapter) : running.then(() => this.rebuildAsync(adapter), () => this.rebuildAsync(adapter));
+    this.refreshes.set(kind, refresh);
+    void refresh.catch(() => false).then(() => {
+      if (this.refreshes.get(kind) === refresh)
+        this.refreshes.delete(kind);
+    });
+    return refresh;
+  }
+
+  private async rebuildAsync(adapter: IProviderAdapter): Promise<boolean> {
+    const before = JSON.stringify(adapter.descriptor.toJson());
+    await adapter.refreshDescriptorAsync?.();
+    const changed = JSON.stringify(adapter.descriptor.toJson()) !== before;
+    if (changed)
+      for (const listener of this.changeListeners)
+        listener();
+    return changed;
   }
 }

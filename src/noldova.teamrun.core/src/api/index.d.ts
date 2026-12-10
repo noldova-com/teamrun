@@ -2306,11 +2306,13 @@ export interface IProviderKindsService {
   list(): readonly ProviderKind[];
 
   /**
-   * Lists the registered kinds as `list` does, once each adapter's `refreshDescriptorAsync` has run; the kind list the window reads. A kind
-   * whose refresh fails keeps its last descriptor, and the failure is written to the log.
+   * Lists the registered kinds as `list` does; the kind list the window reads. Each kind's descriptor is rebuilt with the registry's
+   * `refreshDescriptorAsync`, and a change publishes `ProviderKindsChanged`. A kind whose rebuild fails keeps its last descriptor, and
+   * the failure is written to the log.
+   * @param refresh Whether to answer once each descriptor has been rebuilt from a rebuild that starts now, rather than at once.
    * @returns Their descriptors.
    */
-  listAsync(): Promise<readonly ProviderKind[]>;
+  listAsync(refresh: boolean): Promise<readonly ProviderKind[]>;
 
   /**
    * Lists the models a provider reports, optionally through a provider of that provider.
@@ -9480,6 +9482,23 @@ export declare class ProviderKindRegistry {
    * @returns The tools.
    */
   public tools(): readonly IProviderTool[];
+
+  /**
+   * Calls a listener each time a refresh changes a kind's descriptor.
+   * @param listener The listener.
+   */
+  public onDescriptorChanged(listener: () => void): void;
+
+  /**
+   * Rebuilds a kind's descriptor with its adapter's `refreshDescriptorAsync`, one rebuild at a time for each kind. A caller that isn't
+   * after a fresh descriptor joins the rebuild already running; one that is waits for a rebuild that starts after it. A kind whose
+   * adapter has no `refreshDescriptorAsync` keeps its descriptor.
+   * @param adapter The kind's adapter.
+   * @param fresh Whether the caller needs a rebuild that starts after it asked, as one that reads the usual folder does.
+   * @returns Whether the rebuild changed the descriptor.
+   * @throws The adapter's failure; the kind keeps its last descriptor.
+   */
+  public refreshDescriptorAsync(adapter: IProviderAdapter, fresh: boolean): Promise<boolean>;
 }
 
 /**
@@ -9508,7 +9527,7 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * @inheritdoc
    */
-  public listAsync(): Promise<readonly ProviderKind[]>;
+  public listAsync(refresh: boolean): Promise<readonly ProviderKind[]>;
 
   /**
    * @inheritdoc

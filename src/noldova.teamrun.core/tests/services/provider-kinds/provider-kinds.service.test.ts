@@ -350,6 +350,28 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
+  public async registryJoinsARunningRebuildUnlessAskedForAFreshOneWhichRunsAgainOnceTheRunningOneEnds(): Promise<void> {
+    const registry = new ProviderKindRegistry();
+    const adapter = new FakeProviderAdapter();
+    const held = Promise.withResolvers<void>();
+    let calls = 0;
+    adapter.refreshDescriptorAsync = async () => {
+      calls += 1;
+      if (calls === 1)
+        await held.promise;
+    };
+    registry.register(adapter);
+
+    const running = registry.refreshDescriptorAsync(adapter, false);
+    const joined = registry.refreshDescriptorAsync(adapter, false);
+    const fresh = registry.refreshDescriptorAsync(adapter, true);
+    const waiting = calls;
+    held.resolve();
+
+    Assert.areEqual(JSON.stringify([true, 1, false, false, 2]), JSON.stringify([running === joined, waiting, await running, await fresh, calls]));
+  }
+
+  @TestMethod
   public async listsOnlyTheProvidersTeamRunInstallsWithWhereEachStands(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const installation = ProviderKindsServiceTests.register(host);

@@ -98,6 +98,7 @@ import {
   ProviderUpdateParams,
   ProviderKind,
   ProviderKindInstallation,
+  ProviderKindListParams,
   ProviderKindInstallState,
   ProviderIdentity,
   ProviderProfile,
@@ -4300,6 +4301,59 @@ describe("ChatStoreService", () => {
 
       expect(terminals.launches.map(t => [t.request.environment, t.request.command])).toEqual([[{}, "claude auth login"],
         [{ CLAUDE_CONFIG_DIR: "/person/profiles/claude/Work" }, "claude auth login"]]);
+      expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderKindList))
+        .map(t => ProviderKindListParams.fromJson(t.parameters).refresh)).toEqual([false, true, true]);
+    });
+
+    it("signs in with the kinds its own fresh read gave, though a read the kinds' change started answered first with older ones", async () => {
+      const first = new ProviderKind("claude", "Claude Code", true, false, null,
+        new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", "/person/.claude-first", null, {}, {}, ["/person/.claude-first"]));
+      const older = new ProviderKind("claude", "Claude Code", true, false, null,
+        new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", "/person/.claude", null, {}, {}, ["/person/.claude"]));
+      const current = new ProviderKind("claude", "Claude Code", true, false, null,
+        new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", "/person/.claude-new", null, {}, {}, ["/person/.claude-new"]));
+      const fresh = new DeferredResponse();
+      context.answer(MethodName.ProviderKindList, () => [first.toJson()]);
+      context.answer(MethodName.ProviderList, () => [provider("c1", "claude", "/person/.claude-new").toJson()]);
+      context.answer(MethodName.ProviderCheck, () => provider("c1", "claude", "/person/.claude-new", AuthStatus.LoggedIn).toJson());
+      await store.initialize();
+      context.answer(MethodName.ProviderKindList, t => ProviderKindListParams.fromJson(t).refresh ? fresh.promise : [older.toJson()]);
+      const ordinary = context.count(MethodName.ProviderKindList);
+
+      const signIn = store.signInProvider("c1");
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(ordinary + 1));
+      context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(ordinary + 2));
+      await Wait.until(() => expect(store.kinds().at(0)?.profile?.usualFolder).toBe("/person/.claude"));
+      fresh.resolve([current.toJson()]);
+      await Wait.until(() => expect(store.kinds().at(0)?.profile?.usualFolder).toBe("/person/.claude-new"));
+      await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+      terminals.end(0);
+      await signIn;
+      context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(store.kinds().at(0)?.profile?.usualFolder).toBe("/person/.claude"));
+
+      expect(terminals.launches.map(t => t.request.environment)).toEqual([{}]);
+    });
+
+    it("reports a sign-in whose fresh read of the kinds fails after a read the kinds' change started answered, without calling the kinds failed", async () => {
+      const kind = new ProviderKind("claude", "Claude Code", true, false, null,
+        new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", "/person/.claude", null, {}, {}, ["/person/.claude"]));
+      const fresh = new DeferredResponse();
+      context.answer(MethodName.ProviderKindList, t => ProviderKindListParams.fromJson(t).refresh ? fresh.promise : [kind.toJson()]);
+      context.answer(MethodName.ProviderList, () => [provider("c1", "claude", "/person/.claude").toJson()]);
+      await store.initialize();
+      const ordinary = context.count(MethodName.ProviderKindList);
+      const reported: string[] = [];
+
+      const signIn = store.signInProvider("c1", t => reported.push(t));
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(ordinary + 1));
+      context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(ordinary + 2));
+      fresh.reject(new RuntimeRequestException(FailureCode.Disconnected, "The runtime is restarting."));
+      await signIn;
+
+      expect([reported, terminals.launches, store.kindsFailed()]).toEqual([[Resources.signInKindsNotRead], [], false]);
     });
 
     it("leaves the kind's variable to the person's own environment for a provider in one of the person's folders, so the sign-in lands where its turns look", async () => {

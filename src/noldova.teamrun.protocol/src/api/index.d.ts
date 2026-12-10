@@ -813,8 +813,9 @@ export declare enum MethodName {
    */
   ApprovalListPending = "ApprovalListPending",
   /**
-   * Lists the registered kinds. Parameters: none, `null` on the wire. Result:
-   * an array of `ProviderKind`.
+   * Lists the registered kinds. Parameters: `ProviderKindListParams`, or `null`. Result: an array of `ProviderKind`. Without `refresh` it answers at
+   * once with the descriptors the runtime has and rebuilds them in the background, publishing `ProviderKindsChanged` once one changes;
+   * with it, it answers once each has been rebuilt.
    */
   ProviderKindList = "ProviderKindList",
   /**
@@ -11736,6 +11737,38 @@ export declare class ProviderKindParams {
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
    */
   public static fromJson(value: unknown, path?: string): ProviderKindParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ProviderKindList`: whether to wait for each kind's descriptor to be rebuilt from the person's current environment.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ProviderKindListParams {
+  /**
+   * Whether the list waits for each kind's descriptor to be rebuilt, as a sign-in or a sign-out does to know the provider's usual
+   * folder; the first list of a window doesn't, so it never waits for a slow read of the environment.
+   */
+  public readonly refresh: boolean;
+
+  /**
+   * Initializes the parameters.
+   * @param refresh Whether the list waits for each kind's descriptor to be rebuilt; `false` by default.
+   */
+  public constructor(refresh?: boolean);
+
+  /**
+   * Reads the parameters from untrusted JSON carrying the optional `refresh`. A `null` value, a missing `refresh` or a `null` one reads
+   * as `false`, so a client that sends `null`, as every one did before the parameters existed, still gets the list at once.
+   * @throws JsonException when the value isn't an object or `refresh` isn't a boolean; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ProviderKindListParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
