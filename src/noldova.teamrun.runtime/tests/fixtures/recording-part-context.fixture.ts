@@ -58,6 +58,8 @@ export class RecordingPartContext implements IRuntimePartContext {
   public readonly methods: Map<string, IMethodHandler> = new Map();
   public readonly published: Map<string, JsonValue[]> = new Map();
   public readonly openWork: Set<string> = new Set();
+  public readonly awakeAsks: string[] = [];
+  public readonly openAwake: Set<string> = new Set();
   public readonly services: ReadonlyMap<string, object>;
   public readonly requests: ProcessRequest[] = [];
   public settings: IModuleSettings = new DeclaredSettings();
@@ -78,6 +80,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   private readonly views: FakeRuntimeWebViews = RecordingPartContext.viewsWithNone();
   private workEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private workBegun: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private awakeEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly closureListeners: ((closure: ClientClosure) => void | Promise<void>)[] = [];
   private readonly ownServices: Map<string, object> = new Map();
   private readonly lineWaiters: { readonly line: string; readonly resolve: () => void }[] = [];
@@ -130,6 +133,20 @@ export class RecordingPartContext implements IRuntimePartContext {
       this.workEnded.resolve();
       this.workEnded = Promise.withResolvers<void>();
     });
+  }
+
+  public keepAwake(reason: string): WorkItem {
+    this.awakeAsks.push(reason);
+    this.openAwake.add(reason);
+    return new WorkItem(reason, t => {
+      this.openAwake.delete(t.description);
+      this.awakeEnded.resolve();
+      this.awakeEnded = Promise.withResolvers<void>();
+    });
+  }
+
+  public whenAwakeEnds(): Promise<void> {
+    return this.awakeEnded.promise;
   }
 
   public whenWorkEnds(): Promise<void> {
