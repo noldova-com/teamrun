@@ -44,7 +44,8 @@ describe("UsageFormatterService", () => {
     const usage = formatter();
 
     expect([usage.contextPercent(new ContextUsage(86_400, 100_000, null)), usage.compactPercent(new ContextUsage(86_400, 100_000, null))]).toEqual([86, null]);
-    expect([usage.contextPercent(new ContextUsage(250_000, 200_000, 180_000)), usage.compactPercent(new ContextUsage(250_000, 200_000, 180_000))]).toEqual([100, 90]);
+    expect([usage.contextPercent(new ContextUsage(250_000, 200_000, 180_000)), usage.compactPercent(new ContextUsage(250_000, 200_000, 180_000))])
+      .toEqual([100, 90]);
   });
 
   it("says whose session holds how many tokens, and where it compacts only when the provider sends it", () => {
@@ -87,8 +88,10 @@ describe("UsageFormatterService", () => {
 
     expect([stats?.note, rowsOf(stats)]).toEqual([null, ["Tokens in: 260,000", "  From cache: 200,000", "  Written to cache: 10,000", "  New: 50,000",
       "Tokens out: 1,500", "  Reasoning: 600", "Cost: $0.0031", "Context: 42% of 200,000 tokens", "Time worked: 1m 5s", "Model: gpt-5 · high"]]);
-    expect(rowsOf(usage.statsOf(reply(new ReplyUsage(500, null, null, null, null, 120)), null))).toEqual(["Tokens in: 500", "  Written to cache: 120", "  New: 380", "Time worked: 1m 5s"]);
-    expect(rowsOf(usage.statsOf(reply(new ReplyUsage(500, null, null, null, 200)), null))).toEqual(["Tokens in: 500", "  From cache: 200", "  New: 300", "Time worked: 1m 5s"]);
+    expect(rowsOf(usage.statsOf(reply(new ReplyUsage(500, null, null, null, null, 120)), null)))
+      .toEqual(["Tokens in: 500", "  Written to cache: 120", "  New: 380", "Time worked: 1m 5s"]);
+    expect(rowsOf(usage.statsOf(reply(new ReplyUsage(500, null, null, null, 200)), null)))
+      .toEqual(["Tokens in: 500", "  From cache: 200", "  New: 300", "Time worked: 1m 5s"]);
     expect(rowsOf(usage.statsOf(reply(new ReplyUsage(500, 10, null, null)), null))).toEqual(["Tokens in: 500", "Tokens out: 10", "Time worked: 1m 5s"]);
   });
 
@@ -98,7 +101,8 @@ describe("UsageFormatterService", () => {
 
     expect(["claude", "codex", "grok", "copilot"].map(t => rowsOf(usage.statsOf(ofKind(t, cached), null)).find(row => row.includes("New")) ?? null))
       .toEqual(["  New: 0", "  New: 0", null, null]);
-    expect(rowsOf(usage.statsOf(ofKind("grok", cached, null), null)).slice(0, 4)).toEqual(["Tokens in: 1,000", "  From cache: 900", "  Written to cache: 300", "Tokens out: 10"]);
+    expect(rowsOf(usage.statsOf(ofKind("grok", cached, null), null)).slice(0, 4))
+      .toEqual(["Tokens in: 1,000", "  From cache: 900", "  Written to cache: 300", "Tokens out: 10"]);
   });
 
   it("says no token counts were reported when neither tokens in nor out came, and keeps cache and reasoning counts as figures of their own then", () => {
@@ -117,7 +121,8 @@ describe("UsageFormatterService", () => {
       new PlanWindow(PlanWindowName.FiveHour, 12.2, at(22, 13, 5)),
       new PlanWindow(PlanWindowName.MonthlyPremiumRequests, 3, null));
 
-    expect(usage.planLines(windows)).toEqual(["5-hour: 12% used, resets 1:05 PM", "Weekly: 42% used, resets Oct 27, 2026, 2:00 PM", "Monthly premium requests: 3% used, no reset time reported"]);
+    expect(usage.planLines(windows))
+      .toEqual(["5-hour: 12% used, resets 1:05 PM", "Weekly: 42% used, resets Oct 27, 2026, 2:00 PM", "Monthly premium requests: 3% used, no reset time reported"]);
   });
 
   it("writes a reset in Noldova Desktop's time and date-and-time formats, as a 24-hour setting gives them", () => {
@@ -148,7 +153,8 @@ describe("UsageFormatterService", () => {
       const twentyFour = [usage.usedUpLabel(usedUp(at(22, 15, 0))), usage.usedUpLabel(usedUp(at(23, 8, 0)))];
       TimeFormatService.release(context);
 
-      expect(before).toEqual(["Used up, resets 3:00 PM", "Used up, resets Fri 8:00 AM", "Used up, resets Tue 2:00 PM", "Used up, resets Oct 30", "Used up", null, null]);
+      expect(before)
+        .toEqual(["Used up, resets 3:00 PM", "Used up, resets Fri 8:00 AM", "Used up, resets Tue 2:00 PM", "Used up, resets Oct 30", "Used up", null, null]);
       expect(twentyFour).toEqual(["Used up, resets 15:00", "Used up, resets Fri 08:00"]);
     });
 
@@ -292,13 +298,15 @@ describe("UsageFormatterService", () => {
     const claude = plan(new PlanWindow(PlanWindowName.FiveHour, 99.4, null), new PlanWindow(PlanWindowName.Weekly, 30, null), new PlanWindow(PlanWindowName.WeeklyOpus, 99.6, null));
     const premium = plan(new PlanWindow(PlanWindowName.MonthlyPremiumRequests, 42, null), new PlanWindow(PlanWindowName.MonthlyChatRequests, null, null, null, null, true));
 
-    expect(limits(usage, copilot)).toEqual([["Credits month", 0, "0 of 1,000 left", UsageLevel.Critical, "Monthly credits: 1,000 of 1,000 used, no reset time reported"],
+    expect(limits(usage, copilot))
+      .toEqual([["Credits month", 0, "0 of 1,000 left", UsageLevel.Critical, "Monthly credits: 1,000 of 1,000 used, no reset time reported"],
       ["Quota", 0, "0% left", UsageLevel.Critical, "Quota: 100% used, no reset time reported"]]);
     expect(limits(usage, claude).map(t => t[0])).toEqual(["Opus week", "5h"]);
     expect(limits(usage, premium)).toEqual([["Premium", 58, "58% left", UsageLevel.Normal, "Monthly premium requests: 42% used, no reset time reported"],
       ["Chat", null, "Unlimited", UsageLevel.Normal, "Monthly chat requests: Unlimited"]]);
     for (const shown of [copilot, claude, premium])
-      expect(usage.limitsOf(shown).map(t => t.label).join(" ")).toBe(usage.planStatus(shown, "Provider").text.split(" · ").map(t => t.replace(/ [^ ]+$/u, "")).join(" "));
+      expect(usage.limitsOf(shown).map(t => t.label).join(" "))
+        .toBe(usage.planStatus(shown, "Provider").text.split(" · ").map(t => t.replace(/ [^ ]+$/u, "")).join(" "));
   });
 
   it("marks a meter as a warning from a shown 75% and critical from 90%, or from those shares of a count's allowance, and shows an unlimited window or a " +
@@ -315,10 +323,12 @@ describe("UsageFormatterService", () => {
       [11, "11% left", UsageLevel.Warning, "5-hour: 89% used, no reset time reported"], [11, "11% left", UsageLevel.Warning, "5-hour: 89% used, no reset time reported"],
       [10, "10% left", UsageLevel.Critical, "5-hour: 90% used, no reset time reported"], [10, "10% left", UsageLevel.Critical, "5-hour: 90% used, no reset time reported"],
       [0, "0% left", UsageLevel.Critical, "5-hour: 100% used, no reset time reported"]]);
-    expect([0, 222, 225, 267, 270].map(t => counted(t))).toEqual([UsageLevel.Normal, UsageLevel.Normal, UsageLevel.Warning, UsageLevel.Warning, UsageLevel.Critical]);
+    expect([0, 222, 225, 267, 270].map(t => counted(t)))
+      .toEqual([UsageLevel.Normal, UsageLevel.Normal, UsageLevel.Warning, UsageLevel.Warning, UsageLevel.Critical]);
     expect(limits(usage, plan(new PlanWindow(PlanWindowName.Weekly, null, null, 225, 300))))
       .toEqual([["Week", 25, "75 of 300 left", UsageLevel.Warning, "Weekly: 225 of 300 used, no reset time reported"]]);
-    expect(limits(usage, words)).toEqual([["5h", null, "Unlimited", UsageLevel.Normal, "5-hour: Unlimited"], ["Week", null, "12.5 left", UsageLevel.Normal, "Weekly: 12.5 left"]]);
+    expect(limits(usage, words))
+      .toEqual([["5h", null, "Unlimited", UsageLevel.Normal, "5-hour: Unlimited"], ["Week", null, "12.5 left", UsageLevel.Normal, "Weekly: 12.5 left"]]);
   });
 
   it("lists the windows the Limits column doesn't show, in the fixed order, for the account's details", () => {

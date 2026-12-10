@@ -45,9 +45,12 @@ describe("ProviderWizardRow", () => {
   it("says a provider TeamRun installs runs through its own copy, from its installation, with its download's progress and the reason it can't be installed", () => {
     const state = (installation: ProviderKindInstallation): string => read(new ProviderWizardRow(antigravity, null, installation, [], [], false));
 
-    expect(state(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed))).toBe(`${Resources.formatOwnCopyInstalled("Antigravity", null, null)} | true | false | false`);
-    expect(state(new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled))).toBe(`${Resources.formatOwnCopyMissing("Antigravity")} | false | false | true`);
-    expect(state(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 50, 200))).toBe("Installing… 25% | false | true | false");
+    expect(state(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed)))
+      .toBe(`${Resources.formatOwnCopyInstalled("Antigravity", null, null)} | true | false | false`);
+    expect(state(new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled)))
+      .toBe(`${Resources.formatOwnCopyMissing("Antigravity")} | false | false | true`);
+    expect(state(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 50, 200)))
+      .toBe("Installing… 25% | false | true | false");
     expect(state(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 200, 200, null, null, false)))
       .toBe("Installing… setting up | false | true | false");
     expect(state(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Unavailable, "No build for this computer.")))
@@ -62,13 +65,15 @@ describe("ProviderWizardRow", () => {
     const updating = row(new ProviderKindInstallation("claude", ProviderKindInstallState.Installing, null, 50, 200, "2.1.211"));
     const failed = row(new ProviderKindInstallation("claude", ProviderKindInstallState.Installed, "The download failed its check.", 0, 0, "2.1.211", "2.1.212"));
 
-    expect([read(updatable), updatable.canUpdate]).toEqual([`${Resources.formatOwnCopyInstalled("Claude Code", "2.1.211", "2.1.212")} | true | false | false`, true]);
+    expect([read(updatable), updatable.canUpdate])
+      .toEqual([`${Resources.formatOwnCopyInstalled("Claude Code", "2.1.211", "2.1.212")} | true | false | false`, true]);
     expect([read(current), current.canUpdate]).toEqual([`${Resources.formatOwnCopyInstalled("Claude Code", "2.1.212", null)} | true | false | false`, false]);
     expect([read(updating), updating.canUpdate]).toEqual(["Updating… 25% | false | true | false", false]);
     expect([read(failed), failed.canUpdate]).toEqual(["The download failed its check. | true | false | false", true]);
     expect([updatable, updating, failed, row(new ProviderKindInstallation("claude", ProviderKindInstallState.Installing, null, 50, 200))].map(t => t.isUpdating))
       .toEqual([false, true, false, false]);
-    expect(row(new ProviderKindInstallation("claude", ProviderKindInstallState.Installed)).status).toBe(Resources.formatOwnCopyInstalled("Claude Code", "2.1.210", null));
+    expect(row(new ProviderKindInstallation("claude", ProviderKindInstallState.Installed)).status)
+      .toBe(Resources.formatOwnCopyInstalled("Claude Code", "2.1.210", null));
   });
 
   it("can cancel an install TeamRun runs only while that install says it can, and never a tool's install", () => {

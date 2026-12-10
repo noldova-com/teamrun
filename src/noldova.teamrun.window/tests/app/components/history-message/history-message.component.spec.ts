@@ -332,7 +332,8 @@ describe("HistoryMessageComponent", () => {
     link.dispatchEvent(new MouseEvent("click", { button: 0, ctrlKey: true, bubbles: true, cancelable: true }));
     link.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true }));
 
-    expect([context.links, context.linkGestures]).toEqual([Array(3).fill("https://example.com/docs"), [LinkGesture.Plain, LinkGesture.Modified, LinkGesture.Middle]]);
+    expect([context.links, context.linkGestures])
+      .toEqual([Array(3).fill("https://example.com/docs"), [LinkGesture.Plain, LinkGesture.Modified, LinkGesture.Middle]]);
   });
 
   it("shows the person's $ and $$ as typed, a shell command's included, and draws a reply's math", async () => {
@@ -506,7 +507,8 @@ describe("HistoryMessageComponent", () => {
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
     expect(textOf(".activity-chevron")).toBe("keyboard_arrow_down");
     expect(blocks).toHaveLength(1);
-    expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls", "Edit: D:\\other\\a.ts"]);
+    expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent))
+      .toEqual(["> ls", "Edit: D:\\other\\a.ts"]);
     await Wait.until(() => expect(blocks[0]?.querySelector(".step-text strong")?.textContent).toBe("the"), MarkdownWait.coldImport);
     const answer = Required.of([...element().querySelectorAll(".nol-markdown-view")].at(-1));
     expect(answer.textContent?.trim()).toBe("Done.");
@@ -525,7 +527,8 @@ describe("HistoryMessageComponent", () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     fixture.detectChanges();
     await Wait.until(() => expect([...element().querySelectorAll(".nol-markdown-view")].map(t => t.textContent?.trim())).toEqual(["Done."]));
-    expect([element().querySelectorAll(".run-toggle").length, element().querySelector(".activity-toggle")?.getAttribute("aria-expanded")]).toEqual([0, "false"]);
+    expect([element().querySelectorAll(".run-toggle").length, element().querySelector(".activity-toggle")?.getAttribute("aria-expanded")])
+      .toEqual([0, "false"]);
 
     context.changeSetting(Resources.showLastTextOnlySetting, false);
     fixture.detectChanges();
@@ -549,7 +552,8 @@ describe("HistoryMessageComponent", () => {
       .toEqual([[TestBed.inject(FormatterService).activitySummary([new ActivityEntry(Required.of(steps[0]), null)]), "false", "chevron_right"],
         [TestBed.inject(FormatterService).activitySummary([new ActivityEntry(Required.of(steps[2]), null)]), "false", "chevron_right"]]);
     expect(shown.slice(1).map((t, i) => t.top - Required.of(shown[i]).bottom).every(t => t >= -0.5)).toBe(true);
-    expect(Required.of(first?.querySelector(".run-chevron")).getBoundingClientRect().left).toBeGreaterThanOrEqual(Required.of(first?.querySelector(".run-text")).getBoundingClientRect().right);
+    expect(Required.of(first?.querySelector(".run-chevron")).getBoundingClientRect().left)
+      .toBeGreaterThanOrEqual(Required.of(first?.querySelector(".run-text")).getBoundingClientRect().right);
     expect(Math.abs(middleOf(Required.of(first?.querySelector(".run-chevron")).getBoundingClientRect()) - middleOf(Required.of(first?.querySelector(".run-text")).getBoundingClientRect())))
       .toBeLessThanOrEqual(1);
     expect(element().querySelector(".run-toggle strong")).toBeNull();
@@ -563,7 +567,8 @@ describe("HistoryMessageComponent", () => {
 
     await click(last ?? null);
     const block = one("nol-teamrun-activity-block");
-    expect([first?.getAttribute("aria-expanded"), last?.getAttribute("aria-expanded"), last?.querySelector(".run-chevron")?.textContent]).toEqual(["false", "true", "keyboard_arrow_down"]);
+    expect([first?.getAttribute("aria-expanded"), last?.getAttribute("aria-expanded"), last?.querySelector(".run-chevron")?.textContent])
+      .toEqual(["false", "true", "keyboard_arrow_down"]);
     expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
     expect([...block.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Edit: D:\\other\\a.ts"]);
     expect(block.querySelector(".summary")).toBeNull();
@@ -880,7 +885,8 @@ describe("HistoryMessageComponent", () => {
         detail(3, DetailKind.Text, "Over.")], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp));
       await Wait.until(() => expect(shownTexts()).toEqual(["Then this.", "Over."]), MarkdownWait.coldImport);
 
-      expect([first, stepped, ended, [...element().querySelectorAll(".run-toggle")].map(t => t.getAttribute("aria-expanded"))]).toEqual([["false"], [["Now the edit."], ["false", "false"]], ["false", "false"], ["false", "false"]]);
+      expect([first, stepped, ended, [...element().querySelectorAll(".run-toggle")].map(t => t.getAttribute("aria-expanded"))])
+        .toEqual([["false"], [["Now the edit."], ["false", "false"]], ["false", "false"], ["false", "false"]]);
       expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     });
 
@@ -917,7 +923,8 @@ describe("HistoryMessageComponent", () => {
 
       await show(reply(MessageStatus.Completed));
 
-      expect([running, lines(), statsButton()?.getAttribute("aria-label")]).toEqual([[null, "> npm test", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
+      expect([running, lines(), statsButton()?.getAttribute("aria-label")])
+        .toEqual([[null, "> npm test", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
       ChatDetails.release(fresh);
     });
 
@@ -1010,7 +1017,8 @@ describe("HistoryMessageComponent", () => {
       fixture.detectChanges();
       const button = Required.of(statsButton());
 
-      expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")]).toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
+      expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")])
+        .toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
       expectSameBox(box(".nol-message-footer"), footer);
       AppearanceFixture.expectPixels(button.getBoundingClientRect().left, start);
       expectSameBox(box(".nol-message-time"), time);
@@ -1436,7 +1444,8 @@ describe("HistoryMessageComponent", () => {
       const left = (lastFrame.arrived ?? lastFrame.shown) - lastFrame.shown;
       const tails = [0, 1].map(t => timeAt(ended - t) - timeAt(start - t));
       const gap = Math.max(...frames.slice(start - 1, ended + 1).map((t, index, all) => index === 0 ? 0 : t.time - Required.of(all[index - 1]).time));
-      expect(tails.filter(t => t >= (left - 1) * 25 - 5 && t <= left * 25 + gap + burst + 5), `${left} characters took ${tails.join(" or ")} ms`).not.toHaveLength(0);
+      expect(tails.filter(t => t >= (left - 1) * 25 - 5 && t <= left * 25 + gap + burst + 5), `${left} characters took ${tails.join(" or ")} ms`)
+        .not.toHaveLength(0);
       expect(view.querySelectorAll("p")[0]).toBe(paragraphs[0]);
       expect(view.querySelectorAll("p")[1]).toBe(paragraphs[1]);
       expect(view.querySelector("p:last-child")?.textContent).toBe(words.slice(0, 340).trimEnd());
@@ -1507,7 +1516,8 @@ describe("HistoryMessageComponent", () => {
 
     expect(folded).toEqual([[false, false, false], ["Failed", "Failed", "Failed"], 0]);
     expect(errors).toBe(3);
-    expect([status.left >= header.left, status.right <= header.right, Math.abs(status.top + status.height / 2 - (header.top + header.height / 2)) <= 1]).toEqual([true, true, true]);
+    expect([status.left >= header.left, status.right <= header.right, Math.abs(status.top + status.height / 2 - (header.top + header.height / 2)) <= 1])
+      .toEqual([true, true, true]);
   });
 
   it("shows a command its reply's stop cut off as cancelled, not succeeded, with the status inside the step's header", async () => {
@@ -1641,7 +1651,8 @@ describe("HistoryMessageComponent", () => {
     render(running);
     await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
 
-    expect([...element().querySelectorAll(".nol-message-footer-end > *")].map(t => [t.className.includes("cancel"), t.getAttribute("data-nol-placement")])).toEqual([[true, "End"]]);
+    expect([...element().querySelectorAll(".nol-message-footer-end > *")].map(t => [t.className.includes("cancel"), t.getAttribute("data-nol-placement")]))
+      .toEqual([[true, "End"]]);
     expect(element().querySelectorAll(".cancel")).toHaveLength(1);
     expect(element().querySelector(".nol-message-footer-end nol-spinner")).toBeNull();
     expect(textOf(".nol-message-footer .cancel")).toMatch(/Stop$/u);
@@ -1841,7 +1852,8 @@ describe("HistoryMessageComponent", () => {
     await click(element().querySelector(".run-toggle"));
     for (const row of rows())
       await click(row.querySelector(".nol-tool-call-toggle"));
-    const statuses = rows().map(row => [...row.querySelectorAll(":scope .nol-tool-call-children > nol-tool-call .nol-tool-call-status")].map(t => t.textContent?.trim()));
+    const statuses = rows()
+      .map(row => [...row.querySelectorAll(":scope .nol-tool-call-children > nol-tool-call .nol-tool-call-status")].map(t => t.textContent?.trim()));
 
     expect(statuses).toEqual([["Waiting for your answer"], ["Running"]]);
     expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for your answer");
@@ -2141,7 +2153,8 @@ describe("HistoryMessageComponent", () => {
       Required.of(first).compareDocumentPosition(Required.of(second)) & Node.DOCUMENT_POSITION_FOLLOWING;
 
     expect(element().querySelectorAll("nol-teamrun-plan-card")).toHaveLength(1);
-    expect([textOf("nol-teamrun-plan-card .title"), textOf("nol-teamrun-plan-card .progress"), header()?.getAttribute("aria-expanded")]).toEqual(["Plan", "0 of 3", "false"]);
+    expect([textOf("nol-teamrun-plan-card .title"), textOf("nol-teamrun-plan-card .progress"), header()?.getAttribute("aria-expanded")])
+      .toEqual(["Plan", "0 of 3", "false"]);
     expect(element().querySelector("nol-plan")).toBeNull();
     expect(follows(card, paragraph("Done."))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(paragraph("Here's my plan."), card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -2201,7 +2214,8 @@ describe("HistoryMessageComponent", () => {
     await click(approveButton());
 
     await Wait.until(() => expect(context.noticeText()).toContain("The reply has no plan waiting for approval."));
-    expect([context.shownNotices().at(-1)?.title, approveButton()?.getAttribute("aria-disabled")]).toEqual([Resources.chatActionTitles[ChatAction.ApprovePlan], null]);
+    expect([context.shownNotices().at(-1)?.title, approveButton()?.getAttribute("aria-disabled")])
+      .toEqual([Resources.chatActionTitles[ChatAction.ApprovePlan], null]);
   });
 
   it("opens a reply's plan in its block, its text then its checklist, shows the Plans view with that reply, and closes it again", async () => {
@@ -2708,7 +2722,8 @@ describe("HistoryMessageComponent", () => {
     ]));
     const toggles = (): HTMLButtonElement[] => [...element().querySelectorAll<HTMLButtonElement>(".sustain-handover-toggle")];
 
-    expect([...element().querySelectorAll(".sustain-note-text")].map(t => t.textContent)).toEqual([`${moved} ${Resources.sustainShowHandover}`, returned, allOut]);
+    expect([...element().querySelectorAll(".sustain-note-text")].map(t => t.textContent))
+      .toEqual([`${moved} ${Resources.sustainShowHandover}`, returned, allOut]);
     expect(toggles().map(t => [t.textContent, t.getAttribute("aria-expanded"), t.closest(".sustain-note-text") === element().querySelector(".sustain-note-text")]))
       .toEqual([[Resources.sustainShowHandover, "false", true]]);
     expect(element().querySelector(".sustain-handover")).toBeNull();
@@ -3118,7 +3133,8 @@ describe("HistoryMessageComponent", () => {
       expect(textOf(".activity-label")).toBe("Worked for 0s");
       const toggles = [...element().querySelectorAll<HTMLElement>(".run-toggle")];
       const placed = [replyTexts()[0], toggles[0], replyTexts()[1], toggles[1], replyTexts()[2]].map(t => Required.of(t).getBoundingClientRect());
-      expect(toggles.map(t => [t.querySelector(".run-text")?.textContent?.trim(), t.getAttribute("aria-expanded")])).toEqual([["Ran 1 command", "false"], ["Ran 1 command", "false"]]);
+      expect(toggles.map(t => [t.querySelector(".run-text")?.textContent?.trim(), t.getAttribute("aria-expanded")]))
+        .toEqual([["Ran 1 command", "false"], ["Ran 1 command", "false"]]);
       expect(placed.slice(1).every((t, index) => t.top >= Required.of(placed[index]).bottom - 0.5)).toBe(true);
       expect(placed.every(t => Math.abs(t.left - Required.of(placed[0]).left) <= 0.5)).toBe(true);
       expect(rows()).toEqual([]);
@@ -3425,7 +3441,8 @@ describe("HistoryMessageComponent", () => {
 
     beforeEach(async () => {
       const release = new Conversation(id, null, "Release plan", SampleData.timestamp, SampleData.timestamp);
-      context.answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+      context
+        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
       await Wait.until(() => expect(store().loaded()).toBe(true));
     });
 
@@ -3470,7 +3487,8 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("follows the chat's rename after the reply shows, and shows the raw id once the chat is deleted", async () => {
-      context.answer(MethodName.ConversationRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
+      context
+        .answer(MethodName.ConversationRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
       render(replyWith(MessageStatus.Completed, text));
       await Wait.until(() => expect(links()).toEqual(["Release plan"]), MarkdownWait.coldImport);
 
@@ -3629,7 +3647,8 @@ describe("HistoryMessageComponent", () => {
     expect((chartPreview.getBoundingClientRect().top - Required.of(files).getBoundingClientRect().bottom) / rem).toBeCloseTo(1.25, 1);
     expect((graphPreview.getBoundingClientRect().top - chartPreview.getBoundingClientRect().bottom) / rem).toBeCloseTo(0.75, 1);
     expect(context.count(MethodName.WrittenImageRead)).toBe(2);
-    expect(context.parametersOf(MethodName.WrittenImageRead)).toEqual(new WrittenImageReadParams("c1", SampleData.reply.id, "D:\\repo\\out\\chart.png").toJson());
+    expect(context.parametersOf(MethodName.WrittenImageRead))
+      .toEqual(new WrittenImageReadParams("c1", SampleData.reply.id, "D:\\repo\\out\\chart.png").toJson());
 
     Required.of(graphPreview.querySelector<HTMLButtonElement>(".nol-teamrun-image-frame")).click();
     await fixture.whenStable();
@@ -3897,7 +3916,8 @@ describe("HistoryMessageComponent", () => {
     expect(wide.height).toBeLessThanOrEqual(24 * rem + 0.5);
     expect(wide.right).toBeLessThanOrEqual(paragraph.right + 0.5);
     expect([tall.width / rem, tall.height / rem]).toEqual([expect.closeTo(8, 1), expect.closeTo(24, 1)]);
-    expect(images().map(t => Object.isNull(t.querySelector(".nol-teamrun-image-frame, a")) ? t.textContent?.trim() : null)).toEqual([null, null, null, null, "html", null]);
+    expect(images().map(t => Object.isNull(t.querySelector(".nol-teamrun-image-frame, a")) ? t.textContent?.trim() : null))
+      .toEqual([null, null, null, null, "html", null]);
     expect(links().map(t => [t.textContent?.trim(), t.getAttribute("href")])).toEqual([["web", "https://example.com/a.png"],
       ["https://example.com/b.png", "https://example.com/b.png"]]);
     expect(element().querySelectorAll(".nol-markdown-image img:not([src^='data:'])")).toHaveLength(0);
@@ -3908,7 +3928,8 @@ describe("HistoryMessageComponent", () => {
     Required.of(links()[1]).dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true, cancelable: true }));
     const middle = new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true });
     Required.of(links()[1]).dispatchEvent(middle);
-    expect([context.links, context.linkGestures]).toEqual([["https://example.com/a.png", "https://example.com/b.png"], [LinkGesture.Plain, LinkGesture.Middle]]);
+    expect([context.links, context.linkGestures])
+      .toEqual([["https://example.com/a.png", "https://example.com/b.png"], [LinkGesture.Plain, LinkGesture.Middle]]);
     expect(middle.defaultPrevented).toBe(true);
     wideFrame.click();
     await fixture.whenStable();
@@ -3959,8 +3980,10 @@ describe("HistoryMessageComponent", () => {
     expect(context.links).toEqual(["https://example.com/docs"]);
     expect(context.openedDocuments).toEqual([]);
     expect(document.querySelector("nol-teamrun-image-viewer")).toBeNull();
-    expect(context.shownNotices().map(t => new ShownNotice(t.title, t.text, t.severity))).toEqual([new ShownNotice("Couldn't open the file", Resources.formatLinkedFileRefused("x.ts"), NotificationSeverity.Error)]);
-    expect(Resources.formatLinkedFileRefused("x.ts")).toBe("x.ts wasn't opened: a reply's link opens a file in the chat's folder, or elsewhere on this computer by its full path.");
+    expect(context.shownNotices().map(t => new ShownNotice(t.title, t.text, t.severity)))
+      .toEqual([new ShownNotice("Couldn't open the file", Resources.formatLinkedFileRefused("x.ts"), NotificationSeverity.Error)]);
+    expect(Resources.formatLinkedFileRefused("x.ts"))
+      .toBe("x.ts wasn't opened: a reply's link opens a file in the chat's folder, or elsewhere on this computer by its full path.");
   });
 
   const stored = "D:/data/attachments/c1/0192f3a4-7b1c-7cde-8f00-5d6e7f809a1b.txt";
@@ -3996,7 +4019,8 @@ describe("HistoryMessageComponent", () => {
       if (Object.isNull(exists))
         context.fail(MethodName.AttachmentExists, "Core stopped.");
       else
-        context.answer(MethodName.AttachmentExists, t => JSON.stringify(t) === JSON.stringify(new AttachmentReadParams("c1", file.saved).toJson()) ? exists : null);
+        context
+          .answer(MethodName.AttachmentExists, t => JSON.stringify(t) === JSON.stringify(new AttachmentReadParams("c1", file.saved).toJson()) ? exists : null);
       const button = await attached(file.name, file.saved);
 
       await click(button);
@@ -4186,7 +4210,8 @@ describe("HistoryMessageComponent", () => {
       await click(Required.of(link(text)));
 
     await Wait.until(() => expect([context.shownInFolder, context.openedFiles]).toEqual([[folder, folder], [notes]]));
-    expect(context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedPaths.fromJson(t.parameters).paths)).toEqual([[folder, notes], [notes]]);
+    expect(context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedPaths.fromJson(t.parameters).paths))
+      .toEqual([[folder, notes], [notes]]);
     expect(link("the notes")?.querySelector(".nol-file-badge-glyph")?.textContent).not.toBe("folder");
   });
 
@@ -4583,7 +4608,8 @@ describe("HistoryMessageComponent", () => {
       await click(Required.of(element().querySelectorAll<HTMLElement>(".nol-code-block-run")[0]));
       await Wait.until(() => expect(rect(hosts()[0]).bottom).toBeLessThanOrEqual(rect(blocks()[1]).top));
 
-      expect([hosts().length, hosts()[0]?.querySelector(".live")?.firstElementChild === fakes.opened[0]?.element, fakes.opened.length, runs.length]).toEqual([1, true, 1, 2]);
+      expect([hosts().length, hosts()[0]?.querySelector(".live")?.firstElementChild === fakes.opened[0]?.element, fakes.opened.length, runs.length])
+        .toEqual([1, true, 1, 2]);
       expect(rect(hosts()[0]).top).toBeGreaterThanOrEqual(rect(blocks()[0]).bottom);
       fixture.destroy();
       render(SampleData.withStatus(new Message("m9", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running, [detail(0, DetailKind.Text, text)],
@@ -4795,7 +4821,8 @@ describe("HistoryMessageComponent", () => {
       expect(element().querySelectorAll("nol-teamrun-inline-terminal")).toHaveLength(1);
       expect(lint()?.querySelector("nol-teamrun-inline-terminal .live")?.firstElementChild).toBe(fakes.opened[0]?.element);
       await Wait.until(() => expect(lint()?.querySelector(".nol-code-block-run")?.getAttribute("aria-label")).toBe("Run bash command again"));
-      expect(steps().find(t => t.textContent?.includes("npm test") === true)?.querySelector(".nol-code-block-run")?.getAttribute("aria-label")).toBe("Run bash command");
+      expect(steps().find(t => t.textContent?.includes("npm test") === true)?.querySelector(".nol-code-block-run")?.getAttribute("aria-label"))
+        .toBe("Run bash command");
     }
     finally {
       await terminals.removeAsync();
@@ -4838,7 +4865,8 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.expectPixels(rect(frame).height, 32);
     AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(frame).borderTopWidth), AppearanceFixture.measureLook("border-width"));
     expect(rect(frame).left).toBeGreaterThan(rect(paragraph).left);
-    expect(rect(paragraph).left).toBeGreaterThanOrEqual(rect(text).left + Number.parseFloat(style.borderInlineStartWidth) + Number.parseFloat(style.paddingInlineStart) - 0.5);
+    expect(rect(paragraph).left)
+      .toBeGreaterThanOrEqual(rect(text).left + Number.parseFloat(style.borderInlineStartWidth) + Number.parseFloat(style.paddingInlineStart) - 0.5);
     expect(rect(frame).right).toBeLessThanOrEqual(rect(text).right + 0.5);
     expect(rect(holder).top).toBeGreaterThanOrEqual(rect(text).top - 0.5);
     expect(rect(holder).bottom).toBeLessThanOrEqual(rect(text).bottom + 0.5);
@@ -4861,7 +4889,8 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(fakes.opened).toHaveLength(1));
 
       expect(element().querySelectorAll("nol-teamrun-inline-terminal")).toHaveLength(1);
-      expect(ReplyTexts.holding(element(), "npm run lint")?.querySelector("nol-teamrun-inline-terminal .live")?.firstElementChild).toBe(fakes.opened[0]?.element);
+      expect(ReplyTexts.holding(element(), "npm run lint")?.querySelector("nol-teamrun-inline-terminal .live")?.firstElementChild)
+        .toBe(fakes.opened[0]?.element);
       await Wait.until(() => expect(ReplyTexts.holding(element(), "npm run lint")?.querySelector(".nol-code-block-run")?.getAttribute("aria-label")).toBe("Run bash command again"));
       expect(ReplyTexts.holding(element(), "npm test")?.querySelector(".nol-code-block-run")?.getAttribute("aria-label")).toBe("Run bash command");
     }
@@ -4901,7 +4930,8 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.expectPixels(frame.getBoundingClientRect().height, 32);
     AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(frame).borderTopWidth), AppearanceFixture.measureLook("border-width"));
     expect(frame.getBoundingClientRect().left).toBeGreaterThan(paragraph.getBoundingClientRect().left);
-    expect(paragraph.getBoundingClientRect().left).toBeGreaterThanOrEqual(text.getBoundingClientRect().left + Number.parseFloat(style.borderInlineStartWidth) + Number.parseFloat(style.paddingInlineStart) - 0.5);
+    expect(paragraph.getBoundingClientRect().left)
+      .toBeGreaterThanOrEqual(text.getBoundingClientRect().left + Number.parseFloat(style.borderInlineStartWidth) + Number.parseFloat(style.paddingInlineStart) - 0.5);
     expect(frame.getBoundingClientRect().right).toBeLessThanOrEqual(text.getBoundingClientRect().right + 0.5);
     expect(holder.getBoundingClientRect().top).toBeGreaterThanOrEqual(text.getBoundingClientRect().top - 0.5);
     expect(holder.getBoundingClientRect().bottom).toBeLessThanOrEqual(text.getBoundingClientRect().bottom + 0.5);
@@ -4992,7 +5022,8 @@ describe("HistoryMessageComponent", () => {
       const model = [...element().querySelectorAll<HTMLElement>(".nol-message-header > *")].map(t => t.getBoundingClientRect());
       AppearanceFixture.expectPixels(running.left - state.right, Required.of(model[2]).left - Required.of(model[1]).right);
       AppearanceFixture.expectPixels(Math.abs(middleOf(running) - middleOf(box(".nol-message-author"))), 0);
-      expect(getComputedStyle(Required.of(element().querySelector(".nol-teamrun-running-tasks"))).height).toBe(getComputedStyle(Required.of(element().querySelector(".nol-message-header .nol-chip"))).height);
+      expect(getComputedStyle(Required.of(element().querySelector(".nol-teamrun-running-tasks"))).height)
+        .toBe(getComputedStyle(Required.of(element().querySelector(".nol-message-header .nol-chip"))).height);
 
       context.emit(EventName.BackgroundTaskUpdated, Required.of(tasks[0]).withEnd(BackgroundTaskStatus.Stopped, null, SampleData.timestamp).toJson());
       await fixture.whenStable();
@@ -5212,7 +5243,8 @@ describe("HistoryMessageComponent", () => {
       expect(context.count(MethodName.WrittenImageRead)).toBe(1);
       expect(part(".nol-teamrun-image-frame")).toBeNull();
       expect(paragraph.textContent?.replace(/\s+/g, " ").trim()).toBe("Here is the chart inline.");
-      expect([getComputedStyle(loading).color, getComputedStyle(loading).fontSize]).toEqual([getComputedStyle(paragraph).color, getComputedStyle(paragraph).fontSize]);
+      expect([getComputedStyle(loading).color, getComputedStyle(loading).fontSize])
+        .toEqual([getComputedStyle(paragraph).color, getComputedStyle(paragraph).fontSize]);
       expect(rect(loading).left).toBeGreaterThan(rect(paragraph).left);
       expect(rect(loading).bottom).toBeLessThanOrEqual(rect(paragraph).bottom + 0.5);
 
@@ -5627,7 +5659,8 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(heading.getBoundingClientRect().top - shown.top, Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.paddingTop));
       AppearanceFixture.expectPixels(heading.getBoundingClientRect().left - shown.left, Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft));
       AppearanceFixture.expectPixels(Required.of(parts[0]).top - heading.getBoundingClientRect().bottom, AppearanceFixture.measureLook("space-1"));
-      expect([...handover.querySelectorAll(".sustain-handover-part")].map(t => t.textContent)[1]).toBe("Claude's last compaction summary, covering messages 1 to 3");
+      expect([...handover.querySelectorAll(".sustain-handover-part")].map(t => t.textContent)[1])
+        .toBe("Claude's last compaction summary, covering messages 1 to 3");
       for (let index = 0; index < 2; index++) {
         const above = Required.of(parts[index]);
         const below = Required.of(parts[index + 1]);
@@ -5764,7 +5797,9 @@ describe("HistoryMessageComponent", () => {
           fixture.componentRef.setInput("flashStart", start);
           await fixture.whenStable();
           await new Promise(resolve => requestAnimationFrame(resolve));
-          const shown = target.getAnimations({ subtree: true }).filter((t): t is CSSAnimation => t instanceof CSSAnimation && t.animationName.startsWith("nol-message-flash"));
+          const shown = target
+            .getAnimations({ subtree: true })
+            .filter((t): t is CSSAnimation => t instanceof CSSAnimation && t.animationName.startsWith("nol-message-flash"));
           for (const animation of shown)
             animation.pause();
           return shown;
@@ -5783,7 +5818,8 @@ describe("HistoryMessageComponent", () => {
         expect([earlier.length, animations.length]).toEqual([1, 1]);
         expect(gone).toBeGreaterThanOrEqual(400);
         expect(flash.effect?.getComputedTiming().duration).toBe(Resources.flashMilliseconds);
-        expect([element().getAnimations(), paint(getComputedStyle(element()).backgroundColor)[3], getComputedStyle(element()).outlineStyle]).toEqual([[], 0, "none"]);
+        expect([element().getAnimations(), paint(getComputedStyle(element()).backgroundColor)[3], getComputedStyle(element()).outlineStyle])
+          .toEqual([[], 0, "none"]);
         if (Object.isNull(layer))
           expect(target.getBoundingClientRect().width).toBeLessThan(row.getBoundingClientRect().width);
         else {
@@ -5795,14 +5831,16 @@ describe("HistoryMessageComponent", () => {
         AppearanceFixture.expectPixels(Number.parseFloat(drawn().borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
         if (forcedColors === "active") {
           const outline = getComputedStyle(target, layer ?? "::after");
-          expect([flash.animationName, outline.outlineStyle, outline.outlineColor, outline.opacity, outline.borderTopLeftRadius]).toEqual(["nol-message-flash-outline", "solid", highlight, "1",
+          expect([flash.animationName, outline.outlineStyle, outline.outlineColor, outline.opacity, outline.borderTopLeftRadius])
+            .toEqual(["nol-message-flash-outline", "solid", highlight, "1",
             drawn().borderTopLeftRadius]);
           AppearanceFixture.expectPixels(Number.parseFloat(outline.outlineWidth), AppearanceFixture.measureLook("border-width") * 2);
           flash.currentTime = Resources.flashMilliseconds;
           expect(getComputedStyle(target, layer ?? "::after").opacity).toBe("0");
         } else {
           expect(flash.animationName).toBe("nol-message-flash");
-          expect(Math.max(...paint(tint).map((channel, index) => Math.abs(channel - Required.of(paint(drawn().backgroundColor)[index]))))).toBeLessThanOrEqual(1);
+          expect(Math.max(...paint(tint).map((channel, index) => Math.abs(channel - Required.of(paint(drawn().backgroundColor)[index])))))
+            .toBeLessThanOrEqual(1);
           flash.currentTime = Resources.flashMilliseconds;
           expect(paint(drawn().backgroundColor)).toEqual(resting);
         }
@@ -6370,7 +6408,8 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]));
       TestBed.inject(FocusMonitor).focusVia(one("a.nol-markdown-link"), "keyboard");
 
-      expect([chips(), card(), context.dialogs, context.methods.filter(t => t.startsWith("git-github.") && t !== readMethod)]).toEqual([[], null, [], ["git-github.readSignIn"]]);
+      expect([chips(), card(), context.dialogs, context.methods.filter(t => t.startsWith("git-github.") && t !== readMethod)])
+        .toEqual([[], null, [], ["git-github.readSignIn"]]);
     });
 
     it("shows a chip being read by its reference with a muted icon and no card, and fills in its title when the read ends", async () => {
@@ -6456,7 +6495,8 @@ describe("HistoryMessageComponent", () => {
         expect(chip.right).toBeLessThanOrEqual(paragraphOf(pullChip).getBoundingClientRect().right + 1);
         expect([getComputedStyle(textView).textOverflow, textView.scrollWidth > textView.clientWidth]).toEqual(["ellipsis", true]);
         expect(getComputedStyle(one(".nol-link-reference-chip-icon", pullChip)).color).toBe(colorOf(merged));
-        expect(getComputedStyle(one(".nol-link-reference-chip-mark", pullChip)).color).toBe(colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-text-strong)"));
+        expect(getComputedStyle(one(".nol-link-reference-chip-mark", pullChip)).color)
+          .toBe(colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-text-strong)"));
       });
 
       it("keeps the person's own chips inside their bubble's padding, at the kit's chip width, centred on the text's line", async () => {
@@ -6486,7 +6526,8 @@ describe("HistoryMessageComponent", () => {
         expect(pullChip.getBoundingClientRect().width / rem).toBeCloseTo(remsOf("--nol-reference-chip-max-width"), 2);
         expect(parts.map(t => Math.abs(middleOf(t) - middleOf(line)) <= 1)).toEqual([true, true, true]);
         expect(getComputedStyle(one(".nol-link-reference-chip-icon", pullChip)).color).toBe(colorOf(merged));
-        expect(getComputedStyle(one(".nol-link-reference-chip-mark", pullChip)).color).toBe(colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-text-strong)"));
+        expect(getComputedStyle(one(".nol-link-reference-chip-mark", pullChip)).color)
+          .toBe(colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-text-strong)"));
         const paint = getComputedStyle(one(".nol-message-content", bubble)).backgroundColor;
         for (const chip of [issueChip, pullChip]) {
           const text = getComputedStyle(one(".nol-link-reference-chip-text", chip)).color;

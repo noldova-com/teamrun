@@ -111,8 +111,10 @@ describe("TeammatesViewComponent", () => {
     expect(fixture.debugElement.injector.get(ChatStoreService)).toBe(store);
     const teammates = Required.of(element().querySelector(".nol-teamrun-teammates"));
     expect(texts(".nol-configuration-table-heading")).toEqual(["Default teammate", "Teammates"]);
-    expect(texts(".nol-configuration-table-explanation", teammates)).toEqual(["Create and configure teammates here. Add them to a chat using its member strip or an @mention."]);
-    expect(texts("th", teammates)).toEqual([Resources.teammateNameLabel, Resources.connectionColumn, Resources.modelLabel, Resources.effortLabel, String.empty]);
+    expect(texts(".nol-configuration-table-explanation", teammates))
+      .toEqual(["Create and configure teammates here. Add them to a chat using its member strip or an @mention."]);
+    expect(texts("th", teammates))
+      .toEqual([Resources.teammateNameLabel, Resources.connectionColumn, Resources.modelLabel, Resources.effortLabel, String.empty]);
     expect(teammates.querySelectorAll("th")[4]?.getAttribute("aria-label")).toBe(Resources.actionsColumn);
     expect(texts(".nol-teamrun-item-name")).toEqual(["Alice", "Bob", "Offline"]);
     expect(texts(".nol-teamrun-connection")).toEqual(["Codex · Work", "Codex · Work", Resources.unavailableTeammateLabel]);
@@ -430,13 +432,15 @@ describe("TeammatesViewComponent", () => {
     before.resolve(SampleData.catalog([new ProviderModel("gpt-5-mini", "gpt-5-mini", "Fixture", ["high"], true, null, true)]));
     await settle();
 
-    expect([texts(".nol-teamrun-model-note"), row("Alice").querySelector("nol-avatar")?.getAttribute("aria-label")]).toEqual([[], "Alice · Codex · Work · gpt-5 · Deep"]);
+    expect([texts(".nol-teamrun-model-note"), row("Alice").querySelector("nol-avatar")?.getAttribute("aria-label")])
+      .toEqual([[], "Alice · Codex · Work · gpt-5 · Deep"]);
   });
 
   it("shows a teammate saved with a level's id at that level, not as a model the catalog doesn't list", async () => {
     await create(t => {
       data.teammates = [new Teammate("alice", "Alice", null, "a1", data.alice.harness, "flash-medium", null, "t", "t")];
-      t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("flash", "Flash", "", ["flash-low", "flash-medium"], true, null, true, "flash-low", { "flash-low": "Low", "flash-medium": "Medium" })]));
+      t
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("flash", "Flash", "", ["flash-low", "flash-medium"], true, null, true, "flash-low", { "flash-low": "Low", "flash-medium": "Medium" })]));
     });
     await Wait.until(() => expect(context.count(MethodName.ProviderModelCatalog)).toBe(1));
     await settle();
@@ -658,7 +662,8 @@ describe("TeammatesViewComponent", () => {
 
       button(".nol-teamrun-new-chat", row("Offline")).click();
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate))).toEqual(new ConversationCreateParams("p1", null, "offline"));
+      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate)))
+        .toEqual(new ConversationCreateParams("p1", null, "offline"));
       expect(choice()).toEqual(new ComposerSettings("codex", null, null, null, "offline"));
 
       ComposerDefaultService.of(context).remember(new ComposerSettings("claude", "opus", "max", "a2", null, null, "plan"));
@@ -681,7 +686,8 @@ describe("TeammatesViewComponent", () => {
       button(".nol-teamrun-new-chat", row("Offline")).click();
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
       await settle();
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate))).toEqual(new ConversationCreateParams("p1", null, "offline"));
+      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate)))
+        .toEqual(new ConversationCreateParams("p1", null, "offline"));
       expect(choice()).toBeNull();
     });
 

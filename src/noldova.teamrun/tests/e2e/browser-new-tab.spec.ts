@@ -22,7 +22,8 @@ test("a link a page opens in a new tab, by target=\"_blank\", window.open or a m
       await site.pressAsync(app.electronApp, step);
       if (step.button === "middle") {
         const behind = TeamRunApp.tabOf(page, site.behindNameOf(step));
-        await expect(behind, `${step.to} opens behind ${step.from}, named by its address until it shows`).toHaveAttribute("aria-selected", "false", { timeout: 30_000 });
+        await expect(behind, `${step.to} opens behind ${step.from}, named by its address until it shows`)
+          .toHaveAttribute("aria-selected", "false", { timeout: 30_000 });
         await expect(page.locator(`${LinkedSite.FIELD}:visible`), `${step.from} stays shown`).toHaveValue(site.urlOf(step.from));
         await TeamRunApp.selectTabAsync(page, site.behindNameOf(step), site.urlOf(step.to));
       }

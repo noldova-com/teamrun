@@ -143,17 +143,20 @@ describe("DocsShellComponent", () => {
       expect([header.classList.contains("nol-site-header-wide"), footer.classList.contains("nol-site-footer-wide")]).toEqual([false, false]);
       expect([home.getAttribute("href"), home.getAttribute("aria-label"), lockup.querySelector(".nol-site-lockup-name"), lockup.classList.contains("nol-site-lockup-large")])
         .toEqual(["/", "TeamRun home", null, true]);
-      expect(DocsFixture.all(lockup, ".nol-site-lockup-icon").map(t => [t.getAttribute("src"), t.getAttribute("alt")])).toEqual([["/brand/teamrun-glyph-on-light.svg", ""], ["/brand/teamrun-glyph-on-dark.svg", ""]]);
+      expect(DocsFixture.all(lockup, ".nol-site-lockup-icon").map(t => [t.getAttribute("src"), t.getAttribute("alt")]))
+        .toEqual([["/brand/teamrun-glyph-on-light.svg", ""], ["/brand/teamrun-glyph-on-dark.svg", ""]]);
       expect(DocsFixture.one(lockup, ".nol-site-wordmark-size").getAttribute("src")).toBe("/brand/teamrun-wordmark-on-light.svg");
       const footerHome = DocsFixture.one(footer, ".nol-site-lockup-link");
       expect([DocsFixture.one(footer, ".nol-site-wordmark-size").getAttribute("src"), footer.querySelector(".nol-site-lockup-name"), footerHome.getAttribute("href"), footerHome.getAttribute("aria-label"),
         DocsFixture.one(footer, "nol-site-lockup").classList.contains("nol-site-lockup-large")]).toEqual(["/brand/teamrun-wordmark-on-light.svg", null, "/", "TeamRun home", true]);
       expect([version.textContent.trim(), version.getAttribute("href")]).toEqual([`v${released}`, "/changelog"]);
-      expect(linksOf(header, ".nol-site-nav-link")).toEqual([new FrameLink("TeamRun website", "https://teamrun.noldova.com/", null), new FrameLink("Changelog", "/changelog", null)]);
+      expect(linksOf(header, ".nol-site-nav-link"))
+        .toEqual([new FrameLink("TeamRun website", "https://teamrun.noldova.com/", null), new FrameLink("Changelog", "/changelog", null)]);
       expect(DocsFixture.all(header, ".nol-site-social").map(t => [t.getAttribute("aria-label"), t.getAttribute("href")]))
         .toEqual([["GitHub", "https://github.com/noldova-com/teamrun"], ["X", "https://x.com/noldova"]]);
       expect(DocsFixture.one(header, ".nol-site-download").getAttribute("href")).toBe("https://teamrun.noldova.com/download/");
-      expect(DocsFixture.one(footer, ".nol-site-footer-fine-print").textContent.trim()).toBe("Product names and trademarks belong to their owners. TeamRun isn’t affiliated with or endorsed by them.");
+      expect(DocsFixture.one(footer, ".nol-site-footer-fine-print").textContent.trim())
+        .toBe("Product names and trademarks belong to their owners. TeamRun isn’t affiliated with or endorsed by them.");
       expect([DocsFixture.one(header, ".nol-site-skip").getAttribute("href"), DocsFixture.one(host, "main").id]).toEqual(["#nol-docs-main", "nol-docs-main"]);
       expect(DocsFixture.all(footer, ".nol-site-footer-group").map(t => [t.getAttribute("aria-label"),
         ...DocsFixture.all(t, "a").map(u => `${u.textContent.trim() || `[${String(u.getAttribute("aria-label"))}]`}${u.querySelector(".nol-site-footer-link-icon") === null ? "" : "*"} ${String(u.getAttribute("href"))}`)])).toEqual([
@@ -168,7 +171,8 @@ describe("DocsShellComponent", () => {
       const host = await renderSiteAsync("/changelog");
 
       expect(linksOf(DocsFixture.one(host, "nol-site-header"), ".nol-site-nav-link").map(t => t.current)).toEqual([null, "page"]);
-      expect(linksOf(DocsFixture.one(host, "nol-site-footer"), "a.nol-site-footer-link").filter(t => t.current === "page").map(t => t.text)).toEqual(["Changelog"]);
+      expect(linksOf(DocsFixture.one(host, "nol-site-footer"), "a.nol-site-footer-link").filter(t => t.current === "page").map(t => t.text))
+        .toEqual(["Changelog"]);
     });
 
     it("lays the header at the kit's header height across the window at its top, TeamRun's mark at the site's inset outside the content width, its wordmark in its proportions after it, and its parts centered on its line", async () => {
@@ -235,12 +239,14 @@ describe("DocsShellComponent", () => {
       const page = DocsFixture.one(main, ".nol-docs-page").getBoundingClientRect();
 
       expect(main.firstElementChild).toBe(band);
-      expect([header.querySelector("nol-docs-search"), DocsFixture.one(host, "#nol-docs-menu").querySelector("nol-docs-search"), header.classList.contains("nol-site-header-with-search")]).toEqual([null, null, false]);
+      expect([header.querySelector("nol-docs-search"), DocsFixture.one(host, "#nol-docs-menu").querySelector("nol-docs-search"), header.classList.contains("nol-site-header-with-search")])
+        .toEqual([null, null, false]);
       expect(DocsFixture.one(header, ".nol-site-search-button").getBoundingClientRect().width).toBe(0);
       expect([Math.abs(box.left - page.left) / rem, Math.abs(box.right - page.right) / rem].every(t => t <= 0.01)).toBe(true);
       expect([box.height / rem, Number.parseFloat(getComputedStyle(field).borderTopLeftRadius) / rem, Number.parseFloat(getComputedStyle(field).fontSize) / rem])
         .toEqual([expect.closeTo(tokenRem("--nol-docs-search-height"), 3), expect.closeTo(tokenRem("--nol-radius-large"), 3), expect.closeTo(0.9375, 3)]);
-      expect([glyph.left > box.left, glyph.top > box.top, glyph.bottom < box.bottom, Math.abs(glyph.top + glyph.height / 2 - (box.top + box.height / 2)) <= 0.5]).toEqual([true, true, true, true]);
+      expect([glyph.left > box.left, glyph.top > box.top, glyph.bottom < box.bottom, Math.abs(glyph.top + glyph.height / 2 - (box.top + box.height / 2)) <= 0.5])
+        .toEqual([true, true, true, true]);
       expect((DocsFixture.one(main, ".nol-docs-page-title").getBoundingClientRect().top - box.bottom) / rem).toBeCloseTo(tokenRem("--nol-space-6"), 2);
       expect(box.top).toBeGreaterThanOrEqual(header.getBoundingClientRect().bottom);
 
@@ -268,7 +274,8 @@ describe("DocsShellComponent", () => {
         DocsFixture.setMode(mode === "System" ? null : mode);
         const marks = DocsFixture.all(DocsFixture.host(await renderAsync("/")), "nol-site-header img.nol-site-lockup-icon");
 
-        expect(marks.filter(t => t.getBoundingClientRect().width > 0).map(t => [t.getAttribute("src"), getComputedStyle(t).filter])).toEqual([[`/brand/${file}`, "none"]]);
+        expect(marks.filter(t => t.getBoundingClientRect().width > 0).map(t => [t.getAttribute("src"), getComputedStyle(t).filter]))
+          .toEqual([[`/brand/${file}`, "none"]]);
       }
       finally {
         await EmulatedMediaFixture.resetAsync();
@@ -446,7 +453,8 @@ describe("DocsShellComponent", () => {
       probe.remove();
       const labels = DocsFixture.all(nav, "nol-section-header");
 
-      expect(labels.map(t => [getComputedStyle(t).color, Number.parseFloat(getComputedStyle(t).fontSize) / DocsFixture.rem()])).toEqual(Array(labels.length).fill([faint, 0.8125]));
+      expect(labels.map(t => [getComputedStyle(t).color, Number.parseFloat(getComputedStyle(t).fontSize) / DocsFixture.rem()]))
+        .toEqual(Array(labels.length).fill([faint, 0.8125]));
       expect(getComputedStyle(DocsFixture.one(nav, ".nol-docs-menu-link")).color).not.toBe(faint);
     });
 
@@ -454,8 +462,10 @@ describe("DocsShellComponent", () => {
       const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-docs-menu");
       const lists = DocsFixture.all(nav, ".nol-docs-menu-list");
 
-      expect(DocsFixture.all(nav, "nol-section-header").map(t => t.textContent.trim())).toEqual(["Working in chats", "Organization", "Tools", "Providers", "Reference"]);
-      expect(DocsFixture.all(nav, "nol-section-header").map(t => [t.getAttribute("role"), t.getAttribute("aria-level")])).toEqual(Array(5).fill(["heading", "2"]));
+      expect(DocsFixture.all(nav, "nol-section-header").map(t => t.textContent.trim()))
+        .toEqual(["Working in chats", "Organization", "Tools", "Providers", "Reference"]);
+      expect(DocsFixture.all(nav, "nol-section-header").map(t => [t.getAttribute("role"), t.getAttribute("aria-level")]))
+        .toEqual(Array(5).fill(["heading", "2"]));
       expect(nav.firstElementChild).toBe(lists[0]);
       expect(lists.map(t => DocsFixture.all(t, "a").map(u => u.textContent.trim()))).toEqual([
         ["TeamRun", "Getting started", "Install", "Find your way around"],
@@ -477,7 +487,8 @@ describe("DocsShellComponent", () => {
       expect(DocsFixture.one(host, "#nol-docs-menu").firstElementChild?.classList.contains("nol-docs-menu-list")).toBe(true);
       expect(others.map(t => Number.parseFloat(getComputedStyle(t).marginTop))).toEqual(others.map(() => 12));
       expect(others.map(t => t.previousElementSibling?.tagName)).toEqual(others.map(() => "UL"));
-      expect(others.map(t => t.getBoundingClientRect().top - (t.previousElementSibling?.getBoundingClientRect().bottom ?? Number.NaN))).toEqual(others.map(() => expect.closeTo(16, 1)));
+      expect(others.map(t => t.getBoundingClientRect().top - (t.previousElementSibling?.getBoundingClientRect().bottom ?? Number.NaN)))
+        .toEqual(others.map(() => expect.closeTo(16, 1)));
     });
 
     it.each(DocsCatalog.pages.map(t => [t.link, t.title]))("marks only %s's link current on its page, and shows its title as the page's heading and in the tab as Noldova TeamRun's", async (link, title) => {
@@ -607,7 +618,8 @@ describe("DocsShellComponent", () => {
 
     expect(DocsFixture.all(header, ".nol-site-nav-link").map(t => t.getAttribute("href"))).toEqual([`${website}/`, "/changelog"]);
     expect(DocsFixture.one(header, ".nol-site-download").getAttribute("href")).toBe(`${website}/download/`);
-    expect(DocsFixture.all(header, ".nol-site-social").map(t => t.getAttribute("href"))).toEqual(["https://github.com/noldova-com/teamrun", "https://x.com/noldova"]);
+    expect(DocsFixture.all(header, ".nol-site-social").map(t => t.getAttribute("href")))
+      .toEqual(["https://github.com/noldova-com/teamrun", "https://x.com/noldova"]);
     expect(DocsFixture.all(DocsFixture.one(host, "nol-site-footer"), ".nol-site-footer-group a").map(t => t.getAttribute("href"))).toEqual([
       `${website}/download/`, "/", "/changelog", "https://github.com/noldova-com/teamrun", "https://x.com/noldova", "/website-privacy"
     ]);
@@ -865,7 +877,8 @@ describe("DocsShellComponent", () => {
 
       await DocsFixture.untilAsync(() => expect(header.classList.contains("nol-site-header-scrolled")).toBe(true));
       const style = getComputedStyle(header);
-      expect([header.classList.contains("nol-site-header-translucent"), style.backgroundColor, style.backdropFilter]).toEqual([false, resolve(host, "background-color", "var(--nol-window)"), "none"]);
+      expect([header.classList.contains("nol-site-header-translucent"), style.backgroundColor, style.backdropFilter])
+        .toEqual([false, resolve(host, "background-color", "var(--nol-window)"), "none"]);
     });
 
     it("keeps the header at the window's top and the menu below it, a step down beside the page, in front of the page and in the window, wherever the page is scrolled", async () => {
@@ -908,7 +921,8 @@ describe("DocsShellComponent", () => {
 
       expect(box.width / rem).toBeLessThanOrEqual(tokenRem("--nol-site-content-width") + 2 * tokenRem("--nol-site-padding-inline") + 0.01);
       expect(Math.abs(box.left - (document.documentElement.clientWidth - box.right)) / rem).toBeLessThanOrEqual(0.01);
-      expect([Number.parseFloat(style.paddingInlineStart) / rem, Number.parseFloat(style.paddingInlineEnd) / rem]).toEqual([expect.closeTo(inset, 3), expect.closeTo(inset, 3)]);
+      expect([Number.parseFloat(style.paddingInlineStart) / rem, Number.parseFloat(style.paddingInlineEnd) / rem])
+        .toEqual([expect.closeTo(inset, 3), expect.closeTo(inset, 3)]);
       expect(Math.abs(page.left - mainBox.left - Number.parseFloat(mainStyle.paddingInlineStart)) / rem).toBeLessThanOrEqual(0.01);
       expect(Math.abs(mainBox.right - Number.parseFloat(mainStyle.paddingInlineEnd) - page.right) / rem).toBeLessThanOrEqual(0.01);
       expect(DocsFixture.overflowWidth()).toBe(0);
@@ -986,7 +1000,8 @@ describe("DocsShellComponent", () => {
 
       expect([getComputedStyle(menu).overflowY, getComputedStyle(list).overflowY]).toEqual(["auto", "auto"]);
       expect(list.contains(title)).toBe(false);
-      expect([menu.getBoundingClientRect().bottom <= window.innerHeight, DocsFixture.one(host, "nol-docs-on-this-page").getBoundingClientRect().bottom <= window.innerHeight]).toEqual([true, true]);
+      expect([menu.getBoundingClientRect().bottom <= window.innerHeight, DocsFixture.one(host, "nol-docs-on-this-page").getBoundingClientRect().bottom <= window.innerHeight])
+        .toEqual([true, true]);
     });
   });
 });

@@ -49,7 +49,8 @@ describe("Wait", () => {
       await vi.advanceTimersByTimeAsync(10_000);
       const [one, two] = await Promise.all([first, second]);
 
-      expect([one.includes("firstAwait"), one.includes("secondAwait"), two.includes("firstAwait"), two.includes("secondAwait")]).toEqual([true, false, false, true]);
+      expect([one.includes("firstAwait"), one.includes("secondAwait"), two.includes("firstAwait"), two.includes("secondAwait")])
+        .toEqual([true, false, false, true]);
     });
   });
 });

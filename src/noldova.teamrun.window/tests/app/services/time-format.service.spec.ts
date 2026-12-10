@@ -35,7 +35,8 @@ describe("TimeFormatService", () => {
     context.changeSetting("desktop.timeFormat", "h:mm:ss a");
     context.changeSetting("desktop.dateTimeFormat", "MMM d, yyyy, h:mm a");
 
-    expect([before, twentyFourHour, shown()]).toEqual([["1:05 PM", "Oct 22, 2026, 1:05 PM"], ["13:05", "22 Oct 2026, 13:05"], ["1:05:00 PM", "Oct 22, 2026, 1:05 PM"]]);
+    expect([before, twentyFourHour, shown()])
+      .toEqual([["1:05 PM", "Oct 22, 2026, 1:05 PM"], ["13:05", "22 Oct 2026, 13:05"], ["1:05:00 PM", "Oct 22, 2026, 1:05 PM"]]);
     expect(context.watchedSettings).toEqual(["desktop.timeFormat", "desktop.dateTimeFormat"]);
   });
 
@@ -48,9 +49,10 @@ describe("TimeFormatService", () => {
     const before = [times.shortDateTime(at), times.shortDate(at)];
     TimeFormatService.register(context);
 
-    expect([before, short("d MMM yyyy, HH:mm"), short("yyyy-MM-dd HH:mm"), short("EEE, dd/MM/yy 'at' HH:mm"), short("HH:mm, d MMMM yyyy"), short("HH:mm")]).toEqual([
-      ["Oct 22, 1:05 PM", "Oct 22"], ["22 Oct, 13:05", "22 Oct"], ["10-22 13:05", "10-22"], ["22/10 at 13:05", "22/10"], ["13:05, 22 October", "22 October"],
-      ["13:05", "22 Oct"]]);
+    expect([before, short("d MMM yyyy, HH:mm"), short("yyyy-MM-dd HH:mm"), short("EEE, dd/MM/yy 'at' HH:mm"), short("HH:mm, d MMMM yyyy"), short("HH:mm")])
+      .toEqual([
+        ["Oct 22, 1:05 PM", "Oct 22"], ["22 Oct, 13:05", "22 Oct"], ["10-22 13:05", "10-22"], ["22/10 at 13:05", "22/10"], ["13:05, 22 October", "22 October"],
+        ["13:05", "22 Oct"]]);
   });
 
   it("keeps the defaults for a blank or missing format, and goes back to them and stops listening once released", () => {

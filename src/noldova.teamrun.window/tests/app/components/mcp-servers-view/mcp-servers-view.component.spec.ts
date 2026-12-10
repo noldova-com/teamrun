@@ -498,7 +498,8 @@ describe("McpServersViewComponent", () => {
       expect(texts(".nol-teamrun-shared-mcp-on nol-chip:not(.nol-teamrun-shared-mcp-can)", row("tracker"))).toEqual(["GitHub Copilot · Personal"]);
       expect(texts(".nol-teamrun-shared-mcp-can", row("tracker"))).toEqual(["+ 1 can"]);
       expect([row("docs").getAttribute("aria-current"), row("tracker").getAttribute("aria-current")]).toEqual(["true", "false"]);
-      expect([row("docs").getAttribute("aria-label"), row("docs").getAttribute("aria-controls")]).toEqual(["docs, npx docs-mcp --stdio", Resources.sharedMcpDetailsId]);
+      expect([row("docs").getAttribute("aria-label"), row("docs").getAttribute("aria-controls")])
+        .toEqual(["docs, npx docs-mcp --stdio", Resources.sharedMcpDetailsId]);
       expect([details().id, details().getAttribute("role"), details().getAttribute("aria-label")]).toEqual([Resources.sharedMcpDetailsId, "region", "docs"]);
       expect(texts(".nol-teamrun-shared-mcp-command", details())).toEqual(["npx docs-mcp --stdio"]);
       expect(row("docs").classList.contains("nol-teamrun-mcp-row-chosen")).toBe(true);
@@ -816,7 +817,8 @@ describe("McpServersViewComponent", () => {
       context.emitModule("git-github.signInChanged", { state: "SignedOut" });
       await settle();
 
-      expect([unanswered, signedIn, dot()]).toEqual([["nol-teamrun-status-dot-warning"], ["nol-teamrun-status-dot-connected"], ["nol-teamrun-status-dot-warning"]]);
+      expect([unanswered, signedIn, dot()])
+        .toEqual([["nol-teamrun-status-dot-warning"], ["nol-teamrun-status-dot-connected"], ["nol-teamrun-status-dot-warning"]]);
       expect(element().querySelector(".nol-teamrun-add-github-mcp")).toBeNull();
     });
 

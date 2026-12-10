@@ -186,7 +186,8 @@ describe("PanelRequests", () => {
 
     request(PanelName.Chat, SampleData.conversation.id, true);
 
-    expect(context.openedDocuments.map(t => [t.instance, t.title, t.options?.preview])).toEqual([[SampleData.conversation.id, SampleData.conversation.title, false]]);
+    expect(context.openedDocuments.map(t => [t.instance, t.title, t.options?.preview]))
+      .toEqual([[SampleData.conversation.id, SampleData.conversation.title, false]]);
   });
 
   it("refuses an open and a close within the settle time of a key anywhere in the focused window, and not after it", () => {

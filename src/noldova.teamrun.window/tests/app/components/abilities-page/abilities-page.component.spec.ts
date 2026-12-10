@@ -80,9 +80,11 @@ describe("AbilitiesPageComponent", () => {
 
     await Wait.until(() => expect(texts(".nol-settings-group-title")).toEqual(["Chats", "Choices", "Modes and approvals", "In a reply", "Sub-agents and commands", "MCP servers", "Sign-in and install", "/ commands"]));
     expect(element().querySelectorAll(".nol-teamrun-ability")).toHaveLength(Object.values(ProviderAbility).length);
-    expect(texts(".nol-teamrun-ability-group:last-of-type .nol-setting-row-title")).toEqual(["/compact", "Commands the provider lists", "Other built-in commands",
+    expect(texts(".nol-teamrun-ability-group:last-of-type .nol-setting-row-title"))
+      .toEqual(["/compact", "Commands the provider lists", "Other built-in commands",
       "Custom commands, prompts and skills", "/logout"]);
-    expect(new Set([...element().querySelectorAll<HTMLElement>(".nol-teamrun-ability")].map(t => t.dataset["ability"]))).toEqual(new Set(Object.values(ProviderAbility)));
+    expect(new Set([...element().querySelectorAll<HTMLElement>(".nol-teamrun-ability")].map(t => t.dataset["ability"])))
+      .toEqual(new Set(Object.values(ProviderAbility)));
     expect(texts(".nol-setting-row-title", row(ProviderAbility.RunTurn))).toEqual(["Run and stop a turn"]);
     expect(texts("nol-select.nol-teamrun-abilities-kind .nol-select-button")[0]).toContain("Cursor");
   });

@@ -145,7 +145,8 @@ describe("RewindDialogComponent", () => {
   it("gives the fork row's reason when the reply the rewind keeps is from a provider whose table says it can't fork", async () => {
     await create(showing([reply(1, "cursor"), asked(2)]), true, asked(2));
 
-    expect(text()).toBe(`${Resources.rewindRemovedText} Cursor can't rewind within its session: it offers no fork. The next reply starts a fresh one that is told what was said before.`);
+    expect(text())
+      .toBe(`${Resources.rewindRemovedText} Cursor can't rewind within its session: it offers no fork. The next reply starts a fresh one that is told what was said before.`);
   });
 
   it.each([

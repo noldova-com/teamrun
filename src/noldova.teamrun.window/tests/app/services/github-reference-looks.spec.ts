@@ -45,10 +45,11 @@ describe("GitHubReferenceLooks", () => {
 
     expect(chips.map(shown)).toEqual(kinds.map(([kind, state, kindLabel, stateLabel]) => ["octocat/hello-world#42", kindLabel, stateLabel,
       GitHubLooks.of(kind, state)?.icon, true, GitHubLooks.mark, "Fix the greeting", "octocat/hello-world #42"]));
-    expect(chips.map(t => [t.state?.light.color, t.state?.light.background, t.state?.dark.color, t.state?.dark.background])).toEqual(kinds.map(([kind, state]) => {
-      const look = GitHubLooks.of(kind, state);
-      return [look?.light.color, look?.light.background, look?.dark.color, look?.dark.background];
-    }));
+    expect(chips.map(t => [t.state?.light.color, t.state?.light.background, t.state?.dark.color, t.state?.dark.background]))
+      .toEqual(kinds.map(([kind, state]) => {
+        const look = GitHubLooks.of(kind, state);
+        return [look?.light.color, look?.light.background, look?.dark.color, look?.dark.background];
+      }));
     expect(new Set(chips.map(t => t.icon.url)).size).toBe(7);
     expect(chips.filter(t => t.state?.light.color === "#8250DF").map(t => [t.kind, t.state?.label, t.state?.dark.color]))
       .toEqual([["Pull request", "Merged", "#A371F7"], ["Issue", "Closed", "#A371F7"]]);
@@ -85,7 +86,8 @@ describe("GitHubReferenceLooks", () => {
   it("gives each card part of an issue its own GitHub page: the item, the repository, the author and its comments, and no changed files", () => {
     const issue = lookOf(itemOf(ReferenceKind.Issue, ReferenceState.ClosedNotPlanned));
 
-    expect([issue.itemHref, issue.locationHref, issue.authorHref, issue.diffHref, issue.commentsHref]).toEqual(["https://github.com/octocat/hello-world/issues/42",
+    expect([issue.itemHref, issue.locationHref, issue.authorHref, issue.diffHref, issue.commentsHref])
+      .toEqual(["https://github.com/octocat/hello-world/issues/42",
       "https://github.com/octocat/hello-world", "https://github.com/monalisa", null, "https://github.com/octocat/hello-world/issues/42"]);
   });
 

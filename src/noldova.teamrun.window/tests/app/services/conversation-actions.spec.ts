@@ -80,7 +80,8 @@ describe("ConversationActions", () => {
   });
 
   it("names a folder by its last part on either separator, keeping a folder with none", () => {
-    expect(["D:\\docs\\notes", "/home/ann/notes", "/home/ann/", "notes"].map(t => ConversationActions.folderNameOf(t))).toEqual(["notes", "notes", "/home/ann/", "notes"]);
+    expect(["D:\\docs\\notes", "/home/ann/notes", "/home/ann/", "notes"].map(t => ConversationActions.folderNameOf(t)))
+      .toEqual(["notes", "notes", "/home/ann/", "notes"]);
   });
 
   it("opens a chat as a preview document with its place, or kept when asked, marking it as the chat being opened", () => {
@@ -183,14 +184,17 @@ describe("ConversationActions", () => {
 
     const chat = await ConversationActions.start(context, store, "p1", null, () => undefined);
 
-    expect([chat, context.count(MethodName.ConversationCreate), context.count(MethodName.ConversationTouch), context.openedDocuments]).toEqual([null, 0, 0, []]);
+    expect([chat, context.count(MethodName.ConversationCreate), context.count(MethodName.ConversationTouch), context.openedDocuments])
+      .toEqual([null, 0, 0, []]);
   });
 
   it("starts a new chat when an empty chat's composer gets a draft while its members are listed", async () => {
     let isFresh = true;
     const members = new HeldAnswer();
     CommandTargetsService.of(context).provideComposer("c1", () => undefined, () => isFresh);
-    context.answer(MethodName.ConversationListEmpty, () => [SampleData.conversation.toJson()]).answer(MethodName.ConversationListMembers, () => members.promise);
+    context
+      .answer(MethodName.ConversationListEmpty, () => [SampleData.conversation.toJson()])
+      .answer(MethodName.ConversationListMembers, () => members.promise);
 
     const started = ConversationActions.start(context, store, "p1");
     await Wait.until(() => expect(context.count(MethodName.ConversationListMembers)).toBeGreaterThan(0));

@@ -86,7 +86,8 @@ describe("TeamRunSearchSources", () => {
     expect(context.parametersOf(MethodName.ChatFind)).toEqual({ query: "TERM", limit: Resources.searchLimit });
 
     await answer.results[0]?.openAsync();
-    expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c2", title: "Terminal tab freezes on Windows", options: { breadcrumb: ["repo"] } }]);
+    expect(context.openedDocuments)
+      .toEqual([{ name: "teamrun.conversation", instance: "c2", title: "Terminal tab freezes on Windows", options: { breadcrumb: ["repo"] } }]);
     context.emit(EventName.ConversationDeleted, new ConversationIdParams("c2").toJson());
     const later = await sources().chats.searchAsync("term", signal);
     await answer.results[0]?.openAsync();

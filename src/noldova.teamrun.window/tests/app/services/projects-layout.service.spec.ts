@@ -81,8 +81,10 @@ describe("ProjectsLayoutService", () => {
     layout.toggleProject("p2");
 
     await Wait.until(() => expect(saves).toHaveLength(6));
-    expect(saves.map(t => ProjectsLayout.fromJson(t).pinnedConversations)).toEqual([["c1"], ["c1", "c2"], ["c2", "c1"], ["c2", "c1"], ["c2", "c1"], ["c2", "c1"]]);
-    expect(saves.at(-1)).toEqual({ collapsedProjects: ["p2"], pinnedChats: ["c2", "c1"], projectOrder: ["p2", "p1"], chatOrder: { p1: ["c3"] }, collapsedGroups: [] });
+    expect(saves.map(t => ProjectsLayout.fromJson(t).pinnedConversations))
+      .toEqual([["c1"], ["c1", "c2"], ["c2", "c1"], ["c2", "c1"], ["c2", "c1"], ["c2", "c1"]]);
+    expect(saves.at(-1))
+      .toEqual({ collapsedProjects: ["p2"], pinnedChats: ["c2", "c1"], projectOrder: ["p2", "p1"], chatOrder: { p1: ["c3"] }, collapsedGroups: [] });
     expect(layout.layout().isProjectCollapsed("p2")).toBe(true);
   });
 

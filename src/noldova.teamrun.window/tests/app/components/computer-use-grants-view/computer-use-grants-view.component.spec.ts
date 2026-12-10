@@ -136,7 +136,8 @@ describe("ComputerUseGrantsViewComponent", () => {
     await Wait.until(() => expect(loaded(2)).toBe(true));
 
     expect(rows().map(t => texts(".nol-teamrun-grant-app-name", t)[0])).toEqual(["The screen", "com.example.mail", "Notes", "Paint"]);
-    expect(rows().map((_, t) => revokeButton(t).getAttribute("aria-label"))).toEqual(["Revoke the screen", "Revoke com.example.mail", "Revoke Notes", "Revoke Paint"]);
+    expect(rows().map((_, t) => revokeButton(t).getAttribute("aria-label")))
+      .toEqual(["Revoke the screen", "Revoke com.example.mail", "Revoke Notes", "Revoke Paint"]);
     expect(rows().map((_, t) => icon(t)?.getAttribute("src") ?? null)).toEqual([null, null, `data:image/png;base64,${pixel}`, null]);
     expect(icon(2)?.getAttribute("alt")).toBe("");
     expect(rows().map(t => t.querySelectorAll(".nol-teamrun-grant-icon").length)).toEqual([1, 1, 1, 1]);

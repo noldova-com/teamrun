@@ -87,7 +87,8 @@ describe("BrowserStep", () => {
       "Didn't type into an element · the page changed before the typing, so nothing was typed",
       "Didn't type into an element · you denied it"
     ]);
-    expect([step("browser_type", { element: { isSecret: true } }).isSecret, step("browser_type", { element: { isSecret: "yes" } }).isSecret]).toEqual([true, false]);
+    expect([step("browser_type", { element: { isSecret: true } }).isSecret, step("browser_type", { element: { isSecret: "yes" } }).isSecret])
+      .toEqual([true, false]);
   });
 
   it("names a pressed key, and a read of the page by what it read", () => {

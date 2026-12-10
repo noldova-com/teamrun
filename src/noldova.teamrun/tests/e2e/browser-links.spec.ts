@@ -140,7 +140,9 @@ test("Settings' Browser Links page lines up with Settings' other pages and keeps
   }
 
   await page.setViewportSize(WINDOW_MINIMUM);
-  await expect.poll(() => columnOverflowOf(page, column), { message: `the column settles inside the window at its ${WINDOW_MINIMUM.width}px minimum`, ...TeamRunApp.pollOf() }).toBeLessThanOrEqual(ElementBox.TOLERANCE_REM);
+  await expect
+    .poll(() => columnOverflowOf(page, column), { message: `the column settles inside the window at its ${WINDOW_MINIMUM.width}px minimum`, ...TeamRunApp.pollOf() })
+    .toBeLessThanOrEqual(ElementBox.TOLERANCE_REM);
   const outside: string[] = [];
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look.colorScheme, forcedColors: look.forcedColors });
@@ -156,7 +158,8 @@ test("Settings' Browser Links page lines up with Settings' other pages and keeps
     }
   }
   await page.emulateMedia({ colorScheme: null, forcedColors: null });
-  expect(outside, `at the window's ${WINDOW_MINIMUM.width}px minimum, every control stays inside its row, each row inside the column and the column inside the window`).toEqual([]);
+  expect(outside, `at the window's ${WINDOW_MINIMUM.width}px minimum, every control stays inside its row, each row inside the column and the column inside the window`)
+    .toEqual([]);
 
   expect(app.unexpectedFailures).toEqual([]);
 });

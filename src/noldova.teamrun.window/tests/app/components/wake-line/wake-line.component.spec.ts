@@ -231,7 +231,8 @@ describe("WakeLineComponent", () => {
     PartReads.one(part.root, ".wake-replies a.nol-markdown-link").click();
 
     await Wait.until(() => expect(part.context.openedDocuments.length).toBe(opened + 1));
-    expect([PartReads.text(part.root, ".wake-replies .wake-reply-markdown"), part.context.links]).toEqual(["Moved it to chat Release plan, not 0192e4f0-7c1a-7b2e-9d3f-000000000000.", []]);
+    expect([PartReads.text(part.root, ".wake-replies .wake-reply-markdown"), part.context.links])
+      .toEqual(["Moved it to chat Release plan, not 0192e4f0-7c1a-7b2e-9d3f-000000000000.", []]);
   });
 
   it("opens and closes on the state its row hands it, and leaves the store's remembered state alone", async () => {

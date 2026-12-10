@@ -102,7 +102,8 @@ describe("ChatGitRoots", () => {
 
   it("gives the chat's extra folders after the written ones and its folder, each once, and follows a folder added to the chat", async () => {
     await create();
-    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\docs", "D:\\repo", "D:\\elsewhere"], SampleData.timestamp).toJson());
+    context
+      .answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\docs", "D:\\repo", "D:\\elsewhere"], SampleData.timestamp).toJson());
     provide();
     await Wait.until(() => expect(roots()).toEqual(["D:\\elsewhere", "D:\\repo\\src", "D:\\repo"]));
 
@@ -119,7 +120,8 @@ describe("ChatGitRoots", () => {
     await create("c2");
     context.answerModule(GitNames.scanRepositoriesMethod, t => {
       const folder = GitFolderParams.fromJson(t).folder;
-      return (folder === SampleData.project.rootPath ? new GitRepositoryScan(ScanEnd.Complete, []) : new GitRepositoryScan(ScanEnd.Repository, [folder])).toJson();
+      return (folder === SampleData.project.rootPath ? new GitRepositoryScan(ScanEnd.Complete, []) : new GitRepositoryScan(ScanEnd.Repository, [folder]))
+        .toJson();
     }).answer(MethodName.ChatFolderAdd, u => {
       const params = ChatFolderAttachParams.fromJson(u);
       return (params.chatId === "c1" ? SampleData.conversation : second).withExtraFolders([params.folder], SampleData.timestamp).toJson();
@@ -150,7 +152,8 @@ describe("ChatGitRoots", () => {
     context.answerModule(GitNames.scanRepositoriesMethod, t => {
       const folder = GitFolderParams.fromJson(t).folder;
       if (folder === SampleData.project.rootPath)
-        return (repository ? new GitRepositoryScan(ScanEnd.Repository, [folder]) : new GitRepositoryScan(ScanEnd.Complete, ["D:\\repo\\api", "D:\\repo\\web"])).toJson();
+        return (repository ? new GitRepositoryScan(ScanEnd.Repository, [folder]) : new GitRepositoryScan(ScanEnd.Complete, ["D:\\repo\\api", "D:\\repo\\web"]))
+          .toJson();
 
       return new GitRepositoryScan(ScanEnd.Repository, [folder.split("\\").slice(0, 2).join("\\")]).toJson();
     }).answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\context"], SampleData.timestamp).toJson());
