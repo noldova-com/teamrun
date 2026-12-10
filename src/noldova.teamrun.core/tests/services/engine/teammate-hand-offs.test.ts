@@ -962,7 +962,8 @@ export class TeammateHandOffsTests {
     await host.engine.waitForIdle();
     const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
 
-    Assert.areEqual(`${builder.id}:${reviewer.id}|${reviewer.id}:`, replies.map(t => `${t.teammateId ?? "none"}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
+    Assert.areEqual(`${builder.id}:${reviewer.id}|${reviewer.id}:`,
+      replies.map(t => `${t.teammateId ?? "none"}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
   }
 
   private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
