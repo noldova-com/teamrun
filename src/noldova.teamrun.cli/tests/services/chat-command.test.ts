@@ -125,19 +125,20 @@ export class ChatCommandTests {
   }
 
   @TestMethod
-  public async readsTheDetailsAnEndedReplyLeftOutBeforePrintingThem(): Promise<void> {
+  public async readsTheEarlierDetailsAnEndedReplyLeftOutBeforePrintingThem(): Promise<void> {
     const console = new ScriptedConsole(["Go"]);
     const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Completed, []).withDetails([], true)]
     ]]);
-    const pages = [ChatCommandTests.reply("m2", MessageStatus.Completed, [ChatCommandTests.text(1, "one")]).withDetails([ChatCommandTests.text(1, "one")], true).toJson(),
-      ChatCommandTests.reply("m2", MessageStatus.Completed, []).withDetails([ChatCommandTests.text(2, "two")], true).toJson(), null];
+    const pages = [ChatCommandTests.reply("m2", MessageStatus.Completed, []).withDetails([ChatCommandTests.text(2, "two")], true).toJson(),
+      ChatCommandTests.reply("m2", MessageStatus.Completed, []).withDetails([ChatCommandTests.text(1, "one")], true).toJson(), null];
     context.answer("teamrun.messageDetailsPage", () => pages.shift() ?? null);
 
     await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
 
     Assert.areEqual("Note one|Chat GPT:|one|two", console.lines.join("|"));
-    Assert.areEqual("null 1 2", context.payloadsOf("teamrun.messageDetailsPage").map(t => String(MessageDetailsPageParams.fromJson(t).afterSequence)).join(" "));
+    Assert.areEqual("null 2 1",
+      context.payloadsOf("teamrun.messageDetailsPage").map(t => String(MessageDetailsPageParams.fromJson(t).beforeSequence)).join(" "));
   }
 
   @TestMethod

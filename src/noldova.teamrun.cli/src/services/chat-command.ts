@@ -70,13 +70,14 @@ export class ChatCommand extends TeamRunCommand {
 
   private async readRestAsync(message: Message, signal: AbortSignal): Promise<Message> {
     let details = message.details;
-    for (let read = message; read.hasLaterDetails;) {
-      const params = new MessageDetailsPageParams(message.id, details.at(-1)?.sequence ?? null);
+    for (let read = message; read.hasEarlierDetails;) {
+      const first = details.at(0);
+      const params = new MessageDetailsPageParams(message.id, Object.isUndefined(first) ? null : first.sequence);
       const page = await this.client.requestAsync(MethodName.MessageDetailsPage, params.toJson(), signal);
       if (Object.isNull(page))
         break;
       read = Message.fromJson(page);
-      details = [...details, ...read.details];
+      details = [...read.details, ...details];
     }
     return message.withDetails(details);
   }

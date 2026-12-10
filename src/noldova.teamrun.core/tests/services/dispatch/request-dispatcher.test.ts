@@ -898,7 +898,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async readsEveryKindOfDetailAfterASequenceOrFromTheFirst(): Promise<void> {
+  public async readsEveryKindOfDetailBeforeASequenceOrFromTheLast(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync(await host.openProjectAsync());
     const details = [DetailKind.Text, DetailKind.Command, DetailKind.Text].map((t, index) => new MessageDetail(index, t, `step ${index}`, null, "t"));
@@ -906,10 +906,10 @@ export class RequestDispatcherTests {
     await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, details, provenance, "t", "t", null));
 
     Assert.areEqual("reply false [0,1,2]", await RequestDispatcherTests.detailsPageOf(host, null));
-    Assert.areEqual("reply false [1,2]", await RequestDispatcherTests.detailsPageOf(host, 0));
-    Assert.areEqual("reply false []", await RequestDispatcherTests.detailsPageOf(host, 2));
+    Assert.areEqual("reply false [0,1]", await RequestDispatcherTests.detailsPageOf(host, 2));
+    Assert.areEqual("reply false []", await RequestDispatcherTests.detailsPageOf(host, 0));
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsPage, new MessageDetailsPageParams("missing", null).toJson()));
-    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageDetailsPage, { messageId: "reply", afterSequence: -1 }));
+    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.MessageDetailsPage, { messageId: "reply", beforeSequence: -1 }));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
   }
 
@@ -2246,9 +2246,10 @@ export class RequestDispatcherTests {
       host.events, null, null, host.tasks, null, null, null, null, host.computerUseGrants, null, null, log);
   }
 
-  private static async detailsPageOf(host: CoreHost, afterSequence: number | null): Promise<string> {
-    const message = Message.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsPage, new MessageDetailsPageParams("reply", afterSequence).toJson()));
-    return `${message.id} ${String(message.hasLaterDetails)} [${message.details.map(t => t.sequence).join(",")}]`;
+  private static async detailsPageOf(host: CoreHost, beforeSequence: number | null): Promise<string> {
+    const params = new MessageDetailsPageParams("reply", beforeSequence);
+    const message = Message.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsPage, params.toJson()));
+    return `${message.id} ${String(message.hasEarlierDetails)} [${message.details.map(t => t.sequence).join(",")}]`;
   }
 
   private static async succeed(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {

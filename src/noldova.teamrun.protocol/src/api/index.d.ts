@@ -786,9 +786,9 @@ export declare enum MethodName {
    */
   MessageDetailsAfter = "MessageDetailsAfter",
   /**
-   * Reads one message with its details, of every kind, after a sequence or from the first, using MessageDetailsPageParams, or null
-   * after deletion; a reply over 1 MB keeps its details from the oldest and sets `hasLaterDetails`, so a reader asks again after
-   * the last sequence it got.
+   * Reads one message with its latest details, of every kind, before a sequence or from the last, using MessageDetailsPageParams, or
+   * null after deletion; a reply over 1 MB keeps its latest details and sets `hasEarlierDetails`, so a reader asks again before
+   * the first sequence it got.
    */
   MessageDetailsPage = "MessageDetailsPage",
   /**
@@ -5231,7 +5231,7 @@ export declare class Message {
    * some sequence, and `MessageDetailsPage` reads the rest after the last one it holds. False for a whole message; omitted from
    * JSON when false.
    */
-  public readonly hasLaterDetails: boolean;
+  public readonly hasEarlierDetails: boolean;
   /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
@@ -5299,7 +5299,7 @@ export declare class Message {
    * waiting for its turn, and for one that ended before it ran.
    * @param endedAt ISO 8601 timestamp when the message reached an ended status, `null` while open.
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
-   * @param hasLaterDetails Whether the runtime cut the message's later details off; false by default.
+   * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5326,7 +5326,7 @@ export declare class Message {
     teammateName?: string | null,
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
-    hasLaterDetails?: boolean);
+    hasEarlierDetails?: boolean);
 
   /**
    * The chat's id, by its earlier name.
@@ -5384,10 +5384,10 @@ export declare class Message {
   /**
    * A copy with these details in place of the message's own.
    * @param details The details.
-   * @param hasLaterDetails Whether details after these were cut off; false by default.
+   * @param hasEarlierDetails Whether details before these were cut off; false by default.
    * @returns The copy.
    */
-  public withDetails(details: readonly MessageDetail[], hasLaterDetails?: boolean): Message;
+  public withDetails(details: readonly MessageDetail[], hasEarlierDetails?: boolean): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -10670,7 +10670,7 @@ export declare class ApprovalPendingParams {
 }
 
 /**
- * Parameters of `MessageDetailsPage`: where to read on in a message the runtime cut by its details.
+ * Parameters of `MessageDetailsPage`: where to read back in a message the runtime cut by its details.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -10682,33 +10682,33 @@ export declare class MessageDetailsPageParams {
   public readonly messageId: string;
 
   /**
-   * The last detail sequence the reader holds, whose later details are read, or `null` to read from the first.
+   * The first detail sequence the reader holds, whose earlier details are read, or `null` to read from the last.
    */
-  public readonly afterSequence: number | null;
+  public readonly beforeSequence: number | null;
 
   /**
    * Initializes the parameters.
    * @param messageId The `Message` id.
-   * @param afterSequence The last detail sequence the reader holds, or `null`.
+   * @param beforeSequence The first detail sequence the reader holds, or `null`.
    * @throws ArgumentException when `messageId` is blank.
-   * @throws ArgumentOutOfRangeException when `afterSequence` is not null and not a non-negative integer.
+   * @throws ArgumentOutOfRangeException when `beforeSequence` is not null and not a non-negative integer.
    */
-  public constructor(messageId: string, afterSequence: number | null);
+  public constructor(messageId: string, beforeSequence: number | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `messageId` and `afterSequence`.
+   * @param value The untrusted value, expected to carry `messageId` and `beforeSequence`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type; the exception names the
    * field's path.
-   * @throws ArgumentOutOfRangeException when `afterSequence` is out of range.
+   * @throws ArgumentOutOfRangeException when `beforeSequence` is out of range.
    */
   public static fromJson(value: unknown, path?: string): MessageDetailsPageParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `messageId` and `afterSequence`.
+   * @returns The object with `messageId` and `beforeSequence`.
    */
   public toJson(): JsonObject;
 }

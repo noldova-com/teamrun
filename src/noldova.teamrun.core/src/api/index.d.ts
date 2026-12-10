@@ -1661,10 +1661,10 @@ export interface IMessagesService {
    */
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
   /**
-   * Reads a message with its details after a sequence, or from the first, straight from the stored row, so each page of a large reply
-   * reads only its own details: those whose stored JSON before them totals under `Resources.messagePageLength` (protocol), at least
-   * one, with `hasLaterDetails` set when more follow.
-   * @param params The message id and the last detail sequence the reader holds, or `null`.
+   * Reads a message with its details before a sequence, or from the last, straight from the stored row, so each page of a large reply
+   * reads only its own details: the latest whose stored JSON after them totals under `Resources.messagePageLength` (protocol), at least
+   * one, with `hasEarlierDetails` set when more precede them.
+   * @param params The message id and the first detail sequence the reader holds, or `null`.
    * @param transaction The transaction to read in, or the connection.
    * @returns The message with that page of its details, or `null` when it does not exist.
    */
