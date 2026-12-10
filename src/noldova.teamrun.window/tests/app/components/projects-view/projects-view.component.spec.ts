@@ -2237,7 +2237,6 @@ describe("ProjectsViewComponent", () => {
     { look: "forced colors", mode: ThemeMode.Light, forcedColors: "active" }
   ])("in $look", ({ mode, forcedColors }) => {
     const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
-    const headerSpace = (): number => AppearanceFixture.measureLook("section-header-space-above");
     const box = (target: Element): DOMRect => target.getBoundingClientRect();
     const closeInset = (): number => AppearanceFixture.measureLook("pill-padding") + (AppearanceFixture.measureLook("icon") - AppearanceFixture.measureLook("tab-action-slot")) / 2;
 
@@ -2401,21 +2400,21 @@ describe("ProjectsViewComponent", () => {
       AppearanceFixture.expectPixels(box(showMore).height, AppearanceFixture.measureLook("tree-row-height"));
     });
 
-    it("sets Organizations' top a section header's space under Open folder, as Pinned's top is under Open folder, and the action rows' gap under the pins", async () => {
+    it("sets Organizations' top the rows' gap under Open folder, as Pinned's top is under Open folder and Organizations' top under the pins", async () => {
       await create();
       const header = (label: string): HTMLElement => find<HTMLElement>("nol-section-header", label);
       const openFolder = action(Resources.openProjectLabel);
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-      AppearanceFixture.expectPixels(box(header(Resources.organizationsTitle)).top - box(openFolder).bottom, headerSpace());
+      AppearanceFixture.expectPixels(box(header(Resources.organizationsTitle)).top - box(openFolder).bottom, rowGap());
 
       await choose(conversationRow(second.title), Resources.pinLabel);
 
-      AppearanceFixture.expectPixels(box(header(Resources.pinnedTitle)).top - box(openFolder).bottom, headerSpace());
+      AppearanceFixture.expectPixels(box(header(Resources.pinnedTitle)).top - box(openFolder).bottom, rowGap());
       AppearanceFixture.expectPixels(box(header(Resources.organizationsTitle)).top - box(part(element(), ".nol-teamrun-pins")).bottom, rowGap());
     });
 
-    it("stands each section header the action rows' gap and pitch under the row or header above, collapsed or expanded, and the first a section header's space under the actions",
+    it("stands each section header the rows' gap and pitch under the row or header above, collapsed or expanded, the first under the actions too",
       async () => {
         conversations = [SampleData.conversation, scratch, second];
         await createOrganization();
@@ -2451,10 +2450,10 @@ describe("ProjectsViewComponent", () => {
           AppearanceFixture.expectPixels(gap, actionGap);
         for (const distance of [...expandedSteps, ...collapsedSteps])
           AppearanceFixture.expectPixels(distance, pitch);
-        AppearanceFixture.expectPixels(box(header(Resources.pinnedTitle)).top - box(openFolder).bottom, headerSpace());
+        AppearanceFixture.expectPixels(box(header(Resources.pinnedTitle)).top - box(openFolder).bottom, rowGap());
       });
 
-    it("stands Open folder the rows' gap under New chat, Organizations a section header's space under it, Projects the rows' gap under Organizations with none and Chats the rows' gap under Projects, each at a tree row's height", async () => {
+    it("stands New chat, Open folder, Organizations, Projects with none and Chats the rows' gap apart, each at a tree row's height", async () => {
       conversations = [SampleData.conversation, scratch];
       await create();
       const header = (label: string): HTMLElement => find<HTMLElement>("nol-section-header", label);
@@ -2469,12 +2468,12 @@ describe("ProjectsViewComponent", () => {
       for (const row of [newChat, openFolder, organizations, projects, chats])
         AppearanceFixture.expectPixels(box(row).height, height);
       AppearanceFixture.expectPixels(box(openFolder).top - box(newChat).bottom, rowGap());
-      AppearanceFixture.expectPixels(box(organizations).top - box(openFolder).bottom, headerSpace());
+      AppearanceFixture.expectPixels(box(organizations).top - box(openFolder).bottom, rowGap());
       AppearanceFixture.expectPixels(box(projects).top - box(organizations).bottom, rowGap());
       AppearanceFixture.expectPixels(box(chats).top - box(projects).bottom, rowGap());
     });
 
-    it("draws Open browser as Open folder is drawn, the rows' gap under it, with its glyph and label at Open folder's insets and colours, and Organizations a step under it", async () => {
+    it("draws Open browser as Open folder is drawn, the rows' gap under it and over Organizations, at Open folder's insets and colours", async () => {
       await create(withBrowser);
       const header = (label: string): HTMLElement => find<HTMLElement>("nol-section-header", label);
       const [openFolder, openBrowser] = [action(Resources.openProjectLabel), action(Resources.openBrowserLabel)];
@@ -2487,7 +2486,7 @@ describe("ProjectsViewComponent", () => {
       expect([box(openBrowser).left, box(openBrowser).width]).toEqual([box(openFolder).left, box(openFolder).width]);
       AppearanceFixture.expectPixels(box(openBrowser).height, box(openFolder).height);
       AppearanceFixture.expectPixels(box(openBrowser).top - box(openFolder).bottom, rowGap());
-      AppearanceFixture.expectPixels(box(header(Resources.organizationsTitle)).top - box(openBrowser).bottom, headerSpace());
+      AppearanceFixture.expectPixels(box(header(Resources.organizationsTitle)).top - box(openBrowser).bottom, rowGap());
       expect(inset(openBrowser, ".nol-teamrun-glyph")).toEqual(inset(openFolder, ".nol-teamrun-glyph"));
       expect(inset(openBrowser, ".nol-teamrun-label")[0]).toBe(inset(openFolder, ".nol-teamrun-label")[0]);
       expect(colors(openBrowser)).toEqual(colors(openFolder));
