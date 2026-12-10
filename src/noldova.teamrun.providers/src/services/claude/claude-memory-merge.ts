@@ -13,14 +13,9 @@ import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
 
-interface MemoryCopy {
-  readonly file: string;
-  readonly modified: number;
-}
-
 export class ClaudeMemoryMerge {
   public static async mergeAsync(target: string, sources: readonly string[]): Promise<void> {
-    const found = new Map<string, MemoryCopy[]>();
+    const found = new Map<string, { readonly file: string; readonly modified: number }[]>();
     for (const source of sources)
       for (const file of await ClaudeMemoryMerge.filesOfAsync(source)) {
         const name = relative(source, file);
@@ -35,7 +30,7 @@ export class ClaudeMemoryMerge {
         await ClaudeMemoryMerge.mergeFileAsync(join(target, name), copies.reduce((newest, t) => t.modified > newest.modified ? t : newest));
   }
 
-  private static async mergeFileAsync(into: string, newest: MemoryCopy): Promise<void> {
+  private static async mergeFileAsync(into: string, newest: { readonly file: string; readonly modified: number }): Promise<void> {
     const current = await ClaudeMemoryMerge.readOrNullAsync(into);
     const text = await readFile(newest.file, Resources.utf8Encoding);
     if (!Object.isNull(current) && (current === text || (await stat(into)).mtimeMs >= newest.modified))
@@ -43,7 +38,7 @@ export class ClaudeMemoryMerge {
     await ClaudeMemoryMerge.writeAsync(into, text, newest.modified);
   }
 
-  private static async mergeIndexAsync(into: string, newestFirst: readonly MemoryCopy[]): Promise<void> {
+  private static async mergeIndexAsync(into: string, newestFirst: readonly { readonly file: string; readonly modified: number }[]): Promise<void> {
     const current = await ClaudeMemoryMerge.readOrNullAsync(into);
     const texts = await Promise.all(newestFirst.map(t => readFile(t.file, Resources.utf8Encoding)));
     const base = current ?? texts.reduce(newest => newest);
