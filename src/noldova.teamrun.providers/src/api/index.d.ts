@@ -425,6 +425,36 @@ export declare class WriteTargets {
 }
 
 /**
+ * The unified diff of a Claude Code edit, from the `structuredPatch` its Edit, MultiEdit or Write result carries, with each hunk's real line numbers.
+ */
+export declare class EditPatch {
+  /**
+   * The diff: each hunk's `@@ -oldStart,oldLines +newStart,newLines @@` header, then its lines, each starting with its sign or a space.
+   */
+  public readonly text: string;
+
+  /**
+   * Creates the patch.
+   * @param text The diff.
+   */
+  public constructor(text: string);
+
+  /**
+   * Returns the payload fields of a tool result's step that carry its patch.
+   * @param result The result message's `tool_use_result`, of any tool.
+   * @returns The `patch` field, or no field when the result has no `structuredPatch`, has no hunks, or one of its hunks lacks a whole-number
+   * range or its lines.
+   */
+  public static fieldsOf(result: unknown): JsonObject;
+
+  /**
+   * Returns the payload fields that carry the patch.
+   * @returns The `patch` field.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * How a JSON-RPC client's messages are delimited on the process's standard streams.
  */
 export declare enum MessageFraming {
@@ -4837,6 +4867,13 @@ export declare class Resources {
   public static readonly signInStatusPath: string;
   public static readonly toolInputPath: string;
   public static readonly claudeStructuredContentPath: string;
+  public static readonly claudeToolResultPath: string;
+  public static readonly structuredPatchField: string;
+  public static readonly oldStartField: string;
+  public static readonly oldLinesField: string;
+  public static readonly newStartField: string;
+  public static readonly newLinesField: string;
+  public static readonly patchLinesField: string;
   public static readonly systemMessageType: "system";
   public static readonly assistantMessageType: "assistant";
   public static readonly userMessageType: "user";
@@ -6498,6 +6535,8 @@ export declare class Resources {
   public static formatPiDialogTimedOut(header: string, question: string): string;
 
   public static formatPiTurnNotFound(entryId: string): string;
+
+  public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string;
 
   public static formatRolePrompt(instructions: string | null, prompt: string): string;
 

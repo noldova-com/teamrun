@@ -8,6 +8,7 @@
 
 import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
@@ -508,6 +509,27 @@ export class ClaudeTurnTests {
     Assert.areEqual("Move the cache:false,Move the cache:true,Move it later:false", plans.map(t => `${t.title}:${t.rejected}`).join(","));
     Assert.isFalse(plans.some(t => t.approved));
     Assert.isTrue(listener.details.filter(t => t.kind === DetailKind.Plan).every(t => t.providerItemId === Resources.planTextDetailId));
+  }
+
+  @TestMethod
+  public async carriesAnEditResultsPatchWithItsRealLineNumbersOnTheResultStepAndNoPatchOnAResultWithoutOne(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-8", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "Edit", { file_path: "a.ts", old_string: "one", new_string: "uno" }),
+        SdkMessages.toolUse("tu-2", "Bash", { command: "ls" })], "claude-opus-5"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "The file a.ts has been updated.")], null,
+        { filePath: "a.ts", structuredPatch: [{ oldStart: 40, oldLines: 1, newStart: 40, newLines: 1, lines: ["-one", "+uno"] }] }),
+      SdkMessages.user("33333333-3333-3333-3333-333333333333", [SdkMessages.toolResult("tu-2", "a.ts")], null, { stdout: "a.ts" }),
+      SdkMessages.success("s-8", "Done.")
+    ]);
+
+    await TurnFeed.consume(turn, query);
+
+    const results = listener.details.filter(t => t.kind === DetailKind.Note && JSON.stringify(t.payload).includes("\"toolUseId\""));
+    Assert.areEqual("tu-1:@@ -40,1 +40,1 @@\n-one\n+uno,tu-2:none", results.map(t => JsonReader.fromValue(t.payload))
+      .map(t => `${t.readString("toolUseId")}:${t.hasField("patch") ? t.readString("patch") : "none"}`).join(","));
   }
 
   @TestMethod
