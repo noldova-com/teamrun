@@ -85,6 +85,8 @@ For each scenario it prints the key-to-frame delays, the frame times, the slow e
 It writes each scenario's `<scenario>.cpuprofile` to `_build/profile/<label>/`, with the scripts' sources in `sources/` and a screenshot at the end.
 `--node` also profiles the app's Node.js processes, into `node/` there, and prints their summaries after the app has quit.
 `--trace` records a Chrome trace of each scenario instead of its CPU profile, as `<scenario>.trace.json` there, and prints its renderer's layouts: how many and how long, how many a script forced, the frames over 16.7 ms by how many layouts each ran, and the functions that forced the most, named through the source maps.
+A frame runs from one `BeginMainThreadFrame` to the next, so the count assumes the renderer runs a frame every vsync; an idle stretch with no frames counts as one long frame.
+A trace's stack lines count from 1, where a CPU profile's count from 0, so a layout's cause names the same line as the profile does.
 Tracing slows the page, so its times read high; compare its counts, and time a change without it.
 
 `npm run profile:read -- <profile> [--groups <group>,...] [--top <count>]` reads a profile: its span and busy time, the inclusive time of each group, and the functions with the most self time, 8 unless `--top` says otherwise, each with its source line from `sources/` beside the profile, its callers and their source.
