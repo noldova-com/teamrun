@@ -45,7 +45,7 @@ export class ChangeSubjects {
       [MethodName.ConversationRemoveMember, t => this.memberOfAsync(t)],
       [MethodName.ChatFolderAttach, t => this.folderOfAsync(t, (chat, folder) => this.attachedFolderOfAsync(chat, folder))],
       [MethodName.ChatFolderAdd, t => this.folderOfAsync(t, (chat, folder) => this.addedFolderOfAsync(chat, folder))],
-      [MethodName.ChatFolderRemove, t => this.folderOfAsync(t, async (chat, folder) => ChangeSubjects.removedFolderOf(chat, folder))],
+      [MethodName.ChatFolderRemove, t => this.folderOfAsync(t, (chat, folder) => this.removedFolderOfAsync(chat, folder))],
       [MethodName.TeammateCreate, t => this.newTeammateOfAsync(t)],
       [MethodName.TeammateUpdate, t => this.changedTeammateOfAsync(t)],
       [MethodName.TeammateDelete, t => this.teammateOfAsync(t)],
@@ -228,10 +228,22 @@ export class ChangeSubjects {
     return given === folder ? [] : [ChangeSubjects.detail(Resources.givenLabel, given, PermissionDetailKind.Code)];
   }
 
-  private static removedFolderOf(chat: Chat, folder: string): ChangeView {
-    if (!chat.extraFolders.some(t => ProfileFolderPath.isSame(t, folder)))
-      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatNotExtraFolder(folder, chat.title)));
-    return ChangeSubjects.folderView(chat, Resources.formatRemoveFolderRequest(chat.title), folder, []);
+  private async removedFolderOfAsync(chat: Chat, given: string): Promise<ChangeView> {
+    const resolved = resolve(given);
+    const folder = ChangeSubjects.extraOf(chat, [given, resolved]) ?? await this.linkedExtraOfAsync(chat, resolved);
+    if (Object.isUndefined(folder))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatNotExtraFolder(given, chat.title)));
+    return ChangeSubjects.folderView(chat, Resources.formatRemoveFolderRequest(chat.title), folder, ChangeSubjects.givenOf(given, folder), folder);
+  }
+
+  private async linkedExtraOfAsync(chat: Chat, resolved: string): Promise<string | undefined> {
+    if (await this.projects.checkFolderAsync(resolved, null) !== FolderState.Present)
+      return undefined;
+    return ChangeSubjects.extraOf(chat, [await realpath(resolved).catch(() => resolved)]);
+  }
+
+  private static extraOf(chat: Chat, paths: readonly string[]): string | undefined {
+    return chat.extraFolders.find(t => paths.some(u => ProfileFolderPath.isSame(t, u)));
   }
 
   private static requirePresent(folder: string, state: FolderState): void {

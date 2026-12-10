@@ -78,6 +78,14 @@ describe("TreeFlowLines", () => {
     expect(lines).toEqual(["325,30", "350,30", "350,12", "345,12", "345,0"]);
   });
 
+  it("takes a report among its lead's kids along its lead's bus, not over the grid its lead sits in", () => {
+    container.innerHTML = [`<div class="reports" style="${at(0, 0, 400, 300)}; column-gap: 10px"><div style="${at(100, 0, 100, 40)}">`,
+      `<div class="kids" style="${at(0, 60, 180, 100)}"><div class="kid" style="${at(20, 20, 60, 60)}"><div data-flow-node="deep" data-flow-parent="lead"`,
+      ` data-flow-shape="Grid" style="${at(0, 10, 60, 40)}"></div></div></div></div></div>`].join("");
+
+    expect((TreeFlowLines.nodesIn(container).get("deep")?.uplink ?? []).map(t => `${t.x},${t.y}`)).toEqual(["150,90", "150,80", "190,80", "190,60"]);
+  });
+
   it("reads a hidden container at its own scale", () => {
     container.style.display = "none";
 

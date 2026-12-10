@@ -1317,6 +1317,19 @@ export class Resources {
   public static readonly ownMcpFile: string = "mcp.json";
   public static readonly claudeProjectsField: string = "projects";
   public static readonly claudeProjectsFolder: string = "projects";
+  public static readonly claudeMemoryFolder: string = "memory";
+  public static readonly claudeMemoryRecordsFolder: string = "records";
+  public static readonly claudeMemoryIndexFile: string = "MEMORY.md";
+  public static readonly claudeMemoryLineBreak: RegExp = /\r?\n/;
+  public static readonly claudeMemoryCopyInfix: string = ".copy-";
+  public static readonly claudeMemoryCopyHashLength: number = 8;
+  public static readonly claudeSettingsFile: string = "settings.json";
+  public static readonly claudeAutoMemoryDirectoryField: string = "autoMemoryDirectory";
+  public static readonly claudeProjectNameCharacters: RegExp = /[^a-zA-Z0-9]/g;
+  public static readonly claudeProjectNameReplacement: string = "-";
+  public static readonly claudeProjectNameLimit: number = 200;
+  public static readonly claudeProjectHashFactor: number = 31;
+  public static readonly claudeProjectHashRadix: number = 36;
   public static readonly claudeSessionFileExtension: string = ".jsonl";
   public static readonly claudeCompactSummaryMarker: string = "\"isCompactSummary\":true";
   public static readonly jsonlTailChunkBytes: number = 1_048_576;
@@ -3107,6 +3120,18 @@ export class Resources {
 
   public static formatClaudeProjectServersUnread(error: string): string {
     return `The project's .mcp.json servers weren't read, so the sender token waits only for the servers Claude lists: ${error}`;
+  }
+
+  public static formatClaudeMemoryUnplaced(error: string): string {
+    return `The teammate's memory folder wasn't prepared, so this chat keeps its memory in the provider's own folder: ${error}`;
+  }
+
+  public static formatClaudeSettingsUnreadable(file: string): string {
+    return `TeamRun couldn't read Claude's settings in ${file}. Fix the file, then send the message again.`;
+  }
+
+  public static formatClaudeSettingsTooLarge(file: string): string {
+    return `TeamRun didn't read Claude's settings in ${file}: it's larger than ${Resources.maximumConfigurationMegabytes} MB. Make it smaller, then send the message again.`;
   }
 
   public static formatClaudeTrustUnread(error: string): string {
