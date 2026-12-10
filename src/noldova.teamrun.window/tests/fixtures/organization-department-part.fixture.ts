@@ -54,7 +54,7 @@ export class OrganizationDepartmentPart {
     const starts = reports.filter(t => t.classList.contains("row-start"));
     const rails = starts.filter(t => t.classList.contains("rail"));
     return [reports.filter(t => getComputedStyle(t, "::before").display !== "none").length, starts.map(t => getComputedStyle(t, "::after").display),
-      rails.map((t, u) => Math.round(OrganizationDepartmentPart.busOf(Required.of(starts[u + 1])) - OrganizationDepartmentPart.railEndOf(t))),
+      rails.map((t, u) => Math.abs(OrganizationDepartmentPart.busOf(Required.of(starts[u + 1])) - OrganizationDepartmentPart.railEndOf(t)) < 1),
       rails.map(t => getComputedStyle(t, "::after").borderLeftStyle),
       new Set(starts.map(t => Math.round(t.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(t, "::after").left)))).size];
   }

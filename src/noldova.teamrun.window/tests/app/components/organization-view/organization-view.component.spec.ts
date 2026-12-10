@@ -2392,7 +2392,7 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(fay.top, eve.top);
         AppearanceFixture.expectPixels(eve.left, ada.left);
         AppearanceFixture.expectPixels(fay.left, bea.left);
-        AppearanceFixture.expectPixels(eve.top - ada.bottom, space(3));
+        AppearanceFixture.expectPixels(eve.top - ada.bottom, space(3) * 2);
         AppearanceFixture.expectPixels(dee.right - ada.left, box(reports).width);
       });
     });
@@ -2554,7 +2554,7 @@ describe("OrganizationViewComponent", () => {
         });
       });
 
-      it("joins only a grid's first row to the bar, drawing no line from the reports below it into the row gap", async () => {
+      it("joins every row of a grid to its own bar, each row's first report but the last row's drawing a rail on the left to the next row's bar", async () => {
         const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
         const team = [named("ada", "Ada"), named("bea", "Bea"), named("cy", "Cy"), named("dee", "Dee"), named("eve", "Eve"), named("fay", "Fay")];
         await editAsync(SampleData.organizationOf([], team.map((t, i) => new TeammatePlacement(t.id, OrganizationParent.person, i))), team);
@@ -2562,13 +2562,19 @@ describe("OrganizationViewComponent", () => {
           const reports = one(".chart .tree > .reports");
           const shown = all(":scope > .report", reports);
           const parts = shown.slice(0, 4);
+          const ada = Required.of(shown.at(0));
+          const eve = Required.of(shown.at(4));
           const drawn = (line: CSSStyleDeclaration): boolean => line.display !== "none" && line.content !== "none";
 
           expect(shown.map(t => `${drawn(getComputedStyle(t, "::before"))} ${drawn(bar(t))}`))
-            .toEqual(["true true", "true true", "true true", "true true", "false false", "false false"]);
+            .toEqual(["true true", "true true", "true true", "true true", "true true", "true true"]);
+          expect([bar(ada).borderLeftStyle, bar(eve).borderLeftStyle]).toEqual(["solid", "none"]);
           expect(box(card("Eve")).top).toBeGreaterThan(box(card("Ada")).bottom);
-          AppearanceFixture.expectPixels(barStart(Required.of(parts.at(0))), centre(card("Ada")));
+          AppearanceFixture.expectPixels(barStart(ada), box(ada).left - AppearanceFixture.measureLook("space-4") / 2);
+          AppearanceFixture.expectPixels(barStart(eve), barStart(ada));
+          AppearanceFixture.expectPixels(box(ada).bottom - Number.parseFloat(bar(ada).bottom), barTop(eve));
           AppearanceFixture.expectPixels(barEnd(Required.of(parts.at(-1))), centre(card("Dee")));
+          AppearanceFixture.expectPixels(barEnd(Required.of(shown.at(-1))), centre(card("Fay")));
           parts.slice(1).forEach((view, i) => AppearanceFixture.expectPixels(barStart(view), barEnd(Required.of(parts.at(i)))));
         });
       });

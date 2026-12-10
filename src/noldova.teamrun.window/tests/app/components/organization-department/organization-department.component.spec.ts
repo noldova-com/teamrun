@@ -86,7 +86,8 @@ describe("OrganizationDepartmentComponent", () => {
     await Wait.until(() => expect(part.toggle.getAttribute("aria-expanded")).toBe("true"));
     lines.push(part.memberLines);
 
-    expect(lines).toEqual([[9, ["block", "block", "block"], [0, 0], ["solid", "solid"], 1], [9, ["block", "block", "block"], [0, 0], ["solid", "solid"], 1]]);
+    expect(lines).toEqual([[9, ["block", "block", "block"], [true, true], ["solid", "solid"], 1],
+      [9, ["block", "block", "block"], [true, true], ["solid", "solid"], 1]]);
   });
 
   it("while editing, names its unit as text, selects it from its Edit button outlined around it, and offers to add a teammate or a unit", async () => {
