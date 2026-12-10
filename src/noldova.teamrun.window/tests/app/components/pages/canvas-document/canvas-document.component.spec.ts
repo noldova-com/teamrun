@@ -157,7 +157,7 @@ describe("CanvasDocumentComponent", () => {
 
     await Wait.until(() => expect(tab.name).toBe("Sign-up flows"));
     expect(before).toEqual(["", undefined]);
-    expect(tab.zoomLabel).toBe("100%");
+    expect([tab.zoomLabel, tab.zoomName]).toEqual(["100%", "Zoom and focus, 100%"]);
   });
 
   it("zooms in and out by its buttons and keys, to a step and to 100% from its menu and keys, and shows the zoom its view took", async () => {
@@ -166,15 +166,39 @@ describe("CanvasDocumentComponent", () => {
     tab.button("zoom-in").click();
     tab.button("zoom-out").click();
     await tab.chooseAsync("50%");
-    await Wait.until(() => expect(tab.zoomLabel).toBe("50%"));
+    await Wait.until(() => expect([tab.zoomLabel, tab.zoomName]).toEqual(["50%", "Zoom and focus, 50%"]));
     tab.view.emit(WebViewEventKind.Key, { name: "zoomIn" });
     tab.view.emit(WebViewEventKind.Key, { name: "zoomOut" });
     tab.view.emit(WebViewEventKind.Key, { name: "actualSize" });
     const pressed = tab.press(CanvasTab.withMod({ key: "=", code: "Equal" }));
 
     await Wait.until(() => expect(tab.zooms).toEqual(["zoom in", "zoom out", "zoom 0.5", "zoom in", "zoom out", "zoom 1", "zoom in"]));
-    await Wait.until(() => expect(tab.zoomLabel).toBe("100%"));
+    await Wait.until(() => expect([tab.zoomLabel, tab.zoomName]).toEqual(["100%", "Zoom and focus, 100%"]));
     expect(pressed).toBe(true);
+  });
+
+  it("checks the artboard it focuses in its menu until a zoom, a step, 100% or Fit leaves it", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    const checked: string[] = [];
+
+    await tab.chooseAsync("Pricing & plans");
+    checked.push(await tab.focusedAsync());
+    tab.button("zoom-in").click();
+    checked.push(await tab.focusedAsync());
+    await tab.chooseAsync("Pricing & plans");
+    tab.button("zoom-out").click();
+    checked.push(await tab.focusedAsync());
+    await tab.chooseAsync("Pricing & plans");
+    await tab.chooseAsync("50%");
+    checked.push(await tab.focusedAsync());
+    await tab.chooseAsync("Pricing & plans");
+    tab.view.emit(WebViewEventKind.Key, { name: "actualSize" });
+    checked.push(await tab.focusedAsync());
+    await tab.chooseAsync("Pricing & plans");
+    await tab.chooseAsync("Fit the canvas");
+    checked.push(await tab.focusedAsync());
+
+    expect(checked).toEqual(["Pricing & plans", "", "", "", "", ""]);
   });
 
   it("fits the whole stage to its view, and focuses each artboard by fitting it with a margin and going to its anchor, from the menu and keys", async () => {
@@ -200,14 +224,20 @@ describe("CanvasDocumentComponent", () => {
     expect(tab.zoomLabel).toBe(`${String(Math.round(home * 100))}%`);
   });
 
-  it("says it couldn't be opened when its view refuses to go to the artboard it focuses", async () => {
+  it("says it couldn't focus the artboard when its view refuses to go there, and that it couldn't be opened once a reload fails", async () => {
     const tab = await CanvasTab.openAsync(context);
     tab.view.failNavigation = true;
 
     await tab.chooseAsync("Home");
 
+    await Wait.until(() => expect(tab.heading).toBe("This artboard couldn't be focused"));
+    const focusing = tab.detail;
+    await tab.reloadAsync();
+
     await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
-    expect(tab.view.navigations.slice(1)).toEqual([`${PagesWindow.canvasAddress}#artboard-a1`]);
+    expect([focusing, tab.detail]).toEqual(["TeamRun couldn't move the view to it. Reload to show the whole canvas again.",
+      "It may have been removed with its chat. Reload to try again."]);
+    expect(tab.view.navigations.slice(1, 2)).toEqual([`${PagesWindow.canvasAddress}#artboard-a1`]);
   });
 
   it("fits a very large canvas at a quarter at most zoomed out, and leaves out focusing for a canvas with no artboards", async () => {

@@ -47,6 +47,14 @@ export class CanvasTab {
     return PartReads.text(this.element, "button[data-action=\"zoom\"]");
   }
 
+  public get zoomName(): string | null {
+    return this.button("zoom").getAttribute("aria-label");
+  }
+
+  public get detail(): string | undefined {
+    return PartReads.text(this.element, ".nol-teamrun-canvas-state-detail");
+  }
+
   public get zooms(): readonly string[] {
     return this.view.calls.filter(t => t.startsWith("zoom"));
   }
@@ -97,6 +105,16 @@ export class CanvasTab {
     await Wait.until(() => expect(document.querySelectorAll("button[nol-menu-item]").length).toBeGreaterThan(0));
     CanvasTab.menuItem(label).click();
     await this.fixture.whenStable();
+  }
+
+  public async focusedAsync(): Promise<string> {
+    await this.fixture.whenStable();
+    this.button("zoom").click();
+    await Wait.until(() => expect(document.querySelectorAll("button[nol-menu-item]").length).toBeGreaterThan(0));
+    const checked = PartReads.texts(document, "nol-menu-group button[nol-menu-item][aria-checked=\"true\"] .nol-menu-item-label").join();
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await Wait.until(() => expect(document.querySelectorAll("button[nol-menu-item]").length).toBe(0));
+    return checked;
   }
 
   public async reloadAsync(): Promise<void> {

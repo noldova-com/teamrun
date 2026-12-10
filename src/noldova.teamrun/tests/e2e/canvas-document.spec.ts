@@ -14,6 +14,24 @@ import { expect, type Page, type TestInfo } from "playwright/test";
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
+class StagePlace {
+  public readonly fitsWhole: boolean;
+  public readonly showsArtboard: boolean;
+  public readonly isScrolled: boolean;
+
+  public constructor(fitsWhole: boolean, showsArtboard: boolean, isScrolled: boolean) {
+    this.fitsWhole = fitsWhole;
+    this.showsArtboard = showsArtboard;
+    this.isScrolled = isScrolled;
+  }
+
+  public static of(values: readonly boolean[]): StagePlace | null {
+    const [fitsWhole, showsArtboard, isScrolled] = values;
+    return values.length === 3 && !Object.isUndefined(fitsWhole) && !Object.isUndefined(showsArtboard) && !Object.isUndefined(isScrolled)
+      ? new StagePlace(fitsWhole, showsArtboard, isScrolled) : null;
+  }
+}
+
 class CanvasFrames {
   public static readonly WINDOW: string = "desktop-window://app/index.html";
   public static readonly STAGE: string = "^http://127\\.0\\.0\\.1:\\d+/canvases/[0-9a-f-]+\\?";
@@ -116,8 +134,8 @@ class CanvasFrames {
     await page.locator("button[nol-menu-item]", { hasText: item }).click();
   }
 
-  public static async placeOfAsync(app: TeamRunApp, index: number): Promise<readonly boolean[]> {
-    return app.electronApp.evaluate(({ webContents }, [stage, at]) => Promise.all(webContents.getAllWebContents()
+  public static async placeOfAsync(app: TeamRunApp, index: number): Promise<StagePlace | null> {
+    const values = await app.electronApp.evaluate(({ webContents }, [stage, at]) => Promise.all(webContents.getAllWebContents()
       .filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading())
       .map(async t => {
         const place: readonly boolean[] = await t.executeJavaScript(`(() => {
@@ -128,6 +146,7 @@ class CanvasFrames {
         })()`);
         return place;
       })).then(t => t.flat()), [CanvasFrames.STAGE, index]);
+    return StagePlace.of(values);
   }
 
   public static async attachAsync(app: TeamRunApp, testInfo: TestInfo, look: string): Promise<void> {
@@ -162,18 +181,18 @@ test("a canvas a teammate makes opens as its own tab with its artboards side by 
 test("the canvas tab fits its whole stage to the tab and focuses an artboard so all of it shows, scrolled into place, in light and dark",
   async ({ app }, testInfo) => {
     const page = await CanvasFrames.showCanvasAsync(app, CanvasFrames.DESIGN);
-    await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(60_000)).toEqual([false, false, false]);
+    await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(60_000)).toEqual(new StagePlace(false, false, false));
 
     for (const look of CanvasFrames.LOOKS) {
       await page.emulateMedia({ colorScheme: look });
       if (look === "dark")
         await CanvasFrames.darkenStageAsync(app);
       await CanvasFrames.chooseAsync(page, "Fit the canvas");
-      await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(30_000)).toEqual([true, true, false]);
+      await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(30_000)).toEqual(new StagePlace(true, true, false));
       await CanvasFrames.attachAsync(app, testInfo, `fit-${look}`);
       await CanvasFrames.chooseAsync(page, CodexDouble.SECOND_ARTBOARD);
-      await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(30_000)).toEqual([false, true, true]);
+      await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(30_000)).toEqual(new StagePlace(false, true, true));
       await CanvasFrames.attachAsync(app, testInfo, `focus-${look}`);
-      expect(await CanvasFrames.placeOfAsync(app, 1)).toEqual([false, true, true]);
+      expect(await CanvasFrames.placeOfAsync(app, 1)).toEqual(new StagePlace(false, true, true));
     }
   });

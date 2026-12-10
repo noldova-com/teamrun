@@ -14,8 +14,9 @@ LICENSE file in the root directory of this source tree.
   @if (view(); as current) {
     <button nol-toolbar-button nolToolbarItem type="button" data-action="zoom-out" [label]="resources.zoomOut" [icon]="resources.zoomOutGlyph"
       [nolTooltip]="resources.zoomOut" [nolTooltipDescription]="zoomOutShortcut" [nolTooltipSide]="below" (click)="zoomBy(-1)"></button>
-    <button nol-button nolToolbarItem type="button" class="nol-teamrun-canvas-zoom" data-action="zoom" [variant]="quiet" [attr.aria-label]="resources.zoomMenu"
-      [nolTooltip]="resources.zoomMenu" [nolTooltipSide]="below" [nolMenuTriggerFor]="zoomMenu" [nolMenuAlignment]="end">{{ zoomLabel() }}</button>
+    <button nol-button nolToolbarItem type="button" class="nol-teamrun-canvas-zoom" data-action="zoom" [variant]="quiet"
+      [attr.aria-label]="resources.formatZoomMenu(zoomLabel())" [nolTooltip]="resources.zoomMenu" [nolTooltipSide]="below" [nolMenuTriggerFor]="zoomMenu"
+      [nolMenuAlignment]="end">{{ zoomLabel() }}</button>
     <button nol-toolbar-button nolToolbarItem type="button" data-action="zoom-in" [label]="resources.zoomIn" [icon]="resources.zoomInGlyph"
       [nolTooltip]="resources.zoomIn" [nolTooltipDescription]="zoomInShortcut" [nolTooltipSide]="below" (click)="zoomBy(1)"></button>
     <ng-template #zoomMenu>
@@ -47,8 +48,8 @@ LICENSE file in the root directory of this source tree.
   @if (isCovered()) {
     <div class="nol-teamrun-canvas-state">
       <span class="nol-teamrun-canvas-state-glyph material-symbols-rounded" aria-hidden="true">{{ resources.stoppedGlyph }}</span>
-      <h2 class="nol-teamrun-canvas-state-heading">{{ isStopped() ? resources.stoppedHeading : resources.openFailedHeading }}</h2>
-      <p class="nol-teamrun-canvas-state-detail">{{ isStopped() ? resources.stoppedDetail : resources.openFailedDetail }}</p>
+      <h2 class="nol-teamrun-canvas-state-heading">{{ coverHeading() }}</h2>
+      <p class="nol-teamrun-canvas-state-detail">{{ coverDetail() }}</p>
       <button nol-button type="button" data-action="restart" [variant]="primary" (click)="reload()">{{ resources.reload }}</button>
     </div>
   } @else {

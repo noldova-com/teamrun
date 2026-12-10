@@ -54,7 +54,12 @@ export class CanvasDocumentComponent {
   protected readonly view: WritableSignal<CanvasView | null> = signal(null);
   protected readonly isStopped: WritableSignal<boolean> = signal(false);
   protected readonly isUnopened: WritableSignal<boolean> = signal(false);
+  protected readonly isUnfocused: WritableSignal<boolean> = signal(false);
   protected readonly isCovered: Signal<boolean> = computed(() => this.isStopped() || this.isUnopened());
+  protected readonly coverHeading: Signal<string> = computed(() => this.isStopped() ? CanvasDocumentResources.stoppedHeading
+    : this.isUnfocused() ? CanvasDocumentResources.focusFailedHeading : CanvasDocumentResources.openFailedHeading);
+  protected readonly coverDetail: Signal<string> = computed(() => this.isStopped() ? CanvasDocumentResources.stoppedDetail
+    : this.isUnfocused() ? CanvasDocumentResources.focusFailedDetail : CanvasDocumentResources.openFailedDetail);
   protected readonly zoom: WritableSignal<number> = signal(PageDocumentResources.actualZoom);
   protected readonly zoomLabel: Signal<string> = computed(() => CanvasDocumentResources.formatZoom(this.zoom()));
   protected readonly focused: WritableSignal<string | null> = signal(null);
@@ -105,6 +110,7 @@ export class CanvasDocumentComponent {
   protected async reload(): Promise<void> {
     const handle = this.handle();
     this.isStopped.set(false);
+    this.isUnfocused.set(false);
     if (Object.isNull(handle))
       await this.openOnceAsync(this.instance());
     else
@@ -156,18 +162,21 @@ export class CanvasDocumentComponent {
     this.view.set(view);
     this.isStopped.set(false);
     this.isUnopened.set(false);
+    this.isUnfocused.set(false);
     const isSame = !Object.isNull(previous) && previous.address === view.address;
     await (isSame ? handle.reloadAsync() : handle.navigateAsync(view.address)).catch(() => this.isUnopened.set(true));
   }
 
   protected async zoomBy(change: number): Promise<void> {
     const handle = this.handle();
+    this.focused.set(null);
     if (!Object.isNull(handle))
       this.zoom.set(await (change > 0 ? handle.zoomInAsync() : handle.zoomOutAsync()));
   }
 
   protected async zoomTo(factor: number): Promise<void> {
     const handle = this.handle();
+    this.focused.set(null);
     if (!Object.isNull(handle))
       this.zoom.set(await handle.setZoomAsync(factor));
   }
@@ -176,7 +185,6 @@ export class CanvasDocumentComponent {
     const area = this.placeholder();
     if (!Object.isUndefined(area)) {
       const bounds = area.nativeElement.getBoundingClientRect();
-      this.focused.set(null);
       await this.zoomTo(CanvasDocumentResources.zoomOf(Math.min(bounds.width / view.width, bounds.height / view.height)));
     }
   }
@@ -187,10 +195,15 @@ export class CanvasDocumentComponent {
     if (!Object.isUndefined(area) && !Object.isNull(handle)) {
       const bounds = area.nativeElement.getBoundingClientRect();
       const margin = 2 * CanvasDocumentResources.focusMargin;
-      this.focused.set(frame.artboardId);
       await this.zoomTo(CanvasDocumentResources.zoomOf(Math.min(bounds.width / (frame.width + margin), bounds.height / (frame.height + margin))));
-      await handle.navigateAsync(CanvasDocumentResources.formatFocusAddress(view.address, frame.anchor)).catch(() => this.isUnopened.set(true));
+      this.focused.set(frame.artboardId);
+      await handle.navigateAsync(CanvasDocumentResources.formatFocusAddress(view.address, frame.anchor)).catch(() => this.cannotFocus());
     }
+  }
+
+  private cannotFocus(): void {
+    this.isUnfocused.set(true);
+    this.isUnopened.set(true);
   }
 
   protected pressKey(event: KeyboardEvent): void {

@@ -18,6 +18,8 @@ export class CanvasDocumentResources {
   public static readonly stoppedDetail: string = "TeamRun stopped it; the rest of TeamRun and its pages are fine. Reload to run it again.";
   public static readonly openFailedHeading: string = "This canvas couldn't be opened";
   public static readonly openFailedDetail: string = "It may have been removed with its chat. Reload to try again.";
+  public static readonly focusFailedHeading: string = "This artboard couldn't be focused";
+  public static readonly focusFailedDetail: string = "TeamRun couldn't move the view to it. Reload to show the whole canvas again.";
   public static readonly reload: string = "Reload";
   public static readonly toolbarLabel: string = "Canvas";
   public static readonly zoomIn: string = "Zoom in";
@@ -38,6 +40,10 @@ export class CanvasDocumentResources {
   public static readonly minimumZoom: number = 0.25;
   public static readonly maximumZoom: number = 4;
   public static readonly focusMargin: number = 48;
+
+  public static formatZoomMenu(zoom: string): string {
+    return `${CanvasDocumentResources.zoomMenu}, ${zoom}`;
+  }
 
   public static formatZoom(factor: number): string {
     return `${String(Math.round(factor * 100))}%`;
