@@ -4534,6 +4534,32 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async runsAKeyedModelServerTurnOnTeamRunsOwnEnvironmentAndLogsWhyWhenThePersonsSettingsCantBeReadAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await LocalChatServer.start();
+    server.key = FixedApiKeys.value;
+    const log = new RecordingLog();
+    const environment = { ...host.environment, HTTPS_PROXY: "http://own-proxy.example:3128", NODE_EXTRA_CA_CERTS: "" };
+    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
+    const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
+    mkdirSync(String(provider.profileDir), { recursive: true });
+    writeFileSync(join(String(provider.profileDir), "settings.json"), "{ \"env\": ");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
+
+    const result = await adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    const settings = JsonReader.fromValue(host.factory.lastOptions?.settings).readObject("env");
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify(["http://own-proxy.example:3128", "", new URL(server.address).hostname]),
+      JSON.stringify([settings.readString("HTTPS_PROXY"), settings.readString("NODE_EXTRA_CA_CERTS"), settings.readString("no_proxy")]));
+    Assert.areEqual(1, log.lines.filter(t => t.startsWith("The env of the person's Claude settings wasn't read")).length, log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async failsAKeyedModelServersCheckWithTheReasonItsKeyCantBeReadAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();

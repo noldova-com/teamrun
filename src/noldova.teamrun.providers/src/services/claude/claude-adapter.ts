@@ -464,11 +464,6 @@ export class ClaudeAdapter implements IProviderAdapter {
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? null : await this.keys.readAsync(provider, ApiKeyVendor.ModelServer);
   }
 
-  private static async userEnvironmentOfAsync(request: TurnRequest): Promise<Readonly<Record<string, string>>> {
-    const provider = request.provider;
-    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : await ClaudeUserEnvironment.readAsync(provider.profileDir);
-  }
-
   private static keyVendorOf(provider: Provider | null): ApiKeyVendor {
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? ApiKeyVendor.Anthropic : ApiKeyVendor.ModelServer;
   }
@@ -696,7 +691,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
-      const person = { ...base, ...await ClaudeAdapter.userEnvironmentOfAsync(request) };
+      const person = { ...base, ...await this.userEnvironmentOfAsync(request) };
       grant = await this.keys.issueAsync(request.provider, ClaudeAdapter.keyVendorOf(request.provider));
       const server = ClaudeAdapter.serverEnvironmentOf(request, person, grant);
       Object.assign(environment, server);
@@ -809,6 +804,19 @@ export class ClaudeAdapter implements IProviderAdapter {
     catch (error) {
       this.log?.write(Resources.formatClaudeTrustUnread(FailureDescriber.describe(error)));
       return false;
+    }
+  }
+
+  private async userEnvironmentOfAsync(request: TurnRequest): Promise<Readonly<Record<string, string>>> {
+    const provider = request.provider;
+    if (Object.isNull(provider) || Object.isNull(provider.serverAddress))
+      return {};
+    try {
+      return await ClaudeUserEnvironment.readAsync(provider.profileDir);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatClaudeUserEnvironmentUnread(FailureDescriber.describe(error)));
+      return {};
     }
   }
 

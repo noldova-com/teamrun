@@ -7618,6 +7618,12 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatClaudeTrustUnread(error: string): string;
+  /**
+   * Formats the log line for the `env` of the person's Claude user settings not read for a model server turn, which then goes on without it.
+   * @param error The reason.
+   * @returns The text.
+   */
+  public static formatClaudeUserEnvironmentUnread(error: string): string;
 
   /**
    * Formats the log line for an MCP server Claude couldn't set.

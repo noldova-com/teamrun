@@ -3234,6 +3234,10 @@ export class Resources {
     return `Claude's folder trust wasn't read, so this chat starts with only the person's user settings: ${error}`;
   }
 
+  public static formatClaudeUserEnvironmentUnread(error: string): string {
+    return `The env of the person's Claude settings wasn't read, so this model server turn keeps only TeamRun's own environment: ${error}`;
+  }
+
   public static formatClaudeServerNotSet(name: string, error: string): string {
     return `Claude couldn't set the MCP server ${name}: ${error}`;
   }
