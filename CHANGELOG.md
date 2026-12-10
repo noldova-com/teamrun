@@ -16,6 +16,7 @@ The pull request that then names the version here on `main` also adds the releas
   The card shows the folder the change attaches, with `..` worked out and links followed, and a folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked.
   A folder added by a link or a `..` path is removed by that same path.
   `teamrun_list_chats` names each chat's main and extra folders (#740, #757).
+- **Chat on the command line:** the command line's `chat <chatId>` sends each line you type, as `send` does, and prints the reply's text as it streams; an empty line or the end of the input ends it, and Ctrl+C stops the working reply (#21).
 
 ### Changed
 
