@@ -1,0 +1,134 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+
+import "@noldova/context.core";
+import { WebViewEventKind } from "@noldova/desktop.protocol";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import { PageRequest } from "@noldova/teamrun.protocol";
+
+import { CanvasTab } from "../../../../fixtures/canvas-tab.fixture";
+import { DeferredResponse } from "../../../../fixtures/deferred-response.fixture";
+import { PagesWindow, PagesWindowContext } from "../../../../fixtures/pages-window.fixture";
+import { Wait } from "../../../../fixtures/wait.fixture";
+
+describe("CanvasDocumentComponent", () => {
+  let context: PagesWindowContext;
+
+  beforeEach(() => {
+    context = new PagesWindowContext();
+    context.answerModule("teamrun.canvasOpen", () => PagesWindow.canvasView(2).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it("opens its view on the canvas's own pane and the pages' profile before asking for the canvas, then goes to its stage and names the tab", async () => {
+    const tab = await CanvasTab.openAsync(context);
+
+    expect([tab.view.pane.name.toString(), tab.view.pane.instance, tab.view.profileKey]).toEqual(["teamrun.canvas", PagesWindow.canvasId, "pages"]);
+    expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress]);
+    expect(context.requests.map(t => [t.method, t.parameters]))
+      .toEqual([["teamrun.canvasOpen", new PageRequest(PagesWindow.canvasId, null).toJson()]]);
+    expect(context.updates.map(t => [t.name, t.instance, t.update.title])).toEqual([["teamrun.canvas", PagesWindow.canvasId, "Sign-up flows"]]);
+    await Wait.until(() => expect(tab.view.isShown).toBe(true));
+    expect(tab.view.host).toBe(tab.element.querySelector(".nol-teamrun-canvas-view"));
+  });
+
+  it("reloads its stage in place when the canvas changes, and leaves it for another page's change or what isn't a page", async () => {
+    const tab = await CanvasTab.openAsync(context);
+
+    context.emitModule("teamrun.pageUpdated", PagesWindow.page().toJson());
+    context.emitModule("teamrun.pageUpdated", { id: PagesWindow.canvasId });
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(3).toJson());
+
+    await Wait.until(() => expect(tab.view.calls.filter(t => t === "reload")).toEqual(["reload"]));
+    expect([tab.opens, tab.view.navigations.length]).toEqual([2, 1]);
+  });
+
+  it("covers its view when the canvas stops or its view crashes, and Reload asks for the canvas again and shows it", async () => {
+    const tab = await CanvasTab.openAsync(context);
+
+    context.emitModule("teamrun.pageStopped", PagesWindow.page().toJson());
+    await tab.fixture.whenStable();
+    const unstopped = tab.heading;
+    context.emitModule("teamrun.pageStopped", PagesWindow.canvas(2).toJson());
+    await Wait.until(() => expect(tab.heading).toBe("This canvas stopped responding"));
+    await tab.reloadAsync();
+    await Wait.until(() => expect(tab.heading).toBeUndefined());
+    tab.view.emit(WebViewEventKind.Crashed);
+    await Wait.until(() => expect(tab.heading).toBe("This canvas stopped responding"));
+    await tab.reloadAsync();
+
+    await Wait.until(() => expect(tab.view.isShown).toBe(true));
+    expect([unstopped, tab.opens, context.pageViews.opened.length]).toEqual([undefined, 3, 1]);
+  });
+
+  it("says it couldn't be opened when its view can't open, its view closes, the canvas can't be read or the stage can't load, "
+    + "and Reload opens it again", async () => {
+    context.pageViews.failure = new Error("No views.");
+    const tab = CanvasTab.create(context);
+    await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
+    context.pageViews.failure = null;
+    await tab.reloadAsync();
+    await Wait.until(() => expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress]));
+    tab.view.closeFromHost();
+    await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
+    context.answerModule("teamrun.canvasOpen", () => {
+      throw new Error("Gone.");
+    });
+    await tab.reloadAsync();
+    await Wait.until(() => expect(context.pageViews.opened.length).toBe(2));
+    await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
+    context.answerModule("teamrun.canvasOpen", () => PagesWindow.canvasView(2).toJson());
+    tab.view.failNavigation = true;
+    await tab.reloadAsync();
+
+    await Wait.until(() => expect(tab.opens).toBe(3));
+    await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
+  });
+
+  it("keeps only the latest answer when the canvas changes while it is asked for, and drops an answer for a view that closed meanwhile", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    const first = new DeferredResponse();
+    context.answerModule("teamrun.canvasOpen", () => first.promise);
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(3).toJson());
+    context.answerModule("teamrun.canvasOpen", () => PagesWindow.canvasView(4).toJson());
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(4).toJson());
+    await Wait.until(() => expect(tab.view.calls.filter(t => t === "reload").length).toBe(1));
+    first.resolve(PagesWindow.canvasView(3).toJson());
+    await tab.fixture.whenStable();
+    const late = new DeferredResponse();
+    context.answerModule("teamrun.canvasOpen", () => late.promise);
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(5).toJson());
+    await Wait.until(() => expect(tab.opens).toBe(4));
+    tab.view.close();
+    late.resolve(PagesWindow.canvasView(5).toJson());
+    await tab.fixture.whenStable();
+
+    expect(tab.view.calls.filter(t => t !== "mount" && t !== "show")).toEqual([`navigate ${PagesWindow.canvasAddress}`, "reload", "close"]);
+  });
+
+  it("closes its view when it goes, and a view that opens after it went", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    const opened = tab.view;
+    tab.fixture.destroy();
+    const gate = new DeferredResponse();
+    context.pageViews.waiting = gate.promise.then(() => undefined);
+    const late = CanvasTab.create(context);
+    late.fixture.destroy();
+    gate.resolve(null);
+
+    await Wait.until(() => expect(context.pageViews.opened.length).toBe(2));
+    await Wait.until(() => expect(late.view.isClosed).toBe(true));
+    expect([opened.isClosed, opened.calls.at(-1)]).toEqual([true, "close"]);
+  });
+});

@@ -112,7 +112,7 @@ export class PagesResources {
     + ".stage { position: relative; } "
     + ".artboard { position: absolute; margin: 0; } "
     + ".artboard figcaption { height: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 24px; } "
-    + ".artboard iframe { display: block; border: 0; background: #ffffff; box-shadow: 0 0 0 1px rgb(0 0 0 / 12%); } "
+    + ".artboard iframe { display: block; border: 0; background: Canvas; box-shadow: 0 0 0 1px rgb(0 0 0 / 12%); } "
     + ".empty { padding: 48px; } "
     + "@media (prefers-color-scheme: dark) { body { background: #1f1f1f; color: #cccccc; } "
     + ".artboard iframe { box-shadow: 0 0 0 1px rgb(255 255 255 / 16%); } }";
