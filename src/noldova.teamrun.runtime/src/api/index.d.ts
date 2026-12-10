@@ -1871,8 +1871,8 @@ export declare enum ChangeGuard {
   Organization = "Organization",
   /**
    * A chat folder change, naming its chat by `chat_id`, or by `teammate_id` for the caller's direct report's Organization chat, which opens when
-   * it doesn't exist yet; the folder must be a full path, present for an attach or an add, one of the chat's extra folders for a remove, and an
-   * attach's chat must have no project.
+   * it doesn't exist yet; the folder must be a full path, present for an attach or an add, one of the chat's extra folders for a remove, as typed,
+   * resolved or with links followed, and an attach's chat must have no project.
    */
   ChatFolder = "ChatFolder"
 }
