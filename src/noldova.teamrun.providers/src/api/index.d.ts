@@ -6027,6 +6027,7 @@ export declare class Resources {
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
   public static readonly terminalAwaitingSecretMark: string;
+  public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
   public static readonly terminalStatusKey: string;
@@ -9371,6 +9372,10 @@ export declare class ClaudeChat {
    */
   public readonly stderr: TailBuffer;
   /**
+   * The session's terminals that last reported they wait for a secret, kept across the query's turns.
+   */
+  public readonly terminalSecrets: TerminalSecrets;
+  /**
    * The query's shown tasks.
    */
   public readonly tasks: ClaudeTasks;
@@ -9580,10 +9585,12 @@ export declare class ClaudeTurn {
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
    * the default, for a turn that chose no window. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
    * names what caps it: the model's own window, or else Claude Code's managed settings.
+   * @param terminalSecrets The chat's terminals that last reported they wait for a secret, which the turn tells each result's report and asks
+   * to mask a `terminal_write`'s keys; a new one by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets);
 
   /**
    * Where the turn reports.
@@ -11443,6 +11450,28 @@ export declare class TerminalToolResult {
    * @param isError Whether the call failed.
    */
   public constructor(report: JsonObject | null, text: string, isError: boolean);
+}
+
+/**
+ * Keeps which terminals last reported, in Terminal's `is_awaiting_secret`, that they wait for a password or another secret, so a `terminal_write`
+ * sent to one is shown with `••••••••` in place of its keys, even if Terminal didn't refuse it.
+ */
+export declare class TerminalSecrets {
+  /**
+   * Notes a terminal's report: a report that names its terminal and says whether it waits for a secret.
+   * @param report Terminal's structured report, or `null`.
+   */
+  public note(report: JsonObject | null): void;
+
+  /**
+   * Gives a call's arguments to show: a `terminal_write`'s with `••••••••` in place of its keys when its terminal last reported it waits for a
+   * secret, or when the same call was masked before; any other call's as they are.
+   * @param callId The provider's id of the call, the same for the call and for it again with its result.
+   * @param tool The tool, without the server's name.
+   * @param input The call's arguments.
+   * @returns The arguments to show.
+   */
+  public inputOf(callId: string, tool: string, input: JsonValue): JsonValue;
 }
 
 /**

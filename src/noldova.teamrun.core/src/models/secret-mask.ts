@@ -30,8 +30,12 @@ export class SecretMask {
   public value(value: JsonValue): JsonValue {
     if (Object.isString(value))
       return this.text(value);
-    if (Array.isArray(value))
-      return value.map(t => this.value(t));
-    return !Object.isNull(value) && typeof value === "object" ? this.object(value) : value;
+    if (SecretMask.isJsonObject(value))
+      return this.object(value);
+    return Array.isArray(value) ? value.map(t => this.value(t)) : value;
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return typeof value === "object" && !Object.isNull(value) && !Array.isArray(value);
   }
 }
