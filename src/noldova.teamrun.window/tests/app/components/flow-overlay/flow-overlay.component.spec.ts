@@ -82,7 +82,8 @@ describe("FlowOverlayComponent", () => {
 
     route.dispatchEvent(new AnimationEvent("animationend"));
 
-    expect([getComputedStyle(route).animationDuration, fixture.componentInstance.finished]).toEqual([`${Resources.organizationFlowFadeDuration / 1000}s`, ["f1"]]);
+    expect([getComputedStyle(route).animationDuration, fixture.componentInstance.finished])
+      .toEqual([`${Resources.organizationFlowFadeDuration / 1000}s`, ["f1"]]);
   });
 
   it("draws no route to a node it can't find", async () => {

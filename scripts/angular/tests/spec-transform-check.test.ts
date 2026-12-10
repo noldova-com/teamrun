@@ -14,6 +14,7 @@ import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 
 import { SpecTransformCheck } from "../spec-transform-check.ts";
+import { SpecTransformException } from "../spec-transform.exception.ts";
 
 const folders: string[] = [];
 
@@ -81,9 +82,10 @@ describe("SpecTransformCheck", () => {
     const { check } = checkIn(folder);
     const transformed = SERVED.replace("./chunk-RSTWSNOR.js", "./chunk\u0001RSTWSNOR.js");
 
-    await assert.rejects(transformAsync(check, SPEC, SERVED, transformed), new Error(`Vite's transforms changed the imports of ${SPEC}: after them it imports `
+    await assert.rejects(transformAsync(check, SPEC, SERVED, transformed), (error: unknown) => error instanceof SpecTransformException
+      && error.message === `Vite's transforms changed the imports of ${SPEC}: after them it imports `
       + `"./chunk\\u0001RSTWSNOR.js", which the code Angular's builder served doesn't. The served code's SHA-256 is ${digestOf(SERVED).sha256} (${digestOf(SERVED).size} bytes), `
-      + `and the transformed code's is ${digestOf(transformed).sha256} (${digestOf(transformed).size} bytes); both are in ${folder}.`));
+      + `and the transformed code's is ${digestOf(transformed).sha256} (${digestOf(transformed).size} bytes); both are in ${folder}.`);
     assert.deepEqual([readFileSync(path.join(folder, "conversation-title.spec.ts.served.js"), "utf8"),
       readFileSync(path.join(folder, "conversation-title.spec.ts.transformed.js"), "utf8")], [SERVED, transformed]);
   });
@@ -94,7 +96,7 @@ describe("SpecTransformCheck", () => {
     const { check, lines, closeAsync } = checkIn(blocked);
     const transformed = SERVED.replace("./chunk-RSTWSNOR.js", "./chunk\u0001RSTWSNOR.js");
 
-    await assert.rejects(transformAsync(check, SPEC, SERVED, transformed), (error: unknown) => error instanceof Error
+    await assert.rejects(transformAsync(check, SPEC, SERVED, transformed), (error: unknown) => error instanceof SpecTransformException
       && error.message.endsWith(`and the transformed code's is ${digestOf(transformed).sha256} (${digestOf(transformed).size} bytes).`));
     await closeAsync();
 

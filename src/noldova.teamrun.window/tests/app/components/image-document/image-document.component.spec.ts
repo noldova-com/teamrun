@@ -84,17 +84,17 @@ describe("ImageDocumentComponent", () => {
     });
     const forgottenImages = (): readonly string[] => context.forgottenDocuments.filter(t => t.name === Resources.imageDocumentName).map(t => t.instance);
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     expect(forgottenImages()).toEqual([instances[0], instances[2]]);
 
     tabs[1]!.destroy();
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c2").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c2").toJson());
     expect(forgottenImages()).toEqual([instances[0], instances[2]]);
   });
 
   it("forgets a restored tab whose chat Core no longer has once the conversations load, a generated image's too, and leaves a listed chat's open", async () => {
     context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels()}`))
-      .refuse(MethodName.ConversationListMembers, ErrorCode.NotFound, "Conversation c9 was not found.", "c9");
+      .refuse(MethodName.ChatListMembers, ErrorCode.NotFound, "Conversation c9 was not found.", "c9");
     const instances = [ViewedImage.of("c1", attachment), ViewedImage.of("c9", attachment), ViewedImage.fromData("d7", "c1", "Generated image", "image/png", pixels()),
       ViewedImage.fromData("d9", "c9", "Generated image", "image/png", pixels())].map(t => t.toInstance());
     for (const instance of instances)
@@ -103,11 +103,11 @@ describe("ImageDocumentComponent", () => {
     await ChatStoreService.of(context).initialize();
 
     await Wait.until(() => expect(context.forgottenDocuments.filter(t => t.name === Resources.imageDocumentName).map(t => t.instance)).toEqual([instances[1], instances[3]]));
-    expect(context.count(MethodName.ConversationListMembers)).toBe(1);
+    expect(context.count(MethodName.ChatListMembers)).toBe(1);
   });
 
   it("forgets a tab first shown after its chat was found gone, without asking Core again", async () => {
-    context.refuse(MethodName.ConversationListMembers, ErrorCode.NotFound, "Conversation c9 was not found.", "c9");
+    context.refuse(MethodName.ChatListMembers, ErrorCode.NotFound, "Conversation c9 was not found.", "c9");
     const instance = ViewedImage.of("c9", attachment).toInstance();
     await ChatStoreService.of(context).initialize();
     expect(await ChatStoreService.of(context).confirmConversation("c9")).toBe(false);
@@ -115,7 +115,7 @@ describe("ImageDocumentComponent", () => {
     open(instance);
 
     await Wait.until(() => expect(context.forgottenDocuments.filter(t => t.name === Resources.imageDocumentName).map(t => t.instance)).toEqual([instance]));
-    expect(context.count(MethodName.ConversationListMembers)).toBe(1);
+    expect(context.count(MethodName.ChatListMembers)).toBe(1);
   });
 
   it("says an instance it can't read can't be loaded", () => {

@@ -35,10 +35,10 @@ export class ChangeSubjectsTests {
   public async refusesToShowAChangeThatAsksNoQuestion(): Promise<void> {
     const subjects = new ChangeServices().createSubjects();
 
-    const failure = await Assert.throwsAsync(() => subjects.viewOfAsync(ChangeSubjectsTests.changeOf(MethodName.ConversationRename), { [Resources.conversationIdField]: "c1" }),
+    const failure = await Assert.throwsAsync(() => subjects.viewOfAsync(ChangeSubjectsTests.changeOf(MethodName.ChatRename), { [Resources.conversationIdField]: "c1" }),
       RuntimePartException);
 
-    Assert.areEqual(Resources.formatNoChangeView(MethodName.ConversationRename), failure.message);
+    Assert.areEqual(Resources.formatNoChangeView(MethodName.ChatRename), failure.message);
   }
 
   @TestMethod

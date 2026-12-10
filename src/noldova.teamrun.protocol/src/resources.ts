@@ -167,6 +167,7 @@ export class Resources {
   public static readonly chatWakeSource: string = "chatWake";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly memberSettingsSource: string = "memberSettings";
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";
   public static readonly wakeChatField: string = "wakeChatId";
@@ -465,7 +466,7 @@ export class Resources {
   public static readonly environmentVariablePattern: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/;
   public static readonly afterSequenceField: string = "afterSequence";
   public static readonly afterIdField: string = "afterId";
-  public static readonly hasLaterDetailsField: string = "hasLaterDetails";
+  public static readonly hasEarlierDetailsField: string = "hasEarlierDetails";
   public static readonly beforeSequenceField: string = "beforeSequence";
   public static readonly kindsField: string = "kinds";
   public static readonly profilesField: string = "profiles";

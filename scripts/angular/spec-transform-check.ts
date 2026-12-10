@@ -16,6 +16,7 @@ import type { ICodeDigest } from "./interfaces/i-code-digest.ts";
 import type { ISpecTransform } from "./interfaces/i-spec-transform.ts";
 import type { ISpecTransformPlugin } from "./interfaces/i-spec-transform-plugin.ts";
 import type { IVitestLogger } from "./interfaces/i-vitest-logger.ts";
+import { SpecTransformException } from "./spec-transform.exception.ts";
 
 export class SpecTransformCheck {
   private static readonly NAME: string = "noldova-spec-transform-check";
@@ -77,7 +78,8 @@ export class SpecTransformCheck {
     if (changed.length === 0)
       return null;
     const kept = await this.keepAsync(file, served, code);
-    throw new Error(`Vite's transforms changed the imports of ${file}: after them it imports ${changed.map(t => JSON.stringify(t)).join(", ")}, which the code Angular's builder served doesn't. `
+    throw new SpecTransformException(`Vite's transforms changed the imports of ${file}: `
+      + `after them it imports ${changed.map(t => JSON.stringify(t)).join(", ")}, which the code Angular's builder served doesn't. `
       + `The served code's SHA-256 is ${transform.served.sha256} (${transform.served.size} bytes), and the transformed code's is ${transform.transformed.sha256} `
       + `(${transform.transformed.size} bytes)${kept ? `; both are in ${this.folder}` : ""}.`);
   }

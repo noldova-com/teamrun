@@ -19,6 +19,7 @@ import { AbilitySettingsRows } from "../../../../src/app/services/ability-settin
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -45,12 +46,7 @@ describe("AbilitiesPageComponent", () => {
   let reads: number;
   let fixture: ComponentFixture<AbilitiesPageComponent>;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The page has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const texts = (selector: string, root: ParentNode = element()): string[] => [...root.querySelectorAll(selector)].map(t => Required.of(t.textContent).trim().replace(/\s+/gu, " "));
   const row = (ability: ProviderAbility): HTMLElement => {
     const found = element().querySelector<HTMLElement>(`.nol-teamrun-ability[data-ability="${ability}"]`);
@@ -80,9 +76,11 @@ describe("AbilitiesPageComponent", () => {
 
     await Wait.until(() => expect(texts(".nol-settings-group-title")).toEqual(["Chats", "Choices", "Modes and approvals", "In a reply", "Sub-agents and commands", "MCP servers", "Sign-in and install", "/ commands"]));
     expect(element().querySelectorAll(".nol-teamrun-ability")).toHaveLength(Object.values(ProviderAbility).length);
-    expect(texts(".nol-teamrun-ability-group:last-of-type .nol-setting-row-title")).toEqual(["/compact", "Commands the provider lists", "Other built-in commands",
+    expect(texts(".nol-teamrun-ability-group:last-of-type .nol-setting-row-title"))
+      .toEqual(["/compact", "Commands the provider lists", "Other built-in commands",
       "Custom commands, prompts and skills", "/logout"]);
-    expect(new Set([...element().querySelectorAll<HTMLElement>(".nol-teamrun-ability")].map(t => t.dataset["ability"]))).toEqual(new Set(Object.values(ProviderAbility)));
+    expect(new Set([...element().querySelectorAll<HTMLElement>(".nol-teamrun-ability")].map(t => t.dataset["ability"])))
+      .toEqual(new Set(Object.values(ProviderAbility)));
     expect(texts(".nol-setting-row-title", row(ProviderAbility.RunTurn))).toEqual(["Run and stop a turn"]);
     expect(texts("nol-select.nol-teamrun-abilities-kind .nol-select-button")[0]).toContain("Cursor");
   });

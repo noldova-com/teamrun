@@ -31,6 +31,7 @@ import { DetailFact } from "../../../fixtures/detail-fact.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
@@ -48,12 +49,7 @@ describe("OrganizationDetailsComponent", () => {
     new Department("tools", "Tools", "department", OrganizationParent.department("ui"), null, 0, "c", "u")
   ], [new TeammatePlacement("alice", OrganizationParent.department("design"), 0), new TeammatePlacement("bob", OrganizationParent.department("tools"), 0), new TeammatePlacement("offline", OrganizationParent.department("build"), 0),
     new TeammatePlacement("reviewer", OrganizationParent.department("ui"), 0)]);
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const all = (selector: string, root: ParentNode = element()): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(selector)];
   const one = (selector: string, root: ParentNode = element()): HTMLElement => {
     const found = root.querySelector<HTMLElement>(selector);
@@ -214,7 +210,7 @@ describe("OrganizationDetailsComponent", () => {
   it("says where each teammate's Organization chat works: an attached folder, its project, or its own folder", async () => {
     const chatOf = (teammateId: string): Conversation => new Conversation(`org-${teammateId}`, null, `Organization · ${teammateId}`, SampleData.timestamp,
       SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, new OrganizationChat("my-organization", teammateId));
-    await create(context => context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
+    await create(context => context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
       ? [SampleData.conversation.toJson(), chatOf("bob").withProjectId(SampleData.project.id, SampleData.timestamp).toJson()]
       : [chatOf("alice").withAttachedFolder("D:/work/site", SampleData.timestamp).toJson()]));
     const worksIn = async (name: string): Promise<string | undefined> => {
@@ -243,7 +239,8 @@ describe("OrganizationDetailsComponent", () => {
     context.emit(EventName.MessageUpdated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.Completed).toJson());
     await settle();
 
-    expect([running, ticked, texts(".act-for", details).length]).toEqual([[["First", "40 s"], ["Replying", "30 s"]], [["First", "41 s"], ["Replying", "31 s"]], 0]);
+    expect([running, ticked, texts(".act-for", details).length])
+      .toEqual([[["First", "40 s"], ["Replying", "30 s"]], [["First", "41 s"], ["Replying", "31 s"]], 0]);
     expect(ticking).toBeGreaterThan(clock.running);
     expect(texts(".act", details)).toEqual(["Nothing running"]);
   });
@@ -370,9 +367,10 @@ describe("OrganizationDetailsComponent", () => {
 
     it("keeps a running reply's word whole beside a long time, moving the time to its own line under the word, and breaks a word longer than the line at its edge", async () => {
       const word = "Electroencephalographically";
-      await create(context => context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
+      await create(context => context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
         ? [new Conversation("c1", SampleData.project.id, word, SampleData.timestamp, SampleData.timestamp).toJson()] : []));
-      context.emit(EventName.MessageCreated, reply("r1", "c1", new Date(clock.now() - (1750 * 3600 + 20 * 60) * 1000).toISOString(), MessageStatus.Running).toJson());
+      context
+        .emit(EventName.MessageCreated, reply("r1", "c1", new Date(clock.now() - (1750 * 3600 + 20 * 60) * 1000).toISOString(), MessageStatus.Running).toJson());
       await settle();
       const details = await focus("Alice");
       const box = (view: Element): DOMRect => view.getBoundingClientRect();

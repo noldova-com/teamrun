@@ -34,7 +34,8 @@ describe("ProjectsLayout", () => {
     const read = ProjectsLayout.fromJson(JSON.parse(JSON.stringify(layout.toJson())));
 
     expect(read.toJson()).toEqual(layout.toJson());
-    expect(layout.toJson()).toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c1", "c2"], projectOrder: ["p2", "p1"], chatOrder: { p1: ["c3", "c1"] }, collapsedGroups: [] });
+    expect(layout.toJson())
+      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c1", "c2"], projectOrder: ["p2", "p1"], chatOrder: { p1: ["c3", "c1"] }, collapsedGroups: [] });
   });
 
   it("reads anything but an object as an empty layout, and skips fields of the wrong shape", () => {
@@ -54,8 +55,10 @@ describe("ProjectsLayout", () => {
     const earlier = { collapsedProjects: ["p1"], pinnedConversations: ["c1"], conversationOrder: { p1: ["c2", "c1"] } };
     const both = { ...earlier, pinnedChats: ["c3"], chatOrder: { p1: ["c4"] } };
 
-    expect(ProjectsLayout.fromJson(earlier).toJson()).toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c1"], projectOrder: [], chatOrder: { p1: ["c2", "c1"] }, collapsedGroups: [] });
-    expect(ProjectsLayout.fromJson(both).toJson()).toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c3"], projectOrder: [], chatOrder: { p1: ["c4"] }, collapsedGroups: [] });
+    expect(ProjectsLayout.fromJson(earlier).toJson())
+      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c1"], projectOrder: [], chatOrder: { p1: ["c2", "c1"] }, collapsedGroups: [] });
+    expect(ProjectsLayout.fromJson(both).toJson())
+      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c3"], projectOrder: [], chatOrder: { p1: ["c4"] }, collapsedGroups: [] });
   });
 
   it("pins a conversation at the end and unpins it, leaving the other fields", () => {
@@ -114,11 +117,13 @@ describe("ProjectsLayout", () => {
     expect(collapsed.withGroupCollapsed(ProjectsGroup.Chats, false).collapsedGroups).toEqual([ProjectsGroup.Pinned]);
     expect(changed.collapsedGroups).toEqual([ProjectsGroup.Chats, ProjectsGroup.Pinned]);
     expect(ProjectsLayout.fromJson(JSON.parse(JSON.stringify(collapsed.toJson()))).collapsedGroups).toEqual([ProjectsGroup.Chats, ProjectsGroup.Pinned]);
-    expect([collapsed.collapsedProjects, collapsed.pinnedConversations, collapsed.projectOrder, collapsed.conversationOrderOf("p1")]).toEqual([["p1"], ["c1"], ["p2"], ["c1"]]);
+    expect([collapsed.collapsedProjects, collapsed.pinnedConversations, collapsed.projectOrder, collapsed.conversationOrderOf("p1")])
+      .toEqual([["p1"], ["c1"], ["p2"], ["c1"]]);
   });
 
   it("reads only the group names it knows, and no groups from a field of the wrong shape", () => {
-    expect(ProjectsLayout.fromJson({ collapsedGroups: ["Projects", "Later", 1, "chats", "Pinned"] }).collapsedGroups).toEqual([ProjectsGroup.Projects, ProjectsGroup.Pinned]);
+    expect(ProjectsLayout.fromJson({ collapsedGroups: ["Projects", "Later", 1, "chats", "Pinned"] }).collapsedGroups)
+      .toEqual([ProjectsGroup.Projects, ProjectsGroup.Pinned]);
     expect(ProjectsLayout.fromJson({ collapsedGroups: "Projects" }).collapsedGroups).toEqual([]);
     expect(ProjectsLayout.fromJson({ collapsedProjects: ["p1"] }).collapsedGroups).toEqual([]);
   });

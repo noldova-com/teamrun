@@ -74,8 +74,10 @@ describe("Resources", () => {
   });
 
   it("says in a sentence why fast mode can't serve, generally for a reason it doesn't know, and nothing while it is pending", () => {
-    expect(Resources.formatSpeedUnavailable("extra_usage_disabled")).toBe("Fast mode needs usage credits, which are turned off. Replies run at standard speed.");
-    expect(Resources.formatSpeedUnavailable("cooldown")).toBe("Fast mode reached its rate limit and comes back after a cooldown. Replies run at standard speed.");
+    expect(Resources.formatSpeedUnavailable("extra_usage_disabled"))
+      .toBe("Fast mode needs usage credits, which are turned off. Replies run at standard speed.");
+    expect(Resources.formatSpeedUnavailable("cooldown"))
+      .toBe("Fast mode reached its rate limit and comes back after a cooldown. Replies run at standard speed.");
     expect(Resources.formatSpeedUnavailable("unknown")).toBe("Fast mode isn't available now. Replies run at standard speed.");
     expect(Resources.formatSpeedUnavailable("pending")).toBeNull();
     expect(Resources.formatSpeedUnavailable("tier_not_served", "Flex")).toBe("The provider served another speed. Replies run at Flex speed.");
@@ -153,7 +155,8 @@ describe("Resources", () => {
     expect(Resources.formatOwnDefaultMode("Opus")).toBe("Opus's default");
     expect(Resources.formatChangeDefaultMode("Opus")).toBe("Change Opus's default…");
     expect(Resources.formatPicker("@Coder · GPT-6 Sol · Medium · Personal · Codex")).toBe("Model and effort: @Coder · GPT-6 Sol · Medium · Personal · Codex");
-    expect(Resources.formatPermissionsAndPicker("Full Access", "@Coder · GPT-6 Sol · Medium")).toBe("Permissions, model and effort: Full Access, @Coder · GPT-6 Sol · Medium");
+    expect(Resources.formatPermissionsAndPicker("Full Access", "@Coder · GPT-6 Sol · Medium"))
+      .toBe("Permissions, model and effort: Full Access, @Coder · GPT-6 Sol · Medium");
     expect(Resources.formatUnavailable("Offline")).toBe("Offline (unavailable)");
     expect(Resources.formatUnlisted("old-model")).toBe("old-model (not in the current catalog)");
   });
@@ -180,7 +183,8 @@ describe("Resources", () => {
 
   it("words the Projects view's questions and its Show more", () => {
     expect(Resources.formatDeleteText("First")).toBe("\"First\" and its messages are removed. This cannot be undone.");
-    expect(Resources.formatReplaceFolderText("/work/site", "/work/docs")).toBe("From the next turn, this chat's teammates work in \"/work/docs\" instead of \"/work/site\". No files are copied, moved or changed.");
+    expect(Resources.formatReplaceFolderText("/work/site", "/work/docs"))
+      .toBe("From the next turn, this chat's teammates work in \"/work/docs\" instead of \"/work/site\". No files are copied, moved or changed.");
     expect(Resources.formatAttachedFolderKept("site")).toBe("The folder attached to it, \"site\", and its files stay as they are.");
     expect(Resources.formatForgetText("repo")).toBe("\"repo\" and every chat under it are removed from TeamRun. The folder itself stays.");
     expect(Resources.formatShowMore(2)).toBe("Show 2 more");
@@ -202,7 +206,8 @@ describe("Resources", () => {
   it("heads each reply a chat's wake names by how it ended, and one that ended without text", () => {
     expect([MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted].map(t => Resources.formatWakeReplyHeading("Bob", t, "Done.")))
       .toEqual(["Bob's reply was cancelled.", "Bob's reply failed.", "Bob's reply was interrupted."]);
-    expect([null, "Done."].map(t => Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, t))).toEqual(["Bob replied without text.", "Bob replied:"]);
+    expect([null, "Done."].map(t => Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, t)))
+      .toEqual(["Bob replied without text.", "Bob replied:"]);
   });
 
   it("names a sub-agent's or command's wake by its kind, name and ending, one with no ending by how it was lost, and one with no name by its chat", () => {
@@ -252,8 +257,10 @@ describe("Resources", () => {
       + "To keep the chat and its files, move it to a folder instead.");
     expect(Resources.formatDeleteWithFilesText("Scratch", 3)).toBe("\"Scratch\", its messages and the 3 files it holds are removed. This cannot be undone. "
       + "To keep the chat and its files, move it to a folder instead.");
-    expect(Resources.formatMoveText(1, "site")).toBe("The 1 file this chat holds is copied to \"site\", and the chat goes on there. Its own Git history isn't copied.");
-    expect(Resources.formatMoveText(2, "site")).toBe("The 2 files this chat holds are copied to \"site\", and the chat goes on there. Its own Git history isn't copied.");
+    expect(Resources.formatMoveText(1, "site"))
+      .toBe("The 1 file this chat holds is copied to \"site\", and the chat goes on there. Its own Git history isn't copied.");
+    expect(Resources.formatMoveText(2, "site"))
+      .toBe("The 2 files this chat holds are copied to \"site\", and the chat goes on there. Its own Git history isn't copied.");
   });
 
   it("names a new provider by the first free name, then numbers the last one, and words the add panel's install lines", () => {
@@ -271,7 +278,8 @@ describe("Resources", () => {
       .toBe("Installing Claude Code: downloading 41 of 96 MB");
     expect(Resources.formatAddInstalling("Claude Code", new ProviderKindInstallation("claude", ProviderKindInstallState.Installing, null, 0, 0, null, null, false)))
       .toBe("Installing Claude Code: setting up");
-    expect(Resources.formatAddInstalling("Claude Code", new ProviderKindInstallation("claude", ProviderKindInstallState.Installing))).toBe("Installing Claude Code: starting");
+    expect(Resources.formatAddInstalling("Claude Code", new ProviderKindInstallation("claude", ProviderKindInstallState.Installing)))
+      .toBe("Installing Claude Code: starting");
     expect(Resources.formatToolInstallFailed("Grok CLI")).toBe("The install command ended without installing Grok CLI. Choose Add to run it again.");
   });
 
@@ -288,7 +296,8 @@ describe("Resources", () => {
       "Choose the Codex profile that holds your CLI sign-in (usually the .codex folder in your home directory). TeamRun can sign Codex in too: choose Sign in in the provider's menu.");
     expect(Resources.profileHintFor("claude")).toBe("Choose your Claude CLI profile folder (usually .claude). A Claude desktop login does not necessarily " +
       "sign in this CLI profile: choose Sign in in the provider's menu to sign this profile in from a terminal.");
-    expect(Resources.profileHintFor("copilot")).toBe("Choose your Copilot CLI folder (usually the .copilot folder in your home directory). Copilot CLI keeps its own " +
+    expect(Resources.profileHintFor("copilot"))
+      .toBe("Choose your Copilot CLI folder (usually the .copilot folder in your home directory). Copilot CLI keeps its own " +
       "sign-in: choose Sign in in the provider's menu to sign this profile in from a terminal.");
     expect(Resources.formatTerminalInstallTitle("Claude Code")).toBe("Install Claude Code");
     expect(Resources.formatTerminalSignInTitle("Work")).toBe("Sign in Work");
@@ -302,14 +311,17 @@ describe("Resources", () => {
         "sign-in of its own. TeamRun signs Grok in: after adding the provider, choose Sign in in its menu.");
     expect(Resources.profileHintFor("antigravity")).toBe(
       "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. TeamRun installs Antigravity and signs it in with Google: choose Install here, then, after adding the provider, Sign in in its menu.");
-    expect(Resources.profileHintFor("cursor")).toBe("Choose an empty folder for this Cursor profile, such as profiles/cursor/default in TeamRun's data folder; your own " +
+    expect(Resources.profileHintFor("cursor"))
+      .toBe("Choose an empty folder for this Cursor profile, such as profiles/cursor/default in TeamRun's data folder; your own " +
       "Cursor setup stays separate. Cursor signs in in a terminal: after adding the provider, choose Sign in in its menu to run cursor-agent login for this profile. " +
       "Cursor in TeamRun also starts the MCP servers in your ~/.cursor/mcp.json, outside the profile; Cursor CLI 2026.11.22 has no setting to skip them.");
-    expect(Resources.profileHintFor("cursor", true)).toBe("Choose an empty folder for this Cursor profile, such as profiles/cursor/default in TeamRun's data folder. " +
+    expect(Resources.profileHintFor("cursor", true))
+      .toBe("Choose an empty folder for this Cursor profile, such as profiles/cursor/default in TeamRun's data folder. " +
       "On this Mac, Cursor keeps its sign-in in the keychain, shared with your own Cursor CLI: signing in here replaces your Cursor CLI's sign-in, and signing " +
       "out signs it out too. Cursor signs in in a terminal: after adding the provider, choose Sign in in its menu to run cursor-agent login for this profile. " +
       "Cursor in TeamRun also starts the MCP servers in your ~/.cursor/mcp.json, outside the profile; Cursor CLI 2026.11.22 has no setting to skip them.");
-    expect(Resources.profileHintFor("cursor", false, true)).toBe("Choose an empty folder for this Cursor profile, such as profiles/cursor/default in TeamRun's data " +
+    expect(Resources.profileHintFor("cursor", false, true))
+      .toBe("Choose an empty folder for this Cursor profile, such as profiles/cursor/default in TeamRun's data " +
       "folder; your own Cursor setup stays separate. Cursor signs in in a terminal: after adding the provider, choose Sign in in its menu to run cursor-agent login " +
       "for this profile. Cursor in TeamRun also starts the MCP servers in your %USERPROFILE%\\.cursor\\mcp.json, outside the profile; Cursor CLI 2026.11.22 has no setting to skip them.");
     expect(Resources.profileHintFor("grok", true)).toBe(Resources.profileHintFor("grok"));

@@ -294,22 +294,30 @@ test("a switch from a chat's tab to its page's tab shows the page's view before 
       recorder.area = placed;
     }, { placed: area, inner: width });
     const pageSince = await nowOf();
-    await expect.poll(() => capturedAsync("page", pageSince), { message: "two frames of the page's tab at rest are the same", ...TeamRunApp.pollOf(30_000) }).toBe(true);
+    await expect
+      .poll(() => capturedAsync("page", pageSince), { message: "two frames of the page's tab at rest are the same", ...TeamRunApp.pollOf(30_000) })
+      .toBe(true);
     await switchToAsync(chatTab);
     await expect.poll(viewShown, { message: "the page's view is hidden on the chat's tab", ...TeamRunApp.pollOf(30_000) }).toBe(false);
     const chatSince = await nowOf();
-    await expect.poll(() => capturedAsync("chat", chatSince), { message: "two frames of the chat's tab at rest are the same", ...TeamRunApp.pollOf(30_000) }).toBe(true);
+    await expect
+      .poll(() => capturedAsync("chat", chatSince), { message: "two frames of the chat's tab at rest are the same", ...TeamRunApp.pollOf(30_000) })
+      .toBe(true);
 
     for (let index = 1; index <= SWITCHES; index++) {
       const start = await nowOf();
       await switchToAsync(pageTab);
-      await expect.poll(lastCallShown, { message: `switch ${String(index)} to the page: the view's last call shows it`, ...TeamRunApp.pollOf(30_000) }).toBe(true);
+      await expect
+        .poll(lastCallShown, { message: `switch ${String(index)} to the page: the view's last call shows it`, ...TeamRunApp.pollOf(30_000) })
+        .toBe(true);
       await expect.poll(() => presentedOtherThan("chat", start),
         { message: `switch ${String(index)} to the page: the window presents a frame that isn't the chat's`, ...TeamRunApp.pollOf(30_000) }).toBe(true);
       const end = await nowOf();
       marks.push(new SwitchMark(start, end));
       await switchToAsync(chatTab);
-      await expect.poll(lastCallShown, { message: `switch ${String(index)} back to the chat: the view's last call hides it`, ...TeamRunApp.pollOf(30_000) }).toBe(false);
+      await expect
+        .poll(lastCallShown, { message: `switch ${String(index)} back to the chat: the view's last call hides it`, ...TeamRunApp.pollOf(30_000) })
+        .toBe(false);
       await expect.poll(() => presentedOtherThan("page", end),
         { message: `switch ${String(index)} back to the chat: the window presents a frame that isn't the page's`, ...TeamRunApp.pollOf(30_000) }).toBe(true);
     }
@@ -319,7 +327,8 @@ test("a switch from a chat's tab to its page's tab shows the page's view before 
     await testInfo.attach("switch-record.json", { body: JSON.stringify({ area, clock, marks, record: summary }, null, 2), contentType: "application/json" });
     if (!Object.isString(kept)) {
       if (kept.differences.length > 0)
-        await testInfo.attach("unmatched-frames.txt", { body: kept.differences.map((t, index) => `${String(index + 1)}. ${t}`).join("\n"), contentType: "text/plain" });
+        await testInfo
+          .attach("unmatched-frames.txt", { body: kept.differences.map((t, index) => `${String(index + 1)}. ${t}`).join("\n"), contentType: "text/plain" });
       for (const [index, rest] of kept.atRest.entries())
         await testInfo.attach(`${index === 0 ? "page" : "chat"}-at-rest`, { body: Buffer.from(rest, "base64"), contentType: "image/png" });
       for (const [index, other] of kept.others.entries())

@@ -14,7 +14,8 @@ import { TerminalToolReader, TerminalToolResult } from "@noldova/teamrun.provide
 @TestClass
 export class TerminalToolReaderTests {
   private static readonly report: JsonObject = {
-    terminal_id: "t1", title: "bash - project", method: "AtPrompt", status: "Exited", exit_code: 2, cwd: "/work", output: "fail\n",
+    terminal_id: "t1", title: "bash - project", name: null, shell_name: "Bash", method: "AtPrompt", status: "Exited", exit_code: 2, cwd: "/work",
+    output: "fail\n",
     omitted_characters: 0, log_file: "/logs/1.log", is_awaiting_secret: false
   };
 
@@ -65,22 +66,33 @@ export class TerminalToolReaderTests {
       new TerminalToolResult(TerminalToolReaderTests.report, "fail\n\n\n[Status: Exited. Exit code: 2.]", false), {}, "item-1");
 
     Assert.areEqual("$ npm test\nfail\n\n(exit 2)", detail.text);
-    Assert.areEqual(JSON.stringify({ tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: "bash - project", exitCode: 2,
-      status: "completed", title: "Run in bash - project", shellCommand: "npm test", shellOutput: "fail\n" }),JSON.stringify(detail.payload));
+    Assert.areEqual(JSON.stringify({ tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: "Bash", exitCode: 2,
+      status: "completed", title: "Run in Bash", shellCommand: "npm test", shellOutput: "fail\n" }),JSON.stringify(detail.payload));
     Assert.isNull(detail.parentItemId);
   }
 
   @TestMethod
-  public namesNoTerminalWhoseReportedTitleIsBlank(): void {
+  public namesNoTerminalWhoseReportedNameAndShellNameAreBlankOrMissing(): void {
     const untitled = TerminalToolReader.read("terminal_run", { terminal_id: "t1", command: "ls" },
-      new TerminalToolResult({ ...TerminalToolReaderTests.report, title: "" }, "", false), {}, "u");
+      new TerminalToolResult({ ...TerminalToolReaderTests.report, name: "", shell_name: null }, "", false), {}, "u");
     const blank = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "q" },
-      new TerminalToolResult({ ...TerminalToolReaderTests.report, title: "  " }, "", false), {}, "b");
+      new TerminalToolResult({ terminal_id: "t1", title: "bash - project", name: "  ", shell_name: "  " }, "", false), {}, "b");
     const untitledPayload = JsonReader.fromValue(untitled.payload);
 
     Assert.isNull(untitledPayload.readNullableString("terminalTitle"));
     Assert.areEqual("Run in a terminal", untitledPayload.readString("title"));
     Assert.areEqual("Sent keys to a terminal", JsonReader.fromValue(blank.payload).readString("title"));
+  }
+
+  @TestMethod
+  @TestData("build", "PowerShell", "Run in build")
+  @TestData(null, "PowerShell", "Run in PowerShell")
+  @TestData("   ", "PowerShell", "Run in PowerShell")
+  public namesTheTerminalAsItsTabDoesNotByTheConsolesTitle(name: string | null, shellName: string, expected: string): void {
+    const report = { ...TerminalToolReaderTests.report, title: "Administrator: C:\\Program Files\\PowerShell\\7\\pwsh.exe", name, shell_name: shellName };
+    const detail = TerminalToolReader.read("terminal_run", { terminal_id: "t1", command: "dir" }, new TerminalToolResult(report, "", false), {}, "a");
+
+    Assert.areEqual(expected, JsonReader.fromValue(detail.payload).readString("title"));
   }
 
   @TestMethod
@@ -113,11 +125,12 @@ export class TerminalToolReaderTests {
   @TestMethod
   public showsTheKeysTypedEscapedAndNoConfirmationAsOutput(): void {
     const detail = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "y\r" },
-      new TerminalToolResult({ terminal_id: "t1", title: "python - project" }, "Sent the keys to terminal t1.", false), {}, "k");
+      new TerminalToolResult({ terminal_id: "t1", title: "python - project", name: null, shell_name: "Bash" }, "Sent the keys to terminal t1.", false), {},
+      "k");
 
     Assert.areEqual("$ y\\r\n", detail.text);
-    Assert.areEqual(JSON.stringify({ tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: "python - project", exitCode: null,
-      status: "completed", title: "Sent keys to python - project" }), JSON.stringify(detail.payload));
+    Assert.areEqual(JSON.stringify({ tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: "Bash", exitCode: null,
+      status: "completed", title: "Sent keys to Bash" }), JSON.stringify(detail.payload));
   }
 
   @TestMethod

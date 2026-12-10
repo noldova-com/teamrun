@@ -121,7 +121,9 @@ const shownUnlessAtPromptAsync = async (page: Page, text: string): Promise<reado
 };
 
 const settledAtPromptAsync = async (page: Page, text: string): Promise<void> => {
-  await expect.poll(() => shownUnlessAtPromptAsync(page, text), { ...TeamRunApp.pollOf(30_000), message: `the screen shows ${text} above the next prompt` }).toEqual([]);
+  await expect
+    .poll(() => shownUnlessAtPromptAsync(page, text), { ...TeamRunApp.pollOf(30_000), message: `the screen shows ${text} above the next prompt` })
+    .toEqual([]);
 };
 
 const boxOrNullAsync = async (locator: Locator): Promise<ElementBox | null> => {
@@ -173,7 +175,8 @@ for (const { language, write, compute } of LANGUAGES)
       await page.setViewportSize(PROMPT_WINDOW);
       const first = app.pidFile(`${language}-first`);
       const second = app.pidFile(`${language}-second`);
-      await app.sendAsync(`${CodexDouble.REPLY_PREFIX}First:\n\n\`\`\`${language}\n${write(first)}\n\`\`\`\n\nThen:\n\n\`\`\`${language}\n${write(second)}\n\`\`\``);
+      await app
+        .sendAsync(`${CodexDouble.REPLY_PREFIX}First:\n\n\`\`\`${language}\n${write(first)}\n\`\`\`\n\nThen:\n\n\`\`\`${language}\n${write(second)}\n\`\`\``);
       const runs = page.getByRole("button", { name: new RegExp(`^Run ${language} command`) });
       await expect(runs).toHaveCount(2, { timeout: 60_000 });
       const blocks = runs.locator("xpath=ancestor::nol-code-block");
@@ -195,13 +198,16 @@ for (const { language, write, compute } of LANGUAGES)
       expect(Math.abs(underSecond.left - secondBlock.left)).toBeLessThanOrEqual(EDGE_TOLERANCE);
       expect(Math.abs(underSecond.right - secondBlock.right)).toBeLessThanOrEqual(EDGE_TOLERANCE);
       expect(underSecond.height).toBeGreaterThan(0);
-      expect(underSecond.height).toBeLessThanOrEqual(Math.min(history.height, Math.max(history.height / 2, MINIMUM_ROWS * rowHeight) + TERMINAL_INSET) + EDGE_TOLERANCE);
+      expect(underSecond.height)
+        .toBeLessThanOrEqual(Math.min(history.height, Math.max(history.height / 2, MINIMUM_ROWS * rowHeight) + TERMINAL_INSET) + EDGE_TOLERANCE);
 
       const computed = app.pidFile(`${language}-computed`);
       await settledAtPromptAsync(page, path.basename(second));
       await page.keyboard.type(compute(computed));
       await page.keyboard.press("Enter");
-      await expect.poll(() => shownUnlessWrittenAsync(page, computed, COMPUTED), { ...TeamRunApp.pollOf(30_000), message: "the typed command writes its file" }).toEqual([]);
+      await expect
+        .poll(() => shownUnlessWrittenAsync(page, computed, COMPUTED), { ...TeamRunApp.pollOf(30_000), message: "the typed command writes its file" })
+        .toEqual([]);
       await settledAtPromptAsync(page, path.basename(computed));
       await runs.nth(0).click();
       await expect.poll(() => TeamRunApp.readPid(first), TeamRunApp.pollOf(60_000)).not.toBeNull();
@@ -240,7 +246,8 @@ for (const { language, write, type } of LANGUAGES)
     const first = app.pidFile(`${language}-first`);
     const second = app.pidFile(`${language}-second`);
     const typed = app.pidFile(`${language}-typed`);
-    await app.sendAsync(`${CodexDouble.REPLY_PREFIX}First:\n\n\`\`\`${language}\n${write(first)}\n\`\`\`\n\nThen:\n\n\`\`\`${language}\n${write(second)}\n\`\`\``);
+    await app
+      .sendAsync(`${CodexDouble.REPLY_PREFIX}First:\n\n\`\`\`${language}\n${write(first)}\n\`\`\`\n\nThen:\n\n\`\`\`${language}\n${write(second)}\n\`\`\``);
     const runs = page.getByRole("button", { name: new RegExp(`^Run ${language} command`) });
     await expect(runs).toHaveCount(2, { timeout: 60_000 });
 
@@ -253,7 +260,9 @@ for (const { language, write, type } of LANGUAGES)
     await page.keyboard.type(type(typed));
     await page.keyboard.press("Enter");
 
-    await expect.poll(() => shownUnlessWrittenAsync(page, typed, TYPED), { ...TeamRunApp.pollOf(30_000), message: "the typed command writes its file" }).toEqual([]);
+    await expect
+      .poll(() => shownUnlessWrittenAsync(page, typed, TYPED), { ...TeamRunApp.pollOf(30_000), message: "the typed command writes its file" })
+      .toEqual([]);
   });
 
 for (const { language, write, type } of LANGUAGES)
@@ -265,7 +274,8 @@ for (const { language, write, type } of LANGUAGES)
     const first = app.pidFile(`${language}-first`);
     const second = app.pidFile(`${language}-second`);
     const typed = app.pidFile(`${language}-typed`);
-    await app.sendAsync(`${CodexDouble.REPLY_PREFIX}First:\n\n\`\`\`${language}\n${write(first)}\n\`\`\`\n\nThen:\n\n\`\`\`${language}\n${write(second)}\n\`\`\``);
+    await app
+      .sendAsync(`${CodexDouble.REPLY_PREFIX}First:\n\n\`\`\`${language}\n${write(first)}\n\`\`\`\n\nThen:\n\n\`\`\`${language}\n${write(second)}\n\`\`\``);
     const runs = page.getByRole("button", { name: new RegExp(`^Run ${language} command`) });
     await expect(runs).toHaveCount(2, { timeout: 60_000 });
     await runs.nth(1).click();
@@ -294,7 +304,9 @@ for (const { language, write, type } of LANGUAGES)
     await page.keyboard.type(keys.slice(1));
     await page.keyboard.press("Enter");
 
-    await expect.poll(() => shownUnlessWrittenAsync(page, typed, TYPED), { ...TeamRunApp.pollOf(30_000), message: "the typed command writes its file" }).toEqual([]);
+    await expect
+      .poll(() => shownUnlessWrittenAsync(page, typed, TYPED), { ...TeamRunApp.pollOf(30_000), message: "the typed command writes its file" })
+      .toEqual([]);
     expect([await resize.marksAsync(), await resize.sizeAsync()]).toEqual([marks, size]);
   });
 
@@ -368,7 +380,9 @@ test("an earlier Run's output comes back under its block after the window reload
   await runs.nth(1).click();
   await expect.poll(() => TeamRunApp.readPid(second), TeamRunApp.pollOf(60_000)).not.toBeNull();
   await expectKeptUnderFirstAsync(page, path.basename(first));
-  await expect.poll(() => TeamRunApp.savedLayoutAsync(page), { ...TeamRunApp.pollOf(30_000), message: "the window saved its layout with the chat open, which a reload doesn't wait for in Desktop releases before desktop#471 (desktop#469)" }).toContain("\"teamrun.conversation\"");
+  await expect
+    .poll(() => TeamRunApp.savedLayoutAsync(page), { ...TeamRunApp.pollOf(30_000), message: "the window saved its layout with the chat open, which a reload doesn't wait for in Desktop releases before desktop#471 (desktop#469)" })
+    .toContain("\"teamrun.conversation\"");
 
   await page.reload();
   await expectKeptUnderFirstAsync(page, path.basename(first));

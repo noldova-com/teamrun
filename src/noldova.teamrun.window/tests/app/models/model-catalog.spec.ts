@@ -100,7 +100,8 @@ describe("ModelCatalog", () => {
     const free = new ModelCatalog([], 1, false, true, false, "Copilot Free");
 
     expect([free.unlisted, free.empty, free.planName]).toEqual([false, false, "Copilot Free"]);
-    expect(free.planNote("Auto")).toBe("Your Copilot Free plan currently includes only Auto, which automatically selects the best available model for each task.");
+    expect(free.planNote("Auto"))
+      .toBe("Your Copilot Free plan currently includes only Auto, which automatically selects the best available model for each task.");
     expect(new ModelCatalog([], 1, false, true).planNote("Auto")).toBeNull();
     expect(new ModelCatalog([], 1, false, true).planName).toBeNull();
   });
@@ -150,7 +151,8 @@ describe("ModelCatalog", () => {
     expect([catalog.modes.map(t => t.id), catalog.defaultMode]).toEqual([["default", "yolo"], "default"]);
     expect([catalog.modeOf("yolo")?.name, catalog.modeOf(null)?.name, catalog.modeOf("missing")]).toEqual(["YOLO", "Default", undefined]);
     expect([catalog.resolveMode("yolo"), catalog.resolveMode("missing"), catalog.resolveMode(null)]).toEqual(["yolo", null, null]);
-    expect([new ModelCatalog([], 1, false).modes, new ModelCatalog([], 1, false).defaultMode, new ModelCatalog([], 1, false).modeOf(null)]).toEqual([[], null, undefined]);
+    expect([new ModelCatalog([], 1, false).modes, new ModelCatalog([], 1, false).defaultMode, new ModelCatalog([], 1, false).modeOf(null)])
+      .toEqual([[], null, undefined]);
   });
 
   it("keeps a speed only when the chosen model lists it, and none for a model the catalog doesn't list", () => {
@@ -159,15 +161,18 @@ describe("ModelCatalog", () => {
       new ProviderModel("plain", "Plain", "", null, false, null, null)
     ], 1, false);
 
-    expect([listed.resolveSpeed("tiered", "priority"), listed.resolveSpeed(null, "priority"), listed.resolveSpeed("tiered", "flex")]).toEqual(["priority", "priority", null]);
-    expect([listed.resolveSpeed("plain", "priority"), listed.resolveSpeed("missing", "priority"), listed.resolveSpeed("tiered", null)]).toEqual([null, null, null]);
+    expect([listed.resolveSpeed("tiered", "priority"), listed.resolveSpeed(null, "priority"), listed.resolveSpeed("tiered", "flex")])
+      .toEqual(["priority", "priority", null]);
+    expect([listed.resolveSpeed("plain", "priority"), listed.resolveSpeed("missing", "priority"), listed.resolveSpeed("tiered", null)])
+      .toEqual([null, null, null]);
     expect([listed.speedsOf("plain"), listed.speedsOf("missing")]).toEqual([[], []]);
   });
 
   it("reads a saved level's id as its model at that level, and finds no model for an id it lists as a model or doesn't know", () => {
     const listed = new ModelCatalog([new ProviderModel("flash", "Flash", "", ["flash-low", "flash-medium"], true, null, true, "flash-low", { "flash-low": "Low", "flash-medium": "Medium" })], 1, false);
 
-    expect([listed.familyOf("flash-low")?.id, listed.familyOf("flash"), listed.familyOf("missing"), listed.familyOf(null)]).toEqual(["flash", undefined, undefined, undefined]);
+    expect([listed.familyOf("flash-low")?.id, listed.familyOf("flash"), listed.familyOf("missing"), listed.familyOf(null)])
+      .toEqual(["flash", undefined, undefined, undefined]);
     expect([listed.resolveModel("flash-medium"), listed.modelOf("flash-medium")?.id, listed.effortName("flash-medium", null), listed.effortName("flash-medium", "flash-low")])
       .toEqual(["flash-medium", "flash", "Medium", "Low"]);
   });

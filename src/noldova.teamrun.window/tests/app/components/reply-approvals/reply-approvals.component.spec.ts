@@ -441,7 +441,8 @@ describe("ReplyApprovalsComponent", () => {
       await userEvent.keyboard("{ArrowRight}");
       reached.push(focused());
 
-      expect(reached).toEqual([[0, start], [1, options(1).findIndex(t => t.tabIndex === 0)], [0, start], [0, (start + 1) % 2], [0, start], [0, (start + 1) % 2]]);
+      expect(reached)
+        .toEqual([[0, start], [1, options(1).findIndex(t => t.tabIndex === 0)], [0, start], [0, (start + 1) % 2], [0, start], [0, (start + 1) % 2]]);
       if (focused()[1] === 0)
         await userEvent.keyboard("{ArrowRight}");
       await userEvent.keyboard("{Enter}");
