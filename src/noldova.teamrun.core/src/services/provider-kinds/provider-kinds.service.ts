@@ -53,7 +53,6 @@ export class ProviderKindsService implements IProviderKindsService {
   private readonly failures: Map<string, string> = new Map();
   private readonly versions: Map<string, ProviderKindVersions> = new Map();
   private readonly reads: Map<string, ProviderKindsRead> = new Map();
-  private readonly refreshes: Set<string> = new Set();
   private listed: boolean = false;
 
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
@@ -66,16 +65,18 @@ export class ProviderKindsService implements IProviderKindsService {
     this.teammates = teammates;
     this.log = log;
     updateChecks.onAllowed(() => this.checkListed());
+    registry.onDescriptorChanged(() => this.events.publish(new Event(EventName.ProviderKindsChanged, null)));
   }
 
   public list(): readonly ProviderKind[] {
     return this.registry.all().map(t => t.descriptor.withNamesChats(!Object.isUndefined(t.askIsolated)));
   }
 
-  public listAsync(): Promise<readonly ProviderKind[]> {
-    for (const adapter of this.registry.all())
-      this.refreshDescriptor(adapter);
-    return Promise.resolve(this.list());
+  public async listAsync(refresh: boolean): Promise<readonly ProviderKind[]> {
+    const refreshes = this.registry.all().map(t => this.refreshDescriptorAsync(t, refresh));
+    if (refresh)
+      await Promise.all(refreshes);
+    return this.list();
   }
 
   public async listModelsAsync(params: ProviderListModelsParams): Promise<readonly string[]> {
@@ -183,17 +184,14 @@ export class ProviderKindsService implements IProviderKindsService {
     return this.describe(kind, installation);
   }
 
-  private refreshDescriptor(adapter: IProviderAdapter): void {
+  private async refreshDescriptorAsync(adapter: IProviderAdapter, fresh: boolean): Promise<void> {
     const kind = adapter.descriptor.id;
-    if (Object.isUndefined(adapter.refreshDescriptorAsync) || this.refreshes.has(kind))
-      return;
-    this.refreshes.add(kind);
-    const before = JSON.stringify(adapter.descriptor.toJson());
-    void adapter.refreshDescriptorAsync().then(() => {
-      if (JSON.stringify(adapter.descriptor.toJson()) !== before)
-        this.events.publish(new Event(EventName.ProviderKindsChanged, null));
-    }, (t: unknown) => this.log?.write(Resources.formatDescriptorNotRefreshed(kind, t instanceof Error ? t.name : typeof t)))
-      .finally(() => this.refreshes.delete(kind));
+    try {
+      await this.registry.refreshDescriptorAsync(adapter, fresh);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatDescriptorNotRefreshed(kind, error instanceof Error ? error.name : typeof error));
+    }
   }
 
   private installed(): readonly InstalledKind[] {

@@ -1339,6 +1339,31 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async marksAsUsualTheFolderTheKindsRebuiltDescriptorNamesAndSearchesAKindWhoseRebuildFails(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const home = join(host.directory.path, "home");
+    const adapter = ProvidersServiceTests.register(host, "found", join(home, ".found"), [join(home, ".found"), join(home, ".moved")]);
+    adapter.refreshDescriptorAsync = () => {
+      adapter.descriptor = new FakeProviderAdapter("found", false, false, join(home, ".moved")).descriptor;
+      return Promise.resolve();
+    };
+    const broken = ProvidersServiceTests.register(host, "broken", null, [join(home, ".broken")]);
+    broken.refreshDescriptorAsync = () => Promise.reject(new Error("The environment couldn't be read."));
+    ProvidersServiceTests.file(join(home, ".found"), "settings.json");
+    ProvidersServiceTests.file(join(home, ".moved"), "settings.json");
+    ProvidersServiceTests.file(join(home, ".broken"), "settings.json");
+
+    const found = await host.providers.discoverAsync(new ProviderProfileDiscoverParams(["found", "broken"]));
+
+    Assert.areEqual([
+      `found ${join(home, ".moved")} Fake provider true`,
+      `found ${join(home, ".found")} found false`,
+      `broken ${join(home, ".broken")} broken false`
+    ].join("\n"), found.profiles.map(t => `${t.kind} ${t.profileDir} ${t.label} ${t.usual}`).join("\n"));
+    Assert.areEqual(JSON.stringify([Resources.formatDescriptorNotRefreshed("broken", "Error")]), JSON.stringify(host.log.lines));
+  }
+
+  @TestMethod
   public async findsTheUnusedFoldersASearchNamesTheOnesBesideThemAndTeamRunsOwnThatHoldAnEntry(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const home = join(host.directory.path, "home");

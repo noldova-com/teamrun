@@ -104,6 +104,7 @@ import {
   ProviderIdParams,
   ProviderProfileDiscoverParams,
   ProviderKindParams,
+  ProviderKindListParams,
   ProviderUpdateParams,
   ProviderEnabledParams,
   PlanUsageParams,
@@ -426,7 +427,7 @@ export class RequestDispatcher {
       case MethodName.FirstLaunchFinish:
         return (await this.providers.finishFirstLaunchAsync()).toJson();
       case MethodName.ProviderKindList:
-        return (await this.kinds.listAsync()).map(t => t.toJson());
+        return (await this.kinds.listAsync(ProviderKindListParams.fromJson(payload).refresh)).map(t => t.toJson());
       case MethodName.ProviderListModels:
         return [...await this.kinds.listModelsAsync(ProviderListModelsParams.fromJson(payload))];
       case MethodName.ProviderModelCatalog:

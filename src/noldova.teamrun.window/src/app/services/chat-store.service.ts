@@ -110,6 +110,7 @@ import {
   ProviderKind,
   ProviderKindParams,
   ProviderKindInstallation,
+  ProviderKindListParams,
   ProviderKindInstallState,
   ProviderListModelsParams,
   ProviderModelList,
@@ -1991,7 +1992,7 @@ export class ChatStoreService {
   }
 
   public refreshProfileOf(provider: Provider): Promise<void> | null {
-    return (this.kindsSignal().find(t => t.id === provider.kind)?.profile?.personFolders.length ?? 0) > 0 ? this.loadKinds(true) : null;
+    return (this.kindsSignal().find(t => t.id === provider.kind)?.profile?.personFolders.length ?? 0) > 0 ? this.loadKinds(true, true) : null;
   }
 
   public async openSignInLink(providerId: string, gesture: LinkGesture = LinkGesture.Plain,
@@ -2600,10 +2601,10 @@ export class ChatStoreService {
     return reload;
   }
 
-  private loadKinds(fresh: boolean = false): Promise<void> {
+  private loadKinds(fresh: boolean = false, refresh: boolean = false): Promise<void> {
     if (!fresh && !Object.isNull(this.kindLoad))
       return this.kindLoad;
-    const load = this.requestKinds(++this.kindRequests).finally(() => {
+    const load = this.requestKinds(++this.kindRequests, refresh).finally(() => {
       if (this.kindLoad === load)
         this.kindLoad = null;
     });
@@ -2611,9 +2612,10 @@ export class ChatStoreService {
     return load;
   }
 
-  private async requestKinds(request: number): Promise<void> {
+  private async requestKinds(request: number, refresh: boolean): Promise<void> {
     try {
-      const kinds = ChatStoreService.readArray(await this.request(MethodName.ProviderKindList, null), ProviderKind.fromJson);
+      const listed = await this.request(MethodName.ProviderKindList, new ProviderKindListParams(refresh).toJson());
+      const kinds = ChatStoreService.readArray(listed, ProviderKind.fromJson);
       if (request < this.kindsApplied)
         return;
       this.kindsApplied = request;

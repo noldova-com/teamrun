@@ -98,6 +98,7 @@ import {
   ProviderUpdateParams,
   ProviderKind,
   ProviderKindInstallation,
+  ProviderKindListParams,
   ProviderKindInstallState,
   ProviderIdentity,
   ProviderProfile,
@@ -4300,6 +4301,8 @@ describe("ChatStoreService", () => {
 
       expect(terminals.launches.map(t => [t.request.environment, t.request.command])).toEqual([[{}, "claude auth login"],
         [{ CLAUDE_CONFIG_DIR: "/person/profiles/claude/Work" }, "claude auth login"]]);
+      expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderKindList))
+        .map(t => ProviderKindListParams.fromJson(t.parameters).refresh)).toEqual([false, true, true]);
     });
 
     it("leaves the kind's variable to the person's own environment for a provider in one of the person's folders, so the sign-in lands where its turns look", async () => {
