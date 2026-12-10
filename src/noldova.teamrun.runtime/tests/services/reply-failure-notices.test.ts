@@ -9,7 +9,7 @@
 import { CommandRun, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  ConversationIdParams,
+  ChatIdParams,
   DetailKind,
   Event,
   EventName,
@@ -28,21 +28,21 @@ import { RecordingPartContext } from "../fixtures/recording-part-context.fixture
 
 class ShownWindows implements IShownChats {
   public readonly shown: Set<string> = new Set();
-  public readonly listeners: Set<(conversationId: string) => void> = new Set();
+  public readonly listeners: Set<(chatId: string) => void> = new Set();
 
-  public isShown(conversationId: string): boolean {
-    return this.shown.has(conversationId);
+  public isShown(chatId: string): boolean {
+    return this.shown.has(chatId);
   }
 
-  public onShown(listener: (conversationId: string) => void): () => void {
+  public onShown(listener: (chatId: string) => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
   }
 
-  public show(conversationId: string): void {
-    this.shown.add(conversationId);
+  public show(chatId: string): void {
+    this.shown.add(chatId);
     for (const listener of [...this.listeners])
-      listener(conversationId);
+      listener(chatId);
   }
 }
 
@@ -85,7 +85,7 @@ export class ReplyFailureNoticesTests {
     notices.onEvent(ReplyFailureNoticesTests.updated("m2", "c1", MessageAuthor.Provider, MessageStatus.Failed, "Alice", "Offline"));
     notices.onEvent(ReplyFailureNoticesTests.updated("m3", "c2", MessageAuthor.Provider, MessageStatus.Failed, null, null));
     const replaced = context.shownNotices().map(t => [t.key, t.title, t.text]);
-    notices.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c1").toJson()));
+    notices.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c1").toJson()));
     const afterDelete = context.shownNotices().map(t => t.key);
     notices[Symbol.dispose]();
     windows.show("c2");
@@ -111,19 +111,19 @@ export class ReplyFailureNoticesTests {
     Assert.areEqual(0, context.notifications.length);
   }
 
-  private static updated(id: string, conversationId: string, author: MessageAuthor, status: MessageStatus, teammateName: string | null,
+  private static updated(id: string, chatId: string, author: MessageAuthor, status: MessageStatus, teammateName: string | null,
     error: string | null): Event {
-    return new Event(EventName.MessageUpdated, ReplyFailureNoticesTests.message(id, conversationId, author, status, teammateName, error).toJson());
+    return new Event(EventName.MessageUpdated, ReplyFailureNoticesTests.message(id, chatId, author, status, teammateName, error).toJson());
   }
 
-  private static message(id: string, conversationId: string, author: MessageAuthor, status: MessageStatus, teammateName: string | null,
+  private static message(id: string, chatId: string, author: MessageAuthor, status: MessageStatus, teammateName: string | null,
     error: string | null): Message {
     const time = ReplyFailureNoticesTests.time;
     const details = Object.isNull(error) ? [] : [new MessageDetail(0, DetailKind.Text, "Working", null, time),
       new MessageDetail(1, DetailKind.Error, error, null, time)];
     const isUser = author === MessageAuthor.User;
     const provenance = isUser ? null : new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), null, false);
-    return new Message(id, conversationId, 1, author, isUser ? null : "m0", status, details, provenance, time, isUser ? null : time, time, [],
+    return new Message(id, chatId, 1, author, isUser ? null : "m0", status, details, provenance, time, isUser ? null : time, time, [],
       Object.isNull(teammateName) ? null : teammateName.toLowerCase(), teammateName);
   }
 }

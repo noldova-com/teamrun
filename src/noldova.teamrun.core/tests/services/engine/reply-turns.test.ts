@@ -11,8 +11,8 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
-import { AbilityCell, AbilitySource, AttachmentInput, ChatMemberModeParams, ConversationCreateParams, ConversationIdParams, ConversationMemberParams,
-  ConversationRewindParams, DetailKind, EventName, Harness, MentionToken, Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
+import { AbilityCell, AbilitySource, AttachmentInput, ChatMemberModeParams, ChatCreateParams, ChatIdParams, ChatMemberParams,
+  ChatRewindParams, DetailKind, EventName, Harness, MentionToken, Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
   ObservedSettings, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, RequestedSettings, RoleApplication, SenderEnvironment,
   type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
@@ -24,33 +24,33 @@ export class ReplyTurnsTests {
   @TestMethod
   public async givesATurnItsAdaptersBackgroundSubAgentsNoteOnlyWhenTheAdapterHasOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "keeps them", settings, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "keeps them", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.backgroundSubAgentsNote = "Wait for your sub-agents.";
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "ends them", settings, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "ends them", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.isFalse(host.adapter.requests[0]!.instructions!.includes("Wait for your sub-agents."));
-    Assert.isTrue(host.adapter.requests.at(1)?.instructions?.includes(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(conversation.id))}\nWait for your sub-agents.`) === true);
+    Assert.isTrue(host.adapter.requests.at(1)?.instructions?.includes(`${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(chat.id))}\nWait for your sub-agents.`) === true);
   }
 
   @TestMethod
   public async makesTheChatsScratchFolderForItsFirstTurnAndHandsEachTurnTheSameOneOutsideTheChatsFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const [conversation, other] = [await host.createConversationAsync(), await host.conversations.createAsync(new ConversationCreateParams(null, null))];
+    const [chat, other] = [await host.createChatAsync(), await host.chats.createAsync(new ChatCreateParams(null, null))];
     const settings = new RequestedSettings("fake", null, null);
     Assert.areEqual(0, host.context.chatScratch.list().length);
 
-    for (const id of [conversation.id, conversation.id, other.id]) {
+    for (const id of [chat.id, chat.id, other.id]) {
       await host.engine.sendAsync(new MessageSendParams(id, "go", settings, (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
     }
 
-    const scratch = host.context.chatScratch.pathOf(conversation.id);
+    const scratch = host.context.chatScratch.pathOf(chat.id);
     Assert.areEqual([scratch, scratch, host.context.chatScratch.pathOf(other.id)].join(","), host.adapter.requests.map(t => t.scratchDirectory).join(","));
-    Assert.areEqual([conversation.id, other.id].sort().join(","), [...host.context.chatScratch.list()].sort().join(","));
+    Assert.areEqual([chat.id, other.id].sort().join(","), [...host.context.chatScratch.list()].sort().join(","));
     Assert.isTrue(host.adapter.requests.every(t => t.instructions?.includes(Resources.formatScratchNote(t.scratchDirectory ?? String.empty)) === true));
     Assert.isTrue(host.adapter.requests.every(t => !t.workingDirectory.startsWith(t.scratchDirectory ?? String.empty) && !(t.scratchDirectory ?? String.empty).startsWith(t.workingDirectory)));
   }
@@ -59,17 +59,17 @@ export class ReplyTurnsTests {
   public async handsEachTurnItsTeammatesOwnMemoryFolderTheSettingAsItStartsAndEveryProfileOfItsKind(): Promise<void> {
     let follows = true;
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, null, true, undefined, undefined, undefined, () => follows);
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const home = await host.createProviderAsync("fake", "Home");
     host.registry.register(new FakeProviderAdapter("other"));
     const other = await host.createProviderAsync("other", "Other");
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "go", new RequestedSettings("fake", null, null), home.id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "go", new RequestedSettings("fake", null, null), home.id));
     await host.engine.waitForIdle();
     follows = false;
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob go", null, null, [], [bob.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
     await host.engine.waitForIdle();
 
     const memory = join(host.context.dataDirectory, "memory");
@@ -82,35 +82,35 @@ export class ReplyTurnsTests {
   @TestMethod
   public async retainsAFreshSessionRequirementAfterAnAttemptFailsBeforeStarting(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "kept", settings, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "kept", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    const removed = await host.engine.sendAsync(new MessageSendParams(conversation.id, "remove", settings, (await host.providerOfAsync()).id));
+    const removed = await host.engine.sendAsync(new MessageSendParams(chat.id, "remove", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, removed.sent.id, false));
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, removed.sent.id, false));
     host.adapter.failBeforeStart = true;
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "failed attempt", settings, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "failed attempt", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    Assert.isTrue((await host.conversations.findAsync(conversation.id))!.sessionReset);
+    Assert.isTrue((await host.chats.findAsync(chat.id))!.sessionReset);
     host.adapter.failBeforeStart = false;
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "retry", settings, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "retry", settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     Assert.isNull(host.adapter.requests[3]!.resumeNativeSessionId);
     Assert.isTrue(host.adapter.requests[3]!.prompt.includes("User: kept"));
-    Assert.isFalse((await host.conversations.findAsync(conversation.id))!.sessionReset);
+    Assert.isFalse((await host.chats.findAsync(chat.id))!.sessionReset);
   }
 
   @TestMethod
   public async asksAResumedSessionToCompactOnlyWhenTheTextLeftAfterTheMentionsIsTheCommandAlone(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", provider.id, Harness.Provider, "model-b", "low"));
     const file = [new AttachmentInput("notes.txt", "text/plain", Buffer.from("notes").toString("base64"), null)];
     const send = async (text: string, teammate: string | null, attachments: AttachmentInput[] = []): Promise<void> => {
-      await host.engine.sendAsync(Object.isNull(teammate) ? new MessageSendParams(conversation.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
-        : new MessageSendParams(conversation.id, text, null, null, attachments, [teammate]));
+      await host.engine.sendAsync(Object.isNull(teammate) ? new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
+        : new MessageSendParams(chat.id, text, null, null, attachments, [teammate]));
       await host.engine.waitForIdle();
     };
 
@@ -125,7 +125,7 @@ export class ReplyTurnsTests {
 
     Assert.areEqual("false,true,false,true,false,false", host.adapter.requests.map(t => t.compacts).join(","));
     Assert.areEqual("session-1", host.adapter.requests[1]!.resumeNativeSessionId);
-    const answered = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).filter(t => t.details.some(d => d.text === Resources.nothingToCompact));
+    const answered = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.details.some(d => d.text === Resources.nothingToCompact));
     Assert.areEqual(`${MessageStatus.Completed},${MessageStatus.Completed}`, answered.map(t => t.status).join(","));
     Assert.areEqual(`null,${bob.id}`, answered.map(t => String(t.teammateId)).join(","));
   }
@@ -133,13 +133,13 @@ export class ReplyTurnsTests {
   @TestMethod
   public async answersACompactWithTheRowsReasonWhenItsProviderCantCompactAndAsksNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     await host.createProviderAsync();
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
     host.adapter.descriptor = new ProviderKind("fake", "Fake provider", true, false, null, null, false, null, false, null, false, null,
       new ProviderAbilities({ ...cells, [ProviderAbility.Compact]: AbilityCell.cannot("it lists no compact command") }));
     const send = async (text: string): Promise<void> => {
-      await host.engine.sendAsync(new MessageSendParams(conversation.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
     };
 
@@ -147,7 +147,7 @@ export class ReplyTurnsTests {
     await send("/compact");
 
     Assert.areEqual("false", host.adapter.requests.map(t => t.compacts).join(","));
-    const answered = (await host.messages.listAsync(new MessageListParams(conversation.id, null)))
+    const answered = (await host.messages.listAsync(new MessageListParams(chat.id, null)))
       .filter(t => t.details.some(d => d.text === Resources.formatCompactRefused("Fake provider", "it lists no compact command")));
     Assert.areEqual(MessageStatus.Completed, answered.map(t => t.status).join(","));
   }
@@ -155,13 +155,13 @@ export class ReplyTurnsTests {
   @TestMethod
   public async passesAMessageThatIsOnlyASlashCommandAsTheTurnsCommandWithoutItsMentionsAndWithItsFiles(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", provider.id, Harness.Provider, "model-b", "low"));
     const file = [new AttachmentInput("notes.txt", "text/plain", Buffer.from("notes").toString("base64"), null)];
     const send = async (text: string, teammate: string | null, attachments: AttachmentInput[] = []): Promise<void> => {
-      await host.engine.sendAsync(Object.isNull(teammate) ? new MessageSendParams(conversation.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
-        : new MessageSendParams(conversation.id, text, null, null, attachments, [teammate]));
+      await host.engine.sendAsync(Object.isNull(teammate) ? new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
+        : new MessageSendParams(chat.id, text, null, null, attachments, [teammate]));
       await host.engine.waitForIdle();
     };
 
@@ -181,13 +181,13 @@ export class ReplyTurnsTests {
   @TestMethod
   public async resumesTheFreshSessionAfterAResumeFallsBack(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", provider.id, Harness.Provider, "model-b", "low"));
     const settings = new RequestedSettings("fake", null, null);
     const send = async (text: string, teammate: string | null): Promise<string> => {
-      const sent = await host.engine.sendAsync(Object.isNull(teammate) ? new MessageSendParams(conversation.id, text, settings, (await host.providerOfAsync()).id)
-        : new MessageSendParams(conversation.id, text, null, null, [], [teammate]));
+      const sent = await host.engine.sendAsync(Object.isNull(teammate) ? new MessageSendParams(chat.id, text, settings, (await host.providerOfAsync()).id)
+        : new MessageSendParams(chat.id, text, null, null, [], [teammate]));
       await host.engine.waitForIdle();
       return sent.replies[0]!.id;
     };
@@ -206,24 +206,24 @@ export class ReplyTurnsTests {
       Assert.isFalse(reply.provenance?.resumedNativeSession ?? true);
       Assert.isTrue(reply.details.some(t => t.text.startsWith("Fixture could not resume")));
     }
-    Assert.areEqual("session-4", (await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, bob.id)))?.nativeSessionId);
+    Assert.areEqual("session-4", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.nativeSessionId);
 
     await send("third", null);
     await send("@Bob once more", bob.id);
     Assert.areEqual("session-3", host.adapter.requests[4]!.resumeNativeSessionId);
     Assert.areEqual("session-4", host.adapter.requests[5]!.resumeNativeSessionId);
-    Assert.isTrue((await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, bob.id)))!.resumedNativeSession);
+    Assert.isTrue((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))!.resumedNativeSession);
   }
 
   @TestMethod
   public async exchangesInMentionOrderWithIndependentSessionsAndInterveningContext(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Review carefully", provider.id, Harness.Provider, "model-a", "high"));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", provider.id, Harness.Provider, "model-b", "low"));
     host.adapter.detailTexts = ["First answer"];
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob @Alice discuss", null, null, [], [bob.id, alice.id, bob.id]));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob @Alice discuss", null, null, [], [bob.id, alice.id, bob.id]));
     Assert.areEqual("Bob,Alice", sent.replies.map(t => t.teammateName).join(","));
     Assert.areEqual("Bob,Alice", sent.sent.mentions.map(t => t.name).join(","));
     Assert.isTrue(sent.replies.every(t => t.status === MessageStatus.Pending && t.inReplyTo === sent.sent.id && Object.isNull(t.startedAt)));
@@ -241,25 +241,25 @@ export class ReplyTurnsTests {
     Assert.areEqual(Resources.formatTeammateInstructions("Review carefully", Resources.defaultCommand, false, null, host.adapter.requests.at(1)?.scratchDirectory ?? null),
       host.adapter.requests.at(1)?.instructions);
     Assert.areEqual(RoleApplication.Instructions, (await host.messages.findAsync(sent.replies[1]!.id))?.provenance?.roleApplied);
-    Assert.areEqual(2, (await host.conversations.listMembersAsync(new ConversationIdParams(conversation.id))).length);
+    Assert.areEqual(2, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).length);
     Assert.areEqual(1, host.listener.count(EventName.StateInvalidated));
-    Assert.areEqual("session-1", (await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, bob.id)))?.nativeSessionId);
-    Assert.areEqual("session-2", (await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, alice.id)))?.nativeSessionId);
-    const again = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Continue", null, null, [], [], bob.id));
+    Assert.areEqual("session-1", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.nativeSessionId);
+    Assert.areEqual("session-2", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.nativeSessionId);
+    const again = await host.engine.sendAsync(new MessageSendParams(chat.id, "Continue", null, null, [], [], bob.id));
     await host.engine.waitForIdle();
     Assert.areEqual("session-1", host.adapter.requests[2]!.resumeNativeSessionId);
     Assert.isTrue(host.adapter.requests[2]!.prompt.includes("@Alice: First answer"));
     Assert.isFalse(host.adapter.requests[2]!.prompt.includes("@Bob: First answer"));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(again.replies[0]!.id))?.status);
     Assert.areEqual(1, host.listener.count(EventName.StateInvalidated));
-    Assert.isTrue((await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, bob.id)))!.resumedNativeSession);
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Default speaks", new RequestedSettings("fake", null, null), provider.id));
+    Assert.isTrue((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))!.resumedNativeSession);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Default speaks", new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
     Assert.isNull(host.adapter.requests[3]!.resumeNativeSessionId);
     Assert.isTrue(host.adapter.requests[3]!.prompt.includes("@Alice: First answer"));
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice follow up", null, null, [], [alice.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice follow up", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Default returns", new RequestedSettings("fake", null, null), provider.id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Default returns", new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
     Assert.areEqual("session-4", host.adapter.requests[5]!.resumeNativeSessionId);
     Assert.isTrue(host.adapter.requests[5]!.prompt.includes("@Alice: First answer"));
@@ -269,15 +269,15 @@ export class ReplyTurnsTests {
   public async startsAQueuedOrWokenTeammateReplyInTheModeItsChatHasForItWhenTheReplyStarts(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "bypass", "plan"];
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
     const choose = async (teammate: Teammate, mode: string): Promise<void> => {
-      await host.conversations.setMemberModeAsync(new ChatMemberModeParams(conversation.id, teammate.id, mode));
+      await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, teammate.id, mode));
     };
     for (const teammate of [ada, bob]) {
-      await host.conversations.addMemberAsync(new ConversationMemberParams(conversation.id, teammate.id));
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
       await choose(teammate, "bypass");
     }
     host.adapter.afterDetails = async () => {
@@ -285,14 +285,14 @@ export class ReplyTurnsTests {
       await choose(bob, "ask");
     };
 
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ada @Bob go", null, null, [], [ada.id, bob.id]));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada @Bob go", null, null, [], [ada.id, bob.id]));
     await host.engine.waitForIdle();
     await choose(bob, "plan");
     const wake = await host.adapter.lastListener!.onWakeAsync(new TurnWake("item-1", "npm run dev"));
     wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
 
-    const woken = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).at(-1)!;
+    const woken = (await host.messages.listAsync(new MessageListParams(chat.id, null))).at(-1)!;
     Assert.areEqual("bypass,ask", host.adapter.requests.map(t => String(t.requested.mode)).join(","));
     Assert.areEqual("bypass,ask", (await Promise.all(sent.replies.map(t => host.messages.findAsync(t.id)))).map(t => String(t!.provenance!.requested.mode)).join(","));
     Assert.areEqual([sent.replies[1]!.id, "plan", MessageStatus.Completed].join(","), [woken.inReplyTo, woken.provenance!.requested.mode, woken.status].join(","));
@@ -302,8 +302,8 @@ export class ReplyTurnsTests {
   public async forksTheSessionOfAChatWhoseRepliesATeammatesSendsStartedWithoutAProvider(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const other = new FakeProviderAdapter("other", true);
     host.registry.register(other);
     const [alice] = await ReplyTurnsTests.teamAsync(host, "Alice");
@@ -312,12 +312,12 @@ export class ReplyTurnsTests {
     const target = await ReplyTurnsTests.sendAs(host, alice!, first.id, second.id, "Second", settings);
     await ReplyTurnsTests.sendAs(host, alice!, first.id, second.id, "Third", settings);
 
-    const result = await host.engine.rewindAsync(new ConversationRewindParams(second.id, target.sent.id, false));
+    const result = await host.engine.rewindAsync(new ChatRewindParams(second.id, target.sent.id, false));
     const fourth = await ReplyTurnsTests.sendAs(host, alice!, first.id, second.id, "Fourth", settings);
 
     Assert.isTrue(result.sessionKept);
-    Assert.areEqual("other", result.conversation.forkedSession!.kind);
-    Assert.isNull(result.conversation.forkedSession!.providerId);
+    Assert.areEqual("other", result.chat.forkedSession!.kind);
+    Assert.isNull(result.chat.forkedSession!.providerId);
     Assert.areEqual("session-1", other.forkRequests[0]?.nativeSessionId);
     Assert.areEqual("session-1", other.requests[1]?.resumeNativeSessionId);
     Assert.areEqual("fork-1", other.requests[3]?.resumeNativeSessionId);
@@ -327,7 +327,7 @@ export class ReplyTurnsTests {
   @TestMethod
   public async failsAWaitingReplyWhoseProviderIsDisabledBeforeItStartsAndLetsTheRunningOneFinish(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
     const ben = await host.teammates.createAsync(new TeammateCreateParams("Ben", null, provider.id, Harness.Provider, null, null));
@@ -336,7 +336,7 @@ export class ReplyTurnsTests {
         await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
     };
 
-    const result = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ana @Ben go", null, null, [], [ana.id, ben.id]));
+    const result = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana @Ben go", null, null, [], [ana.id, ben.id]));
     await host.engine.waitForIdle();
     const [running, waiting] = (await Promise.all(result.replies.map(t => host.messages.findAsync(t.id)))).map(t => t!);
 
@@ -353,7 +353,7 @@ export class ReplyTurnsTests {
   @TestMethod
   public async failsAWaitingReplyWithoutAProviderWhenItsKindsUsualProviderIsDisabledBeforeItStarts(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const usual = new FakeProviderAdapter("usual", false, false, join(host.directory.path, "profiles", "Home"));
     host.registry.register(usual);
@@ -363,7 +363,7 @@ export class ReplyTurnsTests {
     host.adapter.afterDetails = () => {
       if (sends.length === 0) {
         const token = SenderEnvironment.read(host.adapter.requests[0]!.environment);
-        sends.push(host.engine.sendAsync(new MessageSendParams(conversation.id, "Check it", new RequestedSettings("usual", null, null), null, [], [], null, token))
+        sends.push(host.engine.sendAsync(new MessageSendParams(chat.id, "Check it", new RequestedSettings("usual", null, null), null, [], [], null, token))
           .then(async t => {
             await host.providers.setEnabledAsync(new ProviderEnabledParams(home.id, false));
             return t;
@@ -372,7 +372,7 @@ export class ReplyTurnsTests {
       return sends[0];
     };
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice ask", null, null, [], [alice.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice ask", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     const [queued] = await Promise.all(sends);
     const waiting = (await host.messages.findAsync(queued!.replies[0]!.id))!;

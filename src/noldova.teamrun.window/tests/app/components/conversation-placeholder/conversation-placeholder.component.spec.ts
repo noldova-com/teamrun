@@ -9,7 +9,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ConversationCreateParams, FirstLaunch, MethodName, ProviderTool } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, FirstLaunch, MethodName, ProviderTool } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -280,8 +280,8 @@ describe("ConversationPlaceholderComponent", () => {
     one(HTMLButtonElement, ".nol-teamrun-placeholder-new-chat").click();
 
     await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
-    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)))
-      .toEqual(new ConversationCreateParams(SampleData.otherProject.id, null, null));
+    expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)))
+      .toEqual(new ChatCreateParams(SampleData.otherProject.id, null, null));
   });
 
   it("offers Add a provider first, which opens the Providers tab, then New chat and Open a folder, with no provider, in one row centred under the text, and runs each",

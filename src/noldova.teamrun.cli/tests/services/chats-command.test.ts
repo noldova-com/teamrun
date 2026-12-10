@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
-import { Conversation, ConversationIdParams, ConversationListParams, ConversationMember, Harness, MessageStatus, Teammate } from "@noldova/teamrun.protocol";
+import { Chat, ChatIdParams, ChatListParams, ChatMember, Harness, MessageStatus, Teammate } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -19,13 +19,13 @@ export class ChatsCommandTests {
   public async listsTheChatsOfEveryProjectAndThenThoseWithoutOne(): Promise<void> {
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync());
     const listed = new Map<string | null, unknown>([["p1", [SampleData.release.toJson()]], ["p2", [SampleData.notes.toJson()]], [null, [SampleData.scratch.toJson()]]]);
-    context.answer("teamrun.chatList", t => listed.get(ConversationListParams.fromJson(t).projectId) as never);
+    context.answer("teamrun.chatList", t => listed.get(ChatListParams.fromJson(t).projectId) as never);
 
     const result = await context.runAsync("teamrun.listChats");
 
     Assert.areEqual("c1  Release  teammates: Alice, Chat GPT  replying  main folder: /work/site\nc2  Notes  no teammates  idle  main folder: /work/docs\n"
       + "c4  Scratch  no teammates  idle  main folder: /data/chats/c4", result.text);
-    Assert.areEqual("p1,p2,null", context.payloadsOf("teamrun.chatList").map(t => String(ConversationListParams.fromJson(t).projectId)).join(","));
+    Assert.areEqual("p1,p2,null", context.payloadsOf("teamrun.chatList").map(t => String(ChatListParams.fromJson(t).projectId)).join(","));
     Assert.areEqual("null", JSON.stringify((result.value as readonly { readonly projectId: unknown }[])[2]?.projectId));
   }
 
@@ -38,7 +38,7 @@ export class ChatsCommandTests {
 
     Assert.areEqual("c2  Notes  no teammates  idle  main folder: /work/docs", result.text);
     Assert.areEqual(1, context.payloadsOf("teamrun.chatList").length);
-    Assert.areEqual("p2", ConversationListParams.fromJson(context.payloadsOf("teamrun.chatList")[0]).projectId);
+    Assert.areEqual("p2", ChatListParams.fromJson(context.payloadsOf("teamrun.chatList")[0]).projectId);
   }
 
   @TestMethod
@@ -49,14 +49,14 @@ export class ChatsCommandTests {
     const result = await context.runAsync("teamrun.listChats", { project: "p1" });
 
     Assert.areEqual(JSON.stringify([{ ...SampleData.release.toJson(), mainFolder: "/work/site", teammates: ["Alice", "Chat GPT"], replying: true }]), JSON.stringify(result.value));
-    Assert.areEqual("c1", ConversationIdParams.fromJson(context.payloadsOf("teamrun.chatListMembers")[0]).conversationId);
+    Assert.areEqual("c1", ChatIdParams.fromJson(context.payloadsOf("teamrun.chatListMembers")[0]).chatId);
   }
 
   @TestMethod
   public async namesAMemberNoLongerAmongTheTeammatesByItsId(): Promise<void> {
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
       .answer("teamrun.chatList", () => [SampleData.release.toJson()])
-      .answer("teamrun.chatListMembers", () => [new ConversationMember("c1", "t9", SampleData.time, null, false).toJson()]);
+      .answer("teamrun.chatListMembers", () => [new ChatMember("c1", "t9", SampleData.time, null, false).toJson()]);
 
     const result = await context.runAsync("teamrun.listChats", { project: "p1" });
 
@@ -69,7 +69,7 @@ export class ChatsCommandTests {
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
       .answer("teamrun.chatList", () => [SampleData.release.toJson()])
       .answer("teamrun.teammateList", () => names.map(t => new Teammate(t, t, null, "a1", Harness.Provider, null, null, SampleData.time, SampleData.time).toJson()))
-      .answer("teamrun.chatListMembers", () => names.map(t => new ConversationMember("c1", t, SampleData.time, null, false).toJson()));
+      .answer("teamrun.chatListMembers", () => names.map(t => new ChatMember("c1", t, SampleData.time, null, false).toJson()));
 
     const result = await context.runAsync("teamrun.listChats", { project: "p1" });
 
@@ -79,9 +79,9 @@ export class ChatsCommandTests {
 
   @TestMethod
   public async namesEachChatsMainFolderAndExtraFoldersInItsTextAndItsJson(): Promise<void> {
-    const attached = new Conversation("c5", null, "Plans", SampleData.time, SampleData.time, false, null, null, false, "/work/plans", false, [], false, false,
+    const attached = new Chat("c5", null, "Plans", SampleData.time, SampleData.time, false, null, null, false, "/work/plans", false, [], false, false,
       "/work/plans", null, null, ["/work/site", "/work/docs"]);
-    const lost = new Conversation("c6", "p9", "Lost", SampleData.time, SampleData.time);
+    const lost = new Chat("c6", "p9", "Lost", SampleData.time, SampleData.time);
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
       .answer("teamrun.chatList", () => [attached.toJson(), lost.toJson()]);
 
@@ -97,7 +97,7 @@ export class ChatsCommandTests {
     return context.answer("teamrun.projectList", () => SampleData.listed.map(t => t.toJson()))
       .answer("teamrun.teammateList", () => [SampleData.alice.toJson(), SampleData.chat.toJson()])
       .answer("teamrun.messageListOpen", () => [SampleData.reply("m2", "c1", 1, MessageStatus.Running).toJson()])
-      .answer("teamrun.chatListMembers", t => ConversationIdParams.fromJson(t).conversationId === "c1"
-        ? ["t1", "t2"].map(u => new ConversationMember("c1", u, SampleData.time, null, false).toJson()) : []);
+      .answer("teamrun.chatListMembers", t => ChatIdParams.fromJson(t).chatId === "c1"
+        ? ["t1", "t2"].map(u => new ChatMember("c1", u, SampleData.time, null, false).toJson()) : []);
   }
 }

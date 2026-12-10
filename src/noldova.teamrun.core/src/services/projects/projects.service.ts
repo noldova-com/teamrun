@@ -13,12 +13,12 @@ import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AttachedFolderState, type Conversation, ConversationIdParams, ConversationListParams, ErrorCode, Event, EventName, Project, ProjectFolderChange, type ProjectIdParams, ProjectListing, type ProjectOpenParams,
+import { AttachedFolderState, type Chat, ChatIdParams, ChatListParams, ErrorCode, Event, EventName, Project, ProjectFolderChange, type ProjectIdParams, ProjectListing, type ProjectOpenParams,
   type ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { FolderState } from "../../enums/folder-state.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -31,7 +31,7 @@ import type { FolderProbe } from "./folder-probe.js";
 
 export class ProjectsService implements IProjectsService {
   private readonly context: DatabaseContext;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly drafts: IDraftsService | null;
   private readonly events: IEventSink | null;
   private readonly folders: FolderProbe;
@@ -40,10 +40,10 @@ export class ProjectsService implements IProjectsService {
   private readonly missingAttachedFolders: FolderMarks = new FolderMarks();
   private checks: number = 0;
 
-  public constructor(context: DatabaseContext, conversations: IConversationsService, drafts: IDraftsService | null, events: IEventSink | null,
+  public constructor(context: DatabaseContext, chats: IChatsService, drafts: IDraftsService | null, events: IEventSink | null,
     folders: FolderProbe, log: ILog | null) {
     this.context = context;
-    this.conversations = conversations;
+    this.chats = chats;
     this.drafts = drafts;
     this.events = events;
     this.folders = folders;
@@ -71,7 +71,7 @@ export class ProjectsService implements IProjectsService {
   }
 
   public async listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]> {
-    const chats = await this.conversations.listAsync(new ConversationListParams(null));
+    const chats = await this.chats.listAsync(new ChatListParams(null));
     const folders = [...new Set(chats.flatMap(t => Object.isNull(t.projectId) && !Object.isNull(t.attachedFolder) ? [t.attachedFolder] : []))];
     await this.folders.withinListWaitAsync(Promise.all(folders.map(t => this.checkAttachedFolderAsync(t))));
 
@@ -130,26 +130,26 @@ export class ProjectsService implements IProjectsService {
       ? await this.context.database.connection.runInTransactionAsync(t => this.forgetRecordAsync(params, t))
       : await this.forgetRecordAsync(params, transaction);
     this.missingFolders.forget(params.projectId, ++this.checks);
-    for (const [conversation, sent] of deleted) {
-      this.drafts?.removeChatFiles(conversation.id);
-      this.drafts?.removeSentFiles(conversation.id, sent);
+    for (const [chat, sent] of deleted) {
+      this.drafts?.removeChatFiles(chat.id);
+      this.drafts?.removeSentFiles(chat.id, sent);
     }
     if (Object.isUndefined(transaction))
       this.context.reclaimSpace();
     return deleted.map(([t]) => t.id);
   }
 
-  private async forgetRecordAsync(params: ProjectIdParams, transaction: SqlTransaction): Promise<readonly (readonly [Conversation, readonly string[]])[]> {
+  private async forgetRecordAsync(params: ProjectIdParams, transaction: SqlTransaction): Promise<readonly (readonly [Chat, readonly string[]])[]> {
     const project = await this.findAsync(params.projectId, transaction);
     if (Object.isNull(project))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatProjectNotFound(params.projectId), [params.projectId]);
 
-    const conversations = await this.conversations.listAsync(new ConversationListParams(params.projectId), transaction);
-    const deleted: (readonly [Conversation, readonly string[]])[] = [];
-    for (const conversation of conversations) {
-      const sent = await transaction.queryAsync(new SqlQuery(Resources.selectChatAttachmentPaths, [conversation.id]));
-      deleted.push([conversation, sent.map(t => t.readString(Resources.pathColumn))]);
-      await this.conversations.deleteAsync(new ConversationIdParams(conversation.id), transaction);
+    const chats = await this.chats.listAsync(new ChatListParams(params.projectId), transaction);
+    const deleted: (readonly [Chat, readonly string[]])[] = [];
+    for (const chat of chats) {
+      const sent = await transaction.queryAsync(new SqlQuery(Resources.selectChatAttachmentPaths, [chat.id]));
+      deleted.push([chat, sent.map(t => t.readString(Resources.pathColumn))]);
+      await this.chats.deleteAsync(new ChatIdParams(chat.id), transaction);
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteProject, [params.projectId]));
     await this.context.recordDeletionAsync(ChangeEntity.Project, project.id, transaction);

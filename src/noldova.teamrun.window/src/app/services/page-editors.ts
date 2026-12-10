@@ -26,7 +26,7 @@ export class PageEditors {
       if (Object.isNull(history))
         return editors;
       history.revision();
-      for (const reply of store.workingReplies().filter(t => t.conversationId === chatId).toSorted((a, b) => a.sequence - b.sequence)) {
+      for (const reply of store.workingReplies().filter(t => t.chatId === chatId).toSorted((a, b) => a.sequence - b.sequence)) {
         const message = history.find(reply.id) ?? reply;
         const name = PageEditors.formatter.replyAuthor(message, store.kinds(), store.providers(), store.isReplyAuthorUnavailable(message.teammateId), store.teammateColor(message.teammateId)).name;
         for (const entry of PageEditors.formatter.activity(message)) {

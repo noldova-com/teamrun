@@ -12,7 +12,7 @@ import { join, relative } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ConversationMemberParams,
+import { ChatMemberParams,
   Approval,
   type ApprovalDecideParams,
   ApprovalKind,
@@ -76,8 +76,8 @@ import type { WorkFolder } from "../../models/work-folder.js";
 import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import { Resources } from "../../resources.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
-import { ChatScratchFolders } from "../conversations/chat-scratch-folders.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
+import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
 import { CommandWrites } from "./command-writes.js";
@@ -106,7 +106,7 @@ export class ReplyRun implements ITurnListener {
   private readonly scratchDirectory: string;
   private finished: boolean = false;
   private thinkingReported: boolean = false;
-  private readonly conversations: IConversationsService | null;
+  private readonly chats: IChatsService | null;
   private readonly log: ILog | null;
   private readonly tasks: IBackgroundTasksService | null;
   private readonly planUsage: IPlanUsageService | null;
@@ -137,7 +137,7 @@ export class ReplyRun implements ITurnListener {
     approvals: IApprovalsService,
     events: IEventSink,
     dataDirectory: string,
-    conversations: IConversationsService | null = null,
+    chats: IChatsService | null = null,
     log: ILog | null = null,
     tasks: IBackgroundTasksService | null = null,
     planUsage: IPlanUsageService | null = null,
@@ -155,8 +155,8 @@ export class ReplyRun implements ITurnListener {
     this.approvals = approvals;
     this.events = events;
     this.imagesDirectory = join(dataDirectory, Resources.imagesDirectoryName);
-    this.scratchDirectory = new ChatScratchFolders(dataDirectory).pathOf(message.conversationId);
-    this.conversations = conversations;
+    this.scratchDirectory = new ChatScratchFolders(dataDirectory).pathOf(message.chatId);
+    this.chats = chats;
     this.log = log;
     this.tasks = tasks;
     this.planUsage = planUsage;
@@ -293,12 +293,12 @@ export class ReplyRun implements ITurnListener {
     if (this.finished)
       return;
     this.toolCalls = this.toolCalls.then(() => this.onToolCalledAsync(record)).catch((error: unknown) =>
-      this.log?.write(Resources.formatToolCallNotKept(this.message.conversationId, Resources.formatFailureKind(error))));
+      this.log?.write(Resources.formatToolCallNotKept(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
   public async onTitleAsync(title: string): Promise<void> {
     if (!Object.isNull(this.titles))
-      await this.titles.offerAsync(this.message.conversationId, title);
+      await this.titles.offerAsync(this.message.chatId, title);
   }
 
   public onThinking(): void {
@@ -412,7 +412,7 @@ export class ReplyRun implements ITurnListener {
   }
 
   public async onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void> {
-    if (!this.finished && this.sharedFailures.add(this.message.conversationId, failure))
+    if (!this.finished && this.sharedFailures.add(this.message.chatId, failure))
       await this.appendDetailAsync(DetailKind.Note, Resources.formatSharedMcpServerFailed(failure), { source: Resources.sharedMcpServersSource });
   }
 
@@ -422,7 +422,7 @@ export class ReplyRun implements ITurnListener {
     this.steerTo = steer;
     if (!Object.isNull(steer) && !Object.isNull(this.steerable))
       void this.steerable().catch((error: unknown) =>
-        this.log?.write(Resources.formatWaitingMessageNotSent(this.message.conversationId, Resources.formatFailureKind(error))));
+        this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
   public async steer(steer: TurnSteer): Promise<boolean> {
@@ -573,7 +573,7 @@ export class ReplyRun implements ITurnListener {
   private async noteUncapturedAsync(): Promise<void> {
     if (Object.isNull(this.uncaptured))
       return;
-    const earlier = await this.messages.findEarlierCheckpointRefusalAsync(this.message.conversationId, this.message.sequence).catch((error: unknown) => {
+    const earlier = await this.messages.findEarlierCheckpointRefusalAsync(this.message.chatId, this.message.sequence).catch((error: unknown) => {
       this.log?.write(Resources.formatEarlierCheckpointNotRead(this.message.id, Resources.formatFailureKind(error)));
       return null;
     });
@@ -847,9 +847,9 @@ export class ReplyRun implements ITurnListener {
   }
 
   private async hasLeftAsync(): Promise<boolean> {
-    if (Object.isNull(this.conversations) || Object.isNull(this.message.teammateId))
+    if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId))
       return false;
-    return Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(this.message.conversationId, this.message.teammateId)));
+    return Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(this.message.chatId, this.message.teammateId)));
   }
 
   private async startTaskAsync(start: TaskStart, at: number): Promise<void> {
@@ -862,20 +862,20 @@ export class ReplyRun implements ITurnListener {
     }
     this.windows.start(`${Resources.taskWindowPrefix}${start.taskId}`, at);
     if (start.hasOwnStop && !Object.isNull(this.tasks))
-      await this.tasks.startAsync(this.message.conversationId, this.message.id, this.provenance.requested.kind, start, this.message.teammateId);
+      await this.tasks.startAsync(this.message.chatId, this.message.id, this.provenance.requested.kind, start, this.message.teammateId);
   }
 
   private async saveMemberSessionAsync(): Promise<void> {
-    if (Object.isNull(this.conversations) || Object.isNull(this.message.teammateId))
+    if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId))
       return;
-    const params = new ConversationMemberParams(this.message.conversationId, this.message.teammateId);
-    const current = await this.conversations.findMemberAsync(params);
+    const params = new ChatMemberParams(this.message.chatId, this.message.teammateId);
+    const current = await this.chats.findMemberAsync(params);
     const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account)
-      await this.conversations.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
+      await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
     if (await ParticipantContext.isResetSinceAsync(this.messages, this.message))
-      await this.conversations.setMemberSessionAsync(params, null, false, null);
+      await this.chats.setMemberSessionAsync(params, null, false, null);
   }
 
   private async awaitDecisionAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
@@ -1039,9 +1039,9 @@ export class ReplyRun implements ITurnListener {
   }
 
   private async notePlanApprovedAsync(detail: TurnDetail): Promise<void> {
-    const conversations = this.conversations;
-    if (detail.kind !== DetailKind.Plan || !this.provenance.requested.planFirst || Object.isNull(conversations)
-      || (await conversations.findAsync(this.message.conversationId))?.plansFirst(this.message.teammateId) !== true)
+    const chats = this.chats;
+    if (detail.kind !== DetailKind.Plan || !this.provenance.requested.planFirst || Object.isNull(chats)
+      || (await chats.findAsync(this.message.chatId))?.plansFirst(this.message.teammateId) !== true)
       return;
     let approved: boolean;
     try {
@@ -1052,7 +1052,7 @@ export class ReplyRun implements ITurnListener {
     }
     if (!approved)
       return;
-    await conversations.approvePlanAsync(this.message.conversationId, this.message.teammateId);
+    await chats.approvePlanAsync(this.message.chatId, this.message.teammateId);
     this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 

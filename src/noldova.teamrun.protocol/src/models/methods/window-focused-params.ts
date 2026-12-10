@@ -26,10 +26,6 @@ export class WindowFocusedParams {
     this.focused = focused;
   }
 
-  public get shownConversationId(): string | null {
-    return this.shownChatId;
-  }
-
   public static fromJson(value: unknown, path?: string): WindowFocusedParams {
     const reader = JsonReader.fromValue(value, path);
     return new WindowFocusedParams(reader.readNonBlankString(Resources.windowIdField), reader.readNullableString(Resources.shownChatIdField),

@@ -41,6 +41,7 @@ The tables below have every ability: read down your provider's column.
 | Compact the context | Works | Works | Works | Works | Works | Can't | Can't | Can't | Works | Not checked yet | Works |
 | Images in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Files in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
+| Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Can't | Works | Can't | Not checked yet |
 | Steer a message into a running turn | Works | Can't | Works | Can't | Can't | Can't | Not checked yet | Can't | Works | Can't | Can't |
 | Chat title written by the model | Works | Works | Works | Works | Can't | Works | Works | Works | Works | Can't | Can't |
 | Choose a model | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works |
@@ -111,6 +112,7 @@ Commands you type in the composer starting with `/`.
 - No rewind within its session: its connection can only copy the whole session.
 - No questions to you, no plan checklist and no rows for its sub-agents: its connection with TeamRun doesn't pass them on.
 - Speed and context size: OpenCode keeps both inside each model, and TeamRun doesn't support them for it yet.
+- No extra folders: OpenCode offers no option for them, and asks before each use of a folder outside the working folder.
 
 **Cursor**
 
@@ -118,6 +120,7 @@ Commands you type in the composer starting with `/`.
 - It can't compact its context, rewind, report plan usage or plan limits, or ask you questions: its connection offers none of them.
 - It always starts the MCP servers in your own Cursor settings, so TeamRun can't switch them.
 - One account on macOS: it keeps its sign-in in the Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac.
+- Extra folders aren't checked yet: Cursor starts with `--add-dir`, but no turn has shown the folder reaching it, so TeamRun gives it none yet.
 
 **fx**
 
@@ -127,6 +130,7 @@ Commands you type in the composer starting with `/`.
 - No plan checklist and no generated images: fx sends only text and tool calls.
 - One account per computer, and no account shown: fx keeps everything in one folder in your home folder, and doesn't name the account.
 - TeamRun's approved tools still ask: fx names a tool in a way another server's tool could also take.
+- Extra folders aren't checked yet: TeamRun gives them only to an agent that says it takes them, and fx hasn't said so.
 
 **Antigravity**
 
@@ -135,6 +139,7 @@ Commands you type in the composer starting with `/`.
 - No plan checklist: its server sends none.
 - No shared MCP servers: Antigravity keeps their values in its own session store.
 - No account shown: Antigravity doesn't name the account.
+- No extra folders: its server documents no option for them.
 
 **Pi**
 
@@ -147,6 +152,7 @@ Commands you type in the composer starting with `/`.
 **Grok**
 
 - No context size choice, and TeamRun can't switch your own MCP servers on for it.
+- No extra folders: Grok takes them only in its sandbox settings, not for one chat.
 - Saving a generated image fails on Windows.
 
 **Muse Code**
@@ -155,6 +161,7 @@ Commands you type in the composer starting with `/`.
 - No plan or read-only mode: Muse Code's own guide lists them as missing.
 - No sub-agents and no background commands: it offers neither.
 - One account on macOS: it keeps its sign-in in the Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac.
+- No extra folders: its sandbox writes only in the working folder and its temporary folder.
 
 **Added ACP agents**
 
@@ -163,5 +170,6 @@ Commands you type in the composer starting with `/`.
 - No plan or read-only mode: the agent connection gives no mode a meaning TeamRun can rely on.
 - One account each: an agent runs with the one sign-in it keeps in your home folder.
 - **Compact the context** works only for an agent that lists `/compact` and reports that it compacted.
+- Extra folders aren't checked yet: TeamRun gives them only to an agent that says it takes them, and none has said so yet.
 
 GitHub Copilot, OpenCode, Cursor, Antigravity and added ACP agents can't take a message into a running turn: their connection has no way to add a message to a turn that is already running.

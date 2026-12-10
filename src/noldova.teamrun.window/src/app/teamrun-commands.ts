@@ -110,6 +110,6 @@ export class TeamRunCommands {
   private static async stop(store: ChatStoreService): Promise<void> {
     const reply = store.runningReply();
     if (!Object.isNull(reply))
-      await store.stop(reply.conversationId);
+      await store.stop(reply.chatId);
   }
 }
