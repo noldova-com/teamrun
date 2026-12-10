@@ -45,7 +45,7 @@ export class MessagesCommandTests {
 
     const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
 
-    Assert.areEqual("#0 Alice (Completed): Start [showing the first 5 of 300,000 characters of detail 0; read the rest with teamrun.messageContentRead]",
+    Assert.areEqual("#0 Alice (Completed): Start [showing the first 5 of 300,000 characters of detail 0; read the rest with teamrun.readContent m1 '$.\"text\"' --detail 0]",
       result.text);
   }
 

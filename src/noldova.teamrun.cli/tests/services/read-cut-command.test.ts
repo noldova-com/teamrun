@@ -27,7 +27,7 @@ export class ReadCutCommandTests {
     const last = await context.runAsync("teamrun.readCut", { messageId: "m1", path: ContentClip.pathOf(["payload"]), detail: 3, offset: 1_000 });
 
     Assert.areEqual("[0,1,2]\n[entries 0 to 2. Read on with --offset 3.]", first.text);
-    Assert.areEqual("{\"a\":\"long\",\"b\":2}\n[entries 1,000 to 1,001. Its long strings show their first characters; read them with teamrun.messageContentRead. This is the end.]",
+    Assert.areEqual("{\"a\":\"long\",\"b\":2}\n[entries 1,000 to 1,001. Its long strings show their first characters; read them with teamrun.readContent m1 '$.\"payload\".\"a\"' --detail 3. This is the end.]",
       last.text);
     Assert.areEqual(JSON.stringify(ranges[0]?.toJson()), JSON.stringify(first.value));
     const params = context.payloadsOf("teamrun.messageCutRead").map(t => MessageContentReadParams.fromJson(t));

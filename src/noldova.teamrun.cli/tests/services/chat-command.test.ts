@@ -118,7 +118,7 @@ export class ChatCommandTests {
 
     Assert.areEqual([
       "Note one", "Chat GPT:", "[The reply is waiting for an approval in the app.]", "May I?", "start of a long text",
-      "[The reply's text is cut to its start; it has 400,000 characters. Read them with teamrun.messageContentRead: message m2, detail 1.]",
+      "[The reply's text is cut to its start; it has 400,000 characters. Read them with teamrun.readContent m2 '$.\"text\"' --detail 1.]",
       "Chat GPT:", "[The reply ended as Failed.]", "Note one", "Provider:", "[The reply ended as Cancelled.]"
     ].join("|"), console.lines.join("|"));
     Assert.areEqual("Chat ended after 2 messages.", result.text);
