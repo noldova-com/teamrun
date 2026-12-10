@@ -14,16 +14,20 @@ The pull request that then names the version here on `main` also adds the releas
   The first time a teammate's memory for a project goes to a place, the memory the providers' folders and the other place hold for it is copied in, and nothing is moved or deleted.
 - **Chat folders from a chat:** a teammate attaches a chat's main folder with `teamrun_attach_chat_folder`, and adds or removes its extra folders with `teamrun_add_chat_folder` and `teamrun_remove_chat_folder`, each after you allow it, so a lead can set up a new teammate's folders before its first message; with `teammate_id` they change a direct report's Organization chat, opening it when it doesn't exist yet.
   The card shows the folder the change attaches, with `..` worked out and links followed, and a folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked.
-  `teamrun_list_chats` names each chat's main and extra folders (#740).
+  A folder added by a link or a `..` path is removed by that same path.
+  `teamrun_list_chats` names each chat's main and extra folders (#740, #757).
 
 ### Changed
 
 - **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.
   The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).
+- **Messages from other chats:** a message a teammate sends from another chat and a reply that brings back work sent to another chat now look alike, under one line naming the teammates, the chat they come from as a link, and a chevron.
+  The new Messages from other chats setting, under Settings › TeamRun › Chat details, shows both folded to that line, the default, or open, and one you opened or folded keeps that state while its chat is open; the line no longer reads "Received a message from" (#744).
 
 ### Fixed
 
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
+- **Code block runs:** after a chat moves, or a folder is attached or detached, the next Run of a reply's code block runs in the chat's current folder, not in the terminal an earlier Run left in its old one (#41).
 - **ACP agents:** a permission card an ACP agent cancels while it waits, such as at its own timeout, goes away, as a cancelled question or plan does (#53).
   A terminal request with a field of the wrong kind is answered as invalid parameters, not as unsupported (#54), and a terminal whose folder is a link inside the chat's folder to a folder outside it is refused (#55).
 

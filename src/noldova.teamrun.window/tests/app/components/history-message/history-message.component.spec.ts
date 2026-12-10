@@ -97,6 +97,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
+import { HeaderLook } from "../../../fixtures/header-look.fixture";
 import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
@@ -117,6 +118,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampledFrame } from "../../../fixtures/sampled-frame.fixture";
+import { SenderFold } from "../../../fixtures/sender-fold.fixture";
 import { ShownNotice } from "../../../fixtures/shown-notice.fixture";
 import { ReplyTexts } from "../../../fixtures/reply-texts.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
@@ -373,6 +375,7 @@ describe("HistoryMessageComponent", () => {
     new MentionCase("a teammate's send, only the name it sends to", MessageAuthor.User, null, new MessageSender("c2", "t1", "Code Reviewer"), ["@Bob"]),
     new MentionCase("the person's message, a quoted name too", MessageAuthor.User, null, null, ["@Alice", "@Bob"])
   ])("marks in $shown", async ({ author, provenance, sender, marked }) => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
     const text = "In her \"@Alice hi\" chat, run `@Alice` and ask @Bob please.";
@@ -2425,6 +2428,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("draws a default teammate's send as its replies are, under its provider's name, and never marks a sender's own name", async () => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
     const look = (): AuthorLook => {
@@ -2453,15 +2457,67 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c1", [detail(0, DetailKind.Text, "What changed?"), detail(1, DetailKind.Note, note, { source: "handOff" })]));
 
-    expect(header()).toEqual(["CR", "Code Reviewer", "from First"]);
+    expect(header()).toEqual(["CR", "Code Reviewer", "from First", Resources.collapsedIcon]);
     expect(textOf(".hand-off-note")).toBe(note);
     await click(element().querySelector(".sender-chat"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(sentFrom("c-gone"));
-    expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat"]);
+    expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat", Resources.collapsedIcon]);
     expect(element().querySelector(".sender-chat")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
+  });
+
+  it("folds a message another chat's teammate sent to its header line by default, and opens and folds it from its chevron with a click or Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    const toggle = one(".sender-toggle");
+    const folded = SenderFold.of(toggle, element(), "What changed?");
+
+    toggle.click();
+    fixture.detectChanges();
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    const opened = SenderFold.of(toggle, element(), "What changed?");
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    fixture.detectChanges();
+
+    expect([folded, opened, SenderFold.of(toggle, element(), "What changed?"), toggle.getAttribute("aria-label")]).toEqual([
+      new SenderFold("false", Resources.collapsedIcon, false, false), new SenderFold("true", Resources.expandedIcon, true, false),
+      new SenderFold("false", Resources.collapsedIcon, false, false), "Message from First"]);
+  });
+
+  it("folds a message sent from a deleted chat as one from a chat still there, and opens it with Messages from other chats set to Open", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c-gone"));
+    const folded = SenderFold.of(one(".sender-toggle"), element(), "What changed?");
+    const label = one(".sender-toggle").getAttribute("aria-label");
+
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    fixture.detectChanges();
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+
+    expect([folded, label, SenderFold.of(one(".sender-toggle"), element(), "What changed?")])
+      .toEqual([new SenderFold("false", Resources.collapsedIcon, false, false), "Message from a deleted chat",
+        new SenderFold("true", Resources.expandedIcon, true, false)]);
+  });
+
+  it("shows a sent message open with Messages from other chats set to Open, follows the setting while its chat is open, and keeps a choice made by hand", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    render(sentFrom("c1"));
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    const open = one(".sender-toggle").getAttribute("aria-expanded");
+
+    context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
+    fixture.detectChanges();
+    const followed = one(".sender-toggle").getAttribute("aria-expanded");
+    one(".sender-toggle").click();
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
+    fixture.detectChanges();
+
+    expect([open, followed, one(".sender-toggle").getAttribute("aria-expanded")]).toEqual(["true", "false", "true"]);
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
@@ -2557,7 +2613,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(woken("c1"));
 
-    expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Received a message from", "First", "false"]);
+    expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Bob, Carol", "from First", "false"]);
     expect(element().querySelector(".wake-replies")).toBeNull();
     await click(one(".wake-toggle"));
     expect(one(".wake-toggle").getAttribute("aria-expanded")).toBe("true");
@@ -2573,7 +2629,7 @@ describe("HistoryMessageComponent", () => {
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(woken("c-gone"));
-    expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Received a message from", "a deleted chat", null]);
+    expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Bob, Carol", "from a deleted chat", null]);
     expect(shown()).not.toContain("c-gone");
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "No wake")]));
@@ -3717,6 +3773,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("draws each image a finished reply's Markdown takes from its project in its place in the text, opening in the viewer among them, and the alt text of any other", async () => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     const png = (width: number, height: number): string => {
       const canvas = document.createElement("canvas");
@@ -4209,6 +4266,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("opens a reply's linked image in a tab when the setting says so, and shows a person's paths as text", async () => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     context.changeSetting(Resources.imageOpenModeSetting, ImageOpenMode.Tab);
     context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
     const linked = [detail(0, DetailKind.Text, "See [the chart](out/chart.png) and [the code](src/a.ts).")];
@@ -5157,6 +5215,44 @@ describe("HistoryMessageComponent", () => {
         await userEvent.unhover(link);
         probe.remove();
       }
+    });
+
+    it("puts a sent message's chevron one header gap after the chat's link, centred on its line, in the muted colour, with the hover fill", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const link = one(".sender-chat").getBoundingClientRect();
+      const toggle = one(".sender-toggle");
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.color = forcedColors === "active" ? "ButtonText" : "var(--nol-text-muted)";
+      probe.style.backgroundColor = "var(--nol-hover)";
+      const resting = getComputedStyle(toggle).backgroundColor;
+
+      try {
+        AppearanceFixture.expectPixels(toggle.getBoundingClientRect().left - link.right, AppearanceFixture.measureLook("space-3"));
+        expect(Math.abs(middleOf(toggle.getBoundingClientRect()) - middleOf(link))).toBeLessThanOrEqual(1);
+        expect([getComputedStyle(toggle).cursor, getComputedStyle(toggle).color]).toEqual(["pointer", getComputedStyle(probe).color]);
+        await userEvent.hover(toggle);
+        const hovered = getComputedStyle(toggle).backgroundColor;
+        expect([hovered === resting, forcedColors === "active" || hovered === getComputedStyle(probe).backgroundColor]).toEqual([false, true]);
+        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(toggle).borderTopLeftRadius), AppearanceFixture.measureLook("radius-hover"));
+      }
+      finally {
+        await userEvent.unhover(toggle);
+        probe.remove();
+      }
+    });
+
+    it("draws a chat's wake's header as a sent message's: the names, the chat's link one header gap on, then the chevron, in the header's size and colours", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const sent = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
+
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, "Received.", { source: "wakeReceived", wakeChatId: "c1", wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Done." }] }),
+        detail(1, DetailKind.Text, "Thanks.")
+      ]));
+
+      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(sent);
     });
 
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {

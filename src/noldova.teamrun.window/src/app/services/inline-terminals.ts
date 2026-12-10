@@ -27,7 +27,8 @@ import type { IStoredRun } from "../interfaces/i-stored-run";
 export class InlineTerminals {
   private readonly starter: IRunStarter;
   private readonly open: (sessionId: string, injector: EnvironmentInjector, rows: number) => IInlineTerminal;
-  private readonly terminals: Map<string, { readonly sessionId: string; terminal: IInlineTerminal | null; focuses: boolean; rows: number }> = new Map();
+  private readonly terminals: Map<string, { readonly sessionId: string; folder: string | null; terminal: IInlineTerminal | null; focuses: boolean; rows: number }> =
+    new Map();
   private readonly latest: Map<string, { readonly run: TerminalRun; readonly place: IRunPlace | null }> = new Map();
   private readonly placed: WritableSignal<ReadonlyMap<string, IRunPlace>> = signal(new Map());
   private readonly leaving: WritableSignal<ReadonlyMap<string, readonly ILeftPlace[]>> = signal(new Map());
@@ -190,13 +191,13 @@ export class InlineTerminals {
   private async moveAsync(owner: string, command: string, folder: string | null, shellKinds: readonly TerminalShellKind[], place: IRunPlace | null,
     whenBusy: TerminalRunBusy | null, left: ILeftPlace[]): Promise<void> {
     const current = this.terminals.get(owner);
-    const target = Object.isUndefined(current) || Object.isNull(whenBusy) ? null : new TerminalRunTarget(current.sessionId, whenBusy);
+    const target = Object.isUndefined(current) || Object.isNull(whenBusy) || current.folder !== folder ? null : new TerminalRunTarget(current.sessionId, whenBusy);
     const before = this.placed().get(owner) ?? null;
     const opened = this.closings;
     this.unbusy(owner);
     let run: TerminalRun;
     try {
-      run = await this.starter.startRunAsync(owner, command, folder, shellKinds, target, t => this.adopt(owner, t, place, opened, left));
+      run = await this.starter.startRunAsync(owner, command, folder, shellKinds, target, t => this.adopt(owner, t, folder, place, opened, left));
     }
     catch (error) {
       if (Object.isNull(target) || !(error instanceof TerminalRunNotTypedException))
@@ -213,7 +214,7 @@ export class InlineTerminals {
           this.busy.set(new Map([...this.busy(), [owner, { place, command, folder, shellKinds }]]));
         return;
       }
-      run = await this.starter.startRunAsync(owner, command, folder, shellKinds, null, t => this.adopt(owner, t, place, opened, left));
+      run = await this.starter.startRunAsync(owner, command, folder, shellKinds, null, t => this.adopt(owner, t, folder, place, opened, left));
     }
     if (this.isClosedSince(owner, opened))
       return;
@@ -225,11 +226,12 @@ export class InlineTerminals {
       await this.storeAsync(owner, earlier.place, earlier.run);
   }
 
-  private adopt(owner: string, sessionId: string, place: IRunPlace | null, opened: number, left: ILeftPlace[]): void {
+  private adopt(owner: string, sessionId: string, folder: string | null, place: IRunPlace | null, opened: number, left: ILeftPlace[]): void {
     if (this.isClosedSince(owner, opened))
       return;
     const current = this.terminals.get(owner);
     if (current?.sessionId === sessionId) {
+      current.folder = folder;
       current.focuses = true;
       if (!Object.isNull(current.terminal) && InlineTerminals.isSame(this.placed().get(owner), place)) {
         current.focuses = false;
@@ -238,7 +240,7 @@ export class InlineTerminals {
     }
     else {
       current?.terminal?.dispose();
-      this.terminals.set(owner, { sessionId, terminal: null, focuses: true, rows: current?.rows ?? Resources.inlineTerminalRows });
+      this.terminals.set(owner, { sessionId, folder, terminal: null, focuses: true, rows: current?.rows ?? Resources.inlineTerminalRows });
     }
     const before = this.placed().get(owner);
     if (!Object.isUndefined(before) && !InlineTerminals.isSame(before, place)) {
