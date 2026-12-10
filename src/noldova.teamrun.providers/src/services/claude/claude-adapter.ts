@@ -905,7 +905,8 @@ export class ClaudeAdapter implements IProviderAdapter {
           return { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied };
         return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
           ? { behavior: Resources.allowBehavior, updatedInput: input }
-          : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID);
+          : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
+            ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent));
       },
       permissionMode: ClaudeAdapter.startModeOf(request),
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
@@ -944,6 +945,28 @@ export class ClaudeAdapter implements IProviderAdapter {
   private static async runsWithoutAskingAsync(tools: TurnTools, toolName: string, signal: AbortSignal): Promise<boolean> {
     const tool = toolName.slice(toolName.lastIndexOf(Resources.claudeMcpNameSeparator) + Resources.claudeMcpNameSeparator.length);
     return tools.approvedTools.includes(tool) || (await ReadOnlyMcpTools.listAsync(tools, signal).catch((): readonly string[] => [])).includes(tool);
+  }
+
+  public static askReasonOf(decisionReason: string | undefined, ruleTool: string | undefined, ruleContent: string | undefined): string | null {
+    const reasons: string[] = [];
+    const rule = Object.isUndefined(ruleTool) ? null : ClaudeAdapter.plainOf(Object.isUndefined(ruleContent) ? ruleTool
+      : Resources.formatClaudeAskRuleContent(ruleTool, ruleContent));
+    if (!Object.isNull(rule))
+      reasons.push(Resources.formatClaudeAskRule(rule));
+    const said = Object.isUndefined(decisionReason) ? null : ClaudeAdapter.plainOf(decisionReason);
+    if (!Object.isNull(said))
+      reasons.push(Resources.formatClaudeAskReason(said));
+    return reasons.length === 0 ? null : ClaudeAdapter.cutOf(reasons.join(" "));
+  }
+
+  private static plainOf(text: string): string | null {
+    const plain = text.replace(Resources.terminalEscapes, String.empty).replace(Resources.controlCharacters, " ").replace(Resources.spaceRuns, " ").trim();
+    return plain.length === 0 ? null : plain;
+  }
+
+  private static cutOf(text: string): string {
+    const cut = text.slice(0, Resources.maximumSummaryLength);
+    return cut.isWellFormed() ? cut : cut.slice(0, -1);
   }
 
   private static mcpServerOf(toolName: string): string | null {

@@ -86,6 +86,55 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async carriesWhyClaudeCodeAsksInTheAsksPayloadAndNoReasonWhenItGivesNone(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const safety = new ToolAskStep("Bash", { command: "rm -rf build" }, "tu-safety");
+    safety.decisionReason = "\u001b[31mThis command\u001b[0m may\n remove files";
+    const ruled = new ToolAskStep("Bash", { command: "git push" }, "tu-rule");
+    ruled.matchedAskRule = { source: "userSettings", toolName: "Bash", ruleContent: "git push:*" };
+    const plain = new ToolAskStep("Bash", { command: "ls" }, "tu-plain");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), safety, ruled, plain, SdkMessages.success("s-1", "done")]);
+    const listener = new RecordingTurnListener();
+
+    await adapter.runTurn(host.createRequest("Go", host.createProvider()), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([
+      { tool: "Bash", input: { command: "rm -rf build" }, askReason: "Claude Code says: This command may remove files" },
+      { tool: "Bash", input: { command: "git push" }, askReason: "An ask rule in your Claude Code settings matches Bash(git push:*)." },
+      { tool: "Bash", input: { command: "ls" } }]), JSON.stringify(listener.asks.map(t => t.payload)));
+  }
+
+  @TestMethod
+  public writesWhyClaudeCodeAsksInPlainWords(): void {
+    Assert.areEqual(JSON.stringify(["An ask rule in your Claude Code settings matches Bash.",
+      "An ask rule in your Claude Code settings matches Bash(rm:*). Claude Code says: Safety check", null, null]), JSON.stringify([
+      ClaudeAdapter.askReasonOf(undefined, "Bash", undefined),
+      ClaudeAdapter.askReasonOf("Safety check", "Bash", "rm:*"),
+      ClaudeAdapter.askReasonOf(" \u001b]0;title\u0007 ", "\u001b[0m", undefined),
+      ClaudeAdapter.askReasonOf(undefined, undefined, undefined)]));
+  }
+
+  @TestMethod
+  public cutsTheJoinedReasonOnceAtTheSummaryLength(): void {
+    const joined = `${Resources.formatClaudeAskRule(Resources.formatClaudeAskRuleContent("Bash", "rm *"))} ${Resources.formatClaudeAskReason("a".repeat(900))}`;
+
+    const reason = ClaudeAdapter.askReasonOf("a".repeat(900), "Bash", "rm *");
+
+    Assert.areEqual(joined.slice(0, Resources.maximumSummaryLength), reason);
+  }
+
+  @TestMethod
+  public cutsBeforeACharacterTheSummaryLengthWouldSplitInTwo(): void {
+    const fill = "a".repeat(Resources.maximumSummaryLength - Resources.formatClaudeAskReason(String.empty).length - 1);
+
+    const reason = ClaudeAdapter.askReasonOf(`${fill}${String.fromCodePoint(0x1f600)}b`, undefined, undefined);
+
+    Assert.areEqual(Resources.formatClaudeAskReason(fill), reason);
+  }
+
+  @TestMethod
   public async withTheSwitchOnStartsClaudeWithoutTheSenderTokenAndSetsItForTheFirstTurnsShell(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
