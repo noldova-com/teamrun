@@ -328,6 +328,7 @@ export class ChatStoreService {
   private kindLoad: Promise<void> | null = null;
   private kindRequests: number = 0;
   private kindsApplied: number = 0;
+  private freshKindsApplied: number = 0;
   private catalogDirty: boolean = false;
   private resyncRequested: boolean = false;
   private disposed: boolean = false;
@@ -2616,9 +2617,11 @@ export class ChatStoreService {
     try {
       const listed = await this.request(MethodName.ProviderKindList, new ProviderKindListParams(refresh).toJson());
       const kinds = ChatStoreService.readArray(listed, ProviderKind.fromJson);
-      if (request < this.kindsApplied)
+      if (refresh ? request < this.freshKindsApplied : request < this.kindsApplied)
         return;
-      this.kindsApplied = request;
+      this.kindsApplied = refresh ? this.kindRequests : request;
+      if (refresh)
+        this.freshKindsApplied = request;
       this.kindsSignal.set(kinds);
       for (const watcher of [...this.kindWatchers])
         watcher();
@@ -2627,9 +2630,11 @@ export class ChatStoreService {
       this.markLoaded(Resources.kindsLoad);
     }
     catch (error) {
-      if (request < this.kindsApplied)
+      const superseded = request < this.kindsApplied;
+      if (superseded && !refresh)
         return;
-      this.kindsFailedSignal.set(true);
+      if (!superseded)
+        this.kindsFailedSignal.set(true);
       throw error;
     }
   }
