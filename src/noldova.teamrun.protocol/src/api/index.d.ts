@@ -1992,6 +1992,16 @@ export declare class Resources {
    */
   public static readonly sessionResetSource: string;
   /**
+   * The sessionCompactedSource protocol value: the `source` of the note TeamRun posts as the chat's divider when it compacts a teammate's session
+   * itself, whose payload names the teammate by `teammateId` and `teammateName`, the messages the summary covers by `fromSequence` and
+   * `throughSequence`, and the summary by `summary`, `null` when the compaction failed.
+   */
+  public static readonly sessionCompactedSource: string;
+  /**
+   * The throughSequence protocol field: in a compaction's divider, the sequence of the last message its summary covers.
+   */
+  public static readonly throughSequenceField: string;
+  /**
    * The byTeammateId protocol field: in a session reset's divider, the id of the teammate that reset, or `null` for the person.
    */
   public static readonly byTeammateIdField: string;

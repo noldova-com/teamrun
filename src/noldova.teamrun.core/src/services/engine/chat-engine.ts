@@ -128,6 +128,7 @@ import { ChatWakes } from "./chat-wakes.js";
 import { ChildRuns } from "./child-runs.js";
 import { LastingWorks } from "./lasting-works.js";
 import { OrganizationChats } from "./organization-chats.js";
+import { OwnCompactions } from "./own-compactions.js";
 import { ReplyStops } from "./reply-stops.js";
 import { ReplySustain } from "./reply-sustain.js";
 import { ReplyTurns } from "./reply-turns.js";
@@ -364,7 +365,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
-      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction);
+      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction,
+      new OwnCompactions(messages, registry, this.summaries, events, log));
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
       readTurnLimit);
   }

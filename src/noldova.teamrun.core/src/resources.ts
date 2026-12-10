@@ -677,6 +677,12 @@ export class Resources {
   public static readonly titleTurnNotDeniable: string = "A title session asked for something it can't refuse.";
   public static readonly handoverDefaultWindowTokens: number = 128_000;
   public static readonly handoverProviderRoomTokens: number = 16_000;
+  public static readonly ownCompactionShare: number = 0.85;
+  public static readonly ownCompactionReserve: number = 16_000;
+  public static readonly ownCompactionKeptTokens: number = 20_000;
+  public static readonly ownCompactionKeptDivisor: number = 4;
+  public static readonly charactersPerToken: number = 4;
+  public static readonly ownCompactionUnanswered: string = "its summary turn gave no summary";
   public static readonly handoverProviderRoomShare: number = 4;
   public static readonly handoverImageTokens: number = 8_192;
   public static readonly handoverFileTokens: number = 4_096;
@@ -1362,6 +1368,22 @@ export class Resources {
   public static formatOwnSummaryPrompt(history: string): string {
     return "Summarize the chat below for a teammate who carries on its work in a new session: what was asked, what was decided and done, which files changed, "
       + `and what is still open, in at most 3,000 words. Answer with the summary alone; use no tools.${Resources.transcriptSeparator}${history}`;
+  }
+
+  public static formatOwnCompactionSummary(summary: string): string {
+    return `This session was compacted. TeamRun's summary of the work before it:${Resources.transcriptSeparator}${summary}`;
+  }
+
+  public static formatOwnCompaction(name: string | null): string {
+    return `TeamRun compacted ${name ?? "the default teammate"}'s session: a summary stands in for the earlier messages, and the latest turns stay whole.`;
+  }
+
+  public static formatOwnCompactionFailed(name: string | null, reason: string): string {
+    return `TeamRun couldn't compact ${name ?? "the default teammate"}'s session (${reason}), so it keeps its session as it was.`;
+  }
+
+  public static formatOwnCompactionUnsupported(kind: string): string {
+    return `${kind} has no way for TeamRun to compact its session.`;
   }
 
   public static formatOwnSummaryUnanswered(outcome: string): string {

@@ -127,7 +127,7 @@ export class ParticipantContext {
     const chat = await this.chatBeforeAsync(reply, continued);
     const teammates = await this.teammatesAsync();
     const titles = await this.titlesAsync([...chat, sent]);
-    const all = this.turnsOf(reply, sent, chat, teammates, titles);
+    const all = this.turnsOf(reply, sent.id, chat, teammates, titles);
     const text = this.askedTextOf(sent, reply, teammates);
     const asked = this.prefixOf(sent, titles, [], false, true) + text;
     const lines = new Map<number, string>([...all.map((t): [number, string] => [t.sequence, t.text]), [sent.sequence, asked]]);
@@ -157,10 +157,27 @@ export class ParticipantContext {
     if (Object.isUndefined(point))
       return null;
     const earlier = chat.filter(t => t.sequence < point.sequence);
-    const turns = this.turnsOf(reply, sent, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
+    const turns = this.turnsOf(reply, sent.id, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
     const history = Handover.choose(reply.chatId, turns, budget);
     return Object.isNull(history) ? null : new SummaryPrompt(point.sequence - 1, Resources.formatOwnSummaryPrompt(history.text));
+  }
+
+  public async createCompactionPromptAsync(reply: Message, windowTokens: number | null): Promise<SummaryPrompt | null> {
+    const chat = [...await this.chatBeforeAsync(reply, null), reply];
+    const point = ParticipantContext.pointOf(chat, reply.teammateId);
+    const earlier = Object.isUndefined(point) ? chat : chat.filter(t => t.sequence > point.sequence);
+    const turns = this.turnsOf(reply, null, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
+    const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
+    const history = Handover.choose(reply.conversationId, turns, budget);
+    return Object.isNull(history) ? null : new SummaryPrompt(reply.sequence, Resources.formatOwnSummaryPrompt(history.text));
+  }
+
+  public async transcriptSinceCompactionAsync(reply: Message): Promise<string> {
+    const chat = [...await this.chatBeforeAsync(reply, null), reply];
+    const point = ParticipantContext.pointOf(chat, reply.teammateId);
+    const since = Object.isUndefined(point) ? chat : chat.filter(t => t.sequence > point.sequence);
+    return this.turnsOf(reply, null, since, await this.teammatesAsync(), await this.titlesAsync(since)).map(t => t.text).join(Resources.transcriptSeparator);
   }
 
   public async compactedAsync(reply: Message, continued: Message | null): Promise<boolean> {
@@ -312,7 +329,7 @@ export class ParticipantContext {
     }
   }
 
-  private turnsOf(reply: Message, sent: Message, chat: readonly Message[], teammates: ReadonlyMap<string, Teammate>,
+  private turnsOf(reply: Message, sentId: string | null, chat: readonly Message[], teammates: ReadonlyMap<string, Teammate>,
     titles: ReadonlyMap<string, string | null>): readonly HandoverTurn[] {
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
@@ -324,7 +341,7 @@ export class ParticipantContext {
       else
         ParticipantContext.addRecipient(recipients, message.inReplyTo, message.teammateName);
     }
-    return chat.filter(t => t.id !== sent.id).flatMap(t => {
+    return chat.filter(t => t.id !== sentId).flatMap(t => {
       const body = this.handoverTextOf(t, true, teammates);
       return body.length === 0 ? [] : [new HandoverTurn(t.sequence, this.prefixOf(t, titles, recipients.get(t.id), answered.has(t.id)) + body,
         t.author !== MessageAuthor.User && body !== this.handoverTextOf(t, false, teammates), ParticipantContext.hasTools(t))];
@@ -337,8 +354,15 @@ export class ParticipantContext {
   }
 
   private static pointOf(chat: readonly Message[], teammateId: string | null): Message | undefined {
-    return chat.findLast(t => t.teammateId === teammateId && t.details.some(d => d.kind === DetailKind.Note && Object.isNull(d.parentSequence)
-      && ParticipantContext.fieldOf(d.payload, Resources.compactionField) === true));
+    return chat.findLast(t => (t.teammateId === teammateId || ParticipantContext.isOwnCompactionOf(t, teammateId))
+      && t.details.some(d => d.kind === DetailKind.Note && Object.isNull(d.parentSequence)
+        && ParticipantContext.fieldOf(d.payload, Resources.compactionField) === true));
+  }
+
+  private static isOwnCompactionOf(message: Message, teammateId: string | null): boolean {
+    return message.author === MessageAuthor.TeamRun && message.details.some(t => t.kind === DetailKind.Note
+      && ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === ProtocolResources.sessionCompactedSource
+      && ParticipantContext.fieldOf(t.payload, ProtocolResources.teammateIdField) === teammateId);
   }
 
   private static isJsonObject(value: JsonValue | null): value is JsonObject {
