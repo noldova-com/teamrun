@@ -137,7 +137,7 @@ export class ChatCommandTests {
     await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
 
     Assert.areEqual("Note one|Chat GPT:|one|two", console.lines.join("|"));
-    Assert.areEqual("null 1 2", context.payloadsOf("teamrun.messageDetailsPage").map(t => MessageDetailsPageParams.fromJson(t).afterSequence).join(" "));
+    Assert.areEqual("null 1 2", context.payloadsOf("teamrun.messageDetailsPage").map(t => String(MessageDetailsPageParams.fromJson(t).afterSequence)).join(" "));
   }
 
   @TestMethod
@@ -209,6 +209,8 @@ export class ChatCommandTests {
       .answer("teamrun.conversationListMembers", () => [])
       .answer("teamrun.messageSend", payload => {
         const index = sends++;
+        for (const id of replies[index] ?? [])
+          console.emit(ChatCommandTests.CREATED, ChatCommandTests.reply(id, MessageStatus.Pending, []));
         void console.playAsync(events[index] ?? [], each);
         const sent = SampleData.user("m1", "c1", 0, MessageSendParams.fromJson(payload).text)
           .withDetails([ChatCommandTests.text(0, "Hi"), ChatCommandTests.detail(1, DetailKind.Note, "Note one")]);
