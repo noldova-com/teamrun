@@ -78,6 +78,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public modeIds: readonly string[] = [];
   public unrestrictedModes: readonly string[] = [];
   public readOnlyModes: readonly string[] = [];
+  public editsUnaskedModes: readonly string[] = [];
   public explorerMode?: string;
   public explorerUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
@@ -205,7 +206,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   }
 
   public get modes(): readonly ProviderMode[] {
-    return this.modeIds.map(t => new ProviderMode(t, t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t)));
+    return this.modeIds.map(t => new ProviderMode(t, t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t),
+      this.editsUnaskedModes.includes(t)));
   }
 
   public get defaultMode(): string | null {

@@ -355,6 +355,11 @@ export class ReplyRun implements ITurnListener {
     }
   }
 
+  public async askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
+    await this.startAsync();
+    return await this.onPermissionRequested(ask, signal);
+  }
+
   public async onObservedAsync(observed: ObservedSettings): Promise<void> {
     if (this.finished)
       return;

@@ -3044,6 +3044,20 @@ export declare class Resources {
    */
   public static readonly sendFolderLabel: string;
   /**
+   * The title of the card a hand-off shows before it starts a teammate in a mode that allows more than the sender's.
+   * @param name The teammate the hand-off starts.
+   * @param mode The name of that teammate's mode.
+   */
+  public static formatHandOffModeRequest(name: string, mode: string): string;
+  /**
+   * The note a handed-off reply ends with when the person doesn't allow it to start in a mode that allows more than the sender's.
+   * @param name The teammate the hand-off would have started.
+   * @param mode The name of that teammate's mode.
+   * @param sender The teammate that handed off.
+   * @param senderMode The name of the sender's mode.
+   */
+  public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
+  /**
    * The label of a send's text on its ask.
    */
   public static readonly sendMessageLabel: string;
@@ -10953,6 +10967,7 @@ export declare class ReplyRun implements ITurnListener {
    * the reply ended.
    */
   public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+  public askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
 
   /**
    * @inheritdoc

@@ -14,18 +14,22 @@ import { ProviderMode } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ProviderModeTests {
-  private static readonly json: object = { id: "bypassPermissions", name: "Bypass permissions", description: "Runs every tool without asking.", unrestricted: true,
-    readOnly: false };
+  private static readonly json: object = {
+    id: "bypassPermissions", name: "Bypass permissions", description: "Runs every tool without asking.", unrestricted: true, readOnly: false,
+    editsUnasked: false
+  };
 
   @TestMethod
   public roundTripsThroughJson(): void {
     const value = ProviderMode.fromJson(ProviderModeTests.json);
+    const plan = { id: "plan", name: "Plan", description: null, unrestricted: false, readOnly: false, editsUnasked: false };
 
-    Assert.areEqual("bypassPermissions|Bypass permissions|Runs every tool without asking.|true|false",
-      [value.id, value.name, value.description, value.unrestricted, value.readOnly].join("|"));
+    Assert.areEqual("bypassPermissions|Bypass permissions|Runs every tool without asking.|true|false|false",
+      [value.id, value.name, value.description, value.unrestricted, value.readOnly, value.editsUnasked].join("|"));
     Assert.areEqual(JSON.stringify(ProviderModeTests.json), JSON.stringify(value.toJson()));
-    Assert.areEqual(JSON.stringify({ id: "plan", name: "Plan", description: null, unrestricted: false, readOnly: false }), JSON.stringify(new ProviderMode("plan", "Plan").toJson()));
+    Assert.areEqual(JSON.stringify(plan), JSON.stringify(new ProviderMode("plan", "Plan").toJson()));
     Assert.areEqual(true, ProviderMode.fromJson(new ProviderMode("plan", "Plan", null, false, true).toJson()).readOnly);
+    Assert.areEqual(true, ProviderMode.fromJson(new ProviderMode("acceptEdits", "Accept edits", null, false, false, true).toJson()).editsUnasked);
   }
 
   @TestMethod
@@ -37,9 +41,15 @@ export class ProviderModeTests {
 
   @TestMethod
   public rejectsInvalidValuesWithTheirPath(): void {
-    Assert.areEqual("$.id", Assert.throws(() => ProviderMode.fromJson({ id: " ", name: "Plan", description: null, unrestricted: false, readOnly: false }), JsonException).path);
-    Assert.areEqual("$.name", Assert.throws(() => ProviderMode.fromJson({ id: "plan", name: null, description: null, unrestricted: false, readOnly: false }), JsonException).path);
-    Assert.areEqual("$.unrestricted", Assert.throws(() => ProviderMode.fromJson({ id: "plan", name: "Plan", description: null, readOnly: false }), JsonException).path);
-    Assert.areEqual("$.readOnly", Assert.throws(() => ProviderMode.fromJson({ id: "plan", name: "Plan", description: null, unrestricted: false }), JsonException).path);
+    const cases: readonly [string, object][] = [
+      ["$.id", { id: " ", name: "Plan", description: null, unrestricted: false, readOnly: false, editsUnasked: false }],
+      ["$.name", { id: "plan", name: null, description: null, unrestricted: false, readOnly: false, editsUnasked: false }],
+      ["$.unrestricted", { id: "plan", name: "Plan", description: null, readOnly: false, editsUnasked: false }],
+      ["$.readOnly", { id: "plan", name: "Plan", description: null, unrestricted: false, editsUnasked: false }],
+      ["$.editsUnasked", { id: "plan", name: "Plan", description: null, unrestricted: false, readOnly: false }]
+    ];
+
+    for (const [path, json] of cases)
+      Assert.areEqual(path, Assert.throws(() => ProviderMode.fromJson(json), JsonException).path);
   }
 }

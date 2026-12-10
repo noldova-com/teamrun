@@ -1158,6 +1158,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A teammate whose reply went ahead sees the waiting reply as it ended in its next prompt, since a resumed session's transcript also carries the earlier replies that ended after that teammate's previous reply started.
   Work that joins the chat while only waiting replies remain, such as a teammate's send or a wake reply, starts at once.
   A teammate whose reply has ended or was cancelled, or whose queued reply is a wake reply, which follows the provider's own turn rather than a prompt, gets a new reply to the handing one, queued after the others.
+  A hand-off asks the person first when it starts a teammate in a mode that allows more than the handing reply's: modes rank read-only (such as Plan), then those that ask before edits (such as Manual), then those that edit without asking (`ProviderMode.editsUnasked`, such as Accept edits or Codex's Default), then unrestricted ones.
+  The handed-off reply shows the card before its turn starts, naming both teammates and their modes, and starts only once allowed; denied, it ends with a note that it didn't start, and no turn runs.
+  A hand-off to a mode that ranks the same or lower asks nothing.
   Teammates' instructions say how to address a teammate.
   A person's messages keep `@` inside quotation marks as a mention.
   The history marks in a teammate's reply or send the teammates it names outside quotation marks, whether it addresses them or not; a teammate named both inside and outside quotation marks is marked at both places, since the kit's markdown view marks a teammate's name wherever it appears.

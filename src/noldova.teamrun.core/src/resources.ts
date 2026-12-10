@@ -111,6 +111,11 @@ export class Resources {
   public static readonly unrestrictedAskTakeOver: string =
     "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.";
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
+  public static readonly handOffModeAction: string = "teamrun.handOff";
+  public static readonly handOffFromLabel: string = "From";
+  public static readonly handOffToLabel: string = "To";
+  public static readonly handOffTeammateFallback: string = "A teammate";
+  public static readonly handOffModeUnknown: string = "its provider's default mode";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";
   public static readonly sendFolderLabel: string = "Folder";
@@ -1997,6 +2002,18 @@ export class Resources {
 
   public static formatWakeQuote(text: string): string {
     return text.length <= Resources.wakeQuoteLength ? text : `${text.slice(0, Resources.wakeQuoteLength)}${Resources.ellipsis}`;
+  }
+
+  public static formatHandOffSide(name: string, mode: string): string {
+    return `${name}, in ${mode}`;
+  }
+
+  public static formatHandOffModeRequest(name: string, mode: string): string {
+    return `Start ${name} in ${mode}, a mode that allows more than the hand-off's sender`;
+  }
+
+  public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string {
+    return `${name} didn't start: you didn't allow a hand-off from ${sender}, in ${senderMode}, to start it in ${mode}, which allows more.`;
   }
 
   public static formatChatName(title: string, chatId: string): string {

@@ -8,12 +8,14 @@
 
 import { randomBytes } from "node:crypto";
 
-import { ConversationMemberParams, DetailKind, Event, EventName, type Message, MessageDetail, MessageStatus, ProviderAbility,
+import { ConversationMemberParams, DetailKind, Event, EventName, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
+  PermissionDetailKind, PermissionPayload, PermissionRisk, ProviderAbility, type ProviderMode, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -22,6 +24,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callbacks.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
+import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
@@ -35,6 +38,7 @@ import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
 import { ParticipantContext } from "./participant-context.js";
+import type { ReplyRun } from "./reply-run.js";
 import type { ReplySustain } from "./reply-sustain.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import type { TeammateHandOffs } from "./teammate-hand-offs.js";
@@ -132,7 +136,10 @@ export class ReplyTurns {
       const refusal = compacts ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
       const early = posted?.details.at(-1)?.sequence ?? null;
-      if (!Object.isNull(refusal))
+      const handOffRefusal = await this.handOffRefusalAsync(item, run, requested);
+      if (!Object.isNull(handOffRefusal))
+        await run.answerAsync(handOffRefusal, moved, early);
+      else if (!Object.isNull(refusal))
         await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
       else if (compacts && Object.isNull(resume))
         await run.answerAsync(Resources.nothingToCompact, moved, early);
@@ -228,6 +235,41 @@ export class ReplyTurns {
       this.log?.write(Resources.formatAwaitedReplyUnread(reply.id, Resources.formatFailureKind(error)));
       return false;
     }
+  }
+
+  private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
+    const sender = item.trigger;
+    if (!Object.isNull(item.continued) || sender.author !== MessageAuthor.Provider || Object.isNull(sender.teammateId) || Object.isNull(sender.provenance))
+      return null;
+    const from = this.modeOf(sender.provenance.requested);
+    const to = this.modeOf(requested);
+    if (Object.isNull(to) || ReplyTurns.levelOf(to) <= ReplyTurns.levelOf(from))
+      return null;
+    const senderName = sender.teammateName ?? sender.teammateId;
+    const name = item.message.teammateName ?? Resources.handOffTeammateFallback;
+    const fromName = Object.isNull(from) ? Resources.handOffModeUnknown : from.name;
+    const payload = new PermissionPayload(Resources.sendMessageModule, item.message.conversationId, PermissionRisk.Medium, [
+      new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(senderName, fromName)),
+      new PermissionDetail(Resources.handOffToLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(name, to.name))
+    ]);
+    const ask = new PermissionAsk(Resources.handOffModeAction, Resources.formatHandOffModeRequest(name, to.name), payload.toJson(), false);
+    if (await run.askBeforeTurnAsync(ask, item.run.signal) === PermissionAnswer.AllowedOnce)
+      return null;
+    return Resources.formatHandOffModeNotAllowed(name, to.name, senderName, fromName);
+  }
+
+  private modeOf(requested: RequestedSettings): ProviderMode | null {
+    if (!this.registry.has(requested.kind))
+      return null;
+    const adapter = this.registry.get(requested.kind);
+    const id = requested.mode ?? adapter.defaultMode;
+    return adapter.modes.find(t => t.id === id) ?? null;
+  }
+
+  private static levelOf(mode: ProviderMode | null): number {
+    if (Object.isNull(mode))
+      return 1;
+    return mode.unrestricted ? 3 : mode.editsUnasked ? 2 : mode.readOnly ? 0 : 1;
   }
 
   private static writtenOf(message: Message): string {
