@@ -1477,6 +1477,7 @@ export class Resources {
   public static readonly maximumCommandOutputLength: number = 4000;
   public static readonly maximumToolResultLength: number = 6000;
   public static readonly maximumInputKeys: number = 4;
+  public static readonly maximumInputValueLength: number = 200;
   public static readonly claudeMaximumTurns: number = 400;
   public static readonly claudeThinkingDisplayArgument: string = "thinking-display";
   public static readonly claudeSummarizedThinkingDisplay: string = "summarized";
@@ -2367,6 +2368,8 @@ export class Resources {
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
+  public static readonly browserTypeTool: string = "browser_type";
+  public static readonly secretInputTools: readonly string[] = [Resources.browserTypeTool, Resources.terminalWriteTool];
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
@@ -3573,6 +3576,10 @@ export class Resources {
 
   public static formatToolWithKeys(tool: string, keys: string): string {
     return `${tool} (${keys})`;
+  }
+
+  public static formatInputValue(key: string, value: string): string {
+    return `${key}: ${value}`;
   }
 
   public static formatAcpTimeout(method: string): string {
