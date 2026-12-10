@@ -735,6 +735,8 @@ export declare class Resources {
   public static readonly organizationPlaceTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly messageReportTool: string;
+  /** The name of the tool that resets a teammate's session in the caller's chat. */
+  public static readonly resetSessionTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly readOrganizationTool: string;
   /** A tool's name, as `module.json` declares it. */
@@ -799,6 +801,8 @@ export declare class Resources {
   public static readonly organizationPlaceTitle: string;
   /** A tool's title. */
   public static readonly messageReportTitle: string;
+  /** The title of `teamrun_reset_session`. */
+  public static readonly resetSessionTitle: string;
   /** A tool's title. */
   public static readonly readOrganizationTitle: string;
   /** A tool's title. */
@@ -837,6 +841,14 @@ export declare class Resources {
   public static readonly organizationPlaceDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly messageReportDescription: string;
+  /** The description of `teamrun_reset_session`. */
+  public static readonly resetSessionDescription: string;
+  /** The description of `teamrun_reset_session`'s `teammate_id`. */
+  public static readonly resetTeammateIdDescription: string;
+  /** The refusal of `teamrun_reset_session` when its turn has ended. */
+  public static readonly resetNoRunningTurn: string;
+  /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
+  public static readonly resetDefaultTeammate: string;
   /** A tool's description, which the teammate reads. */
   public static readonly renameChatDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -1513,6 +1525,19 @@ export declare class Resources {
   public static formatRemoveTeammateRequest(teammate: string, title: string): string;
 
   /**
+   * The title of the ask before a teammate resets another teammate's session.
+   * @param teammate The name of the teammate whose session it resets.
+   * @param title The chat's title.
+   */
+  public static formatResetSessionRequest(teammate: string, title: string): string;
+
+  /**
+   * The refusal of `teamrun_reset_session` for a teammate that isn't in the caller's chat.
+   * @param teammateId The teammate's id.
+   */
+  public static formatResetTeammateNotInChat(teammateId: string): string;
+
+  /**
    * The title of the request to stop another chat's replies.
    * @param title The chat's title.
    * @returns The title.
@@ -1990,6 +2015,8 @@ export declare class TeamRunChanges {
    * and always wakes the calling turn with a new turn once the replies, and their hand-offs in that chat, have ended, so it takes no `wake_when_done`.
    */
   public static readonly messageReport: IToolDescriptor;
+  /** `teamrun_reset_session`: resets a teammate's session in the caller's chat, or the caller's own, asking the person first for another's. */
+  public static readonly resetSession: IToolDescriptor;
 }
 
 /**
@@ -2230,6 +2257,32 @@ export declare class ReportTool implements IToolHandler {
    * @throws ToolFailureException `Refused` for the default teammate, and for a blank `teammate_id`, `text` or given `organization_id`; the method's
    * failure as `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report; and the send's failures as `SendTool.sendToAsync`
    * gives them.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_reset_session`: resets the session of a teammate in the caller's chat, or the caller's own, through
+ * `MethodName.ChatSessionReset` with the calling turn's token.
+ */
+export declare class SessionResetTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.ChatSessionReset`.
+   * @param senders The source of the calling turn's token.
+   * @param conversations The chats, to name the chat in the ask.
+   * @param teammates The teammates, to name the teammate in the ask.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+
+  /**
+   * Resets the session of `teammate_id`, or the caller's own without it; another teammate's only after the person allows it, in an ask that names the
+   * teammate and the chat.
+   * @param call The call.
+   * @returns The divider the reset posted, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` without a running turn, for a blank `teammate_id`, for the chat's default teammate, or for a teammate that
+   * isn't in the chat; the person's refusal; and the method's failure as `MethodFailures.ofRefusable` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

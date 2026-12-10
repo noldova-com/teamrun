@@ -384,7 +384,7 @@ export class SendPlanner {
       || provider?.kind !== kind || provider?.enabled !== true ? null : new UsableResponder(chosen, null);
   }
 
-  private async senderOfAsync(turn: ReplyWork): Promise<MessageSender> {
+  public async senderOfAsync(turn: ReplyWork): Promise<MessageSender> {
     const reply = turn.message;
     if (Object.isNull(reply.teammateId)) {
       const provenance = turn.provenance;

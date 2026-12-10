@@ -20,12 +20,28 @@ import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-pr
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { FxTestHost } from "../../fixtures/fx-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
+import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class FxAdapterTests {
+  @TestMethod
+  public async startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldOneIsKept(): Promise<void> {
+    await using host = new FxTestHost();
+    const adapter = host.createAdapter();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+
+    const old = await adapter.runTurn(host.request("methods"), first, new AbortController().signal);
+    const reset = await adapter.runTurn(host.request("methods"), second, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${old.outcome} ${reset.outcome}`);
+    Assert.areEqual("session/new session/new", `${OpenedSession.of(first)} ${OpenedSession.of(second)}`);
+    Assert.isFalse(second.starts[0]?.resumedNativeSession ?? true);
+  }
+
   @TestMethod
   public async passesAListedSlashCommandUnwrappedAndAnswersAnyOtherBeforeSendingIt(): Promise<void> {
     await using host = new FxTestHost();

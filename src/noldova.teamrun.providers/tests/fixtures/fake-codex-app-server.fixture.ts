@@ -173,6 +173,10 @@ export class FakeCodexAppServer {
         this.handleConfigRead(id, params);
         break;
       case "thread/start":
+        if (process.env["TEAMRUN_FAKE_CODEX_THREAD_START"] === "hold" && FakeCodexAppServer.claim(join(String(process.env["CODEX_HOME"]), "thread-start-held"))) {
+          FakeCodexAppServer.holdUntilReleased("thread-start", id, () => this.handleThreadStart(id, params));
+          break;
+        }
         this.handleThreadStart(id, params);
         break;
       case "thread/resume":
