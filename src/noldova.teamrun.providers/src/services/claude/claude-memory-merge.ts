@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, parse, relative } from "node:path";
 
 import "@noldova/context.core";
 
@@ -33,9 +34,21 @@ export class ClaudeMemoryMerge {
   private static async mergeFileAsync(into: string, newest: { readonly file: string; readonly modified: number }): Promise<void> {
     const current = await ClaudeMemoryMerge.readOrNullAsync(into);
     const text = await readFile(newest.file, Resources.utf8Encoding);
-    if (!Object.isNull(current) && (current === text || (await stat(into)).mtimeMs >= newest.modified))
+    if (Object.isNull(current)) {
+      await ClaudeMemoryMerge.writeAsync(into, text, newest.modified);
       return;
-    await ClaudeMemoryMerge.writeAsync(into, text, newest.modified);
+    }
+    if (current === text || (await stat(into)).mtimeMs >= newest.modified)
+      return;
+    const kept = ClaudeMemoryMerge.keptNameOf(into, text);
+    if (Object.isNull(await ClaudeMemoryMerge.readOrNullAsync(kept)))
+      await ClaudeMemoryMerge.writeAsync(kept, text, newest.modified);
+  }
+
+  private static keptNameOf(file: string, text: string): string {
+    const parts = parse(file);
+    const hash = createHash(Resources.sha256Algorithm).update(text).digest(Resources.hexEncoding).slice(0, Resources.claudeMemoryCopyHashLength);
+    return join(parts.dir, `${parts.name}${Resources.claudeMemoryCopyInfix}${hash}${parts.ext}`);
   }
 
   private static async mergeIndexAsync(into: string, newestFirst: readonly { readonly file: string; readonly modified: number }[]): Promise<void> {
@@ -81,7 +94,7 @@ export class ClaudeMemoryMerge {
   }
 
   private static async writeAsync(file: string, text: string, modified: number): Promise<void> {
-    const temporary = file + Resources.sessionCopyExtension;
+    const temporary = `${file}.${randomUUID()}${Resources.sessionCopyExtension}`;
     await mkdir(dirname(file), { recursive: true });
     try {
       await writeFile(temporary, text, Resources.utf8Encoding);

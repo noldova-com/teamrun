@@ -1321,6 +1321,8 @@ export class Resources {
   public static readonly claudeMemoryRecordsFolder: string = "records";
   public static readonly claudeMemoryIndexFile: string = "MEMORY.md";
   public static readonly claudeMemoryLineBreak: RegExp = /\r?\n/;
+  public static readonly claudeMemoryCopyInfix: string = ".copy-";
+  public static readonly claudeMemoryCopyHashLength: number = 8;
   public static readonly claudeSettingsFile: string = "settings.json";
   public static readonly claudeAutoMemoryDirectoryField: string = "autoMemoryDirectory";
   public static readonly claudeProjectNameCharacters: RegExp = /[^a-zA-Z0-9]/g;

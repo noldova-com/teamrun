@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -65,7 +66,7 @@ export class ClaudeMemoryMergeTests {
   }
 
   @TestMethod
-  public async givesEveryOtherFileAtAnyDepthItsNewestCopyUnlessTheTargetsIsTheSameOrNewer(): Promise<void> {
+  public async givesEveryOtherFileAtAnyDepthItsNewestCopyAndKeepsANewerOtherTextBesideTheTargetsOwnOnce(): Promise<void> {
     using directory = new TemporaryDirectory();
     const [a, b, target] = [directory.resolve("a"), directory.resolve("b"), directory.resolve("target")];
     ClaudeMemoryMergeTests.write(join(a, "tabs.md"), "tabs from a", ClaudeMemoryMergeTests.NEW);
@@ -81,13 +82,15 @@ export class ClaudeMemoryMergeTests {
     ClaudeMemoryMergeTests.write(join(b, "left.md.teamrun-copy"), "half written", ClaudeMemoryMergeTests.OLD);
 
     await ClaudeMemoryMerge.mergeAsync(target, [a, b, directory.resolve("missing")]);
+    await ClaudeMemoryMerge.mergeAsync(target, [b]);
 
+    const kept = `paths.copy-${createHash("sha256").update("paths from b").digest("hex").slice(0, 8)}.md`;
     const read = (name: string): string => readFileSync(join(target, name), "utf8");
-    Assert.areEqual(JSON.stringify(["tabs from a", "paths from b", "waits kept", "same", "deep from b"]),
-      JSON.stringify(["tabs.md", "paths.md", "waits.md", "same.md", join("topics", "deep.md")].map(read)));
-    Assert.areEqual(JSON.stringify([ClaudeMemoryMergeTests.NEW.getTime(), ClaudeMemoryMergeTests.OLD.getTime()]),
-      JSON.stringify(["tabs.md", "same.md"].map(t => statSync(join(target, t)).mtimeMs)));
-    Assert.areEqual("paths.md,same.md,tabs.md,topics,waits.md", readdirSync(target).sort().join(","));
+    Assert.areEqual(JSON.stringify(["tabs from a", "paths kept", "paths from b", "waits kept", "same", "deep from b"]),
+      JSON.stringify(["tabs.md", "paths.md", kept, "waits.md", "same.md", join("topics", "deep.md")].map(read)));
+    Assert.areEqual(JSON.stringify([ClaudeMemoryMergeTests.NEW.getTime(), ClaudeMemoryMergeTests.NEW.getTime(), ClaudeMemoryMergeTests.OLD.getTime()]),
+      JSON.stringify(["tabs.md", kept, "same.md"].map(t => statSync(join(target, t)).mtimeMs)));
+    Assert.areEqual(`${kept},paths.md,same.md,tabs.md,topics,waits.md`, readdirSync(target).sort().join(","));
     Assert.isTrue(existsSync(join(a, "tabs.md")) && existsSync(join(b, "tabs.md")));
   }
 

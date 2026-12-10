@@ -80,6 +80,27 @@ export class ClaudeMemoryFolderTests {
   }
 
   @TestMethod
+  public async copiesIntoOnePlaceOneAtATimeSoOverlappingTurnsOfTeammatesSharingItKeepEveryLine(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const work = directory.resolve("work");
+    mkdirSync(work);
+    const name = ClaudeMemoryFolder.nameOf(realpathSync(work));
+    const [first, second, usual, home] = [directory.resolve("first"), directory.resolve("second"), directory.resolve("usual"), directory.resolve("home")];
+    const lines = ["- [Tabs](tabs.md)", "- [Paths](paths.md)"];
+    lines.forEach((t, i) => ClaudeMemoryFolderTests.write(join(directory.resolve(`profile${i}`), "projects", name, "memory", "MEMORY.md"), `${t}\n`,
+      new Date(Date.UTC(2026, 11, 1 + i))));
+    const place = (own: string, profile: number): Promise<string> =>
+      ClaudeMemoryFolder.placeAsync(new TurnMemory(own, false, [directory.resolve(`profile${profile}`)]), work, usual, home);
+
+    const places = await Promise.all([place(first, 0), place(second, 1), place(first, 0)]);
+
+    const index = readFileSync(join(usual, "projects", name, "memory", "MEMORY.md"), "utf8").split("\n").filter(t => t.length > 0);
+    Assert.areEqual(1, new Set(places).size);
+    Assert.areEqual(JSON.stringify(lines), JSON.stringify(index.toSorted((a, b) => b.localeCompare(a))));
+    Assert.areEqual(places[0], readFileSync(join(second, "records", name), "utf8"));
+  }
+
+  @TestMethod
   public async keepsTheUsualFoldersMemoryWhereThePersonsOwnSettingsNameAnAbsoluteOrHomeFolderOnly(): Promise<void> {
     using directory = new TemporaryDirectory();
     const work = directory.resolve("work");

@@ -4547,6 +4547,14 @@ export declare class Resources {
    */
   public static readonly claudeMemoryLineBreak: RegExp;
   /**
+   * What sits between a memory file's name and the short hash of a newer copy kept beside it, as in `notes.copy-1a2b3c4d.md`, when the place's own file holds other text.
+   */
+  public static readonly claudeMemoryCopyInfix: string;
+  /**
+   * How many hex characters of the newer copy's SHA-256 hash name it.
+   */
+  public static readonly claudeMemoryCopyHashLength: number;
+  /**
    * The person's Claude Code settings file in the usual folder: `settings.json`.
    */
   public static readonly claudeSettingsFile: string;
@@ -8735,7 +8743,7 @@ export declare class ClaudeMemoryFolder {
    * and otherwise the `autoMemoryDirectory` the person's own `settings.json` in the usual folder names, with `~/` for the home folder, or
    * `projects/<name>/memory` in the usual folder. When the folder differs from the one the teammate's last turn in the project used, as on its first
    * turn there or after the setting changed, the memory of the project in every profile folder, the usual folder and the teammate's own folder is
-   * merged into it first, as `ClaudeMemoryMerge` does, and the folder recorded in `records/<name>` in the teammate's own folder.
+   * merged into it first, as `ClaudeMemoryMerge` does, and the folder recorded in `records/<name>` in the teammate's own folder. Copy-ins to one folder run one at a time in the process, each reading the record once its turn comes.
    * @param memory Where the teammate's memory is kept.
    * @param workingDirectory The turn's folder; it must exist.
    * @param usualFolder Claude Code's usual folder: `~/.claude`, or the `CLAUDE_CONFIG_DIR` of the environment TeamRun passes on.
@@ -8753,9 +8761,10 @@ export declare class ClaudeMemoryMerge {
   /**
    * Merges every file of the sources, at any depth, into the target, and only reads the sources: `MEMORY.md` at the top keeps the target's text in
    * its order, or the newest copy's when the target has none, followed by each non-blank line the other copies hold that it lacks exactly, newest
-   * copy first, so no entry is lost and no exact duplicate added; it is never cut to Claude Code's index limit; any other file takes the
-   * newest copy unless the target's is the same or newer. A written file keeps the newest copy's time and is written in full before it replaces the
-   * target's. A source that doesn't exist adds nothing.
+   * copy first, so no entry is lost and no exact duplicate added; it is never cut to Claude Code's index limit; any other file the target lacks
+   * takes the newest copy, and a target file is never replaced: when the newest copy is newer and holds other text, it is kept beside the target's
+   * as `<name>.copy-<hash><extension>`, the first 8 hex characters of its SHA-256 hash, unless that file exists. A written file keeps the newest copy's
+   * time and is written in full under a unique temporary name before it takes its place. A source that doesn't exist adds nothing.
    * @param target The memory folder merged into, made when a file goes to it.
    * @param sources The memory folders merged from.
    * @returns A promise that settles once every file is merged, and rejects when a folder or file can't be read or written; a file is replaced only

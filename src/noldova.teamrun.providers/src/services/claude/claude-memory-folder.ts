@@ -21,6 +21,8 @@ import { ClaudeMcpServers } from "./claude-mcp-servers.js";
 import { ClaudeMemoryMerge } from "./claude-memory-merge.js";
 
 export class ClaudeMemoryFolder {
+  private static readonly copyIns: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+
   public static nameOf(root: string): string {
     const name = root.replace(Resources.claudeProjectNameCharacters, Resources.claudeProjectNameReplacement);
     return name.length <= Resources.claudeProjectNameLimit ? name
@@ -33,14 +35,30 @@ export class ClaudeMemoryFolder {
     const usual = ClaudeMemoryFolder.folderOf(usualFolder, name);
     const target = memory.followsTeammate ? own : await ClaudeMemoryFolder.personsFolderAsync(usualFolder, home) ?? usual;
     const record = join(memory.ownFolder, Resources.claudeMemoryRecordsFolder, name);
-    if (await ClaudeMemoryFolder.lastOfAsync(record) !== target) {
-      const sources = [...new Set([...memory.profileFolders.map(t => ClaudeMemoryFolder.folderOf(t, name)), usual, own])].filter(t => t !== target);
-      await ClaudeMemoryMerge.mergeAsync(target, sources);
-      await mkdir(join(memory.ownFolder, Resources.claudeMemoryRecordsFolder), { recursive: true });
-      await writeFile(record, target, Resources.utf8Encoding);
-    }
-    await mkdir(target, { recursive: true });
+    await ClaudeMemoryFolder.oneAtATimeAsync(target, async () => {
+      if (await ClaudeMemoryFolder.lastOfAsync(record) !== target) {
+        const sources = [...new Set([...memory.profileFolders.map(t => ClaudeMemoryFolder.folderOf(t, name)), usual, own])].filter(t => t !== target);
+        await ClaudeMemoryMerge.mergeAsync(target, sources);
+        await mkdir(join(memory.ownFolder, Resources.claudeMemoryRecordsFolder), { recursive: true });
+        await writeFile(record, target, Resources.utf8Encoding);
+      }
+      await mkdir(target, { recursive: true });
+    });
     return target;
+  }
+
+  private static async oneAtATimeAsync(place: string, work: () => Promise<void>): Promise<void> {
+    const before = ClaudeMemoryFolder.copyIns.get(place) ?? Promise.resolve();
+    const run = before.then(work);
+    const settled = run.catch(() => undefined);
+    ClaudeMemoryFolder.copyIns.set(place, settled);
+    try {
+      await run;
+    }
+    finally {
+      if (ClaudeMemoryFolder.copyIns.get(place) === settled)
+        ClaudeMemoryFolder.copyIns.delete(place);
+    }
   }
 
   private static folderOf(root: string, name: string): string {

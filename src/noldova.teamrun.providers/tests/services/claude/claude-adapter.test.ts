@@ -774,6 +774,36 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async startsTheChatsNextTurnInANewChatThatCopiesTheMemoryInAgainWhenTheOpenChatsCopyInFailed(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const usual = host.directory.resolve("usual");
+    mkdirSync(usual, { recursive: true });
+    writeFileSync(join(usual, "settings.json"), "{");
+    const adapter = host.createAdapter({ ...host.environment, CLAUDE_CONFIG_DIR: usual }, undefined, undefined, host.directory.resolve("home"));
+    const provider = host.createProvider();
+    const name = ClaudeMemoryFolder.nameOf(realpathSync(host.directory.path));
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-m", "none", null, []), new StampedStep(SdkMessages.success("s-m", "First")),
+      new WaitForCloseStep()]);
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-m", "none", null, []), new StampedStep(SdkMessages.success("s-m", "Second")),
+      new WaitForCloseStep()]));
+    const request = (prompt: string, resume: string | null): TurnRequest => new TurnRequest(provider, host.directory.path, prompt,
+      new RequestedSettings("claude", null, null), resume, [], null, null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, null, false, null, [],
+      new TurnMemory(host.directory.resolve("own"), false, []));
+
+    try {
+      await adapter.runTurn(request("First", null), new RecordingTurnListener(), new AbortController().signal);
+      writeFileSync(join(usual, "settings.json"), "{}");
+      const second = await adapter.runTurn(request("Second", "s-m"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, second.outcome);
+      Assert.areEqual(2, host.factory.queries.length);
+      Assert.areEqual(JSON.stringify([{ fastMode: false }, { fastMode: false, autoMemoryDirectory: join(usual, "projects", name, "memory") }]),
+        JSON.stringify(host.factory.optionsList.map(t => t.settings)));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async asksForATitleWithNoToolsInASessionItKeepsNowhereAndClosesIt(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
