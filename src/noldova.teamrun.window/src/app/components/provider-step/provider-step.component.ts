@@ -41,14 +41,14 @@ export class ProviderStepComponent {
   protected readonly needsSignIn: Signal<boolean> = computed(() => {
     const store = this.store();
     const provider = this.provider();
-    return provider.enabled
-      && Resources.signInStatuses.includes(provider.authStatus)
-      && !store.signingIn().has(provider.id)
-      && !store.terminalSignIns().has(provider.id)
-      && !store.terminalSignOuts().has(provider.id)
-      && !store.installChecks().has(provider.id)
-      && store.canSignIn(provider)
-      && store.hasServer(provider);
+    return provider.enabled &&
+      Resources.signInStatuses.includes(provider.authStatus) &&
+      !store.signingIn().has(provider.id) &&
+      !store.terminalSignIns().has(provider.id) &&
+      !store.terminalSignOuts().has(provider.id) &&
+      !store.installChecks().has(provider.id) &&
+      store.canSignIn(provider) &&
+      store.hasServer(provider);
   });
 
   protected readonly signInLabel: Signal<string> = computed(() => {
