@@ -670,6 +670,7 @@ export class Resources {
   public static readonly shortSearchRows: number = 2000;
   public static readonly messageSearchCountCap: number = 1000;
   public static readonly chatColumn: string = "chat";
+  public static readonly requestedColumn: string = "requested";
   public static readonly quote: string = "\"";
   public static readonly selectMessageInChat: string = "SELECT 1 AS found FROM messages WHERE id = ? AND chatId = ?";
   public static readonly upsertRunOutput: string =
@@ -739,7 +740,8 @@ export class Resources {
   public static readonly selectRecentConversations: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectProviderlessConversations: string =
-    "SELECT json FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL AND json_extract(json, '$.responder.providerId') IS NULL "
+    "SELECT json, json_extract(json, '$.responder.requested') AS requested FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL "
+    + "AND json_extract(json, '$.responder.providerId') IS NULL "
     + "ORDER BY createdAt, rowid";
   public static readonly selectConversationsWithoutMessagesByProject: string =
     "SELECT json FROM chats c WHERE projectId IS ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";

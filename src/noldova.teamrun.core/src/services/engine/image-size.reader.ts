@@ -121,7 +121,7 @@ export class ImageSizeReader {
     let rotated = false;
     let offset = 2;
     for (let segment = bytes(offset, 4); segment.length === 4; segment = bytes(offset, 4)) {
-      const marker = segment[1]!;
+      const marker = segment.readUInt8(1);
       if (segment[0] !== ImageSizeReader.JPEG_MARKER || marker === ImageSizeReader.JPEG_SCAN || marker === ImageSizeReader.JPEG_END)
         return null;
       if (marker === ImageSizeReader.JPEG_MARKER) {

@@ -386,9 +386,11 @@ export class ParticipantContextTests {
     const reply = ParticipantContextTests.answer(conversation.id, 5, sent.id, carol?.id ?? null, "Carol");
     const context = new ParticipantContext(host.messages, host.teammates, host.conversations);
 
-    const [through, prompt] = (await context.createSummaryPromptAsync(reply, sent, null, null)) ?? [-1, String.empty];
+    const summary = await context.createSummaryPromptAsync(reply, sent, null, null);
+    Assert.isNotNull(summary);
+    const prompt = summary.text;
 
-    Assert.areEqual(1, through);
+    Assert.areEqual(1, summary.through);
     Assert.isTrue(prompt.startsWith(Resources.formatOwnSummaryPrompt(String.empty)) && prompt.includes("start") && prompt.includes("Bob read the code."));
     Assert.isFalse(prompt.includes("Carol wrote the plan.") || prompt.includes("later") || prompt.includes("go on"));
     Assert.isNull(await context.createSummaryPromptAsync(reply, sent, null, 1));
