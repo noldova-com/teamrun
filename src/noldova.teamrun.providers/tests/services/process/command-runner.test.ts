@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { realpathSync } from "node:fs";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CommandRunner, NodeProcessStarter, ProcessCommand, ProcessTerminator } from "@noldova/teamrun.providers";
+
+import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class CommandRunnerTests {
@@ -45,6 +48,18 @@ export class CommandRunnerTests {
     const result = await CommandRunnerTests.runner.run(command, process.env, 10_000);
 
     Assert.areEqual(JSON.stringify([0, "closed"]), JSON.stringify([result.exitCode, result.stdout]));
+  }
+
+  @TestMethod
+  public async startsTheCommandInTheFolderItIsGivenAndInThisProcesssOwnOtherwise(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const command = new ProcessCommand(process.execPath, ["-e", "process.stdout.write(process.cwd())"]);
+
+    const given = await CommandRunnerTests.runner.run(command, process.env, 10_000, null, directory.path);
+    const own = await CommandRunnerTests.runner.run(command, process.env, 10_000);
+
+    Assert.areEqual(JSON.stringify([realpathSync(directory.path), realpathSync(process.cwd())]),
+      JSON.stringify([realpathSync(given.stdout), realpathSync(own.stdout)]));
   }
 
   @TestMethod

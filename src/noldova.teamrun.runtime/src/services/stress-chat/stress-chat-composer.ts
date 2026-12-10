@@ -24,7 +24,7 @@ import { StressChatScenario } from "../../models/stress-chat/stress-chat-scenari
 import { StressChatResources } from "./stress-chat-resources.js";
 
 export class StressChatComposer {
-  private readonly conversationId: string;
+  private readonly chatId: string;
   private readonly root: string;
   private readonly attachments: readonly MessageAttachment[];
   private readonly mentions: readonly TeammateMention[] = [
@@ -35,8 +35,8 @@ export class StressChatComposer {
     new RequestedSettings(StressChatResources.kind, StressChatResources.model, null),
     new ObservedSettings(StressChatResources.kind, StressChatResources.model, null, null), null, false);
 
-  public constructor(conversationId: string, root: string, attachments: readonly MessageAttachment[]) {
-    this.conversationId = conversationId;
+  public constructor(chatId: string, root: string, attachments: readonly MessageAttachment[]) {
+    this.chatId = chatId;
     this.root = root;
     this.attachments = attachments;
   }
@@ -54,7 +54,7 @@ export class StressChatComposer {
     const turn = pair + 1;
     const asked = new Date(moment).toISOString();
     const text = pair === 0 ? StressChatResources.formatIntroduction(pairs, StressChatScenario.all.length) : StressChatComposer.requestOf(turn, scenario);
-    const request = new Message(Guid.createVersion7(moment).toString(), this.conversationId, pair * 2, MessageAuthor.User, null, MessageStatus.Completed,
+    const request = new Message(Guid.createVersion7(moment).toString(), this.chatId, pair * 2, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, asked)], null, asked, null, asked,
       scenario.hasAttachments ? this.attachments : [], null, null, scenario.hasMentions ? this.mentions : []);
     yield request;
@@ -67,7 +67,7 @@ export class StressChatComposer {
       new MessageDetail(0, DetailKind.Text, StressChatResources.formatHeading(scenario.name), null, startedAt),
       ...steps.map((t, index) => new MessageDetail(index + 1, t.kind, t.text, t.payload, new Date(started + Math.floor(work * (index + 1) / steps.length)).toISOString()))
     ];
-    yield new Message(Guid.createVersion7(started).toString(), this.conversationId, pair * 2 + 1, MessageAuthor.Provider, request.id, scenario.status,
+    yield new Message(Guid.createVersion7(started).toString(), this.chatId, pair * 2 + 1, MessageAuthor.Provider, request.id, scenario.status,
       details, this.provenance, startedAt, startedAt, new Date(started + work).toISOString());
   }
 

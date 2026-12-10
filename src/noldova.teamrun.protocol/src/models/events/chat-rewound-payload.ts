@@ -24,10 +24,6 @@ export class ChatRewoundPayload {
     this.fromSequence = fromSequence;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatRewoundPayload {
     const reader = JsonReader.fromValue(value, path);
     return new ChatRewoundPayload(reader.readNonBlankString(Resources.chatIdField), reader.readInteger(Resources.fromSequenceField));

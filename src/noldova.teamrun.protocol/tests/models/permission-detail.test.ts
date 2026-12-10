@@ -24,6 +24,18 @@ export class PermissionDetailTests {
   }
 
   @TestMethod
+  public writesIsBareOnlyWhenTrueAndReadsADetailWithoutItAsNotBare(): void {
+    const bare = PermissionDetail.fromJson({ label: "Message", kind: "AgentText", value: "Fix the header", isBare: true });
+    const labeled = PermissionDetail.fromJson({ label: "Author", kind: "Text", value: "A Person", isBare: false });
+    const plain = new PermissionDetail("Chat", PermissionDetailKind.Text, "Old");
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([bare.isBare, labeled.isBare, plain.isBare]));
+    Assert.areEqual(JSON.stringify({ label: "Message", kind: "AgentText", value: "Fix the header", isBare: true }), JSON.stringify(bare.toJson()));
+    Assert.areEqual(JSON.stringify({ label: "Author", kind: "Text", value: "A Person" }), JSON.stringify(labeled.toJson()));
+    Assert.throws(() => PermissionDetail.fromJson({ label: "Message", kind: "Text", value: "x", isBare: "yes" }), JsonException);
+  }
+
+  @TestMethod
   public keepsNoValueForASecretAndAValueForEveryOtherDetail(): void {
     Assert.isNull(new PermissionDetail("Token", PermissionDetailKind.Secret, null).value);
     Assert.areEqual("value", Assert.throws(() => new PermissionDetail("Token", PermissionDetailKind.Secret, "abc"), ArgumentException).parameterName);

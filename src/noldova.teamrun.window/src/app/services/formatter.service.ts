@@ -153,7 +153,7 @@ export class FormatterService {
       const sender = message.sender;
       if (message.author !== MessageAuthor.User || Object.isNull(sender))
         return null;
-      if (sender.chatId !== message.conversationId)
+      if (sender.chatId !== message.chatId)
         return new WakeReceived(sender.chatId, [], FormatterService.oldWakeEndOf(detail.text), null);
       const kind = FormatterService.oldLostTaskOf(detail.text);
       return Object.isNull(kind) ? new WakeReceived(null, [], null, null) : new WakeReceived(null, [], ProtocolResources.wakeLostEnd, new WakeTask(kind, null, null, null));
@@ -343,14 +343,14 @@ export class FormatterService {
     const savedPath = Object.isString(saved) ? saved : null;
     const stored = reader.storedPathOf(detail);
     if (!Object.isNull(stored))
-      return ViewedImage.stored(message.conversationId, message.id, stored, savedPath);
+      return ViewedImage.stored(message.chatId, message.id, stored, savedPath);
     const path = Object.isNull(rootPath) ? null : reader.generatedPathOf(detail, rootPath);
     if (!Object.isNull(path))
-      return ViewedImage.written(message.conversationId, message.id, path, this.isActive(message) ? detail.sequence : null);
+      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null);
     const data = payload?.[Resources.imageDataField];
     const mediaType = payload?.[Resources.mediaTypeField];
     return Object.isString(data) && Object.isString(mediaType)
-      ? ViewedImage.generated(message.conversationId, message.id, detail.sequence, savedPath, mediaType, data) : null;
+      ? ViewedImage.generated(message.chatId, message.id, detail.sequence, savedPath, mediaType, data) : null;
   }
 
   public missingImageOf(message: Message, detail: MessageDetail, rootPath: string | null): MissingImage | null {
@@ -495,7 +495,7 @@ export class FormatterService {
 
   public screenshotOf(message: Message, sequence: number): ViewedImage | null {
     const path = FormatterService.browserStepOf(message, sequence)?.storedPath ?? null;
-    return Object.isNull(path) ? null : ViewedImage.stored(message.conversationId, message.id, path, null);
+    return Object.isNull(path) ? null : ViewedImage.stored(message.chatId, message.id, path, null);
   }
 
   public pageOf(message: Message, sequence: number): string | null {

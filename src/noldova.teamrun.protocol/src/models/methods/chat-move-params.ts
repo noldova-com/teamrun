@@ -27,10 +27,6 @@ export class ChatMoveParams {
     this.expectedFiles = expectedFiles;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatMoveParams {
     const reader = JsonReader.fromValue(value, path);
     return new ChatMoveParams(reader.readNonBlankString(Resources.chatIdField), reader.readNonBlankString(Resources.projectIdField),

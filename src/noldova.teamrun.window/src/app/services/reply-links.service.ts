@@ -35,11 +35,6 @@ export class ReplyLinksService {
     return name.length === 0 ? path : name;
   }
 
-  public static pathOf(target: string, rootPath: string | null): string | null {
-    const reader = new WrittenImageReader();
-    return (Object.isNull(rootPath) ? null : reader.linkedPathOf(target, rootPath)) ?? reader.localPathOf(target);
-  }
-
   public openLink(url: string, gesture: LinkGesture): void {
     if (!url.startsWith(Resources.chatLinkPrefix)) {
       void this.context.openLinkAsync(url, { gesture });
@@ -60,12 +55,12 @@ export class ReplyLinksService {
     if (Object.isNull(rootPath) || Object.isNull(path)) {
       const local = reader.localPathOf(target);
       if (Object.isNull(local))
-        this.store.reportFailure(ChatAction.OpenFile, target, Resources.formatLinkedFileRefused(ReplyLinksService.nameOf(target)), message.conversationId);
+        this.store.reportFailure(ChatAction.OpenFile, target, Resources.formatLinkedFileRefused(ReplyLinksService.nameOf(target)), message.chatId);
       else
         void this.openLinkedFileAsync(local, message, Resources.imageExtensionPattern.test(local));
       return;
     }
-    const linked = reader.markdownLinkImagePathsOf(message, rootPath).map(t => ViewedImage.written(message.conversationId, message.id, t));
+    const linked = reader.markdownLinkImagePathsOf(message, rootPath).map(t => ViewedImage.written(message.chatId, message.id, t));
     const viewed = [...linked, ...images].filter((t, i, all) => all.findIndex(u => u.key === t.key) === i);
     const image = viewed.find(t => t.path === path);
     if (Object.isUndefined(image))
@@ -84,8 +79,8 @@ export class ReplyLinksService {
         await this.context.openFileAsync(path).catch(() => this.context.showInFolderAsync(path));
     }
     catch {
-      if (!this.store.isDeleted(message.conversationId))
-        this.store.reportFailure(ChatAction.OpenFile, path, Resources.formatLinkedFileFailed(ReplyLinksService.nameOf(path)), message.conversationId);
+      if (!this.store.isDeleted(message.chatId))
+        this.store.reportFailure(ChatAction.OpenFile, path, Resources.formatLinkedFileFailed(ReplyLinksService.nameOf(path)), message.chatId);
     }
   }
 }

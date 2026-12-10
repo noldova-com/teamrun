@@ -125,10 +125,18 @@ export class PagesStore {
   }
 
   public async findAsync(id: string, transaction?: SqlTransaction): Promise<Page> {
+    return PagesStore.requireKind(await this.findShownAsync(id, transaction), PageKind.Page);
+  }
+
+  public async findCanvasAsync(id: string): Promise<Page> {
+    return PagesStore.requireKind(await this.findShownAsync(id), PageKind.Canvas);
+  }
+
+  public async findShownAsync(id: string, transaction?: SqlTransaction): Promise<Page> {
     const record = (await (transaction ?? this.connection).queryAsync(new SqlQuery(PagesResources.selectPageById, [id])))[0];
     if (Object.isUndefined(record))
       throw new PageException(ToolFailureCode.Refused, PagesResources.unknown);
-    return PagesStore.requireKind(Page.fromJson(PagesStore.jsonOf(record)), PageKind.Page);
+    return Page.fromJson(PagesStore.jsonOf(record));
   }
 
   public async versionsAsync(id: string): Promise<readonly PageVersion[]> {

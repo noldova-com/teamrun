@@ -25,6 +25,6 @@ export class HandoverSummariesMigration extends SqlMigration {
         table.addColumn(t => t.text, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.chatId, t => t.teammateId)
-        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));
+        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.chatsTable, t => t.id));
   }
 }

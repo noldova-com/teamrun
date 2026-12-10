@@ -24,13 +24,13 @@ import {
   ChatMemberSettings,
   ChatPlanFirstParams,
   ComposerDefaultSaveParams,
-  Conversation,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMember,
-  ConversationResponder,
-  ConversationResponderParams,
-  ConversationRewindResult,
+  Chat,
+  ChatIdParams,
+  ChatListParams,
+  ChatMember,
+  ChatResponder,
+  ChatResponderParams,
+  ChatRewindResult,
   ContextUsage,
   DetailKind,
   Draft,
@@ -342,7 +342,7 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ChatSetPlanFirst, t => SampleData.conversation.withPlanFirst(ChatPlanFirstParams.fromJson(t).planFirst).toJson());
   };
   const listPlanFirst = (planFirst: () => boolean): void => {
-    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
       ? [SampleData.conversation.withPlanFirst(planFirst()).toJson()] : []);
   };
   const confirmTitle = (): string | undefined => document.querySelector("nol-teamrun-confirm-dialog .nol-dialog-title")?.textContent?.trim();
@@ -351,9 +351,9 @@ describe("ComposerComponent", () => {
     await fixture.whenStable();
   };
   const keptChoices = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
-    .map(t => JSON.stringify(ConversationResponderParams.fromJson(t.parameters).toJson()));
-  const choiceParams = (responder: ConversationResponder, conversationId: string = "c1", chosen: boolean = false, start: boolean = false): string =>
-    JSON.stringify(new ConversationResponderParams(conversationId, responder, chosen, start).toJson());
+    .map(t => JSON.stringify(ChatResponderParams.fromJson(t.parameters).toJson()));
+  const choiceParams = (responder: ChatResponder, conversationId: string = "c1", chosen: boolean = false, start: boolean = false): string =>
+    JSON.stringify(new ChatResponderParams(conversationId, responder, chosen, start).toJson());
 
   beforeEach(() => {
     localStorage.removeItem(Resources.composerChoicesStorageKey);
@@ -593,7 +593,7 @@ describe("ComposerComponent", () => {
 
     const start = async (holdCatalog: boolean): Promise<ChatStoreService> => {
       const data = new TeammateFixture(context);
-      data.members.push(new ConversationMember("c2", "alice", "t", null, false));
+      data.members.push(new ChatMember("c2", "alice", "t", null, false));
       const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["medium", "high"], true, null, true)]);
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
         .answer(MethodName.ProviderModelCatalog, t => holdCatalog && ProviderListModelsParams.fromJson(t).providerId === "a3"
@@ -644,7 +644,7 @@ describe("ComposerComponent", () => {
 
     it("saves an effort picked in another chat's composer while the teammate's move saves for that chat, and shows the move there", async () => {
       context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(),
-        new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ConversationResponder("alice")).toJson()]);
+        new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice")).toJson()]);
       const store = await start(false);
 
       await chooseProvider("Personal · This computer");
@@ -854,7 +854,7 @@ describe("ComposerComponent", () => {
     const teammates = new TeammateFixture(context);
     const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     teammates.teammates.push(new Teammate("erin", "Erin", null, "a3", Harness.Provider, null, null, "t", "t"));
-    teammates.members.push(new ConversationMember("c1", "erin", "t", null, false));
+    teammates.members.push(new ChatMember("c1", "erin", "t", null, false));
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
     const personalReads = (): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderModelCatalog)
       && ProviderListModelsParams.fromJson(t.parameters).providerId === "a3").length;
@@ -915,7 +915,7 @@ describe("ComposerComponent", () => {
   it("sorts each section of the mention completions and the kind's providers by name, ignoring case with an accented name beside its letter", async () => {
     const teammates = new TeammateFixture(context);
     teammates.teammates = ["zoe", "edgar", "Émile", "bob", "Élise", "Alice", "dora"].map(t => new Teammate(t, t, null, "a1", Harness.Provider, null, null, "t", "t"));
-    teammates.members = ["zoe", "Émile", "bob", "Alice"].map(t => new ConversationMember("c1", t, "t", null, false));
+    teammates.members = ["zoe", "Émile", "bob", "Alice"].map(t => new ChatMember("c1", t, "t", null, false));
     const provider = (id: string, label: string): Provider => new Provider(id, "codex", label, `D:/${id}`, AuthStatus.LoggedIn, null, null, null, null, "t");
     context.answer(MethodName.ProviderList, () => [provider("a1", "work"), provider("a2", "Émile"), provider("a3", "alpha")].map(t => t.toJson()));
     await prepare();
@@ -1231,7 +1231,7 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), copilot.toJson()])
         .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
         .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
-        .answer(MethodName.ChatListMembers, () => teammates.map(t => new ConversationMember("c1", t.id, "t", null, false).toJson()));
+        .answer(MethodName.ChatListMembers, () => teammates.map(t => new ChatMember("c1", t.id, "t", null, false).toJson()));
       await prepare();
       await render();
       await ready();
@@ -1322,7 +1322,7 @@ describe("ComposerComponent", () => {
 
     it("opens a chat made in the window after a chat on Codex on the only teammate's type and provider when no default teammate is set", async () => {
       const claudePilot = new Teammate("pilot", "Pilot", null, "claude-1", Harness.Provider, null, null, "t", "t");
-      context.answer(MethodName.ChatCreate, () => new Conversation("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp).toJson());
+      context.answer(MethodName.ChatCreate, () => new Chat("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp).toJson());
       context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), copilot.toJson()])
         .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
         .answer(MethodName.TeammateList, () => [claudePilot.toJson()])
@@ -1450,7 +1450,7 @@ describe("ComposerComponent", () => {
 
   it("sets nothing for the chat when its teammate's own model and effort are chosen again, and clears what the chat chose", async () => {
     const data = new TeammateFixture(context);
-    data.members = [new ConversationMember("c1", "alice", "t", null, false, null, new ChatMemberSettings("gpt-5-mini", null))];
+    data.members = [new ChatMember("c1", "alice", "t", null, false, null, new ChatMemberSettings("gpt-5-mini", null))];
     await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
@@ -1466,10 +1466,10 @@ describe("ComposerComponent", () => {
 
   it("drops a teammate removed from the chat an opened project sets aside on screen as that chat's responder", async () => {
     const data = new TeammateFixture(context);
-    data.members = [new ConversationMember("c1", "alice", "t", null, false), new ConversationMember("c3", "bob", "t", null, false)];
-    context.answer(MethodName.ChatListMembers, t => data.members.filter(u => u.conversationId === ConversationIdParams.fromJson(t).conversationId).map(u => u.toJson()))
-      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === "p2"
-        ? [new Conversation("c3", "p2", "Third", SampleData.timestamp, SampleData.timestamp).toJson()] : [SampleData.conversation.toJson()])
+    data.members = [new ChatMember("c1", "alice", "t", null, false), new ChatMember("c3", "bob", "t", null, false)];
+    context.answer(MethodName.ChatListMembers, t => data.members.filter(u => u.chatId === ChatIdParams.fromJson(t).chatId).map(u => u.toJson()))
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p2"
+        ? [new Chat("c3", "p2", "Third", SampleData.timestamp, SampleData.timestamp).toJson()] : [SampleData.conversation.toJson()])
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
     const store = await prepare();
     await store.conversationInView("c1");
@@ -1491,10 +1491,10 @@ describe("ComposerComponent", () => {
 
   it("keeps a member chosen as the responder while its chat comes back on screen and its members still load", async () => {
     const data = new TeammateFixture(context);
-    data.members = [new ConversationMember("c1", "alice", "t", null, false)];
-    context.answer(MethodName.ChatListMembers, t => data.members.filter(u => u.conversationId === ConversationIdParams.fromJson(t).conversationId).map(u => u.toJson()))
-      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === "p1"
-        ? [SampleData.conversation.toJson(), new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()] : []);
+    data.members = [new ChatMember("c1", "alice", "t", null, false)];
+    context.answer(MethodName.ChatListMembers, t => data.members.filter(u => u.chatId === ChatIdParams.fromJson(t).chatId).map(u => u.toJson()))
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1"
+        ? [SampleData.conversation.toJson(), new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()] : []);
     const store = await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
@@ -1566,7 +1566,7 @@ describe("ComposerComponent", () => {
 
   it("keeps the named teammate's chosen mode in the chat when its speed changes there", async () => {
     const data = new TeammateFixture(context);
-    data.members = [new ConversationMember("c1", "alice", "t", null, false).withMode("plan")];
+    data.members = [new ChatMember("c1", "alice", "t", null, false).withMode("plan")];
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, [new ProviderSpeed("standard", "Standard"), new ProviderSpeed("fast", "Fast")], "standard")]));
     await prepare();
@@ -2125,7 +2125,7 @@ describe("ComposerComponent", () => {
     let chat = SampleData.conversation.withPlanFirst(true);
     withPlanMode();
     answerPlanFirst();
-    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [chat.toJson()] : []);
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [chat.toJson()] : []);
     await prepare();
     remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
@@ -2168,7 +2168,7 @@ describe("ComposerComponent", () => {
   describe("when a new chat opens after another chat chose Plan", () => {
     const listTwoChats = (): void => {
       context.answer(MethodName.ChatList, () =>
-        [SampleData.conversation.toJson(), new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
+        [SampleData.conversation.toJson(), new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
     };
     const moveTo = async (conversationId: string): Promise<void> => {
       fixture.componentRef.setInput("conversationId", conversationId);
@@ -2188,7 +2188,7 @@ describe("ComposerComponent", () => {
       await moveTo("c2");
 
       expect(modeLabel()).toBe("Default");
-      await Wait.until(() => expect(store.conversation("c2")?.responder?.toJson()).toEqual(new ConversationResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1").toJson()));
+      await Wait.until(() => expect(store.conversation("c2")?.responder?.toJson()).toEqual(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1").toJson()));
       expect([choice("c2")?.mode ?? null, store.conversation("c1")?.responder?.requested?.mode]).toEqual([null, "plan"]);
       await moveTo("c1");
       expect(modeLabel()).toBe("Plan");
@@ -2213,7 +2213,7 @@ describe("ComposerComponent", () => {
       await ready();
 
       expect(modeLabel()).toBe("Default");
-      await Wait.until(() => expect(store.conversation("c2")?.responder?.toJson()).toEqual(new ConversationResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1").toJson()));
+      await Wait.until(() => expect(store.conversation("c2")?.responder?.toJson()).toEqual(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1").toJson()));
     });
   });
 
@@ -2302,7 +2302,7 @@ describe("ComposerComponent", () => {
 
   it("shows and sets the current responder's mode, each teammate keeping its own for the chat, and its own default for a mode its provider no longer lists", async () => {
     const data = new TeammateFixture(context);
-    data.members = [new ConversationMember("c1", "alice", "t", null, false, "full-access"), new ConversationMember("c1", "bob", "t", null, false, "gone")];
+    data.members = [new ChatMember("c1", "alice", "t", null, false, "full-access"), new ChatMember("c1", "bob", "t", null, false, "gone")];
     context.answer(MethodName.MessageSend, answered);
     withModes();
     await prepare();
@@ -2361,7 +2361,7 @@ describe("ComposerComponent", () => {
   it("completes members first without sending, resolves mentions and continues with the mentioned teammate", async () => {
     const data = new TeammateFixture(context);
     context.answer(MethodName.MessageSend, () => {
-      data.members.push(new ConversationMember("c1", "bob", "t", null, false));
+      data.members.push(new ChatMember("c1", "bob", "t", null, false));
       return answered();
     });
     await prepare();
@@ -2417,7 +2417,7 @@ describe("ComposerComponent", () => {
   it("resolves a written name with spaces to its teammate, shows its initials, and offers it in completion", async () => {
     const data = new TeammateFixture(context);
     data.teammates.push(data.reviewer, new Teammate("code", "Code", null, "a1", Harness.Provider, null, null, "t", "t"));
-    data.members.push(new ConversationMember("c1", "reviewer", "t", null, false));
+    data.members.push(new ChatMember("c1", "reviewer", "t", null, false));
     context.answer(MethodName.MessageSend, answered);
     await prepare();
     remember(new ComposerSettings("codex", null, null, null, "reviewer"));
@@ -2532,12 +2532,12 @@ describe("ComposerComponent", () => {
     const data = new TeammateFixture(context);
     const reply = (): JsonValue => {
       if (!data.members.some(t => t.teammateId === "bob"))
-        data.members.push(new ConversationMember("c1", "bob", "t", null, false));
+        data.members.push(new ChatMember("c1", "bob", "t", null, false));
       return answered();
     };
-    data.members.push(new ConversationMember("c2", "alice", "t", null, false));
+    data.members.push(new ChatMember("c2", "alice", "t", null, false));
     context.answer(MethodName.MessageSend, reply).answer(MethodName.ChatList, () =>
-      [SampleData.conversation.toJson(), new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
+      [SampleData.conversation.toJson(), new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
     const store = await prepare();
     await render();
     const sendText = async (text: string, count: number): Promise<void> => {
@@ -2563,7 +2563,7 @@ describe("ComposerComponent", () => {
     await fixture.whenStable();
     expect(choice()?.responderTeammateId).toBe("bob");
     await sendText("@Alice, back to you", 3);
-    expect(sent()[2]?.conversationId).toBe("c1");
+    expect(sent()[2]?.chatId).toBe("c1");
     expect(sent()[2]?.responderTeammateId).toBe("bob");
     await Wait.until(() => expect(choice()?.responderTeammateId).toBe("alice"));
     expect(choice("c2")).toBeNull();
@@ -2573,7 +2573,7 @@ describe("ComposerComponent", () => {
     const off = new Provider("a2", "codex", "Off", "D:/off", AuthStatus.LoggedIn, null, null, null, null, "t", false);
     const data = new TeammateFixture(context);
     data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t"));
-    data.members.push(new ConversationMember("c1", "carol", "t", null, false));
+    data.members.push(new ChatMember("c1", "carol", "t", null, false));
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
     await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "high", null, "carol"));
@@ -2601,7 +2601,7 @@ describe("ComposerComponent", () => {
 
   it("answers with the default responder while the chosen teammate is unavailable, and keeps the choice", async () => {
     const data = new TeammateFixture(context);
-    data.members.push(new ConversationMember("c1", "offline", "t", null, false));
+    data.members.push(new ChatMember("c1", "offline", "t", null, false));
     context.answer(MethodName.MessageSend, answered);
     await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "high", null, "offline"));
@@ -2623,14 +2623,14 @@ describe("ComposerComponent", () => {
 
   it("keeps its chat's choice in the runtime, a teammate or the default teammate's settings and provider, as the person picks it, mentions and sends, saying which picks are the person's", async () => {
     const data = new TeammateFixture(context);
-    data.members.push(new ConversationMember("c1", "alice", "t", null, false));
+    data.members.push(new ChatMember("c1", "alice", "t", null, false));
     context.answer(MethodName.MessageSend, answered);
     const store = await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
     const fallback = (model: string, chosen: boolean = false, start: boolean = false): string =>
-      choiceParams(new ConversationResponder(null, new RequestedSettings("codex", model, model === "gpt-5" ? "high" : null), "a1"), "c1", chosen, start);
-    const alice = (chosen: boolean): string => choiceParams(new ConversationResponder("alice"), "c1", chosen);
+      choiceParams(new ChatResponder(null, new RequestedSettings("codex", model, model === "gpt-5" ? "high" : null), "a1"), "c1", chosen, start);
+    const alice = (chosen: boolean): string => choiceParams(new ChatResponder("alice"), "c1", chosen);
 
     await Wait.until(() => expect(keptChoices()).toEqual([fallback("gpt-5", false, true)]));
     await choose("gpt-5-mini");
@@ -2655,7 +2655,7 @@ describe("ComposerComponent", () => {
     remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
     const fallback = (model: string, chosen: boolean = false, start: boolean = false): string =>
-      choiceParams(new ConversationResponder(null, new RequestedSettings("codex", model, model === "gpt-5" ? "high" : null), "a1"), "c1", chosen, start);
+      choiceParams(new ChatResponder(null, new RequestedSettings("codex", model, model === "gpt-5" ? "high" : null), "a1"), "c1", chosen, start);
     await Wait.until(() => expect(keptChoices()).toEqual([fallback("gpt-5", false, true)]));
 
     await type("Any news?");
@@ -2673,10 +2673,10 @@ describe("ComposerComponent", () => {
   });
 
   it("follows each chat's kept choice when its composer moves from one chat to another and back", async () => {
-    new TeammateFixture(context).members.push(new ConversationMember("c2", "alice", "t", null, false));
+    new TeammateFixture(context).members.push(new ChatMember("c2", "alice", "t", null, false));
     context.answer(MethodName.ChatList, () => [
-      SampleData.conversation.withResponder(new ConversationResponder(null, new RequestedSettings("claude", null, null))).toJson(),
-      new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ConversationResponder("alice")).toJson()
+      SampleData.conversation.withResponder(new ChatResponder(null, new RequestedSettings("claude", null, null))).toJson(),
+      new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice")).toJson()
     ]);
     await prepare();
     await render();
@@ -2698,10 +2698,10 @@ describe("ComposerComponent", () => {
   });
 
   it("keeps an older chat's first choice free of the teammate chosen in the chat its composer moves from", async () => {
-    new TeammateFixture(context).members.push(new ConversationMember("c1", "alice", "t", null, false));
+    new TeammateFixture(context).members.push(new ChatMember("c1", "alice", "t", null, false));
     context.answer(MethodName.ChatList, () => [
-      SampleData.conversation.withResponder(new ConversationResponder("alice")).toJson(),
-      new Conversation("c3", "p1", "Older", SampleData.timestamp, SampleData.timestamp).toJson()
+      SampleData.conversation.withResponder(new ChatResponder("alice")).toJson(),
+      new Chat("c3", "p1", "Older", SampleData.timestamp, SampleData.timestamp).toJson()
     ]);
     const store = await prepare();
     await render();
@@ -2715,17 +2715,17 @@ describe("ComposerComponent", () => {
     expect(summary()).toContain("Codex");
     expect(summary()).not.toContain("Alice");
     const written = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
-      .map(t => ConversationResponderParams.fromJson(t.parameters));
+      .map(t => ChatResponderParams.fromJson(t.parameters));
     expect(written.length).toBeGreaterThan(0);
-    expect(written.map(t => [t.conversationId, t.responder?.teammateId, t.responder?.requested?.kind].join())).toEqual(written.map(() => "c3,,codex"));
+    expect(written.map(t => [t.chatId, t.responder?.teammateId, t.responder?.requested?.kind].join())).toEqual(written.map(() => "c3,,codex"));
     expect([store.conversation("c3")?.responder?.teammateId, store.conversation("c1")?.responder?.teammateId]).toEqual([null, "alice"]);
   });
 
   it("takes its chat's kept choice when it opens, over the window's own copy, which then follows it", async () => {
-    new TeammateFixture(context).members.push(new ConversationMember("c2", "alice", "t", null, false));
+    new TeammateFixture(context).members.push(new ChatMember("c2", "alice", "t", null, false));
     context.answer(MethodName.ChatList, () => [
-      SampleData.conversation.withResponder(new ConversationResponder(null, new RequestedSettings("claude", null, null))).toJson(),
-      new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ConversationResponder("alice")).toJson()
+      SampleData.conversation.withResponder(new ChatResponder(null, new RequestedSettings("claude", null, null))).toJson(),
+      new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice")).toJson()
     ]);
     await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
@@ -2745,7 +2745,7 @@ describe("ComposerComponent", () => {
 
   it("writes its starting choice only if the chat holds no responder in the runtime, and shows the teammate the runtime holds when one does", async () => {
     new TeammateFixture(context);
-    context.answer(MethodName.ChatResponderSet, () => SampleData.conversation.withResponder(new ConversationResponder("alice")).toJson());
+    context.answer(MethodName.ChatResponderSet, () => SampleData.conversation.withResponder(new ChatResponder("alice")).toJson());
     const store = await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
@@ -2753,14 +2753,14 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(store.conversation("c1")?.responder?.teammateId).toBe("alice"));
     await ready();
     expect(summary()).toContain("Alice");
-    expect(keptChoices()).toEqual([choiceParams(new ConversationResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1"), "c1", false, true)]);
+    expect(keptChoices()).toEqual([choiceParams(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1"), "c1", false, true)]);
   });
 
   it("opens a chat answered by its teammate while the chat's members still load, writing nothing over the teammate", async () => {
     const data = new TeammateFixture(context);
     const members = new DeferredResponse();
-    context.answer(MethodName.ChatListMembers, t => ConversationIdParams.fromJson(t).conversationId === "c1" ? members.promise : [])
-      .answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ConversationResponder("alice")).toJson()]);
+    context.answer(MethodName.ChatListMembers, t => ChatIdParams.fromJson(t).chatId === "c1" ? members.promise : [])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ChatResponder("alice")).toJson()]);
     configure();
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
@@ -2779,13 +2779,13 @@ describe("ComposerComponent", () => {
   });
 
   describe("when the window's copy of a chat and its kept choice lack the teammate a mention made it answered by", () => {
-    const second = new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
-    let held: ConversationResponder | null = null;
+    const second = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+    let held: ChatResponder | null = null;
     const runtime = (): void => {
       held = null;
       context.answer(MethodName.ChatResponderSet, t => {
-        const params = ConversationResponderParams.fromJson(t);
-        if (params.conversationId !== "c1")
+        const params = ChatResponderParams.fromJson(t);
+        if (params.chatId !== "c1")
           return second.withResponder(params.responder).toJson();
         const keeps = params.start ? !Object.isNull(held) : !params.chosen && Object.isNull(params.responder?.teammateId ?? null) && !Object.isNull(held?.teammateId ?? null);
         if (!keeps)
@@ -2845,18 +2845,18 @@ describe("ComposerComponent", () => {
     new TeammateFixture(context);
     const opening = new DeferredResponse();
     const reply = new DeferredResponse();
-    let held: ConversationResponder | null = null;
+    let held: ChatResponder | null = null;
     context.answer(MethodName.ChatResponderSet, t => {
-      const params = ConversationResponderParams.fromJson(t);
-      if (params.conversationId !== "c1")
-        return new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).withResponder(params.responder).toJson();
+      const params = ChatResponderParams.fromJson(t);
+      if (params.chatId !== "c1")
+        return new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).withResponder(params.responder).toJson();
       const first = Object.isNull(held);
       if (!(params.start && !first))
         held = params.responder;
       return first ? opening.promise : SampleData.conversation.withResponder(held).toJson();
     }).answer(MethodName.MessageSend, () => reply.promise)
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(),
-        new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
+        new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
     const store = await prepare();
     remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
@@ -2874,13 +2874,13 @@ describe("ComposerComponent", () => {
 
     await Wait.until(() => expect(held?.teammateId).toBe("alice"));
     await Wait.until(() => expect(store.conversation("c1")?.responder?.teammateId).toBe("alice"));
-    expect(keptChoices().filter(t => t.includes("alice"))).toEqual([choiceParams(new ConversationResponder("alice"))]);
+    expect(keptChoices().filter(t => t.includes("alice"))).toEqual([choiceParams(new ChatResponder("alice"))]);
   });
 
   it("never writes a choice the person didn't make over a teammate of the chat, and sets that teammate's mode when the person picks one", async () => {
     new TeammateFixture(context);
     withModes();
-    context.answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ConversationResponder("alice")).toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ChatResponder("alice")).toJson()]);
     const store = await prepare();
     remember(new ComposerSettings("gone", null, null, null));
     await render();
@@ -2895,7 +2895,7 @@ describe("ComposerComponent", () => {
 
   it("keeps the first provider's choice in place of a kept choice whose provider is gone", async () => {
     context.answer(MethodName.ChatList, () => [
-      SampleData.conversation.withResponder(new ConversationResponder(null, new RequestedSettings("gone", "m1", null))).toJson()
+      SampleData.conversation.withResponder(new ChatResponder(null, new RequestedSettings("gone", "m1", null))).toJson()
     ]);
     const store = await prepare();
     await render();
@@ -2904,7 +2904,7 @@ describe("ComposerComponent", () => {
     expect(summary()).toContain("Codex · Work · This computer");
     const kept = store.conversation("c1")?.responder;
     expect([kept?.teammateId, kept?.requested?.kind, kept?.providerId].join()).toBe(",codex,a1");
-    expect(ConversationResponderParams.fromJson(Required.of(context.parametersOf(MethodName.ChatResponderSet))).responder?.requested?.kind).toBe("codex");
+    expect(ChatResponderParams.fromJson(Required.of(context.parametersOf(MethodName.ChatResponderSet))).responder?.requested?.kind).toBe("codex");
   });
 
   it("attaches nothing when a pick gives no file list", async () => {
@@ -3227,7 +3227,7 @@ describe("ComposerComponent", () => {
     await key("Enter");
 
     await Wait.until(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]?.conversationId).toBe("c1");
+    expect(sent()[0]?.chatId).toBe("c1");
     expect(sent()[0]?.text).toBe("ship it");
     expect(sent()[0]?.requested?.kind).toBe("codex");
     await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
@@ -3568,7 +3568,7 @@ describe("ComposerComponent", () => {
       const saving = new DeferredResponse();
       const other = new MessageAttachment("other.txt", "text/plain", 1, "D:/data/attachments/drafts/c2/other.txt");
       context.answer(MethodName.WaitingMessageEdit, () => saving.promise)
-        .answer(MethodName.DraftRead, t => ConversationIdParams.fromJson(t).conversationId === "c2"
+        .answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2"
           ? new Draft("c2", "for the other chat", [other], [], 2, SampleData.timestamp).toJson() : null);
       await key("ArrowUp");
       await write("first, changed");
@@ -3607,9 +3607,9 @@ describe("ComposerComponent", () => {
       const saving = new DeferredResponse();
       const reading = new DeferredResponse();
       context.answer(MethodName.WaitingMessageEdit, () => saving.promise)
-        .answer(MethodName.DraftRead, t => ConversationIdParams.fromJson(t).conversationId === "c2" ? reading.promise : null);
+        .answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? reading.promise : null);
       const reads = (): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftRead)
-        && ConversationIdParams.fromJson(t.parameters).conversationId === "c2").length;
+        && ChatIdParams.fromJson(t.parameters).chatId === "c2").length;
       const saves = (): string[][] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftSave))
         .map(t => DraftSaveParams.fromJson(t.parameters)).map(t => [t.chatId, t.text]);
       await key("ArrowUp");
@@ -3714,7 +3714,7 @@ describe("ComposerComponent", () => {
     it("ends an edit when the composer takes a rewound message, so Enter sends the rewound text as a new message", async () => {
       await running();
       await listed(waiting("w1", "first"));
-      context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, [], null).toJson());
+      context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, [], null).toJson());
       await key("ArrowUp");
       await type("first, changed");
 
@@ -4541,7 +4541,7 @@ describe("ComposerComponent", () => {
     await render();
     await ready();
     expect(summary()).toContain("Codex · Work · This computer · gpt-5 · High");
-    await Wait.until(() => expect(keptChoices()).toEqual([choiceParams(new ConversationResponder(null, work.requested, "a1"), "c1", false, true)]));
+    await Wait.until(() => expect(keptChoices()).toEqual([choiceParams(new ChatResponder(null, work.requested, "a1"), "c1", false, true)]));
 
     expect(await store.setDefaultTeammate(new DefaultTeammate(new RequestedSettings("claude", null, null)))).toBe(true);
     await fixture.whenStable();
@@ -4778,20 +4778,20 @@ describe("ComposerComponent", () => {
       await saveStep()();
 
       expect(saves().map(t => t.text)).toEqual(["hello"]);
-      expect(saves()[0]?.conversationId).toBe("c1");
+      expect(saves()[0]?.chatId).toBe("c1");
       expect(saves()[0]?.attachments.map(t => t.name)).toEqual(["notes.txt"]);
     });
 
     it("drops the unsent message of its chat once another window deletes it, so the save as its forgotten tab closes writes nothing", async () => {
       await prepare();
       await render();
-      context.emit(EventName.ChatDeleted, new ConversationIdParams("c3").toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c3").toJson());
       await type("hello");
-      context.emit(EventName.ChatDeleted, new ConversationIdParams("c2").toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
       await saveStep()();
 
       await type("hello again");
-      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
       await saveStep()();
 
       expect(saves().map(t => t.text)).toEqual(["hello"]);
@@ -4810,7 +4810,7 @@ describe("ComposerComponent", () => {
       const saving = saveStep()();
       await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
 
-      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
       held.resolve(null);
       await saving;
       await saveStep()();
@@ -4943,7 +4943,7 @@ describe("ComposerComponent", () => {
       beforeEach(() => {
         context
           .answer(MethodName.MessagePage, () => SampleData.page([asked, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
-        context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], null).toJson());
+        context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, ["m1", "m2"], null).toJson());
       });
 
       it("puts the rewound message's text and files in an empty composer, focused, and keeps them as the unsent message", async () => {
@@ -4961,7 +4961,7 @@ describe("ComposerComponent", () => {
         expect(title()).toBeUndefined();
         await saveStep()();
 
-        expect(saves().map(t => [t.conversationId, t.text, t.attachments.map(u => u.path)])).toEqual([["c1", rewound, [file.path]]]);
+        expect(saves().map(t => [t.chatId, t.text, t.attachments.map(u => u.path)])).toEqual([["c1", rewound, [file.path]]]);
       });
 
       it("puts a rewound mention back as the plain text the composer sent it as", async () => {
@@ -5231,7 +5231,7 @@ describe("ComposerComponent", () => {
       const dispose = vi.spyOn(ComposerAttachment.prototype, "dispose");
       const late = new DeferredResponse();
       const other = new MessageAttachment("other.png", "image/png", 5, "D:/data/attachments/drafts/c2/other.png");
-      context.answer(MethodName.DraftRead, t => ConversationIdParams.fromJson(t).conversationId === "c1"
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c1"
         ? drafted("c1", "", [picture, photo]) : drafted("c2", "", [other]))
         .answer(MethodName.AttachmentShare, t => AttachmentReadParams.fromJson(t).path === photo.path ? late.promise : shareBack(picture));
       await prepare();
@@ -5288,7 +5288,7 @@ describe("ComposerComponent", () => {
 
     it("says when the unsent message could not be read, saves nothing written there over it while it still can't be read, and saves it once it can", async () => {
       let readable = false;
-      context.answer(MethodName.DraftRead, t => ConversationIdParams.fromJson(t).conversationId === "c1"
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c1"
         ? readable ? null : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable"))
         : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline")));
       await prepare();
@@ -5467,7 +5467,7 @@ describe("ComposerComponent", () => {
     });
 
     it("saves the conversation it leaves, with its files, and shows the next one's unsent message alone", async () => {
-      context.answer(MethodName.DraftRead, t => ConversationIdParams.fromJson(t).conversationId === "c2" ? drafted("c2", "other") : null);
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null);
       await prepare();
       await render();
 
@@ -5476,13 +5476,13 @@ describe("ComposerComponent", () => {
       fixture.componentRef.setInput("conversationId", "c2");
       await fixture.whenStable();
 
-      expect(saves().map(t => [t.conversationId, t.text, t.attachments.map(u => u.name)])).toEqual([["c1", "mine", ["notes.txt"]]]);
+      expect(saves().map(t => [t.chatId, t.text, t.attachments.map(u => u.name)])).toEqual([["c1", "mine", ["notes.txt"]]]);
       expect(box().value).toBe("other");
       expect(rows()).toHaveLength(0);
     });
 
     it("keeps the chat it moved to when the save of the chat it left is refused as stale, and reads the one it left no more", async () => {
-      context.answer(MethodName.DraftRead, t => ConversationIdParams.fromJson(t).conversationId === "c2" ? drafted("c2", "other") : null)
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null)
         .refuse(MethodName.DraftSave, ErrorCode.Conflict, "The draft changed.", "c1");
       await prepare();
       await render();
@@ -5491,16 +5491,16 @@ describe("ComposerComponent", () => {
       fixture.componentRef.setInput("conversationId", "c2");
       await fixture.whenStable();
 
-      expect(saves().map(t => t.conversationId)).toEqual(["c1"]);
+      expect(saves().map(t => t.chatId)).toEqual(["c1"]);
       expect(box().value).toBe("other");
       expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftRead))
-        .map(t => ConversationIdParams.fromJson(t.parameters).conversationId)).toEqual(["c1", "c2"]);
+        .map(t => ChatIdParams.fromJson(t.parameters).chatId)).toEqual(["c1", "c2"]);
       expect(context.noticeText()).toBeNull();
     });
 
     it("shows the open conversation's unsent message when an earlier one's answers late", async () => {
       const late = new DeferredResponse();
-      context.answer(MethodName.DraftRead, t => ConversationIdParams.fromJson(t).conversationId === "c1" ? late.promise : drafted("c2", "other"));
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c1" ? late.promise : drafted("c2", "other"));
       await prepare();
       fixture = TestBed.createComponent(ComposerComponent);
       fixture.componentRef.setInput("conversationId", "c1");
@@ -5560,7 +5560,7 @@ describe("ComposerComponent", () => {
 
     it("keeps the files of the conversation it leaves from being removed into the next one's draft while it switches", async () => {
       const held = new DeferredResponse();
-      context.answer(MethodName.DraftRead, t => ConversationIdParams.fromJson(t).conversationId === "c2" ? drafted("c2", "other") : null);
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null);
       await prepare();
       await render();
       await pick([new File(["a"], "notes.txt", { type: "text/plain" }), new File(["b"], "more.txt", { type: "text/plain" })]);
@@ -5579,7 +5579,7 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
       await saveStep()();
 
-      expect(saves().map(t => [t.conversationId, t.text])).toEqual([["c1", "mine"]]);
+      expect(saves().map(t => [t.chatId, t.text])).toEqual([["c1", "mine"]]);
       expect(box().value).toBe("other");
     });
 
@@ -5658,7 +5658,7 @@ describe("ComposerComponent", () => {
     it("names a teammate's thread's pair on the button once it answers, and the configuration's while no teammate answers and the chat has no thread", async () => {
       const teammates = new TeammateFixture(context);
       teammates.teammates = [teammates.bob];
-      teammates.members = [new ConversationMember("c1", "bob", "t", null, false)];
+      teammates.members = [new ChatMember("c1", "bob", "t", null, false)];
       context.answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson())
         .answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.ProviderKindList, () => [following.toJson()])
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(listedAs("Config"))).answer(MethodName.MessageSend, answered);
@@ -5676,7 +5676,7 @@ describe("ComposerComponent", () => {
     });
 
     it("shows the configuration's in a chat whose session was reset, whatever an earlier reply reported", async () => {
-      context.answer(MethodName.ChatList, () => [new Conversation("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, true).toJson()]);
+      context.answer(MethodName.ChatList, () => [new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, true).toJson()]);
       await start();
 
       end(reply("r1", 1, "gpt-other", "high"));
@@ -6418,7 +6418,7 @@ describe("ComposerComponent", () => {
     describe.each(geometries)("the picker with $geometry geometry", ({ theme }) => {
       const look = (name: string): number => AppearanceFixture.measureLook(name);
       const open = async (teammates: TeammateFixture, teammateId: string | null = null): Promise<void> => {
-        teammates.members = teammates.teammates.map(t => new ConversationMember("c1", t.id, "t", null, false));
+        teammates.members = teammates.teammates.map(t => new ChatMember("c1", t.id, "t", null, false));
         await prepare();
         remember(new ComposerSettings("codex", "gpt-5", "high", "a1", teammateId));
         await render();
@@ -7136,8 +7136,8 @@ describe("ComposerComponent", () => {
 
     it.each(["Enter", "Send"])("keeps the focus and its ring on the field after a send by %s, while the send and its reply run, the chat is renamed and moves up, "
       + "and after the reply ends", async way => {
-      const fresh = new Conversation("c1", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
-      const other = new Conversation("c2", "p1", "Second", "2026-09-15T08:00:00.000Z", "2026-09-15T08:00:00.000Z");
+      const fresh = new Chat("c1", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+      const other = new Chat("c2", "p1", "Second", "2026-09-15T08:00:00.000Z", "2026-09-15T08:00:00.000Z");
       const answer = new DeferredResponse();
       context.answer(MethodName.ChatList, () => [fresh.toJson(), other.toJson()])
         .answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson())
@@ -7332,7 +7332,7 @@ describe("ComposerComponent", () => {
       async () => {
         const teammates = new TeammateFixture(context);
         teammates.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, "t", "t")];
-        teammates.members = [new ConversationMember("c1", "alice", "t", null, false)];
+        teammates.members = [new ChatMember("c1", "alice", "t", null, false)];
         await prepare();
         remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
         await render();
@@ -7482,7 +7482,7 @@ describe("ComposerComponent", () => {
     it("keeps the mention list whole when it opens at 200% zoom, and marks its active teammate apart from the others under forced colours", async () => {
       const teammates = new TeammateFixture(context);
       teammates.teammates = ["alice", "bob", "carol"].map(t => new Teammate(t, t, null, "a1", Harness.Provider, null, null, "t", "t"));
-      teammates.members = ["alice", "bob"].map(t => new ConversationMember("c1", t, "t", null, false));
+      teammates.members = ["alice", "bob"].map(t => new ChatMember("c1", t, "t", null, false));
       await prepare();
       remember(new ComposerSettings("codex", null, null, "a1"));
       await render();

@@ -23,10 +23,6 @@ export class ChatRenameParams {
     this.title = title;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatRenameParams {
     const reader = JsonReader.fromValue(value, path);
     return new ChatRenameParams(reader.readNonBlankString(Resources.chatIdField), reader.readNonBlankString(Resources.titleField));

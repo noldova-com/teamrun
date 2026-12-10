@@ -82,9 +82,9 @@ export class WakeLinePart {
   }
 
   public async holdHistoryAsync(): Promise<void> {
-    await Wait.until(() => expect(this.store.conversation(this.message.conversationId)?.id).toBe(this.message.conversationId));
-    await this.store.selectConversation(this.message.conversationId);
-    await Wait.until(() => expect(this.store.historyOf(this.message.conversationId)?.find(this.message.id)?.id).toBe(this.message.id));
+    await Wait.until(() => expect(this.store.conversation(this.message.chatId)?.id).toBe(this.message.chatId));
+    await this.store.selectConversation(this.message.chatId);
+    await Wait.until(() => expect(this.store.historyOf(this.message.chatId)?.find(this.message.id)?.id).toBe(this.message.id));
   }
 
   public async createdAgainAsync(): Promise<WakeLinePart> {

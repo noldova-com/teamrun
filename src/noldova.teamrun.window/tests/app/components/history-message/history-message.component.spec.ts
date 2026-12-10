@@ -31,17 +31,18 @@ import {
   ContentClip,
   ContentRange,
   ContextUsage,
-  Conversation,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationRenameParams,
-  ConversationRewindParams,
-  ConversationRewindResult,
+  Chat,
+  ChatIdParams,
+  ChatListParams,
+  ChatRenameParams,
+  ChatRewindParams,
+  ChatRewindResult,
   DetailKind,
   ErrorCode,
   EventName,
   Harness,
   Message,
+  LinkedFolderListParams,
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
@@ -225,7 +226,7 @@ describe("HistoryMessageComponent", () => {
     new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
     SampleData.timestamp);
   const planningChat = async (planFirst: boolean = true, messages: readonly Message[] = [SampleData.userMessage, awaitingPlan()]): Promise<void> => {
-    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
       ? [SampleData.conversation.withPlanFirst(planFirst).toJson()] : [])
       .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -2229,7 +2230,7 @@ describe("HistoryMessageComponent", () => {
     expect([follows(card, paragraph("Read it first.")), follows(paragraph("Read it first."), plan), follows(plan, paragraph("Done."))])
       .toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
     const focus = store().planFocus();
-    expect([focus?.conversationId, focus?.messageId, focus?.sequence]).toEqual([reply.conversationId, reply.id, reply.sequence]);
+    expect([focus?.conversationId, focus?.messageId, focus?.sequence]).toEqual([reply.chatId, reply.id, reply.sequence]);
     expect(context.shownViews).toEqual(["teamrun.plan"]);
 
     await click(header());
@@ -3426,9 +3427,9 @@ describe("HistoryMessageComponent", () => {
     const links = (): string[] => [...element().querySelectorAll("a.nol-markdown-link")].map(t => Required.of(t.textContent).trim());
 
     beforeEach(async () => {
-      const release = new Conversation(id, null, "Release plan", SampleData.timestamp, SampleData.timestamp);
+      const release = new Chat(id, null, "Release plan", SampleData.timestamp, SampleData.timestamp);
       context
-        .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+        .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
       await Wait.until(() => expect(store().loaded()).toBe(true));
     });
 
@@ -3474,13 +3475,13 @@ describe("HistoryMessageComponent", () => {
 
     it("follows the chat's rename after the reply shows, and shows the raw id once the chat is deleted", async () => {
       context
-        .answer(MethodName.ChatRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
+        .answer(MethodName.ChatRename, t => new Chat(id, null, ChatRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
       render(replyWith(MessageStatus.Completed, text));
       await Wait.until(() => expect(links()).toEqual(["Release plan"]), MarkdownWait.coldImport);
 
       await store().renameConversation(id, "Ship plan");
       await Wait.until(() => expect(links()).toEqual(["Ship plan"]));
-      context.emit(EventName.ChatDeleted, new ConversationIdParams(id).toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams(id).toJson());
       await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe(text));
       expect(links()).toEqual([]);
     });
@@ -3496,7 +3497,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("offers Rewind to here before Copy under the person's own message, and rewinds from it in its dialog", async () => {
-    context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
+    context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
     render(SampleData.userMessage);
@@ -3514,7 +3515,7 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-confirm")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
 
-    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ChatRewindParams("c1", "m1", true).toJson());
     expect(store().history()?.held).toEqual([]);
   });
 
@@ -4018,7 +4019,7 @@ describe("HistoryMessageComponent", () => {
     let asked = 0;
     context.answer(MethodName.AttachmentExists, () => {
       asked++;
-      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
       throw new RefusedError("No chat c1.", ErrorCode.NotFound, "c1");
     });
     const button = await attached("notes.txt", stored);
@@ -4084,7 +4085,7 @@ describe("HistoryMessageComponent", () => {
     context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
     context.openFileFailure = "The file's kind isn't opened.";
     const shown = vi.spyOn(context, "showInFolderAsync").mockImplementation(() => {
-      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
       return Promise.reject(new Error("The file is gone."));
     });
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -4198,6 +4199,28 @@ describe("HistoryMessageComponent", () => {
     expect(link("the notes")?.querySelector(".nol-file-badge-glyph")?.textContent).not.toBe("folder");
   });
 
+  it("asks whether a linked path is a folder only for paths in the chat's folder, and for any other path only when it is clicked", async () => {
+    const inside = "D:\\repo\\icon-preview";
+    const outside = "D:/Users/a/Downloads/report";
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === inside || u === outside)).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text,
+      `See [the previews](icon-preview) and [the report](${outside}).`)]));
+    await Wait.until(() => expect(element().querySelectorAll("a.nol-markdown-link")).toHaveLength(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element().querySelector("a.nol-markdown-link .nol-file-badge-glyph")?.textContent).toBe("folder"));
+    const askedOnShow = context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedPaths.fromJson(t.parameters).paths);
+
+    await click(Required.of([...element().querySelectorAll<HTMLAnchorElement>("a.nol-markdown-link")].find(t => ShownText.of(t) === "the report")));
+
+    await Wait.until(() => expect(context.shownInFolder).toEqual([outside]));
+    expect(askedOnShow).toEqual([[inside]]);
+    expect(context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedFolderListParams.fromJson(t.parameters).toJson()))
+      .toEqual([{ chatId: "c1", paths: [inside], clicked: false }, { chatId: "c1", paths: [outside], clicked: true }]);
+    expect(context.openedFiles).toEqual([]);
+  });
+
   it("opens a folder link as a file, as before, when it can't be told a folder, and asks again at the next click", async () => {
     const folder = "D:\\repo\\icon-preview";
     let asked = 0;
@@ -4275,9 +4298,9 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("opens a file a reply of a chat without a project links to from that chat's own folder", async () => {
-    const scratch = new Conversation("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
+    const scratch = new Chat("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
     context.answer(MethodName.ProjectList, () => [])
-      .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : [])
+      .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [scratch.toJson()] : [])
       .answer(MethodName.MessagePage, () => new MessagePage([], false, false, 0).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c5");
@@ -6348,7 +6371,7 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("hands the person's own message to the composer with its GitHub links as typed when they rewind to it", async () => {
-      context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
+      context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
       await Wait.until(() => expect(store().loaded()).toBe(true));
       await store().selectConversation("c1");
       render(own());

@@ -24,12 +24,14 @@ export class Resources {
   public static readonly opencodeProfileSegments: readonly string[] = ["profiles", "opencode", "default"];
   public static readonly cursorProfileSegments: readonly string[] = ["profiles", "cursor", "default"];
   public static readonly copilotWorkSegments: readonly string[] = ["providers", "copilot", "work"];
+  public static readonly providerLaunchSegments: readonly string[] = ["providers", "launch"];
   public static readonly antigravityProfileSegments: readonly string[] = ["profiles", "antigravity", "default"];
   public static readonly antigravityInstallSegments: readonly string[] = ["providers", "antigravity"];
   public static readonly antigravityUnpackTimeout: number = 600_000;
   public static readonly antigravitySignTimeout: number = 60_000;
   public static readonly codesignPath: string = "/usr/bin/codesign";
   public static readonly claudeInstallSegments: readonly string[] = ["providers", "claude"];
+  public static readonly claudeKeySegments: readonly string[] = ["keys", "claude"];
   public static readonly copilotInstallSegments: readonly string[] = ["providers", "copilot"];
   public static readonly releaseChannelTimeout: number = 10_000;
   public static readonly codexUnpackTimeout: number = 600_000;
@@ -110,6 +112,7 @@ export class Resources {
   public static readonly dataSourceName: string = "teamrun";
   public static readonly databaseFileExtension: string = ".sqlite";
   public static readonly foreignKeysStatement: string = "PRAGMA foreign_keys = ON";
+  public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
   public static readonly migrationIdSeparator: string = "_";
@@ -293,6 +296,7 @@ export class Resources {
   public static readonly limitValue: string = "limit";
   public static readonly pendingValue: string = "pending";
   public static readonly providerIdValue: string = "providerId";
+  public static readonly callerValue: string = "caller";
   public static readonly messageIdValue: string = "messageId";
   public static readonly pathValue: string = "path";
   public static readonly detailValue: string = "detail";
@@ -318,7 +322,7 @@ export class Resources {
   public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, and how much of its plan is used where the provider reports it.";
   public static readonly checkProviderDescription: string = "Checks a provider's sign-in and gives its status.";
   public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, provider, model, effort, context window (null for the provider's own) and its model's bounds, "
-    + "chats, usage, and its department and manager in each organization.";
+    + "chats, usage, and its department and manager in each organization you are placed in.";
   public static readonly projectIdDescription: string = "The id of the project whose chats to list; every project's and the chats without one when left out.";
   public static readonly chatIdDescription: string = "The id of the chat.";
   public static readonly beforeDescription: string = "Lists only the messages before this sequence number.";
@@ -420,8 +424,9 @@ export class Resources {
     + "with organization_id and unit_id or teammate_id, the chat sits under that unit or teammate of one of your organizations, "
     + "a unit's chat starting with its lead and members and its lead answering by default.";
   public static readonly organizationPlaceDescription: string = "Gives your place in each organization you belong to: your manager, "
-    + "the units you are in or lead, your direct reports, and their and your manager's Organization chats (null when none exists yet), "
-    + "and the chats placed under you.";
+    + "the units you are in, lead or have under you, each with its type and its leader (null when it has none), "
+    + "your direct reports, each with the unit without a leader it reports to you through (null when it reports to you directly), "
+    + "and their and your manager's Organization chats (null when none exists yet), and the chats placed under you.";
   public static readonly messageReportDescription: string = "Sends a message as from you to one of your direct reports in its Organization chat, "
     + "opening that chat when it doesn't exist yet and asking the person as teamrun_send_message does; pass work down one report at a time "
     + "and end your turn, since a new turn always brings the replies' last text once they end.";
@@ -555,7 +560,7 @@ export class Resources {
     "The context window in tokens, within the bounds the model offers, or null for the provider's own; it applies from the teammate's next message.";
   public static readonly rootPathField: string = "rootPath";
   public static readonly projectIdField: string = "projectId";
-  public static readonly conversationIdField: string = "chatId";
+  public static readonly chatIdField: string = "chatId";
   public static readonly expectedFilesField: string = "expectedFiles";
   public static readonly teammateIdField: string = "teammateId";
   public static readonly organizationIdField: string = "organizationId";
@@ -734,9 +739,9 @@ export class Resources {
     return `http://${Resources.formatLoopbackHost(port)}${Resources.mcpEndpointPath}`;
   }
 
-  public static formatPanelAnswer(panel: string, conversationId: string | null, open: boolean): string {
-    const chat = `the chat ${String(conversationId)}`;
-    const named = Object.isNull(conversationId) ? `the panel ${panel}` : panel === Resources.pagePanel ? `the Browser page of ${chat}` : chat;
+  public static formatPanelAnswer(panel: string, chatId: string | null, open: boolean): string {
+    const chat = `the chat ${String(chatId)}`;
+    const named = Object.isNull(chatId) ? `the panel ${panel}` : panel === Resources.pagePanel ? `the Browser page of ${chat}` : chat;
     return `${open ? "Opened" : "Closed"} ${named} in a TeamRun window.`;
   }
 
@@ -763,6 +768,14 @@ export class Resources {
   public static formatPermissionAction(moduleId: string, tool: string): string {
     const words = tool.split("_").slice(1);
     return `${moduleId}${Resources.nameSeparator}${words[0]}${words.slice(1).map(t => t.charAt(0).toUpperCase() + t.slice(1)).join("")}`;
+  }
+
+  public static formatOpenProjectRequest(name: string): string {
+    return `Open the folder "${name}" as a project`;
+  }
+
+  public static formatMoveChatRequest(title: string, project: string): string {
+    return `Move the chat "${title}" to the project "${project}"`;
   }
 
   public static formatForgetProjectRequest(name: string, chats: number): string {
@@ -906,12 +919,12 @@ export class Resources {
     return `${productSlug} ${moduleId}`;
   }
 
-  public static formatChatTerminalsNotClosed(conversationId: string, kind: string): string {
-    return `The terminals of deleted chat ${conversationId} could not be closed (${kind}).`;
+  public static formatChatTerminalsNotClosed(chatId: string, kind: string): string {
+    return `The terminals of deleted chat ${chatId} could not be closed (${kind}).`;
   }
 
-  public static formatChatPagesNotRemoved(conversationId: string, kind: string): string {
-    return `The pages of deleted chat ${conversationId} could not be removed (${kind}).`;
+  public static formatChatPagesNotRemoved(chatId: string, kind: string): string {
+    return `The pages of deleted chat ${chatId} could not be removed (${kind}).`;
   }
 
   public static formatReplyFailed(name: string | null): string {

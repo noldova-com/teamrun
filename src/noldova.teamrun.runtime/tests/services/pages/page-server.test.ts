@@ -13,7 +13,7 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PageMethodName, PageView } from "@noldova/teamrun.protocol";
+import { CanvasView, PageMethodName, PageView } from "@noldova/teamrun.protocol";
 import { Pages } from "@noldova/teamrun.runtime";
 
 import { PagesHarness } from "../../fixtures/pages-harness.fixture.js";
@@ -24,6 +24,10 @@ import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
 
 @TestClass
 export class PageServerTests {
+  private static readonly add: string = "teamrun_canvas_add_artboard";
+  private static readonly frame: RegExp = new RegExp("<figure class=\"artboard\" id=\"[^\"]+\" style=\"([^\"]*)\"><figcaption>([^<]*)</figcaption>"
+    + "<iframe title=\"[^\"]*\" src=\"([^\"]*)\"", "gu");
+  private static readonly stagePolicy: string = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; style-src 'unsafe-inline'";
   private static readonly policy: string = "sandbox allow-scripts allow-modals allow-popups-to-escape-sandbox; default-src 'none'; base-uri 'none'; "
     + "form-action 'none'; frame-src 'none'; connect-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; "
     + "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:";
@@ -201,8 +205,106 @@ export class PageServerTests {
     }
   }
 
+  @TestMethod
+  public async servesACanvasStageWithItsFirstPagesShownArtboardsInPlaceEachFramingItsKeptPageUnderTheStagePolicy(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>a</p>");
+    harness.file("b.html", "<p>b</p>");
+    harness.file("c.html", "<p>c</p>");
+    const created = await harness.callAsync("teamrun_canvas_create", { title: "Plans & <options>", pages: ["Home", "Other"] });
+    const canvas = created.readObject("canvas").readString("id");
+    const other = created.readObject("manifest").readObjectArray("pages").filter(t => t.readString("name") === "Other").map(t => t.readString("id")).join();
+    await harness.callAsync(PageServerTests.add,
+      { canvas_id: canvas, base_version: 1, path: "a.html", title: "A \"first\"", x: 100, y: 60, width: 300, height: 200 });
+    await harness.callAsync(PageServerTests.add, { canvas_id: canvas, base_version: 2, path: "b.html", title: "B", x: 500, y: 20, width: 200, height: 400 });
+    const added = await harness.callAsync(PageServerTests.add,
+      { canvas_id: canvas, base_version: 3, path: "c.html", title: "C", x: 0, y: 0, width: 50, height: 50 });
+    const hidden = added.readObject("artboard").readString("id");
+    await harness.callAsync(PageServerTests.add, { canvas_id: canvas, base_version: 4, path: "c.html", title: "Elsewhere", canvas_page: other, x: 0, y: 0 });
+    await harness.callAsync("teamrun_canvas_arrange", { canvas_id: canvas, base_version: 5, artboards: [{ id: hidden, hidden: true }] });
+    const serving = new PagesServing();
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    try {
+      const view = await PageServerTests.openCanvasAsync(serving, canvas, null);
+      const stage = await PagesServing.getAsync(view.address);
+      const frames = [...stage.body.matchAll(PageServerTests.frame)];
+      const sources = frames.map(t => t.slice(3, 4).join(String.empty).replaceAll("&amp;", "&"));
+      const artboards = await Promise.all(sources.map(t => PagesServing.getAsync(t)));
+
+      Assert.areEqual(200, stage.status);
+      Assert.areEqual(PageServerTests.stagePolicy, stage.headers["content-security-policy"]);
+      Assert.areEqual("nosniff,no-referrer,no-store",
+        [stage.headers["x-content-type-options"], stage.headers["referrer-policy"], stage.headers["cache-control"]].join(","));
+      Assert.isTrue(stage.body.includes("<title>Plans &amp; &lt;options&gt;</title>"));
+      Assert.isTrue(stage.body.includes("<main class=\"stage\" style=\"width: 696px; height: 520px\">"));
+      Assert.areEqual(["left: 48px; top: 88px; width: 300px|A &quot;first&quot;", "left: 448px; top: 48px; width: 200px|B"].join(","),
+        frames.map(t => t.slice(1, 3).join("|")).join(","));
+      const placed = view.frames
+        .map(t => `${t.title}@${String(t.x)},${String(t.y)} ${String(t.width)}x${String(t.height)} ${String(stage.body.includes(`id="${t.anchor}"`))}`);
+      Assert.areEqual("696x520|A \"first\"@48,88 300x224 true|B@448,48 200x424 true", [`${String(view.width)}x${String(view.height)}`, ...placed].join("|"));
+      Assert.areEqual(2, [...stage.body.matchAll(/sandbox="allow-scripts allow-modals allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"/gu)].length);
+      Assert.areEqual("<p>a</p>,<p>b</p>", artboards.map(t => t.body).join(","));
+      Assert.isTrue(sources.every(t => new URL(t).origin === new URL(view.address).origin && /\/pages\/[0-9a-f-]+\?k=[^&]+&v=1$/u.test(t)));
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
+  public async servesAKeptCanvasVersionAndACanvasWithNoArtboardsAsAnEmptyStage(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>a</p>");
+    const canvas = (await harness.callAsync("teamrun_canvas_create", { title: "Options" })).readObject("canvas").readString("id");
+    await harness.callAsync(PageServerTests.add, { canvas_id: canvas, base_version: 1, path: "a.html", title: "A" });
+    const serving = new PagesServing();
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    try {
+      const kept = await PagesServing.getAsync((await PageServerTests.openCanvasAsync(serving, canvas, 1)).address);
+      const current = await PagesServing.getAsync((await PageServerTests.openCanvasAsync(serving, canvas, null)).address);
+
+      Assert.areEqual("200,200", [kept.status, current.status].join(","));
+      Assert.isTrue(kept.body.includes("<p class=\"empty\">This canvas has no artboards yet.</p>"));
+      Assert.isFalse(kept.body.includes("<iframe"));
+      Assert.isTrue(current.body.includes("<iframe"));
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
+  public async refusesAStageWithAnotherCanvasKeyAPagesIdAnUnknownVersionOrAWrongKeyWith404AndAnUnreadableCanvasWith500(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>a</p>");
+    const page = await harness.showAsync();
+    const first = (await harness.callAsync("teamrun_canvas_create", { title: "One" })).readObject("canvas").readString("id");
+    const second = (await harness.callAsync("teamrun_canvas_create", { title: "Two" })).readObject("canvas").readString("id");
+    const serving = new PagesServing();
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    try {
+      const address = (await PageServerTests.openCanvasAsync(serving, first, null)).address;
+      const pageAddress = (await PageServerTests.openAsync(serving, page, null)).address;
+      const answers = await Promise.all([address.replace(first, second), `${address}&v=9`, `${address}x`, address.slice(0, address.indexOf("?")),
+        pageAddress.replace("/pages/", "/canvases/"), address.replace("/canvases/", "/pages/")].map(t => PagesServing.getAsync(t)));
+      harness.database.run("UPDATE pages SET json = '{}' WHERE id = ?", first);
+
+      Assert.isTrue(address.includes(`/canvases/${first}?k=`) && pageAddress.includes(`/pages/${page}?k=`));
+      for (const answer of answers)
+        PageServerTests.expectRefused(answer, 404);
+      PageServerTests.expectRefused(await PagesServing.getAsync(address), 500);
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
   private static async openAsync(serving: PagesServing, pageId: string, version: number | null): Promise<PageView> {
     return PageView.fromJson(JsonReader.fromValue(await serving.callAsync("teamrun.pageOpen", { pageId, version })).toJson());
+  }
+
+  private static async openCanvasAsync(serving: PagesServing, pageId: string, version: number | null): Promise<CanvasView> {
+    return CanvasView.fromJson(JsonReader.fromValue(await serving.callAsync("teamrun.canvasOpen", { pageId, version })).toJson());
   }
 
   private static expectRefused(answer: PageAnswer, status: number): void {

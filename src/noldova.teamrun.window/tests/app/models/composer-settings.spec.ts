@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ConversationResponder, DefaultTeammate, RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatResponder, DefaultTeammate, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { ComposerSettings } from "../../../src/app/models/composer-settings";
 
@@ -65,7 +65,7 @@ describe("ComposerSettings", () => {
     expect(settings.equals(new ComposerSettings("codex", "gpt-5", "high", "a1", "bob", null, "read-only"))).toBe(false);
     expect(settings.equals(new ComposerSettings("codex", "gpt-5", "high", "a1", "bob", "priority"))).toBe(false);
     expect(settings.equals(changed.withResponder("bob"))).toBe(true);
-    expect(settings.following(new ConversationResponder(null, new RequestedSettings("codex", "gpt-5", null, "flex"), "a1")).speed).toBe("flex");
-    expect(settings.following(new ConversationResponder(null, new RequestedSettings("codex", "gpt-5", null, null, "auto"), "a1")).mode).toBe("auto");
+    expect(settings.following(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", null, "flex"), "a1")).speed).toBe("flex");
+    expect(settings.following(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", null, null, "auto"), "a1")).mode).toBe("auto");
   });
 });
