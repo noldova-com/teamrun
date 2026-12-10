@@ -2877,6 +2877,26 @@ export declare class Resources {
    */
   public static readonly reasonParameterName: string;
   /**
+   * What stands in for a secret in a kept approval or step.
+   */
+  public static readonly maskedSecret: string;
+  /**
+   * The browser tool that types text into a page's field.
+   */
+  public static readonly browserTypeTool: string;
+  /**
+   * The field of a browser call's record that names the element it acted on.
+   */
+  public static readonly browserElementField: string;
+  /**
+   * The field of that element that says it is a password or another secret field, whose typed text a stored step masks.
+   */
+  public static readonly browserIsSecretField: string;
+  /**
+   * The field of a browser_type call's input that holds the typed text.
+   */
+  public static readonly browserTextField: string;
+  /**
    * The parameter name of a shared MCP refusal's few words, `short`.
    */
   public static readonly shortParameterName: string;
@@ -7926,6 +7946,22 @@ export declare class WakeTurn implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   /** @inheritdoc */
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
+}
+
+/** Replaces each place a secret appears in a text or a JSON value with `Resources.maskedSecret`, so what is kept holds no secret. */
+export declare class SecretMask {
+  /** The secrets, without empty ones. */
+  public readonly secrets: readonly string[];
+
+  /** Initializes the mask; an empty secret is dropped, since it would match everywhere. */
+  public constructor(secrets: readonly string[]);
+
+  /** The text with each secret replaced. */
+  public text(value: string): string;
+  /** A copy of the object with each secret replaced in every string it holds, at any depth. */
+  public object(value: JsonObject): JsonObject;
+  /** A copy of the value with each secret replaced in every string it holds, at any depth. */
+  public value(value: JsonValue): JsonValue;
 }
 
 /**

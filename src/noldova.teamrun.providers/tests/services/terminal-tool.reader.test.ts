@@ -8,6 +8,7 @@
 
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Resources as CoreResources, type TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind } from "@noldova/teamrun.protocol";
 import { TerminalToolReader, TerminalToolResult } from "@noldova/teamrun.providers";
 
@@ -134,6 +135,20 @@ export class TerminalToolReaderTests {
   }
 
   @TestMethod
+  public masksTheKeysOfAWriteTheTerminalRefusedWhileItWaitedForASecretAndKeepsThemWhenItRefusedForAnotherReason(): void {
+    const refusal = "Refused (terminal.awaitingSecret): Terminal t1 waits for a password or another secret. Only the person types it; ask them to.";
+    const masked = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "hunter2\r" }, new TerminalToolResult(null, refusal, true), {}, "s");
+    const other = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "ls\r" },
+      new TerminalToolResult(null, "Unavailable (terminal.lineInUse): Terminal t1 is busy.", true), {}, "u");
+
+    Assert.areEqual(JSON.stringify([
+      [`$ ${CoreResources.maskedSecret}\n${refusal}`, { tool: "terminal_write", command: CoreResources.maskedSecret }],
+      ["$ ls\\r\nUnavailable (terminal.lineInUse): Terminal t1 is busy.", { tool: "terminal_write", command: "ls\\r" }]
+    ]), JSON.stringify([masked, other].map(t => TerminalToolReaderTests.stepOf(t))));
+    Assert.isFalse(JSON.stringify([masked.text, masked.payload]).includes("hunter2"));
+  }
+
+  @TestMethod
   @TestData("terminal_run", null, "$ terminal_run\n")
   @TestData("terminal_write", null, "$ terminal_write\n")
   @TestData("terminal_run", [], "$ terminal_run\n")
@@ -153,5 +168,10 @@ export class TerminalToolReaderTests {
     Assert.areEqual("$ cat big\n\n(exit 0)", detail.text);
     Assert.areEqual(`$ cat big\n…${"b".repeat(4000)}`, long.text);
     Assert.isNull((long.payload as JsonObject)["exitCode"]);
+  }
+
+  private static stepOf(detail: TurnDetail): readonly unknown[] {
+    const payload = JsonReader.fromValue(detail.payload);
+    return [detail.text, { tool: payload.readString("tool"), command: payload.readString("command") }];
   }
 }

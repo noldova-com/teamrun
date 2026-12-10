@@ -6026,6 +6026,7 @@ export declare class Resources {
   public static readonly terminalIdKey: string;
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
+  public static readonly terminalAwaitingSecretMark: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
   public static readonly terminalStatusKey: string;

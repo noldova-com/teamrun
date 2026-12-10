@@ -65,6 +65,7 @@ import type { ToolCallPermission } from "../../models/tool-call-permission.js";
 import type { ToolCallRecord } from "../../models/tool-call-record.js";
 import { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
+import { SecretMask } from "../../models/secret-mask.js";
 import { TurnResult } from "../../models/turn-result.js";
 import type { UsageLimit } from "../../models/usage-limit.js";
 import type { TurnStart } from "../../models/turn-start.js";
@@ -88,6 +89,7 @@ export class ReplyRun implements ITurnListener {
   private readonly detailsByItem: Map<string, MessageDetail> = new Map();
   private readonly recordsByItem: Map<string, JsonObject> = new Map();
   private readonly unpairedRecords: ToolCallRecord[] = [];
+  private readonly secretsByItem: Map<string, SecretMask> = new Map();
   private readonly askedIds: Set<string> = new Set();
   private readonly runningSubAgents: Set<string> = new Set();
   private readonly runningTasks: Map<string, TaskStart> = new Map();
@@ -478,10 +480,18 @@ export class ReplyRun implements ITurnListener {
       this.pair(id, waiting, sequence);
     }
     const fields = this.recordsByItem.get(id);
-    return Object.isUndefined(fields) ? detail : new TurnDetail(detail.kind, detail.text, { ...detail.payload, ...fields }, id, detail.parentItemId);
+    if (Object.isUndefined(fields))
+      return detail;
+    const mask = this.secretsByItem.get(id);
+    const payload = { ...detail.payload, ...fields };
+    return Object.isUndefined(mask) ? new TurnDetail(detail.kind, detail.text, payload, id, detail.parentItemId)
+      : new TurnDetail(detail.kind, mask.text(detail.text), mask.object(payload), id, detail.parentItemId);
   }
 
   private pair(id: string, record: ToolCallRecord, sequence: number): void {
+    const secret = ReplyRun.secretOf(record);
+    if (!Object.isNull(secret))
+      this.secretsByItem.set(id, new SecretMask([secret]));
     const path = Object.isNull(record.image) ? null : this.writeImage(record.image.data, record.image.mediaType, sequence);
     this.recordsByItem.set(id, {
       ...record.fields,
@@ -497,6 +507,13 @@ export class ReplyRun implements ITurnListener {
       [ProtocolResources.isRememberedField]: permission.isRemembered,
       [ProtocolResources.isAskedField]: this.askedIds.has(permission.id)
     };
+  }
+
+  private static secretOf(record: ToolCallRecord): string | null {
+    const element = record.fields[Resources.browserElementField];
+    const text = record.input[Resources.browserTextField];
+    return record.tool === Resources.browserTypeTool && ReplyRun.isJsonObject(element) && element[Resources.browserIsSecretField] === true
+      && Object.isString(text) ? text : null;
   }
 
   private static isCallOf(record: ToolCallRecord, payload: JsonValue): boolean {

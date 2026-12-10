@@ -1489,6 +1489,30 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public storesTheTextAStepTypedIntoASecretFieldMaskedOnceItsRecordComesAndLeavesTextTypedElsewhere(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const secret = { servedTool: "browser_type", servedInput: { ref: "e9", text: "hunter2" } };
+      const plain = { servedTool: "browser_type", servedInput: { ref: "e3", text: "Ada" } };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type hunter2", secret, "t1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_type", { ref: "e9", text: "hunter2" }, { element: { name: "Password", isSecret: true } })),
+        new TurnDetail(DetailKind.Note, "Typed hunter2", { ...secret, status: "completed" }, "t1"),
+        new TurnDetail(DetailKind.Note, "Type Ada", plain, "t2"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_type", { ref: "e3", text: "Ada" }, { element: { name: "Name", isSecret: false } }))
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+      const masked = { servedTool: "browser_type", servedInput: { ref: "e9", text: Resources.maskedSecret } };
+
+      Assert.areEqual(JSON.stringify([
+        [`Typed ${Resources.maskedSecret}`, { ...masked, status: "completed", element: { name: "Password", isSecret: true } }],
+        ["Type Ada", { ...plain, element: { name: "Name", isSecret: false } }]
+      ]), JSON.stringify(reply.details.filter(t => t.kind === DetailKind.Note).map(t => [t.text, t.payload])));
+      Assert.isFalse(JSON.stringify((await host.messages.findAsync(reply.id))?.toJson()).includes("hunter2"));
+    });
+  }
+
+  @TestMethod
   public keepsARecordWhoseStepHasntComeForItAndPairsAStepThatKeptNoInputByItsTool(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       host.adapter.steps = [

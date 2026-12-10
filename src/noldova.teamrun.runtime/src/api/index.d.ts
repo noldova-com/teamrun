@@ -3503,7 +3503,8 @@ export declare class PermissionAnswerer implements IPermissionAnswerer {
   /**
    * Answers one request: `Denied` at once when it doesn't offer Allow once and isn't computer use's grant of the screen or of one
    * app offering Allow always; otherwise a `Permission` approval on the reply, whose payload holds the module, the subject, the risk
-   * and the details, a secret's value left out, and the served call that asked, by its tool and input, when the request's `callId`
+   * and the details, a secret's value left out, and the served call that asked, by its tool and its input with each place a secret detail's
+   * value appears in a string replaced through `SecretMask`, so the approval keeps no secret, when the request's `callId`
    * names a call still in flight in `calls` (a request without one, from a Desktop that doesn't name a question's call, names none),
    * and the decision of the person's answer: `AllowedAlways` for such a grant's allowing
    * or the module's allow-always label, `TakenOver` for its take-over label, `AllowedOnce` for Allow once, and `Denied` otherwise.
