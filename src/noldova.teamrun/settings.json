@@ -89,6 +89,23 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.otherChatMessages",
+      "title": "Messages from other chats",
+      "description": "How a chat shows text from another chat: a message another chat's teammate sends, and the replies quoted when work this chat passed on ends. Folded shows only their header line, which opens them; Open shows their whole text. A message you open or fold yourself stays that way while its chat is open.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "Folded", "title": "Folded" },
+          { "value": "Open", "title": "Open" }
+        ]
+      },
+      "default": "Folded",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.sendKey",
       "title": "Send a message with",
       "description": "The key that sends what you type in the composer. With Enter, Shift+Enter starts a new line; with Ctrl+Enter, or Cmd+Enter on macOS, Enter starts a new line.",

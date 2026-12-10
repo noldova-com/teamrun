@@ -165,11 +165,11 @@ A sub-agent's question or request names it on its card.
 ## When work comes back
 
 Some work goes on after a reply ends, and wakes the chat when it's done.
-The new reply then starts with a closed row that says what came back; open it to see more:
+The new reply then starts with a row that says what came back; open it to see more:
 
-- **Received a message from** *a chat* **›**: replies from a chat your teammate sent work to.
-  Choose the chat's name to go there.
-- **No reply came back from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
+- *The teammates who replied* **from** *a chat* **›**: replies from a chat your teammate sent work to, with the same line a message from another chat has.
+  Choose **from** *the chat* to go there.
+- **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
 - **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
 
 ## When a reply fails

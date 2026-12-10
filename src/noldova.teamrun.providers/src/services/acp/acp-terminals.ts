@@ -20,6 +20,7 @@ import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProcessOrigin } from "../../models/process-origin.js";
+import { TailOutput } from "../../models/tail-output.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { SavedImageFile } from "../saved-image-file.js";
@@ -80,7 +81,7 @@ export class AcpTerminals {
       throw new AcpRequestException(Resources.formatAcpTerminalUnknown(terminalId), Resources.acpInvalidParamsCode);
     if (method === Resources.acpTerminalOutput)
       return {
-        [Resources.outputField]: terminal.output, [Resources.acpTruncatedField]: terminal.truncated,
+        [Resources.outputField]: terminal.output.toString(), [Resources.acpTruncatedField]: terminal.output.truncated,
         ...(Object.isNull(terminal.exit) ? {} : { [Resources.acpExitStatusField]: AcpTerminals.exitOf(terminal.exit) })
       };
     if (method === Resources.acpTerminalWaitForExit)
@@ -142,7 +143,7 @@ export class AcpTerminals {
     const terminalId = `${Resources.acpTerminalIdPrefix}${randomUUID()}`;
     const terminal: IAcpTerminal = {
       command: [executable, ...args].join(Resources.acpTerminalCommandSeparator), process: started, launched, startedBy: null,
-      limit, exited: exited.promise, output: String.empty, truncated: false, exit: null, isTask: false, stopping: false, released: false
+      exited: exited.promise, output: new TailOutput(limit), exit: null, isTask: false, stopping: false, released: false
     };
     this.terminals.set(terminalId, terminal);
     started.once(Resources.spawnEvent, () => { terminal.startedBy = this.timer.now(); });
@@ -174,7 +175,7 @@ export class AcpTerminals {
     if (Object.isUndefined(terminal) || terminal.isTask || !Object.isNull(terminal.exit))
       return Promise.resolve();
     terminal.isTask = true;
-    const output = terminal.output;
+    const output = terminal.output.toString();
     return this.enqueue(async () => {
       await this.listener.onTaskStartedAsync(new TaskStart(terminalId, terminal.command, () => this.kill(terminal)));
       if (output.length > 0)
@@ -207,9 +208,7 @@ export class AcpTerminals {
   }
 
   private write(terminalId: string, terminal: IAcpTerminal, text: string): void {
-    const kept = AcpTerminals.lastBytesOf(`${terminal.output}${text}`, terminal.limit);
-    terminal.truncated ||= kept.length < terminal.output.length + text.length;
-    terminal.output = kept;
+    terminal.output.append(text);
     if (terminal.isTask && this.queued > 0)
       this.report(() => this.listener.onTaskOutput(terminalId, text));
     else if (terminal.isTask)
@@ -229,15 +228,5 @@ export class AcpTerminals {
 
   private static exitOf(exit: IAcpTerminalExit): JsonValue {
     return { [Resources.exitCodeField]: exit.exitCode, [Resources.acpSignalField]: exit.signal };
-  }
-
-  private static lastBytesOf(text: string, limit: number): string {
-    const bytes = Buffer.from(text, Resources.utf8Encoding);
-    if (bytes.length <= limit)
-      return text;
-    let start = bytes.length - limit;
-    while (start < bytes.length && (bytes.readUInt8(start) & Resources.utf8ContinuationMask) === Resources.utf8ContinuationBits)
-      start++;
-    return bytes.subarray(start).toString(Resources.utf8Encoding);
   }
 }

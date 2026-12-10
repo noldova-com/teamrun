@@ -77,7 +77,7 @@ export class ChangeServices {
     return new FakeOrganizationService(this.organizations);
   }
 
-  private static chatOf(id: string, projectId: string | null, title: string, attachedFolder: string | null = null, extraFolders: readonly string[] = []): Conversation {
+  public static chatOf(id: string, projectId: string | null, title: string, attachedFolder: string | null = null, extraFolders: readonly string[] = []): Conversation {
     const at = "2026-11-28T10:00:00.000Z";
     return new Conversation(id, projectId, title, at, at, false, null, null, false, null, false, [], false, false, attachedFolder, null, null, extraFolders);
   }
