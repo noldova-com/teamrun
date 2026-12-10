@@ -6,7 +6,7 @@
   "parts": ["runtime", "window", "cli"],
   "dependencies": { "checkpoints": "0.0.17", "terminal": "0.0.19" },
   "optionalDependencies": { "browser": "0.0.9", "computer-use": "0.0.3", "git": "0.0.35", "git-github": "0.0.35" },
-  "noldovaDesktop": ">=0.0.39 <0.1.0",
+  "noldovaDesktop": ">=0.0.40 <0.1.0",
   "contributes": {
     "methods": [
       "teamrun.teammateList", "teamrun.teammateCreate", "teamrun.teammateUpdate", "teamrun.teammateDelete", "teamrun.organizationList", "teamrun.organizationCreate", "teamrun.organizationUpdate", "teamrun.organizationDelete", "teamrun.organizationMove", "teamrun.organizationChatOpen", "teamrun.organizationPlaceRead", "teamrun.organizationReportChatOpen", "teamrun.departmentCreate", "teamrun.departmentUpdate",
@@ -52,7 +52,7 @@
     "menus": ["teamrun.chats"],
     "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.page"],
     "placeholders": ["teamrun.noChat"],
-    "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showWakeReason", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.defaultTeammate", "teamrun.manageTeammates", "teamrun.manageProviders", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder"],
+    "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showWakeReason", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.otherChatMessages", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.defaultTeammate", "teamrun.manageTeammates", "teamrun.manageProviders", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder"],
     "settingsPages": ["teamrun.abilities"],
     "tools": [
       "teamrun_list_projects", "teamrun_list_chats", "teamrun_list_messages", "teamrun_read_content", "teamrun_read_cut", "teamrun_list_approvals", "teamrun_list_providers",

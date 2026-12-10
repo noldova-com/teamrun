@@ -8,6 +8,7 @@
 
 import { randomBytes } from "node:crypto";
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type Conversation, ConversationMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
   ObservedSettings, Provenance, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
 
@@ -17,14 +18,19 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
+import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { ChatWake } from "../../models/chat-wake.js";
 import { Guid } from "../../models/guid.js";
 import type { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
 import type { TurnWake } from "../../models/turn-wake.js";
 import { WakeTurn } from "../../models/wake-turn.js";
+import { WakeLink } from "../../models/wake-link.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import type { ChatWakes } from "./chat-wakes.js";
 import type { ChildRuns } from "./child-runs.js";
 import type { EngineServices } from "./engine-services.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
@@ -43,6 +49,8 @@ export class WakeTurns {
   private readonly toolCalls: McpToolCalls;
   private readonly childRuns: ChildRuns;
   private readonly readIdleCompaction: () => boolean;
+  private readonly wakes: ChatWakes;
+  private readonly readTurnLimit: () => number;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -59,7 +67,8 @@ export class WakeTurns {
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
-    followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean) {
+    followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
+    readTurnLimit: () => number) {
     this.context = services.context;
     this.conversations = services.conversations;
     this.messages = services.messages;
@@ -72,6 +81,8 @@ export class WakeTurns {
     this.toolCalls = toolCalls;
     this.childRuns = childRuns;
     this.readIdleCompaction = readIdleCompaction;
+    this.wakes = wakes;
+    this.readTurnLimit = readTurnLimit;
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
@@ -140,6 +151,7 @@ export class WakeTurns {
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
         now, null, null, [], teammate?.id ?? null, teammate?.name ?? null);
       await this.messages.insertAsync(created, transaction);
+      await this.followLeadsAsync(source, created, now, transaction);
       return created;
     }).catch((error: unknown) => {
       activity.leave(lease);
@@ -199,6 +211,23 @@ export class WakeTurns {
       finally {
         await this.childRuns.forgetChildrenAsync(item);
       }
+    }
+  }
+
+  private async followLeadsAsync(source: Message, reply: Message, now: string, transaction: SqlTransaction): Promise<void> {
+    const watching: ChatWake[] = [];
+    for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])
+      watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.conversationId));
+    const newest: Map<string, ChatWake> = new Map();
+    for (const wake of watching.toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)))
+      newest.set(wake.chatId, wake);
+    for (const wake of newest.values()) {
+      if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && wake.turnsSoFar > this.readTurnLimit()))
+        continue;
+      await (wake.state === ChatWakeState.Waiting
+        ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
+        : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
+          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.turnsSoFar + 1, [new WakeLink(source.id, reply.id)]), transaction));
     }
   }
 

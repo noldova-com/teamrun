@@ -170,6 +170,22 @@ describe("ProviderRows", () => {
       [Resources.providerStatusLabels[AuthStatus.LoggedOut], "Token revoked", true, true]]);
   });
 
+  it("keeps a quiet Not installed, not its last check's error, while its kind installs for the first time, and its account while the kind updates", async () => {
+    const missing = RowProvider.of("a1", "codex", "Work", AuthStatus.Error, null, "The Codex executable was not found.");
+    const signedIn = RowProvider.of("a2", "codex", "Home", AuthStatus.LoggedIn, ann);
+    context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 420, 1000).toJson());
+    await Wait.until(() => expect(store.installations().get("codex")?.state).toBe(ProviderKindInstallState.Installing));
+    const installing = rows.groupOf("codex", [missing]).rows[0];
+    context.emit(EventName.ProviderKindInstallationChanged,
+      new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 420, 1000, "0.166.0").toJson());
+    await Wait.until(() => expect(store.installations().get("codex")?.version).toBe("0.166.0"));
+    const updating = rows.groupOf("codex", [signedIn]).rows[0];
+
+    expect([installing, updating].map(t => [t?.status, t?.dot, t?.account, t?.isFailed])).toEqual([
+      [Resources.notInstalledLabel, Resources.quietStatusDot, Resources.notInstalledLabel, false],
+      [Resources.providerStatusLabels[AuthStatus.LoggedIn], Resources.providerStatusDots[AuthStatus.LoggedIn], "Ann@example.com", false]]);
+  });
+
   it("shows a provider signing in through the browser as live, with the browser's hint", async () => {
     context.emit(EventName.ProviderSignInsChanged, new ProviderSignIns(["a1"]).toJson());
     await Wait.until(() => expect(store.signingIn().has("a1")).toBe(true));
