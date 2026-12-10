@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, MessageDetail } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageDetail, MessageSendResult } from "@noldova/teamrun.protocol";
 
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { SentMessage } from "../../../src/app/models/sent-message";
@@ -15,6 +15,10 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
 
 describe("SentMessage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const sendInput = { chat_id: "c1", text: "@Bob check this" };
   const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob", "Carol"], ["Bob", null, "Dana"]).toJson());
 
@@ -54,5 +58,24 @@ describe("SentMessage", () => {
       SentMessage.of(new ActivityEntry(new MessageDetail(0, DetailKind.Note, "Note", null, SampleData.timestamp), null)),
       SentMessage.of(new ActivityEntry(new MessageDetail(0, DetailKind.Note, "Note", ["list"], SampleData.timestamp), null))])
       .toEqual([null, null, null, null]);
+  });
+
+  it("reads nothing from a step with no served tool, a served input that isn't an object, or an input with no text", () => {
+    const note = (payload: Readonly<Record<string, string | Readonly<Record<string, string>>>>): ActivityEntry =>
+      new ActivityEntry(new MessageDetail(0, DetailKind.Note, "Note", payload, SampleData.timestamp), null);
+
+    expect([SentMessage.of(note({ servedInput: sendInput })),
+      SentMessage.of(note({ servedTool: "teamrun_send_message", servedInput: "text" })),
+      SentMessage.of(note({ servedTool: "teamrun_send_message", servedInput: { chat_id: "c1" } }))])
+      .toEqual([null, null, null]);
+  });
+
+  it("passes on an error that isn't about the result's JSON", () => {
+    vi.spyOn(MessageSendResult, "fromJson").mockImplementation(() => {
+      throw new RangeError("The store failed.");
+    });
+
+    expect(() => SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", sendInput), SendSteps.answer(4, 3, sendResult))))
+      .toThrow(RangeError);
   });
 });

@@ -114,6 +114,16 @@ describe("SentMessageComponent", () => {
     expect([part.text(".sent-text a.nol-markdown-link"), part.context.links]).toEqual(["Release plan", []]);
   });
 
+  it("leaves a chat id the store doesn't know as plain text", async () => {
+    const text = "See chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f for the plan.";
+    part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], text), t => void t.answer(MethodName.ConversationList,
+      () => [SampleData.conversation.toJson()]));
+    await part.toggleAsync();
+
+    await Wait.until(() => expect(part.text(".sent-text")).toBe(text), MarkdownWait.coldImport);
+    expect(part.root.querySelector(".sent-text a")).toBeNull();
+  });
+
   it("marks the teammates the message names as mentions", async () => {
     part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], "Ask @Bob, then @Offline."), t => void new TeammateFixture(t));
     await Wait.until(() => expect(part.store.teammates()).toHaveLength(3));

@@ -33,9 +33,13 @@ export class MessageControlState {
   }
 
   public get hasChanges(): boolean {
-    return !Object.isNull(this.activityChoice()) || this.openRuns().size > 0 || !Object.isNull(this.wakeChoice()) || this.sentChoices().size > 0
-      || this.expansion.hasChanges || [...this.wrapping.values()].some(t => t.size > 0)
-      || [...this.drafts().values()].some(t => t.hasChanges);
+    return !Object.isNull(this.activityChoice()) ||
+      this.openRuns().size > 0 ||
+      !Object.isNull(this.wakeChoice()) ||
+      this.sentChoices().size > 0 ||
+      this.expansion.hasChanges ||
+      [...this.wrapping.values()].some(t => t.size > 0) ||
+      [...this.drafts().values()].some(t => t.hasChanges);
   }
 
   public draftOf(approvalId: string): QuestionDraft | null {

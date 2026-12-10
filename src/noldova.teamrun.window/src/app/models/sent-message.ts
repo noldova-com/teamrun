@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { ArgumentException } from "@noldova/context.exceptions";
+import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { MessageSendResult, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -29,15 +30,19 @@ export class SentMessage {
   }
 
   public static of(entry: ActivityEntry): SentMessage | null {
-    const fields = SentMessage.objectOf(entry.detail.payload);
-    const input = SentMessage.objectOf(fields[ProtocolResources.servedInputField]);
-    const tool = fields[ProtocolResources.servedToolField];
-    const text = input[Resources.sentTextField];
-    if ((tool !== Resources.sentSendTool && tool !== Resources.sentReportTool) || !Object.isString(text))
+    const fields = SentMessage.readerOf(entry.detail.payload);
+    if (Object.isNull(fields))
+      return null;
+    const tool = SentMessage.fieldOf(fields, ProtocolResources.servedToolField);
+    const input = SentMessage.readerOf(SentMessage.fieldOf(fields, ProtocolResources.servedInputField));
+    if ((tool !== Resources.sentSendTool && tool !== Resources.sentReportTool) || Object.isNull(input))
+      return null;
+    const text = SentMessage.fieldOf(input, Resources.sentTextField);
+    if (!Object.isString(text))
       return null;
     const result = SentMessage.resultOf(SentMessage.resultTextOf(entry));
-    const chatId = input[Resources.sentChatIdField];
-    const teammateId = input[Resources.sentTeammateIdField];
+    const chatId = SentMessage.fieldOf(input, Resources.sentChatIdField);
+    const teammateId = SentMessage.fieldOf(input, Resources.sentTeammateIdField);
     return new SentMessage(entry.detail.sequence, result?.sent.chatId ?? (Object.isString(chatId) ? chatId : null),
       Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result), text);
   }
@@ -60,16 +65,18 @@ export class SentMessage {
       const inner = outer.readObject(Resources.sentResultField);
       return MessageSendResult.fromJson(inner.hasField(Resources.sentResultField) ? inner.toJson() : outer.toJson());
     }
-    catch {
+    catch (error) {
+      if (!(error instanceof JsonException || error instanceof ArgumentException))
+        throw error;
       return null;
     }
   }
 
-  private static objectOf(value: JsonValue | undefined): JsonObject {
-    return !Object.isUndefined(value) && SentMessage.isJsonObject(value) ? value : {};
+  private static readerOf(value: JsonValue): JsonReader | null {
+    return Object.isPlainObject(value) ? JsonReader.fromValue(value) : null;
   }
 
-  private static isJsonObject(value: JsonValue): value is JsonObject {
-    return Object.isObject(value) && !Array.isArray(value);
+  private static fieldOf(reader: JsonReader, name: string): JsonValue {
+    return reader.hasField(name) ? reader.readValue(name) : null;
   }
 }
