@@ -60,11 +60,12 @@ export class ParticipantContext {
           done = true;
           break;
         }
-        if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)) {
+        if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)
+          && !Object.isNull(message.startedAt)) {
           for (const sequence of steered.get(message.id) ?? [])
             lines.delete(sequence);
           lateRead = true;
-          const ended = await this.messages.listEndedAfterAsync(reply.conversationId, message.sequence, message.startedAt ?? message.createdAt);
+          const ended = await this.messages.listEndedAfterAsync(reply.conversationId, message.sequence, message.startedAt);
           late = new MessagePage(ended, false, false, page.count);
           break;
         }
