@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import type { Writable } from "node:stream";
 
+import { ChangeEntry } from "./packages/change-entry.ts";
 import { SetVersionException } from "./packages/set-version.exception.ts";
 import { VersionSetter } from "./packages/version-setter.ts";
 
@@ -20,12 +21,12 @@ export class SetVersion {
 
   private readonly root: string;
   private readonly output: Writable;
-  private readonly readCommitFile: (commit: string, file: string) => string;
+  private readonly listCommitFiles: (commit: string, folder: string) => readonly string[];
 
-  public constructor(root: string, output: Writable, readCommitFile: (commit: string, file: string) => string) {
+  public constructor(root: string, output: Writable, listCommitFiles: (commit: string, folder: string) => readonly string[]) {
     this.root = root;
     this.output = output;
-    this.readCommitFile = readCommitFile;
+    this.listCommitFiles = listCommitFiles;
   }
 
   public async runAsync(args: readonly string[]): Promise<number> {
@@ -35,11 +36,11 @@ export class SetVersion {
       return SetVersion.USAGE_EXIT_CODE;
     }
     try {
-      const released = commit === undefined ? null : this.readCommitFile(commit, VersionSetter.CHANGELOG_FILE);
+      const released = commit === undefined ? null : new Set(this.listCommitFiles(commit, ChangeEntry.FOLDER));
       const previous = await new VersionSetter(this.root).setAsync(version, released);
       this.output.write(commit === undefined
-        ? `Set the version from ${previous} to ${version}, and named it over the changelog's unreleased entries.\n`
-        : `Set the version from ${previous} to ${version}, and named it over the changelog's entries that ${commit} released.\n`);
+        ? `Set the version from ${previous} to ${version}, and moved the entries under ${ChangeEntry.FOLDER}/ into its section of the changelog.\n`
+        : `Set the version from ${previous} to ${version}, and moved the entries under ${ChangeEntry.FOLDER}/ that ${commit} released into its section of the changelog.\n`);
       return 0;
     }
     catch (error) {
@@ -53,13 +54,14 @@ export class SetVersion {
 
 if (import.meta.main) {
   const root = process.cwd();
-  const readCommitFile = (commit: string, file: string): string => {
+  const listCommitFiles = (commit: string, folder: string): readonly string[] => {
     try {
-      return execFileSync("git", ["show", `${commit}:${file}`], { cwd: root, encoding: "utf8" });
+      return execFileSync("git", ["ls-tree", "--name-only", commit, `${folder}/`], { cwd: root, encoding: "utf8" }).split("\n").filter(t => t.length > 0)
+        .map(t => t.slice(t.lastIndexOf("/") + 1));
     }
     catch (error) {
-      throw new SetVersionException(`${file} at ${commit} can't be read: ${error instanceof Error ? error.message : String(error)}`);
+      throw new SetVersionException(`${folder}/ at ${commit} can't be listed: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
-  process.exitCode = await new SetVersion(root, process.stdout, readCommitFile).runAsync(process.argv.slice(2));
+  process.exitCode = await new SetVersion(root, process.stdout, listCommitFiles).runAsync(process.argv.slice(2));
 }
