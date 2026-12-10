@@ -43,15 +43,10 @@ import {
   MessageSendResult,
   MessageSender,
   MessageStatus,
-  type ChatPlace,
   type ChatPlaceParams,
   type ChatSessionResetParams,
-  ChatResponder,
-  type Organization,
-  OrganizationChat,
-  OrganizationNodeKind,
+  type OrganizationChat,
   type OrganizationReportParams,
-  OrganizationParent,
   ProfileFolderPath,
   Provenance,
   type ProviderMode,
@@ -114,7 +109,6 @@ import { PermissionAsk } from "../../models/permission-ask.js";
 import { DeliveredWake } from "../../models/delivered-wake.js";
 import { PlanApproval } from "../../models/plan-approval.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
-import { PlacePeople } from "../../models/place-people.js";
 import { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
@@ -126,6 +120,7 @@ import { AttachmentStore } from "./attachment-store.js";
 import { ChatWakes } from "./chat-wakes.js";
 import { ChildRuns } from "./child-runs.js";
 import { LastingWorks } from "./lasting-works.js";
+import { OrganizationChats } from "./organization-chats.js";
 import { ReplyStops } from "./reply-stops.js";
 import { ReplySustain } from "./reply-sustain.js";
 import { ReplyTurns } from "./reply-turns.js";
@@ -159,7 +154,6 @@ import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
 import { HandoverSummaries } from "../sustain/handover-summaries.js";
 import { OrganizationService } from "../organization/organization.service.js";
-import { OrganizationChatOpening } from "../../models/organization-chat-opening.js";
 import { EngineServices } from "./engine-services.js";
 import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
@@ -209,6 +203,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly childRuns: ChildRuns;
   private readonly runningWork: RunningWork;
   private readonly lastingWorks: LastingWorks;
+  private readonly organizationChats: OrganizationChats;
   private readonly summaries: HandoverSummaries;
   private readonly replyStops: ReplyStops;
   private readonly replySustain: ReplySustain;
@@ -328,6 +323,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions);
     this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, readHopLimit, readTurnLimit);
     this.organization = new OrganizationService(context);
+    this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
     this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
     this.permissions = new PermissionAsks(services, this.state, callbacks);
@@ -500,24 +496,12 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return this.outside.sendOutsideAsync(teammateId, text, label, chatId);
   }
 
-  public async createChatAsync(params: ConversationCreateParams): Promise<Conversation> {
-    const place = params.place;
-    if (Object.isNull(place))
-      return await this.conversations.createAsync(params);
-    return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const people = await this.peopleOfAsync(place, transaction);
-      const conversation = await this.conversations.createAsync(params, transaction, null, people.members);
-      return Object.isNull(people.lead) ? conversation
-        : await this.conversations.setResponderAsync(new ConversationResponderParams(conversation.id, new ChatResponder(people.lead)), transaction);
-    });
+  public createChatAsync(params: ConversationCreateParams): Promise<Conversation> {
+    return this.organizationChats.createChatAsync(params);
   }
 
-  public async placeChatAsync(params: ChatPlaceParams): Promise<Conversation> {
-    return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      if (!Object.isNull(params.place))
-        await this.peopleOfAsync(params.place, transaction);
-      return await this.conversations.setPlaceAsync(params.chatId, params.place, transaction);
-    });
+  public placeChatAsync(params: ChatPlaceParams): Promise<Conversation> {
+    return this.organizationChats.placeChatAsync(params);
   }
 
   public async resetSessionAsync(params: ChatSessionResetParams): Promise<Message> {
@@ -554,109 +538,16 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return divider;
   }
 
-  public async readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]> {
-    await this.requireTeammateAsync(teammateId);
-    return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const teammates = await this.teammates.listAsync(transaction);
-      const node = OrganizationParent.teammate(teammateId);
-      const contact = async (organization: Organization, teammate: Teammate): Promise<JsonObject> => ({
-        [ProtocolResources.teammateIdField]: teammate.id,
-        [ProtocolResources.nameField]: teammate.name,
-        [ProtocolResources.chatIdField]: (await this.conversations.findOrganizationChatAsync(new OrganizationChat(organization.id, teammate.id), transaction))?.id ?? null
-      });
-      const places: JsonObject[] = [];
-      for (const organization of await this.organization.listAsync(transaction)) {
-        if (Object.isNull(organization.parentOf(node)))
-          continue;
-        const managerId = organization.managerOf(teammateId);
-        const manager = teammates.find(t => t.id === managerId);
-        const departmentId = organization.departmentOf(teammateId);
-        const units = organization.departments.filter(t => t.leaderId === teammateId || t.id === departmentId).map(t => ({
-          [ProtocolResources.departmentIdField]: t.id,
-          [ProtocolResources.nameField]: t.name,
-          [Resources.leadsField]: t.leaderId === teammateId
-        }));
-        const reports: JsonObject[] = [];
-        for (const report of teammates.filter(t => t.id !== teammateId && organization.managerOf(t.id) === teammateId))
-          reports.push(await contact(organization, report));
-        const chats = (await this.conversations.listPlacedAsync(organization.id, transaction))
-          .filter(t => !Object.isNull(t.place) && t.place.parent.equals(node))
-          .map(t => ({ [ProtocolResources.chatIdField]: t.id, [ProtocolResources.titleField]: t.title }));
-        places.push({
-          [ProtocolResources.organizationIdField]: organization.id,
-          [ProtocolResources.nameField]: organization.name,
-          [Resources.managerField]: Object.isUndefined(manager) ? null : await contact(organization, manager),
-          [Resources.unitsField]: units,
-          [Resources.reportsField]: reports,
-          [Resources.chatsField]: chats
-        });
-      }
-      return places;
-    });
+  public readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]> {
+    return this.organizationChats.readOrganizationPlaceAsync(teammateId);
   }
 
-  public async openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject> {
-    const caller = await this.requireTeammateAsync(params.teammateId);
-    const report = await this.requireTeammateAsync(params.reportId);
-    const organizations = (await this.organization.listAsync()).filter(t => Object.isNull(params.organizationId) || t.id === params.organizationId);
-    const organization = organizations.find(t => t.managerOf(report.id) === caller.id);
-    if (Object.isUndefined(organization)) {
-      const through = organizations.map(t => ConversationEngine.reportOnPath(t, caller.id, report.id)).find(t => !Object.isNull(t)) ?? null;
-      const name = (await this.teammates.listAsync()).find(t => t.id === through)?.name ?? null;
-      throw new ServiceException(ErrorCode.InvalidParams, Object.isNull(name) ? Resources.formatNotYourReport(report.name)
-        : Resources.formatReportThrough(report.name, name), [report.id]);
-    }
-    const opening = await this.openOrganizationChatOfAsync(new OrganizationChat(organization.id, report.id));
-    return {
-      [ProtocolResources.organizationIdField]: organization.id,
-      [ProtocolResources.chatIdField]: opening.conversation.id,
-      [Resources.madeField]: opening.made
-    };
+  public openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject> {
+    return this.organizationChats.openReportChatAsync(params);
   }
 
-  public async openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation> {
-    return (await this.openOrganizationChatOfAsync(chat)).conversation;
-  }
-
-  private static reportOnPath(organization: Organization, managerId: string, teammateId: string): string | null {
-    for (let current: string | null = teammateId; !Object.isNull(current); current = organization.managerOf(current)) {
-      if (organization.managerOf(current) === managerId)
-        return current;
-    }
-    return null;
-  }
-
-  private async peopleOfAsync(place: ChatPlace, transaction: SqlTransaction): Promise<PlacePeople> {
-    const organization = await this.organization.findAsync(place.organizationId, transaction);
-    if (Object.isNull(organization))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatOrganizationNotFound(place.organizationId), [place.organizationId]);
-    const id = String(place.parent.id);
-    if (place.parent.kind === OrganizationNodeKind.Teammate) {
-      if (Object.isNull(organization.parentOf(place.parent)))
-        throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotPlaced(id), [id]);
-      return new PlacePeople([id], id);
-    }
-    const department = organization.departments.find(t => t.id === id);
-    if (Object.isUndefined(department))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatDepartmentNotFound(id), [id]);
-    const members = organization.members.filter(t => t.departmentId === id).map(t => t.teammateId);
-    return new PlacePeople(Object.isNull(department.leaderId) ? members : [department.leaderId, ...members], department.leaderId);
-  }
-
-  private async openOrganizationChatOfAsync(chat: OrganizationChat): Promise<OrganizationChatOpening> {
-    const teammate = await this.requireTeammateAsync(chat.teammateId);
-    const opening = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      if (Object.isNull(await this.organization.findAsync(chat.organizationId, transaction)))
-        throw new ServiceException(ErrorCode.NotFound, Resources.formatOrganizationNotFound(chat.organizationId), [chat.organizationId]);
-      const known = await this.conversations.findOrganizationChatAsync(chat, transaction);
-      if (!Object.isNull(known))
-        return new OrganizationChatOpening(known, false);
-      const made = await this.conversations.createAsync(new ConversationCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id), transaction, chat);
-      return new OrganizationChatOpening(await this.conversations.setResponderAsync(new ConversationResponderParams(made.id, new ChatResponder(teammate.id)), transaction), true);
-    });
-    if (opening.made)
-      this.events.publish(new Event(EventName.StateInvalidated, null));
-    return opening;
+  public openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation> {
+    return this.organizationChats.openOrganizationChatAsync(chat);
   }
 
   public listOutsideChatsAsync(): Promise<readonly JsonObject[]> {
