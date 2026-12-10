@@ -414,8 +414,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   }
 
   public async listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths> {
-    const chat = params.clicked ? null : await this.requireConversationAsync(params.chatId);
-    const root = Object.isNull(chat) ? null : (await this.workFolders.findWorkFolderAsync(chat, false))?.path ?? null;
+    const root = params.clicked ? null : (await this.workFolders.requireWorkFolderAsync(await this.requireConversationAsync(params.chatId), false)).path;
     const candidates = [...new Set(params.paths.filter(t => isAbsolute(t) && !Resources.linkedNetworkPathPattern.test(t)
       && !Resources.linkedControlCharacterPattern.test(t) && (params.clicked || !Object.isNull(root) && ConversationEngine.isInside(root, t))))]
       .slice(0, Resources.maximumLinkedFolderPaths);
