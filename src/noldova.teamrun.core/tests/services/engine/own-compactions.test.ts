@@ -22,7 +22,7 @@ export class OwnCompactionsTests {
   public async compactsASessionPastItsThresholdAfterTheTurnAndTheNextTurnResumesItAfterTheDivider(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await OwnCompactionsTests.teammateAsync(host);
     await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
     host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
@@ -54,7 +54,7 @@ export class OwnCompactionsTests {
     for (const [window, used] of cases) {
       await using host = await CoreHost.createAsync();
       const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
-      const chat = await host.createConversationAsync();
+      const chat = await host.createChatAsync();
       const alice = await OwnCompactionsTests.teammateAsync(host);
       host.adapter.usage = new ReplyUsage(used, 500, null, new ContextUsage(used, window, null));
       await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
@@ -71,7 +71,7 @@ export class OwnCompactionsTests {
   public async estimatesTheUsedTokensFromTheTranscriptWhenTheToolGivesNoneAgainstTheChosenWindow(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.providerOfAsync();
     const params = new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, "fake-small", null, null, null, 200_000);
     const alice = await host.teammates.createAsync(params);
@@ -90,7 +90,7 @@ export class OwnCompactionsTests {
     for (const cell of [AbilityCell.works(AbilitySource.Acp), AbilityCell.notChecked("not seen yet")]) {
       await using host = await CoreHost.createAsync();
       const compactions = OwnCompactionsTests.compactingKind(host, cell);
-      const chat = await host.createConversationAsync();
+      const chat = await host.createChatAsync();
       const alice = await OwnCompactionsTests.teammateAsync(host);
       host.adapter.usage = new ReplyUsage(95_000, 500, null, new ContextUsage(95_000, 100_000, null));
       await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
@@ -106,7 +106,7 @@ export class OwnCompactionsTests {
   public async compactsAtOnceOnCompactAndSaysSoWhenTheSummaryTurnGivesNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await OwnCompactionsTests.teammateAsync(host);
     await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
 

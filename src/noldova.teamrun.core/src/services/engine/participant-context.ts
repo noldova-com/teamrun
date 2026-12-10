@@ -169,7 +169,7 @@ export class ParticipantContext {
     const earlier = Object.isUndefined(point) ? chat : chat.filter(t => t.sequence > point.sequence);
     const turns = this.turnsOf(reply, null, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
-    const history = Handover.choose(reply.conversationId, turns, budget);
+    const history = Handover.choose(reply.chatId, turns, budget);
     return Object.isNull(history) ? null : new SummaryPrompt(reply.sequence, Resources.formatOwnSummaryPrompt(history.text));
   }
 

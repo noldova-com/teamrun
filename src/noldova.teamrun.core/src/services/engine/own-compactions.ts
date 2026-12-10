@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AbilityAnswer, type ConversationMember, DetailKind, ErrorCode, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
+import { AbilityAnswer, type ChatMember, DetailKind, ErrorCode, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
   ProviderAbility, Resources as ProtocolResources, type RequestedSettings } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -63,7 +63,7 @@ export class OwnCompactions {
     await this.pending.get(OwnCompactions.keyOf(chatId, teammateId));
   }
 
-  public async afterTurnAsync(reply: Message, member: ConversationMember | null, provider: Provider | null, requested: RequestedSettings, folder: string,
+  public async afterTurnAsync(reply: Message, member: ChatMember | null, provider: Provider | null, requested: RequestedSettings, folder: string,
     context: ParticipantContext): Promise<void> {
     if (Object.isNull(member) || Object.isNull(provider) || Object.isNull(reply.teammateId) || !this.compactsItself(requested.kind))
       return;
@@ -78,7 +78,7 @@ export class OwnCompactions {
     const used = usage?.usedTokens ?? OwnCompactions.estimateOf(await context.transcriptSinceCompactionAsync(done));
     if (used < OwnCompactions.thresholdOf(window))
       return;
-    const key = OwnCompactions.keyOf(reply.conversationId, reply.teammateId);
+    const key = OwnCompactions.keyOf(reply.chatId, reply.teammateId);
     if (this.pending.has(key))
       return;
     const work = this.compactAsync(done, member, provider, requested, folder, session, window, context).then(() => undefined, () => undefined)
@@ -86,7 +86,7 @@ export class OwnCompactions {
     this.pending.set(key, work);
   }
 
-  public async compactAsync(reply: Message, member: ConversationMember, provider: Provider, requested: RequestedSettings, folder: string, session: string,
+  public async compactAsync(reply: Message, member: ChatMember, provider: Provider, requested: RequestedSettings, folder: string, session: string,
     windowTokens: number | null, context: ParticipantContext): Promise<string> {
     const teammateId = member.teammateId;
     const name = reply.teammateName;
@@ -119,12 +119,12 @@ export class OwnCompactions {
       [ProtocolResources.summaryField]: summary,
       [Resources.compactionField]: compacted
     };
-    const sequence = await this.messages.nextSequenceAsync(reply.conversationId);
-    const divider = new Message(Guid.createVersion7().toString(), reply.conversationId, sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+    const sequence = await this.messages.nextSequenceAsync(reply.chatId);
+    const divider = new Message(Guid.createVersion7().toString(), reply.chatId, sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
     await this.messages.insertAsync(divider);
     if (compacted)
-      await this.summaries.keepAsync(reply.conversationId, teammateId, sequence - 1, summary, reply.provenance?.requested.kind ?? String.empty);
+      await this.summaries.keepAsync(reply.chatId, teammateId, sequence - 1, summary, reply.provenance?.requested.kind ?? String.empty);
     this.events.publish(new Event(EventName.MessageCreated, divider.toJson()));
     return text;
   }
