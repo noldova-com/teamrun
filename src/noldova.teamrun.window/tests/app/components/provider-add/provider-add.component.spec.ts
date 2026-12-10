@@ -39,6 +39,8 @@ describe("ProviderAddComponent", () => {
   const antigravity = new ProviderKind("antigravity", "Antigravity", true, true);
   const droid = new ProviderKind("droid", "Droid", true, false);
   const singleCodex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, oneAccount);
+  const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
+    false, false, true, false, true);
   const notInstalled = new ProviderKindInstallation("claude", ProviderKindInstallState.NotInstalled);
   const unavailable = new ProviderKindInstallation("antigravity", ProviderKindInstallState.Unavailable, unzip, 0, 0, null, null, true, "unzip");
   let part: ProviderAddPart;
@@ -103,6 +105,51 @@ describe("ProviderAddComponent", () => {
     await Wait.until(() => expect(part.closed).toBe(1));
 
     expect(ProviderCreateParams.fromJson(part.context.parametersOf(MethodName.ProviderCreate))).toMatchObject({ kind: "codex", label: "Laptop", profileDir: "D:\\mine" });
+  });
+
+  it("asks a type that takes a server address for one, refuses a non-address, warns of an unencrypted one, and adds with it from Enter", async () => {
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()]));
+    expect(part.root.querySelector(".nol-teamrun-add-server-address")).toBeNull();
+
+    part.card("Local models").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Local models"]));
+    const address = part.addressField;
+    expect([address.getAttribute("aria-label"), address.placeholder, address.getAttribute("aria-describedby"),
+      part.text(".nol-teamrun-add-server-address-hint")])
+      .toEqual([Resources.serverAddressLabel, Resources.serverAddressPlaceholder, "nol-teamrun-add-server-address-hint", Resources.serverAddressHint]);
+
+    part.typeAddress("127.0.0.1:11434");
+    await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-message")).toBe(Resources.serverAddressRefusal));
+    expect([address.getAttribute("aria-invalid"), part.save.disabled, part.one(".nol-teamrun-add-server-address-message").getAttribute("role")])
+      .toEqual(["true", true, "alert"]);
+
+    part.typeAddress("http://192.168.1.20:11434");
+    await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-message")).toBe(Resources.unencryptedServerWarning));
+    const warning = part.one(".nol-teamrun-add-server-address-message");
+    expect([address.getAttribute("aria-invalid"), part.save.disabled, warning.classList.contains("nol-field-message-warning"), warning.getAttribute("role")])
+      .toEqual([null, false, true, null]);
+
+    part.typeAddress(" http://127.0.0.1:11434/v1 ");
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-server-address-message")).toBeNull());
+    part.rename("Ollama");
+    part.press("Enter", address);
+    await Wait.until(() => expect(part.closed).toBe(1));
+
+    expect(ProviderCreateParams.fromJson(part.context.parametersOf(MethodName.ProviderCreate))).toMatchObject({ kind: "local", label: "Ollama",
+      serverAddress: "http://127.0.0.1:11434/v1" });
+  });
+
+  it("adds a type that takes a server address with none when its field is left blank", async () => {
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()]));
+    part.card("Local models").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Local models"]));
+    part.typeAddress("  ");
+    part.rename("This PC");
+
+    part.save.click();
+    await Wait.until(() => expect(part.closed).toBe(1));
+
+    expect(ProviderCreateParams.fromJson(part.context.parametersOf(MethodName.ProviderCreate))).toMatchObject({ kind: "local", serverAddress: null });
   });
 
   it("shows a failed add under the form and stays open", async () => {

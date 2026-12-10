@@ -109,7 +109,7 @@ export class ProviderRows {
       return this.erred(provider, status, dot, status);
     if (!Object.isNull(provider.serverAddress))
       return this.row(provider, status, dot, Resources.formatServerAddress(provider.serverAddress), false, false, false, null, null, null,
-        provider.sendsUnencrypted ? Resources.unencryptedServerWarning : null);
+        ProviderRows.unencryptedWarningOf(provider));
     if (Object.isNull(account))
       return this.noted(provider, status, dot, dot !== Resources.quietStatusDot, null);
     const usedUp = this.usage.usedUpNote(this.store.planUsageOf(provider.kind, provider.id));
@@ -125,7 +125,7 @@ export class ProviderRows {
   }
 
   private erred(provider: Provider, status: string, dot: string, note: string): ProviderRow {
-    return this.row(provider, status, dot, note, true, true, true, null, null, null, null);
+    return this.row(provider, status, dot, note, true, true, true, null, null, null, ProviderRows.unencryptedWarningOf(provider));
   }
 
   private live(provider: Provider, status: string, dot: string, hint: string, announcement: string, note: string, command: string | null): ProviderRow {
@@ -155,6 +155,10 @@ export class ProviderRows {
   private static planTagOf(kind: string, plan: string | null | undefined): string {
     const code = plan ?? "";
     return String.isNullOrWhitespace(code) ? Resources.noPlanTag : ProviderRows.planName(kind, code);
+  }
+
+  private static unencryptedWarningOf(provider: Provider): string | null {
+    return provider.sendsUnencrypted ? Resources.unencryptedServerWarning : null;
   }
 
   private static accountKey(identity: ProviderIdentity | null): string | null {

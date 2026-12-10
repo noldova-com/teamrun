@@ -690,6 +690,7 @@ describe("ProviderDialogComponent", () => {
     await type(".nol-teamrun-server-address", "http://192.168.1.20:11434");
     expect(field(".nol-teamrun-server-address-message").textContent?.trim()).toBe(Resources.unencryptedServerWarning);
     expect(address.getAttribute("aria-invalid")).toBeNull();
+    expect([field(".nol-teamrun-server-address-message").classList.contains("nol-field-message-warning"), save().disabled]).toEqual([true, false]);
 
     await type(".nol-teamrun-server-address", " http://127.0.0.1:11434/v1 ");
     expect(element().querySelector(".nol-teamrun-server-address-message")).toBeNull();

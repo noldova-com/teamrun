@@ -31,6 +31,7 @@ import {
   ButtonVariant,
   DialogService,
   FieldMessageComponent,
+  FieldMessageKind,
   InlineCodeComponent,
   ProgressComponent,
   SpinnerComponent,
@@ -44,6 +45,7 @@ import { ProviderWizardRow } from "../../models/provider-wizard-row";
 import { TakenKind } from "../../models/taken-kind";
 import { AcpAgentsBrowser } from "../../services/acp-agents-browser";
 import type { ChatStoreService } from "../../services/chat-store.service";
+import { ServerAddressCheck } from "../../services/server-address-check";
 import { ProviderTerminalComponent } from "../provider-terminal/provider-terminal.component";
 
 @Component({
@@ -122,12 +124,19 @@ export class ProviderAddComponent {
   });
   protected readonly addLabel: Signal<string> = computed(() => Object.isNull(this.folder()) && this.chosen().row?.kind.supportsSignIn === true
     ? Resources.addAndSignInLabel : Resources.addOnlyLabel);
+  protected readonly serverHintId: string = "nol-teamrun-add-server-address-hint";
+  protected readonly serverAddress: WritableSignal<string> = signal(String.empty);
+  protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
+  protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
+  protected readonly addressMessage: Signal<string | null> = computed(() => this.takesServerAddress()
+    ? ServerAddressCheck.messageOf(this.serverAddress()) : null);
+  protected readonly addressKind: Signal<FieldMessageKind> = computed(() => this.addressRefused() ? FieldMessageKind.Error : FieldMessageKind.Warning);
   protected readonly busy: Signal<boolean> = computed(() => this.saving() || !Object.isNull(this.installingKind()) || !Object.isNull(this.waitingTool()));
   protected readonly canAdd: Signal<boolean> = computed(() => {
     const label = this.label().trim();
     return !this.saving() && Object.isNull(this.installingKind()) && Object.isNull(this.waitingTool())
       && !Object.isNull(this.chosen().row) && Object.isNull(this.unavailable()) && Object.isNull(this.progress()) && !this.store().isBusy()
-      && (Object.isNull(this.folder()) ? !Object.isNull(ProfileFolderName.of(label)) : label.length > 0);
+      && !this.addressRefused() && (Object.isNull(this.folder()) ? !Object.isNull(ProfileFolderName.of(label)) : label.length > 0);
   });
 
   private readonly dialogs: DialogService = inject(DialogService);
@@ -182,6 +191,11 @@ export class ProviderAddComponent {
       if (!Object.isUndefined(added))
         this.kind.set(added.id);
     }));
+  }
+
+  protected editServerAddress(event: globalThis.Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.serverAddress.set(event.target.value);
   }
 
   protected editLabel(): void {
@@ -265,7 +279,9 @@ export class ProviderAddComponent {
 
   private async save(kind: string): Promise<void> {
     this.saving.set(true);
-    const saved = await this.store().addProvider(kind, this.label().trim(), this.folder(), this.showError, false);
+    const address = this.serverAddress().trim();
+    const saved = await this.store().addProvider(kind, this.label().trim(), this.folder(), this.showError, false,
+      this.takesServerAddress() && address.length > 0 ? address : null);
     this.saving.set(false);
     if (saved)
       this.closed.emit();

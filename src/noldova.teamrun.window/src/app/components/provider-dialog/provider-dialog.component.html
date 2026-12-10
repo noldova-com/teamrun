@@ -87,10 +87,10 @@ LICENSE file in the root directory of this source tree.
         <span class="nol-teamrun-field-label">{{ resources.serverAddressLabel }}</span>
         <input nol-text-field class="nol-teamrun-server-address" name="serverAddress" [attr.aria-label]="resources.serverAddressLabel"
           [placeholder]="resources.serverAddressPlaceholder" [value]="serverAddress()" [disabled]="saving()" [attr.aria-describedby]="serverHintId"
-          [attr.aria-invalid]="addressRefusal() ? true : null" (input)="editServerAddress($event)">
+          [attr.aria-invalid]="addressRefused() ? true : null" (input)="editServerAddress($event)">
       </label>
       @if (addressMessage(); as message) {
-        <nol-field-message class="nol-teamrun-server-address-message" [id]="serverHintId">{{ message }}</nol-field-message>
+        <nol-field-message class="nol-teamrun-server-address-message" [id]="serverHintId" [kind]="addressKind()">{{ message }}</nol-field-message>
       } @else {
         <span class="nol-teamrun-muted nol-teamrun-server-address-hint" [id]="serverHintId">{{ resources.serverAddressHint }}</span>
       }

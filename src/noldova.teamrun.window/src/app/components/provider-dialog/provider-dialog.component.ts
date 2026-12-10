@@ -24,7 +24,7 @@ import {
 } from "@angular/core";
 
 import "@noldova/context.core";
-import { ProfileFolderName, Provider, type ProviderProfile } from "@noldova/teamrun.protocol";
+import { ProfileFolderName, type Provider, type ProviderProfile } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -32,6 +32,7 @@ import {
   DialogDescriptionDirective,
   DialogService,
   FieldMessageComponent,
+  FieldMessageKind,
   IconButtonComponent,
   InlineCodeComponent,
   LinkOpenEvent,
@@ -47,6 +48,7 @@ import { ProviderWizardRow } from "../../models/provider-wizard-row";
 import { TakenKind } from "../../models/taken-kind";
 import { AcpAgentsBrowser } from "../../services/acp-agents-browser";
 import type { ChatStoreService } from "../../services/chat-store.service";
+import { ServerAddressCheck } from "../../services/server-address-check";
 
 @Component({
   selector: "nol-teamrun-provider-dialog",
@@ -107,18 +109,10 @@ export class ProviderDialogComponent {
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? String.empty : provider.serverAddress;
   });
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
-  protected readonly addressRefusal: Signal<string | null> = computed(() => {
-    const text = this.serverAddress().trim();
-    return !this.takesServerAddress() || text.length === 0 || !Object.isNull(Provider.serverAddressOf(text)) ? null : Resources.serverAddressRefusal;
-  });
-  protected readonly addressWarning: Signal<string | null> = computed(() => {
-    const address = Provider.serverAddressOf(this.serverAddress());
-    return !this.takesServerAddress() || Object.isNull(address) || !Provider.isUnencryptedAddress(address) ? null : Resources.unencryptedServerWarning;
-  });
-  protected readonly addressMessage: Signal<string | null> = computed(() => {
-    const refusal = this.addressRefusal();
-    return Object.isNull(refusal) ? this.addressWarning() : refusal;
-  });
+  protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
+  protected readonly addressMessage: Signal<string | null> = computed(() => this.takesServerAddress()
+    ? ServerAddressCheck.messageOf(this.serverAddress()) : null);
+  protected readonly addressKind: Signal<FieldMessageKind> = computed(() => this.addressRefused() ? FieldMessageKind.Error : FieldMessageKind.Warning);
   protected readonly choosesServerPath: Signal<boolean> = computed(() =>
     !Object.isNull(this.provider()) && this.store().kinds().some(t => t.id === this.kind() && t.choosesServerPath));
   protected readonly makesFolder: Signal<boolean> = computed(() => Object.isNull(this.provider()) && this.folderChoice() === this.newFolderChoice);
@@ -163,7 +157,7 @@ export class ProviderDialogComponent {
   });
   protected readonly kindRefusal: Signal<string | null> = computed(() => [...this.takenKinds().values()].join(" ") || null);
   protected readonly canSave: Signal<boolean> = computed(() => !this.saving() && this.typeKind().length > 0 && !String.isNullOrWhitespace(this.label())
-    && Object.isNull(this.addressRefusal())
+    && !this.addressRefused()
     && (this.makesFolder() ? !Object.isNull(this.folderName()) : !String.isNullOrWhitespace(this.profileDir())));
 
   public constructor() {
