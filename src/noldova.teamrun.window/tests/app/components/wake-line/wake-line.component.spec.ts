@@ -163,6 +163,20 @@ describe("WakeLineComponent", () => {
     });
   }
 
+  for (const mode of [ThemeMode.Light, ThemeMode.Dark])
+    it(`puts a paragraph's gap above each reply's heading, under the wake's line and under the reply before it (${mode})`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply, new WakeReply("Bob", MessageStatus.Completed, "Tests pass.")], null, null));
+      await part.toggleAsync();
+      await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Done with the review.", "Tests pass."]), MarkdownWait.coldImport);
+      const [first, second] = [...part.root.querySelectorAll(".wake-reply-heading")].map(t => t.getBoundingClientRect());
+      const text = PartReads.one(part.root, ".wake-reply-text").getBoundingClientRect();
+      const region = PartReads.one(part.root, ".wake-replies").getBoundingClientRect();
+
+      AppearanceFixture.expectPixels((first?.top ?? Number.NaN) - region.top, AppearanceFixture.measureLook("space-2") - AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels((second?.top ?? Number.NaN) - text.bottom, AppearanceFixture.measureLook("space-2"));
+    });
+
   it("opens a file link in a teammate's reply from the chat's folder, as a reply's", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Read [the notes](src/notes.md) first.")], null, null));
     await part.toggleAsync();
