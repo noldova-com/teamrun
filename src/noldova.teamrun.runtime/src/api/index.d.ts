@@ -1329,6 +1329,11 @@ export declare class Resources {
    */
   public static readonly claudeInstallSegments: readonly string[];
   /**
+   * Where Claude Code's key token folders go, under the data folder, which only the person's account can read; leftovers are cleared when the
+   * key server starts.
+   */
+  public static readonly claudeKeySegments: readonly string[];
+  /**
    * Where Copilot's versions are installed on Windows, under the data folder; elsewhere it goes in `~/.local/bin`.
    */
   public static readonly copilotInstallSegments: readonly string[];

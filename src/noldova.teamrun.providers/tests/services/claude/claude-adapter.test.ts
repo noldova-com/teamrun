@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import type { AccountInfo, ApiKeySource, EffortLevel, ModelInfo, SDKAssistantMessage, SDKResultMessage, SDKSystemMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  AccountInfo, ApiKeySource, EffortLevel, ModelInfo, Options, SDKAssistantMessage, SDKResultMessage, SDKSystemMessage
+} from "@anthropic-ai/claude-agent-sdk";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
@@ -38,6 +40,7 @@ import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fi
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
+import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
@@ -2623,12 +2626,42 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async revokesTheKeyGrantWhenClaudeCodeCannotStartForAControlRequestOrATurn(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keyFolder = data.resolve("keys", "claude");
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), keyFolder);
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+    host.factory.startError = new Error("Claude Code didn't start.");
+
+    const listing = await adapter.listModels(keyed).then(() => "listed", (error: unknown) => error instanceof Error ? error.message : String(error));
+    const listingHelper = ClaudeAdapterTests.keyHelperOf(host.factory.lastOptions);
+    const afterListing = await KeyCommandRun.runAsync(listingHelper);
+    const turn = await adapter.runTurn(host.createRequest("Hi", keyed), new RecordingTurnListener(), new AbortController().signal)
+      .then(t => t.error ?? "no error", (error: unknown) => error instanceof Error ? error.message : String(error));
+    const turnHelper = ClaudeAdapterTests.keyHelperOf(host.factory.lastOptions);
+    const afterTurn = await KeyCommandRun.runAsync(turnHelper);
+
+    Assert.areEqual("Claude Code didn't start.", listing);
+    Assert.isTrue(turn.includes("Claude Code didn't start."));
+    Assert.areEqual(2, host.factory.optionsList.length);
+    Assert.isTrue(listingHelper.includes("print-claude-key.js") && turnHelper.includes("print-claude-key.js"));
+    Assert.areNotEqual(listingHelper, turnHelper);
+    Assert.areEqual(JSON.stringify(["1|", "1|"]), JSON.stringify([afterListing, afterTurn]));
+    Assert.areEqual(0, readdirSync(keyFolder).length);
+    Assert.areEqual(0, adapter.activeRunCount);
+  }
+
+  @TestMethod
   public async givesTheChosenKeyOnlyThroughItsProcessesKeyHelperAndNeverInTheEnvironmentArgumentsOrTheLog(): Promise<void> {
     using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keyFolder = data.resolve("keys", "claude");
     const log = new RecordingLog();
     const environment = { ...host.environment, TEAMRUN_FAKE_CLAUDE_OUTPUT: "env" };
     const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
-      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys());
+      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys(), keyFolder);
     const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
     const other = host.createProvider("acc-2", "other");
 
@@ -2642,13 +2675,11 @@ export class ClaudeAdapterTests {
     await adapter.runTurn(host.createRequest("Hi", other), new RecordingTurnListener(), new AbortController().signal);
     const otherTurn = host.factory.lastOptions;
     await adapter.listModels(keyed);
-    const listing = host.factory.lastOptions?.settings;
+    const listingHelper = ClaudeAdapterTests.keyHelperOf(host.factory.lastOptions);
     await adapter.listModels(other);
     const otherListing = host.factory.lastOptions?.settings;
-    const listingHelper = Object.isUndefined(listing) || Object.isString(listing) ? String.empty : String(listing.apiKeyHelper);
     const afterListing = await KeyCommandRun.runAsync(listingHelper);
-    const settings = keyedTurn?.settings;
-    const helper = Object.isUndefined(settings) || Object.isString(settings) ? String.empty : String(settings.apiKeyHelper);
+    const helper = ClaudeAdapterTests.keyHelperOf(keyedTurn);
     await adapter.shutdown();
     const afterClose = await KeyCommandRun.runAsync(helper);
 
@@ -2656,6 +2687,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(value, keyedCheck.identity?.organization);
     Assert.areEqual("no-key", otherCheck.identity?.organization);
     Assert.isTrue(helper.includes("print-claude-key.js"));
+    Assert.isTrue(helper.includes(keyFolder) && listingHelper.includes(keyFolder));
     Assert.areEqual("1|", afterClose);
     Assert.isFalse(JSON.stringify(otherTurn?.settings).includes("apiKeyHelper"));
     Assert.isTrue(listingHelper.includes("print-claude-key.js"));
@@ -4318,6 +4350,11 @@ export class ClaudeAdapterTests {
     attachments: readonly MessageAttachment[] = []): TurnRequest {
     return new TurnRequest(host.createProvider(), host.directory.path, prompt, new RequestedSettings("claude", null, null), resume, attachments, null, freshPrompt, {}, false,
       null, [], null, () => false, SharedMcpValues.none, null, false, command);
+  }
+
+  private static keyHelperOf(options: Options | undefined): string {
+    const settings = options?.settings;
+    return Object.isUndefined(settings) || Object.isString(settings) ? String.empty : String(settings.apiKeyHelper);
   }
 
   private static abilityQuery(): FakeClaudeQuery {

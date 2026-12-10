@@ -5,9 +5,9 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
-import { dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { Provider } from "@noldova/teamrun.protocol";
@@ -24,6 +24,7 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 export class ClaudeKeyServerTests {
   private static readonly WINDOWS: string = "win32";
   private static readonly OWNER_ONLY: number = 0o600;
+  private static readonly OWNER_ONLY_FOLDER: number = 0o700;
   private static readonly PERMISSION_BITS: number = 0o777;
 
   @TestMethod
@@ -68,6 +69,46 @@ export class ClaudeKeyServerTests {
     Assert.isTrue(process.platform === ClaudeKeyServerTests.WINDOWS || mode === ClaudeKeyServerTests.OWNER_ONLY);
     Assert.isFalse([command.commandOf(first), command.commandOf(second)].some(t => t.includes(first.token) || t.includes(second.token)));
     Assert.isFalse(existsSync(dirname(first.tokenFile)) || existsSync(dirname(second.tokenFile)));
+  }
+
+  @TestMethod
+  public async makesItsMissingFolderOwnerOnlyAndKeepsEachGrantsTokenFolderInIt(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const folder = data.resolve("keys", "claude");
+    const keys = new ClaudeKeyServer(new NamedApiKeys(), folder);
+
+    const grant = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider().withApiKey("k1"));
+    const mode = statSync(folder).mode & ClaudeKeyServerTests.PERMISSION_BITS;
+    const tokenFolder = dirname(grant.tokenFile);
+    await keys.revokeAsync(grant);
+
+    Assert.areEqual(folder, dirname(tokenFolder));
+    Assert.isTrue(process.platform === ClaudeKeyServerTests.WINDOWS || mode === ClaudeKeyServerTests.OWNER_ONLY_FOLDER);
+    Assert.areEqual(0, readdirSync(folder).length);
+  }
+
+  @TestMethod
+  public async clearsTheTokenFoldersAnEndedRunLeftWhenItStartsAndKeepsAnythingElse(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const left = data.resolve("teamrun-key-left");
+    mkdirSync(left);
+    writeFileSync(join(left, "token"), "old-token");
+    writeFileSync(data.resolve("notes.txt"), "kept");
+    const keys = new ClaudeKeyServer(new NamedApiKeys(), data.path);
+
+    const grant = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider().withApiKey("k1"));
+    const during = readdirSync(data.path).sort();
+    const second = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider().withApiKey("k2"));
+    const both = readdirSync(data.path).length;
+    await keys.revokeAsync(grant);
+    await keys.revokeAsync(second);
+
+    Assert.isFalse(existsSync(left));
+    Assert.areEqual(JSON.stringify(["notes.txt", basename(dirname(grant.tokenFile))].sort()), JSON.stringify(during));
+    Assert.areEqual(3, both);
+    Assert.areEqual(JSON.stringify(["notes.txt"]), JSON.stringify(readdirSync(data.path)));
   }
 
   @TestMethod

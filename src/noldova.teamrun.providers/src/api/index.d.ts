@@ -8546,9 +8546,12 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`,
    * never in its environment or command line; none by default.
+   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders, a folder only the person's account can read, such as one under TeamRun's
+   * data folder; a folder of this process's own in the system's temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
-    installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null);
+    installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null,
+    keyFolder?: string);
 
   /**
    * How TeamRun installs and updates Claude Code, when it was given one.
@@ -8748,10 +8751,11 @@ export declare class ClaudeKeyGrant {
 export declare class ClaudeKeyServer {
   /**
    * @param apiKeys Reads a provider's key; `null` when TeamRun has none.
-   * @param folder Where each grant's token folder goes; the system's temporary folder by default.
+   * @param folder Where each grant's token folder goes: made owner-only when the server starts, which also clears the token folders a
+   * process that ended without revoking left there.
    * @param server The HTTP server; a new one by default.
    */
-  public constructor(apiKeys: IProviderApiKeys | null, folder?: string, server?: Server);
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, server?: Server);
 
   /**
    * Reads the provider's key and, when it has one, starts listening the first time, then grants one process a new random token for that

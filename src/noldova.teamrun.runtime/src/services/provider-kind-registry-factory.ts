@@ -119,7 +119,8 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       timings,
       undefined,
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateClaude(null)),
-      fromNpm(claudeInstaller, ProviderResources.claudeDisplayName, ProviderResources.claudeNpmPackage), undefined, log, undefined, apiKeys),
+      fromNpm(claudeInstaller, ProviderResources.claudeDisplayName, ProviderResources.claudeNpmPackage), undefined, log, undefined, apiKeys,
+      join(dataDirectory, ...Resources.claudeKeySegments)),
       tool(ProviderResources.claudeKindId, () => this.locator.locateClaude(null), ProviderResources.claudePosixInstallCommand, ProviderResources.claudeWindowsInstallCommand,
         ProviderResources.claudeSubscribeUrl, UpdateHints.unlessOwn(claudeInstaller, null, hints(ProviderResources.claudeNpmPackage, null,
           ProviderResources.formatUpdateWith(ProviderResources.claudeSelfUpdateCommand)))));

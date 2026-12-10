@@ -7,9 +7,8 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
@@ -28,7 +27,7 @@ export class ClaudeKeyServer {
   private listening: Promise<number> | null = null;
   private host: string = String.empty;
 
-  public constructor(apiKeys: IProviderApiKeys | null, folder: string = tmpdir(), server: Server = createServer()) {
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, server: Server = createServer()) {
     this.apiKeys = apiKeys;
     this.folder = folder;
     this.server = server;
@@ -57,7 +56,16 @@ export class ClaudeKeyServer {
   }
 
   private listenAsync(): Promise<number> {
-    this.listening ??= new Promise<number>((resolve, reject) => {
+    this.listening ??= this.startAsync();
+    return this.listening;
+  }
+
+  private async startAsync(): Promise<number> {
+    await mkdir(this.folder, { recursive: true, mode: Resources.ownerOnlyFolderMode });
+    await chmod(this.folder, Resources.ownerOnlyFolderMode);
+    for (const entry of (await readdir(this.folder)).filter(t => t.startsWith(Resources.claudeKeyFolderPrefix)))
+      await rm(join(this.folder, entry), { recursive: true, force: true });
+    return await new Promise<number>((resolve, reject) => {
       this.server.on(Resources.errorEvent, reject);
       this.server.listen(0, Resources.loopbackAddress, () => {
         this.server.unref();
@@ -70,7 +78,6 @@ export class ClaudeKeyServer {
         resolve(address.port);
       });
     });
-    return this.listening;
   }
 
   private async answerAsync(request: IncomingMessage, response: ServerResponse): Promise<void> {

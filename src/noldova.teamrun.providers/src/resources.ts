@@ -1363,6 +1363,7 @@ export class Resources {
   public static readonly claudeKeyTokenBytes: number = 32;
   public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
   public static readonly claudeKeyTokenFile: string = "token";
+  public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
   public static readonly claudeKeyPath: string = "/";
   public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
   public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
@@ -1370,6 +1371,7 @@ export class Resources {
   public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
   public static readonly newFileFlag: string = "wx";
   public static readonly ownerOnlyFileMode: number = 0o600;
+  public static readonly ownerOnlyFolderMode: number = 0o700;
   public static readonly loopbackAddress: string = "127.0.0.1";
   public static readonly requestEvent: string = "request";
   public static readonly getMethod: string = "GET";
