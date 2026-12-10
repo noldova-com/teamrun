@@ -202,17 +202,17 @@ export class ConversationMembersComponent {
   }
 
   protected chosenModelOf(teammate: Teammate): string | null {
-    return (this.memberSettingsOf(teammate) ?? teammate).model;
+    return this.currentSettingsOf(teammate).model;
   }
 
   protected chosenEffortOf(teammate: Teammate, catalog: ModelCatalog): string | null {
     const model = this.chosenModelOf(teammate);
-    return (this.memberSettingsOf(teammate) ?? teammate).effort ?? catalog.selectedEffortOf(model);
+    return this.currentSettingsOf(teammate).effort ?? catalog.selectedEffortOf(model);
   }
 
   protected chosenSpeedOf(teammate: Teammate, catalog: ModelCatalog): string | null {
     const model = this.chosenModelOf(teammate);
-    return (this.memberSettingsOf(teammate) ?? teammate).speed ?? catalog.defaultSpeedOf(model);
+    return this.currentSettingsOf(teammate).speed ?? catalog.defaultSpeedOf(model);
   }
 
   protected isChosenModel(teammate: Teammate, model: ProviderModel): boolean {
@@ -221,22 +221,29 @@ export class ConversationMembersComponent {
   }
 
   protected chooseModel(teammate: Teammate, catalog: ModelCatalog, model: string): void {
-    const current = this.memberSettingsOf(teammate) ?? teammate;
+    const current = this.currentSettingsOf(teammate);
     void this.setSettings(teammate, model, catalog.resolveEffort(model, current.effort), catalog.resolveSpeed(model, current.speed));
   }
 
   protected chooseEffort(teammate: Teammate, effort: string): void {
-    const current = this.memberSettingsOf(teammate) ?? teammate;
+    const current = this.currentSettingsOf(teammate);
     void this.setSettings(teammate, current.model, effort, current.speed);
   }
 
   protected chooseSpeed(teammate: Teammate, speed: string): void {
-    const current = this.memberSettingsOf(teammate) ?? teammate;
+    const current = this.currentSettingsOf(teammate);
     void this.setSettings(teammate, current.model, current.effort, speed);
   }
 
   protected useOwnSettings(teammate: Teammate): void {
     void this.store.setMemberSettings(this.conversationId(), teammate.id, null);
+  }
+
+  private currentSettingsOf(teammate: Teammate): ChatMemberSettings {
+    const chosen = this.memberSettingsOf(teammate);
+    if (Object.isNull(chosen))
+      return new ChatMemberSettings(teammate.model, teammate.effort, teammate.speed);
+    return new ChatMemberSettings(chosen.model ?? teammate.model, chosen.effort ?? teammate.effort, chosen.speed ?? teammate.speed);
   }
 
   private setSettings(teammate: Teammate, model: string | null, effort: string | null, speed: string | null): Promise<boolean> {

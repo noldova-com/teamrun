@@ -457,10 +457,10 @@ describe("ConversationMembersComponent", () => {
       expect([ChatSettingsMenu.separator() !== null, ChatSettingsMenu.useOwn().getAttribute("aria-disabled")]).toEqual([true, "true"]);
     });
 
-    it("checks the chat's own model, effort and speed, the model's selected effort while the chat sets no effort and the provider's default model while it sets no model, and clears them by Use own", async () => {
+    it("checks the chat's own model, effort and speed, filling what it leaves out from the teammate's own, the model's selected effort and the provider's default model while neither sets one, and clears them by Use own", async () => {
       await create(t => {
         ChatSettingsMenu.answerModelsOn(t);
-        data.members = [new ConversationMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-5-mini", null, null)),
+        data.members = [new ConversationMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-5-mini", "medium", null)),
           new ConversationMember(SampleData.conversation.id, "bob", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
       });
 
