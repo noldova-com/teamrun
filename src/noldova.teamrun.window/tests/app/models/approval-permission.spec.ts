@@ -96,14 +96,14 @@ describe("ApprovalPermission", () => {
 
   it("says why Claude Code asks from a provider request's payload, escaped, and nothing for an empty or unreadable reason", () => {
     const flip = String.fromCodePoint(0x202e);
-    const asked = (payload: JsonValue): Approval => new Approval("ap1", "m2", ApprovalKind.Command, "Bash", "Bash: rm -rf build", payload,
-      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const payloads: JsonValue[] = [{ tool: "Bash", askReason: `Claude Code says: removes ${flip}files` }, { tool: "Bash", askReason: " " },
+      { tool: "Bash", askReason: 3 }, { tool: "Bash", reason: "apply" }];
+    const asked = payloads.map(t => new Approval("ap1", "m2", ApprovalKind.Command, "Bash", "Bash: rm -rf build", t, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null));
 
-    expect(ApprovalPermission.toRequest(asked({ tool: "Bash", askReason: `Claude Code says: removes ${flip}files` }), "Alice", null, "Claude Code").details)
-      .toBe("Bash: rm -rf build\nWhy you're asked: Claude Code says: removes \\u{202E}files\nKind: Bash");
-    expect([{ tool: "Bash", askReason: " " }, { tool: "Bash", askReason: 3 }, { tool: "Bash", reason: "apply" }]
-      .map(t => ApprovalPermission.toRequest(asked(t), "Alice", null, "Claude Code").details))
-      .toEqual(Array.from({ length: 3 }, () => "Bash: rm -rf build\nKind: Bash"));
+    expect(asked.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code").details))
+      .toEqual(["Bash: rm -rf build\nWhy you're asked: Claude Code says: removes \\u{202E}files\nKind: Bash",
+        ...Array.from({ length: 3 }, () => "Bash: rm -rf build\nKind: Bash")]);
   });
 
   it("shows a cut command whole from its payload, Claude's input command or Codex's command, and the summary when it holds no command", () => {

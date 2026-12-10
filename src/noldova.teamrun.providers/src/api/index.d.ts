@@ -8815,7 +8815,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   /**
    * Why Claude Code asks for a tool in plain words, for the card's "Why you're asked" line: the person's ask rule that matched, then
    * Claude Code's own reason, such as its safety check's, each with terminal escape sequences removed, control characters as spaces and
-   * runs of spaces as one, cut at `Resources.maximumSummaryLength`.
+   * runs of spaces as one; the joined reason is cut once at `Resources.maximumSummaryLength`, never between the two halves of a character.
    * @param decisionReason The SDK's `decisionReason`, or `undefined`.
    * @param ruleTool The tool the SDK's `matchedAskRule` names, or `undefined` when no ask rule matched.
    * @param ruleContent That rule's content, such as a command pattern, or `undefined` for a rule on the whole tool.

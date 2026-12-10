@@ -117,8 +117,21 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public cutsALongReasonAtTheSummaryLength(): void {
-    Assert.areEqual(Resources.formatClaudeAskReason("a".repeat(Resources.maximumSummaryLength)), ClaudeAdapter.askReasonOf("a".repeat(900), undefined, undefined));
+  public cutsTheJoinedReasonOnceAtTheSummaryLength(): void {
+    const joined = `${Resources.formatClaudeAskRule(Resources.formatClaudeAskRuleContent("Bash", "rm *"))} ${Resources.formatClaudeAskReason("a".repeat(900))}`;
+
+    const reason = ClaudeAdapter.askReasonOf("a".repeat(900), "Bash", "rm *");
+
+    Assert.areEqual(joined.slice(0, Resources.maximumSummaryLength), reason);
+  }
+
+  @TestMethod
+  public cutsBeforeACharacterTheSummaryLengthWouldSplitInTwo(): void {
+    const fill = "a".repeat(Resources.maximumSummaryLength - Resources.formatClaudeAskReason(String.empty).length - 1);
+
+    const reason = ClaudeAdapter.askReasonOf(`${fill}${String.fromCodePoint(0x1f600)}b`, undefined, undefined);
+
+    Assert.areEqual(Resources.formatClaudeAskReason(fill), reason);
   }
 
   @TestMethod

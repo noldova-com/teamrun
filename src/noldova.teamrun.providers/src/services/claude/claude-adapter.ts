@@ -953,13 +953,17 @@ export class ClaudeAdapter implements IProviderAdapter {
     const said = Object.isUndefined(decisionReason) ? null : ClaudeAdapter.plainOf(decisionReason);
     if (!Object.isNull(said))
       reasons.push(Resources.formatClaudeAskReason(said));
-    return reasons.length === 0 ? null : reasons.join(" ");
+    return reasons.length === 0 ? null : ClaudeAdapter.cutOf(reasons.join(" "));
   }
 
   private static plainOf(text: string): string | null {
-    const plain = text.replace(Resources.terminalEscapes, String.empty).replace(Resources.controlCharacters, " ").replace(Resources.spaceRuns, " ").trim()
-      .slice(0, Resources.maximumSummaryLength);
+    const plain = text.replace(Resources.terminalEscapes, String.empty).replace(Resources.controlCharacters, " ").replace(Resources.spaceRuns, " ").trim();
     return plain.length === 0 ? null : plain;
+  }
+
+  private static cutOf(text: string): string {
+    const cut = text.slice(0, Resources.maximumSummaryLength);
+    return cut.isWellFormed() ? cut : cut.slice(0, -1);
   }
 
   private static mcpServerOf(toolName: string): string | null {
