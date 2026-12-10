@@ -18,6 +18,8 @@ import {
   AcpAgentIdParams,
   AcpAgentListing,
   AcpLocalCommandAddParams,
+  ApiKey,
+  ApiKeyVendor,
   Approval,
   ApprovalKind,
   ApprovalListParams,
@@ -277,6 +279,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.initialize();
     expect([...context.events].sort()).toEqual([
+      "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.messageCreated", "teamrun.messageSendAbandoned",
       "teamrun.messageSending", "teamrun.messageUpdated",
@@ -5282,6 +5285,56 @@ describe("ChatStoreService", () => {
     expect(await store.saveSharedMcpSecret("docs", "KEY", "one", t => reported.push(t))).toBe(false);
 
     expect(reported).toEqual(["broken"]);
+  });
+
+  it("keeps unread API keys unread on a removal and lists a key it adds or renames before any read", async () => {
+    const work = new ApiKey("k1", ApiKeyVendor.Anthropic, "Work", "2026-12-09T10:00:00.000Z", "2026-12-09T10:00:00.000Z");
+    const office = new ApiKey("k1", ApiKeyVendor.Anthropic, "Office", "2026-12-09T10:00:00.000Z", "2026-12-09T11:00:00.000Z");
+    context.answer(MethodName.ApiKeyRemove, () => null).answer(MethodName.ApiKeyCreate, () => work.toJson())
+      .answer(MethodName.ApiKeyRename, () => office.toJson());
+    const reported: string[] = [];
+
+    expect(await store.removeApiKey("k0", t => reported.push(t))).toBe(true);
+    expect(store.apiKeys()).toBeNull();
+    expect(await store.renameApiKey("k1", "Office", t => reported.push(t))).toBe(true);
+    expect(Required.of(store.apiKeys()).map(t => t.label)).toEqual(["Office"]);
+    store.dispose();
+    store = new ChatStoreService(context);
+    expect(await store.createApiKey(ApiKeyVendor.Anthropic, "Work", "placeholder-value-not-a-key", t => reported.push(t))).toBe(true);
+
+    expect([Required.of(store.apiKeys()).map(t => t.label), reported]).toEqual([["Work"], []]);
+  });
+
+  it("lists the API keys again when they change only once it has read them, and keeps them when that read fails", async () => {
+    const work = new ApiKey("k1", ApiKeyVendor.Anthropic, "Work", "2026-12-09T10:00:00.000Z", "2026-12-09T10:00:00.000Z");
+    let listed: readonly ApiKey[] = [];
+    context.answer(MethodName.ApiKeyList, () => listed.map(t => t.toJson()));
+    await store.initialize();
+
+    context.emit(EventName.ApiKeysChanged, null);
+    expect(context.count(MethodName.ApiKeyList)).toBe(0);
+    await store.listApiKeys();
+    listed = [work];
+    context.emit(EventName.ApiKeysChanged, null);
+    await Wait.until(() => expect(Required.of(store.apiKeys()).map(t => t.label)).toEqual(["Work"]));
+    context.disconnect(MethodName.ApiKeyList, "gone");
+    context.emit(EventName.ApiKeysChanged, null);
+
+    await Wait.until(() => expect(context.count(MethodName.ApiKeyList)).toBe(3));
+    expect(Required.of(store.apiKeys()).map(t => t.label)).toEqual(["Work"]);
+  });
+
+  it("reports a refused API key, not the runtime's failure to remove its value, and another removal failure in its place", async () => {
+    context.fail(MethodName.ApiKeyCreate, "The key is taken.");
+    context.secretStore.removalRefusal = "The keyring is locked.";
+    const reported: string[] = [];
+
+    expect(await store.createApiKey(ApiKeyVendor.Anthropic, "Work", "placeholder-value-not-a-key", t => reported.push(t))).toBe(false);
+    context.secretStore.removalRefusal = null;
+    vi.spyOn(context.secrets, "removeAsync").mockRejectedValue(new Error("broken"));
+    expect(await store.createApiKey(ApiKeyVendor.Anthropic, "Work", "placeholder-value-not-a-key", t => reported.push(t))).toBe(false);
+
+    expect(reported).toEqual(["The key is taken.", "broken"]);
   });
 
   it("prepares and discards attachments through the runtime part", async () => {

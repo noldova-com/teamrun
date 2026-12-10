@@ -1294,6 +1294,16 @@ export declare enum MethodName {
    * `InvalidArgument`.
    */
   SharedMcpSecretSet = "SharedMcpSecretSet",
+  /** Lists the API keys, as `ApiKey`s; never their values. */
+  ApiKeyList = "ApiKeyList",
+  /** Adds an API key the window saved in the secret store, with `ApiKeyCreateParams`; only the main process may call it. */
+  ApiKeyCreate = "ApiKeyCreate",
+  /** Renames an API key, with `ApiKeyRenameParams`. */
+  ApiKeyRename = "ApiKeyRename",
+  /** Removes an API key, with `ApiKeyIdParams`: its value leaves the secret store and the providers using it go back to their own sign-in. */
+  ApiKeyRemove = "ApiKeyRemove",
+  /** Chooses an API key for a provider, or none, with `ProviderApiKeySetParams`. */
+  ProviderApiKeySet = "ProviderApiKeySet",
   /**
    * Starts the OAuth sign-in of a shared HTTP MCP server that signs in: TeamRun finds the server's authorization server from its `401`, registers
    * itself there when it has no client yet, and answers the address the person opens in the browser, with PKCE and a one-use local redirect, or no address
@@ -1445,6 +1455,8 @@ export declare enum EventName {
 
   /** The list of kinds changed: an ACP agent or a local ACP command was added or removed. */
   ProviderKindsChanged = "ProviderKindsChanged",
+  /** The API keys were added, renamed or removed. */
+  ApiKeysChanged = "ApiKeysChanged",
   /**
    * A provider's sign-in has a page to open in the browser; the window that started the
    * sign-in opens it. Payload: `SignInLinkPayload`.
@@ -3629,6 +3641,18 @@ export declare class Resources {
   public static readonly environmentVariablePattern: RegExp;
   /** A saved secret's reference in Noldova Desktop's secret store: `teamrun.mcpSecret` and 32 lowercase hexadecimal digits. */
   public static readonly sharedMcpSecretReferencePattern: RegExp;
+  /** An API key's reference in Noldova Desktop's secret store: `teamrun.apiKey` and 32 lowercase hexadecimal digits. */
+  public static readonly apiKeyReferencePattern: RegExp;
+  /** Why an API key's reference was refused. */
+  public static readonly invalidApiKeyReference: string;
+  /** Why an API key's vendor was refused. */
+  public static readonly invalidApiKeyVendor: string;
+  /** Name of an API key's vendor field: `vendor`. */
+  public static readonly vendorField: string;
+  /** Name of the field naming an API key: `apiKeyId`. */
+  public static readonly apiKeyIdField: string;
+  /** Name of a provider descriptor's field naming the vendor whose API key its tool takes: `apiKeyVendor`. */
+  public static readonly apiKeyVendorField: string;
   public static readonly sharedMcpSignInReferencePattern: RegExp;
   public static readonly aboutField: string;
   public static readonly notCheckedField: string;
@@ -6473,6 +6497,12 @@ export declare class Provider {
   public readonly binaryPath: string | null;
 
   /**
+   * The id of the `ApiKey` the provider runs on, passed only to its own processes, or `null` for its own sign-in; a provider stored before the field
+   * existed has none.
+   */
+  public readonly apiKeyId: string | null;
+
+  /**
    * Initializes the provider.
    * @param id Unique identifier.
    * @param kind Id of the registered kind; must not be blank.
@@ -6488,8 +6518,9 @@ export declare class Provider {
    * @param enabled `true` while the provider may start replies; `true` by default.
    * @param ownMcpServers Whether the provider's own MCP servers reach its sessions; `false` by default.
    * @param binaryPath Absolute path of the server the person chose, or `null`, the default, for none.
+   * @param apiKeyId The id of the API key the provider runs on, or `null`, the default, for its own sign-in.
    * @throws ArgumentException when the id, provider, label, profile directory, or creation timestamp
-   * is blank, or a given `binaryPath` is blank.
+   * is blank, or a given `binaryPath` or `apiKeyId` is blank.
    */
   public constructor(
     id: string,
@@ -6504,7 +6535,8 @@ export declare class Provider {
     createdAt: string,
     enabled?: boolean,
     ownMcpServers?: boolean,
-    binaryPath?: string | null);
+    binaryPath?: string | null,
+    apiKeyId?: string | null);
 
   /**
    * Reads a provider from untrusted JSON.
@@ -6540,6 +6572,14 @@ export declare class Provider {
    * @throws ArgumentException when a given `binaryPath` is blank.
    */
   public withBinaryPath(binaryPath: string | null): Provider;
+
+  /**
+   * Returns a copy that runs on another API key, or on its own sign-in; another key clears the last check, which was of the sign-in it ran on before.
+   * @param apiKeyId The id of the chosen API key, or `null` for none.
+   * @returns This provider when the key is the same; otherwise the copy.
+   * @throws ArgumentException when a given `apiKeyId` is blank.
+   */
+  public withApiKey(apiKeyId: string | null): Provider;
 
   /**
    * Returns a copy carrying the outcome of a sign-in check, enabled as this provider is.
@@ -6751,6 +6791,11 @@ export declare class ProviderKind {
   public readonly sessionsChecked: boolean;
 
   /**
+   * The vendor whose API key the kind's tool can run on, such as `Anthropic` for Claude, or `null` when it takes none.
+   */
+  public readonly apiKeyVendor: ApiKeyVendor | null;
+
+  /**
    * Initializes a provider descriptor.
    * @param id The registered id, such as `codex`.
    * @param displayName The name shown to the user.
@@ -6776,7 +6821,9 @@ export declare class ProviderKind {
    * @param reportsLimits Whether TeamRun reads the kind's usage limits; `false` by default.
    * @param carriesSessions Whether a session of the kind goes on under another of its accounts; `true` by default, until a check says otherwise.
    * @param sessionsChecked Whether `carriesSessions` was checked rather than assumed; `false` by default.
-   * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank.
+   * @param apiKeyVendor The vendor whose API key the kind's tool can run on; `null` by default.
+   * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
+   * `apiKeyVendor` isn't an `ApiKeyVendor`.
    */
   public constructor(
     id: string,
@@ -6796,7 +6843,8 @@ export declare class ProviderKind {
     choosesServerPath?: boolean,
     reportsLimits?: boolean,
     carriesSessions?: boolean,
-    sessionsChecked?: boolean);
+    sessionsChecked?: boolean,
+    apiKeyVendor?: ApiKeyVendor | null);
 
   /**
    * `true` when a reply can continue an earlier native session: from the Resume cell when the kind has `abilities`, where only can't and
@@ -6837,7 +6885,8 @@ export declare class ProviderKind {
    * `supportsSignInCheck`, and optionally `supportsFork`,
    * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits` and `sessionsChecked` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
-   * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount` and the `abilities` object (each `null` when absent).
+   * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
+   * and `apiKeyVendor` (each `null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The provider descriptor.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -6849,8 +6898,98 @@ export declare class ProviderKind {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
-   * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions` and `sessionsChecked`.
+   * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked` and
+   * `apiKeyVendor`.
    */
+  public toJson(): JsonObject;
+}
+
+/** A vendor whose API keys TeamRun keeps. */
+export declare enum ApiKeyVendor {
+  /** Anthropic, whose keys Claude Code takes. */
+  Anthropic = "Anthropic",
+  /** OpenAI. */
+  OpenAI = "OpenAI",
+  /** Google. */
+  Google = "Google"
+}
+
+/**
+ * An API key TeamRun keeps: its name and vendor. Its value stays in Noldova Desktop's secret store and leaves the runtime only in the environment of
+ * the processes of a provider that runs on it.
+ */
+export declare class ApiKey {
+  /** The key's id. */
+  public readonly id: string;
+  /** Its vendor. */
+  public readonly vendor: ApiKeyVendor;
+  /** The name the person gave it. */
+  public readonly label: string;
+  /** When it was added. */
+  public readonly createdAt: string;
+  /** When it was last renamed, or added. */
+  public readonly updatedAt: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank id, label or time, or a vendor that isn't an `ApiKeyVendor`. */
+  public constructor(id: string, vendor: ApiKeyVendor, label: string, createdAt: string, updatedAt: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKey;
+  /** Returns the wire representation, with `id`, `vendor`, `label`, `createdAt` and `updatedAt`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyCreate`: the key's vendor, its name, and the reference the window saved its value under. */
+export declare class ApiKeyCreateParams {
+  /** The key's vendor. */
+  public readonly vendor: ApiKeyVendor;
+  /** Its name. */
+  public readonly label: string;
+  /** Where its value is in the secret store, matching `Resources.apiKeyReferencePattern`. */
+  public readonly reference: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for an unknown vendor, a blank label or a reference of another form. */
+  public constructor(vendor: ApiKeyVendor, label: string, reference: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyCreateParams;
+  /** Returns the wire representation, with `vendor`, `label` and `reference`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyRename`: the key and its new name. */
+export declare class ApiKeyRenameParams {
+  /** The key's id. */
+  public readonly apiKeyId: string;
+  /** Its new name. */
+  public readonly label: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank key or label. */
+  public constructor(apiKeyId: string, label: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyRenameParams;
+  /** Returns the wire representation, with `apiKeyId` and `label`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyRemove`: the key. */
+export declare class ApiKeyIdParams {
+  /** The key's id. */
+  public readonly apiKeyId: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank key. */
+  public constructor(apiKeyId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyIdParams;
+  /** Returns the wire representation, with `apiKeyId`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ProviderApiKeySet`: the provider and the key it runs on, or `null` for its own sign-in. */
+export declare class ProviderApiKeySetParams {
+  /** The provider's id. */
+  public readonly providerId: string;
+  /** The key's id, or `null`. */
+  public readonly apiKeyId: string | null;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank provider or a blank given key. */
+  public constructor(providerId: string, apiKeyId: string | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ProviderApiKeySetParams;
+  /** Returns the wire representation, with `providerId` and `apiKeyId`. */
   public toJson(): JsonObject;
 }
 

@@ -780,6 +780,9 @@ export class Resources {
   public static readonly fetchedAtField: string = "fetchedAt";
   public static readonly environmentField: string = "environment";
   public static readonly referenceField: string = "reference";
+  public static readonly vendorField: string = "vendor";
+  public static readonly apiKeyIdField: string = "apiKeyId";
+  public static readonly apiKeyVendorField: string = "apiKeyVendor";
   public static readonly setField: string = "set";
   public static readonly onField: string = "on";
   public static readonly grantIdField: string = "grantId";
@@ -794,6 +797,7 @@ export class Resources {
   public static readonly secretQueryNamePattern: RegExp = /key|token|secret|passw(?:or)?d|auth|credential|signature/i;
   public static readonly authorizationHeaderName: string = "authorization";
   public static readonly sharedMcpSecretReferencePattern: RegExp = /^teamrun\.mcpSecret[0-9a-f]{32}$/;
+  public static readonly apiKeyReferencePattern: RegExp = /^teamrun\.apiKey[0-9a-f]{32}$/;
   public static readonly sharedMcpSignInReferencePattern: RegExp = /^teamrun\.mcpSignIn[0-9a-f]{32}$/;
   public static readonly invalidSharedMcpServerName: string =
     "A shared MCP server's name is 1 to 64 characters: a lowercase letter, then lowercase letters, digits, - or a single _ before one of them, and never teamrun.";
@@ -815,6 +819,8 @@ export class Resources {
   public static readonly invalidSharedMcpTeammateSetting: string = "A teammate's kept setting is On or Off; As its provider is kept as no setting.";
   public static readonly invalidSharedMcpSetting: string = "A teammate's setting is AsProvider, On or Off.";
   public static readonly invalidSharedMcpSecretReference: string = "A saved secret's reference is teamrun.mcpSecret followed by 32 lowercase hexadecimal digits.";
+  public static readonly invalidApiKeyReference: string = "An API key's reference is teamrun.apiKey followed by 32 lowercase hexadecimal digits.";
+  public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic, OpenAI or Google.";
   public static readonly duplicateSharedMcpSecret: string = "A shared MCP server keeps one saved secret per variable, each under its own reference.";
   public static readonly sharedMcpSecretOfUnnamedVariable: string = "A shared MCP server keeps a saved secret only for a variable it names.";
   public static readonly invalidSharedMcpSignInUrl: string = "A sign-in's address is an http or https address.";

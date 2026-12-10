@@ -517,6 +517,24 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The part's connection turns foreign keys on, whatever the host does.
 - TeamRun doesn't open a provider's credentials file or ask for its token, and stores no provider's sign-in: the provider's tool keeps its sign-in, and a sign-in check asks that tool.
   The one exception is the values a person types into a local ACP command's variables, which are kept in the system's secret store and passed only to that command.
+- API keys: Settings, API keys lists, adds, renames and removes keys by vendor (Anthropic, OpenAI, Google), and a provider whose tool takes one can be set to sign in with a key of its vendor instead of its own sign-in.
+  A kind names that vendor as `ProviderKind.apiKeyVendor`; Claude Code's is Anthropic, and the other kinds take none yet.
+  The window saves a key's value in Noldova Desktop's module secrets under a new name, `teamrun.apiKey` and 32 hex digits, and sends `ApiKeyCreate` only the vendor, the name and that reference; a refused create removes the value again (`ChatStoreService.createApiKey`).
+  The window never reads a value back and shows each key masked, with the providers that use it.
+  The `apiKeys` table keeps each key's id, vendor, name, times and secret reference, never its value (`ApiKeysMigration`); a provider's row keeps only `apiKeyId`, and `ProviderApiKeySet` refuses a key of another vendor or a kind that takes none.
+  `ApiKeyCreate`, `ApiKeyRename`, `ApiKeyRemove` and `ProviderApiKeySet` come only from the app's main process, as `SharedMcpSecretSet` does, so an agent's tool or the command line can't point a provider at a key, rename one or remove one.
+  Removing a key clears it from every provider that used it, then deletes its row and its secret; a secret that can't be removed is logged by the key's name.
+  `ApiKeyStore` reads a provider's key from the secret store, and Claude's adapter never puts it in Claude Code's environment or on a command line, since everything Claude Code starts inherits its environment: Bash commands, hooks and the person's own MCP servers.
+  Instead, each of that provider's own Claude Code processes (its sign-in check, model listing, plan usage and turns; sign-out takes no key) gets Claude Code's `apiKeyHelper` setting through `--settings`, from `ClaudeKeyCommand`.
+  The helper is TeamRun's own script, `print-claude-key.js` in the app's folder, run by TeamRun's runtime as Node with the port of `ClaudeKeyServer` and the path of an owner-only file that holds a token for that one process.
+  The token files sit in `keys/claude` under TeamRun's data folder, which only the person's account can read on every system wherever the temporary folder points; the key server makes that folder owner-only and clears the token folders a crashed run left there when it starts.
+  `ClaudeKeyServer` listens on 127.0.0.1 only, answers only a granted token (with the loopback host and no origin), reads that grant's provider's key from the secret store at that moment, and drops the token and its file when the process ends, so the token reads nothing afterwards; the token is never logged, and no other provider's process gets a grant.
+  Claude Code runs the helper through sh, and on Windows through cmd.exe, so the command sets `ELECTRON_RUN_AS_NODE` the way that shell does.
+  What this doesn't stop: a command Claude Code runs in the same turn can run the helper itself and print the key, since it runs as the same user while the process lives.
+  Claude Code's `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, which reads the key once from a pipe, would close that gap on Linux and macOS (#837), once Noldova Desktop can pass a process an extra pipe.
+  A provider's chat is reused only with the same `apiKeyId`, so a change of key starts a new process.
+  A key that is missing from the secret store or can't be read makes the sign-in check an error that says so, and a turn fails with the same message before anything starts.
+  With a key, `claude auth status --json` reports Claude Code signed in by API key, so Providers shows the provider running on that key; the check doesn't call the vendor's API, so a key the vendor refuses shows only when a turn fails.
   The provider's row in `teamrun.sqlite` keeps the answer, as `authStatus` and `identity`:
 
   | Kind | How the check asks | `identity` holds |
@@ -2004,7 +2022,8 @@ Antigravity's ACP server 1.3.0 names it in `_meta.mcp` as `server` and `tool`, b
   The chat's own row menu in the sidebar has no such item, since the window loads a chat's members only once the chat is open.
   The history shows a divider, `SessionResetNote` read from the note's payload, as a line between two rules: "Alice's context reset by Bob · 2:14 PM", "The default teammate's" for the default teammate, "by you" for the person, and the time as Angular's `shortTime` in the window's locale; the messages before it stay as they were.
 
-- `teamrun_list_teammates`, like `list-teammates`, gives each teammate its id, name and role; its kind; its provider's id, label, email or user name, plan and organization, never a credential, a token or the profile folder, or none for a deleted provider; its model and effort; its context window, the chosen one or `null` for the provider's own, with its model's bounds (presets, minimum and maximum) from the provider's model catalog, or `null` where the model reports none or the catalog can't be read; the chats it is in, by id and title; whether it is answering now; and its usage.
+- `teamrun_list_teammates`, like `list-teammates`, gives each teammate its id, name and role; its kind; its provider's id, label, email or user name, plan and organization, never a credential, a token or the profile folder, or none for a deleted provider; its model and effort; its context window, the chosen one or `null` for the provider's own, with its model's bounds (presets, minimum and maximum) from the provider's model catalog, or `null` where the model reports none or the catalog can't be read; the chats it is in, by id and title; whether it is answering now; its usage; and its unit and manager in each organization.
+  `teamrun_list_teammates` lists only the organizations the calling teammate is placed in, as `teamrun_read_organization` reads only those, so a teammate outside an organization doesn't learn its people and managers: the tool passes the caller's id from the call's scope as the command's `caller` value, which no argument sets; `list-teammates`, the person's, lists every organization.
   Usage is, per chat, the latest reply's input and output tokens, cost and context use from `teamrun.teammateUsageList`, and its provider's plan windows from `teamrun.planUsageList`, joined on the provider's id and kind.
   A reply counts only while it is in the teammate's current session in that chat, so a provider change, which starts a new session, leaves the chat with no usage until the new session reports its own.
   A figure the provider doesn't report is left out, never estimated, and a teammate with no report has no usage.
@@ -2016,6 +2035,7 @@ Antigravity's ACP server 1.3.0 names it in `_meta.mcp` as `server` and `tool`, b
   - The answer to a permission request is held to the same rule, through `MainProcessMethod`, once TeamRun answers them as the permissions module.
   - A teammate's permission mode, a chat's Plan first, a plan's approval, the chat's responder, the default teammate and the composer's default are the person's too, through `MainProcessMethod`: `teamrun.chatSetMemberMode`, `teamrun.chatSetPlanFirst`, `teamrun.messageApprovePlan`, `teamrun.chatResponderSet`, `teamrun.defaultTeammateSet` and `teamrun.composerDefaultSave` always, and `teamrun.teammateCreate` and `teamrun.teammateUpdate` when they set `mode`.
     The change tools never set a mode, so they still create and update teammates through their permission card.
+    `teamrun_update_teammate` clears a mode only when it moves the teammate to another provider, whose modes differ, and its card then shows "Permission mode: back to the default" when the teammate had one; naming the teammate's own provider changes no mode or context window, and no speed unless a model is given too.
   - A send, or a waiting message added or edited, from any client but the window's process can't raise the mode its reply runs in: through `RequestedModeMethod`, Core refuses any requested mode as `Unauthorized` unless the same provider kind and mode are the chat's chosen responder's or the default teammate's, with or without a sender token.
     Modes that act without asking aren't only the unrestricted ones, such as Claude's Accept edits and Auto or Antigravity's Auto Edit, and a provider reports no order among its modes, so only a mode the person already chose passes.
     The command line sends with the default teammate's own mode, so its sends still pass.
@@ -2560,7 +2580,9 @@ The technical detail behind each one follows, by provider, where the person's te
 - Pi, "Show the signed-in account": `pi auth check` names only the provider and the kind of sign-in, and RPC has no account command.
 - Pi, "Follow and stop background commands": its PR read Pi 1.4.0's source.
 - Pi, "TeamRun's tools in a turn": TeamRun's extension adds TeamRun's MCP server over HTTP with `pi.registerMcpServer`, as a `direct` server.
-  It reads the address and token from `TEAMRUN_PI_TOOLS_URL` and `TEAMRUN_PI_TOOLS_TOKEN` in the environment of `pi --mode rpc`.
+  It reads the address and token from `TEAMRUN_PI_TOOLS_URL` and `TEAMRUN_PI_TOOLS_TOKEN` in the environment of `pi --mode rpc`, then deletes both from Pi's `process.env`.
+  So Pi's shell, the processes it starts and the person's own MCP servers can't call TeamRun's tools past Pi's `tool_call` gate.
+  `TEAMRUN_SENDER_TOKEN` stays, as in every provider's shell, since the `teamrun` command line sends as the turn with it.
   Every Pi TeamRun starts gets both, empty for a turn without TeamRun's tools, so a Pi never takes the server of a TeamRun whose turn started this one.
   A kept Pi keeps its kept token, which the chat's next turn adopts, and the token is revoked when that Pi closes or fails to start.
   Its tool calls go through the extension's `tool_call` gate like any other tool.

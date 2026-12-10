@@ -61,6 +61,7 @@ import type {
   IOutsideMessages,
   IPermissionAsker,
   IProjectsService,
+  IProviderApiKeys,
   IProvidersService,
   IRunningCommand,
   IRememberedAppGrants,
@@ -263,9 +264,10 @@ export interface IProviderKindRegistryFactory {
    * @param dataDirectory The module's folder, where the providers keep their profiles.
    * @param starter Starts the providers' programs.
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
+   * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
    * @returns The registry.
    */
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
@@ -665,6 +667,8 @@ export declare class Resources {
   public static readonly pendingValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly providerIdValue: string;
+  /** The command value that carries the calling teammate's id to `teamrun.listTeammates`: "caller". */
+  public static readonly callerValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly messageIdValue: string;
   /** The command-line value a tool argument becomes. */
@@ -1190,6 +1194,8 @@ export declare class Resources {
   /** A permission request detail's label, which the person sees. */
   public static readonly speedLabel: string;
   /** A permission request detail's label, which the person sees. */
+  public static readonly modeLabel: string;
+  /** A permission request detail's label, which the person sees. */
   public static readonly contextWindowLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly organizationLabel: string;
@@ -1217,6 +1223,8 @@ export declare class Resources {
   public static readonly noLeadValue: string;
   /** The Provider detail's value when the teammate's provider was deleted and the change keeps it: "No provider". */
   public static readonly noProviderValue: string;
+  /** The Permission mode detail's value when a move to another provider puts the teammate's mode back to the provider's default: "back to the default". */
+  public static readonly defaultModeValue: string;
   /** The `Stale` failure's message when what the person allowed changed before TeamRun acted: "What the person allowed changed before TeamRun acted, so nothing changed." */
   public static readonly changedBeforeAllowed: string;
   /** A change tool's refusal of a change its caller's reply couldn't record: "A teammate can't delete the chat it is answering in, since its reply couldn't record the result." */
@@ -1356,6 +1364,11 @@ export declare class Resources {
    * Where Claude Code's downloads are staged, under the data folder; Claude Code's own setup puts it in its own place.
    */
   public static readonly claudeInstallSegments: readonly string[];
+  /**
+   * Where Claude Code's key token folders go, under the data folder, which only the person's account can read; leftovers are cleared when the
+   * key server starts.
+   */
+  public static readonly claudeKeySegments: readonly string[];
   /**
    * Where Copilot's versions are installed on Windows, under the data folder; elsewhere it goes in `~/.local/bin`.
    */
@@ -1887,17 +1900,23 @@ export declare class TeamRunTool {
    * @param command The command's name.
    * @param values Which command value each argument becomes, by argument name; none by default.
    * @param defaults The command values given when an argument is left out; none by default.
+   * @param callerValue The command value that carries the calling teammate's id, which the call's scope gives and no argument
+   * can set; none by default.
    */
   public constructor(descriptor: IToolDescriptor, command: string, values?: ReadonlyMap<string, string>,
-    defaults?: Readonly<Record<string, JsonValue>>);
+    defaults?: Readonly<Record<string, JsonValue>>, callerValue?: string | null);
+
+  /** Whether the command takes the calling teammate's id, so a call needs a teammate's scope. */
+  public get takesCaller(): boolean;
 
   /**
    * The command's values for a call's arguments: the defaults, then each argument the call gives, except a `false` flag, which
-   * the command takes as unset.
+   * the command takes as unset, then, when the tool takes a caller, the caller's id, or an empty text for a call with no teammate.
    * @param input The call's checked arguments.
+   * @param caller The calling teammate's id, or `null`; ignored unless the tool takes a caller. `null` by default.
    * @returns The values.
    */
-  public toValues(input: JsonObject): Record<string, JsonValue>;
+  public toValues(input: JsonObject, caller?: string | null): Record<string, JsonValue>;
 }
 
 /**
@@ -3571,9 +3590,11 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param dataDirectory The folder Grok's and Antigravity's default profiles live under, with Copilot's work folder and the Antigravity server TeamRun installs.
    * @param starter Starts the providers' programs.
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
+   * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
    * @returns The registry.
    */
-  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
+    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.
