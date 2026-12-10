@@ -481,13 +481,14 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.otherChatMessages");
   });
 
-  it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {
+  it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100 or Unlimited, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {
     const limit = settings.settings.find(t => t.name === "teamrun.chainHopLimit");
 
     expect([limit?.title, limit?.type, limit?.default, limit?.locality, limit?.page, limit?.group])
-      .toEqual(["Teammate hand-offs", { kind: "Number", minimum: 0, maximum: 100, step: 1 }, 4, "Shared", "TeamRun", "Replies"]);
+      .toEqual(["Teammate hand-offs", { kind: "Number", minimum: 0, maximum: 100, step: 1, unlimited: true }, 4, "Shared", "TeamRun", "Replies"]);
     expect(limit?.description).toContain("How deep work may pass from your message");
     expect(limit?.description).toContain("stays at its own depth");
+    expect(limit?.description).toContain("Unlimited stops no hand-off for depth, and Teammate turns still ends a chain that runs too long.");
   });
 
   it("declares the teammate turn limit right after the hand-off limit, a whole number from 1 to 500, 50 by default, counting the turns that follow one another from the person's message", () => {

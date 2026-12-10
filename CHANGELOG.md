@@ -20,7 +20,9 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Unlimited hand-offs:** Settings › TeamRun › Teammate hand-offs offers Unlimited besides a number, so a lead and its reports can pass work and questions back and forth with no depth limit; Teammate turns still stops teammates that keep sending each other work, and 0 still means a teammate starts no one (#743).
 - **Organization:** a chat placed under a teammate or a department shows under it in the Organizations tree, newest first, and no longer in Chats, its project or Pinned; it opens from its row there, and its menu has no Pin (#298).
+- **Hidden characters on permission cards:** a permission card shows a tab, a bidirectional control such as U+202E and any other control or invisible formatting character in a detail's value escaped, as `\t` or `\u{202E}`, so a command or commit message reads as it runs (#388).
 - **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.
   The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).
 - **Messages from other chats:** a message a teammate sends from another chat and a reply that brings back work sent to another chat now look alike, under one line naming the teammates, the chat they come from as a link, and a chevron.
@@ -33,6 +35,7 @@ The pull request that then names the version here on `main` also adds the releas
 - **Code block runs:** after a chat moves, or a folder is attached or detached, the next Run of a reply's code block runs in the chat's current folder, not in the terminal an earlier Run left in its old one (#41).
 - **Organization:** a message a lead with a unit of its own sends to one of its reports is drawn from the lead's card down to that report, not from your card around the outside of the chart (#741).
 - **ACP terminals:** a command an ACP agent runs in TeamRun's terminal no longer copies all its kept output on every chunk it prints, so a noisy build no longer slows TeamRun; the output kept and its cut are as before (#58).
+- **Claude at shutdown:** a Claude chat that was still starting when TeamRun shut down could go on to start Claude Code, which then ran with nothing to stop it; such a chat now ends with the shutdown and starts nothing (#56).
 - **Codex and Pi:** a Codex app-server or Pi that writes a message over 16 MiB is stopped with that reason, as an ACP agent is, so it no longer grows TeamRun's memory without end, and Pi no longer copies all it has buffered on every chunk (#60).
 
 ## 0.0.19
