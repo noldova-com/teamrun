@@ -836,8 +836,8 @@ describe("ProviderDialogComponent", () => {
       new ApiKey("k3", ApiKeyVendor.ModelServer, "Box", SampleData.timestamp, SampleData.timestamp)];
     await create(t => t.answer(MethodName.ProviderKindList, () => [claude.toJson()])
       .answer(MethodName.ApiKeyList, () => keys.map(u => u.toJson()))
-      .answer(MethodName.ProviderUpdate, () => provider.withServerAddress(null).toJson())
-      .answer(MethodName.ProviderApiKeySet, u => provider.withServerAddress(null).withApiKey(ProviderApiKeySetParams.fromJson(u).apiKeyId).toJson()), provider);
+      .answer(MethodName.ProviderUpdate, () => provider.withServerAddress(null).withApiKey(null).toJson())
+      .answer(MethodName.ProviderApiKeySet, u => provider.withApiKey(ProviderApiKeySetParams.fromJson(u).apiKeyId).toJson()), provider);
     const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
     await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
       .toEqual([["", "Its own sign-in"], ["k3", "The API key Box"]]));
@@ -881,8 +881,8 @@ describe("ProviderDialogComponent", () => {
     await submit();
 
     await Wait.until(() => expect(closes).toBe(1));
-    expect(context.methods.filter(t => t.endsWith(MethodName.ProviderApiKeySet) || t.endsWith(MethodName.ProviderUpdate)))
-      .toEqual([MethodName.ProviderApiKeySet, MethodName.ProviderUpdate].map(t => FakeWindowPartContext.qualify(t)));
+    const saves = [MethodName.ProviderApiKeySet, MethodName.ProviderUpdate].map(t => FakeWindowPartContext.qualify(t));
+    expect(context.methods.filter(t => saves.includes(t))).toEqual(saves);
     expect([ProviderApiKeySetParams.fromJson(context.parametersOf(MethodName.ProviderApiKeySet)).apiKeyId,
       ProviderUpdateParams.fromJson(context.parametersOf(MethodName.ProviderUpdate)).serverAddress]).toEqual([null, "http://192.168.1.20:8080"]);
   });
