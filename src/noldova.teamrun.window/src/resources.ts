@@ -98,6 +98,7 @@ export class Resources {
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
   public static readonly noteLineTimeFormat: string = "shortTime";
+  public static readonly sessionCompactedSummaryLabel: string = "TeamRun's summary";
   public static readonly resetSessionLabel: string = "Reset session";
   public static readonly removeMemberLabel: string = "Remove from chat";
   public static readonly chatSettingsLabel: string = "Model and effort";
@@ -2280,6 +2281,10 @@ export class Resources {
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
     const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
     return `${by ?? "You"} ${what} · ${time}`;
+  }
+
+  public static formatSessionCompactedLine(teammate: string | null, time: string): string {
+    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {

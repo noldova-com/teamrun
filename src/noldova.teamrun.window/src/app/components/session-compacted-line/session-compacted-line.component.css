@@ -1,0 +1,62 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-teamrun-column-side: max(calc(var(--nol-space-4) * 2), calc((100cqw - 55rem) / 2));
+
+  display: block;
+  max-width: 55rem;
+  margin-inline: var(--nol-teamrun-column-side) calc(var(--nol-teamrun-column-side) - (100cqw - 100%));
+}
+
+.nol-teamrun-session-compacted-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-3);
+  margin: 0;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  user-select: text;
+}
+
+.nol-teamrun-session-compacted-line::before,
+.nol-teamrun-session-compacted-line::after {
+  flex: 1 1 0;
+  min-width: var(--nol-space-4);
+  border-block-start: var(--nol-border-width) solid var(--nol-border);
+  content: "";
+}
+
+.nol-teamrun-session-compacted-text {
+  flex: none;
+  max-width: 80%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.nol-teamrun-session-compacted-summary {
+  margin-block-start: var(--nol-space-1);
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  text-align: center;
+}
+
+.nol-teamrun-session-compacted-toggle {
+  cursor: pointer;
+}
+
+.nol-teamrun-session-compacted-summary-text {
+  margin-block: var(--nol-space-2) 0;
+  color: var(--nol-text);
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

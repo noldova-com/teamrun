@@ -1,0 +1,15 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<p class="nol-teamrun-session-compacted-line" role="separator" [attr.aria-label]="text()">
+  <span class="nol-teamrun-session-compacted-text" [id]="labelId()">{{ text() }}</span>
+</p>
+<details class="nol-teamrun-session-compacted-summary">
+  <summary class="nol-teamrun-session-compacted-toggle">{{ resources.sessionCompactedSummaryLabel }}</summary>
+  <p class="nol-teamrun-session-compacted-summary-text">{{ note().summary }}</p>
+</details>

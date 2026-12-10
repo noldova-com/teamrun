@@ -250,6 +250,13 @@ A turn whose context is full fails with a line that names the provider and asks 
 A message whose text, without its mentions, is exactly `/compact`, with no files, asks each teammate it goes to, or the chat's default provider, to compact its resumed session instead of taking a prompt, so "@Codex /compact" compacts only Codex's.
 When there is no session to resume, or the session can't be resumed, the reply says there's no session to compact, and nothing runs.
 
+A local model server compacts nothing on its own, so TeamRun compacts a Local models teammate's session itself.
+After a turn whose context reaches 85% of the model's context length, or that length less 16,000 tokens when that is lower, TeamRun asks the model for a summary of the chat so far in a turn of its own, without tools.
+The session then keeps its system message, that summary and its latest whole turns, up to 20,000 tokens or a quarter of the context length, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · 6:40 PM", with "TeamRun's summary" under it to open the summary.
+When the server reports no token counts, TeamRun counts four characters of the chat since the last compaction as one token.
+The next turn waits for the compaction to end, and `/compact` runs it at once.
+TeamRun compacts only for a provider marked as unable to compact on its own, so a provider not yet checked compacts nothing.
+
 | Provider | Reports a compaction with | Reports a full context with | Gets `/compact` as | Known from |
 |---|---|---|---|---|
 | Claude Code | its `compact_boundary` message | `prompt_too_long` | the prompt | its documents and types |

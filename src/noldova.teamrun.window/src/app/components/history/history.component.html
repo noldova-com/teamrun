@@ -25,6 +25,8 @@ LICENSE file in the root directory of this source tree.
         <nol-teamrun-session-reset-line [note]="reset" [labelId]="labelId" />
       } @else if (memberSettingsOf(item); as settings) {
         <nol-teamrun-member-settings-line [note]="settings" [labelId]="labelId" />
+      } @else if (sessionCompactedOf(item); as compacted) {
+        <nol-teamrun-session-compacted-line [note]="compacted" [labelId]="labelId" />
       } @else if (wakeOf(item); as received) {
         <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" />
       } @else {
