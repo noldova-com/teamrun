@@ -1411,6 +1411,7 @@ export declare class Resources {
   public static readonly dataSourceName: string;
   public static readonly databaseFileExtension: string;
   public static readonly foreignKeysStatement: string;
+  public static readonly secureDeleteStatement: string;
   public static readonly requestId: string;
   public static readonly nameSeparator: string;
   public static readonly migrationIdSeparator: string;
@@ -3301,7 +3302,8 @@ export declare class ProviderUpdateMethod implements IMethodHandler {
 
 /**
  * The chat engine's SQL connection over the module's database.
- * It turns on foreign keys, which the chat engine's schema relies on, and runs its work through a `ModuleDatabaseSession`.
+ * It turns on foreign keys, which the chat engine's schema relies on, and secure delete, so SQLite overwrites deleted and replaced content with
+ * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
  */
 export declare class ModuleDatabaseConnection extends SqlConnection {
   /**

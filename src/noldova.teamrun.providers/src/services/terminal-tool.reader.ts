@@ -25,8 +25,9 @@ export class TerminalToolReader {
     parentItemId: string | null = null): TurnDetail {
     const args = TerminalToolReader.objectOf(input);
     const report = result?.report ?? null;
-    const isSecretRefused = !Object.isNull(result) && result.isError && result.text.includes(Resources.terminalAwaitingSecretMark);
-    const command = isSecretRefused ? CoreResources.maskedSecret : TerminalToolReader.commandOf(tool, args);
+    const isMasked = tool === Resources.terminalWriteTool && Object.isString(args?.[Resources.terminalKeysKey])
+      && (Object.isNull(result) || result.isError && result.text.includes(Resources.terminalAwaitingSecretMark));
+    const command = isMasked ? CoreResources.maskedSecret : TerminalToolReader.commandOf(tool, args);
     const terminalTitle = TerminalToolReader.nameOf(report);
     const exitCode = report?.[Resources.terminalExitCodeKey];
     const reported = TerminalToolReader.stringOf(report?.[Resources.terminalStatusKey]);

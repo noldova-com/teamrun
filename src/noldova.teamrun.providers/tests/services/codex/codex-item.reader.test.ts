@@ -371,8 +371,8 @@ export class CodexItemReaderTests {
     const started = reader.readStarted(JsonReader.fromValue({ ...write, status: "inProgress", result: null }));
     reader.readCompleted(JsonReader.fromValue({ ...read, result: { content: [], structuredContent: { terminal_id: "t7", is_awaiting_secret: false } } }));
     const completed = reader.readCompleted(JsonReader.fromValue({ ...write, status: "completed", result: sent }));
-    const later = reader.readStarted(JsonReader.fromValue({ ...write, id: "m9", arguments: { terminal_id: "t7", keys: "ls\r" }, status: "inProgress",
-      result: null }));
+    const later = reader.readCompleted(JsonReader.fromValue({ ...write, id: "m9", arguments: { terminal_id: "t7", keys: "ls\r" }, status: "completed",
+      result: sent }));
 
     Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`, "$ ls\\r\n"]),
       JSON.stringify([started?.text, completed?.text, later?.text]));

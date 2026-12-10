@@ -515,6 +515,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - The engine's tables live in the module's database, and its migrations are the part's Noldova Desktop migrations.
   `DataFolderRead` answers the module's folder, `modules/teamrun` in the data directory, and its database there, `teamrun.sqlite`, as Noldova Desktop keeps them; the command-line client works through the same runtime, so it uses the same folder.
   The part's connection turns foreign keys on, whatever the host does.
+  It also turns on SQLite's `secure_delete`, so content a write deletes or replaces, such as a message's earlier version, is overwritten with zeros rather than left in free pages.
 - TeamRun doesn't open a provider's credentials file or ask for its token, and stores no provider's sign-in: the provider's tool keeps its sign-in, and a sign-in check asks that tool.
   The one exception is the values a person types into a local ACP command's variables, which are kept in the system's secret store and passed only to that command.
 - API keys: Settings, API keys lists, adds, renames and removes keys by vendor (Anthropic, OpenAI, Google), and a provider whose tool takes one can be set to sign in with a key of its vendor instead of its own sign-in.
@@ -1357,7 +1358,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its payload holds the tool, the command, `terminalId`, `terminalTitle`, the name the title shows or `null`, `exitCode` and a `status` of `inProgress` until the result, then `failed` for a failed call or a command Terminal killed, and `completed` otherwise.
   Claude's call, `mcp__teamrun__terminal_run` or `mcp__teamrun__terminal_write`, shows at its tool use and is sent again under the same item id with its result, read from `tool_use_result`'s `structuredContent`, in place of a separate result step.
   Codex's is an `mcpToolCall` item of the `teamrun` server, shown at `item/started` and again at `item/completed`, with its `result`'s `structuredContent`, or its `error`'s message for a failed call.
-  A `terminal_write` that Terminal refused with `terminal.awaitingSecret`, because the terminal waited for a password, shows `••••••••` in place of its keys, since they're likely the secret the agent tried to type.
+  A `terminal_write` shows `••••••••` in place of its keys until its result comes, and then still when Terminal refused it with `terminal.awaitingSecret`, because the terminal waited for a password, since they're likely the secret the agent tried to type.
   So does a write to a terminal whose last report, read from any Terminal tool's result, had `is_awaiting_secret` true, from its first report on, even when Terminal didn't refuse it, so a prompt that ends between the report and the write can't leave the keys shown.
   `TerminalSecrets` keeps those terminals, one per Claude chat, across its turns, and one for Codex's item reader.
 - A module tool's structured fields are for the window, not the agent, except where they hold the whole result.
@@ -1377,7 +1378,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Every other request still asks: Browser's clicks, typing and key presses at any risk, its Medium and High requests, and every other module's Low request.
   The reply's `ReplyRun` pairs a record with the reply's first step not yet paired whose `servedTool` matches and whose `servedInput` matches as canonical JSON, keys in any order, or with any input when the step keeps none; a record whose step hasn't come waits for it, and one that comes after the reply ended is dropped.
   The record's fields merge into the step's payload and stay through the step's later reports, and its image is stored as the step's `storedPath`, as a generated image is.
-  A `browser_type` record whose `element` has `isSecret` true gives its step a `SecretMask` of the typed `text`, so the step's text and payload store `••••••••` wherever that text appears, from that report on.
+  A `browser_type` step stores `••••••••` wherever its typed `text` appears in its text and payload, the tool's names aside, from its first report on, since it isn't known yet whether the field is secret.
+  Only when its record comes and its `element` doesn't have `isSecret` true is the step stored again as reported; a record with `isSecret` true gives the step a `SecretMask` of the text for its later reports, and a step whose record never comes, as when the reply ends first, stays masked.
+  `ReplyRun` keeps each step's report as it came only in memory, to pair it with its record and to store it unmasked then.
   The window titles the step from them, such as `Opened docs.example.com/pricing`, `Clicked "Choose Team"`, `Typed into "Password" · hidden`, `Didn't click "Next" · the page changed before the click, so nothing was clicked` or `Couldn't open intranet.example.org · not an allowed site`, and a step the person denied as `Didn't click an element · you denied it`.
   The step whose call a pending permission card asks for adds `waiting for your answer` after its title, in the kit's muted ToolCall note, as `Clicking "Choose Team" · waiting for your answer`, as the approved browser design draws it.
   The tool session opens each call it serves in the runtime's shared `ServedCalls` under an id of its own, passes that id to the registry as the call's `callId`, and closes it when the call ends.

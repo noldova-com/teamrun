@@ -1489,16 +1489,19 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public storesTheTextAStepTypedIntoASecretFieldMaskedOnceItsRecordComesAndLeavesTextTypedElsewhere(): Promise<void> {
+  public storesTypedTextMaskedFromItsFirstReportUntilARecordSaysItsFieldIsntSecretAndKeepsItMaskedWhenNoRecordComes(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       const secret = { servedTool: "browser_type", servedInput: { ref: "e9", text: "hunter2" } };
       const plain = { servedTool: "browser_type", servedInput: { ref: "e3", text: "Ada" } };
+      const unrecorded = { tool: "mcp__teamrun__browser_type", input: { ref: "e5", text: "Grace" }, servedTool: "browser_type",
+        servedInput: { ref: "e5", text: "Grace" } };
       host.adapter.steps = [
         new TurnDetail(DetailKind.Note, "Type hunter2", secret, "t1"),
         () => tools.records[0]?.(new ToolCallRecord("browser_type", { ref: "e9", text: "hunter2" }, { element: { name: "Password", isSecret: true } })),
         new TurnDetail(DetailKind.Note, "Typed hunter2", { ...secret, status: "completed" }, "t1"),
         new TurnDetail(DetailKind.Note, "Type Ada", plain, "t2"),
-        () => tools.records[0]?.(new ToolCallRecord("browser_type", { ref: "e3", text: "Ada" }, { element: { name: "Name", isSecret: false } }))
+        () => tools.records[0]?.(new ToolCallRecord("browser_type", { ref: "e3", text: "Ada" }, { element: { name: "Name", isSecret: false } })),
+        new TurnDetail(DetailKind.Note, "Type Grace", unrecorded, "t3")
       ];
 
       const reply = await ReplyRunTests.replyAsync(host, alice);
@@ -1506,9 +1509,17 @@ export class ReplyRunTests {
 
       Assert.areEqual(JSON.stringify([
         [`Typed ${Resources.maskedSecret}`, { ...masked, status: "completed", element: { name: "Password", isSecret: true } }],
-        ["Type Ada", { ...plain, element: { name: "Name", isSecret: false } }]
+        ["Type Ada", { ...plain, element: { name: "Name", isSecret: false } }],
+        [`Type ${Resources.maskedSecret}`, { tool: "mcp__teamrun__browser_type", input: { ref: "e5", text: Resources.maskedSecret }, servedTool: "browser_type",
+          servedInput: { ref: "e5", text: Resources.maskedSecret } }]
       ]), JSON.stringify(reply.details.filter(t => t.kind === DetailKind.Note).map(t => [t.text, t.payload])));
-      Assert.isFalse(JSON.stringify((await host.messages.findAsync(reply.id))?.toJson()).includes("hunter2"));
+      const stored = JSON.stringify((await host.messages.findAsync(reply.id))?.toJson());
+      const published = host.listener.events.filter(t => t.name === EventName.DetailAppended || t.name === EventName.DetailUpdated).map(t => t.payload);
+      Assert.areEqual(JSON.stringify([false, false, false, true]),
+        JSON.stringify([stored.includes("hunter2"), stored.includes("Grace"), JSON.stringify(published).includes("Grace"), stored.includes("Ada")]));
+      const ada = published.map(t => JSON.stringify(t)).filter(t => t.includes("\"e3\""));
+      Assert.isFalse(JSON.stringify(published).includes("hunter2"));
+      Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([ada[0]?.includes("Ada"), ada.at(-1)?.includes("Ada")]));
     });
   }
 

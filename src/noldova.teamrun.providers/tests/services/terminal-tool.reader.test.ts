@@ -135,17 +135,19 @@ export class TerminalToolReaderTests {
   }
 
   @TestMethod
-  public masksTheKeysOfAWriteTheTerminalRefusedWhileItWaitedForASecretAndKeepsThemWhenItRefusedForAnotherReason(): void {
+  public masksAWritesKeysWhileItRunsAndWhenTheTerminalRefusedItForASecretAndShowsThemOnceAnotherResultComes(): void {
     const refusal = "Refused (terminal.awaitingSecret): Terminal t1 waits for a password or another secret. Only the person types it; ask them to.";
     const masked = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "hunter2\r" }, new TerminalToolResult(null, refusal, true), {}, "s");
+    const running = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "hunter2\r" }, null, {}, "r");
     const other = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "ls\r" },
       new TerminalToolResult(null, "Unavailable (terminal.lineInUse): Terminal t1 is busy.", true), {}, "u");
 
     Assert.areEqual(JSON.stringify([
+      [`$ ${CoreResources.maskedSecret}\n`, { tool: "terminal_write", command: CoreResources.maskedSecret }],
       [`$ ${CoreResources.maskedSecret}\n${refusal}`, { tool: "terminal_write", command: CoreResources.maskedSecret }],
       ["$ ls\\r\nUnavailable (terminal.lineInUse): Terminal t1 is busy.", { tool: "terminal_write", command: "ls\\r" }]
-    ]), JSON.stringify([masked, other].map(t => TerminalToolReaderTests.stepOf(t))));
-    Assert.isFalse(JSON.stringify([masked.text, masked.payload]).includes("hunter2"));
+    ]), JSON.stringify([running, masked, other].map(t => TerminalToolReaderTests.stepOf(t))));
+    Assert.isFalse(JSON.stringify([running.text, running.payload, masked.text, masked.payload]).includes("hunter2"));
   }
 
   @TestMethod
