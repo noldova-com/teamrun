@@ -101,7 +101,8 @@ describe("InlineTerminals", () => {
     await inline.runAsync("teamrun.chat/c1", "id", null, [], first);
     await inline.runAsync("teamrun.chat/c1", "id", null, [], first);
 
-    expect(starter.runs.map(t => [t[2], t[4]])).toEqual([["D:/data/chats/c1", null], ["D:/data/chats/c1", "s1"], ["D:/site", null], ["D:/site", "s2"], [null, null],
+    expect(starter.runs.map(t => [t[2], t[4]]))
+      .toEqual([["D:/data/chats/c1", null], ["D:/data/chats/c1", "s1"], ["D:/site", null], ["D:/site", "s2"], [null, null],
       [null, "s2"]]);
   });
 
@@ -113,7 +114,8 @@ describe("InlineTerminals", () => {
     const between = inline.of("teamrun.chat/c1");
     attach("teamrun.chat/c1", second, 1);
 
-    expect([between, opened(), inline.of("teamrun.chat/c1")]).toEqual([null, [["s1", 15, ["hidden", "focus", "dispose"]], ["s2", 15, ["hidden", "focus"]]], fakes.opened[1]]);
+    expect([between, opened(), inline.of("teamrun.chat/c1")])
+      .toEqual([null, [["s1", 15, ["hidden", "focus", "dispose"]], ["s2", 15, ["hidden", "focus"]]], fakes.opened[1]]);
   });
 
   it("takes the terminal out of a slot that no longer shows, hidden, and leaves a slot that never held it or isn't the latest Run's", async () => {
@@ -238,7 +240,8 @@ describe("InlineTerminals", () => {
     inline.show("teamrun.chat/c1");
     inline.show(null);
 
-    expect(opened()).toEqual([["s1", 15, ["shown", "focus", "hidden", "hidden", "hidden", "hidden"]], ["s2", 15, ["hidden", "focus", "shown", "hidden", "hidden"]]]);
+    expect(opened())
+      .toEqual([["s1", 15, ["shown", "focus", "hidden", "hidden", "hidden", "hidden"]], ["s2", 15, ["hidden", "focus", "shown", "hidden", "hidden"]]]);
   });
 
   it("keeps no place for a Run given none, so no slot draws its terminal, and draws it again at the next Run's block", async () => {
@@ -264,7 +267,8 @@ describe("InlineTerminals", () => {
 
     await expect(inline.runAsync("teamrun.chat/c1", "pwd", null, [], second)).rejects.toBe(failure);
     await expect(inline.runAsync("teamrun.chat/c1", "pwd", null, [], second)).rejects.toBe(typedOver);
-    expect([opened(), inline.places().get("teamrun.chat/c1"), inline.isBusyAt("teamrun.chat/c1", second)]).toEqual([[["s1", 15, ["hidden", "focus"]]], first, false]);
+    expect([opened(), inline.places().get("teamrun.chat/c1"), inline.isBusyAt("teamrun.chat/c1", second)])
+      .toEqual([[["s1", 15, ["hidden", "focus"]]], first, false]);
   });
 
   it("hands on a busy or ended refusal of a Run into the runtime's choice, which had no terminal to ask about", async () => {
@@ -579,9 +583,10 @@ describe("InlineTerminals", () => {
     releaseSecond();
     await movingOn;
 
-    expect([reading, firstEnded, inline.blocksOf("teamrun.chat/c1", "m1"), shownOutput("teamrun.chat/c1", first), shownOutput("teamrun.chat/c1", second)]).toEqual([
-      [third, new Map([["body", new Set([4, 0, 2])]])], [new Map([["body", new Set([4, 0, 2])]]), ["$ ls", "a.txt"], null],
-      new Map([["body", new Set([4, 0, 2])]]), ["$ ls", "a.txt"], ["$ pwd", "/work"]]);
+    expect([reading, firstEnded, inline.blocksOf("teamrun.chat/c1", "m1"), shownOutput("teamrun.chat/c1", first), shownOutput("teamrun.chat/c1", second)])
+      .toEqual([
+        [third, new Map([["body", new Set([4, 0, 2])]])], [new Map([["body", new Set([4, 0, 2])]]), ["$ ls", "a.txt"], null],
+        new Map([["body", new Set([4, 0, 2])]]), ["$ ls", "a.txt"], ["$ pwd", "/work"]]);
   });
 
   it("drops an earlier Run's block once the read finds no output to keep, or fails, or its chat closed during the read", async () => {
@@ -635,9 +640,10 @@ describe("InlineTerminals", () => {
     await inline.runAsync("teamrun.chat/c1", "pwd", null, [], null);
     await inline.runAsync("teamrun.chat/c1", "id", null, [], elsewhere);
 
-    expect([running, done, inline.statesOf("teamrun.chat/c1", "m1"), inline.statesOf("teamrun.chat/c1", "m2"), inline.statesOf("teamrun.chat/c2", "m1")]).toEqual([
-      new Map([["body", new Map([[0, ShellRunState.Running]])]]), new Map([["body", new Map([[0, ShellRunState.Ended]])]]),
-      new Map([["body", new Map([[0, ShellRunState.Ended], [2, ShellRunState.Ended]])]]), new Map(), new Map()]);
+    expect([running, done, inline.statesOf("teamrun.chat/c1", "m1"), inline.statesOf("teamrun.chat/c1", "m2"), inline.statesOf("teamrun.chat/c2", "m1")])
+      .toEqual([
+        new Map([["body", new Map([[0, ShellRunState.Running]])]]), new Map([["body", new Map([[0, ShellRunState.Ended]])]]),
+        new Map([["body", new Map([[0, ShellRunState.Ended], [2, ShellRunState.Ended]])]]), new Map(), new Map()]);
   });
 
   it("keeps a block Running for its latest Run when an earlier Run there ends after it, and names nothing for a Run that ends after its chat closed", async () => {

@@ -290,7 +290,8 @@ describe("TeammateWorkReader", () => {
     artifacts.stop();
 
     expect([workMethod, editedMethod, statusMethod, watchMethod, signInMethod, pullRequestMethod].map(count)).toEqual([1, 1, 0, 0, 0, 0]);
-    expect([documents.git().state, documents.pullRequests().state, documents.artifacts()]).toEqual([TeammateSourceState.Reading, TeammateSourceState.Reading, []]);
+    expect([documents.git().state, documents.pullRequests().state, documents.artifacts()])
+      .toEqual([TeammateSourceState.Reading, TeammateSourceState.Reading, []]);
   });
 
   it("asks GitHub about the newest ten of its folders", async () => {

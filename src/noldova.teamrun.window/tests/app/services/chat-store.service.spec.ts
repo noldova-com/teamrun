@@ -411,7 +411,8 @@ describe("ChatStoreService", () => {
       Required.of(releases[0])();
 
       expect([await picked, await dialog]).toEqual([true, true]);
-      expect(updates()).toEqual([{ teammateId: "alice", effort: "medium", expectedProviderId: "a1" }, { teammateId: "alice", name: "Renamed", effort: "low", expectedProviderId: "a1" }]);
+      expect(updates())
+        .toEqual([{ teammateId: "alice", effort: "medium", expectedProviderId: "a1" }, { teammateId: "alice", name: "Renamed", effort: "low", expectedProviderId: "a1" }]);
       expect([store.teammate("alice")?.name, store.teammate("alice")?.effort]).toEqual(["Renamed", "low"]);
     });
 
@@ -423,7 +424,8 @@ describe("ChatStoreService", () => {
       Required.of(releases[0])();
 
       expect([await dialog, await picked]).toEqual([true, true]);
-      expect(updates()).toEqual([{ teammateId: "alice", name: "Renamed", effort: "low", expectedProviderId: "a1" }, { teammateId: "alice", effort: "medium", expectedProviderId: "a1" }]);
+      expect(updates())
+        .toEqual([{ teammateId: "alice", name: "Renamed", effort: "low", expectedProviderId: "a1" }, { teammateId: "alice", effort: "medium", expectedProviderId: "a1" }]);
       expect([store.teammate("alice")?.name, store.teammate("alice")?.effort]).toEqual(["Renamed", "medium"]);
     });
 
@@ -434,7 +436,8 @@ describe("ChatStoreService", () => {
       expect(await store.editTeammate("gone", "a1", t => new TeammateModelSettings(t.model, "low", t.speed))).toBe(false);
       expect(context.count(MethodName.TeammateUpdate)).toBe(0);
       expect(await store.updateTeammate("gone", new TeammateUpdateParams("gone", "Gone", null, "a1", Harness.Provider, null, null), report)).toBe(false);
-      expect([context.count(MethodName.TeammateUpdate), report.mock.calls]).toEqual([1, [[Resources.formatTeammateError("Gone", "Not found"), null, false, false]]]);
+      expect([context.count(MethodName.TeammateUpdate), report.mock.calls])
+        .toEqual([1, [[Resources.formatTeammateError("Gone", "Not found"), null, false, false]]]);
     });
 
     it("reads the teammate from Core at each save's turn, so a reload holding an older list doesn't undo a save", async () => {
@@ -449,7 +452,8 @@ describe("ChatStoreService", () => {
       await Wait.until(() => expect(store.teammate("alice")?.effort).toBe("high"));
       expect(await store.editTeammate("alice", "a1", t => new TeammateModelSettings(t.model, t.effort, "fast"))).toBe(true);
 
-      expect(updates()).toEqual([{ teammateId: "alice", effort: "medium", expectedProviderId: "a1" }, { teammateId: "alice", speed: "fast", expectedProviderId: "a1" }]);
+      expect(updates())
+        .toEqual([{ teammateId: "alice", effort: "medium", expectedProviderId: "a1" }, { teammateId: "alice", speed: "fast", expectedProviderId: "a1" }]);
       expect(store.teammate("alice")?.effort).toBe("medium");
     });
 
@@ -464,13 +468,15 @@ describe("ChatStoreService", () => {
       const report = vi.fn();
       expect(await store.updateTeammate("alice", dialogSave("Renamed", "low"), report)).toBe(false);
       expect(await store.updateTeammate("gone", new TeammateUpdateParams("gone", "Gone", null, "a1", Harness.Provider, null, null), report)).toBe(false);
-      expect([updates(), report.mock.calls]).toEqual([[], [[Resources.formatTeammateError("Alice", "Busy"), null, false, false], [Resources.formatTeammateError("gone", "Busy"), null, false, false]]]);
+      expect([updates(), report.mock.calls])
+        .toEqual([[], [[Resources.formatTeammateError("Alice", "Busy"), null, false, false], [Resources.formatTeammateError("gone", "Busy"), null, false, false]]]);
     });
 
     it("sends only the fields a save changes, so a change another window saved to another field stays, and skips a save that changes nothing", async () => {
       data.teammates = data.teammates.map(t => t.id === "alice" ? new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, "low", t.createdAt, t.updatedAt) : t);
 
-      expect(await store.updateTeammate("alice", TeammateUpdateParams.changing(Required.of(store.teammate("alice")), { name: "Renamed", effort: "high" }))).toBe(true);
+      expect(await store.updateTeammate("alice", TeammateUpdateParams.changing(Required.of(store.teammate("alice")), { name: "Renamed", effort: "high" })))
+        .toBe(true);
 
       expect(updates()).toEqual([{ teammateId: "alice", name: "Renamed" }]);
       expect([store.teammate("alice")?.name, store.teammate("alice")?.effort]).toEqual(["Renamed", "low"]);
@@ -555,7 +561,8 @@ describe("ChatStoreService", () => {
     });
 
     it("lands a pick made while the window's own move saves on the provider it moved to", async () => {
-      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["medium", "high"], true, null, true)]));
+      context
+        .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["medium", "high"], true, null, true)]));
       holds = 1;
 
       const moved = store.moveTeammate("alice", personal);
@@ -576,7 +583,8 @@ describe("ChatStoreService", () => {
       expect(await store.saveTeammate(TeammateUpdateParams.of("alice", { effort: "low" }, "a1"), report)).toBe(false);
       expect(await store.saveTeammate(TeammateUpdateParams.of("gone", { effort: "low" }, "a1"), report)).toBe(false);
 
-      expect(report.mock.calls).toEqual([[Resources.formatTeammateError("Alice", "Not found"), null, false, false], [Resources.formatTeammateError("gone", "Not found"), null, false, false]]);
+      expect(report.mock.calls)
+        .toEqual([[Resources.formatTeammateError("Alice", "Not found"), null, false, false], [Resources.formatTeammateError("gone", "Not found"), null, false, false]]);
     });
 
     it("reports Core's stale-provider refusal of an update that leaves out the name with no taken name, though the refusal names the teammate's id", async () => {
@@ -604,7 +612,8 @@ describe("ChatStoreService", () => {
     const provider = (id: string, label: string, enabled = true): Provider =>
       new Provider(id, "codex", label, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp, enabled);
     data.teammates = [teammate("t1", "zoe"), teammate("t2", "Émile"), teammate("t3", "bob"), teammate("t4", "Alice"), teammate("t5", "edgar")];
-    context.answer(MethodName.ProviderList, () => [provider("p1", "work"), provider("p2", "Émile", false), provider("p3", "Home"), provider("p4", "alpha")].map(t => t.toJson()));
+    context
+      .answer(MethodName.ProviderList, () => [provider("p1", "work"), provider("p2", "Émile", false), provider("p3", "Home"), provider("p4", "alpha")].map(t => t.toJson()));
     await store.initialize();
 
     expect(store.teammates().map(t => t.name)).toEqual(["Alice", "bob", "edgar", "Émile", "zoe"]);
@@ -757,7 +766,8 @@ describe("ChatStoreService", () => {
     reads.get("r4")?.resolve(CutContent.reply(4, details).withDetails([]).toJson());
     await Wait.until(() => expect(CutContent.sequencesOf(store.runningReplyOf("c4"))).toBe("false [0,1]"));
 
-    expect([CutContent.sequencesOf(store.runningReplyOf("c1")), CutContent.sequencesOf(store.runningReplyOf("c2")), CutContent.sequencesOf(store.runningReplyOf("c3")), CutContent.sequencesOf(store.runningReplyOf("c5"))]).toEqual(["false [0]", "true [0,1]", "undefined undefined", "false []"]);
+    expect([CutContent.sequencesOf(store.runningReplyOf("c1")), CutContent.sequencesOf(store.runningReplyOf("c2")), CutContent.sequencesOf(store.runningReplyOf("c3")), CutContent.sequencesOf(store.runningReplyOf("c5"))])
+      .toEqual(["false [0]", "true [0,1]", "undefined undefined", "false []"]);
   });
 
   it("keeps a cut update that comes while an earlier read runs, adds only the earlier steps it read, and reads back from what it holds", async () => {
@@ -1126,7 +1136,8 @@ describe("ChatStoreService", () => {
     await store.setResponder("c1", responder, false, true);
 
     expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
-    expect(JSON.stringify(context.parametersOf(MethodName.ChatResponderSet))).toBe(JSON.stringify(new ConversationResponderParams("c1", responder, false, true).toJson()));
+    expect(JSON.stringify(context.parametersOf(MethodName.ChatResponderSet)))
+      .toBe(JSON.stringify(new ConversationResponderParams("c1", responder, false, true).toJson()));
     expect(context.noticeText()).toBeNull();
   });
 
@@ -1435,7 +1446,8 @@ describe("ChatStoreService", () => {
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
     await store.initialize();
     const held = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c2" ? held.promise : SampleData.page([], false, false).toJson());
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c2" ? held.promise : SampleData.page([], false, false).toJson());
 
     const selected = store.conversationInView("c2");
     const shown = store.showMessage(new ConversationSearchHit("c2", "p1", "Second", "m1", "t1", SampleData.timestamp, 1));
@@ -1445,7 +1457,8 @@ describe("ChatStoreService", () => {
     context.fail(MethodName.MessagePage, "Refused");
     await store.showMessage(new ConversationSearchHit("c3", null, "Loose", "m5", "t5", SampleData.timestamp, 1));
 
-    expect([focused, store.focus(), store.selectedConversationId(), store.isHistoryLoaded("c3")]).toEqual([new MessageFocus("c2", "m1", 1), new MessageFocus("c2", "m1", 1), "c3", false]);
+    expect([focused, store.focus(), store.selectedConversationId(), store.isHistoryLoaded("c3")])
+      .toEqual([new MessageFocus("c2", "m1", 1), new MessageFocus("c2", "m1", 1), "c3", false]);
   });
 
   it("keeps the chat selected last, and its project, when the held load of a chat selected before it ends later", async () => {
@@ -1468,7 +1481,8 @@ describe("ChatStoreService", () => {
     await selected;
     steps.push(SelectionReading.of(store, "c2"));
 
-    expect(steps).toEqual([new SelectionReading("c2", "c2", "p1", false), new SelectionReading("c2", "c2", "p1", false), new SelectionReading("c2", "c2", "p1", true)]);
+    expect(steps)
+      .toEqual([new SelectionReading("c2", "c2", "p1", false), new SelectionReading("c2", "c2", "p1", false), new SelectionReading("c2", "c2", "p1", true)]);
   });
 
   it("focuses a hit's message in the first chat of a project being selected once that chat, still loading, has loaded", async () => {
@@ -1478,7 +1492,8 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     const held = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? held.promise : SampleData.page([], false, false).toJson());
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? held.promise : SampleData.page([], false, false).toJson());
     const pages = context.count(MethodName.MessagePage);
 
     const selected = store.selectProject(SampleData.otherProject.id);
@@ -1632,7 +1647,8 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     const page = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c2" ? page.promise : SampleData.page([], false, false).toJson());
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c2" ? page.promise : SampleData.page([], false, false).toJson());
     const pages = context.count(MethodName.MessagePage);
     const selecting = store.selectConversation("c2");
     await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
@@ -1655,7 +1671,8 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     const page = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? page.promise : SampleData.page([], false, false).toJson());
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? page.promise : SampleData.page([], false, false).toJson());
     const pages = context.count(MethodName.MessagePage);
     const selecting = store.selectConversation("c4");
     await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
@@ -1681,7 +1698,8 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     const page = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? page.promise : SampleData.page([], false, false).toJson());
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c4" ? page.promise : SampleData.page([], false, false).toJson());
     const pages = context.count(MethodName.MessagePage);
     const opened = store.openProject("D:\\other");
     await Wait.until(() => expect(context.count(MethodName.ProjectOpen)).toBe(1));
@@ -1931,7 +1949,8 @@ describe("ChatStoreService", () => {
     await expect(store.history()?.readAsync(0, 3)).rejects.toThrow("The messages from 0 to 2 did not come back in order.");
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(2);
-    expect(context.requests.slice(-2).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3).toJson(), new MessagePageParams("c1", 2, null, 2).toJson()]);
+    expect(context.requests.slice(-2).map(t => t.parameters))
+      .toEqual([new MessagePageParams("c1", 3, null, 3).toJson(), new MessagePageParams("c1", 2, null, 2).toJson()]);
   });
 
   it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one or one of a chat whose history isn't open doesn't", async () => {
@@ -2199,7 +2218,8 @@ describe("ChatStoreService", () => {
 
       expect(await showing).toBe(true);
       expect(store.historyOf("c1")).not.toBe(opened);
-      expect([ids(), store.history()?.length(), store.history()?.holdsNewest(), store.pendingPosition()]).toEqual([["m0", "m1", "m2", "m3", "m4", "m5"], 6, true, null]);
+      expect([ids(), store.history()?.length(), store.history()?.holdsNewest(), store.pendingPosition()])
+        .toEqual([["m0", "m1", "m2", "m3", "m4", "m5"], 6, true, null]);
       expect(MessagePageParams.fromJson(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage)).at(-1)?.parameters))
         .toEqual(new MessagePageParams("c1", null, null, Resources.messagePageSize));
     });
@@ -2741,7 +2761,8 @@ describe("ChatStoreService", () => {
     expect(store.conversationsOf("p2")).toEqual([]);
     expect(store.selectedConversationId()).toBeNull();
     expect(store.conversation("c2")).toBeNull();
-    expect(context.forgottenDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c1" }, { name: Resources.conversationDocumentName, instance: "c2" }]);
+    expect(context.forgottenDocuments)
+      .toEqual([{ name: Resources.conversationDocumentName, instance: "c1" }, { name: Resources.conversationDocumentName, instance: "c2" }]);
   });
 
   it("keeps a conversation's tab open when its delete fails", async () => {
@@ -2953,7 +2974,8 @@ describe("ChatStoreService", () => {
     const chats = await store.findChats("chat");
     const messages = await store.searchMessages("chat");
 
-    expect([chats.total, ...chats.hits.map(t => t.chatId), messages.total, messages.capped, ...messages.hits.map(t => t.messageId)]).toEqual([4, "c1", 8, true, "m2"]);
+    expect([chats.total, ...chats.hits.map(t => t.chatId), messages.total, messages.capped, ...messages.hits.map(t => t.messageId)])
+      .toEqual([4, "c1", 8, true, "m2"]);
   });
 
   it("keeps a deletion that arrives while the catalog loads over the catalog's older list", async () => {
@@ -2996,7 +3018,9 @@ describe("ChatStoreService", () => {
     }).answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? stored.map(u => u.toJson()) : [SampleData.conversation.toJson()])
       .answer(MethodName.ChatListEmpty, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : []);
     await store.initialize();
-    const listed = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatList)).map(t => ConversationListParams.fromJson(t.parameters).projectId);
+    const listed = context.requests
+      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatList))
+      .map(t => ConversationListParams.fromJson(t.parameters).projectId);
 
     const created = await store.createConversation(null, null, "t1");
     const empty = await store.listEmptyConversations(null);
@@ -3171,7 +3195,8 @@ describe("ChatStoreService", () => {
   it("posts why no files came back when a rewind's restore is refused, and nothing when they did", async () => {
     const marked = new Conversation("c1", "p1", "Chat", SampleData.timestamp, SampleData.timestamp, true);
     const refusal = "The chat's folder has changed since that reply, so no files were restored.";
-    context.answer(MethodName.ChatRewind, t => new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId], null, false, refusal).toJson());
+    context
+      .answer(MethodName.ChatRewind, t => new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId], null, false, refusal).toJson());
     await store.initialize();
     await store.selectConversation("c1");
 
@@ -3509,7 +3534,8 @@ describe("ChatStoreService", () => {
   });
 
   it("asks the runtime to sign in a provider it hasn't listed yet, without asking for its terminal command", async () => {
-    context.answer(MethodName.ProviderSignIn, () => new Provider("new", "codex", "New", "D:\\p", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson());
+    context
+      .answer(MethodName.ProviderSignIn, () => new Provider("new", "codex", "New", "D:\\p", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson());
     await store.initialize();
 
     await store.signInProvider("new");
@@ -3632,7 +3658,8 @@ describe("ChatStoreService", () => {
     const antigravity = new ProviderKind("antigravity", "Antigravity", true, true);
     const codex = new ProviderKind("codex", "Codex", true, true);
     context.answer(MethodName.ProviderKindList, () => [codex.toJson(), SampleData.claude.toJson(), grok.toJson(), antigravity.toJson()]);
-    context.answer(MethodName.ProviderKindInstallationList, () => [new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled).toJson()]);
+    context
+      .answer(MethodName.ProviderKindInstallationList, () => [new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled).toJson()]);
     context.answer(MethodName.ProviderCreate, t => {
       const params = ProviderCreateParams.fromJson(t);
       return new Provider(`${params.kind}-1`, params.kind, params.label, `D:\\profiles\\${params.kind}\\${params.label}`, AuthStatus.Unknown, null, null, null, null,
@@ -3651,7 +3678,8 @@ describe("ChatStoreService", () => {
 
     expect(store.providers().map(t => t.id)).toEqual(["grok-1", "claude-1", "antigravity-1", "codex-1", "a1"]);
     expect(context.count(MethodName.ProviderSignIn)).toBe(1);
-    signIn.resolve(new Provider("grok-1", "grok", "Home", "D:\\profiles\\grok\\Home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson());
+    signIn
+      .resolve(new Provider("grok-1", "grok", "Home", "D:\\profiles\\grok\\Home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson());
     await Wait.until(() => expect(store.signingIn().size).toBe(0));
     expect(store.providers()[0]?.authStatus).toBe(AuthStatus.LoggedIn);
   });
@@ -3662,7 +3690,8 @@ describe("ChatStoreService", () => {
       return new Provider(`${params.label}-1`, params.kind, params.label, params.profileDir ?? "D:\\profiles\\codex", AuthStatus.Unknown, null, null, null, null,
         SampleData.timestamp).toJson();
     });
-    context.answer(MethodName.ProviderCheck, () => new Provider("Home-1", "codex", "Home", "D:\\home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson());
+    context
+      .answer(MethodName.ProviderCheck, () => new Provider("Home-1", "codex", "Home", "D:\\home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson());
     await store.initialize();
     const reported: string[] = [];
 
@@ -3796,7 +3825,8 @@ describe("ChatStoreService", () => {
       terminals.end(0);
       await installing;
 
-      expect(terminals.launches.map(t => [t.request.command, t.request.shellKinds])).toEqual([[install, [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt]]]);
+      expect(terminals.launches.map(t => [t.request.command, t.request.shellKinds]))
+        .toEqual([[install, [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt]]]);
     });
 
     it("installs a tool by running the provider's install command in a terminal, once at a time, and looks again when it closes", async () => {
@@ -4394,11 +4424,13 @@ describe("ChatStoreService", () => {
       await Wait.until(() => expect(store.terminalSignIns().size).toBe(0));
 
       const failed = store.providers().find(t => t.id === "c1");
-      expect([failed?.authStatus, failed?.lastError, terminals.closes, context.count(MethodName.ProviderCheck)]).toEqual([AuthStatus.LoggedOut, "Not logged in.", [], 1]);
+      expect([failed?.authStatus, failed?.lastError, terminals.closes, context.count(MethodName.ProviderCheck)])
+        .toEqual([AuthStatus.LoggedOut, "Not logged in.", [], 1]);
       terminals.end(0);
       await signIn;
 
-      expect([store.providers().find(t => t.id === "c1")?.authStatus, terminals.closes, context.count(MethodName.ProviderCheck)]).toEqual([AuthStatus.LoggedIn, [], 2]);
+      expect([store.providers().find(t => t.id === "c1")?.authStatus, terminals.closes, context.count(MethodName.ProviderCheck)])
+        .toEqual([AuthStatus.LoggedIn, [], 2]);
     });
 
     it("waits for the terminal when its shell can't tell the command's end, and leaves it open when the check fails", async () => {
@@ -4553,7 +4585,8 @@ describe("ChatStoreService", () => {
       await removed;
 
       expect(terminals.closes).toEqual([0, 1]);
-      expect([context.noticeText(), store.terminalSignIns().size, store.providers().some(t => t.id === "p1")]).toEqual(["The terminal couldn't close.", 0, false]);
+      expect([context.noticeText(), store.terminalSignIns().size, store.providers().some(t => t.id === "p1")])
+        .toEqual(["The terminal couldn't close.", 0, false]);
       expect(context.count(MethodName.ProviderCheck)).toBe(0);
     });
 
@@ -4906,12 +4939,14 @@ describe("ChatStoreService", () => {
   });
 
   it("reads each provider's installation with the catalog, follows its changes, and counts a provider TeamRun doesn't install as installed", async () => {
-    context.answer(MethodName.ProviderKindInstallationList, () => [new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled).toJson()]);
+    context
+      .answer(MethodName.ProviderKindInstallationList, () => [new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled).toJson()]);
     await store.initialize();
 
     expect(store.installations().get("antigravity")?.state).toBe(ProviderKindInstallState.NotInstalled);
     expect([store.isInstalled("antigravity"), store.isInstalled("codex")]).toEqual([false, true]);
-    context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 420, 1000).toJson());
+    context
+      .emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 420, 1000).toJson());
     expect(store.installations().get("antigravity")?.received).toBe(420);
     context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed).toJson());
     expect(store.isInstalled("antigravity")).toBe(true);
@@ -4958,7 +4993,8 @@ describe("ChatStoreService", () => {
 
   it("installs a provider once while it installs, cancels it, and shows a failed install in the error line", async () => {
     const install = new DeferredResponse();
-    context.answer(MethodName.ProviderKindInstallationList, () => [new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled).toJson()]);
+    context
+      .answer(MethodName.ProviderKindInstallationList, () => [new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled).toJson()]);
     context.answer(MethodName.ProviderKindInstall, () => install.promise);
     context.answer(MethodName.ProviderKindInstallCancel, () => {
       install.resolve(new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled).toJson());
@@ -5003,7 +5039,8 @@ describe("ChatStoreService", () => {
     expect(store.isTeammateProviderDisabled("offline")).toBe(false);
     expect(store.listedName(alice)).toBe("Alice (provider disabled)");
     expect(store.disabledMarkedName(alice)).toBe("Alice (provider disabled)");
-    expect([store.listedName(Required.of(store.teammate("offline"))), store.disabledMarkedName(Required.of(store.teammate("offline")))]).toEqual([Resources.formatUnavailable("Offline"), "Offline"]);
+    expect([store.listedName(Required.of(store.teammate("offline"))), store.disabledMarkedName(Required.of(store.teammate("offline")))])
+      .toEqual([Resources.formatUnavailable("Offline"), "Offline"]);
 
     await store.setProviderEnabled("a1", true);
 
@@ -5098,7 +5135,8 @@ describe("ChatStoreService", () => {
     const lastOf = (method: MethodName): JsonValue | undefined => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(method)).at(-1)?.parameters;
 
     it("lists them when the chat opens, follows their changes, and lists them again on a resync", async () => {
-      context.answer(MethodName.WaitingMessageList, t => ChatIdParams.fromJson(t).chatId === "c1" ? listed(waiting("w1", "First")) : new WaitingMessagesPayload("c2", []).toJson());
+      context
+        .answer(MethodName.WaitingMessageList, t => ChatIdParams.fromJson(t).chatId === "c1" ? listed(waiting("w1", "First")) : new WaitingMessagesPayload("c2", []).toJson());
       await store.initialize();
       expect(store.waitingOf("c1")).toEqual([]);
       expect(store.waitingOf(null)).toEqual([]);
@@ -5142,9 +5180,11 @@ describe("ChatStoreService", () => {
 
       expect(await store.addWaiting("Look again", settings, "c1", MessageDelivery.Steer)).toBe(true);
       const added = WaitingMessageAddParams.fromJson(context.parametersOf(MethodName.WaitingMessageAdd));
-      expect([added.delivery, added.message.chatId, added.message.text, added.message.providerId]).toEqual([MessageDelivery.Steer, "c1", "Look again", settings.providerId]);
+      expect([added.delivery, added.message.chatId, added.message.text, added.message.providerId])
+        .toEqual([MessageDelivery.Steer, "c1", "Look again", settings.providerId]);
       expect(await store.addWaiting("@Bob too", settings, "c1", MessageDelivery.Queue, [], ["bob"])).toBe(true);
-      expect(lastOf(MethodName.WaitingMessageAdd)).toMatchObject({ delivery: MessageDelivery.Queue, message: { requested: null, providerId: null, mentionedTeammateIds: ["bob"] } });
+      expect(lastOf(MethodName.WaitingMessageAdd))
+        .toMatchObject({ delivery: MessageDelivery.Queue, message: { requested: null, providerId: null, mentionedTeammateIds: ["bob"] } });
 
       context.fail(MethodName.WaitingMessageAdd, "The chat is gone.");
       expect(await store.addWaiting("Lost", settings, "c1", MessageDelivery.Queue)).toBe(false);
@@ -5159,7 +5199,10 @@ describe("ChatStoreService", () => {
     it("edits, removes and sends one now, keeping its send's settings, and names the action that failed", async () => {
       const kept = new WaitingMessage("w1", MessageDelivery.Queue,
         new MessageSendParams("c1", "First", settings.toRequested(), settings.providerId, [], ["alice"], "alice"), SampleData.timestamp);
-      context.answer(MethodName.WaitingMessageEdit, () => null).answer(MethodName.WaitingMessageRemove, () => null).answer(MethodName.WaitingMessageSendNow, () => null);
+      context
+        .answer(MethodName.WaitingMessageEdit, () => null)
+        .answer(MethodName.WaitingMessageRemove, () => null)
+        .answer(MethodName.WaitingMessageSendNow, () => null);
       await store.initialize();
       await store.selectConversation("c1");
 
@@ -5296,7 +5339,8 @@ describe("ChatStoreService", () => {
   it("rejects with the runtime part's refusal of a share", async () => {
     context.refuse(MethodName.AttachmentShare, ErrorCode.NotFound, "The attachment's file is gone or changed since it was saved.");
 
-    await expect(store.shareAttachment("c1", "D:/data/attachments/drafts/c1/gone.png")).rejects.toThrow("The attachment's file is gone or changed since it was saved.");
+    await expect(store.shareAttachment("c1", "D:/data/attachments/drafts/c1/gone.png"))
+      .rejects.toThrow("The attachment's file is gone or changed since it was saved.");
     expect(context.discardedGrants).toEqual([]);
   });
 
@@ -5434,7 +5478,8 @@ describe("ChatStoreService", () => {
       await store.savePositions();
       await store.savePositions();
 
-      expect(saves().map(t => JSON.stringify(t.toJson()))).toEqual([JSON.stringify(new ReadingPositionSaveParams([new ConversationPosition("c1", "m1", 1, 40)]).toJson())]);
+      expect(saves().map(t => JSON.stringify(t.toJson())))
+        .toEqual([JSON.stringify(new ReadingPositionSaveParams([new ConversationPosition("c1", "m1", 1, 40)]).toJson())]);
       await restart();
       await store.selectConversation("c1");
       expect([store.pendingPosition()?.messageId, store.pendingPosition()?.distance, store.pendingPosition()?.isFollowing]).toEqual(["m1", 40, false]);
@@ -5708,7 +5753,8 @@ describe("ChatStoreService", () => {
     });
 
     it("reads their list, and reports one it can't read", async () => {
-      context.answer(MethodName.AcpAgentList, () => new AcpAgentListing([new AcpAgentEntry("droid", "Droid", "1.1.0", "", null, null, false, false)], [], null, SampleData.timestamp).toJson());
+      context
+        .answer(MethodName.AcpAgentList, () => new AcpAgentListing([new AcpAgentEntry("droid", "Droid", "1.1.0", "", null, null, false, false)], [], null, SampleData.timestamp).toJson());
       await store.initialize();
 
       expect((await store.listAcpAgents(report))?.agents.map(t => t.id)).toEqual(["droid"]);
@@ -5777,7 +5823,8 @@ describe("ChatStoreService", () => {
       await store.initialize();
       const kinds = context.count(MethodName.ProviderKindList);
 
-      expect(await store.addLocalAcpCommand("Tool", "tool", ["--acp"], [new AcpLocalVariable("KEY", "one"), new AcpLocalVariable("OTHER", "two")], report)).toBe(true);
+      expect(await store.addLocalAcpCommand("Tool", "tool", ["--acp"], [new AcpLocalVariable("KEY", "one"), new AcpLocalVariable("OTHER", "two")], report))
+        .toBe(true);
 
       const sent = AcpLocalCommandAddParams.fromJson(context.parametersOf(MethodName.AcpLocalCommandAdd));
       expect([sent.name, sent.command, sent.arguments]).toEqual(["Tool", "tool", ["--acp"]]);
@@ -5817,7 +5864,8 @@ describe("ChatStoreService", () => {
       const save = context.secrets.saveAsync.bind(context.secrets);
       vi.spyOn(context.secrets, "saveAsync").mockImplementationOnce(save).mockRejectedValueOnce(new Error("The store is full."));
 
-      expect(await store.addLocalAcpCommand("Tool", "tool", [], [new AcpLocalVariable("KEY", "one"), new AcpLocalVariable("OTHER", "two")], report)).toBe(false);
+      expect(await store.addLocalAcpCommand("Tool", "tool", [], [new AcpLocalVariable("KEY", "one"), new AcpLocalVariable("OTHER", "two")], report))
+        .toBe(false);
 
       expect(reported).toEqual(["The store is full."]);
       expect(context.secretStore.values.size).toBe(0);
@@ -5939,7 +5987,8 @@ describe("ChatStoreService", () => {
         await store.initialize();
         const reads = context.count(MethodName.ProviderKindList);
         const earlier = new DeferredResponse();
-        context.answer(MethodName.ProviderKindList, () => context.count(MethodName.ProviderKindList) === reads + 1 ? earlier.promise : [SampleData.codex.toJson()]);
+        context
+          .answer(MethodName.ProviderKindList, () => context.count(MethodName.ProviderKindList) === reads + 1 ? earlier.promise : [SampleData.codex.toJson()]);
         const first = store.addLocalAcpCommand("Tool", "tool", [], [], report);
         await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(reads + 1));
 
@@ -6342,7 +6391,8 @@ describe("ChatStoreService", () => {
       context.answer(MethodName.MessageListOpen, () => [reply("m2", "c1", MessageStatus.Running, [], "Alice").toJson()]);
       await store.initialize();
 
-      context.emit(EventName.MessageUpdated, reply("m2", "c1", MessageStatus.Failed, [SampleData.detail(0, DetailKind.Error, "The model is overloaded.")], "Alice").toJson());
+      context
+        .emit(EventName.MessageUpdated, reply("m2", "c1", MessageStatus.Failed, [SampleData.detail(0, DetailKind.Error, "The model is overloaded.")], "Alice").toJson());
 
       expect([store.isWorking("c1"), context.shownNotices()]).toEqual([false, []]);
     });
@@ -6443,7 +6493,8 @@ describe("ChatStoreService", () => {
 
       await Wait.until(() => expect(context.shownNotices(Resources.loadFailedNotice).map(t => [t.key, t.title, t.text, t.open, t.actions]))
         .toEqual([[key, Resources.windowClosedTitle, Resources.windowClosedText, null, []]]));
-      expect([unnamed, elsewhere, failed].map(t => t instanceof Error ? t.message : null)).toEqual(["The window is closed.", "The window is closed.", "offline"]);
+      expect([unnamed, elsewhere, failed].map(t => t instanceof Error ? t.message : null))
+        .toEqual(["The window is closed.", "The window is closed.", "offline"]);
       store.dispose();
       await Wait.until(() => expect(context.shownNotices(Resources.loadFailedNotice)).toEqual([]));
       closed.dispose();
@@ -6563,7 +6614,8 @@ describe("ChatStoreService", () => {
     it("posts providers that failed to load, at the start and on a resync, and loads them again from Try again", async () => {
       context.disconnect(MethodName.ProviderKindList, "offline");
       await store.initialize();
-      expect(context.shownNotices(Resources.loadFailedNotice).map(t => [local(t.key), t.title, t.text])).toEqual([[Resources.kindsLoad, Resources.kindsNotLoaded, "offline"]]);
+      expect(context.shownNotices(Resources.loadFailedNotice).map(t => [local(t.key), t.title, t.text]))
+        .toEqual([[Resources.kindsLoad, Resources.kindsNotLoaded, "offline"]]);
       expect(store.loaded()).toBe(false);
 
       await store.reload();
@@ -6652,7 +6704,8 @@ describe("ChatStoreService", () => {
       ChatStoreService.watch(context);
       const watched = ChatStoreService.of(context);
       await Wait.until(() => expect(keys(Resources.loadFailedNotice).map(t => local(t, watched.windowId))).toContain(Resources.workingLoad));
-      expect(context.shownNotices(Resources.loadFailedNotice).find(t => local(t.key, watched.windowId) === Resources.workingLoad)?.title).toBe(Resources.workingNotLoaded);
+      expect(context.shownNotices(Resources.loadFailedNotice).find(t => local(t.key, watched.windowId) === Resources.workingLoad)?.title)
+        .toBe(Resources.workingNotLoaded);
 
       context.answer(MethodName.MessageListOpen, () => []);
       await watched.reload();

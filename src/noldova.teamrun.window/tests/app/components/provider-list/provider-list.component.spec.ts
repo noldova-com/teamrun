@@ -39,7 +39,8 @@ describe("ProviderListComponent", () => {
   });
 
   it("heads each group with its name and count, and lists its rows labelled by the group", async () => {
-    fixture.componentInstance.groups.set([ProviderListHost.group([ProviderListHost.row("a1", "Desk"), ProviderListHost.row("a2", "Home")], [ProviderListHost.found()])]);
+    fixture.componentInstance.groups
+      .set([ProviderListHost.group([ProviderListHost.row("a1", "Desk"), ProviderListHost.row("a2", "Home")], [ProviderListHost.found()])]);
     await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(3));
 
     expect([PartReads.one(root, ".nol-teamrun-provider-groups").getAttribute("aria-label"), PartReads.text(root, ".nol-teamrun-group-name"),
@@ -87,7 +88,8 @@ describe("ProviderListComponent", () => {
     await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
     const names = [...root.querySelectorAll<HTMLElement>(".nol-teamrun-item-name")];
 
-    expect([names.map(t => t.classList.contains("nol-teamrun-unavailable")), names.map(t => getComputedStyle(t).opacity)]).toEqual([[true, false], ["0.5", "1"]]);
+    expect([names.map(t => t.classList.contains("nol-teamrun-unavailable")), names.map(t => getComputedStyle(t).opacity)])
+      .toEqual([[true, false], ["0.5", "1"]]);
   });
 
   describe.each(ThemeCase.every.filter(t => t.forcedColors === "none"))("in $look", ({ mode }) => {
@@ -143,7 +145,8 @@ describe("ProviderListComponent", () => {
   });
 
   it("marks a failed row and names the provider it shares a sign-in with", async () => {
-    fixture.componentInstance.groups.set([ProviderListHost.group([ProviderListHost.row("a1", "Desk", true), ProviderListHost.row("a2", "Home", false, "Desk")])]);
+    fixture.componentInstance.groups
+      .set([ProviderListHost.group([ProviderListHost.row("a1", "Desk", true), ProviderListHost.row("a2", "Home", false, "Desk")])]);
     await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
 
     expect([[...root.querySelectorAll(".nol-teamrun-item")].map(t => t.classList.contains("nol-teamrun-item-failed")),

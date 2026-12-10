@@ -239,7 +239,8 @@ describe("OrganizationDetailsComponent", () => {
     context.emit(EventName.MessageUpdated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.Completed).toJson());
     await settle();
 
-    expect([running, ticked, texts(".act-for", details).length]).toEqual([[["First", "40 s"], ["Replying", "30 s"]], [["First", "41 s"], ["Replying", "31 s"]], 0]);
+    expect([running, ticked, texts(".act-for", details).length])
+      .toEqual([[["First", "40 s"], ["Replying", "30 s"]], [["First", "41 s"], ["Replying", "31 s"]], 0]);
     expect(ticking).toBeGreaterThan(clock.running);
     expect(texts(".act", details)).toEqual(["Nothing running"]);
   });
@@ -368,7 +369,8 @@ describe("OrganizationDetailsComponent", () => {
       const word = "Electroencephalographically";
       await create(context => context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
         ? [new Conversation("c1", SampleData.project.id, word, SampleData.timestamp, SampleData.timestamp).toJson()] : []));
-      context.emit(EventName.MessageCreated, reply("r1", "c1", new Date(clock.now() - (1750 * 3600 + 20 * 60) * 1000).toISOString(), MessageStatus.Running).toJson());
+      context
+        .emit(EventName.MessageCreated, reply("r1", "c1", new Date(clock.now() - (1750 * 3600 + 20 * 60) * 1000).toISOString(), MessageStatus.Running).toJson());
       await settle();
       const details = await focus("Alice");
       const box = (view: Element): DOMRect => view.getBoundingClientRect();

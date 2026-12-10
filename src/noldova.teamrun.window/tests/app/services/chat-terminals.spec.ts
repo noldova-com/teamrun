@@ -116,7 +116,8 @@ describe("ChatTerminals", () => {
     terminals.run("c3", new ShellRun("ls", "pwsh"));
 
     await Wait.until(() => expect(notices()).toHaveLength(2));
-    expect(runs).toEqual([["teamrun.chat/c2", "ls", "D:\\repo", [TerminalShellKind.Zsh]], ["teamrun.chat/c3", "ls", "D:\\repo", [TerminalShellKind.PowerShell]]]);
+    expect(runs)
+      .toEqual([["teamrun.chat/c2", "ls", "D:\\repo", [TerminalShellKind.Zsh]], ["teamrun.chat/c3", "ls", "D:\\repo", [TerminalShellKind.PowerShell]]]);
     expect(notices().map(t => [t.key, t.title, t.text, t.open])).toEqual([
       [Resources.formatNoticeKey(ChatAction.RunCode, "c2"), Resources.chatActionTitles[ChatAction.RunCode],
         "The commands weren't run, and nothing opened: no shell of the kinds they need is installed (Zsh).", openChat("c2")],
@@ -204,7 +205,8 @@ describe("ChatTerminals", () => {
     terminals.run("c1", new ShellRun("dir", "cmd"));
 
     await Wait.until(() => expect(runs).toHaveLength(2));
-    expect(runs).toEqual([["teamrun.chat/c1", "dir", "D:\\repo", [TerminalShellKind.CommandPrompt]], ["teamrun.chat/c1", "dir", "D:\\repo", [TerminalShellKind.CommandPrompt]]]);
+    expect(runs)
+      .toEqual([["teamrun.chat/c1", "dir", "D:\\repo", [TerminalShellKind.CommandPrompt]], ["teamrun.chat/c1", "dir", "D:\\repo", [TerminalShellKind.CommandPrompt]]]);
     expect(notices()).toEqual([]);
   });
 

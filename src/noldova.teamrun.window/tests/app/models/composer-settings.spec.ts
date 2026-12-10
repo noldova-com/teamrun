@@ -42,7 +42,8 @@ describe("ComposerSettings", () => {
     expect(ComposerSettings.startingWith(new DefaultTeammate(new RequestedSettings("codex", null, null)), null)?.toJson())
       .toEqual({ kind: "codex", model: null, effort: null, providerId: null, responderTeammateId: null, speed: null, mode: null });
     expect(ComposerSettings.startingWith(new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, "flex"), "a1"), null)?.speed).toBe("flex");
-    expect(ComposerSettings.startingWith(new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, null, "read-only"), "a1"), null)?.mode).toBe("read-only");
+    expect(ComposerSettings.startingWith(new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, null, "read-only"), "a1"), null)?.mode)
+      .toBe("read-only");
     expect(ComposerSettings.startingWith(null, sent)?.toJson()).toEqual({ ...sent.toJson(), mode: null });
     expect(ComposerSettings.startingWith(null, null)).toBeNull();
   });

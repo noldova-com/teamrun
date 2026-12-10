@@ -74,7 +74,8 @@ describe("DocsSearchComponent", () => {
     await userEvent.type(field(host), "sha256");
     await DocsFixture.untilAsync(() => expect(results(host)).toEqual(["Install"]));
     const option = DocsFixture.one(host, ".nol-docs-search-option");
-    expect([DocsFixture.one(option, ".nol-docs-search-section").textContent.trim(), DocsFixture.all(option, "mark").map(t => t.textContent)]).toEqual(["Checking a download", ["sha256"]]);
+    expect([DocsFixture.one(option, ".nol-docs-search-section").textContent.trim(), DocsFixture.all(option, "mark").map(t => t.textContent)])
+      .toEqual(["Checking a download", ["sha256"]]);
     expect(DocsFixture.one(option, ".nol-docs-search-snippet").textContent).toContain("Every file on a release has a .sha256 file");
     expect(DocsFixture.one(option, "a").getAttribute("href")).toBe("/install#checking-a-download");
   });
@@ -137,7 +138,8 @@ describe("DocsSearchComponent", () => {
 
     expect([field(host).getAttribute("role"), field(host).getAttribute("aria-expanded")]).toEqual(["combobox", "false"]);
     await typedAsync(host, "provider");
-    expect([field(host).getAttribute("aria-expanded"), field(host).getAttribute("aria-controls")]).toEqual(["true", DocsFixture.one(host, "[role='listbox']").id]);
+    expect([field(host).getAttribute("aria-expanded"), field(host).getAttribute("aria-controls")])
+      .toEqual(["true", DocsFixture.one(host, "[role='listbox']").id]);
   });
 
   it("moves the active result down and up with the arrow keys, naming it as the field's active descendant, and stops at the ends", async () => {
@@ -190,7 +192,8 @@ describe("DocsSearchComponent", () => {
 
     await userEvent.keyboard("{ArrowDown}{Escape}");
     await DocsFixture.untilAsync(() => expect(host.querySelector(".nol-docs-search-results")).toBeNull());
-    expect([field(host).value, field(host).getAttribute("aria-expanded"), field(host).getAttribute("aria-activedescendant")]).toEqual(["provider", "false", null]);
+    expect([field(host).value, field(host).getAttribute("aria-expanded"), field(host).getAttribute("aria-activedescendant")])
+      .toEqual(["provider", "false", null]);
     await userEvent.keyboard("{Escape}");
     await DocsFixture.untilAsync(() => expect(field(host).value).toBe(""));
   });

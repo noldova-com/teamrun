@@ -41,6 +41,16 @@ Both settings are in [Settings](settings.md#composer); more on sending is on [Wr
 | F2 | Rename the row. |
 | Ctrl+Shift+↑ / ↓ | Move the row up or down. Cmd+Shift on macOS. |
 
+## In the Git view
+
+| Key | What it does |
+|---|---|
+| Ctrl+P | Push |
+| Ctrl+Shift+S | Stash |
+| Ctrl+Shift+N | New branch |
+
+Each works while a Git view is open and Git isn't busy there: Push when there's a commit to push or a branch to publish, Stash when there are changes, and New branch at any time.
+
 ## In a terminal
 
 | Key | What it does |

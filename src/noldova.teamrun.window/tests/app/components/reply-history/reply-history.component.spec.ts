@@ -195,7 +195,8 @@ describe("ReplyHistoryComponent", () => {
     expect(element().querySelector("[role='feed']")?.getAttribute("aria-label")).toBe(Resources.plansTitle);
     expect(Resources.plansTitle).toBe("Plans");
     await Wait.until(() => expect(texts("nol-teamrun-reply-history-row .nol-markdown-view")).toEqual(["First plan", "Second plan"]), MarkdownWait.coldImport);
-    expect(texts("nol-teamrun-reply-history-row nol-teamrun-plan-card .header .name")).toEqual([author(replies[1] as Message), author(replies[2] as Message), author(replies[3] as Message)]);
+    expect(texts("nol-teamrun-reply-history-row nol-teamrun-plan-card .header .name"))
+      .toEqual([author(replies[1] as Message), author(replies[2] as Message), author(replies[3] as Message)]);
     expect(texts("nol-plan .nol-plan-text")).toEqual(["Read", "Fix", "Look", "Ship"]);
     const rows = [...element().querySelectorAll("nol-teamrun-reply-history-row")];
     const [second, checklistOnly] = [rows.at(-2), rows.at(-1)];
@@ -1085,7 +1086,8 @@ describe("ReplyHistoryComponent", () => {
       AppearanceFixture.expectPixels(rect(secondMessage).right - rect(block).right, space);
       expect(rect(secondMessage).bottom - rect(block).bottom).toBeGreaterThanOrEqual(space - 0.5);
       expect([".nol-markdown-view", "nol-plan"].map(t => block?.contains(second?.querySelector(t) ?? null))).toEqual([true, true]);
-      expect([block?.querySelector(".chevron")?.textContent?.trim(), block?.querySelector(".header")?.getAttribute("aria-expanded")]).toEqual([Resources.expandedIcon, "true"]);
+      expect([block?.querySelector(".chevron")?.textContent?.trim(), block?.querySelector(".header")?.getAttribute("aria-expanded")])
+        .toEqual([Resources.expandedIcon, "true"]);
       expect([firstMessage, secondMessage].map(t => t?.classList.contains("nol-message-selected"))).toEqual([true, false]);
       AppearanceFixture.expectPixels(Number.parseFloat(style(firstMessage).borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
       AppearanceFixture.expectPixels(Number.parseFloat(style(firstMessage).borderBottomRightRadius), AppearanceFixture.measureLook("radius-large"));
@@ -1115,7 +1117,8 @@ describe("ReplyHistoryComponent", () => {
         expect(gap).toBeGreaterThanOrEqual(space - 0.5);
       if (forcedColors === "active") {
         const reach = -Number.parseFloat(style(firstMessage).outlineOffset);
-        expect([reach, Number.parseFloat(style(firstMessage).outlineWidth)]).toEqual([2 * AppearanceFixture.measureLook("border-width"), 2 * AppearanceFixture.measureLook("border-width")]);
+        expect([reach, Number.parseFloat(style(firstMessage).outlineWidth)])
+          .toEqual([2 * AppearanceFixture.measureLook("border-width"), 2 * AppearanceFixture.measureLook("border-width")]);
         expect(Math.min(top, bottom, start, end)).toBeGreaterThan(reach);
       }
     });
