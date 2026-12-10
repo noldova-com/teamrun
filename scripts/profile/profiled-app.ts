@@ -15,6 +15,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import "@noldova/context.core";
 import type { Browser, Frame, Page } from "playwright";
 
+import { ProfileException } from "./profile.exception.ts";
+
 export class ProfiledApp {
   private static readonly MAIN: readonly string[] = ["node_modules", "@noldova", "desktop.electron", "main.js"];
   private static readonly RUNTIME_ENTRY: string = "runtime-entry";
@@ -87,7 +89,8 @@ export class ProfiledApp {
       }
       const found = Object.isNull(browser) ? null : await ProfiledApp.findExplorerAsync(browser, started);
       if (Object.isNull(browser) || Object.isNull(found))
-        throw new Error(`TeamRun's explorer didn't show within ${ProfiledApp.START_LIMIT / 1000} s; connected: ${!Object.isNull(browser)}, exited: ${exited}.`);
+        throw new ProfileException(`TeamRun's explorer didn't show within ${ProfiledApp.START_LIMIT / 1000} s; `
+          + `connected: ${!Object.isNull(browser)}, exited: ${exited}.`);
       const page = found.page();
       await page.setViewportSize(ProfiledApp.VIEWPORT);
       log(`ready in ${Date.now() - started} ms; frames: ${page.frames().length}; viewport ${ProfiledApp.VIEWPORT.width}x${ProfiledApp.VIEWPORT.height}`);
@@ -132,7 +135,7 @@ export class ProfiledApp {
       server.once("error", reject);
       server.listen(0, ProfiledApp.HOST, () => {
         const address = server.address();
-        server.close(() => Object.isObject(address) ? resolve(address.port) : reject(new Error("No free port for the debugging protocol.")));
+        server.close(() => Object.isObject(address) ? resolve(address.port) : reject(new ProfileException("No free port for the debugging protocol.")));
       });
     });
   }

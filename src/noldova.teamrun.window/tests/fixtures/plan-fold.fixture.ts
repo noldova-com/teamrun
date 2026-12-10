@@ -7,6 +7,7 @@
  */
 import { DetailKind, Message, MessageDetail, MessageStatus, PlanStep, PlanStepStatus, ReplyPlan } from "@noldova/teamrun.protocol";
 
+import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
 
 export class PlanFold {
@@ -18,10 +19,7 @@ export class PlanFold {
   }
 
   public get toggle(): HTMLButtonElement {
-    const found = this.card.querySelector(".header");
-    if (!(found instanceof HTMLButtonElement))
-      throw new Error("The plan card has no header button.");
-    return found;
+    return PartReads.buttonOf(this.card.querySelector(".header"));
   }
 
   public get body(): HTMLElement | null {

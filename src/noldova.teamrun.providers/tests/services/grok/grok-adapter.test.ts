@@ -14,11 +14,11 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, ForkRequest, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, type TurnDetail, TurnOutcome, TurnRequest,
-  TurnSteer, TurnTools } from "@noldova/teamrun.core";
+import { Resources as CoreResources, ForkRequest, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpValues, type TurnDetail, TurnOutcome,
+  TurnRequest, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, DetailKind, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings, SharedMcpServerDefinition,
-  SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings,
+  SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { ForkUnavailableException, GrokAdapter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignInException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -29,6 +29,7 @@ import { GrokModelStateRecording } from "../../fixtures/grok-model-state.recordi
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
+import { IdleKeptTurn } from "../../fixtures/idle-kept-turn.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
@@ -36,6 +37,7 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
+import { SessionMeta } from "../../fixtures/session-meta.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
@@ -413,6 +415,32 @@ export class GrokAdapterTests {
     const second = await turnOf([host.directory.resolve("api")], first);
 
     Assert.areEqual(`${first} ${started}`, `${second} ${host.programs.started.length}`);
+  }
+
+  @TestMethod
+  public async takesAChangedEffortAndModelOnAKeptSessionByLoadingItInANewProcessLaunchedWithThem(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter(host.environment, host.command, host.terminator, host.timings, undefined, undefined, host.timer, null, host.idleTimer);
+    const opened = new RecordingTurnListener();
+    const effortChanged = new RecordingTurnListener();
+    const modelChanged = new RecordingTurnListener();
+
+    const first = await IdleKeptTurn.runAsync(adapter, host.request("methods", null, "grok-test", "low"), opened, host.idleTimer);
+    const second = await IdleKeptTurn.runAsync(adapter, host.request("methods", first.nativeSessionId, "grok-test", "high"), effortChanged, host.idleTimer);
+    const third = await IdleKeptTurn.runAsync(adapter, host.request("methods", first.nativeSessionId, "grok-other", null), modelChanged, host.idleTimer);
+    await host.programs.endedAt(2);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed, first.nativeSessionId, first.nativeSessionId]),
+      JSON.stringify([first.outcome, second.outcome, third.outcome, second.nativeSessionId, third.nativeSessionId]));
+    Assert.areEqual(JSON.stringify(host.programs.started.slice(0, 2).map(t => t.processId)), JSON.stringify(host.programs.ended));
+    Assert.areEqual("--model grok-test --reasoning-effort low stdio|--model grok-test --reasoning-effort high stdio|--model grok-other stdio",
+      host.programs.started.map(t => t.arguments.slice(t.arguments.indexOf("--model")).join(" ")).join("|"));
+    Assert.areEqual("session/new low|session/load high|session/load null", readFileSync(host.directory.resolve("person", "session-meta.txt"), "utf8").trim()
+      .split("\n").map(t => `${t.slice(0, t.indexOf(" "))} ${SessionMeta.effortOf(t.slice(t.indexOf(" ") + 1))}`).join("|"));
+    const sessions = ["session/new", "session/load", "session/resume", "session/set_model"];
+    Assert.areEqual("session/new|session/load|session/load,session/set_model", [opened, effortChanged, modelChanged]
+      .map(t => GrokAdapterTests.echoed(t).readStringArray("methods").filter(u => sessions.includes(u)).join(",")).join("|"));
+    Assert.areEqual("grok-test|grok-test|grok-other", [first, second, third].map(t => t.observed.model).join("|"));
   }
 
   @TestMethod
@@ -1209,6 +1237,27 @@ export class GrokAdapterTests {
     Assert.areEqual(TurnOutcome.Failed, (await loggedOut.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal)).outcome);
     const missing = host.createAdapter(host.environment, new ProcessCommand("teamrun-missing-grok", []));
     await Assert.throwsAsync(() => missing.listModels(null), Error);
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new GrokTestHost();
+    const provider = new Provider("g", "grok", "Grok", host.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null, "t");
+
+    const list = await host.createAdapter().listModels(null);
+    const refusals = [new ChatMemberSettings("grok-test", "low"), new ChatMemberSettings("nope", null), new ChatMemberSettings(null, "max"),
+      new ChatMemberSettings("grok-other", "high"), new ChatMemberSettings("grok-test", null, "fast")]
+      .map(t => String(OfferedSettings.refusalOf(provider.label, list, null, t)));
+    const own = String(OfferedSettings.refusalOf(provider.label, list, "grok-other", new ChatMemberSettings(null, "low")));
+
+    Assert.areEqual([
+      "null",
+      "Grok doesn't offer the model nope; it offers grok-test, grok-other.",
+      "Test model doesn't offer the effort max; it offers high, low.",
+      "Other model takes no effort, so not high.",
+      "Test model has no speeds, so not fast.",
+      "Other model takes no effort, so not low."
+    ].join("|"), [...refusals, own].join("|"));
   }
 
   @TestMethod

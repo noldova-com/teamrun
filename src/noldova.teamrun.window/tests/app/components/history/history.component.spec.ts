@@ -1262,9 +1262,7 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await Wait.until(() => expect(feed.rowOf(5_000)).toBeDefined());
     await feed.settleAsync();
-    const view = feed.viewport();
-    if (!(view instanceof HTMLElement))
-      throw new Error("The history shows no view.");
+    const view = PartReads.elementOf(feed.viewport());
     const samples = new ReplyEndSamples(feed, view);
 
     try {

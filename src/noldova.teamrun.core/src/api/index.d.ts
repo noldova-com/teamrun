@@ -42,6 +42,7 @@ import type {
   ConversationMember,
   Chat,
   ChatMemberModeParams,
+  ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
   ConversationMemberParams,
@@ -2640,6 +2641,15 @@ export interface IConversationEngine {
    * sender's turn runs in another chat; `Unauthorized` when the sender's turn has ended.
    */
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
+
+  /**
+   * Sets a teammate's model, effort and speed in a chat, or clears them, as `MethodName.ConversationSetMemberSettings` describes it.
+   * @param params The chat, the teammate, the settings or `null` to clear them, and the setting turn's token or `null` for the person.
+   * @returns The teammate's membership in the chat.
+   * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat, the
+   * sender's turn runs in another chat, or the teammate's provider doesn't offer a value; `Unauthorized` when the sender's turn has ended.
+   */
+  setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember>;
 
   /**
    * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
@@ -5859,6 +5869,21 @@ export declare class Resources {
    * @param by The name of the teammate that reset it, or `null` for the person.
    */
   public static formatSessionReset(name: string | null, by: string | null): string;
+
+  /** Formats the chat's line for a teammate's model, effort and speed set or cleared in a chat, by a teammate or `null` for the person. */
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string;
+
+  /** Formats the refusal of a teammate's turn setting a teammate's model and effort in another chat. */
+  public static formatMemberSettingsOutsideChat(chatId: string): string;
+
+  /** Formats the refusal of a model the teammate's provider doesn't offer, naming the ones it does. */
+  public static formatModelNotOffered(provider: string, model: string, offered: readonly string[]): string;
+
+  /** Formats the refusal of an effort the model doesn't offer, naming the ones it does. */
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string;
+
+  /** Formats the refusal of a speed the model doesn't offer, naming the ones it does. */
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string;
 
   /**
    * The refusal of a teammate's session reset in a chat other than its turn's.
@@ -11211,6 +11236,11 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   public resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
 
   /**
+   * See {@link IConversationEngine.setMemberSettingsAsync}.
+   */
+  public setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember>;
+
+  /**
    * See {@link IConversationEngine.readOrganizationPlaceAsync}.
    */
   public readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
@@ -13376,6 +13406,23 @@ export declare class ReplyWork {
    * Marks the reply as ended and settles `ended`; ending it again changes nothing.
    */
   public end(): void;
+}
+
+/**
+ * Checks a teammate's chat settings against what its provider's model list offers.
+ */
+export declare class OfferedSettings {
+  /**
+   * Gives the reason a provider doesn't take the settings, or `null` when it does or its list can't tell: a model the list doesn't name, an effort
+   * that model's levels don't name, or a speed it doesn't offer, where the model is the one set, else the teammate's own, else the list's default.
+   * A partial or empty list, and a teammate's own model the list doesn't name, check nothing.
+   * @param provider The provider's label, for the reason.
+   * @param list The provider's model list.
+   * @param ownModel The teammate's own model, or `null` for the provider's default.
+   * @param settings The settings to check.
+   * @returns The reason, which names what the provider offers, or `null`.
+   */
+  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): string | null;
 }
 
 /**

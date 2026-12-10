@@ -45,6 +45,9 @@ import {
   MessageStatus,
   type ChatPlaceParams,
   type ChatSessionResetParams,
+  ChatMemberSettings,
+  ChatMemberSettingsParams,
+  type ConversationMember,
   type OrganizationChat,
   type OrganizationReportParams,
   Provenance,
@@ -103,6 +106,8 @@ import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-ser
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { Guid } from "../../models/guid.js";
+import { MemberSettingsChange } from "../../models/member-settings-change.js";
+import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import { DeliveredWake } from "../../models/delivered-wake.js";
@@ -540,6 +545,41 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return divider;
   }
 
+  public async setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember> {
+    const by = Object.isNull(params.senderToken) ? null : this.requireTurn(params.senderToken);
+    if (!Object.isNull(by) && by.message.conversationId !== params.chatId)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberSettingsOutsideChat(params.chatId), [params.chatId]);
+    const sender = Object.isNull(by) ? null : await this.sendPlanner.senderOfAsync(by);
+    const teammate = await this.requireTeammateAsync(params.teammateId);
+    const settings = Object.isNull(params.settings) || (Object.isNull(params.settings.model) && Object.isNull(params.settings.effort)
+      && Object.isNull(params.settings.speed)) ? null : params.settings;
+    if (!Object.isNull(settings))
+      await this.refuseUnofferedAsync(teammate, settings);
+    const change = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<MemberSettingsChange> => {
+      const chat = await this.requireConversationAsync(params.chatId, transaction);
+      if (Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(chat.id, teammate.id), transaction)))
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, teammate.id), [chat.id, teammate.id]);
+      const updated = await this.conversations.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, settings), transaction);
+      const now = new Date().toISOString();
+      const payload = {
+        [ProtocolResources.sourceField]: ProtocolResources.memberSettingsSource,
+        [ProtocolResources.teammateIdField]: teammate.id,
+        [ProtocolResources.teammateNameField]: teammate.name,
+        [ProtocolResources.byTeammateIdField]: sender?.teammateId ?? null,
+        [ProtocolResources.byNameField]: sender?.name ?? null,
+        [ProtocolResources.settingsField]: settings?.toJson() ?? null
+      };
+      const text = Resources.formatMemberSettings(teammate.name, sender?.name ?? null, settings?.model ?? null, settings?.effort ?? null, settings?.speed ?? null,
+        Object.isNull(settings));
+      const message = new Message(Guid.createVersion7().toString(), chat.id, await this.messages.nextSequenceAsync(chat.id, transaction), MessageAuthor.TeamRun, null,
+        MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
+      await this.messages.insertAsync(message, transaction);
+      return new MemberSettingsChange(updated, message);
+    });
+    this.events.publish(new Event(EventName.MessageCreated, change.line.toJson()));
+    return change.member;
+  }
+
   public readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]> {
     return this.organizationChats.readOrganizationPlaceAsync(teammateId);
   }
@@ -816,6 +856,17 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     if (Object.isNull(teammate))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(id), [id]);
     return teammate;
+  }
+
+  private async refuseUnofferedAsync(teammate: Teammate, settings: ChatMemberSettings): Promise<void> {
+    const provider = await this.providers.findAsync(teammate.providerId);
+    if (Object.isNull(provider) || !this.registry.has(provider.kind))
+      return;
+    const list = await this.registry.get(provider.kind).listModels(provider).catch(() => null);
+    const filled = new ChatMemberSettings(settings.model, settings.effort ?? teammate.effort, settings.speed ?? teammate.speed);
+    const refusal = Object.isNull(list) ? null : OfferedSettings.refusalOf(provider.label, list, teammate.model, filled);
+    if (!Object.isNull(refusal))
+      throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
   }
 
   private canReply(provider: Provider | null): boolean {
