@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ICliPartContext } from "@noldova/desktop.cli";
+import { KeyText } from "@noldova/desktop.protocol";
 import * as api from "@noldova/teamrun/runtime";
 import * as cli from "@noldova/teamrun/cli";
 import { CliPart } from "@noldova/teamrun.cli";
@@ -18,6 +19,8 @@ import { RuntimePart } from "@noldova/teamrun.runtime";
 
 @TestClass
 export class TeamRunApiTests {
+  private static readonly PLATFORMS: readonly string[] = ["darwin", "linux"];
+
   @TestMethod
   public exportsTheRuntimePartAtItsPartsName(): void {
     Assert.areEqual("RuntimePart", Object.keys(api).join(","));
@@ -169,6 +172,9 @@ export class TeamRunApiTests {
     Assert.areEqual("", untokened.join(" | "));
     Assert.areEqual("", texts.filter(t => t.includes("macOS")).join(" | "));
     Assert.areEqual("{key:Mod+Enter}", texts.find(t => t.startsWith("{key:")));
+    Assert.areEqual("", TeamRunApiTests.PLATFORMS.flatMap(p => texts.map(t => KeyText.format(t, p))).filter(t => t.includes("{key:")).join(" | "));
+    Assert.areEqual("Cmd+Enter | Ctrl+Enter",
+      TeamRunApiTests.PLATFORMS.flatMap(p => texts.filter(t => t.startsWith("{key:")).map(t => KeyText.format(t, p))).join(" | "));
   }
 
   private static declarationTexts(): readonly string[] {
