@@ -126,6 +126,9 @@ export class Resources {
   public static readonly titleChosenField: string = "titleChosen";
   public static readonly attachedFolderField: string = "attachedFolder";
   public static readonly extraFoldersField: string = "extraFolders";
+  public static readonly allowedGitHubAccountsField: string = "allowedGitHubAccounts";
+  public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
+  public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
   public static readonly reportIdField: string = "reportId";
@@ -239,6 +242,8 @@ export class Resources {
   public static readonly patchedTools: readonly string[] = [Resources.editTool, Resources.multiEditTool, Resources.writeTool];
   public static readonly newFilePatchStart: string = "@@ -0,0 ";
   public static readonly readOnlyField: string = "readOnly";
+  public static readonly editsUnaskedField: string = "editsUnasked";
+  public static readonly asksBeforeEditsField: string = "asksBeforeEdits";
   public static readonly readingTools: readonly string[] = ["Read", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch"];
   public static readonly acpReadingKinds: readonly string[] = ["read", "search", "fetch"];
   public static readonly acpToolCallIdField: string = "toolCallId";
@@ -338,6 +343,7 @@ export class Resources {
   public static readonly missingField: string = "missing";
   public static readonly stateField: string = "state";
   public static readonly reasonField: string = "reason";
+  public static readonly attemptField: string = "attempt";
   public static readonly shortField: string = "short";
   public static readonly receivedField: string = "received";
   public static readonly totalField: string = "total";

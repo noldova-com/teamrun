@@ -18,8 +18,11 @@ export class ProviderMode {
   public readonly description: string | null;
   public readonly unrestricted: boolean;
   public readonly readOnly: boolean;
+  public readonly editsUnasked: boolean;
+  public readonly asksBeforeEdits: boolean;
 
-  public constructor(id: string, name: string, description: string | null = null, unrestricted: boolean = false, readOnly: boolean = false) {
+  public constructor(id: string, name: string, description: string | null = null, unrestricted: boolean = false, readOnly: boolean = false,
+    editsUnasked: boolean = false, asksBeforeEdits: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(name, Resources.nameField);
     if (!Object.isNull(description))
@@ -30,6 +33,8 @@ export class ProviderMode {
     this.description = description;
     this.unrestricted = unrestricted;
     this.readOnly = readOnly;
+    this.editsUnasked = editsUnasked;
+    this.asksBeforeEdits = asksBeforeEdits;
   }
 
   public static fromJson(value: unknown, path?: string): ProviderMode {
@@ -38,7 +43,12 @@ export class ProviderMode {
 
   public static fromReader(reader: JsonReader): ProviderMode {
     return new ProviderMode(reader.readNonBlankString(Resources.idField), reader.readNonBlankString(Resources.nameField),
-      reader.readNullableString(Resources.descriptionField), reader.readBoolean(Resources.unrestrictedField), reader.readBoolean(Resources.readOnlyField));
+      reader.readNullableString(Resources.descriptionField), reader.readBoolean(Resources.unrestrictedField), reader.readBoolean(Resources.readOnlyField),
+      ProviderMode.readFlag(reader, Resources.editsUnaskedField), ProviderMode.readFlag(reader, Resources.asksBeforeEditsField));
+  }
+
+  private static readFlag(reader: JsonReader, field: string): boolean {
+    return reader.hasField(field) && reader.readBoolean(field);
   }
 
   public toJson(): JsonObject {
@@ -47,7 +57,9 @@ export class ProviderMode {
       [Resources.nameField]: this.name,
       [Resources.descriptionField]: this.description,
       [Resources.unrestrictedField]: this.unrestricted,
-      [Resources.readOnlyField]: this.readOnly
+      [Resources.readOnlyField]: this.readOnly,
+      [Resources.editsUnaskedField]: this.editsUnasked,
+      [Resources.asksBeforeEditsField]: this.asksBeforeEdits
     };
   }
 }

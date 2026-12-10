@@ -25,4 +25,8 @@ export class NamedApiKeys implements IProviderApiKeys {
       return Promise.resolve(null);
     return this.unreadable.has(provider.apiKeyId) ? Promise.reject(new Error("The key can't be read.")) : Promise.resolve(NamedApiKeys.valueOf(provider.apiKeyId));
   }
+
+  public readLabelAsync(provider: Provider): Promise<string | null> {
+    return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : `label-${provider.apiKeyId}`);
+  }
 }

@@ -33,7 +33,8 @@
     ],
     "events": [
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.messageCreated", "teamrun.messageUpdated",
-      "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.replyThinking", "teamrun.replyCheckpointStarted", "teamrun.replyCheckpointEnded", "teamrun.replyCompactionStarted", "teamrun.replyCompactionEnded", "teamrun.approvalCreated",
+      "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.replyThinking", "teamrun.replyCheckpointStarted", "teamrun.replyCheckpointEnded", "teamrun.replyCompactionStarted", "teamrun.replyCompactionEnded", "teamrun.replyRetrying",
+      "teamrun.replyRetryEnded", "teamrun.approvalCreated",
       "teamrun.approvalUpdated", "teamrun.providerUpdated", "teamrun.providerSignInsChanged", "teamrun.providerKindsChanged", "teamrun.providerKindInstallationChanged",
       "teamrun.chatRewound", "teamrun.chatDeleted", "teamrun.signInLink", "teamrun.planUsageUpdated", "teamrun.backgroundTaskUpdated",
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.composerDefaultUpdated",

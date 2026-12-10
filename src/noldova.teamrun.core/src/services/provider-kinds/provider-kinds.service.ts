@@ -25,6 +25,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
@@ -64,15 +65,17 @@ export class ProviderKindsService implements IProviderKindsService {
     this.teammates = teammates;
     this.log = log;
     updateChecks.onAllowed(() => this.checkListed());
+    registry.onDescriptorChanged(() => this.events.publish(new Event(EventName.ProviderKindsChanged, null)));
   }
 
   public list(): readonly ProviderKind[] {
     return this.registry.all().map(t => t.descriptor.withNamesChats(!Object.isUndefined(t.askIsolated)));
   }
 
-  public async listAsync(): Promise<readonly ProviderKind[]> {
-    await Promise.all(this.registry.all().map(t => t.refreshDescriptorAsync?.().catch((error: unknown) =>
-      this.log?.write(Resources.formatDescriptorNotRefreshed(t.descriptor.id, error instanceof Error ? error.name : typeof error)))));
+  public async listAsync(refresh: boolean): Promise<readonly ProviderKind[]> {
+    const refreshes = this.registry.all().map(t => this.refreshDescriptorAsync(t, refresh));
+    if (refresh)
+      await Promise.all(refreshes);
     return this.list();
   }
 
@@ -179,6 +182,16 @@ export class ProviderKindsService implements IProviderKindsService {
       void this.readVersions(kind, installation, this.updateChecks.takeCheck());
     }
     return this.describe(kind, installation);
+  }
+
+  private async refreshDescriptorAsync(adapter: IProviderAdapter, fresh: boolean): Promise<void> {
+    const kind = adapter.descriptor.id;
+    try {
+      await this.registry.refreshDescriptorAsync(adapter, fresh);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatDescriptorNotRefreshed(kind, error instanceof Error ? error.name : typeof error));
+    }
   }
 
   private installed(): readonly InstalledKind[] {

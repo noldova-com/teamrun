@@ -55,7 +55,7 @@ export class ApiKeysServiceTests {
   }
 
   @TestMethod
-  public async givesAProviderTheValueOfTheKeyItRunsOnAndNothingToAnother(): Promise<void> {
+  public async givesAProviderTheValueAndLabelOfTheKeyItRunsOnAndNothingToAnother(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const keys = ApiKeysServiceTests.keyed(host);
     const key = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
@@ -67,6 +67,8 @@ export class ApiKeysServiceTests {
     Assert.areEqual(key.id, chosen.apiKeyId);
     Assert.areEqual(ApiKeysServiceTests.value, await ApiKeysServiceTests.store(host).readAsync(chosen, ApiKeyVendor.Anthropic));
     Assert.isNull(await ApiKeysServiceTests.store(host).readAsync(other, ApiKeyVendor.Anthropic));
+    Assert.areEqual(JSON.stringify(["Work", null, null]), JSON.stringify(await Promise.all([chosen, other, chosen.withApiKey("gone")]
+      .map(t => ApiKeysServiceTests.store(host).readLabelAsync(t)))));
     Assert.isNull((await keys.setProviderKeyAsync(new ProviderApiKeySetParams(keyed.id, null))).apiKeyId);
     Assert.isFalse(JSON.stringify((await host.providers.listAsync()).map(t => t.toJson())).includes(ApiKeysServiceTests.value));
     Assert.isFalse(host.log.lines.some(t => t.includes(ApiKeysServiceTests.value)));

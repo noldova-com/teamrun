@@ -34,6 +34,7 @@ import { ChatMemberParams,
   type PlanWindow,
   type Provenance,
   ReplyPlan,
+  ReplyRetryingPayload,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
@@ -51,6 +52,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
+import type { IPermissionDecider } from "../../interfaces/i-permission-decider.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
@@ -67,6 +69,7 @@ import { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
 import { SecretMask } from "../../models/secret-mask.js";
 import { TurnResult } from "../../models/turn-result.js";
+import type { TurnRetry } from "../../models/turn-retry.js";
 import type { UsageLimit } from "../../models/usage-limit.js";
 import type { TurnStart } from "../../models/turn-start.js";
 import type { TurnSteer } from "../../models/turn-steer.js";
@@ -85,7 +88,7 @@ import { ParticipantContext } from "./participant-context.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { ToolWindows } from "./tool-windows.js";
 
-export class ReplyRun implements ITurnListener {
+export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly detailsByItem: Map<string, MessageDetail> = new Map();
   private readonly reportedByItem: Map<string, TurnDetail> = new Map();
   private readonly recordsByItem: Map<string, JsonObject> = new Map();
@@ -260,6 +263,12 @@ export class ReplyRun implements ITurnListener {
     this.stopNote = Resources.formatTurnStopped(reason);
   }
 
+  public async endStoppedAsync(): Promise<void> {
+    await this.toolCalls;
+    await this.updateAsync(this.message.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
+    this.finished = true;
+  }
+
   public async answerAsync(note: string, moved: string | null = null, early: number | null = null): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
@@ -313,6 +322,13 @@ export class ReplyRun implements ITurnListener {
       this.events.publish(new Event(compacting ? EventName.ReplyCompactionStarted : EventName.ReplyCompactionEnded, new MessageIdParams(this.message.id).toJson()));
   }
 
+  public onRetrying(retry: TurnRetry | null): void {
+    if (this.finished)
+      return;
+    this.events.publish(Object.isNull(retry) ? new Event(EventName.ReplyRetryEnded, new MessageIdParams(this.message.id).toJson())
+      : new Event(EventName.ReplyRetrying, new ReplyRetryingPayload(this.message.id, retry.attempt, retry.maximum, retry.reason).toJson()));
+  }
+
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     signal?.throwIfAborted();
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,
@@ -345,17 +361,27 @@ export class ReplyRun implements ITurnListener {
   }
 
   public async onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
+    const answer = await this.decideAsync(ask, signal);
+    return Object.isNull(answer) ? PermissionAnswer.Denied : answer;
+  }
+
+  public async decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null> {
     if (signal.aborted)
-      return PermissionAnswer.Denied;
+      return null;
     this.askedIds.add(ask.id);
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Permission, ask.action, ask.title, ask.payload,
       ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null);
     try {
-      return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? PermissionAnswer.Denied;
+      return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? null;
     }
     catch {
-      return PermissionAnswer.Denied;
+      return null;
     }
+  }
+
+  public async askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
+    await this.startAsync();
+    return await this.onPermissionRequested(ask, signal);
   }
 
   public async onObservedAsync(observed: ObservedSettings): Promise<void> {
@@ -541,7 +567,7 @@ export class ReplyRun implements ITurnListener {
   private async startAsync(): Promise<void> {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
-    await this.updateAsync(this.message.withStart(ReplyRun.now()));
+    await this.updateAsync(this.message.withStart(this.run.startOnce(ReplyRun.now())));
   }
 
   private async captureAsync(): Promise<string | null> {

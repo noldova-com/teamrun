@@ -13,14 +13,17 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, Resources, SignInCheck, TurnOutcome } from "@noldova/teamrun.core";
+import { ApprovalAsk, Resources, SignInCheck, TurnDetail, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
 import {
+  type Approval,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
   ApprovalScope,
   AuthStatus,
+  ChatMemberModeParams,
+  ChatPlanFirstParams,
   type Chat,
   ChatIdParams,
   ChatMemberParams,
@@ -37,12 +40,16 @@ import {
   MessageStatus,
   OrganizationChat,
   OrganizationParent,
+  PermissionPayload,
+  PermissionRisk,
   ProviderEnabledParams,
   ProviderIdParams,
+  ReplyPlan,
   RequestedSettings,
   SenderEnvironment,
   type Teammate,
   TeammateCreateParams,
+  TeammateFallback,
   TeammateIdParams,
   TeammatePlaceParams,
   TeammateUpdateParams
@@ -51,6 +58,7 @@ import {
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 class SentTurn {
   public readonly token: string | null;
@@ -89,6 +97,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async startsNoOneFromAReplyStoppedAfterItsAnswerAndNotesWhoItWouldHaveHandedOffTo(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     mkdirSync(project.rootPath, { recursive: true });
     const chat = await host.createChatAsync(project);
@@ -115,6 +125,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async cancelsAReplyStoppedAfterItsCompletedWriteAndBeforeItsHandOffAndStartsNoOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -144,6 +156,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async keepsAReplyStoppedDuringItsTurnThatTheProviderStillCompletedCompletedAndStartsNoOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -169,6 +183,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async handsOffToTheTeammateAReplyMentionsWithTheReplyAsItsContext(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -213,6 +229,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async startsNoOneForATeammateAReplyNamesInsideASentenceButKeepsTheMention(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -237,6 +255,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async handsOffOnlyToTheTeammatesAReplyAddressesWhenItAlsoNamesOthersInPassing(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob, charlie, dave] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie", "Dave");
     Assert.isDefined(alice);
@@ -261,6 +281,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async handsOffByAFirstWordOnlyOneTeammatesNameBeginsWith(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, chatGpt, code] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Chat GPT", "Code Reviewer", "Code Writer");
     Assert.isDefined(alice);
@@ -282,6 +304,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async handsOffOnlyToAPlainMentionInAReplyNotToNamesInQuotesOrCodeWhileThePersonsQuotedMentionStillCounts(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob, ...others] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Opus", "Carol", "Dave");
     Assert.isDefined(alice);
@@ -308,6 +332,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async startsAHandOffsNewTeammatesAfterTheQueueJoinsAQueuedReplyAndIgnoresASelfMention(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie");
     Assert.isDefined(alice);
@@ -355,6 +381,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async closesAQueuedReplysPromptWithEachHandOffItJoined(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob, charlie] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie");
     Assert.isDefined(alice);
@@ -382,6 +410,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async startsANewReplyForATeammateWhoseQueuedReplyHasEndedOrWasCancelled(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob, charlie] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie");
     Assert.isDefined(alice);
@@ -418,6 +448,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async countsAJoinedReplysHandOffsFromTheLongestChainItJoined(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => 1);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie");
     Assert.isDefined(alice);
@@ -437,6 +469,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async startsNoOneForARemovedOrUnavailableTeammateOrForTheDefaultProvidersReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob, charlie] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie");
     Assert.isDefined(alice);
@@ -476,6 +510,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async startsNoOneForATeammateWhoseProviderIsDisabled(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -502,6 +538,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async stopsTheChainAfterFourHandOffsByDefaultWithOneNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -530,6 +568,8 @@ export class TeammateHandOffsTests {
     let limit = 0;
     await using host = await CoreHost.createAsync(false, false, undefined, () => limit);
     const chat = await host.createChatAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
     host.adapter.turnTexts = [["I asked @Bob"], ["@Bob yours"], ["Thanks, @Alice"]];
@@ -557,6 +597,8 @@ export class TeammateHandOffsTests {
   public async readsTheLimitAtEachHandOffAndStartsNoOneAtZero(): Promise<void> {
     let limit = 0;
     await using host = await CoreHost.createAsync(false, false, undefined, () => limit);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -592,6 +634,8 @@ export class TeammateHandOffsTests {
   public async runsTheQueuedRepliesWhenAHandOffFailsAndTakesTheNextSend(thrownAsError: boolean): Promise<void> {
     const failure = "The limit could not be read.";
     await using host = await CoreHost.createAsync(false, false, undefined, () => { throw thrownAsError ? new Error(failure) : failure; });
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie");
     Assert.isDefined(alice);
@@ -621,6 +665,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async startsNoOneFromAFailedOrCancelledReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -658,6 +704,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async stopCancelsTheRunningChainedReplyAndTheQueuedOnesAndRefusesSendsUntilThen(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie");
     Assert.isDefined(alice);
@@ -695,6 +743,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async cancelsAndListsTheRepliesAHandOffStoresWhenStopLandsDuringItsTransaction(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -730,6 +780,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async listsAReplyAHandOffStoresOnlyInTheFirstOfTwoStopsThatLandDuringItsTransaction(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -760,6 +812,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async asksForAChainedTurnsApprovalsOnItsOwnReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -825,6 +879,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async keepsATeammatesNextReplyBehindItsOwnReplyThatWaitsOnThePersonsAnswer(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
@@ -930,6 +986,305 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
+  public async asksBeforeAHandOffStartsATeammateInAModeThatAllowsMoreThanTheSendersAndStartsItOnlyOnceAllowed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "ask", "bypass");
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", "bypass"), card.summary);
+    Assert.areEqual(PermissionRisk.High, PermissionPayload.fromJson(card.payload).risk);
+    Assert.areEqual(1, host.adapter.requests.length);
+    const asking = (await TeammateHandOffsTests.chatAsync(host, chat.id)).find(t => t.teammateId === bob.id);
+    Assert.isDefined(asking);
+    Assert.isNotNull(asking.startedAt);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await host.engine.waitForIdle();
+    const bobReply = (await TeammateHandOffsTests.chatAsync(host, chat.id)).find(t => t.teammateId === bob.id);
+    Assert.isDefined(bobReply);
+    Assert.areEqual(asking.startedAt, bobReply.startedAt);
+    Assert.areEqual("Bob done", bobReply.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(""));
+    Assert.areEqual(MessageStatus.Completed, bobReply.status);
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(1, sent.replies.length);
+  }
+
+  @TestMethod
+  public async endsAHandOffToAModeThatAllowsMoreWithoutItsTurnWhenThePersonDenies(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "plan", "edit");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.denyOptionId));
+    await host.engine.waitForIdle();
+    Assert.areEqual(1, host.adapter.requests.length);
+    const bobReply = (await TeammateHandOffsTests.chatAsync(host, chat.id)).find(t => t.teammateId === bob.id);
+    Assert.isDefined(bobReply);
+    Assert.areEqual(MessageStatus.Completed, bobReply.status);
+    Assert.isTrue(bobReply.details.some(t => t.text === Resources.formatHandOffModeNotAllowed("Bob", "edit", "Alice", "plan")));
+  }
+
+  @TestMethod
+  public async asksBeforeAHandOffFromATeammateWhoseProviderIsGoneAndNamesItsModeAsUnknown(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "ask", "bypass");
+    const gone = new FakeProviderAdapter("gone");
+    gone.modeIds = ["ask"];
+    gone.turnTexts = [["@Bob go on"]];
+    gone.holdTurn = () => {
+      host.registry.unregister("gone");
+      return Promise.resolve();
+    };
+    host.registry.register(gone);
+    const provider = await host.createProviderAsync("gone", "Gone");
+    const alice = await host.teammates.findAsync(chat.alice);
+    Assert.isNotNull(alice);
+    await host.teammates.updateAsync(TeammateHandOffsTests.onProvider(alice, provider.id));
+    host.adapter.turnTexts = [["Bob done"]];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.denyOptionId));
+    await host.engine.waitForIdle();
+    Assert.areEqual(0, host.adapter.requests.length);
+    const bobReply = (await TeammateHandOffsTests.chatAsync(host, chat.id)).find(t => t.teammateId === bob.id);
+    Assert.isDefined(bobReply);
+    Assert.isTrue(bobReply.details.some(t => t.text === Resources.formatHandOffModeNotAllowed("Bob", "bypass", "Alice", "its provider's default mode")));
+  }
+
+  @TestMethod
+  public async keepsAReplyStoppedAtItsHandOffCardCancelled(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "ask", "bypass");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+    const asking = (await TeammateHandOffsTests.chatAsync(host, chat.id)).find(t => t.teammateId === bob.id);
+    Assert.isDefined(asking);
+
+    await host.engine.cancelAsync(new MessageIdParams(asking.id));
+    await host.engine.waitForIdle();
+
+    const stopped = await host.messages.findAsync(asking.id);
+    Assert.areEqual(MessageStatus.Cancelled, stopped?.status);
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async asksBeforeAQueuedReplyStartsWhenAHandOffItJoinedComesFromAModeThatAllowsLessThanItsTrigger(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "bypass", "bypass");
+    const alice = await host.teammates.findAsync(chat.alice);
+    Assert.isNotNull(alice);
+    const carol = await host.teammates.createAsync(new TeammateCreateParams("Carol", "Carol's role", alice.providerId, Harness.Provider, null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, carol.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, carol.id, "ask"));
+    host.adapter.turnTexts = [["@Bob go on"], ["@Bob check this too"], ["Bob done"]];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Carol go", null, null, [], [chat.alice, carol.id]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual("Carol, in ask", PermissionPayload.fromJson(card.payload).details[0]?.value);
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async asksBeforeAUsageHandOffStartsTheNextTeammateInAModeThatAllowsMoreThanTheOneThatRanOut(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "plan", "bypass");
+    const alice = await host.teammates.findAsync(chat.alice);
+    Assert.isNotNull(alice);
+    const spare = await host.createProviderAsync("fake", "Spare");
+    await host.teammates.updateAsync(TeammateHandOffsTests.onProvider(bob, spare.id));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { usageHandOffs: [bob.id] }));
+    host.adapter.turnTexts = [["Bob done"]];
+    host.adapter.limits.set(alice.providerId, new UsageLimit(null));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice one", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    host.adapter.limits.delete(alice.providerId);
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice two", null, null, [], [alice.id]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual("Alice, in plan", PermissionPayload.fromJson(card.payload).details[0]?.value);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await host.engine.waitForIdle();
+    const bobReply = (await TeammateHandOffsTests.chatAsync(host, chat.id)).find(t => t.teammateId === bob.id);
+    Assert.areEqual(MessageStatus.Completed, bobReply?.status);
+  }
+
+  @TestMethod
+  public async startsAHandOffToATeammateThatPlansFirstWithoutACardSinceItsPlanIsAskedFor(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "ask", "bypass");
+    host.adapter.planMode = "plan";
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length);
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async asksBeforeAHandOffFromATeammateWhosePlanAwaitsApprovalAsFromItsPlanMode(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "ask", "ask");
+    host.adapter.planMode = "plan";
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, bob.id);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    const planning = "Alice, in its plan mode, until its plan is approved";
+    Assert.areEqual(planning, PermissionPayload.fromJson(card.payload).details[0]?.value);
+  }
+
+  @TestMethod
+  public async startsAHandOffFromATeammateWhosePlanWasApprovedAsFromItsOwnMode(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "ask", "ask");
+    host.adapter.planMode = "plan";
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, bob.id);
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Plan", new ReplyPlan([], null, "Fix it", false, true).toJson(), "plan-1")];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length);
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData("plan", "yolo")
+  @TestData("edit", "yolo")
+  public async asksBeforeAHandOffToAModeTeamRunDoesntKnowFromAnyModeButAnUnrestrictedOne(from: string, to: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, from, to);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", "yolo"), card.summary);
+  }
+
+  @TestMethod
+  public async asksBeforeAHandOffToAnAgentThatListsNoModesYetAsARegistryAcpAgentBeforeItsFirstSession(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "plan", "ask");
+    const agent = new FakeProviderAdapter("acp-agent");
+    agent.turnTexts = [["Bob done"]];
+    host.registry.register(agent);
+    const provider = await host.createProviderAsync("acp-agent", "Agent");
+    await host.teammates.updateAsync(TeammateHandOffsTests.onProvider(bob, provider.id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", "its provider's default mode"), card.summary);
+    Assert.areEqual(0, agent.requests.length);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await host.engine.waitForIdle();
+    Assert.areEqual(1, agent.requests.length);
+  }
+
+  @TestMethod
+  public async namesTheSavedModeOnTheCardOfAHandOffToAnAgentThatDoesntListIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "plan", "ask");
+    const agent = new FakeProviderAdapter("acp-agent");
+    agent.turnTexts = [["Bob done"]];
+    host.registry.register(agent);
+    const provider = await host.createProviderAsync("acp-agent", "Agent");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: provider.id, harness: Harness.Provider, mode: "yolo" }, bob.providerId));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", Resources.formatHandOffModeUnlisted("yolo")), card.summary);
+    Assert.areEqual("Bob, in yolo, a mode TeamRun doesn't know", PermissionPayload.fromJson(card.payload).details[1]?.value);
+  }
+
+  @TestMethod
+  public async asksAgainWhenAHandedOffReplyContinuesAfterALimitOnAFallbackInAModeThatAllowsMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.continuedAsync(host, "ask", "ask");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the continuation's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", "bypass"), card.summary);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.denyOptionId));
+    await host.engine.waitForIdle();
+    const last = (await TeammateHandOffsTests.chatAsync(host, chat.id)).filter(t => t.teammateId === bob.id).at(-1);
+    Assert.isDefined(last);
+    Assert.isTrue(last.details.some(t => t.text === Resources.formatHandOffModeNotAllowed("Bob", "bypass", "Alice", "ask")));
+  }
+
+  @TestMethod
+  public async asksNothingMoreWhenAHandedOffReplyContinuesOnAFallbackInAModeNoHigherThanTheOneAllowed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.continuedAsync(host, "ask", "bypass");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await host.engine.waitForIdle();
+
+    const replies = (await TeammateHandOffsTests.chatAsync(host, chat.id)).filter(t => t.teammateId === bob.id);
+    Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed}`, replies.map(t => t.status).join(","));
+    const last = replies.at(-1);
+    Assert.isDefined(last);
+    Assert.areEqual("Bob went on", last.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(""));
+    Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
+  }
+
+  @TestMethod
+  @TestData("ask", "ask")
+  @TestData("edit", "edit")
+  @TestData("bypass", "bypass")
+  @TestData("edit", "ask")
+  @TestData("bypass", "plan")
+  @TestData("bypass", "yolo")
+  public async startsAHandOffToAModeThatAllowsNoMoreThanTheSendersWithoutACard(from: string, to: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, from, to);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length);
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async tellsAReportsManagerWhenTheReportsReplyWaitsOnThePersonsAnswer(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const lead = await TeammateHandOffsTests.placedTeammateAsync(host, "Lead");
@@ -1027,6 +1382,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async stopsAChainedReplyAloneSoItsMentionsStartNoOneWhileTheRepliesAlreadyWaitingKeepTheirTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie", "Dave");
     Assert.isDefined(alice);
@@ -1188,6 +1545,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async handsOffToTheTeammateAnAtNameInATeammatesOwnReplyNamesInAnOrganizationChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const builder = await TeammateHandOffsTests.placedTeammateAsync(host, "Builder");
     const reviewer = await TeammateHandOffsTests.placedTeammateAsync(host, "Reviewer");
     const chat = await TeammateHandOffsTests.organizationChatAsync(host, builder);
@@ -1217,6 +1576,47 @@ export class TeammateHandOffsTests {
     return Resources.formatWaitingNotTold(chatId, Resources.formatFailureKind(new RangeError("The window is gone.")));
   }
 
+  private static async modedAsync(host: CoreHost, from: string, to: string): Promise<HandOffModes> {
+    host.adapter.modeIds = ["ask", "plan", "edit", "bypass", "yolo"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.editsUnaskedModes = ["edit"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    host.adapter.turnTexts = [["@Bob go on"], ["Bob done"]];
+    const chat = await host.createChatAsync();
+    const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
+    Assert.isDefined(alice);
+    Assert.isDefined(bob);
+    for (const [teammate, mode] of [[alice, from], [bob, to]] as const) {
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+      await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, teammate.id, mode));
+    }
+    return new HandOffModes(new HandOffChat(chat.id, alice.id), bob);
+  }
+
+  private static async handOffCardsAsync(host: CoreHost, chatId: string, teammateId: string): Promise<readonly Approval[]> {
+    const replies = (await TeammateHandOffsTests.chatAsync(host, chatId)).filter(t => t.teammateId === teammateId);
+    return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
+  }
+
+  private static async continuedAsync(host: CoreHost, from: string, to: string): Promise<HandOffModes> {
+    const moded = await TeammateHandOffsTests.modedAsync(host, from, to);
+    const spare = new FakeProviderAdapter("spare");
+    spare.modeIds = ["bypass"];
+    spare.unrestrictedModes = ["bypass"];
+    spare.turnTexts = [["Bob went on"]];
+    host.registry.register(spare);
+    const provider = await host.createProviderAsync("spare", "Spare");
+    const bob = moded.bob;
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain: true, fallbacks: [new TeammateFallback(provider.id)] }));
+    host.adapter.holdTurn = request => {
+      if (request.instructions?.startsWith("Bob's role") === true)
+        host.adapter.limits.set(bob.providerId, new UsageLimit(null));
+      return Promise.resolve();
+    };
+    return moded;
+  }
+
   private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
     const provider = await host.createProviderAsync();
     const team: Teammate[] = [];
@@ -1241,5 +1641,25 @@ export class TeammateHandOffsTests {
 
   private static async organizationChatAsync(host: CoreHost, teammate: Teammate): Promise<Chat> {
     return await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, teammate.id));
+  }
+}
+
+class HandOffChat {
+  public readonly id: string;
+  public readonly alice: string;
+
+  public constructor(id: string, alice: string) {
+    this.id = id;
+    this.alice = alice;
+  }
+}
+
+class HandOffModes {
+  public readonly chat: HandOffChat;
+  public readonly bob: Teammate;
+
+  public constructor(chat: HandOffChat, bob: Teammate) {
+    this.chat = chat;
+    this.bob = bob;
   }
 }

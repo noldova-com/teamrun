@@ -2849,6 +2849,10 @@ export class Resources {
     return `${Resources.savingCheckpointLabel} ${duration}`;
   }
 
+  public static formatRetrying(attempt: number, maximum: number, reason: string): string {
+    return `Retrying (${attempt} of ${maximum})… ${reason}`;
+  }
+
   public static formatCompactingFor(duration: string): string {
     return `${Resources.compactingLabel} ${duration}`;
   }

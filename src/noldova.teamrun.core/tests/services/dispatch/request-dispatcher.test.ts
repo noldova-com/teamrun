@@ -112,6 +112,7 @@ import {
   ProviderUpdateParams,
   ProviderKind,
   ProviderKindParams,
+  ProviderKindListParams,
   ProviderKindInstallation,
   ProviderKindInstallState,
   ProviderModelList,
@@ -795,12 +796,16 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async listsEachKindAsItsRefreshedDescriptorSaysAndItsLastOneWhenTheRefreshFailsWritingTheFailureToTheLog(): Promise<void> {
+  public async listsEachKindAtOnceForANullOrAnEmptyAskWhileItsDescriptorIsRefreshedAndSaysTheKindsChangedOnceARefreshChangesOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
     const refreshed = new FakeProviderAdapter("refreshed");
-    refreshed.refreshDescriptorAsync = () => {
+    let calls = 0;
+    refreshed.refreshDescriptorAsync = async () => {
+      calls += 1;
+      await (calls === 1 ? first.promise : calls === 2 ? second.promise : null);
       refreshed.descriptor = new ProviderKind("refreshed", "Refreshed provider", true, false, null);
-      return Promise.resolve();
     };
     const failing = new FakeProviderAdapter("failing");
     failing.refreshDescriptorAsync = () => Promise.reject(new Error("The environment couldn't be read."));
@@ -809,12 +814,55 @@ export class RequestDispatcherTests {
     host.registry.register(refreshed);
     host.registry.register(failing);
     host.registry.register(refusing);
+    const pending = [await RequestDispatcherTests.kindsOfAsync(host, null), await RequestDispatcherTests.kindsOfAsync(host, {}), calls,
+      host.listener.count(EventName.ProviderKindsChanged)];
+    first.resolve();
+    await host.until("the changed descriptor's event", () => host.listener.count(EventName.ProviderKindsChanged) === 1);
+    const changed = await RequestDispatcherTests.kindsOfAsync(host);
+    await host.until("a second refresh", async () => (await RequestDispatcherTests.kindsOfAsync(host)).length > 0 && calls === 2);
+    second.resolve();
+    await host.until("the unchanged refresh's end", async () => (await RequestDispatcherTests.kindsOfAsync(host)).length > 0 && calls >= 3);
 
-    const kinds = await RequestDispatcherTests.succeed(host, MethodName.ProviderKindList, null);
-
-    Assert.areEqual("fake:Fake provider,refreshed:Refreshed provider,failing:Fake provider,refusing:Fake provider",
-      RequestDispatcherTests.objects(kinds).map(t => ProviderKind.fromJson(t.toJson())).map(t => `${t.id}:${t.displayName}`).join(","));
+    Assert.areEqual(JSON.stringify(["fake:Fake provider,refreshed:Fake provider,failing:Fake provider,refusing:Fake provider",
+      "fake:Fake provider,refreshed:Fake provider,failing:Fake provider,refusing:Fake provider", 1, 0]), JSON.stringify(pending));
+    Assert.areEqual("fake:Fake provider,refreshed:Refreshed provider,failing:Fake provider,refusing:Fake provider", changed);
+    Assert.areEqual(1, host.listener.count(EventName.ProviderKindsChanged));
     Assert.areEqual(JSON.stringify([Resources.formatDescriptorNotRefreshed("failing", "Error"), Resources.formatDescriptorNotRefreshed("refusing", "string")]),
+      JSON.stringify(host.log.lines.slice(0, 2)));
+  }
+
+  @TestMethod
+  public async listsEachKindOnceItsDescriptorIsRebuiltWhenAskedToRefreshAfterARebuildAlreadyRunningEvenOneThatFails(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const held = Promise.withResolvers<void>();
+    const moving = new FakeProviderAdapter("moving");
+    let calls = 0;
+    moving.refreshDescriptorAsync = async () => {
+      calls += 1;
+      if (calls === 1) {
+        await held.promise;
+        throw new Error("The environment couldn't be read.");
+      }
+      moving.descriptor = new ProviderKind("moving", "Moved provider", true, false, null);
+    };
+    const failing = new FakeProviderAdapter("failing");
+    failing.refreshDescriptorAsync = () => Promise.reject(new Error("The environment couldn't be read."));
+    host.registry.register(moving);
+
+    const quick = await RequestDispatcherTests.kindsOfAsync(host);
+    const fresh = RequestDispatcherTests.kindsOfAsync(host, new ProviderKindListParams(true).toJson());
+    await host.until("the first rebuild", () => calls === 1);
+    const waiting = calls;
+    held.resolve();
+    const refreshed = await fresh;
+    const rebuilt = calls;
+    host.registry.register(failing);
+    const kept = await RequestDispatcherTests.kindsOfAsync(host, new ProviderKindListParams(true).toJson());
+
+    Assert.areEqual(JSON.stringify(["fake:Fake provider,moving:Fake provider", 1, "fake:Fake provider,moving:Moved provider", 2,
+      "fake:Fake provider,moving:Moved provider,failing:Fake provider", 1]),
+      JSON.stringify([quick, waiting, refreshed, rebuilt, kept, host.listener.count(EventName.ProviderKindsChanged)]));
+    Assert.areEqual(JSON.stringify([Resources.formatDescriptorNotRefreshed("moving", "Error"), Resources.formatDescriptorNotRefreshed("failing", "Error")]),
       JSON.stringify(host.log.lines));
   }
 
@@ -823,7 +871,7 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     host.adapter.approvalAsk = new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "Run", null, [new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
 
-    const kinds = await RequestDispatcherTests.succeed(host, MethodName.ProviderKindList, null);
+    const kinds = await RequestDispatcherTests.succeed(host, MethodName.ProviderKindList, new ProviderKindListParams(false).toJson());
     const prepared = MessageAttachment.fromJson(await RequestDispatcherTests.succeed(host, MethodName.AttachmentPrepare,
       new AttachmentInput("notes.txt", "text/plain", "YQ==", null).toJson()));
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.AttachmentDiscard, prepared.toJson()));
@@ -2294,6 +2342,11 @@ export class RequestDispatcherTests {
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Running, SubAgentStatus.Stopped]), JSON.stringify(rows.map(t => t.status)));
     Assert.areEqual(JSON.stringify([[[], [rows.at(0)?.toolUseId]]]), JSON.stringify(waits.map(t => [t.ended, t.running])));
+  }
+
+  private static async kindsOfAsync(host: CoreHost, params: JsonObject | null = new ProviderKindListParams(false).toJson()): Promise<string> {
+    return RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ProviderKindList, params))
+      .map(t => ProviderKind.fromJson(t.toJson())).map(t => `${t.id}:${t.displayName}`).join(",");
   }
 
   private static async teamWithTasks(host: CoreHost): Promise<TaskTeam> {

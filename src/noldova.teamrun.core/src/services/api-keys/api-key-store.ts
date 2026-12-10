@@ -58,6 +58,12 @@ export class ApiKeyStore implements IProviderApiKeys {
     return value;
   }
 
+  public async readLabelAsync(provider: Provider): Promise<string | null> {
+    if (Object.isNull(provider.apiKeyId))
+      return null;
+    return (await this.readAllAsync()).find(t => t.id === provider.apiKeyId)?.key.label ?? null;
+  }
+
   private static read(record: DataRecord): StoredApiKey {
     return new StoredApiKey(ApiKey.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()), record.readString(Resources.referenceColumn));
   }

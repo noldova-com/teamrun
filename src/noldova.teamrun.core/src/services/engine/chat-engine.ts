@@ -163,6 +163,8 @@ import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
 import { HandoverSummaries } from "../sustain/handover-summaries.js";
 import { OrganizationService } from "../organization/organization.service.js";
+import { ChatAccountConsent } from "../shared-mcp-servers/chat-account-consent.js";
+import { GitHubAccountAsks } from "../shared-mcp-servers/github-account-asks.js";
 import { EngineServices } from "./engine-services.js";
 import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
@@ -179,6 +181,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly adoptedSenders: Map<ReplyWork, string> = new Map();
   private readonly teammates: ITeammatesService;
   private readonly sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures();
+  private readonly gitHubAccountAsks: GitHubAccountAsks = new GitHubAccountAsks();
   private readonly state: TurnState = new TurnState();
   private readonly completions: Map<string, Promise<void>> = new Map();
   private readonly followed: Map<ReplyWork, Promise<void>> = new Map();
@@ -305,7 +308,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       endSending: chatId => this.endSending(chatId),
       track: (chatId, work) => this.track(chatId, work),
       settleSafelyAsync: (chatId, settleAsync) => this.settleSafelyAsync(chatId, settleAsync),
-      sharedOfAsync: (provider, teammateId, workingDirectory) => this.sharedOfAsync(provider, teammateId, workingDirectory),
+      sharedOfAsync: (provider, teammateId, workingDirectory, chatId, run, signal) =>
+        this.sharedOfAsync(provider, teammateId, workingDirectory, chatId, run, signal),
       extraFoldersOfAsync: (chat, main) => this.workFolders.extraFoldersOfAsync(chat, main),
       sendWakesAsync: chatId => this.sendWakesAsync(chatId),
       changeWork: () => this.changeWork(),
@@ -1208,8 +1212,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private static ignore(): void { }
 
-  private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string): Promise<SharedMcpSelection> {
-    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory) ?? Promise.resolve(SharedMcpSelection.none);
+  private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
+    : Promise<SharedMcpSelection> {
+    const consent = new ChatAccountConsent(chatId, this.chats, run, this.gitHubAccountAsks, signal);
+    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, consent)
+      ?? Promise.resolve(SharedMcpSelection.none);
   }
 
   private releaseWake(item: ReplyWork): void {

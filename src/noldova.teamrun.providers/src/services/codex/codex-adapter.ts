@@ -122,7 +122,7 @@ export class CodexAdapter implements IProviderAdapter {
   private static readonly launch: SharedMcpLaunch = new SharedMcpLaunch();
   private static readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.codexReadOnlyMode, Resources.codexReadOnlyModeName, Resources.codexReadOnlyModeDescription, false, true),
-    new ProviderMode(Resources.codexDefaultMode, Resources.codexDefaultModeName, Resources.codexDefaultModeDescription),
+    new ProviderMode(Resources.codexDefaultMode, Resources.codexDefaultModeName, Resources.codexDefaultModeDescription, false, false, true),
     new ProviderMode(Resources.codexFullAccessMode, Resources.codexFullAccessModeName, Resources.codexFullAccessModeDescription, true),
     new ProviderMode(Resources.codexPlanMode, Resources.codexPlanModeName, Resources.codexPlanModeDescription, false, true)];
   private static readonly defaultSandbox: CodexSandbox = new CodexSandbox(Resources.codexDefaultMode, Resources.workspaceWriteSandbox, Resources.onRequestApprovalPolicy);

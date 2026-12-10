@@ -9,7 +9,7 @@
 import { spawn } from "node:child_process";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
@@ -522,8 +522,11 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async endsAndFailsTheTurnOfALlamaServerThatIsNotReadyInTimeAsync(): Promise<void> {
-    await using turn = await LocalTurn.startWithFakeServerAsync(null, true);
+  @TestData("--sick")
+  @TestData("--silent")
+  @TestData("--hangs-up")
+  public async endsAndFailsTheTurnOfALlamaServerThatIsNotReadyInTimeWhetherItIsSickNamesNoPortOrHangsUpAsync(health: string): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync(null, health);
     LocalAdapterTests.download(turn);
 
     const result = await turn.runAsync({ managed: true });
@@ -607,24 +610,28 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startAsync();
     using outside = new TemporaryDirectory();
     using extra = new TemporaryDirectory();
+    using scratch = new TemporaryDirectory();
     mkdirSync(outside.path, { recursive: true });
     mkdirSync(extra.path, { recursive: true });
+    mkdirSync(scratch.path, { recursive: true });
     writeFileSync(outside.resolve("secret.txt"), "far");
     writeFileSync(extra.resolve("shared.txt"), "near");
+    writeFileSync(scratch.resolve("note.txt"), "kept");
     const calls = [{ name: "read_file", arguments: { path: outside.resolve("secret.txt") } }, { name: "list_files", arguments: { path: ".." } },
-      { name: "read_file", arguments: { path: extra.resolve("shared.txt") } }, { name: "read_file", arguments: { path: "inside.txt" } }];
+      { name: "read_file", arguments: { path: extra.resolve("shared.txt") } }, { name: "read_file", arguments: { path: "inside.txt" } },
+      { name: "read_file", arguments: { path: scratch.resolve("note.txt") } }];
     writeFileSync(turn.directory.resolve("inside.txt"), "here");
     turn.server.answer({ calls }, { text: "Done." }, { calls: calls.slice(0, 1) }, { text: "Done." }, { calls: calls.slice(0, 1) });
     turn.listener.decisions.push("allow", "deny", "deny");
 
-    await turn.runAsync({ extraDirectories: [extra.path] });
+    await turn.runAsync({ extraDirectories: [extra.path], scratchDirectory: scratch.path });
     await turn.runAsync({ mode: "read-only", extraDirectories: [extra.path] });
     await turn.runAsync({ mode: "allow-all" });
 
     const contents = [1, 3, 5].map(t => turn.server.messages(t).filter(m => m["role"] === "tool").map(m => String(m["content"])));
     Assert.areEqual(JSON.stringify([[ApprovalKind.Tool, "read_file"], [ApprovalKind.Tool, "list_files"], [ApprovalKind.Tool, "read_file"]]),
       JSON.stringify(turn.listener.asks.map(t => [t.kind, t.nativeKind])));
-    Assert.areEqual(JSON.stringify([["1\tfar", "The person denied this.", "1\tnear", "1\there"], ["The person denied this."], ["1\tfar"]]),
+    Assert.areEqual(JSON.stringify([["1\tfar", "The person denied this.", "1\tnear", "1\there", "1\tkept"], ["The person denied this."], ["1\tfar"]]),
       JSON.stringify(contents));
   }
 
@@ -1174,16 +1181,16 @@ class LocalTurn implements AsyncDisposable {
   public readonly serverFolder: string;
   public readonly adapter: LocalAdapter;
 
-  private constructor(server: LocalChatServer, platform: string, serverFolder: string | null, environment: NodeJS.ProcessEnv = {},
-    fake: boolean = false, exit: number | null = null, sick: boolean = false) {
+  private constructor(server: LocalChatServer, platform: string, serverFolder: string | null, environment: NodeJS.ProcessEnv = process.env,
+    fake: boolean = false, exit: number | null = null, health: string | null = null) {
     this.server = server;
     this.platform = platform;
     mkdirSync(this.models.path, { recursive: true });
     this.serverFolder = this.models.resolve(Object.isNull(serverFolder) ? "llama-server" : serverFolder);
     const folders = Object.isNull(serverFolder) ? { NOLDOVA_MODELS_DIR: this.models.path }
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
-    const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, sick)) : null;
-    this.adapter = new LocalAdapter({ ...folders, ...environment }, platform, command, sick ? 600 : undefined);
+    const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
+    this.adapter = new LocalAdapter({ ...environment, ...folders }, platform, command, Object.isNull(health) ? undefined : 600);
   }
 
   public get provider(): Provider {
@@ -1210,9 +1217,9 @@ class LocalTurn implements AsyncDisposable {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null);
   }
 
-  public static async startWithFakeServerAsync(exit: number | null = null, sick: boolean = false): Promise<LocalTurn> {
+  public static async startWithFakeServerAsync(exit: number | null = null, health: string | null = null): Promise<LocalTurn> {
     return new LocalTurn(await LocalChatServer.start(), process.platform, null, { ...process.env, TEAMRUN_UNSHARED_PROBE: "kept back" }, true, exit,
-      sick);
+      health);
   }
 
   public static async startWithEnvironmentAsync(environment: NodeJS.ProcessEnv, ...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
@@ -1253,7 +1260,8 @@ class LocalTurn implements AsyncDisposable {
       Object.isUndefined(options.contextWindow) ? null : options.contextWindow);
     return new TurnRequest(this.providerOf(options), this.directory.path, options.prompt ?? "Go.", requested, options.resume ?? null, options.attachments ?? [],
       options.instructions ?? null, options.freshPrompt ?? null, options.environment ?? {}, false, options.tools ?? null, [], null, undefined,
-      SharedMcpValues.none, options.instructionsWithoutTools ?? null, options.isolated === true, null, false, null, options.extraDirectories ?? []);
+      SharedMcpValues.none, options.instructionsWithoutTools ?? null, options.isolated === true, null, false, options.scratchDirectory ?? null,
+      options.extraDirectories ?? []);
   }
 
   private providerOf(options: ILocalTurnOptions): Provider | null {

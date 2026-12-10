@@ -22,6 +22,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async handsTheTurnOffAtItsStartWhileSustainIsOffAndTheNextTeammateAnswersTheSameMessage(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -47,6 +49,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async movesTheTurnToASustainEntryFirstAndHandsItOffOnlyOnceEveryEntryIsOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -69,6 +73,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async skipsATeammateStillOutOrUnableToStartAndNeverHandsBackToOneThatRanOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -95,6 +101,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async handsOffToTheFirstTeammateInTheListsOrderWhenSeveralHaveUsageLeft(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -113,6 +121,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async endsTheReplyWithTheNoOneLeftLineAndStartsNothingWhenEveryTeammateOnTheListIsOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -132,6 +142,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async endsTheReplyWithTheLimitsNoteWhenTheHandOffWouldPassTheChainsLimit(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => 1);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -153,6 +165,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async letsTheTeammateAlreadyAnsweringTheMessageAnswerItOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -171,6 +185,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async runsTheTeammatesOwnTurnsAgainOnceItsUsageResets(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -190,6 +206,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async handsNothingOffWhenTheLimitIsHitDuringATurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -207,6 +225,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async runsTheTurnOutOfUsageAsBeforeWhenTheListIsEmpty(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, []);
@@ -221,6 +241,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async keepsTheChainThroughAHandOffSoTheTeammateTakesNoEntryItAlreadyTriedThere(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -248,6 +270,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async queuesNothingAfterALimitInTheMiddleOfATurnWithNoEntryLeftAndHandsOffAtTheNextTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -272,6 +296,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async endsTheReplyStoppedWithNoNextReplyWhenStopComesWhileTheCandidatesAreRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
@@ -303,6 +329,8 @@ export class UsageHandOffsTests {
   @TestMethod
   public async stopsTheNextTeammatesReplyWhenStopComesWhileTheHandOffIsWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");

@@ -14,6 +14,7 @@ import type { SharedMcpFailure } from "../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../models/task-end.js";
 import type { TaskStart } from "../models/task-start.js";
 import type { TurnDetail } from "../models/turn-detail.js";
+import type { TurnRetry } from "../models/turn-retry.js";
 import type { TurnStart } from "../models/turn-start.js";
 import type { TurnSteer } from "../models/turn-steer.js";
 import type { TurnWake } from "../models/turn-wake.js";
@@ -37,4 +38,5 @@ export interface ITurnListener {
   onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   onTitleAsync?(title: string): Promise<void>;
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  onRetrying?(retry: TurnRetry | null): void;
 }

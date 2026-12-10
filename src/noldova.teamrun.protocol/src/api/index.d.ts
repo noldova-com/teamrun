@@ -813,8 +813,9 @@ export declare enum MethodName {
    */
   ApprovalListPending = "ApprovalListPending",
   /**
-   * Lists the registered kinds. Parameters: none, `null` on the wire. Result:
-   * an array of `ProviderKind`.
+   * Lists the registered kinds. Parameters: `ProviderKindListParams`, or `null`. Result: an array of `ProviderKind`. Without `refresh` it answers at
+   * once with the descriptors the runtime has and rebuilds them in the background, publishing `ProviderKindsChanged` once one changes;
+   * with it, it answers once each has been rebuilt.
    */
   ProviderKindList = "ProviderKindList",
   /**
@@ -1433,6 +1434,13 @@ export declare enum EventName {
    */
   ReplyCompactionEnded = "ReplyCompactionEnded",
   /**
+   * A running reply's provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
+   * reply doesn't look hung; each retry sends it anew. Never stored. Payload: `ReplyRetryingPayload`.
+   */
+  ReplyRetrying = "ReplyRetrying",
+  /** A running reply's provider went on after its retries, or ended them. Never stored. Payload: `MessageIdParams`. */
+  ReplyRetryEnded = "ReplyRetryEnded",
+  /**
    * A provider asked for permission. Payload: `Approval`.
    */
   ApprovalCreated = "ApprovalCreated",
@@ -1819,6 +1827,12 @@ export declare class Resources {
   public static readonly attachedFolderField: string;
   /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
   public static readonly extraFoldersField: string;
+  /** Name of a chat's field for the GitHub accounts a person allowed though another is the default: `allowedGitHubAccounts`. */
+  public static readonly allowedGitHubAccountsField: string;
+  /** Name of a chat's field for the GitHub accounts a person refused: `refusedGitHubAccounts`. */
+  public static readonly refusedGitHubAccountsField: string;
+  /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
+  public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
   public static readonly organizationChatField: string;
   /** Name of a chat's field for the unit or teammate it is placed under: `place`. */
@@ -2400,6 +2414,14 @@ export declare class Resources {
    */
   public static readonly readOnlyField: string;
   /**
+   * The JSON field of whether a provider mode makes file edits without asking.
+   */
+  public static readonly editsUnaskedField: string;
+  /**
+   * The JSON field of whether a provider mode is one TeamRun knows asks before file edits.
+   */
+  public static readonly asksBeforeEditsField: string;
+  /**
    * The payload `tool` names of steps that only read, search or fetch: Claude Code's reading tools.
    */
   public static readonly readingTools: readonly string[];
@@ -2671,6 +2693,10 @@ export declare class Resources {
   public static readonly missingField: string;
   public static readonly stateField: string;
   public static readonly reasonField: string;
+  /**
+   * The attemptField protocol value.
+   */
+  public static readonly attemptField: string;
   /** Name of a shared MCP server unavailability's reason in a few words: `short`. */
   public static readonly shortField: string;
   public static readonly receivedField: string;
@@ -5002,6 +5028,13 @@ export declare class Chat {
    * the order added; a folder that went missing stays listed. Written only when there are any.
    */
   public readonly extraFolders: readonly string[];
+  /**
+   * The GitHub accounts, by login, a person let the chat's turns sign in with though another is the default, in the order answered.
+   * Written only when there are any.
+   */
+  public readonly allowedGitHubAccounts: readonly string[];
+  /** The GitHub accounts, by login, a person refused for the chat's turns, which sign in with the default account instead. Written only when there are any. */
+  public readonly refusedGitHubAccounts: readonly string[];
 
   /**
    * Initializes the chat.
@@ -5024,8 +5057,10 @@ export declare class Chat {
    * @param organizationChat The organization and teammate whose Organization chat this is, or `null` (the default).
    * @param place The unit or teammate the chat is placed under, or `null` (the default).
    * @param extraFolders The folders a person added beside the main folder; none by default.
+   * @param allowedGitHubAccounts The GitHub accounts a person let the chat sign in with; none by default.
+   * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, an extra
-   * folder or an approved teammate is blank.
+   * folder, an approved teammate or a GitHub account is blank.
    */
   public constructor(
     id: string,
@@ -5045,7 +5080,9 @@ export declare class Chat {
     attachedFolder?: string | null,
     organizationChat?: OrganizationChat | null,
     place?: ChatPlace | null,
-    extraFolders?: readonly string[]);
+    extraFolders?: readonly string[],
+    allowedGitHubAccounts?: readonly string[],
+    refusedGitHubAccounts?: readonly string[]);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -5093,6 +5130,22 @@ export declare class Chat {
    * @returns Whether its replies start in its provider's plan mode.
    */
   public plansFirst(teammateId: string | null): boolean;
+
+  /**
+   * What a person answered when asked whether the chat may sign in with a GitHub account other than the default.
+   * @param login The account's login.
+   * @returns `true` when allowed, `false` when refused, or `null` when never asked.
+   */
+  public gitHubAccountAnswerOf(login: string): boolean | null;
+
+  /**
+   * Returns a copy that remembers a person's answer for a GitHub account, replacing an earlier one for it.
+   * @param login The account's login.
+   * @param isAllowed Whether the chat may sign in with it.
+   * @param updatedAt ISO 8601 timestamp of the change.
+   * @returns The copy.
+   */
+  public withGitHubAccountAnswer(login: string, isAllowed: boolean, updatedAt: string): Chat;
 
   /**
    * Returns a copy that plans first or not, for every member again, keeping the update time, so the choice doesn't move the chat in the
@@ -10237,6 +10290,29 @@ export declare class ChatRewoundPayload {
   public toJson(): JsonObject;
 }
 
+/** Which retry of a request a running reply's provider is on, and why the request failed. */
+export declare class ReplyRetryingPayload {
+  /** The reply's id. */
+  public readonly messageId: string;
+  /** Which retry this is, from 1. */
+  public readonly attempt: number;
+  /** How many retries the provider makes at most. */
+  public readonly maximum: number;
+  /** Why the request failed, such as `HTTP 429: rate limit` or `No connection`. */
+  public readonly reason: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the id or the reason is blank.
+   * @throws ArgumentOutOfRangeException when the attempt or the maximum isn't a positive integer.
+   */
+  public constructor(messageId: string, attempt: number, maximum: number, reason: string);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ReplyRetryingPayload;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /**
  * Payload of `SignInLink`: the provider signing in and the page its sign-in asks to open.
  *
@@ -11801,6 +11877,38 @@ export declare class ProviderKindParams {
 }
 
 /**
+ * Parameters of `ProviderKindList`: whether to wait for each kind's descriptor to be rebuilt from the person's current environment.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ProviderKindListParams {
+  /**
+   * Whether the list waits for each kind's descriptor to be rebuilt, as a sign-in or a sign-out does to know the provider's usual
+   * folder; the first list of a window doesn't, so it never waits for a slow read of the environment.
+   */
+  public readonly refresh: boolean;
+
+  /**
+   * Initializes the parameters.
+   * @param refresh Whether the list waits for each kind's descriptor to be rebuilt; `false` by default.
+   */
+  public constructor(refresh?: boolean);
+
+  /**
+   * Reads the parameters from untrusted JSON carrying the optional `refresh`. A `null` value, a missing `refresh` or a `null` one reads
+   * as `false`, so a client that sends `null`, as every one did before the parameters existed, still gets the list at once.
+   * @throws JsonException when the value isn't an object or `refresh` isn't a boolean; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ProviderKindListParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Where a provider TeamRun installs stands: its state, the reason it can't be installed or its last install failed, and while it installs, the
  * bytes received of the download's size.
  * @remarks
@@ -13108,6 +13216,16 @@ export declare class ProviderMode {
   public readonly unrestricted: boolean;
   /** Whether the mode only reads and plans, changing nothing, such as Claude's `plan` or Codex's `read-only`; TeamRun's own tools that change anything are refused in it. */
   public readonly readOnly: boolean;
+  /**
+   * Whether the mode makes file edits without asking, such as Claude's `acceptEdits` or Codex's default; a hand-off to a teammate in such a mode
+   * from one that asks before edits asks the person first.
+   */
+  public readonly editsUnasked: boolean;
+  /**
+   * Whether TeamRun knows the mode asks before file edits, such as Claude's `default`; a mode with none of these flags, such as a registry ACP agent's,
+   * is one TeamRun doesn't know, and a hand-off into it asks the person first unless the sender's mode is unrestricted.
+   */
+  public readonly asksBeforeEdits: boolean;
 
   /**
    * Initializes a provider mode.
@@ -13116,13 +13234,17 @@ export declare class ProviderMode {
    * @param description The provider's description of it; `null` by default.
    * @param unrestricted Whether the mode lifts the provider's restrictions; `false` by default.
    * @param readOnly Whether the mode only reads and plans; `false` by default.
+   * @param editsUnasked Whether the mode makes file edits without asking; `false` by default.
+   * @param asksBeforeEdits Whether TeamRun knows the mode asks before file edits; `false` by default.
    * @throws ArgumentException when the id or name is blank, or the description is blank rather than null.
    */
-  public constructor(id: string, name: string, description?: string | null, unrestricted?: boolean, readOnly?: boolean);
+  public constructor(id: string, name: string, description?: string | null, unrestricted?: boolean, readOnly?: boolean, editsUnasked?: boolean,
+    asksBeforeEdits?: boolean);
 
   /**
    * Reads a provider mode from untrusted JSON.
-   * @param value Object with `id`, `name`, the nullable `description`, `unrestricted` and `readOnly`.
+   * @param value Object with `id`, `name`, the nullable `description`, `unrestricted` and `readOnly`, and the optional `editsUnasked` and
+   *   `asksBeforeEdits`, each `false` when missing, as from a runtime older than them.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The mode.
    * @throws JsonException for missing or incorrectly typed fields; the exception names the field's path.
@@ -13131,7 +13253,7 @@ export declare class ProviderMode {
 
   /**
    * Encodes the mode.
-   * @returns The object with `id`, `name`, the nullable `description`, `unrestricted` and `readOnly`.
+   * @returns The object with `id`, `name`, the nullable `description`, `unrestricted`, `readOnly`, `editsUnasked` and `asksBeforeEdits`.
    */
   public toJson(): JsonObject;
 }

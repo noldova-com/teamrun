@@ -10,4 +10,5 @@ import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
 export interface IProviderApiKeys {
   readAsync(provider: Provider, vendor: ApiKeyVendor): Promise<string | null>;
+  readLabelAsync(provider: Provider): Promise<string | null>;
 }

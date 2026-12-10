@@ -15,9 +15,9 @@ import { Resources } from "../../resources.js";
 
 export class ClaudeModes {
   public static readonly all: readonly ProviderMode[] = [
-    new ProviderMode(Resources.autoPermissionMode, Resources.claudeAutoModeName, Resources.claudeAutoModeDescription),
-    new ProviderMode(Resources.defaultPermissionMode, Resources.claudeManualModeName, Resources.claudeManualModeDescription),
-    new ProviderMode(Resources.acceptEditsPermissionMode, Resources.claudeAcceptEditsModeName, Resources.claudeAcceptEditsModeDescription),
+    new ProviderMode(Resources.autoPermissionMode, Resources.claudeAutoModeName, Resources.claudeAutoModeDescription, false, false, true),
+    new ProviderMode(Resources.defaultPermissionMode, Resources.claudeManualModeName, Resources.claudeManualModeDescription, false, false, false, true),
+    new ProviderMode(Resources.acceptEditsPermissionMode, Resources.claudeAcceptEditsModeName, Resources.claudeAcceptEditsModeDescription, false, false, true),
     new ProviderMode(Resources.planPermissionMode, Resources.claudePlanModeName, Resources.claudePlanModeDescription, false, true),
     new ProviderMode(Resources.bypassPermissionMode, Resources.claudeBypassModeName, Resources.claudeBypassModeDescription, true)];
 
