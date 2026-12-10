@@ -15,12 +15,12 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   @if (senderChat(); as chat) {
     <button type="button" nolMessageHeader class="sender-chat" (click)="openSenderChat(chat)">{{ senderLine() }}</button>
-    @if (isSentFoldable()) {
-      <button type="button" nolMessageHeader class="sender-toggle material-symbols-rounded" data-nol-resizes-row [attr.aria-expanded]="isSenderOpen()"
-        [attr.aria-label]="resources.formatSenderToggleLabel(chat.title)" (click)="toggleSender()">{{ isSenderOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
-    }
   } @else if (senderLine(); as line) {
     <span nolMessageHeader class="sender-chat-gone" [class.sender-outside]="isOutside()">{{ line }}</span>
+  }
+  @if (senderToggleLabel(); as label) {
+    <button type="button" nolMessageHeader class="sender-toggle material-symbols-rounded" data-nol-resizes-row [attr.aria-expanded]="isSenderOpen()"
+      [attr.aria-label]="label" (click)="toggleSender()">{{ isSenderOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
   }
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
