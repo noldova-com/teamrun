@@ -52,7 +52,7 @@ Before each reply, TeamRun takes a checkpoint of the chat's folder.
 After the reply, it compares the folder with that checkpoint, and the reply lists the files its tools changed, with their diffs.
 The **Changes** panel shows them for the whole chat.
 
-- Files Git ignores, such as build output, are left out of the list, but the checkpoint still keeps every file.
+- Files the folder's `.gitignore` files leave out, such as build output in `node_modules`, stay out of checkpoints and the list, while **Follow .gitignore files** is on, as it is by default.
 - A reply lists at most 1,000 changed files and 4 MiB of diffs.
   Past that, it says the list is incomplete.
 - Files that changed while none of the reply's tools ran, such as by a pull or another program, get their own note on the reply, not the Changes panel.
@@ -60,6 +60,18 @@ The **Changes** panel shows them for the whole chat.
 
 Checkpoints need no Git, so a folder without Git has them too.
 They never touch your project's own Git.
+
+### A folder too large to checkpoint
+
+A checkpoint holds up to 1 GiB of the folder.
+When the folder is larger, the reply shows a card, **This folder is too large to checkpoint**:
+
+- only the changes the teammate's own tools made are listed;
+- rewinding to this reply won't restore its files;
+- rewinding to an earlier reply still restores the whole folder.
+
+While **Follow .gitignore files** is off, the card offers **Turn on Follow .gitignore files**, which leaves out build output and other ignored files, so the folder fits.
+The card shows once per chat until its reason changes; its close button dismisses it.
 
 ### Rewind
 
