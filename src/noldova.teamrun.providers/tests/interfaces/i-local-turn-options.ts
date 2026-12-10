@@ -31,4 +31,5 @@ export interface ILocalTurnOptions {
   readonly signal?: AbortSignal;
   readonly environment?: Readonly<Record<string, string>>;
   readonly extraDirectories?: readonly string[];
+  readonly scratchDirectory?: string;
 }
