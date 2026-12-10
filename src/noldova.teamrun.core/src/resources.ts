@@ -395,6 +395,8 @@ export class Resources {
   public static readonly browserIsSecretField: string = "isSecret";
   public static readonly browserTextField: string = "text";
   public static readonly reasonParameterName: string = "reason";
+  public static readonly attemptParameterName: string = "attempt";
+  public static readonly maximumParameterName: string = "maximum";
   public static readonly shortParameterName: string = "short";
   public static readonly iconParameterName: string = "icon";
   public static readonly scopeParameterName: string = "scope";

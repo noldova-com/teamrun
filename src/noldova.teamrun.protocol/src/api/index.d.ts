@@ -1434,6 +1434,13 @@ export declare enum EventName {
    */
   ReplyCompactionEnded = "ReplyCompactionEnded",
   /**
+   * A running reply's provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
+   * reply doesn't look hung; each retry sends it anew. Never stored. Payload: `ReplyRetryingPayload`.
+   */
+  ReplyRetrying = "ReplyRetrying",
+  /** A running reply's provider went on after its retries, or ended them. Never stored. Payload: `MessageIdParams`. */
+  ReplyRetryEnded = "ReplyRetryEnded",
+  /**
    * A provider asked for permission. Payload: `Approval`.
    */
   ApprovalCreated = "ApprovalCreated",
@@ -2686,6 +2693,10 @@ export declare class Resources {
   public static readonly missingField: string;
   public static readonly stateField: string;
   public static readonly reasonField: string;
+  /**
+   * The attemptField protocol value.
+   */
+  public static readonly attemptField: string;
   /** Name of a shared MCP server unavailability's reason in a few words: `short`. */
   public static readonly shortField: string;
   public static readonly receivedField: string;
@@ -10191,6 +10202,29 @@ export declare class ChatRewoundPayload {
    * Renders the payload.
    * @returns The JSON object.
    */
+  public toJson(): JsonObject;
+}
+
+/** Which retry of a request a running reply's provider is on, and why the request failed. */
+export declare class ReplyRetryingPayload {
+  /** The reply's id. */
+  public readonly messageId: string;
+  /** Which retry this is, from 1. */
+  public readonly attempt: number;
+  /** How many retries the provider makes at most. */
+  public readonly maximum: number;
+  /** Why the request failed, such as `HTTP 429: rate limit` or `No connection`. */
+  public readonly reason: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the id or the reason is blank.
+   * @throws ArgumentOutOfRangeException when the attempt or the maximum isn't a positive integer.
+   */
+  public constructor(messageId: string, attempt: number, maximum: number, reason: string);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ReplyRetryingPayload;
+  /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
 

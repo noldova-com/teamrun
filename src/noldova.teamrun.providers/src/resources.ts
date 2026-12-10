@@ -2594,6 +2594,11 @@ export class Resources {
   public static readonly rejectedRateLimitStatus: string = "rejected";
   public static readonly allowedRateLimitStatuses: readonly string[] = ["allowed", "allowed_warning"];
   public static readonly rateLimitAssistantError: string = "rate_limit";
+  public static readonly authenticationFailedError: string = "authentication_failed";
+  public static readonly unknownAssistantError: string = "unknown";
+  public static readonly unauthorizedStatus: number = 401;
+  public static readonly apiRetrySubtype: "api_retry" = "api_retry";
+  public static readonly claudeSignInRefused: string = "Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.";
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";
   public static readonly compactBoundarySubtype: "compact_boundary" = "compact_boundary";
@@ -3548,6 +3553,16 @@ export class Resources {
 
   public static formatClaudeModeSwitchTimedOut(mode: string, timeout: number): string {
     return `Claude Code didn't switch to its ${mode} mode within ${timeout} ms.`;
+  }
+
+  public static formatClaudeKeyRefused(label: string): string {
+    return `Anthropic refused the API key ${label}. Check the key in Settings, API keys.`;
+  }
+
+  public static formatClaudeRetryReason(status: number | null, error: string): string {
+    const words = error === Resources.unknownAssistantError ? null : error.replaceAll("_", " ");
+    const cause = Object.isNull(status) ? "No response" : `HTTP ${status}`;
+    return Object.isNull(words) ? cause : `${cause}: ${words}`;
   }
 
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string {

@@ -155,6 +155,7 @@ export { TurnResult } from "../models/turn-result.js";
 export { UsageLimit } from "../models/usage-limit.js";
 export { TurnStart } from "../models/turn-start.js";
 export { SecretMask } from "../models/secret-mask.js";
+export { TurnRetry } from "../models/turn-retry.js";
 export { TurnSteer } from "../models/turn-steer.js";
 export { TurnWake } from "../models/turn-wake.js";
 export { WakeTurn } from "../models/wake-turn.js";

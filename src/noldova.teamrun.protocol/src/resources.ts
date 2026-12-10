@@ -343,6 +343,7 @@ export class Resources {
   public static readonly missingField: string = "missing";
   public static readonly stateField: string = "state";
   public static readonly reasonField: string = "reason";
+  public static readonly attemptField: string = "attempt";
   public static readonly shortField: string = "short";
   public static readonly receivedField: string = "received";
   public static readonly totalField: string = "total";
