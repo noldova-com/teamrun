@@ -83,6 +83,30 @@ export class MemberSettingsTests {
   }
 
   @TestMethod
+  public async checksAModelOnlyChoiceWithTheTeammatesOwnEffortAndSpeedAndRefusesAModelThatDoesNotOfferThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.speeds = { "fake-large": ["fast"] };
+    const chat = await host.createConversationAsync();
+    const provider = await host.providerOfAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Alice's role", provider.id, Harness.Provider, "fake-large", "medium", "fast"));
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, "fake-small", "high"));
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob write the release notes", alice, bob);
+
+    const refused = await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-small", null)));
+    const kept = await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", null)));
+    await MemberSettingsTests.askAsync(host, chat.id, "@Bob shorten them", bob);
+
+    Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
+    Assert.areEqual(Resources.formatSpeedNotOffered("fake-small", "fast", []), refused.info?.message);
+    const member = await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, alice.id));
+    Assert.isNotNull(member);
+    Assert.isNull(member.settings);
+    Assert.areEqual("fake-large null null", [kept.settings?.model, kept.settings?.effort, kept.settings?.speed].map(String).join(" "));
+    const request = host.adapter.requests.at(-1);
+    Assert.areEqual("fake-large high null", [request?.requested.model, request?.requested.effort, request?.requested.speed].map(String).join(" "));
+  }
+
+  @TestMethod
   public async refusesAModelEffortOrSpeedTheProviderDoesNotOfferWithAReasonAndChangesNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-small": ["fast"] };

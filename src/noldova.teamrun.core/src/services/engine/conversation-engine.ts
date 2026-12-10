@@ -45,7 +45,7 @@ import {
   MessageStatus,
   type ChatPlaceParams,
   type ChatSessionResetParams,
-  type ChatMemberSettings,
+  ChatMemberSettings,
   ChatMemberSettingsParams,
   type ConversationMember,
   type OrganizationChat,
@@ -861,7 +861,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     if (Object.isNull(provider) || !this.registry.has(provider.kind))
       return;
     const list = await this.registry.get(provider.kind).listModels(provider).catch(() => null);
-    const refusal = Object.isNull(list) ? null : OfferedSettings.refusalOf(provider.label, list, teammate.model, settings);
+    const filled = new ChatMemberSettings(settings.model, settings.effort ?? teammate.effort, settings.speed ?? teammate.speed);
+    const refusal = Object.isNull(list) ? null : OfferedSettings.refusalOf(provider.label, list, teammate.model, filled);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
   }
