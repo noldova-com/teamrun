@@ -86,7 +86,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ inputs.ref || github.ref_name }}-${{ needs.group.outputs.inputs }}
       cancel-in-progress: false
-    uses: noldova-com/.github/.github/workflows/flake-proof.yml@533bc386e1bff6ef088cfa1d52473f1973a6e4eb # v2.63.4
+    uses: noldova-com/.github/.github/workflows/flake-proof.yml@66808d50da8934c71d096d2a948e35b1741b1992 # dev5/tray-host
     permissions:
       contents: read
       packages: read
