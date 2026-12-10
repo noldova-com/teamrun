@@ -90,6 +90,21 @@ describe("InlineTerminals", () => {
         fakes.opened[0]?.element, second]);
   });
 
+  it("runs a Run for another folder than the chat's terminal's, as after a move, attach or detach, into the runtime's choice, then into the terminal it gives", async () => {
+    starter.sessions = ["s1", "s1", "s2", "s2", "s2", "s2"];
+    inline.show("teamrun.chat/c1");
+
+    await inline.runAsync("teamrun.chat/c1", "ls", "D:/data/chats/c1", [], first);
+    await inline.runAsync("teamrun.chat/c1", "pwd", "D:/data/chats/c1", [], first);
+    await inline.runAsync("teamrun.chat/c1", "ls", "D:/site", [], second);
+    await inline.runAsync("teamrun.chat/c1", "pwd", "D:/site", [], second);
+    await inline.runAsync("teamrun.chat/c1", "id", null, [], first);
+    await inline.runAsync("teamrun.chat/c1", "id", null, [], first);
+
+    expect(starter.runs.map(t => [t[2], t[4]])).toEqual([["D:/data/chats/c1", null], ["D:/data/chats/c1", "s1"], ["D:/site", null], ["D:/site", "s2"], [null, null],
+      [null, "s2"]]);
+  });
+
   it("disposes the terminal of a Run that gives another session, and opens the new session's at the next slot", async () => {
     starter.sessions = ["s1", "s2"];
     await inline.runAsync("teamrun.chat/c1", "ls", null, [], first);
