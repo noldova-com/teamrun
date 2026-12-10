@@ -67,11 +67,6 @@ export class OrganizationChats {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const teammates = await this.teammates.listAsync(transaction);
       const node = OrganizationParent.teammate(teammateId);
-      const contact = async (organization: Organization, teammate: Teammate): Promise<JsonObject> => ({
-        [ProtocolResources.teammateIdField]: teammate.id,
-        [ProtocolResources.nameField]: teammate.name,
-        [ProtocolResources.chatIdField]: (await this.conversations.findOrganizationChatAsync(new OrganizationChat(organization.id, teammate.id), transaction))?.id ?? null
-      });
       const places: JsonObject[] = [];
       for (const organization of await this.organization.listAsync(transaction)) {
         if (Object.isNull(organization.parentOf(node)))
@@ -86,14 +81,14 @@ export class OrganizationChats {
         }));
         const reports: JsonObject[] = [];
         for (const report of teammates.filter(t => t.id !== teammateId && organization.managerOf(t.id) === teammateId))
-          reports.push(await contact(organization, report));
+          reports.push(await this.contactAsync(organization, report, transaction));
         const chats = (await this.conversations.listPlacedAsync(organization.id, transaction))
           .filter(t => !Object.isNull(t.place) && t.place.parent.equals(node))
           .map(t => ({ [ProtocolResources.chatIdField]: t.id, [ProtocolResources.titleField]: t.title }));
         places.push({
           [ProtocolResources.organizationIdField]: organization.id,
           [ProtocolResources.nameField]: organization.name,
-          [Resources.managerField]: Object.isUndefined(manager) ? null : await contact(organization, manager),
+          [Resources.managerField]: Object.isUndefined(manager) ? null : await this.contactAsync(organization, manager, transaction),
           [Resources.unitsField]: units,
           [Resources.reportsField]: reports,
           [Resources.chatsField]: chats
@@ -134,6 +129,15 @@ export class OrganizationChats {
     return null;
   }
 
+  private async contactAsync(organization: Organization, teammate: Teammate, transaction: SqlTransaction): Promise<JsonObject> {
+    const chat = await this.conversations.findOrganizationChatAsync(new OrganizationChat(organization.id, teammate.id), transaction);
+    return {
+      [ProtocolResources.teammateIdField]: teammate.id,
+      [ProtocolResources.nameField]: teammate.name,
+      [ProtocolResources.chatIdField]: Object.isNull(chat) ? null : chat.id
+    };
+  }
+
   private async peopleOfAsync(place: ChatPlace, transaction: SqlTransaction): Promise<PlacePeople> {
     const organization = await this.organization.findAsync(place.organizationId, transaction);
     if (Object.isNull(organization))
@@ -159,8 +163,10 @@ export class OrganizationChats {
       const known = await this.conversations.findOrganizationChatAsync(chat, transaction);
       if (!Object.isNull(known))
         return new OrganizationChatOpening(known, false);
-      const made = await this.conversations.createAsync(new ConversationCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id), transaction, chat);
-      return new OrganizationChatOpening(await this.conversations.setResponderAsync(new ConversationResponderParams(made.id, new ChatResponder(teammate.id)), transaction), true);
+      const made = await this.conversations.createAsync(new ConversationCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id),
+        transaction, chat);
+      const answered = await this.conversations.setResponderAsync(new ConversationResponderParams(made.id, new ChatResponder(teammate.id)), transaction);
+      return new OrganizationChatOpening(answered, true);
     });
     if (opening.made)
       this.events.publish(new Event(EventName.StateInvalidated, null));

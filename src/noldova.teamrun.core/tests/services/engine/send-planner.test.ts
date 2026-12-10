@@ -14,7 +14,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, SignInCheck, TeammateCommand, TurnOutcome } from "@noldova/teamrun.core";
 import { AuthStatus, type Conversation, ConversationIdParams, ConversationMemberParams, ConversationResponder, ConversationResponderParams, DefaultTeammate,
   DefaultTeammateSetParams, DetailKind, ErrorCode, EventName, Harness, MentionToken, Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, Provenance, ProviderCreateParams, ProviderEnabledParams, ProviderIdParams,
+  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, Provenance, ProviderCreateParams,
+  ProviderEnabledParams, ProviderIdParams,
   RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";

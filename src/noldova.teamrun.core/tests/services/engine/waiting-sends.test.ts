@@ -1250,8 +1250,8 @@ export class WaitingSendsTests {
     const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "First", null, null, [], [], builder.id));
     await host.adapter.requested(1);
 
-    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Reviewer look too.", null, null, [], [reviewer.id],
-      builder.id), MessageDelivery.Steer));
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Reviewer look too.", null, null, [],
+      [reviewer.id], builder.id), MessageDelivery.Steer));
     await host.until("the steered message", async () => (await host.messages.listAsync(new MessageListParams(chat.id, null)))
       .some(t => t.details[0]?.text === "@Reviewer look too."));
     gate.resolve();
@@ -1280,8 +1280,8 @@ export class WaitingSendsTests {
     const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Then", null, null, [], [], builder.id),
       MessageDelivery.Queue));
 
-    const edited = await host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, new MessageSendParams(chat.id, "Then hand it to @Reviewer.", null, null,
-      [], [reviewer.id], builder.id)));
+    const edited = await host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, new MessageSendParams(chat.id, "Then hand it to @Reviewer.",
+      null, null, [], [reviewer.id], builder.id)));
     gate.resolve();
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
