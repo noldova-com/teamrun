@@ -23,7 +23,7 @@ export class ChatTerminalsCloser implements IEventListener {
   }
 
   public onEvent(event: Event): void {
-    if (event.name === EventName.ConversationDeleted)
+    if (event.name === EventName.ChatDeleted)
       void this.closeAsync(ConversationIdParams.fromJson(event.payload).conversationId);
   }
 

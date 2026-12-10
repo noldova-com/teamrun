@@ -91,7 +91,7 @@ export class TeammateRepliesTests {
   }
 
   @TestMethod
-  public async runsATeammateOnTheModelEffortAndSpeedItsChatChoseKeepingItsWindowOnlyOnItsOwnModelAndOnItsOwnSettingsElsewhere(): Promise<void> {
+  public async runsATeammateOnTheModelEffortAndSpeedItsChatChoseFillingLeftOutOnesFromItsOwnKeepingItsWindowOnlyOnItsOwnModelAndOnItsOwnSettingsElsewhere(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
     const other = await host.createConversationAsync();
@@ -115,13 +115,13 @@ export class TeammateRepliesTests {
     await choose(new ChatMemberSettings("m2", null));
     const otherModel = await send(conversation.id);
     await choose(new ChatMemberSettings(null, "medium"));
-    const providerDefault = await send(conversation.id);
+    const effortOnly = await send(conversation.id);
     const elsewhere = await send(other.id);
     await choose(null);
     const cleared = await send(conversation.id);
 
-    Assert.areEqual(["m1 low fast 200000", "m1 high slow 200000", "m2 null null null", "null medium null null", "m1 low fast 200000", "m1 low fast 200000"]
-      .join("|"), [own, sameModel, otherModel, providerDefault, elsewhere, cleared].join("|"));
+    Assert.areEqual(["m1 low fast 200000", "m1 high slow 200000", "m2 low fast null", "m1 medium fast 200000", "m1 low fast 200000", "m1 low fast 200000"]
+      .join("|"), [own, sameModel, otherModel, effortOnly, elsewhere, cleared].join("|"));
   }
 
   @TestMethod

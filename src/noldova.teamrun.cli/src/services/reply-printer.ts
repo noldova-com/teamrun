@@ -48,7 +48,7 @@ export class ReplyPrinter {
         const found = await this.endedAsync(id, signal);
         if (Object.isNull(found))
           break;
-        const message = found.hasLaterDetails ? await this.readRestAsync(found) : found;
+        const message = found.hasEarlierDetails ? await this.readRestAsync(found) : found;
         this.print(message, this.keep(message), true);
         ended.push(message);
       }

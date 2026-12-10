@@ -39,7 +39,8 @@ test.describe("the composer", () => {
 
     for (let send = 1; send <= SENDS; send++) {
       const last = `Line ${LINES} of message ${send}.`;
-      await app.sendAsync([`${CodexDouble.REPLY_PREFIX}Answer ${send}`, ...Array.from({ length: LINES }, (_, t) => `Line ${t + 1} of message ${send}.`)].join("\n"));
+      await app
+        .sendAsync([`${CodexDouble.REPLY_PREFIX}Answer ${send}`, ...Array.from({ length: LINES }, (_, t) => `Line ${t + 1} of message ${send}.`)].join("\n"));
       await expect(page.getByText(last)).toHaveCount(2, { timeout: 60_000 });
       await expect(field).toHaveValue("");
     }

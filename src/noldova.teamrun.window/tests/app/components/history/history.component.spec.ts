@@ -133,7 +133,7 @@ describe("HistoryComponent", () => {
   beforeEach(() => {
     AppearanceFixture.apply();
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), empty.toJson(), chain.toJson(), ...left.map(t => t.toJson()), far.toJson(), farAgent.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), empty.toJson(), chain.toJson(), ...left.map(t => t.toJson()), far.toJson(), farAgent.toJson()])
       .answer(MethodName.MessagePage, t => listed.pageOf(t));
     ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
@@ -584,7 +584,8 @@ describe("HistoryComponent", () => {
         AppearanceFixture.expectPixels(-Number.parseFloat(margin), AppearanceFixture.measureLook(token));
       AppearanceFixture.expectPixels(Number.parseFloat(flash.borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
       AppearanceFixture.expectPixels(Number.parseFloat(flash.borderBottomRightRadius), AppearanceFixture.measureLook("radius-medium"));
-      expect(main.getBoundingClientRect().left - AppearanceFixture.measureLook("space-4")).toBeGreaterThanOrEqual(view.getBoundingClientRect().left + view.clientLeft);
+      expect(main.getBoundingClientRect().left - AppearanceFixture.measureLook("space-4"))
+        .toBeGreaterThanOrEqual(view.getBoundingClientRect().left + view.clientLeft);
       expect(main.getBoundingClientRect().right + AppearanceFixture.measureLook("space-4"))
         .toBeLessThanOrEqual(view.getBoundingClientRect().left + view.clientLeft + view.clientWidth);
       clock.advance(Resources.flashMilliseconds);
@@ -840,7 +841,8 @@ describe("HistoryComponent", () => {
         expect([Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Answer 29"))]).toEqual([true, false]);
 
         await steps.backToEndAsync();
-        expect([Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Answer 29")), feed.fromEnd() <= 1]).toEqual([true, false, true]);
+        expect([Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Answer 29")), feed.fromEnd() <= 1])
+          .toEqual([true, false, true]);
       });
 
       it("keeps a finished reply as it was, and the paragraph a reader is on where it was in every painted frame, when only a reply's last text is turned on while they are scrolled up, and folds its text once they are back at the end", async () => {
@@ -878,7 +880,8 @@ describe("HistoryComponent", () => {
         await feed.settleAsync();
         expect(moved).toEqual([0]);
         expect(scrolledUp).toEqual([false, false, ["false"]]);
-        expect([Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Paragraph 29")), steps.runsOpen()]).toEqual([false, false, ["false"]]);
+        expect([Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Paragraph 29")), steps.runsOpen()])
+          .toEqual([false, false, ["false"]]);
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
         expect(feed.slotOf(11)?.querySelector(".activity-step")).not.toBeNull();
       });
@@ -1262,9 +1265,7 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await Wait.until(() => expect(feed.rowOf(5_000)).toBeDefined());
     await feed.settleAsync();
-    const view = feed.viewport();
-    if (!(view instanceof HTMLElement))
-      throw new Error("The history shows no view.");
+    const view = PartReads.elementOf(feed.viewport());
     const samples = new ReplyEndSamples(feed, view);
 
     try {
@@ -1520,7 +1521,7 @@ describe("HistoryComponent", () => {
     const between = new DeferredResponse();
     context
       .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).beforeSequence === 4_950 ? between.promise : listed.pageOf(t))
-      .answer(MethodName.ConversationSetPlanFirst, () => SampleData.conversation.withPlanFirst(true).toJson());
+      .answer(MethodName.ChatSetPlanFirst, () => SampleData.conversation.withPlanFirst(true).toJson());
     const planned = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.Completed,
       [SampleData.detail(0, DetailKind.Text, "Message 5000"), new MessageDetail(1, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
       new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
@@ -1654,7 +1655,8 @@ describe("HistoryComponent", () => {
 
     fixture.componentRef.setInput("chatId", "c3");
     await feed.openAsync("c3");
-    expect((await Wait.settled(feed.decodedImageAsync(() => feed.element()), "The image's decode", { timeout: HistoryView.revealLimit })).naturalWidth).toBe(48);
+    expect((await Wait.settled(feed.decodedImageAsync(() => feed.element()), "The image's decode", { timeout: HistoryView.revealLimit })).naturalWidth)
+      .toBe(48);
 
     expect(feed.element().querySelector(".nol-teamrun-image-frame")?.getAttribute("aria-label")).toBe("astra.png");
     expect(context.parametersOf(MethodName.WrittenImageRead)).toEqual(new WrittenImageReadParams("c3", "r1", stored).toJson());
@@ -1679,7 +1681,8 @@ describe("HistoryComponent", () => {
     const at = SampleData.timestamp;
     const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Run them.")], null, at, null, at),
       ...Array.from({ length: 59 }, (_, index) => SampleData.wake(`w${index + 1}`, "c3", index + 1, `TeamRun restarted before your sub-agent agent-${index + 1} ended.`))];
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 60).toJson() : listed.pageOf(t));
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 60).toJson() : listed.pageOf(t));
     fixture.componentRef.setInput("chatId", "c3");
     await feed.openAsync("c3");
     await feed.settleAsync();
@@ -1772,7 +1775,8 @@ describe("HistoryComponent", () => {
         HistorySamples.usageReply("r1", 1, handedOff, true),
         new Message("r2", "c3", 2, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at),
         HistorySamples.usageReply("r3", 3, noOneLeft, false)];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
@@ -1813,7 +1817,8 @@ describe("HistoryComponent", () => {
         new Message("n2", "c3", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, "Context reset for Bob.", reset, at)], null, at, null, at),
         new Message("q3", "c3", 3, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Start over.")], null, at, null, at),
         new Message("r4", "c3", 4, MessageAuthor.Provider, "q3", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Started over.")], SampleData.provenance, at, at, at)];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 5).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 5).toJson() : listed.pageOf(t));
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
@@ -1845,7 +1850,8 @@ describe("HistoryComponent", () => {
         new Message("r2", "c3", 2, MessageAuthor.Provider, "w1", MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, `Received a message from "Second".`,
           { source: "wakeReceived", ...HistorySamples.wakeView }, at), SampleData.detail(1, DetailKind.Text, "Thanks, Bob.")], SampleData.provenance, at, at, at),
         HistorySamples.chatWake("w3", 3, null)];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
@@ -1872,7 +1878,8 @@ describe("HistoryComponent", () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "The build passed.", 0, 60,
         [SampleData.detail(0, DetailKind.Text, "Looked at the build cache."), new MessageDetail(2, DetailKind.Command, "> npm run build", { tool: "Bash" }, WakeChat.at(10))])];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 2).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 2).toJson() : listed.pageOf(t));
       clock.advance(230_000);
 
       fixture.componentRef.setInput("chatId", "c3");
@@ -1880,7 +1887,8 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(rows.replyOf("The build passed.")).toBeDefined());
       await feed.settleAsync();
       const reply = Required.of(rows.replyOf("The build passed."));
-      expect([reply.querySelector(".activity-toggle")?.getAttribute("aria-expanded"), reply.querySelector("nol-teamrun-activity-block")]).toEqual(["false", null]);
+      expect([reply.querySelector(".activity-toggle")?.getAttribute("aria-expanded"), reply.querySelector("nol-teamrun-activity-block")])
+        .toEqual(["false", null]);
 
       await feed.store().showMessage(new ConversationSearchHit("c3", "p1", "Build", "r1", "Looked at the build cache.", WakeChat.at(0), 1), "build cache");
 
@@ -1896,7 +1904,8 @@ describe("HistoryComponent", () => {
       const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, []),
         WakeChat.reply("w2", 2, "r1", "The build passed.", 100, 30, [woke, step]), WakeChat.asked("q3", 3, "Thanks.", 150), WakeChat.reply("w4", 4, "r1", "One more task ended.", 160, 10, [woke]),
         WakeChat.reply("w5", 5, "w4", "The tests are running.", 200, null, [woke, testing])];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 6).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 6).toJson() : listed.pageOf(t));
       const last = "The tests are running.";
       const texts = ["Build and test it.", "Started the build.", "The build passed.", "Thanks.", "One more task ended.", last];
       clock.advance(230_000);
@@ -1911,7 +1920,8 @@ describe("HistoryComponent", () => {
       expect(replies.map(t => KitMessage.isContinuation(rows.shownOf(t, last)))).toEqual([false, true, false, true]);
       replies.forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.shownOf(text, last)),
         AppearanceFixture.measureLook(index % 2 === 0 ? "space-6" : "space-3")));
-      expect(replies.map(t => rows.workedIn(rows.shownOf(t, last)))).toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("40s"), null]);
+      expect(replies.map(t => rows.workedIn(rows.shownOf(t, last))))
+        .toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("40s"), null]);
       expect(rows.replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
       expect(replies.map(t => [Object.isNull(rows.shownOf(t, last)?.querySelector(".activity-spinner") ?? null), Object.isNull(rows.shownOf(t, last)?.querySelector(".activity-step") ?? null)]))
         .toEqual([[true, true], [true, true], [false, false], [true, true]]);
@@ -1934,7 +1944,8 @@ describe("HistoryComponent", () => {
         SampleData.provenance, WakeChat.at(0), WakeChat.at(0), WakeChat.at(60));
       const woken = new Message("w2", "c3", 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [woke, testing, SampleData.detail(2, DetailKind.Text, "The tests are running.")],
         SampleData.provenance, WakeChat.at(100), WakeChat.at(100), null);
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage([asked, started], false, false, 2).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage([asked, started], false, false, 2).toJson() : listed.pageOf(t));
       clock.advance(130_000);
 
       fixture.componentRef.setInput("chatId", "c3");
@@ -1966,7 +1977,8 @@ describe("HistoryComponent", () => {
       const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, []),
         WakeChat.reply("w2", 2, "r1", "The build passed.", 100, 30, [woke, step]), WakeChat.asked("q3", 3, "Thanks.", 150), WakeChat.reply("w4", 4, "r1", "One more task ended.", 160, 10, [woke]),
         WakeChat.reply("w5", 5, "w4", "The tests are running.", 200, null, [woke, testing])];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 6).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 6).toJson() : listed.pageOf(t));
       const texts = ["Build and test it.", "Started the build.", "The build passed.", "Thanks.", "One more task ended.", "The tests are running."];
       clock.advance(230_000);
 
@@ -1978,7 +1990,8 @@ describe("HistoryComponent", () => {
       expect(texts.filter(t => t !== "Build and test it." && t !== "Thanks.").map(t => rows.headersOf(t))).toEqual([1, 0, 1, 0]);
       const replies = ["Started the build.", "The build passed.", "One more task ended.", "The tests are running."];
       expect(replies.map(t => KitMessage.isContinuation(rows.replyOf(t)))).toEqual([false, true, false, true]);
-      replies.forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.replyOf(text)), AppearanceFixture.measureLook(index % 2 === 0 ? "space-6" : "space-3")));
+      replies
+        .forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.replyOf(text)), AppearanceFixture.measureLook(index % 2 === 0 ? "space-6" : "space-3")));
       expect(rows.workedLines(texts)).toEqual([null, Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkedFor("40s")]);
       expect(rows.replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
       expect(replies.map(t => [Object.isNull(rows.replyOf(t)?.querySelector(".activity-spinner") ?? null), Object.isNull(rows.replyOf(t)?.querySelector(".activity-step") ?? null)]))
@@ -2002,7 +2015,8 @@ describe("HistoryComponent", () => {
         SampleData.provenance, WakeChat.at(0), WakeChat.at(0), WakeChat.at(60));
       const woken = new Message("w2", "c3", 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [woke, testing, SampleData.detail(2, DetailKind.Text, "The tests are running.")],
         SampleData.provenance, WakeChat.at(100), WakeChat.at(100), null);
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage([asked, started], false, false, 2).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage([asked, started], false, false, 2).toJson() : listed.pageOf(t));
       clock.advance(130_000);
 
       fixture.componentRef.setInput("chatId", "c3");
@@ -2038,7 +2052,8 @@ describe("HistoryComponent", () => {
           WakeChat.reply("w2", 2, "r1", "The build passed.", 100, 30, [woke])];
         const running = new BackgroundTask("b1", "c3", "w2", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(110), null, "");
         context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
-        context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+        context
+          .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
         clock.advance(230_000);
 
         const states: string[] = [];
@@ -2057,7 +2072,8 @@ describe("HistoryComponent", () => {
 
         expect(states.length).toBeGreaterThan(0);
         expect(states).toEqual(states.map(() => "false true"));
-        expect([KitMessage.isContinuation(rows.replyOf("Started the build.")), KitMessage.isContinuation(rows.replyOf("The build passed."))]).toEqual([false, true]);
+        expect([KitMessage.isContinuation(rows.replyOf("Started the build.")), KitMessage.isContinuation(rows.replyOf("The build passed."))])
+          .toEqual([false, true]);
         await Wait.until(() => expect(rows.replyOf("Started the build.")?.querySelector(".nol-teamrun-running-tasks")?.textContent?.trim()).toBe(Resources.formatRunningTasks(1)));
         expect(rows.replyOf("The build passed.")?.querySelector(".nol-teamrun-running-tasks")).toBeNull();
         const before = ["Started the build.", "The build passed."].map(t => Required.of(rows.replyOf(t)).getBoundingClientRect());
@@ -2066,7 +2082,8 @@ describe("HistoryComponent", () => {
         await Wait.until(() => expect(feed.element().querySelector(".nol-teamrun-running-tasks")).toBeNull());
         await feed.settleAsync();
 
-        expect([KitMessage.isContinuation(rows.replyOf("Started the build.")), KitMessage.isContinuation(rows.replyOf("The build passed."))]).toEqual([false, true]);
+        expect([KitMessage.isContinuation(rows.replyOf("Started the build.")), KitMessage.isContinuation(rows.replyOf("The build passed."))])
+          .toEqual([false, true]);
         expect(["Started the build.", "The build passed."].map((t, index) => [Required.of(rows.replyOf(t)).getBoundingClientRect().top - Required.of(before[index]).top,
           Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height].map(u => Math.abs(u) < 0.5))).toEqual([[true, true], [true, true]]);
       });
@@ -2085,7 +2102,8 @@ describe("HistoryComponent", () => {
         HistorySamples.sentWake("w7", 7, "TeamRun restarted before the work you sent to chat \"Second\" (c2) ended, so no result came back and this chat wasn't woken.", {}, []),
         HistorySamples.sentWake("w8", 8, "The chat gone-chat that you sent work to was deleted before its result came back, so this chat wasn't woken.", {}, [], "gone-chat"),
         HistorySamples.sentWake("w9", 9, "The work you sent to chat \"Gone\" (gone-chat) has ended.", { ...HistorySamples.wakeView, wakeChatId: "gone-chat" }, [], "gone-chat")];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 10).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 10).toJson() : listed.pageOf(t));
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
@@ -2103,12 +2121,16 @@ describe("HistoryComponent", () => {
       expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-note"))).toEqual([[notWoken], [stopped], [], [], [], [], [], [], []]);
       const lostText = "TeamRun restarted before the work sent there ended.";
       const deletedText = "The chat was deleted before the work sent there ended.";
-      expect(opened.map(t => ReplyRows.textOf(t, ".wake-reply-heading, .wake-reply-text"))).toEqual([[lostText], [deletedText], [lostText], [deletedText], ["Bob replied:", "Done."]]);
+      expect(opened.map(t => ReplyRows.textOf(t, ".wake-reply-heading, .wake-reply-text")))
+        .toEqual([[lostText], [deletedText], [lostText], [deletedText], ["Bob replied:", "Done."]]);
       const noReply = "Why no reply came back";
-      expect(opened.map(t => t?.querySelector(".wake-replies")?.getAttribute("aria-label") ?? null)).toEqual([noReply, noReply, noReply, noReply, "The message received"]);
-      expect([4, 5].flatMap(t => [rows.wakeLines()[t]?.querySelector(".wake-toggle"), rows.wakeLines()[t]?.querySelector(".wake-chevron")])).toEqual([null, null, null, null]);
+      expect(opened.map(t => t?.querySelector(".wake-replies")?.getAttribute("aria-label") ?? null))
+        .toEqual([noReply, noReply, noReply, noReply, "The message received"]);
+      expect([4, 5].flatMap(t => [rows.wakeLines()[t]?.querySelector(".wake-toggle"), rows.wakeLines()[t]?.querySelector(".wake-chevron")]))
+        .toEqual([null, null, null, null]);
       expect(feed.element().querySelectorAll("nol-teamrun-history-message").length).toBe(1);
-      expect(feed.element().textContent).not.toMatch(/has ended|restarted before the work you sent|that you sent work to|teamrun_list_messages|\(c2\)|n9|gone-chat|w\d-wake|agent-1/);
+      expect(feed.element().textContent)
+        .not.toMatch(/has ended|restarted before the work you sent|that you sent work to|teamrun_list_messages|\(c2\)|n9|gone-chat|w\d-wake|agent-1/);
       const row = rows.wakeLines()[0]?.querySelector(".wake-line")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
       const note = rows.wakeLines()[0]?.querySelector(".wake-note")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
       AppearanceFixture.expectPixels(note.left, row.left);
@@ -2125,7 +2147,8 @@ describe("HistoryComponent", () => {
         HistorySamples.taskWake("w5", 5, "Your sub-agent \"Quiet\" (agent-3) ended as failed.", HistorySamples.wakeTask("subAgent", "Quiet", "ended as failed", null)),
         HistorySamples.oldWake("w6", 6, "TeamRun restarted before your background command bg-9 ended, so it was stopped and this chat wasn't woken by it."),
         HistorySamples.oldWake("w7", 7, "TeamRun restarted before your sub-agent agent-4 ended, so no result came back and this chat wasn't woken.")];
-      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 8).toJson() : listed.pageOf(t));
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 8).toJson() : listed.pageOf(t));
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
@@ -2142,7 +2165,8 @@ describe("HistoryComponent", () => {
         line.querySelector<HTMLButtonElement>(".wake-toggle")?.click();
       await feed.settleAsync();
 
-      expect(rows.wakeLines().map(t => t.querySelector(".wake-toggle")?.getAttribute("aria-expanded") ?? null)).toEqual(["true", "true", "true", "true", null, "true", "true"]);
+      expect(rows.wakeLines().map(t => t.querySelector(".wake-toggle")?.getAttribute("aria-expanded") ?? null))
+        .toEqual(["true", "true", "true", "true", null, "true", "true"]);
       expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-reply-text"))).toEqual([["Found 3 files."], ["1 failed\n2 passed"],
         ["TeamRun restarted before it ended, so it was stopped."], ["TeamRun restarted before it ended."], [],
         ["TeamRun restarted before it ended, so it was stopped."], ["TeamRun restarted before it ended."]]);
@@ -2174,7 +2198,7 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
   beforeEach(async () => {
     AppearanceFixture.apply();
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson()])
       .answer(MethodName.MessagePage, t => LongHistory.pageOfAsync(t));
     TestBed.configureTestingModule({
       imports: [HistoryComponent],

@@ -19,8 +19,8 @@ import {
   Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
   TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
 } from "@noldova/teamrun.core";
-import { AuthStatus, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources,
-  SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings,
+  Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand, ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
@@ -34,6 +34,7 @@ import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -1226,6 +1227,35 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async opensANewQueryWithTheNewModelAndEffortForATurnThatResumesASessionWhileItsTurnStillRunsAndLeavesTheRunningTurnItsOwnQuery(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const running = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-busy", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Working")], "claude-opus-5")), gate,
+      new StampedStep(SdkMessages.success("s-busy", "Done")), new WaitForCloseStep()]);
+    host.factory.next = running;
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-busy", "none", null, []), SdkMessages.success("s-busy", "Changed")]));
+    const listener = new RecordingTurnListener();
+
+    try {
+      const held = adapter.runTurn(host.createRequest("Start", null, null, "sonnet", "low"), listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.join("").includes("Working"), "The running turn did not reply.");
+      const changed = await adapter.runTurn(host.createRequest("Again", null, "s-busy", "opus", "high"), new RecordingTurnListener(), new AbortController().signal);
+      const during = running.closeCount;
+      gate.open();
+      const ended = await held;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "s-busy", TurnOutcome.Completed, "s-busy"]),
+        JSON.stringify([ended.outcome, ended.nativeSessionId, changed.outcome, changed.nativeSessionId]));
+      Assert.areEqual(JSON.stringify([[null, "sonnet", "low"], ["s-busy", "opus", "high"]]),
+        JSON.stringify(host.factory.optionsList.map(t => [t.resume ?? null, t.model, t.effort])));
+      Assert.areEqual(JSON.stringify([0, 1, 0]), JSON.stringify([during, running.inputs.length, running.interruptCount]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async startsANewSessionOnANewQueryForATurnThatResumesNothingAfterAResetWhetherTheOldSessionIsKeptOrStillStarting(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -1960,6 +1990,32 @@ export class ClaudeAdapterTests {
     Assert.areEqual("default:low,medium,high,xhigh,max:true|claude-haiku-4-5-20251001:null:false|claude-opus-4-6:low,medium,high,max:false",
       models.map(t => [t.id, t.effortLevels?.join(",") ?? "null", t.isDefault].join(":")).join("|"));
     Assert.areEqual("Default (recommended)|Haiku 4.5|Opus 4.6", models.map(t => t.displayName).join("|"));
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    using host = new ClaudeTestHost();
+    host.factory.next.models = ClaudeModelListRecording.models.map(t => t.value === "claude-opus-4-6" ? { ...t, supportsFastMode: true } : t);
+    const provider = host.createProvider();
+    const list = await host.createAdapter().listModels(provider);
+
+    Assert.areEqual([
+      "null",
+      "null",
+      "Home doesn't offer the model claude-sonnet-5; it offers default, claude-haiku-4-5-20251001, claude-opus-4-6.",
+      "Opus 4.6 doesn't offer the effort xhigh; it offers low, medium, high, max.",
+      "Default (recommended) doesn't offer the effort ultra; it offers low, medium, high, xhigh, max.",
+      "Opus 4.6 doesn't offer the speed turbo; it offers standard, fast.",
+      "Haiku 4.5 has no speeds, so not fast."
+    ].join("|"), [
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-opus-4-6", "max", "fast")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-haiku-4-5-20251001", "max")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-sonnet-5", null)),
+      OfferedSettingsCase.refusalOf(provider.label, list, "claude-opus-4-6", new ChatMemberSettings(null, "xhigh")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings(null, "ultra")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-opus-4-6", null, "turbo")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-haiku-4-5-20251001", null, "fast"))
+    ].join("|"));
   }
 
   @TestMethod

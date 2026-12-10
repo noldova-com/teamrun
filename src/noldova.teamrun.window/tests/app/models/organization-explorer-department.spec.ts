@@ -17,6 +17,7 @@ describe("OrganizationExplorerDepartment", () => {
     const typed = new OrganizationExplorerDepartment("ui", "Design › UI", SampleData.departmentType, [ada]);
     const untyped = new OrganizationExplorerDepartment("ops", "Ops", null, []);
 
-    expect([typed, untyped].map(t => [t.id, t.path, t.type, t.teammates])).toEqual([["ui", "Design › UI", SampleData.departmentType, [ada]], ["ops", "Ops", null, []]]);
+    expect([typed, untyped].map(t => [t.id, t.path, t.type, t.teammates]))
+      .toEqual([["ui", "Design › UI", SampleData.departmentType, [ada]], ["ops", "Ops", null, []]]);
   });
 });

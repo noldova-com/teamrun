@@ -627,8 +627,8 @@ export class Resources {
   public static readonly pagesSlot: string = "pages";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly readingRestSlot: string = "readingRest";
-  public static readonly readingRestNote: string = "Reading the rest of this reply…";
-  public static readonly unreadRestNote: string = "The rest of this reply couldn't be read.";
+  public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
+  public static readonly unreadRestNote: string = "This reply's earlier steps couldn't be read.";
   public static readonly attachedImagesSlot: string = "attachedImages";
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";

@@ -21,6 +21,7 @@ import { OrganizationStoreService } from "../../../../src/app/services/organizat
 import { ProjectsLayoutService } from "../../../../src/app/services/projects-layout.service";
 import { Resources } from "../../../../src/resources";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -48,12 +49,7 @@ describe("OrganizationCardComponent's folder", () => {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     await fixture.whenStable();
   };
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const openMenu = async (): Promise<void> => {
     element().querySelector<HTMLButtonElement>(".tune")?.click();
     await settle();
@@ -72,7 +68,7 @@ describe("OrganizationCardComponent's folder", () => {
   const create = async (answer: (context: FakeWindowPartContext) => void = () => undefined): Promise<void> => {
     context = SampleData.createContext();
     const data = new TeammateFixture(context);
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()]
+    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()]
       : kept.map(u => u.toJson()))
       .answer(MethodName.OrganizationChatOpen, t => {
         opened.push(TeammateIdParams.fromJson(t).teammateId);
@@ -80,8 +76,8 @@ describe("OrganizationCardComponent's folder", () => {
       })
       .answer(MethodName.ChatFolderAttach, t => attachAnswer(ChatFolderAttachParams.fromJson(t).folder))
       .answer(MethodName.ChatFolderDetach, () => chat.toJson())
-      .answer(MethodName.ConversationFolderCount, () => 0)
-      .answer(MethodName.ConversationMove, t => chat.withProjectId(ConversationMoveParams.fromJson(t).projectId, SampleData.timestamp).toJson());
+      .answer(MethodName.ChatFolderCount, () => 0)
+      .answer(MethodName.ChatMove, t => chat.withProjectId(ConversationMoveParams.fromJson(t).projectId, SampleData.timestamp).toJson());
     answer(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     fixture = TestBed.createComponent(OrganizationCardComponent);
@@ -131,11 +127,11 @@ describe("OrganizationCardComponent's folder", () => {
     await choose(Resources.moveToProjectLabel);
     await Wait.until(() => expect(labels()).toContain(SampleData.project.name));
     menuItem(SampleData.project.name).click();
-    await Wait.until(() => expect(context.count(MethodName.ConversationMove)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.ChatMove)).toBe(1));
     await Wait.until(() => expect(placeOf()?.projectId).toBe(SampleData.project.id));
     await openMenu();
 
-    expect([opened, ConversationMoveParams.fromJson(context.parametersOf(MethodName.ConversationMove)), worksIn(), labels().slice(-1)]).toEqual([
+    expect([opened, ConversationMoveParams.fromJson(context.parametersOf(MethodName.ChatMove)), worksIn(), labels().slice(-1)]).toEqual([
       ["alice"], new ConversationMoveParams("org-alice", SampleData.project.id), `Alice works in ${SampleData.project.name}`, [Resources.moveToAnotherProjectLabel]]);
   });
 
@@ -148,7 +144,7 @@ describe("OrganizationCardComponent's folder", () => {
     menuItem(Resources.moveToFolderLabel).click();
     await Wait.until(() => expect(placeOf()?.projectId).toBe(SampleData.otherProject.id));
 
-    expect([ProjectOpenParams.fromJson(context.parametersOf(MethodName.ProjectOpen)), ConversationMoveParams.fromJson(context.parametersOf(MethodName.ConversationMove))])
+    expect([ProjectOpenParams.fromJson(context.parametersOf(MethodName.ProjectOpen)), ConversationMoveParams.fromJson(context.parametersOf(MethodName.ChatMove))])
       .toEqual([new ProjectOpenParams("D:/work/site"), new ConversationMoveParams("org-alice", SampleData.otherProject.id)]);
   });
 
@@ -175,7 +171,7 @@ describe("OrganizationCardComponent's folder", () => {
     menuItem(Resources.moveToFolderLabel).click();
     await settle();
 
-    expect([context.count(MethodName.OrganizationChatOpen), context.count(MethodName.ChatFolderAttach), context.count(MethodName.ConversationMove),
+    expect([context.count(MethodName.OrganizationChatOpen), context.count(MethodName.ChatFolderAttach), context.count(MethodName.ChatMove),
       context.count(MethodName.ProjectOpen), placeOf()]).toEqual([3, 0, 0, 0, null]);
   });
 

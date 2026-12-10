@@ -85,7 +85,7 @@ export class ReplyFailureNoticesTests {
     notices.onEvent(ReplyFailureNoticesTests.updated("m2", "c1", MessageAuthor.Provider, MessageStatus.Failed, "Alice", "Offline"));
     notices.onEvent(ReplyFailureNoticesTests.updated("m3", "c2", MessageAuthor.Provider, MessageStatus.Failed, null, null));
     const replaced = context.shownNotices().map(t => [t.key, t.title, t.text]);
-    notices.onEvent(new Event(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson()));
+    notices.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c1").toJson()));
     const afterDelete = context.shownNotices().map(t => t.key);
     notices[Symbol.dispose]();
     windows.show("c2");

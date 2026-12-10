@@ -65,7 +65,7 @@ export class BackgroundTaskStoreService {
       context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTaskUpdated), t => this.put(BackgroundTask.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTaskOutput), t => this.append(BackgroundTaskOutputPayload.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.BackgroundTasksCleared), t => this.remove(BackgroundTasksClearedPayload.fromJson(t))),
-      context.onEvent(Resources.formatQualifiedName(EventName.ConversationDeleted), t => this.forget(ConversationIdParams.fromJson(t).conversationId)),
+      context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ConversationIdParams.fromJson(t).conversationId)),
       context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => this.reload()),
       EngineResync.on(context, () => this.reload())
     ];

@@ -179,7 +179,8 @@ describe("ImageViewerService", () => {
     context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("chart.png", "image/png", 4, pixels()).toJson());
     expect(await viewer.readAsync(written)).toBe(`data:image/png;base64,${pixels()}`);
     expect(await viewer.readAsync(ViewedImage.written("c1", "m4", "D:/work/app/chart.png"))).toBe(`data:image/png;base64,${pixels()}`);
-    expect(WrittenImageReadParams.fromJson(context.parametersOf(MethodName.WrittenImageRead)!)).toEqual(new WrittenImageReadParams("c1", "m4", "D:/work/app/chart.png"));
+    expect(WrittenImageReadParams.fromJson(context.parametersOf(MethodName.WrittenImageRead)!))
+      .toEqual(new WrittenImageReadParams("c1", "m4", "D:/work/app/chart.png"));
     expect(context.count(MethodName.WrittenImageRead)).toBe(2);
     expect([context.count(MethodName.AttachmentRead), context.count(MethodName.AttachmentShare)]).toEqual([0, 0]);
   });
@@ -481,7 +482,7 @@ describe("ImageViewerService", () => {
     const drawn = [ViewedImage.fromData("d1", "c1", "Generated image", "image/png", pixels()), ViewedImage.fromData("d2", "c2", "Generated image", "image/png", pixels())];
     const element = (await ImageViewerService.decodeAsync(`data:image/png;base64,${pixels()}`))!;
     shareBack();
-    context.answer(MethodName.ConversationDelete, () => null);
+    context.answer(MethodName.ChatDelete, () => null);
 
     for (const image of [deleted, kept]) {
       await viewer.readAsync(image);
@@ -512,7 +513,7 @@ describe("ImageViewerService", () => {
     viewer.rememberSize(deleted, element);
     viewer.openTab(generated());
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     await viewer.readAsync(deleted);
 
     expect([context.count(MethodName.AttachmentShare), context.discardedGrants]).toEqual([2, [grant(1)]]);
@@ -531,7 +532,7 @@ describe("ImageViewerService", () => {
     context.closeDocument(Resources.imageDocumentName, attached().toInstance());
     viewer.forgetTab(generated().toInstance());
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
 
     await Wait.until(() => expect(context.forgottenDocuments.filter(d => d.name === Resources.imageDocumentName)).toEqual([
       { name: Resources.imageDocumentName, instance: generated().toInstance() },

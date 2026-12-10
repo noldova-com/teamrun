@@ -34,6 +34,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -72,12 +73,7 @@ describe("BackgroundTasksViewComponent", () => {
       throw new Error(`The background tasks view shows no ${selector}.`);
     return found;
   };
-  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => {
-    const host: unknown = component.nativeElement;
-    if (!(host instanceof HTMLElement))
-      throw new Error("The component has no host element.");
-    return host;
-  };
+  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => PartReads.elementOf(component.nativeElement);
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -140,7 +136,8 @@ describe("BackgroundTasksViewComponent", () => {
       .toEqual(["Running2", `${Resources.expandedIcon}Finished2`]);
     expect(texts(".nol-tool-call-status")).toEqual(["Done", `Failed, ${Resources.formatExitCode(1)}`, "Running", "Running"]);
     expect(texts(".nol-tool-call-duration")).toEqual(["20s", "20s", "1m 05s", "5.0s"]);
-    expect([...element().querySelectorAll(".nol-tool-call-cancel")].map(t => t.getAttribute("aria-label"))).toEqual(["Cancel npm run dev", "Cancel npm test -- --watch"]);
+    expect([...element().querySelectorAll(".nol-tool-call-cancel")].map(t => t.getAttribute("aria-label")))
+      .toEqual(["Cancel npm run dev", "Cancel npm test -- --watch"]);
     expect(texts(".nol-tool-call-error > span:last-child")).toEqual([Resources.formatExitCode(1)]);
     expect(texts(".nol-tool-call-output")).toEqual(["boom"]);
     expect(BackgroundTaskListParams.fromJson(context.parametersOf(MethodName.BackgroundTaskList)!).toJson())
@@ -160,7 +157,8 @@ describe("BackgroundTasksViewComponent", () => {
 
     expect(states()).toEqual([["nol-tool-call-succeeded", "check_circle"], ["nol-tool-call-failed", "error"], ["nol-tool-call-running", "spinner"],
       ["nol-tool-call-running", "spinner"]]);
-    expect(["make", "false", "npm run dev"].map(t => named(t))).toEqual([expect.stringContaining("Done"), expect.stringContaining(`Failed, ${Resources.formatExitCode(1)}`),
+    expect(["make", "false", "npm run dev"].map(t => named(t)))
+      .toEqual([expect.stringContaining("Done"), expect.stringContaining(`Failed, ${Resources.formatExitCode(1)}`),
       expect.stringContaining("Running")]);
     expect(element().querySelectorAll(".nol-tool-call-kind").length).toBe(0);
     context.emit(EventName.BackgroundTaskUpdated, task("t1", "npm run dev", BackgroundTaskStatus.Completed, 0, -65, 0, "listening on 3000\n").toJson());
@@ -517,7 +515,8 @@ describe("BackgroundTasksViewComponent", () => {
 
     await Wait.until(() => expect(titles(finished())).toHaveLength(15));
     expect(titles(finished()).slice(0, 4)).toEqual(["old 2", "old 1", "old 0", "job 0"]);
-    expect(asked.map(t => t.toJson())).toEqual([null, "f0"].map(t => new BackgroundTaskListParams(SampleData.conversation.id, t, Resources.backgroundTaskPageSize).toJson()));
+    expect(asked.map(t => t.toJson()))
+      .toEqual([null, "f0"].map(t => new BackgroundTaskListParams(SampleData.conversation.id, t, Resources.backgroundTaskPageSize).toJson()));
     expect([more(), texts(".tasks-count")]).toEqual([null, ["15", "0"]]);
     expect(document.activeElement).toBe(row("old 0").querySelector(".nol-tool-call-toggle"));
   });
@@ -554,10 +553,11 @@ describe("BackgroundTasksViewComponent", () => {
     next = () => late.promise;
     more().click();
     await settle();
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     late.resolve(SampleData.tasks([task("o0", "old 0", BackgroundTaskStatus.Completed, 0, -200, -150)]));
     await settle();
-    expect([store.tasksOf(SampleData.conversation.id), store.unlistedOf(SampleData.conversation.id), store.loadErrorOf(SampleData.conversation.id)]).toEqual([[], 0, null]);
+    expect([store.tasksOf(SampleData.conversation.id), store.unlistedOf(SampleData.conversation.id), store.loadErrorOf(SampleData.conversation.id)])
+      .toEqual([[], 0, null]);
     const asked = context.count(MethodName.BackgroundTaskList);
     await store.loadMore(SampleData.conversation.id);
     expect(context.count(MethodName.BackgroundTaskList)).toBe(asked);
@@ -581,7 +581,8 @@ describe("BackgroundTasksViewComponent", () => {
 
     await Wait.until(() => expect(titles(finished())).toHaveLength(13));
     expect(new Set(titles(finished())).size).toBe(13);
-    expect([titles(finished()).at(-1), titles(finished()).slice(0, 2), more(), texts(".tasks-count")]).toEqual(["npm run dev", ["old 1", "old 0"], null, ["13", "0"]]);
+    expect([titles(finished()).at(-1), titles(finished()).slice(0, 2), more(), texts(".tasks-count")])
+      .toEqual(["npm run dev", ["old 1", "old 0"], null, ["13", "0"]]);
   });
 
   it("retries a failed later page from its cursor and keeps the tasks it shows", async () => {
@@ -616,7 +617,8 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
     await BackgroundTaskStoreService.of(context).loadMore(SampleData.conversation.id);
 
-    expect([texts(".tasks-count"), clear().disabled, finished().querySelector(".tasks-more"), context.count(MethodName.BackgroundTaskList)]).toEqual([["0", "1"], true, null, 1]);
+    expect([texts(".tasks-count"), clear().disabled, finished().querySelector(".tasks-more"), context.count(MethodName.BackgroundTaskList)])
+      .toEqual([["0", "1"], true, null, 1]);
   });
 
   it("ends a command the list cut with an ellipsis and shows it whole once its row opens", async () => {
@@ -725,7 +727,8 @@ describe("BackgroundTasksViewComponent", () => {
     context.emit(EventName.BackgroundTaskUpdated, started.toJson());
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload(SampleData.conversation.id, "t5", "first\n").toJson());
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload(SampleData.conversation.id, "t5", "second\n").toJson());
-    context.emit(EventName.BackgroundTaskUpdated, new BackgroundTask("t6", "c2", "r9", "codex", "elsewhere", BackgroundTaskStatus.Running, null, at(0), null, "").toJson());
+    context
+      .emit(EventName.BackgroundTaskUpdated, new BackgroundTask("t6", "c2", "r9", "codex", "elsewhere", BackgroundTaskStatus.Running, null, at(0), null, "").toJson());
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c2", "t6", "x").toJson());
     await settle();
     (row("tail -f log").querySelector(".nol-tool-call-toggle") as HTMLButtonElement).click();
@@ -871,7 +874,7 @@ describe("BackgroundTasksViewComponent", () => {
     cancel("npm run dev").click();
     cancel("npm test -- --watch").click();
     await settle();
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     answer.resolve(tasks[0]!.toJson());
     refused.resolve(null);
     await settle();
@@ -941,7 +944,7 @@ describe("BackgroundTasksViewComponent", () => {
 
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(pending.answer).not.toBeNull());
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     expect(store.tasksOf(SampleData.conversation.id)).toEqual([]);
     pending.answer?.();
     await settle();
@@ -1055,7 +1058,8 @@ describe("BackgroundTasksViewComponent", () => {
       const width = card().getBoundingClientRect().width;
       const today = TestBed.createComponent(ToolCallComponent);
       const todayHost = hostOf(today);
-      today.componentRef.setInput("call", new ToolCall("t9", command, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { startedAt: new Date(at(-60)), endedAt: new Date(at(-40)) }));
+      today.componentRef
+        .setInput("call", new ToolCall("t9", command, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { startedAt: new Date(at(-60)), endedAt: new Date(at(-40)) }));
       todayHost.style.width = `${width}px`;
       todayHost.style.display = "block";
       today.autoDetectChanges();
