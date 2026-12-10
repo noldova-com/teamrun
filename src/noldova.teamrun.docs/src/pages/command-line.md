@@ -71,6 +71,19 @@ teamrun teamrun send c41a --teammate Reviewer Check the release notes
 - `--kind` with `--provider`, `--model` and `--effort` choose who answers and how.
 - `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
 
+## Chat on the command line
+
+`chat` holds a conversation in a chat: type a message, and the reply's text prints as it streams, then type the next.
+
+```sh
+teamrun teamrun chat c41a --teammate Reviewer
+```
+
+- Each line is sent as `send` sends it, with the same options.
+- An empty line, or the end of standard input, ends the chat.
+- Ctrl+C stops the working reply and ends the chat as stopped.
+- A reply waiting for a permission says so; answer it in the window.
+
 ## Stop, rewind and approvals
 
 | Command | What it does |

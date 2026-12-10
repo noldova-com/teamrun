@@ -176,6 +176,11 @@ export class TeamRunChanges {
     [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.reportOrganizationIdDescription)
   }, [Resources.teammateIdArgument, Resources.textArgument], ToolRisk.Medium);
 
+  public static readonly resetSession: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.resetSessionTool,
+      Resources.resetSessionTitle, Resources.resetSessionDescription, {
+    [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.resetTeammateIdDescription)
+  }, [], ToolRisk.Medium);
+
   private static changing(nextTool: string, name: string, title: string, description: string, properties: JsonObject, required: readonly string[],
     risk: ToolRisk = ToolRisk.Low): IToolDescriptor {
     return {

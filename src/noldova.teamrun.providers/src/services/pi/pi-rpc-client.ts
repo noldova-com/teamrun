@@ -28,6 +28,8 @@ export class PiRpcClient {
   private readonly stderrTail: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
   private readonly exit: PromiseWithResolvers<ProcessExit> = Promise.withResolvers<ProcessExit>();
   private eventHandler: ((event: JsonReader) => Promise<void> | void) | null = null;
+  private exitHandler: ((exit: ProcessExit) => void) | null = null;
+  private ended: ProcessExit | null = null;
   private child: StartedProcess | null = null;
   private buffer: Buffer = Buffer.alloc(0);
   private nextId: number = 1;
@@ -74,6 +76,12 @@ export class PiRpcClient {
 
   public listen(onEvent: ((event: JsonReader) => Promise<void> | void) | null): void {
     this.eventHandler = onEvent;
+  }
+
+  public listenForExit(onExit: ((exit: ProcessExit) => void) | null): void {
+    this.exitHandler = onExit;
+    if (!Object.isNull(onExit) && !Object.isNull(this.ended))
+      onExit(this.ended);
   }
 
   public request(type: string, fields: JsonObject, timeoutMilliseconds: number): Promise<JsonReader> {
@@ -174,7 +182,9 @@ export class PiRpcClient {
 
   private handleExit(exit: ProcessExit): void {
     this.fail(new PiRpcException(Resources.formatPiExited(exit.code, exit.signal, this.stderrTail.toString())));
+    this.ended = exit;
     this.exit.resolve(exit);
+    this.exitHandler?.(exit);
   }
 
   private fail(error: PiRpcException): void {

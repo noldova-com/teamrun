@@ -17,6 +17,7 @@ Read the owner before you work on its subject, and change a rule there.
 ## Work
 
 - Every pull request names the issue it resolves in this repository, such as `Closes #N`, and passes the checks [README.md](README.md#checks) lists.
+- A pull request that changes what a person gets adds its changelog entry as a file of its own under `changes/`, named after its issue, as [changes/README.md](changes/README.md) says, and never edits CHANGELOG.md.
 
 ## TeamRun
 

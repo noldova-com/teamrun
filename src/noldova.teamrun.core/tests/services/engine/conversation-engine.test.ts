@@ -80,6 +80,9 @@ import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
+import { ImagePayload } from "../../fixtures/image-payload.fixture.js";
+import { TreeChanges } from "../../fixtures/tree-changes.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class ConversationEngineTests {
@@ -93,16 +96,16 @@ export class ConversationEngineTests {
     await host.runsEndAsync();
     const saved = (await host.messages.findAsync(result.sent.id))?.attachments[0];
     Assert.isDefined(saved);
-    Assert.areEqual("durable file contents", readFileSync(saved!.path, "utf8"));
-    Assert.areEqual(saved!.path, host.adapter.requests[0]?.attachments[0]?.path);
-    Assert.isTrue(host.adapter.requests[0]?.prompt.includes(JSON.stringify(saved!.path)) ?? false);
+    Assert.areEqual("durable file contents", readFileSync(saved.path, "utf8"));
+    Assert.areEqual(saved.path, host.adapter.requests[0]?.attachments[0]?.path);
+    Assert.isTrue(host.adapter.requests[0]?.prompt.includes(JSON.stringify(saved.path)) ?? false);
     const second = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Second", settings, (await host.providerOfAsync()).id));
     await host.runsEndAsync();
     await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, second.sent.id, false));
     await host.engine.sendAsync(new MessageSendParams(conversation.id, "After rewind", settings, (await host.providerOfAsync()).id));
     await host.runsEndAsync();
-    Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes(JSON.stringify(saved!.path)) ?? false);
-    Assert.areEqual("durable file contents", readFileSync(saved!.path, "utf8"));
+    Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes(JSON.stringify(saved.path)) ?? false);
+    Assert.areEqual("durable file contents", readFileSync(saved.path, "utf8"));
   }
 
   @TestMethod
@@ -218,7 +221,7 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Stream"));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
 
     Assert.areEqual(1, reply?.details.length);
     Assert.areEqual("Hello world", reply?.details[0]?.text);
@@ -236,15 +239,19 @@ export class ConversationEngineTests {
     host.adapter.approvalAsks = ["first", "second"].map(t => new ApprovalAsk(
       t, ApprovalKind.Command, "command", t, null, [ConversationEngineTests.accept, ConversationEngineTests.decline]));
     const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask twice"));
-    await host.until("both approvals", async () => (await host.approvals.listPendingAsync(sent.replies[0]!.id)).length === 2, host.runs());
-    const first = (await host.approvals.listPendingAsync(sent.replies[0]!.id)).find(t => t.summary === "first")!;
-    const second = (await host.approvals.listPendingAsync(sent.replies[0]!.id)).find(t => t.summary === "second")!;
+    await host.until("both approvals", async () => (await host.approvals.listPendingAsync(ConversationEngineTests.replyId(sent))).length === 2, host.runs());
+    const pending = await host.approvals.listPendingAsync(ConversationEngineTests.replyId(sent));
+    const first = pending.find(t => t.summary === "first");
+    const second = pending.find(t => t.summary === "second");
+    Assert.isDefined(first);
+    Assert.isDefined(second);
     await host.engine.decideAsync(new ApprovalDecideParams(second.id, "decline"));
-    await host.until("the declined detail", async () => (await host.messages.findAsync(sent.replies[0]!.id))?.details.some(t => t.text === "second: decline") ?? false, host.runs());
-    Assert.areEqual(MessageStatus.AwaitingApproval, (await host.messages.findAsync(sent.replies[0]!.id))?.status);
+    await host.until("the declined detail", async () => (await host.messages.findAsync(ConversationEngineTests.replyId(sent)))?.details.some(t => t.text === "second: decline") ?? false,
+      host.runs());
+    Assert.areEqual(MessageStatus.AwaitingApproval, (await host.messages.findAsync(ConversationEngineTests.replyId(sent)))?.status);
     await host.engine.decideAsync(new ApprovalDecideParams(first.id, "accept"));
     await host.engine.waitForIdle();
-    const reply = (await host.messages.findAsync(sent.replies[0]!.id))!;
+    const reply = await ConversationEngineTests.replyOfAsync(host, sent);
     Assert.areEqual(MessageStatus.Completed, reply.status);
     Assert.isTrue(reply.details.some(t => t.text === "first: accept"));
     Assert.areEqual(0, (await host.approvals.listPendingAsync(reply.id)).length);
@@ -271,14 +278,15 @@ export class ConversationEngineTests {
       Assert.areEqual(2, host.adapter.requests.length);
       Assert.areEqual(2, host.engine.activeRunCount);
       repository.write("shared.txt", "shared edits\n");
-      await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+      await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(sent)));
       Assert.areEqual(1, host.engine.activeRunCount);
       await Assert.throwsAsync(() => host.conversations.deleteAsync(new ConversationIdParams(first.id)), ServiceException);
       await Assert.throwsAsync(() => host.conversations.moveAsync(new ConversationMoveParams(first.id, other.id)), ServiceException);
       const failure = await ConversationEngineTests.rejection(host.engine.rewindAsync(new ConversationRewindParams(first.id, sent.sent.id, true)));
       Assert.areEqual(ErrorCode.Conflict, failure.info.name);
-      Assert.isTrue((await host.messages.findAsync(sent.replies[0]!.id))?.details.some(t => t.text === Resources.formatOutsideChanges(["shared.txt"])) ?? false);
-      await host.engine.cancelAsync(new MessageIdParams(overlap.replies[0]!.id));
+      const outside = Resources.formatOutsideChanges(["shared.txt"]);
+      Assert.isTrue((await host.messages.findAsync(ConversationEngineTests.replyId(sent)))?.details.some(t => t.text === outside) ?? false);
+      await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(overlap)));
       const during = await ConversationEngineTests.paramsAsync(host, second.id, "During rewind");
       const rewind = host.engine.rewindAsync(new ConversationRewindParams(first.id, sent.sent.id, true));
       const blocked = await ConversationEngineTests.rejection(host.engine.sendAsync(during));
@@ -309,16 +317,16 @@ export class ConversationEngineTests {
     await host.engine.waitForIdle();
     const kind = Resources.formatFailureKind(new Error());
 
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(before.replies[0]!.id))?.status);
-    Assert.isNull(await host.messages.findCheckpointAsync(before.replies[0]!.id));
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(ConversationEngineTests.replyId(before)))?.status);
+    Assert.isNull(await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(before)));
     Assert.areEqual(Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason), (await host.messages.findAsync(before.replies[0]?.id ?? String.empty))?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(after.replies[0]!.id))?.status);
-    Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(after.replies[0]!.id)));
-    Assert.isUndefined((await host.messages.findAsync(after.replies[0]!.id))?.details.find(t => t.kind === DetailKind.FileChange));
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(ConversationEngineTests.replyId(after)))?.status);
+    Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(after))));
+    Assert.isUndefined((await host.messages.findAsync(ConversationEngineTests.replyId(after)))?.details.find(t => t.kind === DetailKind.FileChange));
     Assert.areEqual("changed\n", readFileSync(join(folder, "file.txt"), "utf8"));
     Assert.areEqual(2, host.adapter.requests.length);
-    Assert.isTrue(host.log.lines.includes(Resources.formatCheckpointNotTaken(before.replies[0]!.id, kind)));
-    Assert.isTrue(host.log.lines.includes(Resources.formatChangesNotCompared(after.replies[0]!.id, kind)));
+    Assert.isTrue(host.log.lines.includes(Resources.formatCheckpointNotTaken(ConversationEngineTests.replyId(before), kind)));
+    Assert.isTrue(host.log.lines.includes(Resources.formatChangesNotCompared(ConversationEngineTests.replyId(after), kind)));
     Assert.isFalse(host.log.lines.some(t => t.includes("secret")));
     Assert.areEqual(0, host.engine.activeRunCount);
   }
@@ -337,8 +345,8 @@ export class ConversationEngineTests {
     Assert.areEqual(1, host.checkpoints.captures.length);
     Assert.areEqual(project.id, capture?.folder.identity);
     Assert.areEqual(folder, capture?.folder.path);
-    Assert.areEqual(Resources.formatCheckpointLabel(sent.replies[0]!.id), capture?.label);
-    Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(sent.replies[0]!.id)));
+    Assert.areEqual(Resources.formatCheckpointLabel(ConversationEngineTests.replyId(sent)), capture?.label);
+    Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(sent))));
     Assert.isNull(await host.messages.findCheckpointAsync(sent.sent.id));
   }
 
@@ -349,13 +357,13 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Hello"));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
 
     Assert.areEqual(MessageAuthor.User, result.sent.author);
     Assert.areEqual(0, result.sent.sequence);
     Assert.areEqual("Hello", result.sent.details[0]?.text);
-    Assert.areEqual(MessageStatus.Pending, result.replies[0]!.status);
-    Assert.areEqual(result.sent.id, result.replies[0]!.inReplyTo);
+    Assert.areEqual(MessageStatus.Pending, Listed.at(result.replies, 0).status);
+    Assert.areEqual(result.sent.id, Listed.at(result.replies, 0).inReplyTo);
     Assert.areEqual(MessageStatus.Completed, reply?.status);
     Assert.areEqual("Working", reply?.details[0]?.text);
     Assert.areEqual("fake-large", reply?.provenance?.observed.model);
@@ -381,7 +389,7 @@ export class ConversationEngineTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("session-1", host.adapter.requests[1]?.resumeNativeSessionId);
-    Assert.isTrue((await host.messages.findAsync(second.replies[0]!.id))?.provenance?.resumedNativeSession === true);
+    Assert.isTrue((await host.messages.findAsync(ConversationEngineTests.replyId(second)))?.provenance?.resumedNativeSession === true);
     Assert.areEqual(4, (await host.messages.listAsync(ConversationEngineTests.list(conversation.id))).length);
   }
 
@@ -397,10 +405,10 @@ export class ConversationEngineTests {
     Assert.isFalse(Object.isUndefined(pending));
     if (Object.isUndefined(pending))
       return;
-    const awaiting = await host.messages.findAsync(result.replies[0]!.id);
+    const awaiting = await host.messages.findAsync(ConversationEngineTests.replyId(result));
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "accept"));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
     const duplicate = await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(pending.id, "accept")), ServiceException);
 
     Assert.areEqual(ErrorCode.Conflict, duplicate.info.name);
@@ -422,14 +430,16 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Wait"));
-    await host.until("the running reply", async () => (await host.messages.findAsync(result.replies[0]!.id))?.status === MessageStatus.Running, host.runs());
-    const cancelled = await host.engine.cancelAsync(new MessageIdParams(result.replies[0]!.id));
+    await host.until("the running reply", async () => (await host.messages.findAsync(ConversationEngineTests.replyId(result)))?.status === MessageStatus.Running,
+      host.runs());
+    const cancelled = await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(result)));
 
     Assert.areEqual(MessageStatus.Cancelled, cancelled.status);
     Assert.isFalse(Object.isNull(cancelled.endedAt));
     Assert.areEqual(1, cancelled.details.length);
     Assert.areNotEqual(DetailKind.Note, cancelled.details[0]?.kind);
-    Assert.areEqual(ErrorCode.Conflict, (await ConversationEngineTests.rejection(host.engine.cancelAsync(new MessageIdParams(result.replies[0]!.id)))).info.name);
+    const again = host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(result)));
+    Assert.areEqual(ErrorCode.Conflict, (await ConversationEngineTests.rejection(again)).info.name);
   }
 
   @TestMethod
@@ -440,7 +450,7 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Run the tests"));
     await host.until("the approval", async () => (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length === 1, host.runs());
-    const cancelled = await host.engine.cancelAsync(new MessageIdParams(result.replies[0]!.id));
+    const cancelled = await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(result)));
     const approval = await host.approvals.findAsync(host.listener.events.filter(t => t.name === EventName.ApprovalCreated).map(t => Approval.fromJson(t.payload).id)[0] ?? "");
 
     Assert.areEqual(MessageStatus.Cancelled, cancelled.status);
@@ -465,15 +475,15 @@ export class ConversationEngineTests {
     const plain = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Three"));
     await host.engine.waitForIdle();
 
-    const failedReply = await host.messages.findAsync(failed.replies[0]!.id);
-    const thrownReply = await host.messages.findAsync(thrown.replies[0]!.id);
+    const failedReply = await host.messages.findAsync(ConversationEngineTests.replyId(failed));
+    const thrownReply = await host.messages.findAsync(ConversationEngineTests.replyId(thrown));
 
     Assert.areEqual(MessageStatus.Failed, failedReply?.status);
     Assert.areEqual("The provider's turn failed: quota exhausted", failedReply?.details[1]?.text);
     Assert.areEqual(DetailKind.Error, failedReply?.details[1]?.kind);
     Assert.areEqual(MessageStatus.Failed, thrownReply?.status);
     Assert.areEqual("The provider's turn failed: boom", thrownReply?.details[0]?.text);
-    Assert.areEqual("The provider's turn failed: text failure", (await host.messages.findAsync(plain.replies[0]!.id))?.details[0]?.text);
+    Assert.areEqual("The provider's turn failed: text failure", (await host.messages.findAsync(ConversationEngineTests.replyId(plain)))?.details[0]?.text);
   }
 
   @TestMethod
@@ -827,7 +837,7 @@ export class ConversationEngineTests {
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "One"));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(MessageStatus.Interrupted, (await host.messages.findAsync(result.replies[0]!.id))?.status);
+    Assert.areEqual(MessageStatus.Interrupted, (await host.messages.findAsync(ConversationEngineTests.replyId(result)))?.status);
   }
 
   @TestMethod
@@ -889,7 +899,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(new MessageSendParams(conversation.id, "Again", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(provider.id, (await host.messages.findAsync(first.replies[0]!.id))?.provenance?.providerId);
+    Assert.areEqual(provider.id, (await host.messages.findAsync(ConversationEngineTests.replyId(first)))?.provenance?.providerId);
     Assert.areEqual(provider.id, host.adapter.requests[0]?.provider?.id);
     Assert.isNull(host.adapter.requests[1]?.resumeNativeSessionId);
   }
@@ -919,7 +929,7 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.until("the approval", async () => (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length === 1, host.runs());
-    const approval = (await host.approvals.listAsync(new ConversationIdParams(conversation.id)))[0]!;
+    const approval = Listed.at(await host.approvals.listAsync(new ConversationIdParams(conversation.id)), 0);
     const refused = async (optionId: string, answers: readonly QuestionAnswer[] | null): Promise<string> =>
       (await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(approval.id, optionId, answers)), ServiceException)).info.name;
     const answers = [new QuestionAnswer("platform", ["Desktop app"], null), new QuestionAnswer("parts", ["Attachments", "Slash commands"], null),
@@ -929,14 +939,15 @@ export class ConversationEngineTests {
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, []));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.skipOptionId, answers));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [new QuestionAnswer("size", ["Big"], null)]));
-    Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [answers[0]!, new QuestionAnswer("platform", ["Web"], null)]));
+    Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId,
+      [Listed.at(answers, 0), new QuestionAnswer("platform", ["Web"], null)]));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [new QuestionAnswer("platform", ["Phone"], null)]));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [new QuestionAnswer("platform", ["Desktop app", "Web"], null)]));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [new QuestionAnswer("platform", [], "Phone")]));
     Assert.areEqual(ApprovalStatus.Pending, (await host.approvals.findAsync(approval.id))?.status);
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.answerOptionId, answers));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
 
     Assert.areEqual(ApprovalStatus.Approved, decided.status);
     Assert.areEqual("platform,parts", decided.answers?.map(t => t.questionId).join(","));
@@ -959,14 +970,14 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 2);
-    const first = ConversationEngineTests.at(posted, 0);
-    const second = ConversationEngineTests.at(posted, 1);
+    const first = Listed.at(posted, 0);
+    const second = Listed.at(posted, 1);
 
     Assert.areEqual(ApprovalKind.Question, first.kind);
     Assert.areEqual("request_user_input_async", first.nativeKind);
     Assert.areEqual("Which platform?\nPick one", first.summary);
     Assert.areEqual(JSON.stringify([{ replyTo: "msg-1" }, { replyTo: "msg-2" }]), JSON.stringify([first.payload, second.payload]));
-    Assert.areEqual(MessageStatus.Running, (await host.messages.findAsync(ConversationEngineTests.at(result.replies, 0).id))?.status);
+    Assert.areEqual(MessageStatus.Running, (await host.messages.findAsync(Listed.at(result.replies, 0).id))?.status);
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(first.id, Resources.answerOptionId,
       [new QuestionAnswer("0", ["Desktop app"], "and the web"), new QuestionAnswer("1", [], "Nothing")]));
     await host.engine.decideAsync(new ApprovalDecideParams(second.id, Resources.answerOptionId, [new QuestionAnswer("1", [], "Later")]));
@@ -1001,9 +1012,9 @@ export class ConversationEngineTests {
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
 
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(ConversationEngineTests.at(result.replies, 0).id))?.status);
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(Listed.at(result.replies, 0).id))?.status);
     Assert.areEqual(ApprovalStatus.Pending, approval.status);
     host.adapter.questionPosts = [];
     await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
@@ -1027,7 +1038,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(new MessageSendParams(conversation.id, "Ask me", null, null, [], [], alice.id));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
     host.adapter.questionPosts = [];
 
     await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
@@ -1048,7 +1059,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
 
     const skipped = await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.skipOptionId));
     await host.engine.waitForIdle();
@@ -1069,13 +1080,13 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 2);
-    const answered = ConversationEngineTests.at(posted, 0);
-    const open = ConversationEngineTests.at(posted, 1);
+    const answered = Listed.at(posted, 0);
+    const open = Listed.at(posted, 1);
     await host.engine.decideAsync(new ApprovalDecideParams(answered.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
     host.adapter.questionPosts = [];
     host.adapter.holdUntilAbort = false;
 
-    await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.at(result.replies, 0).id));
+    await host.engine.cancelAsync(new MessageIdParams(Listed.at(result.replies, 0).id));
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
     const messages = await host.messages.listAsync(ConversationEngineTests.list(conversation.id));
@@ -1095,7 +1106,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
 
     await host.conversations.deleteAsync(new ConversationIdParams(conversation.id));
 
@@ -1114,7 +1125,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
     await host.providers.setEnabledAsync(new ProviderEnabledParams((await host.providerOfAsync()).id, false));
     const logged = Resources.formatQuestionReplyNotSent(conversation.id, "ServiceException");
 
@@ -1136,8 +1147,8 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 2);
-    const first = ConversationEngineTests.at(posted, 0);
-    const second = ConversationEngineTests.at(posted, 1);
+    const first = Listed.at(posted, 0);
+    const second = Listed.at(posted, 1);
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(first.id, Resources.answerOptionId,
       [new QuestionAnswer("0", ["Web"], null), new QuestionAnswer("1", [], "hunter2")]));
     const secretOnly = await host.engine.decideAsync(new ApprovalDecideParams(second.id, Resources.answerOptionId, [new QuestionAnswer("1", [], "hunter2")]));
@@ -1166,7 +1177,7 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
     host.adapter.questionPosts = [];
     host.adapter.holdUntilAbort = false;
@@ -1199,9 +1210,9 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
     const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
-    const reply = ConversationEngineTests.at(result.replies, 0);
+    const reply = Listed.at(result.replies, 0);
 
     await engine.reconcileAsync();
 
@@ -1218,7 +1229,7 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Hi"));
     await host.engine.waitForIdle();
-    const orphan = new Approval("apr-1", result.replies[0]!.id, ApprovalKind.Tool, "Bash", "Run", null,
+    const orphan = new Approval("apr-1", ConversationEngineTests.replyId(result), ApprovalKind.Tool, "Bash", "Run", null,
       [ConversationEngineTests.accept], ApprovalStatus.Pending, null, "t", null);
     await host.approvals.insertAsync(orphan);
 
@@ -1226,7 +1237,7 @@ export class ConversationEngineTests {
     Assert.areEqual(ApprovalStatus.Pending, (await host.approvals.findAsync(orphan.id))?.status);
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams("nope", "accept")), ServiceException)).info.name);
     Assert.areEqual(ErrorCode.Conflict, (await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(orphan.id, "accept")), ServiceException)).info.name);
-    const fresh = new Approval("apr-2", result.replies[0]!.id, ApprovalKind.Tool, "Bash", "Run", null,
+    const fresh = new Approval("apr-2", ConversationEngineTests.replyId(result), ApprovalKind.Tool, "Bash", "Run", null,
       [ConversationEngineTests.accept], ApprovalStatus.Pending, null, "t", null);
     await host.approvals.insertAsync(fresh);
     Assert.areEqual(ErrorCode.InvalidParams, (await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(fresh.id, "mystery")), ServiceException)).info.name);
@@ -1243,21 +1254,22 @@ export class ConversationEngineTests {
     host.adapter.approvalAsk = new ApprovalAsk("r1", ApprovalKind.Command, "exec", "run", null, [ConversationEngineTests.accept]);
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Hold"));
     await host.until("the approval", async () => (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length === 1, host.runs());
-    const pendingApproval = (await host.approvals.listAsync(new ConversationIdParams(conversation.id)))[0]!;
+    const pendingApproval = Listed.at(await host.approvals.listAsync(new ConversationIdParams(conversation.id)), 0);
     const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
 
     const interrupted = await engine.reconcileAsync();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
 
     Assert.areEqual(1, interrupted.length);
     Assert.areEqual(MessageStatus.Interrupted, reply?.status);
     Assert.areEqual("The runtime stopped before this reply ended.", reply?.details[reply.details.length - 1]?.text);
     Assert.isFalse(Object.isNull(reply?.endedAt));
-    Assert.isNotNull(reply!.startedAt);
+    Assert.isNotNull(reply);
+    Assert.isNotNull(reply.startedAt);
     Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(pendingApproval.id))?.status);
     Assert.isNull(await host.messages.findOpenReplyAsync(conversation.id));
     Assert.areEqual(0, (await engine.reconcileAsync()).length);
-    await host.engine.cancelAsync(new MessageIdParams(result.replies[0]!.id));
+    await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(result)));
     await host.engine.waitForIdle();
   }
 
@@ -1277,8 +1289,9 @@ export class ConversationEngineTests {
     const late = new Approval("late", "ended", ApprovalKind.Command, "command", "Run", null, [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved,
       ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null);
     await host.approvals.insertAsync(late);
-    const statuses = async (id: string): Promise<string> => (await host.messages.findAsync(id))!.details.map(t => t.kind === DetailKind.SubAgent && t.text === "Explore"
-      ? SubAgent.fromJson(t.payload).status : t.text).join();
+    const statuses = async (id: string): Promise<string> => (await ConversationEngineTests.messageAsync(host, id)).details
+      .map(t => t.kind === DetailKind.SubAgent && t.text === "Explore"
+        ? SubAgent.fromJson(t.payload).status : t.text).join();
 
     const interrupted = await host.engine.reconcileAsync();
 
@@ -1305,15 +1318,15 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change things"));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
     const tree = reply?.details.find(t => t.text.startsWith("Shared working-tree changes"));
-    const payload = tree?.payload as { files: string[]; changes: { path: string; kind: string; diff: string | null }[]; source: string };
+    const payload = TreeChanges.of(tree);
 
     Assert.areEqual(MessageStatus.Completed, reply?.status);
     Assert.areEqual("Shared working-tree changes (may include other chats or tools): base.txt, gone.txt, nested\\added.txt", tree?.text.replaceAll("/", "\\"));
     Assert.areEqual("workingTree", payload.source);
     Assert.areEqual("add,delete,update", payload.changes.map(t => t.kind).sort().join(","));
-    Assert.isTrue(payload.changes.every(t => t.diff !== null));
+    Assert.isTrue(payload.changes.every(t => !Object.isNull(t.diff)));
     Assert.isTrue(payload.files.every(t => t.startsWith(folder)));
     Assert.areEqual("--- a/base.txt\n+++ b/base.txt\n@@ -1,1 +1,1 @@\n-one\n+changed\n", payload.changes.find(t => t.kind === "update")?.diff);
   }
@@ -1329,7 +1342,7 @@ export class ConversationEngineTests {
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change things"));
     await host.engine.waitForIdle();
     const details = (await host.messages.findAsync(String(result.replies[0]?.id)))?.details ?? [];
-    const payload = details.find(t => t.text.startsWith("Shared working-tree changes"))?.payload as { files: string[]; changes: { path: string }[] };
+    const payload = TreeChanges.of(details.find(t => t.text.startsWith("Shared working-tree changes")));
 
     Assert.areEqual(`${join(folder, "base.txt")}|${join(folder, "base.txt")}`, `${payload.files.join()}|${payload.changes.map(t => t.path).join()}`);
     Assert.isFalse(details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
@@ -1364,13 +1377,13 @@ export class ConversationEngineTests {
     const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), { "src/chat.ts": "one\n", ".gitignore": "/_build/\n" });
     execFileSync("git", ["init", "-q"], { cwd: folder, windowsHide: true });
     const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
-    const built = Array.from({ length: Resources.maximumEvidenceFiles + 1 }, (_, index) => [`_build/${index}.js`, "built\n"] as const);
+    const built = Array.from({ length: Resources.maximumEvidenceFiles + 1 }, (_, index) => [`_build/${index}.js`, "built\n"]);
     host.adapter.writeFiles = { ...Object.fromEntries(built), "src/chat.ts": "two\n" };
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Fix the chat"));
     await host.engine.waitForIdle();
     const details = (await host.messages.findAsync(String(result.replies[0]?.id)))?.details ?? [];
-    const payload = details.find(t => t.text.startsWith("Shared working-tree changes"))?.payload as { files: string[] };
+    const payload = TreeChanges.of(details.find(t => t.text.startsWith("Shared working-tree changes")));
 
     Assert.areEqual(join(folder, "src", "chat.ts"), payload.files.join());
     Assert.isFalse(details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
@@ -1386,8 +1399,8 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change things"));
     await host.engine.waitForIdle();
-    const tree = (await host.messages.findAsync(result.replies[0]!.id))?.details.find(t => t.text.startsWith("Shared working-tree changes"));
-    const payload = tree?.payload as { changes: { path: string; kind: string; diff: string | null }[] };
+    const tree = (await host.messages.findAsync(ConversationEngineTests.replyId(result)))?.details.find(t => t.text.startsWith("Shared working-tree changes"));
+    const payload = TreeChanges.of(tree);
 
     Assert.areEqual("base.txt:update:null,image.bin:update:null,large.txt:add:null",
       payload.changes.map(t => `${t.path.split(/[\\/]/u).at(-1)}:${t.kind}:${t.diff}`).join(","));
@@ -1405,8 +1418,8 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Install"));
     await host.engine.waitForIdle();
-    const details = (await host.messages.findAsync(result.replies[0]!.id))?.details ?? [];
-    const payload = details.find(t => t.kind === DetailKind.FileChange)?.payload as { changes: { path: string; diff: string | null }[] };
+    const details = (await host.messages.findAsync(ConversationEngineTests.replyId(result)))?.details ?? [];
+    const payload = TreeChanges.of(details.find(t => t.kind === DetailKind.FileChange));
 
     Assert.areEqual(Resources.maximumEvidenceFiles, payload.changes.length);
     Assert.isTrue(payload.changes.every(t => !Object.isNull(t.diff)));
@@ -1426,8 +1439,8 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Install"));
     await host.engine.waitForIdle();
-    const details = (await host.messages.findAsync(result.replies[0]!.id))?.details ?? [];
-    const tree = details.find(t => t.text.startsWith("Shared working-tree changes"))?.payload as { changes: { path: string }[] };
+    const details = (await host.messages.findAsync(ConversationEngineTests.replyId(result)))?.details ?? [];
+    const tree = TreeChanges.of(details.find(t => t.text.startsWith("Shared working-tree changes")));
 
     Assert.areEqual("unreported.txt", tree.changes.map(t => t.path.split(/[\\/]/u).at(-1)).join(","));
     Assert.areEqual("unreported.txt", host.checkpoints.reads.map(t => t.path).join(","));
@@ -1716,8 +1729,8 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Write large files"));
     await host.engine.waitForIdle();
-    const details = (await host.messages.findAsync(result.replies[0]!.id))?.details ?? [];
-    const payload = details.find(t => t.kind === DetailKind.FileChange)?.payload as { changes: { path: string; diff: string | null }[] };
+    const details = (await host.messages.findAsync(ConversationEngineTests.replyId(result)))?.details ?? [];
+    const payload = TreeChanges.of(details.find(t => t.kind === DetailKind.FileChange));
 
     Assert.areEqual(files, payload.changes.length);
     Assert.areEqual(files - 1, host.checkpoints.reads.length);
@@ -1736,7 +1749,7 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change"));
     await host.engine.waitForIdle();
-    const details = (await host.messages.findAsync(result.replies[0]!.id))?.details ?? [];
+    const details = (await host.messages.findAsync(ConversationEngineTests.replyId(result)))?.details ?? [];
 
     Assert.isFalse(details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
     const [capture, ...afterTurn] = host.checkpoints.signals;
@@ -1757,7 +1770,7 @@ export class ConversationEngineTests {
     const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change"));
     await host.until(`the held ${held}`, () => (held === "capture" ? host.checkpoints.captures : host.checkpoints.compares).length === 1, host.runs());
 
-    const stopped = await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    const stopped = await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(sent)));
 
     Assert.areEqual(MessageStatus.Cancelled, stopped.status);
     Assert.isTrue(host.checkpoints.signals.at(-1)?.aborted ?? false);
@@ -1779,7 +1792,7 @@ export class ConversationEngineTests {
     const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change"));
     await host.until("the written file", () => readFileSync(join(folder, "base.txt"), "utf8") === "two\n", host.runs());
 
-    const stopped = await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    const stopped = await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(sent)));
 
     Assert.areEqual(MessageStatus.Cancelled, stopped.status);
     Assert.areEqual("Shared working-tree changes (may include other chats or tools): base.txt",
@@ -1799,7 +1812,7 @@ export class ConversationEngineTests {
     host.adapter.writeFiles = { "base.txt": "two\n" };
     host.checkpoints.holds = "compare";
     const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change"));
-    const id = sent.replies[0]!.id;
+    const id = ConversationEngineTests.replyId(sent);
     await host.until("the written file", () => readFileSync(join(folder, "base.txt"), "utf8") === "two\n", host.runs());
     const first = host.engine.cancelAsync(new MessageIdParams(id));
     await host.until("the held compare", () => host.checkpoints.compares.length === 1, host.runs());
@@ -1855,11 +1868,11 @@ export class ConversationEngineTests {
     const after = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "After"));
     await host.engine.waitForIdle();
 
-    Assert.isNull(await host.messages.findCheckpointAsync(before.replies[0]!.id));
-    Assert.isTrue(host.log.lines.includes(Resources.formatCheckpointNotTaken(before.replies[0]!.id, CaptureOutcome.HeldUp.value)));
-    Assert.isTrue(host.log.lines.includes(Resources.formatChangesNotCompared(after.replies[0]!.id, CompareOutcome.CheckpointMissing.value)));
-    Assert.isUndefined((await host.messages.findAsync(after.replies[0]!.id))?.details.find(t => t.kind === DetailKind.FileChange));
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(after.replies[0]!.id))?.status);
+    Assert.isNull(await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(before)));
+    Assert.isTrue(host.log.lines.includes(Resources.formatCheckpointNotTaken(ConversationEngineTests.replyId(before), CaptureOutcome.HeldUp.value)));
+    Assert.isTrue(host.log.lines.includes(Resources.formatChangesNotCompared(ConversationEngineTests.replyId(after), CompareOutcome.CheckpointMissing.value)));
+    Assert.isUndefined((await host.messages.findAsync(ConversationEngineTests.replyId(after)))?.details.find(t => t.kind === DetailKind.FileChange));
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(ConversationEngineTests.replyId(after)))?.status);
   }
 
   @TestMethod
@@ -1877,7 +1890,7 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Change through an alias"));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
     Assert.areEqual(MessageStatus.Completed, reply?.status);
     const tree = reply?.details.find(t => t.text.startsWith("Shared working-tree changes"));
     Assert.areEqual("Shared working-tree changes (may include other chats or tools): base.txt", tree?.text);
@@ -1891,7 +1904,7 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Nothing"));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
 
     Assert.isUndefined(reply?.details.find(t => t.kind === DetailKind.FileChange));
   }
@@ -1910,14 +1923,15 @@ export class ConversationEngineTests {
 
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Draw"));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(result.replies[0]!.id);
-    const stored = reply?.details[0]?.payload as { imageData: string | null; storedPath: string };
+    const reply = await host.messages.findAsync(ConversationEngineTests.replyId(result));
+    const stored = ImagePayload.of(reply?.details[0]);
+    Assert.isNotNull(stored.storedPath);
 
     Assert.isNull(stored.imageData);
-    Assert.areEqual(join(host.directory.path, "images", `${result.replies[0]!.id}-0.png`).toLowerCase(), stored.storedPath.toLowerCase());
+    Assert.areEqual(join(host.directory.path, "images", `${ConversationEngineTests.replyId(result)}-0.png`).toLowerCase(), stored.storedPath.toLowerCase());
     Assert.areEqual(png, readFileSync(stored.storedPath).toString("base64"));
-    Assert.areEqual(png, (reply?.details[1]?.payload as { imageData: string }).imageData);
-    Assert.isNull((reply?.details[2]?.payload as { imageData: null }).imageData);
+    Assert.areEqual(png, ImagePayload.of(reply?.details[1]).imageData);
+    Assert.isNull(ImagePayload.of(reply?.details[2]).imageData);
     Assert.areEqual("text", reply?.details[3]?.payload);
   }
 
@@ -1932,22 +1946,22 @@ export class ConversationEngineTests {
     host.adapter.writeFiles = { "base.txt": "changed again\n" };
     const second = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Second"));
     await host.engine.waitForIdle();
-    const checkpoint = await host.messages.findCheckpointAsync(second.replies[0]!.id);
+    const checkpoint = await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(second));
 
     const result = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, second.sent.id, true));
     host.adapter.writeFiles = {};
     const third = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Third"));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(`${second.sent.id},${second.replies[0]!.id}`, result.removedMessageIds.join(","));
+    Assert.areEqual(`${second.sent.id},${ConversationEngineTests.replyId(second)}`, result.removedMessageIds.join(","));
     Assert.isTrue(result.conversation.sessionReset);
     Assert.areEqual(1, result.restoredFiles);
     Assert.isNull(result.restoreRefusal);
     Assert.areEqual("changed\n", readFileSync(join(folder, "base.txt"), "utf8"));
     Assert.areEqual("x\n", readFileSync(join(folder, "new.txt"), "utf8"));
     Assert.areEqual(checkpoint, host.checkpoints.previews[0]?.checkpoint);
-    Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(first.replies[0]!.id)));
-    Assert.areNotEqual(checkpoint, await host.messages.findCheckpointAsync(first.replies[0]!.id));
+    Assert.isFalse(Object.isNull(await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(first))));
+    Assert.areNotEqual(checkpoint, await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(first)));
     Assert.areEqual(checkpoint, host.checkpoints.restores[0]?.plan.checkpoint);
     Assert.isFalse(existsSync(join(folder, ".git")));
     Assert.areEqual(1, host.listener.count(EventName.ConversationRewound));
@@ -2162,9 +2176,9 @@ export class ConversationEngineTests {
       detailedLists++;
       return list(params, transaction);
     };
-    const checkpoint = await host.messages.findCheckpointAsync(sent[0]!.replies[0]!.id);
+    const checkpoint = await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(Listed.at(sent, 0)));
 
-    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, sent[0]!.sent.id, true));
+    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, Listed.at(sent, 0).sent.id, true));
 
     Assert.areEqual(0, detailedLists);
     Assert.areEqual(1, host.checkpoints.previews.length);
@@ -2215,7 +2229,7 @@ export class ConversationEngineTests {
 
   @TestMethod
   public async rewindsNothingWhenThePreviewOrTheRestoreThrows(): Promise<void> {
-    for (const failing of ["preview", "restore"] as const) {
+    for (const failing of ["preview", "restore"]) {
       await using host = await CoreHost.createAsync();
       const folder = ConversationEngineTests.folder(join(host.directory.path, "repo"), { "base.txt": "one\n" });
       const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
@@ -2388,7 +2402,7 @@ export class ConversationEngineTests {
 
     const sent = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Cancel"));
     await host.until("the held folder check", () => host.folderStat.paths.length > before, host.runs());
-    const cancelled = host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    const cancelled = host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(sent)));
     host.folderStat.release(project.rootPath, false);
     await cancelled;
     await host.engine.waitForIdle();
@@ -2431,10 +2445,12 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync(project);
     const provider = await host.providerOfAsync();
     const [ana, ben] = await Promise.all(["Ana", "Ben"].map(t => host.teammates.createAsync(new TeammateCreateParams(t, null, provider.id, Harness.Provider, null, null))));
+    Assert.isDefined(ana);
+    Assert.isDefined(ben);
     const before = host.folderStat.paths.length;
     host.folderStat.hold(project.rootPath);
 
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ana @Ben go", null, null, [], [ana!.id, ben!.id]));
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ana @Ben go", null, null, [], [ana.id, ben.id]));
     await host.until("the reply's folder check", () => host.folderStat.paths.length > before, host.runs());
     host.timer.advance(1_000);
     await host.engine.waitForIdle();
@@ -2473,10 +2489,10 @@ export class ConversationEngineTests {
     const sent = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).filter(t => t.author === MessageAuthor.User);
     host.checkpoints.previewOutcome = PreviewOutcome.HeldUp;
 
-    const held = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, sent[1]!.id, true));
+    const held = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, Listed.at(sent, 1).id, true));
     host.checkpoints.previewOutcome = null;
     rmSync(folder, { recursive: true });
-    const gone = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, sent[0]!.id, true));
+    const gone = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, Listed.at(sent, 0).id, true));
 
     Assert.isNull(held.restoredFiles);
     Assert.areEqual(Resources.formatRestoreRefusal(PreviewOutcome.HeldUp.value), held.restoreRefusal);
@@ -2497,8 +2513,8 @@ export class ConversationEngineTests {
     await host.engine.waitForIdle();
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Third"));
     await host.engine.waitForIdle();
-    Assert.areEqual("turn-1", (await host.messages.findAsync(first.replies[0]!.id))?.provenance?.nativeTurnId);
-    Assert.areEqual("session-1", (await host.messages.findAsync(second.replies[0]!.id))?.provenance?.nativeSessionId);
+    Assert.areEqual("turn-1", (await host.messages.findAsync(ConversationEngineTests.replyId(first)))?.provenance?.nativeTurnId);
+    Assert.areEqual("session-1", (await host.messages.findAsync(ConversationEngineTests.replyId(second)))?.provenance?.nativeSessionId);
 
     const result = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, second.sent.id, false));
     const fourth = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Fourth"));
@@ -2519,7 +2535,7 @@ export class ConversationEngineTests {
     Assert.areEqual("fork-1", host.adapter.requests[3]?.resumeNativeSessionId);
     Assert.isNull(host.adapter.requests[3]?.resumeAt);
     Assert.isNull((await host.conversations.findAsync(conversation.id))?.forkedSession);
-    Assert.areEqual("fork-1", (await host.messages.findAsync(fourth.replies[0]!.id))?.provenance?.nativeSessionId);
+    Assert.areEqual("fork-1", (await host.messages.findAsync(ConversationEngineTests.replyId(fourth)))?.provenance?.nativeSessionId);
     Assert.areEqual("fork-1", host.adapter.requests[4]?.resumeNativeSessionId);
 
     const whole = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, first.sent.id, false));
@@ -2549,7 +2565,7 @@ export class ConversationEngineTests {
     Assert.areEqual("turn-1", result.conversation.forkedSession?.resumeAt);
     Assert.areEqual("session-1", host.adapter.requests[2]?.resumeNativeSessionId);
     Assert.areEqual("turn-1", host.adapter.requests[2]?.resumeAt);
-    Assert.areEqual("fork-of-session-1-at-turn-1", (await host.messages.findAsync(third.replies[0]!.id))?.provenance?.nativeSessionId);
+    Assert.areEqual("fork-of-session-1-at-turn-1", (await host.messages.findAsync(ConversationEngineTests.replyId(third)))?.provenance?.nativeSessionId);
     Assert.isNull((await host.conversations.findAsync(conversation.id))?.forkedSession);
     Assert.areEqual("fork-of-session-1-at-turn-1", host.adapter.requests[3]?.resumeNativeSessionId);
     Assert.isNull(host.adapter.requests[3]?.resumeAt);
@@ -2587,8 +2603,8 @@ export class ConversationEngineTests {
     await host.engine.waitForIdle();
     const sixth = await send("Sixth");
     await host.engine.waitForIdle();
-    Assert.areNotEqual((await host.messages.findAsync(fifth.replies[0]!.id))?.provenance?.nativeSessionId,
-      (await host.messages.findAsync(fourth.replies[0]!.id))?.provenance?.nativeSessionId);
+    Assert.areNotEqual((await host.messages.findAsync(ConversationEngineTests.replyId(fifth)))?.provenance?.nativeSessionId,
+      (await host.messages.findAsync(ConversationEngineTests.replyId(fourth)))?.provenance?.nativeSessionId);
     Assert.isTrue((await rewindTo(sixth.sent.id)).sessionKept);
     Assert.areEqual(2, host.adapter.forkRequests.length);
 
@@ -2597,19 +2613,20 @@ export class ConversationEngineTests {
     await host.engine.waitForIdle();
     const eighth = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Eighth", new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
-    Assert.areEqual(provider.id, (await host.messages.findAsync(seventh.replies[0]!.id))?.provenance?.providerId);
+    Assert.areEqual(provider.id, (await host.messages.findAsync(ConversationEngineTests.replyId(seventh)))?.provenance?.providerId);
     Assert.areEqual("fork-2", (await host.conversations.findAsync(conversation.id))?.forkedSession?.nativeSessionId);
-    Assert.areNotEqual("fork-2", (await host.messages.findAsync(seventh.replies[0]!.id))?.provenance?.nativeSessionId);
-    Assert.areEqual((await host.messages.findAsync(seventh.replies[0]!.id))?.provenance?.nativeSessionId,
-      (await host.messages.findAsync(eighth.replies[0]!.id))?.provenance?.nativeSessionId);
+    Assert.areNotEqual("fork-2", (await host.messages.findAsync(ConversationEngineTests.replyId(seventh)))?.provenance?.nativeSessionId);
+    Assert.areEqual((await host.messages.findAsync(ConversationEngineTests.replyId(seventh)))?.provenance?.nativeSessionId,
+      (await host.messages.findAsync(ConversationEngineTests.replyId(eighth)))?.provenance?.nativeSessionId);
     await host.providers.deleteAsync(new ProviderIdParams(provider.id));
     Assert.isFalse((await rewindTo(eighth.sent.id)).sessionKept);
     Assert.areEqual(2, host.adapter.forkRequests.length);
 
     const ninth = await send("Ninth");
     await host.engine.waitForIdle();
-    const foreign = (await host.messages.findAsync(ninth.replies[0]!.id))!;
-    const provenance = new Provenance(null, new RequestedSettings("gone", null, null), foreign.provenance!.observed, "s-gone", false, "t-gone");
+    const foreign = await ConversationEngineTests.replyOfAsync(host, ninth);
+    Assert.isNotNull(foreign.provenance);
+    const provenance = new Provenance(null, new RequestedSettings("gone", null, null), foreign.provenance.observed, "s-gone", false, "t-gone");
     await host.messages.updateAsync(foreign.withProvenance(provenance));
     const tenth = await send("Tenth");
     await host.engine.waitForIdle();
@@ -2621,8 +2638,8 @@ export class ConversationEngineTests {
     const other = await host.createProviderAsync("fake", "Other");
     const twelfth = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Twelfth", new RequestedSettings("fake", null, null), other.id));
     await host.engine.waitForIdle();
-    Assert.areNotEqual((await host.messages.findAsync(eleventh.replies[0]!.id))?.provenance?.nativeSessionId,
-      (await host.messages.findAsync(twelfth.replies[0]!.id))?.provenance?.nativeSessionId);
+    Assert.areNotEqual((await host.messages.findAsync(ConversationEngineTests.replyId(eleventh)))?.provenance?.nativeSessionId,
+      (await host.messages.findAsync(ConversationEngineTests.replyId(twelfth)))?.provenance?.nativeSessionId);
     Assert.isFalse((await rewindTo(twelfth.sent.id)).sessionKept);
     Assert.areEqual(2, host.adapter.forkRequests.length);
   }
@@ -2658,10 +2675,11 @@ export class ConversationEngineTests {
     Assert.areEqual(4, whole.removedMessageIds.length);
     Assert.areEqual("Fourth", host.adapter.requests[3]?.prompt);
     Assert.isNull(host.adapter.requests[3]?.resumeNativeSessionId);
-    Assert.areEqual((await host.messages.findAsync(fourth.replies[0]!.id))?.provenance?.nativeSessionId, host.adapter.requests[4]?.resumeNativeSessionId);
+    Assert.areEqual((await host.messages.findAsync(ConversationEngineTests.replyId(fourth)))?.provenance?.nativeSessionId,
+      host.adapter.requests[4]?.resumeNativeSessionId);
     const left = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).filter(t => t.author === MessageAuthor.User);
     Assert.areEqual("Fourth,Fifth", left.map(t => t.details[0]?.text).join(","));
-    Assert.isFalse(Object.isNull(third.replies[0]!.id));
+    Assert.isFalse(Object.isNull(ConversationEngineTests.replyId(third)));
   }
 
   @TestMethod
@@ -2683,7 +2701,7 @@ export class ConversationEngineTests {
     host.adapter.holdUntilAbort = true;
     const held = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Hold"));
     Assert.areEqual(ErrorCode.Conflict, (await Assert.throwsAsync(() => rewind(conversation.id, held.sent.id), ServiceException)).info.name);
-    await host.engine.cancelAsync(new MessageIdParams(held.replies[0]!.id));
+    await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.replyId(held)));
     await host.engine.waitForIdle();
   }
 
@@ -2764,18 +2782,21 @@ export class ConversationEngineTests {
     return [...await host.approvals.listAsync(new ConversationIdParams(conversationId))].sort((a, b) => JSON.stringify(a.payload).localeCompare(JSON.stringify(b.payload)));
   }
 
-  private static at<T>(items: readonly T[], index: number): T {
-    const item = items[index];
-    if (Object.isUndefined(item))
-      throw new Error(`Nothing is at ${index}.`);
-    return item;
-  }
-
   private static async replyOfAsync(host: CoreHost, sent: MessageSendResult): Promise<Message> {
     const reply = await host.messages.findAsync(sent.replies.at(0)?.id ?? String.empty);
     if (Object.isNull(reply))
       throw new Error("The send's first reply is not stored.");
     return reply;
+  }
+
+  private static replyId(sent: MessageSendResult): string {
+    return Listed.at(sent.replies, 0).id;
+  }
+
+  private static async messageAsync(host: CoreHost, id: string): Promise<Message> {
+    const message = await host.messages.findAsync(id);
+    Assert.isNotNull(message);
+    return message;
   }
 
   private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {

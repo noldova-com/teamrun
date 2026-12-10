@@ -120,8 +120,17 @@ export class FakePi {
           refuse("Not ready");
           return;
         }
-        answer({ ...Object.keys(this.model).length === 0 ? {} : { model: this.model, thinkingLevel: this.thinkingLevel },
-          sessionId: `session-${String(process.pid)}`, ...Object.isNull(this.sessionFile) ? {} : { sessionFile: this.sessionFile } });
+        if (process.env["TEAMRUN_FAKE_PI_STATE"] === "hold" && !existsSync(join(this.sessions, "state-held.txt"))) {
+          writeFileSync(join(this.sessions, "state-held.txt"), String(process.pid));
+          const released = setInterval(() => {
+            if (!existsSync(join(this.sessions, "state-released.txt")))
+              return;
+            clearInterval(released);
+            this.answerState(answer);
+          }, 10);
+          return;
+        }
+        this.answerState(answer);
         return;
       case "set_model": {
         const model = this.available.find(t => t["provider"] === command["provider"] && t["id"] === command["modelId"]);
@@ -255,6 +264,11 @@ export class FakePi {
         this.reply(command);
     }
     this.write({ type: "agent_settled", aborted: false });
+  }
+
+  private answerState(answer: (data?: unknown) => void): void {
+    answer({ ...Object.keys(this.model).length === 0 ? {} : { model: this.model, thinkingLevel: this.thinkingLevel },
+      sessionId: `session-${String(process.pid)}`, ...Object.isNull(this.sessionFile) ? {} : { sessionFile: this.sessionFile } });
   }
 
   private reply(command: Json): void {

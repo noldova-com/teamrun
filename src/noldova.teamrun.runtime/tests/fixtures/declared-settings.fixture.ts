@@ -40,7 +40,8 @@ export class DeclaredSettings implements IModuleSettings {
     if (declaration.locality === DeclaredSettings.DEVICE_LOCALITY && Object.isNull(device))
       return declaration.defaultValue;
 
-    return this.values.get(this.keyOf(name, device)) ?? declaration.defaultValue;
+    const value = this.values.get(this.keyOf(name, device));
+    return Object.isUndefined(value) ? declaration.defaultValue : value;
   }
 
   public write(name: string, value: JsonValue, _scope: SettingScope | null = null, device: string | null = null): void {

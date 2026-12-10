@@ -1022,7 +1022,7 @@ export class Resources {
   public static readonly unnamedToolWindowPrefix: string = "unnamed:";
   public static readonly taskWindowPrefix: string = "task:";
   public static readonly outsideFilesField: string = "outsideFiles";
-  public static readonly partialEvidenceField: string = "partialEvidence";
+  public static readonly partialEvidenceField: string = ProtocolResources.partialEvidenceField;
   public static readonly outsideChangesShown: number = 5;
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
@@ -2139,6 +2139,10 @@ export class Resources {
     return `Changed while this reply ran, but not by its tools: ${shown}${more > 0 ? ` and ${more} more` : String.empty}`;
   }
 
+  public static formatDatedImages(names: string): string {
+    return `Images this reply's steps name that changed after its turn began: ${names}`;
+  }
+
   public static formatCommandWrites(names: string): string {
     return `Files commands changed outside this chat's folder: ${names}`;
   }
@@ -2532,6 +2536,15 @@ export class Resources {
 
   public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string {
     return `A context window of ${tokens} tokens is outside what this model takes, from ${minimum} to ${maximum}.`;
+  }
+
+  public static formatSessionReset(name: string | null, by: string | null): string {
+    const whose = Object.isNull(name) ? "the default teammate" : name;
+    return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
+  }
+
+  public static formatSessionResetOutsideChat(chatId: string): string {
+    return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
   }
 
   public static formatMemberNotFound(conversationId: string, teammateId: string): string {
