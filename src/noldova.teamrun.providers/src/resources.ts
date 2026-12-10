@@ -1454,6 +1454,7 @@ export class Resources {
   public static readonly maximumCommandOutputLength: number = 4000;
   public static readonly maximumToolResultLength: number = 6000;
   public static readonly maximumInputKeys: number = 4;
+  public static readonly maximumInputValueLength: number = 200;
   public static readonly claudeMaximumTurns: number = 400;
   public static readonly claudeThinkingDisplayArgument: string = "thinking-display";
   public static readonly claudeSummarizedThinkingDisplay: string = "summarized";
@@ -3525,6 +3526,10 @@ export class Resources {
 
   public static formatToolWithKeys(tool: string, keys: string): string {
     return `${tool} (${keys})`;
+  }
+
+  public static formatInputValue(key: string, value: string): string {
+    return `${key}: ${value}`;
   }
 
   public static formatAcpTimeout(method: string): string {

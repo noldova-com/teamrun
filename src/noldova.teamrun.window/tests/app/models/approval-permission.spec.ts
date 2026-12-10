@@ -92,6 +92,43 @@ describe("ApprovalPermission", () => {
       [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)]))).toBe("Explore the parser");
   });
 
+  it("shows a cut command whole from its payload, Claude's input command or Codex's command, and the summary when it holds no command", () => {
+    const command = `echo ${"a".repeat(600)}`;
+    const cut = [new Approval("ap1", "m2", ApprovalKind.Command, "Bash", `Bash: ${command.slice(0, 493)}…`, { tool: "Bash", input: { command } },
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null),
+    new Approval("ap2", "m2", ApprovalKind.Command, "commandExecution", "Run command: echo a…", { command, cwd: "D:/w" }, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null)];
+    const kept = [{ reason: "apply" }, { command: 3 }, null, ["echo"]].map((t, i) => new Approval(`ap${String(i + 3)}`, "m2", ApprovalKind.FileChange,
+      "fileChange", "Apply file changes: apply…", t, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null));
+    const whole = new Approval("ap7", "m2", ApprovalKind.Command, "Bash", "Bash: ls", { tool: "Bash", input: { command: "ls -la" } },
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
+
+    expect(cut.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Codex").details))
+      .toEqual([`${command}\nKind: Bash`, `${command}\nKind: commandExecution`]);
+    expect(kept.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Codex").details))
+      .toEqual(Array.from({ length: 4 }, () => "Apply file changes: apply…\nKind: fileChange"));
+    expect(ApprovalPermission.toRequest(whole, "Alice", null, "Codex").details).toBe("Bash: ls\nKind: Bash");
+  });
+
+  it("escapes unseen characters in a provider's summary and command, the sub-agent's name, a permission's title and the chat title under it", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const zero = String.fromCodePoint(0x200b);
+    const provider = new Approval("ap1", "m2", ApprovalKind.Command, "Bash", `Bash: rm ${flip}fdp.exe…`,
+      { tool: "Bash", input: { command: `rm ${flip}fdp.exe${zero}` }, subAgent: `Explore${zero}` }, SampleData.approval.options, ApprovalStatus.Pending, null,
+      SampleData.timestamp, null);
+    const tool = new Approval("ap2", "m2", ApprovalKind.Tool, "WebFetch", `WebFetch (url: https://a.test/${String.fromCodePoint(0xe0041)})`, null,
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const titled = asking(`Delete the chat ${flip}"Old"`, new PermissionPayload("git", "teamrun", RequestRisk.Medium, [], { tool: "git_commit", input: {} }));
+
+    const shown = ApprovalPermission.toRequest(provider, "Alice", null, "Claude Code");
+    const permissionShown = ApprovalPermission.toRequest(titled, "Codex", null, "Codex", `x" · Low risk${flip}`);
+
+    expect([shown.details, shown.description]).toEqual(["rm \\u{202E}fdp.exe\\u{200B}\nKind: Bash", "Explore\\u{200B} asks"]);
+    expect(ApprovalPermission.toRequest(tool, "Alice", null, "Claude Code").details).toBe("WebFetch (url: https://a.test/\\u{E0041})\nKind: WebFetch");
+    expect([permissionShown.heading, permissionShown.kind])
+      .toEqual(["Delete the chat \\u{202E}\"Old\"", "Git · git_commit · Codex in \"x\" · Low risk\\u{202E}\""]);
+  });
+
   it("leaves the risk unknown, so a deny is the default, and heads each request by its kind", () => {
     const requests = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool].map(t => ApprovalPermission.toRequest(ofKind(t), "Alice", null, "Codex"));
 

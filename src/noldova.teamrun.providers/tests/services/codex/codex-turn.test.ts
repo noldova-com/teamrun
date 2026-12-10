@@ -150,6 +150,20 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  public async cutsALongCommandWithAMarkAndKeepsTheWholeCommandInThePayload(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const command = `rm ${"x".repeat(600)}`;
+
+    await turn.handleServerRequest("item/commandExecution/requestApproval", JsonReader.fromValue({ threadId: "t-1", itemId: "c1", command }),
+      new AbortController().signal);
+
+    Assert.areEqual(`Run command: ${command.slice(0, 486)}…`, listener.asks[0]?.summary);
+    Assert.areEqual(500, listener.asks[0]?.summary.length);
+    Assert.areEqual(command, JsonReader.fromValue(listener.asks[0]?.payload).readString("command"));
+  }
+
+  @TestMethod
   public async answersApprovalRequestsWithTheListenerDecision(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push("acceptForSession", "decline");

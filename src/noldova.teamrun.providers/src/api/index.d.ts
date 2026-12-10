@@ -4701,6 +4701,8 @@ export declare class Resources {
   public static readonly maximumCommandOutputLength: number;
   public static readonly maximumToolResultLength: number;
   public static readonly maximumInputKeys: number;
+  /** How long one input value may be in a tool's summary before it is cut with `ellipsis`: 200 characters. */
+  public static readonly maximumInputValueLength: number;
   public static readonly claudeMaximumTurns: number;
   /**
    * The Claude Code argument that chooses how thinking is shown: `thinking-display`.
@@ -8129,10 +8131,18 @@ export declare class Resources {
   /**
    * Formats `<tool> (<keys>)`.
    * @param tool The tool.
-   * @param keys The input keys.
+   * @param keys The input keys, or the keys with their values.
    * @returns The text.
    */
   public static formatToolWithKeys(tool: string, keys: string): string;
+
+  /**
+   * Formats `<key>: <value>` for one input value in a tool's summary.
+   * @param key The input key.
+   * @param value The value's text, already cut.
+   * @returns The text.
+   */
+  public static formatInputValue(key: string, value: string): string;
   /** What each ability is called, and each provider's detail on an ability, read from the providers' ability table. */
   public static readonly copilotResumeAbility: string;
   public static readonly cursorResumeAbility: string;
@@ -11349,6 +11359,27 @@ export declare class TerminalToolReader {
    * @returns The detail.
    */
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string, parentItemId?: string | null): TurnDetail;
+}
+
+/**
+ * Shortens the text of a provider's tool summary, marking every cut with `Resources.ellipsis`.
+ */
+export declare class SummaryText {
+  /**
+   * Cuts text to a length, ending a cut text with `Resources.ellipsis`.
+   * @param text The text.
+   * @param length The longest text kept whole; `Resources.maximumSummaryLength` by default.
+   * @returns The text, whole or cut with the mark.
+   */
+  public static cut(text: string, length?: number): string;
+
+  /**
+   * Lists a tool input's first `Resources.maximumInputKeys` keys with their values, each value cut to `Resources.maximumInputValueLength`
+   * with the mark, and the mark after them when the input has more keys.
+   * @param input The tool input.
+   * @returns The list, such as `url: https://example.com, prompt: Summarize it`; empty for an input with no keys.
+   */
+  public static ofValues(input: JsonReader): string;
 }
 
 /**

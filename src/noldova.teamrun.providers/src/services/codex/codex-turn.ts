@@ -21,6 +21,7 @@ import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { PlanDetails } from "../plan-details.js";
+import { SummaryText } from "../summary-text.js";
 import { UsageValues } from "../usage-values.js";
 import type { CodexItemReader } from "./codex-item.reader.js";
 
@@ -367,7 +368,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const command = params.hasField(Resources.commandField) ? params.readNullableString(Resources.commandField) : null;
     const cwd = params.hasField(Resources.cwdField) ? params.readValue(Resources.cwdField) : null;
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
-    const summary = `${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`.slice(0, Resources.maximumSummaryLength);
+    const summary = SummaryText.cut(`${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`);
 
     return new ApprovalAsk(
       this.nextRequestId(params.readString(Resources.itemIdField)),
@@ -381,7 +382,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private createFileChangeAsk(params: JsonReader, subAgent: string | null): ApprovalAsk {
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
     const grantRoot = params.hasField(Resources.grantRootField) ? params.readNullableString(Resources.grantRootField) : null;
-    const summary = Resources.formatFileChangeApproval(reason, grantRoot).slice(0, Resources.maximumSummaryLength);
+    const summary = SummaryText.cut(Resources.formatFileChangeApproval(reason, grantRoot));
 
     return new ApprovalAsk(
       this.nextRequestId(params.readString(Resources.itemIdField)),
