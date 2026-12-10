@@ -2989,6 +2989,10 @@ export declare class Resources {
    */
   public static readonly replyEndedWhileSent: string;
   /**
+   * The text a lead's wake keeps when the report's later reply it followed sent its own message to the lead's chat, so the wake starts no turn.
+   */
+  public static readonly wakeSentByItself: string;
+  /**
    * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
    */
   public static readonly unrestrictedModeRefused: string;
