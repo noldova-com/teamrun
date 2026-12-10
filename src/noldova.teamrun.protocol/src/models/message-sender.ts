@@ -47,7 +47,10 @@ export class MessageSender {
   }
 
   public static fromJson(value: unknown, path?: string): MessageSender {
-    const reader = JsonReader.fromValue(value, path);
+    return MessageSender.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): MessageSender {
     const chatId = reader.readNonBlankString(Resources.chatIdField);
     const teammateId = Object.isNull(reader.readNullableString(Resources.teammateIdField)) ? null : reader.readNonBlankString(Resources.teammateIdField);
     if (reader.hasField(Resources.outsideField) && reader.readBoolean(Resources.outsideField)) {

@@ -26,7 +26,7 @@ export class SubAgentWaitResult {
 
   public static fromJson(value: unknown, path?: string): SubAgentWaitResult {
     const reader = JsonReader.fromValue(value, path);
-    return new SubAgentWaitResult(reader.readObjectArray(Resources.endedField).map(t => SubAgent.fromJson(t.toJson(), t.path)),
+    return new SubAgentWaitResult(reader.readObjectArray(Resources.endedField).map(t => SubAgent.fromReader(t)),
       reader.readStringArray(Resources.runningField));
   }
 

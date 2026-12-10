@@ -60,7 +60,10 @@ export class ProviderProfile {
   }
 
   public static fromJson(value: unknown, path?: string): ProviderProfile {
-    const reader = JsonReader.fromValue(value, path);
+    return ProviderProfile.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ProviderProfile {
     return new ProviderProfile(reader.readNonBlankString(Resources.variableField), reader.readNullableString(Resources.signInCommandField),
       reader.hasField(Resources.usualFolderField) ? reader.readNullableString(Resources.usualFolderField) : null,
       reader.hasField(Resources.toolCommandField) ? reader.readNullableString(Resources.toolCommandField) : null,

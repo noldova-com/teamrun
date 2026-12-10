@@ -153,12 +153,12 @@ export class ProviderKind {
 
   private static profileFromJson(reader: JsonReader): ProviderProfile | null {
     const profile = reader.hasField(Resources.profileField) ? reader.readNullableObject(Resources.profileField) : null;
-    return Object.isNull(profile) ? null : ProviderProfile.fromJson(profile.toJson(), profile.path);
+    return Object.isNull(profile) ? null : ProviderProfile.fromReader(profile);
   }
 
   private static abilitiesFromJson(reader: JsonReader): ProviderAbilities | null {
     const abilities = reader.hasField(Resources.abilitiesField) ? reader.readNullableObject(Resources.abilitiesField) : null;
-    return Object.isNull(abilities) ? null : ProviderAbilities.fromJson(abilities.toJson(), abilities.path);
+    return Object.isNull(abilities) ? null : ProviderAbilities.fromReader(abilities);
   }
 
   public toJson(): JsonObject {

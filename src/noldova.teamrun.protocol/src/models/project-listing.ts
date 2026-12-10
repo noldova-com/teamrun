@@ -24,7 +24,7 @@ export class ProjectListing {
   public static fromJson(value: unknown, path?: string): ProjectListing {
     const reader = JsonReader.fromValue(value, path);
     const project = reader.readObject(Resources.projectField);
-    return new ProjectListing(Project.fromJson(project.toJson(), project.path), reader.readBoolean(Resources.folderMissingField));
+    return new ProjectListing(Project.fromReader(project), reader.readBoolean(Resources.folderMissingField));
   }
 
   public toJson(): JsonObject {

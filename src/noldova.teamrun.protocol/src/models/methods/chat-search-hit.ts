@@ -43,7 +43,10 @@ export class ChatSearchHit {
   }
 
   public static fromJson(value: unknown, path?: string): ChatSearchHit {
-    const reader = JsonReader.fromValue(value, path);
+    return ChatSearchHit.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ChatSearchHit {
     return new ChatSearchHit(
       reader.readNonBlankString(Resources.chatIdField),
       Object.isNull(reader.readNullableString(Resources.projectIdField)) ? null : reader.readNonBlankString(Resources.projectIdField),

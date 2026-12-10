@@ -37,7 +37,10 @@ export class AttachmentInput {
   }
 
   public static fromJson(value: unknown, path?: string): AttachmentInput {
-    const reader = JsonReader.fromValue(value, path);
+    return AttachmentInput.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): AttachmentInput {
     return new AttachmentInput(reader.readNonBlankString(Resources.nameField), reader.readNonBlankString(Resources.mediaTypeField),
       reader.readNullableString(Resources.dataField), reader.readNullableString(Resources.pathField),
       reader.hasField(Resources.grantField) ? reader.readNullableString(Resources.grantField) : null);

@@ -83,15 +83,15 @@ export class Approval {
       reader.readNonBlankString(Resources.nativeKindField),
       reader.readNonBlankString(Resources.summaryField),
       reader.readValue(Resources.payloadField),
-      reader.readObjectArray(Resources.optionsField).map(t => ApprovalOption.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.optionsField).map(t => ApprovalOption.fromReader(t)),
       reader.readOneOf(Resources.statusField, Object.values(ApprovalStatus)),
       reader.readNullableString(Resources.decisionField),
       reader.readNonBlankString(Resources.createdAtField),
       reader.readNullableString(Resources.decidedAtField),
       reader.hasField(Resources.questionsField)
-        ? reader.readObjectArray(Resources.questionsField).map(t => ApprovalQuestion.fromJson(t.toJson(), t.path)) : [],
+        ? reader.readObjectArray(Resources.questionsField).map(t => ApprovalQuestion.fromReader(t)) : [],
       reader.hasField(Resources.answersField)
-        ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromJson(t.toJson(), t.path)) : null);
+        ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromReader(t)) : null);
   }
 
   public toJson(): JsonObject {

@@ -85,7 +85,10 @@ export class SharedMcpServerDefinition {
   }
 
   public static fromJson(value: unknown, path?: string): SharedMcpServerDefinition {
-    const reader = JsonReader.fromValue(value, path);
+    return SharedMcpServerDefinition.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SharedMcpServerDefinition {
     return new SharedMcpServerDefinition(
       reader.readNonBlankString(Resources.nameField),
       reader.readOneOf(Resources.transportField, Object.values(SharedMcpTransport)),
@@ -93,7 +96,7 @@ export class SharedMcpServerDefinition {
       reader.readStringArray(Resources.argumentsField),
       reader.readStringArray(Resources.variablesField),
       reader.readNullableString(Resources.urlField),
-      reader.readObjectArray(Resources.headersField).map(t => SharedMcpHeader.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.headersField).map(t => SharedMcpHeader.fromReader(t)),
       reader.readNullableString(Resources.bearerVariableField),
       reader.hasField(Resources.signsInField) && reader.readBoolean(Resources.signsInField),
       reader.hasField(Resources.accountField) && !Object.isNull(reader.readNullableString(Resources.accountField))

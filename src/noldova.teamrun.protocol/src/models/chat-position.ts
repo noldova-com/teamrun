@@ -37,7 +37,10 @@ export class ChatPosition {
   }
 
   public static fromJson(value: unknown, path?: string): ChatPosition {
-    const reader = JsonReader.fromValue(value, path);
+    return ChatPosition.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ChatPosition {
     return new ChatPosition(
       reader.readNonBlankString(Resources.chatIdField),
       reader.readNonBlankString(Resources.messageIdField),

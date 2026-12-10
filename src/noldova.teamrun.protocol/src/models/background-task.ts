@@ -74,7 +74,10 @@ export class BackgroundTask {
   }
 
   public static fromJson(value: unknown, path?: string): BackgroundTask {
-    const reader = JsonReader.fromValue(value, path);
+    return BackgroundTask.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): BackgroundTask {
     return new BackgroundTask(
       reader.readNonBlankString(Resources.idField),
       reader.readNonBlankString(Resources.chatIdField),

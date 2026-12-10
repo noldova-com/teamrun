@@ -103,6 +103,6 @@ export class ChatMember {
   private static readSettings(reader: JsonReader): ChatMemberSettings | null {
     const settings = reader.hasField(Resources.settingsField) ? reader.readNullableObject(Resources.settingsField) : null;
 
-    return Object.isNull(settings) ? null : ChatMemberSettings.fromJson(settings.toJson(), settings.path);
+    return Object.isNull(settings) ? null : ChatMemberSettings.fromReader(settings);
   }
 }

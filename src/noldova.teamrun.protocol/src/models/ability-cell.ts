@@ -122,14 +122,17 @@ export class AbilityCell {
   }
 
   public static fromJson(value: unknown, path?: string): AbilityCell {
-    const reader = JsonReader.fromValue(value, path);
+    return AbilityCell.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): AbilityCell {
     const platforms = reader.hasField(Resources.platformsField) ? reader.readObject(Resources.platformsField) : null;
     const source = reader.hasField(Resources.sourceField) && !Object.isNull(reader.readNullableString(Resources.sourceField))
       ? reader.readOneOf(Resources.sourceField, Object.values(AbilitySource)) : null;
     return new AbilityCell(reader.readOneOf(Resources.answerField, Object.values(AbilityAnswer)), source, reader.readNullableString(Resources.detailField),
       Object.isNull(platforms) ? {} : Object.fromEntries(Object.keys(platforms.toJson()).map(t => {
         const cell = platforms.readObject(t);
-        return [t, AbilityCell.fromJson(cell.toJson(), cell.path)];
+        return [t, AbilityCell.fromReader(cell)];
       })));
   }
 

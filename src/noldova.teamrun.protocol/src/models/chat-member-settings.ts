@@ -31,7 +31,10 @@ export class ChatMemberSettings {
   }
 
   public static fromJson(value: unknown, path?: string): ChatMemberSettings {
-    const reader = JsonReader.fromValue(value, path);
+    return ChatMemberSettings.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ChatMemberSettings {
     return new ChatMemberSettings(reader.readNullableString(Resources.modelField), reader.readNullableString(Resources.effortField),
       reader.hasField(Resources.speedField) ? reader.readNullableString(Resources.speedField) : null);
   }

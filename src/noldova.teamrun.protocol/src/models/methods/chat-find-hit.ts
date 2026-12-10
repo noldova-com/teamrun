@@ -34,7 +34,10 @@ export class ChatFindHit {
   }
 
   public static fromJson(value: unknown, path?: string): ChatFindHit {
-    const reader = JsonReader.fromValue(value, path);
+    return ChatFindHit.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ChatFindHit {
     return new ChatFindHit(
       reader.readNonBlankString(Resources.chatIdField),
       Object.isNull(reader.readNullableString(Resources.projectIdField)) ? null : reader.readNonBlankString(Resources.projectIdField),

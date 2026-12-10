@@ -22,7 +22,7 @@ export class DefaultTeammateSetParams {
   public static fromJson(value: unknown, path?: string): DefaultTeammateSetParams {
     const reader = JsonReader.fromValue(value, path);
     const defaultTeammate = reader.readNullableObject(Resources.defaultTeammateField);
-    return new DefaultTeammateSetParams(Object.isNull(defaultTeammate) ? null : DefaultTeammate.fromJson(defaultTeammate.toJson(), defaultTeammate.path));
+    return new DefaultTeammateSetParams(Object.isNull(defaultTeammate) ? null : DefaultTeammate.fromReader(defaultTeammate));
   }
 
   public toJson(): JsonObject {

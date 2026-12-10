@@ -36,7 +36,7 @@ export class ChatResponderParams {
     const reader = JsonReader.fromValue(value, path);
     const responder = reader.readNullableObject(Resources.responderField);
     return new ChatResponderParams(reader.readNonBlankString(Resources.chatIdField),
-      Object.isNull(responder) ? null : ChatResponder.fromJson(responder.toJson(), responder.path),
+      Object.isNull(responder) ? null : ChatResponder.fromReader(responder),
       reader.hasField(Resources.chosenField) ? reader.readBoolean(Resources.chosenField) : false,
       reader.hasField(Resources.startField) ? reader.readBoolean(Resources.startField) : false);
   }

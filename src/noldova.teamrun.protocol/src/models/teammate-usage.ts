@@ -47,7 +47,7 @@ export class TeammateUsage {
     const usage = reader.readObject(Resources.usageField);
     return new TeammateUsage(reader.readNonBlankString(Resources.teammateIdField), reader.readNonBlankString(Resources.chatIdField),
       reader.readNonBlankString(Resources.messageIdField), reader.readNullableString(Resources.startedAtField),
-      reader.readNullableString(Resources.endedAtField), ReplyUsage.fromJson(usage.toJson(), usage.path));
+      reader.readNullableString(Resources.endedAtField), ReplyUsage.fromReader(usage));
   }
 
   public toJson(): JsonObject {

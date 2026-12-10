@@ -30,7 +30,10 @@ export class ProviderContextWindows {
   }
 
   public static fromJson(value: unknown, path?: string): ProviderContextWindows {
-    const reader = JsonReader.fromValue(value, path);
+    return ProviderContextWindows.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ProviderContextWindows {
     const presets = reader.readValue(Resources.presetsField);
     if (!Array.isArray(presets) || !presets.every(t => typeof t === "number"))
       throw new JsonException(Resources.contextWindowsInvalid, `${reader.path}.${Resources.presetsField}`);

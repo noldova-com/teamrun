@@ -113,7 +113,10 @@ export class Message {
   }
 
   public static fromJson(value: unknown, path?: string): Message {
-    const reader = JsonReader.fromValue(value, path);
+    return Message.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): Message {
     return new Message(
       reader.readNonBlankString(Resources.idField),
       reader.readNonBlankString(Resources.chatIdField),
@@ -121,16 +124,16 @@ export class Message {
       reader.readOneOf(Resources.authorField, Object.values(MessageAuthor)),
       reader.readNullableString(Resources.inReplyToField),
       reader.readOneOf(Resources.statusField, Object.values(MessageStatus)),
-      reader.readObjectArray(Resources.detailsField).map(t => MessageDetail.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.detailsField).map(t => MessageDetail.fromReader(t)),
       Message.provenanceFromJson(reader),
       reader.readNonBlankString(Resources.createdAtField),
       Message.startFromJson(reader),
       reader.readNullableString(Resources.endedAtField),
       reader.hasField(Resources.attachmentsField)
-        ? reader.readObjectArray(Resources.attachmentsField).map(t => MessageAttachment.fromJson(t.toJson(), t.path)) : [],
+        ? reader.readObjectArray(Resources.attachmentsField).map(t => MessageAttachment.fromReader(t)) : [],
       reader.hasField(Resources.teammateIdField) ? reader.readNullableString(Resources.teammateIdField) : null,
       reader.hasField(Resources.teammateNameField) ? reader.readNullableString(Resources.teammateNameField) : null,
-      reader.hasField(Resources.mentionsField) ? reader.readObjectArray(Resources.mentionsField).map(t => TeammateMention.fromJson(t.toJson(), t.path)) : [],
+      reader.hasField(Resources.mentionsField) ? reader.readObjectArray(Resources.mentionsField).map(t => TeammateMention.fromReader(t)) : [],
       Message.senderFromJson(reader),
       reader.hasField(Resources.hasEarlierDetailsField) && reader.readBoolean(Resources.hasEarlierDetailsField));
   }
@@ -194,14 +197,14 @@ export class Message {
 
   private static provenanceFromJson(reader: JsonReader): Provenance | null {
     const provenance = reader.readNullableObject(Resources.provenanceField);
-    return Object.isNull(provenance) ? null : Provenance.fromJson(provenance.toJson(), provenance.path);
+    return Object.isNull(provenance) ? null : Provenance.fromReader(provenance);
   }
 
   private static senderFromJson(reader: JsonReader): MessageSender | null {
     if (!reader.hasField(Resources.senderField))
       return null;
     const sender = reader.readObject(Resources.senderField);
-    return MessageSender.fromJson(sender.toJson(), sender.path);
+    return MessageSender.fromReader(sender);
   }
 
   private static startFromJson(reader: JsonReader): string | null {
