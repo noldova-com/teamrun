@@ -814,7 +814,9 @@ export class Resources {
   };
   public static readonly subAgentField: string = "subAgent";
   public static readonly approvalInputField: string = "input";
-  public static readonly approvalCommandField: string = "command";
+  public static readonly approvalToolCallField: string = "toolCall";
+  public static readonly approvalRawInputField: string = "rawInput";
+  public static readonly approvalCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly paragraphBreak: RegExp = /\n\s*\n/;

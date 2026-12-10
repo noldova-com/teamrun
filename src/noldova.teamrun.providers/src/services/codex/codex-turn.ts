@@ -335,11 +335,13 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const forSession = persist === Resources.codexPersistSession || (Array.isArray(persist) && persist.includes(Resources.codexPersistSession));
     const call = Object.isNull(subAgent) ? this.runningCall(server) : null;
     const message = params.readString(Resources.messageField);
+    const toolParams = UsageValues.objectOf(approval[Resources.codexToolParamsField]);
+    const values = Object.isNull(toolParams) ? String.empty : SummaryText.ofValues(JsonReader.fromValue(toolParams));
     const decision = await this.listener.onApprovalRequested(new ApprovalAsk(
       this.nextRequestId(call ?? server),
       ApprovalKind.Tool,
       Resources.codexElicitationKind,
-      message.slice(0, Resources.maximumSummaryLength),
+      SummaryText.cut(values.length === 0 ? message : Resources.formatToolWithKeys(message, values)),
       { server, message, tool: approval[Resources.codexToolTitleField] ?? null, arguments: approval[Resources.codexToolParamsField] ?? null,
         ...CodexTurn.askerOf(subAgent) },
       CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once)), signal);

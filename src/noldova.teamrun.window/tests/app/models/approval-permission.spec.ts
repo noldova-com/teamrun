@@ -131,6 +131,31 @@ describe("ApprovalPermission", () => {
       .toEqual(["Delete the chat \\u{202E}\"Old\"", "Git · git_commit · Codex in \"x\" · Low risk\\u{202E}\""]);
   });
 
+  it("shows an ACP agent's cut command whole from its tool call's raw input, under each name the agents give it", () => {
+    const command = `rm ${"x".repeat(600)}`;
+    const cut = ["command", "CommandLine", "command_line"].map(t => new Approval("ap1", "m2", ApprovalKind.Command, "execute",
+      `Run: ${command.slice(0, 494)}…`, { sessionId: "s1", toolCall: { toolCallId: "t1", rawInput: { [t]: command } } }, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null));
+    const bare = new Approval("ap2", "m2", ApprovalKind.Command, "execute", "Run: rm x…", { sessionId: "s1", toolCall: ["rm"] }, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+
+    expect(cut.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Grok").details)).toEqual(Array.from({ length: 3 }, () => `${command}\nKind: execute`));
+    expect(ApprovalPermission.toRequest(bare, "Alice", null, "Grok").details).toBe("Run: rm x…\nKind: execute");
+  });
+
+  it("escapes unseen characters in the native kind line and in each option's label", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const approval = new Approval("ap1", "m2", ApprovalKind.Tool, `read${flip}`, "Read a.ts", null, [
+      new ApprovalOption("yes", `Allow${String.fromCodePoint(0x200b)}`, ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption("no", `Deny${flip}`, ApprovalOutcome.Denied, ApprovalScope.Once)
+    ], ApprovalStatus.Pending, null, SampleData.timestamp, null);
+
+    const request = ApprovalPermission.toRequest(approval, "Alice", null, "Antigravity");
+
+    expect(request.details).toBe("Read a.ts\nKind: read\\u{202E}");
+    expect(request.options.map(t => t.label)).toEqual(["Allow\\u{200B}", "Deny\\u{202E}"]);
+  });
+
   it("leaves the risk unknown, so a deny is the default, and heads each request by its kind", () => {
     const requests = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool].map(t => ApprovalPermission.toRequest(ofKind(t), "Alice", null, "Codex"));
 

@@ -164,6 +164,18 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  public async cutsALongMcpToolApprovalWithAMarkAfterItsValues(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const server = "s".repeat(600);
+
+    await turn.handleServerRequest("mcpServer/elicitation/request", CodexTurnTests.toolApproval(server, { tool_params: { query: "teamrun" } }),
+      new AbortController().signal);
+
+    Assert.areEqual(`Allow the ${server}`.slice(0, 499) + "…", listener.asks[0]?.summary);
+  }
+
+  @TestMethod
   public async answersApprovalRequestsWithTheListenerDecision(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push("acceptForSession", "decline");
@@ -324,7 +336,8 @@ export class CodexTurnTests {
     Assert.areEqual("{\"action\":\"accept\",\"content\":{},\"_meta\":{\"persist\":\"session\"}}", JSON.stringify(session));
     Assert.areEqual("t-1:call-1:1,t-1:docs:2", listener.asks.map(t => t.providerRequestId).join(","));
     Assert.isTrue(listener.asks.every(t => t.kind === ApprovalKind.Tool && t.nativeKind === "elicitation"));
-    Assert.areEqual("Allow the search MCP server to run tool \"lookup\"?", listener.asks[0]?.summary);
+    Assert.areEqual("Allow the search MCP server to run tool \"lookup\"? (query: teamrun)", listener.asks[0]?.summary);
+    Assert.areEqual("Allow the docs MCP server to run tool \"lookup\"?", listener.asks[1]?.summary);
     Assert.areEqual(JSON.stringify({ server: "search", message: "Allow the search MCP server to run tool \"lookup\"?", tool: "Look up", arguments: { query: "teamrun" } }),
       JSON.stringify(listener.asks[0]?.payload));
     Assert.areEqual(JSON.stringify({ server: "docs", message: "Allow the docs MCP server to run tool \"lookup\"?", tool: null, arguments: null }),

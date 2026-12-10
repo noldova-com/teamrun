@@ -46,8 +46,8 @@ export class ApprovalPermission {
   public static toRequest(approval: Approval, requesterName: string, answer: ApprovalAnswer | null, providerName: string | null = null,
     chatTitle: string | null = null): PermissionRequest {
     const requester = new PermissionRequester(requesterName, Resources.approvalRequesterKind);
-    const options = approval.options.map(t =>
-      new PermissionOption(t.id, t.label, t.outcome === ApprovalOutcome.Approved ? PermissionEffect.Allow : PermissionEffect.Deny, ApprovalPermission.SCOPES[t.scope]));
+    const options = approval.options.map(t => new PermissionOption(t.id, UnseenCharacters.escape(t.label),
+      t.outcome === ApprovalOutcome.Approved ? PermissionEffect.Allow : PermissionEffect.Deny, ApprovalPermission.SCOPES[t.scope]));
     if (approval.kind === ApprovalKind.Permission)
       return ApprovalPermission.permissionOf(approval, requester, options, answer, chatTitle);
     const subAgent = ApprovalPermission.subAgentOf(approval);
@@ -86,8 +86,11 @@ export class ApprovalPermission {
   }
 
   private static commandOf(payload: JsonValue): string | null {
-    const places = ApprovalPermission.isJsonObject(payload) ? [payload, payload[Resources.approvalInputField]] : [];
-    const command = places.filter(t => ApprovalPermission.isJsonObject(t)).map(t => t[Resources.approvalCommandField]).find(t => Object.isString(t));
+    const toolCall = ApprovalPermission.isJsonObject(payload) ? payload[Resources.approvalToolCallField] : undefined;
+    const places = ApprovalPermission.isJsonObject(payload) ? [payload, payload[Resources.approvalInputField],
+      ApprovalPermission.isJsonObject(toolCall) ? toolCall[Resources.approvalRawInputField] : undefined] : [];
+    const command = places.filter(t => ApprovalPermission.isJsonObject(t))
+      .flatMap(t => Resources.approvalCommandFields.map(u => t[u])).find(t => Object.isString(t));
     return Object.isString(command) ? command : null;
   }
 
@@ -98,7 +101,7 @@ export class ApprovalPermission {
   }
 
   private static withNativeKind(lines: readonly string[], nativeKind: string): string {
-    return [...lines, Resources.formatApprovalNativeKind(nativeKind)].join("\n");
+    return [...lines, Resources.formatApprovalNativeKind(UnseenCharacters.escape(nativeKind))].join("\n");
   }
 
   private static isJsonObject(value: JsonValue | undefined): value is JsonObject {
