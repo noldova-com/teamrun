@@ -23,7 +23,6 @@ import {
   ChatMemberModeParams,
   ChatMemberSettings,
   ChatPlanFirstParams,
-  ChatSessionResetParams,
   ComposerDefaultSaveParams,
   Conversation,
   ConversationIdParams,
@@ -127,6 +126,7 @@ import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ThemeLook } from "../../../fixtures/theme-look.fixture";
@@ -1821,49 +1821,49 @@ describe("ComposerComponent", () => {
   });
 
   describe("with /reset", () => {
-    const resets = (): (string | null)[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatSessionReset))
-      .map(t => ChatSessionResetParams.fromJson(t.parameters).teammateId);
-    const start = async (settings: ComposerSettings = new ComposerSettings("codex", "gpt-5", null, "a1")): Promise<void> => {
+    beforeEach(async () => {
       new TeammateFixture(context).teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, "t", "t"),
         new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t")];
       context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson()).answer(MethodName.MessageSend, answered);
       await prepare();
-      remember(settings);
-      await render();
-    };
+    });
 
     it("resets the session of the teammate who answers the chat for /reset alone, the default one here, and sends nothing", async () => {
-      await start();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
 
       await type(" /Reset ");
       await send();
 
-      await Wait.until(() => expect(resets()).toEqual([null]));
+      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual([null]));
       expect([sent(), box().value]).toEqual([[], ""]);
     });
 
     it("resets the chosen teammate's session for a bare /reset in a chat that teammate answers", async () => {
-      await start(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
+      await render();
 
       await type("/reset");
       await send();
 
-      await Wait.until(() => expect(resets()).toEqual(["alice"]));
+      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual(["alice"]));
       expect(sent()).toEqual([]);
     });
 
     it("resets each teammate a /reset names once, and sends nothing", async () => {
-      await start();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
 
       await type("@Alice @Bob @Alice /reset");
       await send();
 
-      await Wait.until(() => expect(resets()).toEqual(["alice", "bob"]));
+      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual(["alice", "bob"]));
       expect([sent(), box().value]).toEqual([[], ""]);
     });
 
     it("sends /reset with other text or an attachment as a message, resetting nothing", async () => {
-      await start();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
 
       await type("/reset now");
       await send();
@@ -1873,7 +1873,7 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(sent().map(t => [t.text, t.attachments.length])).toEqual([["/reset now", 0], ["/reset", 1]]));
-      expect(resets()).toEqual([]);
+      expect(SessionResets.teammatesOf(context)).toEqual([]);
     });
   });
 

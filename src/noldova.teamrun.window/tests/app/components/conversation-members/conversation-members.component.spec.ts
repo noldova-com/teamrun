@@ -13,7 +13,7 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ChatSessionResetParams, ConversationListParams, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ConversationListParams, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -39,6 +39,7 @@ import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -415,19 +416,17 @@ describe("ConversationMembersComponent", () => {
   it("resets a member's session from its own menu, and the default teammate's from the default avatar's", async () => {
     await create();
     context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson());
-    const resets = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatSessionReset))
-      .map(t => ChatSessionResetParams.fromJson(t.parameters)).map(t => `${t.chatId}/${t.teammateId ?? "default"}`);
 
     member("Alice").click();
     await settle();
     menuItem(Resources.resetSessionLabel).click();
-    await Wait.until(() => expect(resets()).toEqual([`${SampleData.conversation.id}/alice`]));
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice`]));
     Required.of(element().querySelector<HTMLButtonElement>(".nol-teamrun-default")).click();
     await settle();
     const defaultActions = menuItems().map(labelOf);
     menuItem(Resources.resetSessionLabel).click();
 
-    await Wait.until(() => expect(resets()).toEqual([`${SampleData.conversation.id}/alice`, `${SampleData.conversation.id}/default`]));
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice`, `${SampleData.conversation.id}/default`]));
     expect(defaultActions).toEqual([Resources.resetSessionLabel]);
   });
 

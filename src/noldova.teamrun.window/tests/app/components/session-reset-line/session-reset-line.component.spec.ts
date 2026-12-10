@@ -6,21 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { formatDate } from "@angular/common";
-import { LOCALE_ID } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { SessionResetLineComponent } from "../../../../src/app/components/session-reset-line/session-reset-line.component";
 import { SessionResetNote } from "../../../../src/app/models/session-reset-note";
-import { Resources } from "../../../../src/resources";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 
 describe("SessionResetLineComponent", () => {
   let fixture: ComponentFixture<SessionResetLineComponent>;
   let root: HTMLElement;
-
-  const time = (): string => formatDate(SampleData.timestamp, Resources.sessionResetTimeFormat, TestBed.inject(LOCALE_ID));
 
   beforeEach(async () => {
     TestBed.configureTestingModule({});
@@ -39,13 +35,13 @@ describe("SessionResetLineComponent", () => {
     const after = getComputedStyle(line, "::after");
 
     expect([line.getAttribute("role"), line.getAttribute("aria-label"), text.textContent?.trim(), text.id, before.content, after.content, before.flexGrow, after.flexGrow])
-      .toEqual(["separator", `Alice's context reset by Bob · ${time()}`, `Alice's context reset by Bob · ${time()}`, "line-1", "\"\"", "\"\"", "1", "1"]);
+      .toEqual(["separator", `Alice's context reset by Bob · ${SessionResets.time()}`, `Alice's context reset by Bob · ${SessionResets.time()}`, "line-1", "\"\"", "\"\"", "1", "1"]);
   });
 
   it("names the default teammate when the divider names no teammate, and the person when no teammate reset it", async () => {
     fixture.componentRef.setInput("note", new SessionResetNote(null, null, SampleData.timestamp));
     await fixture.whenStable();
 
-    expect(PartReads.text(root, ".nol-teamrun-session-reset-text")).toBe(`The default teammate's context reset by you · ${time()}`);
+    expect(PartReads.text(root, ".nol-teamrun-session-reset-text")).toBe(`The default teammate's context reset by you · ${SessionResets.time()}`);
   });
 });
