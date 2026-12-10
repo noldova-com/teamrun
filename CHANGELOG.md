@@ -7,6 +7,53 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.21
+
+### Added
+
+- **Canvas tab:** a canvas a teammate makes opens in its own tab, with each artboard of its first page shown in place on a stage, each one sandboxed as a page is, and it reloads as the teammate changes it (#13).
+- **API keys:** Settings, API keys keeps API keys by vendor in the system's secret store, shown only masked, and a Claude Code provider can sign in with one of its vendor's keys, handed only to its own processes through a key helper on request, never in their environment, so the commands, hooks and MCP servers Claude Code starts don't inherit it (#524).
+  Providers shows the key a provider runs on, and its sign-in check says when the key can't be read.
+
+### Changed
+
+- **Explorer spacing:** in the Explorer, the first section header stands under New chat, Open folder and Open browser with the same space as one chat under another, so every row and header is evenly spaced (#35).
+- **Very large replies:** a reply too large to send at once now arrives with its latest steps, so its answer shows as soon as its chat opens (#802).
+  "Reading this reply's earlier steps…" stays above the answer until the earlier steps arrive, and the command line and the reply panels read them too.
+- **Folders a teammate opens or moves a chat into:** a teammate opening a project or moving a chat to a project now asks you first, as attaching or adding a chat's folder does, and the card names the folder (#871).
+  The card for a teammate's message to another chat names the folder that chat's replies run in.
+- **Moving a teammate to another provider always asks:** `teamrun_update_teammate` asks at high risk when it moves a teammate to another provider, as `teamrun_delete_teammate` does, so the person sees the card even in a mode that asks for nothing (#909).
+  Every other update, including one that names the teammate's own provider, still asks at medium risk.
+
+### Fixed
+
+- **Terminal steps named as their tabs:** an agent's `Run in` and `Sent keys to` steps name the terminal by its name, or its shell's name, as the terminal's tab does, where on Windows they could read the console's title, such as `Administrator: C:\Program Files\PowerShell\7\pwsh.exe` (#37).
+- **Usage hand-offs need readable limits:** saving only a teammate's usage hand-offs is now refused when its own account's limits can't be read, as a change of its account, model or Sustain already was (#52).
+  Before, the list was stored.
+- **One ask no longer holds a chat's other replies:** while a teammate's reply waits for your answer, the replies of other teammates queued behind it in that chat start instead of waiting (#851).
+  The waiting reply says "Later replies went ahead while this one waited for your answer.", and that teammate's own later replies still wait for it.
+  In an organization, when a report's reply waits for you, its manager's Organization chat names the chat that waits.
+- **A teammate update keeps its permission mode:** `teamrun_update_teammate` that names the teammate's own provider no longer puts its permission mode back to the provider's default (#872).
+  A move to another provider still does, and its permission card now says so with "Permission mode: back to the default".
+- **macOS folder prompts:** Grok, OpenCode, Muse, fx and the ACP catalog agents no longer start in the home folder, so macOS stops asking whether TeamRun may access Desktop, Documents or Downloads (#878).
+  A model list, a sign-in check or a probe session now starts in an empty folder TeamRun keeps in its data folder, and a chat turn starts in the chat's folder.
+  A model list's levels are read there too.
+  A path a message links to outside the chat's folder, or through a symbolic link, is checked only when it's clicked, not when the message is shown.
+- **A unit's Delete names the unit:** in the organization chart's editor, a unit's Delete button and its confirmation read "Delete DEVS", the unit's own name, where they read the unit type's name, such as "Delete Departments" (#904).
+- **A lead's place shows its units without a leader:** `teamrun_organization_place` lists the units under a teammate, with each unit's type and leader, or none, and names the unit without a leader each direct report comes through, as the chart's Reports to does (#905).
+  Before, a report in a unit without a leader looked like any other direct report, and the unit didn't show at all.
+- **Removing a teammate from a chat:** a teammate can remove another, idle teammate from its own chat while its own reply runs (#916).
+  Removing a teammate whose own reply runs or waits in the chat is still refused, and the refusal names that reply.
+
+### Security
+
+- **TeamRun's tools in Pi:** Pi's shell, the commands it runs and your own Pi MCP servers no longer find the token for TeamRun's tools in their environment (#873).
+  So they can't call those tools past Pi's approval.
+- **Antigravity's environment:** Antigravity no longer gets variables such as `DB_PASS`, `MYSQL_PWD`, `SESSION_COOKIE`, `API_JWT` or another provider's settings from your environment (#875).
+  It now leaves out everything an added ACP agent does, as well as its own Google settings.
+- **A teammate's list shows only its own organizations:** `teamrun_list_teammates` lists each teammate's unit and manager only in the organizations the calling teammate is placed in, as `teamrun_read_organization` already did, so a teammate outside an organization no longer learns its people and managers (#876).
+  The command line's `list-teammates`, the person's, still lists every organization.
+
 ## 0.0.20
 
 ### Added
