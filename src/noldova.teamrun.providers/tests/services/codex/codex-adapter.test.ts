@@ -3082,6 +3082,21 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async failsTheTurnWithTheSizeLimitWhenTheAppServerOutgrowsItWithNoRequestWaiting(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(host.createRequest("streamFlood"), listener, new AbortController().signal);
+    const texts = [...listener.texts];
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(Resources.appServerMessageTooLarge, result.error);
+    Assert.isTrue(texts.includes("Last words"), JSON.stringify(texts));
+  }
+
+  @TestMethod
   public async showsTheLastStreamedTextBeforeTheResultWhenTheAppServerExitsDuringTheTurn(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));

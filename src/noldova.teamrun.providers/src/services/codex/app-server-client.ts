@@ -50,6 +50,7 @@ export class AppServerClient {
   private buffer: string = String.empty;
   private nextId: number = 1;
   private exited: boolean = false;
+  private stoppedFor: string | null = null;
   private droppedLines: number = 0;
   private handlerFailures: number = 0;
   private initializationResult: AppServerInitialization | null = null;
@@ -71,7 +72,11 @@ export class AppServerClient {
   }
 
   public get isAlive(): boolean {
-    return !Object.isNull(this.child) && !this.exited;
+    return !Object.isNull(this.child) && !this.exited && Object.isNull(this.stoppedFor);
+  }
+
+  public get stopReason(): string | null {
+    return this.stoppedFor;
   }
 
   public get initialization(): AppServerInitialization | null {
@@ -192,25 +197,24 @@ export class AppServerClient {
   }
 
   private receive(child: StartedProcess, chunk: string): void {
-    if (this.exited)
+    if (this.exited || !Object.isNull(this.stoppedFor))
       return;
     this.buffer += chunk;
+    if (chunk.includes(Resources.lineSeparator)) {
+      let index = this.buffer.indexOf(Resources.lineSeparator);
+      while (index >= 0) {
+        const line = this.buffer.slice(0, index).trim();
+        this.buffer = this.buffer.slice(index + 1);
+        if (!String.isNullOrWhitespace(line))
+          this.receiveLine(line);
+        index = this.buffer.indexOf(Resources.lineSeparator);
+      }
+    }
     if (this.buffer.length > Resources.rpcMaximumBufferedCharacters) {
       this.buffer = String.empty;
-      this.exited = true;
-      this.failPending(new AppServerUnavailableException(Resources.appServerMessageTooLarge));
+      this.stoppedFor = Resources.appServerMessageTooLarge;
+      this.failPending(new AppServerUnavailableException(this.stoppedFor));
       void child.stopAsync().catch(() => undefined);
-      return;
-    }
-    if (!chunk.includes(Resources.lineSeparator))
-      return;
-    let index = this.buffer.indexOf(Resources.lineSeparator);
-    while (index >= 0) {
-      const line = this.buffer.slice(0, index).trim();
-      this.buffer = this.buffer.slice(index + 1);
-      if (!String.isNullOrWhitespace(line))
-        this.receiveLine(line);
-      index = this.buffer.indexOf(Resources.lineSeparator);
     }
   }
 
@@ -338,7 +342,7 @@ export class AppServerClient {
 
   private handleExit(exit: ProcessExit): void {
     this.exited = true;
-    this.failPending(new AppServerUnavailableException(Resources.formatAppServerExited(exit.code, exit.signal, this.stderrTail.toString())));
+    this.failPending(new AppServerUnavailableException(this.stoppedFor ?? Resources.formatAppServerExited(exit.code, exit.signal, this.stderrTail.toString())));
     this.exit.resolve(exit);
     this.enqueue(async () => {
       for (const handler of this.exitHandlers)

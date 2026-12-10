@@ -35,6 +35,7 @@ export class PiRpcClient {
   private nextId: number = 1;
   private handlerFailures: number = 0;
   private exited: boolean = false;
+  private stoppedFor: string | null = null;
 
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, starter: IProcessStarter, stopGrace: number) {
     this.command = command;
@@ -45,7 +46,11 @@ export class PiRpcClient {
   }
 
   public get isAlive(): boolean {
-    return !Object.isNull(this.child) && !this.exited;
+    return !Object.isNull(this.child) && !this.exited && Object.isNull(this.stoppedFor);
+  }
+
+  public get stopReason(): string | null {
+    return this.stoppedFor;
   }
 
   public get stderr(): string {
@@ -68,7 +73,10 @@ export class PiRpcClient {
     const child = this.starter.start(this.command, this.environment, this.directory);
     this.child = child;
     child.on(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => this.handleExit(new ProcessExit(code, signal)));
-    child.on(Resources.errorEvent, (error: Error) => this.fail(new PiRpcException(error.message)));
+    child.on(Resources.errorEvent, (error: Error) => {
+      this.exited = true;
+      this.fail(new PiRpcException(error.message));
+    });
     child.stdout.setEncoding(Resources.utf8Encoding);
     child.stdout.on(Resources.dataEvent, (chunk: string) => this.receive(child, chunk));
     child.stderr.setEncoding(Resources.utf8Encoding);
@@ -121,24 +129,24 @@ export class PiRpcClient {
   }
 
   private receive(child: StartedProcess, chunk: string): void {
-    if (this.exited)
+    if (this.exited || !Object.isNull(this.stoppedFor))
       return;
     this.buffer += chunk;
+    if (chunk.includes(Resources.lineSeparator)) {
+      let index = this.buffer.indexOf(Resources.lineSeparator);
+      while (index >= 0) {
+        const line = this.buffer.slice(0, index).replace(Resources.trailingCarriageReturnPattern, String.empty);
+        this.buffer = this.buffer.slice(index + 1);
+        if (!String.isNullOrWhitespace(line))
+          this.receiveLine(line);
+        index = this.buffer.indexOf(Resources.lineSeparator);
+      }
+    }
     if (this.buffer.length > Resources.rpcMaximumBufferedCharacters) {
       this.buffer = String.empty;
-      this.fail(new PiRpcException(Resources.piMessageTooLarge));
+      this.stoppedFor = Resources.piMessageTooLarge;
+      this.fail(new PiRpcException(this.stoppedFor));
       void child.stopAsync().catch(() => undefined);
-      return;
-    }
-    if (!chunk.includes(Resources.lineSeparator))
-      return;
-    let index = this.buffer.indexOf(Resources.lineSeparator);
-    while (index >= 0) {
-      const line = this.buffer.slice(0, index).replace(Resources.trailingCarriageReturnPattern, String.empty);
-      this.buffer = this.buffer.slice(index + 1);
-      if (!String.isNullOrWhitespace(line))
-        this.receiveLine(line);
-      index = this.buffer.indexOf(Resources.lineSeparator);
     }
   }
 
@@ -192,14 +200,14 @@ export class PiRpcClient {
   }
 
   private handleExit(exit: ProcessExit): void {
-    this.fail(new PiRpcException(Resources.formatPiExited(exit.code, exit.signal, this.stderrTail.toString())));
+    this.exited = true;
+    this.fail(new PiRpcException(this.stoppedFor ?? Resources.formatPiExited(exit.code, exit.signal, this.stderrTail.toString())));
     this.ended = exit;
     this.exit.resolve(exit);
     this.exitHandler?.(exit);
   }
 
   private fail(error: PiRpcException): void {
-    this.exited = true;
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
       pending.answer.reject(error);

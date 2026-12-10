@@ -9600,9 +9600,15 @@ export declare class AppServerClient {
     log?: ILog | null);
 
   /**
-   * Whether the process was started and has not exited.
+   * Whether the process was started, has not exited and was not stopped for a reason of TeamRun's.
    */
   public get isAlive(): boolean;
+
+  /**
+   * Why TeamRun stopped the app-server, such as `Resources.appServerMessageTooLarge`, kept past its exit to fail its requests and turn with;
+   * `null` when TeamRun didn't.
+   */
+  public get stopReason(): string | null;
 
   /**
    * The app-server's process id, or `null` before it started or when the system gave none.
@@ -12577,8 +12583,11 @@ export declare class PiRpcClient {
    */
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, starter: IProcessStarter, stopGrace: number);
 
-  /** Whether Pi has started and not exited. */
+  /** Whether Pi has started, not exited and wasn't stopped for a reason of TeamRun's. */
   public get isAlive(): boolean;
+
+  /** Why TeamRun stopped Pi, such as `Resources.piMessageTooLarge`, kept past its exit to fail its requests and turn with; `null` when TeamRun didn't. */
+  public get stopReason(): string | null;
 
   /** The end of what Pi wrote to stderr. */
   public get stderr(): string;
