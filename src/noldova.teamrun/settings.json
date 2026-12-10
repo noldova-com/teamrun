@@ -78,6 +78,17 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.openFailedSteps",
+      "title": "Open failed steps",
+      "description": "Opens a reply's failed step by itself, with its input and output. Off, a failed step stays folded like any other, its Failed status still on its line, and opens when you open it.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.sendKey",
       "title": "Send a message with",
       "description": "The key that sends what you type in the composer. With Enter, Shift+Enter starts a new line; with Ctrl+Enter, or Cmd+Enter on macOS, Enter starts a new line.",
