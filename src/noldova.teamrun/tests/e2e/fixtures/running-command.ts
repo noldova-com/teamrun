@@ -87,9 +87,8 @@ export class RunningCommand {
   }
 
   public static async expectBeatingAsync(file: string): Promise<void> {
-    await expect.poll(() => TeamRunApp.readPid(file), TeamRunApp.pollOf(30_000)).not.toBeNull();
-    const beat = RunningCommand.beatOf(file);
-    await expect.poll(() => RunningCommand.beatOf(file), TeamRunApp.pollOf(30_000)).toBeGreaterThan(beat + RunningCommand.BEATS_TO_WAIT);
+    const beat = await RunningCommand.beatOfAsync(file);
+    await expect.poll(() => TeamRunApp.readPid(file), TeamRunApp.pollOf(30_000)).toBeGreaterThan(beat + RunningCommand.BEATS_TO_WAIT);
   }
 
   public async focusTerminalAsync(): Promise<void> {
@@ -101,14 +100,14 @@ export class RunningCommand {
 
   public async stopProgramAsync(): Promise<void> {
     await this.page.keyboard.press("Control+C");
-    const pressed = RunningCommand.beatOf(this.beat);
+    const pressed = await RunningCommand.beatOfAsync(this.beat);
     try {
       await expect.poll(() => TeamRunApp.isRunning(this.program), TeamRunApp.pollOf(30_000)).toBe(false);
     }
     catch (error: unknown) {
       throw StopFailure.of(error, () => {
-        const ended = RunningCommand.beatOf(this.beat);
-        const loop = ended > pressed ? "kept beating" : "stopped beating";
+        const ended = TeamRunApp.readPid(this.beat);
+        const loop = !Object.isNull(ended) && ended > pressed ? "kept beating" : "stopped beating";
         const groups = StopFailure.groupsOf([this.shell, this.program]);
         return `The program ${loop}: its beat was ${pressed} after Control+C and ${ended} when the wait ended.\n${groups}`;
       });
@@ -128,10 +127,14 @@ export class RunningCommand {
     }
   }
 
-  private static beatOf(file: string): number {
-    const beat = TeamRunApp.readPid(file);
-    if (Object.isNull(beat))
-      throw new Error(`${file} holds no beat.`);
+  private static async beatOfAsync(file: string): Promise<number> {
+    let beat = Number.NaN;
+    await expect(() => {
+      const read = TeamRunApp.readPid(file);
+      if (Object.isNull(read))
+        throw new Error(`${file} holds no beat.`);
+      beat = read;
+    }).toPass(TeamRunApp.pollOf(30_000));
     return beat;
   }
 
