@@ -1,0 +1,234 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import "@noldova/context.core";
+import { type ForkRequest, type IProviderAdapter, type ITurnListener, type SessionCompaction, SignInCheck, TurnOutcome, type TurnRequest, TurnResult,
+  TurnStart } from "@noldova/teamrun.core";
+import { AuthStatus, ForkedSession, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList }
+  from "@noldova/teamrun.protocol";
+
+import { LocalEndpoint } from "../../models/local-endpoint.js";
+import type { ProcessCommand } from "../../models/process-command.js";
+import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
+import { FailureDescriber } from "../failure-describer.js";
+import { LlamaServerProcess } from "./llama-server-process.js";
+import type { LocalModel } from "./local-model.js";
+import { LocalResources } from "./local-resources.js";
+import { LocalSession } from "./local-session.js";
+import { LocalSources } from "./local-sources.js";
+import { LocalTurn } from "./local-turn.js";
+
+export class LocalAdapter implements IProviderAdapter {
+  public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false, null, null, false, null, false,
+    null, false, null, ProviderAbilityTable.local, false, false, undefined, null, false, false, true, false, null, true);
+  public readonly modes: readonly ProviderMode[] = [
+    new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command."),
+    new ProviderMode(LocalResources.readOnlyMode, "Read only", "Reads files only; it can't change them or run commands.", false, true),
+    new ProviderMode(LocalResources.allowAllMode, "Allow all", "Changes files and runs commands without asking.", true)];
+  public readonly defaultMode: string | null = LocalResources.askMode;
+  public readonly explorerMode: string = LocalResources.readOnlyMode;
+  public readonly takesTeamRunTools: boolean = true;
+  private readonly sources: LocalSources;
+  private readonly running: Map<string, Promise<TurnResult>> = new Map<string, Promise<TurnResult>>();
+  private server: LlamaServerProcess | null = null;
+  private starting: Promise<LlamaServerProcess> | null = null;
+  private using: number = 0;
+  private drained: (() => void)[] = [];
+
+  public constructor(environment: NodeJS.ProcessEnv, platform: string = process.platform, serverCommand: ProcessCommand | null = null,
+    startTimeout: number = LocalResources.startTimeout) {
+    this.sources = new LocalSources(environment, platform, serverCommand, startTimeout);
+    process.once("exit", () => {
+      this.stopServer();
+    });
+  }
+
+  public async checkSignIn(provider: Provider): Promise<SignInCheck> {
+    if (Object.isNull(provider.serverAddress))
+      return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
+    try {
+      await LocalSources.listIdsAsync(provider.serverAddress, AbortSignal.timeout(LocalResources.checkTimeout));
+      return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
+    }
+    catch (error) {
+      return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
+    }
+  }
+
+  public signIn(_provider: Provider, _signal: AbortSignal): Promise<void> {
+    return Promise.resolve();
+  }
+
+  public async listModels(provider: Provider | null): Promise<ProviderModelList> {
+    const address = Object.isNull(provider) ? null : provider.serverAddress;
+    let listed: readonly LocalModel[];
+    try {
+      listed = await this.sources.listAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
+    }
+    catch {
+      return new ProviderModelList([], null, false, null, false, this.modes, this.defaultMode, false, null, true);
+    }
+    const models = listed.map((t, index) => new ProviderModel(t.id, t.name, t.description, LocalResources.thinkingLevels, index === 0, null, t.facts.images,
+      LocalResources.thinkingOff, LocalResources.thinkingNames, [], null, LocalAdapter.windowsOf(t)));
+    return new ProviderModelList(models, true, models.length === 0, null, false, this.modes, this.defaultMode);
+  }
+
+  public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
+    const sessionId = Object.isNull(request.resumeNativeSessionId) ? randomUUID() : request.resumeNativeSessionId;
+    const running = this.runSessionAsync(request, listener, signal, sessionId);
+    this.running.set(sessionId, running);
+    try {
+      return await running;
+    }
+    finally {
+      this.running.delete(sessionId);
+    }
+  }
+
+  public async compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void> {
+    const running = this.running.get(compaction.nativeSessionId);
+    if (!Object.isUndefined(running))
+      await running;
+    signal.throwIfAborted();
+    const file = join(this.sessionsFolder(compaction.provider), `${compaction.nativeSessionId}.json`);
+    LocalSession.compact(file, compaction.summary, compaction.keptTokens);
+  }
+
+  private async runSessionAsync(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, sessionId: string): Promise<TurnResult> {
+    const resumed = !Object.isNull(request.resumeNativeSessionId);
+    const effort = request.requested.effort === LocalResources.thinkingOn ? LocalResources.thinkingOn : LocalResources.thinkingOff;
+    let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, effort, null);
+    let leased = false;
+    try {
+      const model = await this.sources.findAsync(Object.isNull(request.provider) ? null : request.provider.serverAddress, request.requested.model, signal);
+      const window = LocalAdapter.windowOf(model, request.requested.contextWindow);
+      observed = new ObservedSettings(LocalResources.kindId, model.id, effort, null);
+      await listener.onStartedAsync(new TurnStart(sessionId, resumed));
+      await listener.onObservedAsync(observed);
+      const endpoint = await this.endpointOf(model, request.requested.contextWindow, signal);
+      leased = Object.isNull(model.address);
+      const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
+      const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
+      const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window, this.sources, file);
+      await turn.runAsync(resumed);
+      return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
+    }
+    catch (error) {
+      return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, sessionId, observed, null)
+        : new TurnResult(TurnOutcome.Failed, sessionId, observed, FailureDescriber.describe(error));
+    }
+    finally {
+      if (leased)
+        this.release();
+    }
+  }
+
+  private release(): void {
+    this.using -= 1;
+    if (this.using > 0)
+      return;
+    const waiting = this.drained;
+    this.drained = [];
+    for (const resume of waiting)
+      resume();
+  }
+
+  public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null> {
+    return this.runTurn(request, listener, signal);
+  }
+
+  public forkSession(request: ForkRequest): Promise<ForkedSession> {
+    const folder = this.sessionsFolder(request.provider);
+    const id = randomUUID();
+    LocalSession.fork(join(folder, `${request.nativeSessionId}.json`), join(folder, `${id}.json`), request.lastTurnId);
+    return Promise.resolve(new ForkedSession(LocalResources.kindId, Object.isNull(request.provider) ? null : request.provider.id, id));
+  }
+
+  public shutdown(): Promise<void> {
+    this.stopServer();
+    return Promise.resolve();
+  }
+
+  private stopServer(): void {
+    if (!Object.isNull(this.server))
+      this.server.stop();
+    this.server = null;
+  }
+
+  private static windowsOf(model: LocalModel): ProviderContextWindows {
+    const length = model.facts.contextLength;
+    if (Object.isNull(length))
+      return new ProviderContextWindows([], LocalResources.smallestWindow, LocalResources.largestWindow, false);
+    if (!Object.isNull(model.address) || length <= LocalResources.smallestWindow)
+      return new ProviderContextWindows([length], length, length, true);
+    return new ProviderContextWindows(LocalResources.windowPresets.filter(t => t < length).concat([length]), LocalResources.smallestWindow, length, true);
+  }
+
+  private static windowOf(model: LocalModel, chosen: number | null): number | null {
+    if (Object.isNull(model.address))
+      return LocalAdapter.managedWindowOf(model, chosen);
+    return Object.isNull(chosen) ? model.facts.contextLength : chosen;
+  }
+
+  private static managedWindowOf(model: LocalModel, chosen: number | null): number {
+    if (!Object.isNull(chosen))
+      return chosen;
+    const length = model.facts.contextLength;
+    return Object.isNull(length) ? LocalResources.contextSize : Math.min(length, LocalResources.contextSize);
+  }
+
+  private async endpointOf(model: LocalModel, chosen: number | null, signal: AbortSignal): Promise<LocalEndpoint> {
+    if (!Object.isNull(model.address))
+      return new LocalEndpoint(model.address, null);
+    const file = model.file;
+    const size = LocalAdapter.managedWindowOf(model, chosen);
+    for (;;) {
+      signal.throwIfAborted();
+      if (!Object.isNull(this.starting))
+        await Promise.race([this.starting.catch(LocalAdapter.nothing), once(signal, LocalResources.abortEvent)]);
+      signal.throwIfAborted();
+      const server = this.server;
+      if (!Object.isNull(server) && server.isRunning && server.file === file && server.contextSize === size) {
+        this.using += 1;
+        return server.endpoint;
+      }
+      if (this.using > 0) {
+        await Promise.race([new Promise<void>(resume => this.drained.push(resume)), once(signal, LocalResources.abortEvent)]);
+        continue;
+      }
+      if (Object.isNull(this.starting))
+        break;
+    }
+    this.stopServer();
+    const starting = LlamaServerProcess.startAsync(this.sources, file, model.projector, size, signal);
+    this.starting = starting;
+    try {
+      this.server = await starting;
+      this.using += 1;
+      return this.server.endpoint;
+    }
+    finally {
+      this.starting = null;
+    }
+  }
+
+  private static nothing(): null {
+    return null;
+  }
+
+  private sessionsFolder(provider: Provider | null): string {
+    const root = Object.isNull(provider) || Object.isNull(provider.profileDir) ? this.sources.folder : provider.profileDir;
+    const folder = join(root, LocalResources.sessionsFolderName);
+    mkdirSync(folder, { recursive: true });
+    return folder;
+  }
+}

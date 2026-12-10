@@ -597,6 +597,7 @@ export class Resources {
   public static readonly modeField: string = "mode";
   public static readonly contextWindowField: string = "contextWindow";
   public static readonly binaryPathField: string = "binaryPath";
+  public static readonly serverAddressField: string = "serverAddress";
   public static readonly expectedProviderIdField: string = "expectedProviderId";
   public static readonly projectLabel: string = "Project";
   public static readonly folderLabel: string = "Folder";
@@ -609,6 +610,7 @@ export class Resources {
   public static readonly nameLabel: string = "Name";
   public static readonly roleLabel: string = "Role";
   public static readonly providerLabel: string = "Provider";
+  public static readonly serverLabel: string = "Model server";
   public static readonly modelLabel: string = "Model";
   public static readonly effortLabel: string = "Effort";
   public static readonly speedLabel: string = "Speed";

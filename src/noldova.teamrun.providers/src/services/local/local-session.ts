@@ -1,0 +1,65 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+
+import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
+import { LocalChatMessage } from "../../models/local-chat-message.js";
+import { LocalResources } from "./local-resources.js";
+
+export class LocalSession {
+  public static load(file: string): LocalChatMessage[] {
+    if (!existsSync(file))
+      return [];
+    const parsed = JsonReader.parseValue(readFileSync(file, "utf8"));
+    return Array.isArray(parsed) ? parsed.map(t => LocalChatMessage.fromJson(t)) : [];
+  }
+
+  public static save(file: string, history: readonly LocalChatMessage[]): void {
+    writeFileSync(file, JSON.stringify(history.map(t => t.toStoredJson())));
+  }
+
+  public static fork(from: string, to: string, lastTurnId: string): void {
+    const history = LocalSession.load(from);
+    const start = history.findIndex(t => t.turnId === lastTurnId);
+    if (start < 0)
+      throw new ForkUnavailableException(LocalResources.formatTurnNotFound(lastTurnId));
+    const next = history.findIndex((t, index) => index > start && !Object.isNull(t.turnId));
+    LocalSession.save(to, next < 0 ? history : history.slice(0, next));
+  }
+
+  public static compact(file: string, summary: string, keptTokens: number): void {
+    if (!existsSync(file))
+      throw new Error(LocalResources.formatSessionUnknown(file));
+    const history = LocalSession.load(file);
+    const [first] = history;
+    const system = !Object.isUndefined(first) && first.role === LocalResources.systemRole ? [first] : [];
+    const turns = history.slice(system.length);
+    let start = turns.length;
+    let tokens = 0;
+    for (const [offset, message] of turns.toReversed().entries()) {
+      const index = turns.length - 1 - offset;
+      tokens += LocalSession.tokensOf(message);
+      if (tokens > keptTokens)
+        break;
+      if (LocalSession.startsTurn(message, turns[index - 1]))
+        start = index;
+    }
+    LocalSession.save(file, [...system, LocalChatMessage.user(summary), ...turns.slice(start)]);
+  }
+
+  private static startsTurn(message: LocalChatMessage, before: LocalChatMessage | undefined): boolean {
+    return message.role === LocalResources.userRole && (Object.isUndefined(before) || before.role !== LocalResources.toolRole);
+  }
+
+  private static tokensOf(message: LocalChatMessage): number {
+    return Math.ceil(JSON.stringify(message.toJson()).length / LocalResources.charactersPerToken);
+  }
+}

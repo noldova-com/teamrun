@@ -35,6 +35,7 @@ import type {
   ProfileSearch,
   ProviderKindVersions,
   SessionCarry,
+  SessionCompaction,
   SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
@@ -1918,6 +1919,8 @@ export declare class ProviderAbilityTable {
   public static readonly fx: ProviderAbilities;
   /** The answers of Muse Code. */
   public static readonly muse: ProviderAbilities;
+  /** The answers of Local models: a model server or a model file TeamRun runs with its own llama-server. */
+  public static readonly local: ProviderAbilities;
   /** The answers of an ACP agent a person adds, from the registry or a local command. */
   public static readonly acpAgent: ProviderAbilities;
 }
@@ -12716,6 +12719,45 @@ export declare class MuseAgent extends GeneralAcpAgent {
 /**
  * Runs Muse Code's chats through `MuseAgent` and the shared ACP client.
  */
+/**
+ * The local models kind: chats over the OpenAI-style API with a model on a model server. A provider with a `serverAddress` uses the server at that
+ * address, such as Ollama or LM Studio, and its sign-in check is whether that server answers; one without uses the GGUF files in the models folder,
+ * which TeamRun runs with `llama-server`. Each model offers the context window its server reports, or any window when the server doesn't say.
+ */
+export declare class LocalAdapter implements IProviderAdapter {
+  public readonly descriptor: ProviderKind;
+  public readonly modes: readonly ProviderMode[];
+  public readonly defaultMode: string | null;
+  public readonly explorerMode: string;
+  public readonly takesTeamRunTools: boolean;
+  /**
+   * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
+   * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;
+   * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
+   * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
+   * leftover `llama-server` is found; this computer's by default.
+   * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
+   * TeamRun starts it on the loopback address at a port the server picks, with a fresh key it reads from a file in a new folder only the
+   * person can read, removed once the server answers, and sends that key with each request. A leftover server is ended only when its
+   * command line names its key file.
+   * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
+   */
+  public constructor(environment: NodeJS.ProcessEnv, platform?: string, serverCommand?: ProcessCommand | null, startTimeout?: number);
+  public checkSignIn(provider: Provider): Promise<SignInCheck>;
+  public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
+  public listModels(provider: Provider | null): Promise<ProviderModelList>;
+  public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
+  public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+  /**
+   * Waits for a turn running on the session, then rewrites its file: the system message, the summary as one user message,
+   * and the latest whole turns that fit the budget, counting four characters a token.
+   * @throws Error when the session has no file.
+   */
+  public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+  public forkSession(request: ForkRequest): Promise<ForkedSession>;
+  public shutdown(): Promise<void>;
+}
+
 export declare class MuseAdapter extends AcpAdapter {
   /**
    * @param command The `muse` to run, or `null` when none was found.

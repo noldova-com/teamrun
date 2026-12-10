@@ -1637,12 +1637,13 @@ export class ChatStoreService {
   }
 
   public async addProvider(kind: string, label: string, profileDir: string | null,
-    report: (message: string) => void = this.namedFailed(ChatAction.AddProvider, kind, label), opensTab: boolean = true): Promise<boolean> {
+    report: (message: string) => void = this.namedFailed(ChatAction.AddProvider, kind, label), opensTab: boolean = true,
+    serverAddress: string | null = null): Promise<boolean> {
     return this.perform(async () => {
-      const params = new ProviderCreateParams(kind, label, profileDir);
+      const params = new ProviderCreateParams(kind, label, profileDir, serverAddress);
       const provider = Provider.fromJson(await this.request(MethodName.ProviderCreate, params.toJson()));
       this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
-      if (!Object.isNull(profileDir))
+      if (!Object.isNull(profileDir) || !Object.isNull(provider.serverAddress))
         void this.checkProvider(provider.id, report);
       else if (this.canSignIn(provider) && this.isInstalled(provider.kind))
         void this.signInProvider(provider.id, this.providerFailed(ChatAction.SignIn, provider.id), opensTab);
@@ -1650,11 +1651,14 @@ export class ChatStoreService {
   }
 
   public async updateProvider(providerId: string, label: string, profileDir: string, binaryPath: string | null = null,
-    report: (message: string) => void = this.providerFailed(ChatAction.ChangeProvider, providerId)): Promise<boolean> {
+    report: (message: string) => void = this.providerFailed(ChatAction.ChangeProvider, providerId), serverAddress: string | null = null): Promise<boolean> {
     return this.perform(async () => {
-      const params = new ProviderUpdateParams(providerId, label, profileDir, null, binaryPath);
+      const params = new ProviderUpdateParams(providerId, label, profileDir, null, binaryPath, serverAddress);
+      const before = this.providersSignal();
       const provider = Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson()));
       this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+      if (!Object.isNull(provider.serverAddress) && !before.some(t => t.id === provider.id && t.serverAddress === provider.serverAddress))
+        void this.checkProvider(provider.id, report);
     }, report);
   }
 

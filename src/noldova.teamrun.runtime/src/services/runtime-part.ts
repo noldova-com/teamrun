@@ -427,8 +427,9 @@ export class RuntimePart implements IRuntimePart {
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
       : method === MethodName.ProviderKindInstallationList ? new AfterFirstAnswerMethod(dispatched, () => database.reclaimOwedSpace())
-      : method === MethodName.ProviderCreate ? new ProviderCreateMethod(dispatched)
-      : method === MethodName.ProviderUpdate ? new ProviderUpdateMethod(new MainProcessMethod(dispatched, Resources.binaryPathField), providers)
+      : method === MethodName.ProviderCreate ? new ProviderCreateMethod(new MainProcessMethod(dispatched, Resources.serverAddressField))
+      : method === MethodName.ProviderUpdate ? new ProviderUpdateMethod(new MainProcessMethod(new MainProcessMethod(dispatched, Resources.binaryPathField),
+        Resources.serverAddressField), providers)
       : RuntimePart.MODE_SETTING.has(method) ? new MainProcessMethod(dispatched, Resources.modeField)
       : method === MethodName.MessageSend ? new RequestedModeMethod(dispatched, engine, t => MessageSendParams.fromJson(t))
       : method === MethodName.WaitingMessageAdd ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageAddParams.fromJson(t).message,

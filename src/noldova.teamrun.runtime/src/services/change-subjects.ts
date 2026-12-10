@@ -304,11 +304,12 @@ export class ChangeSubjects {
       ChangeSubjects.detail(Resources.nameLabel, name, PermissionDetailKind.AgentText),
       ...ChangeSubjects.optional(Resources.roleLabel, reader.readNullableString(Resources.roleField), PermissionDetailKind.AgentText),
       ChangeSubjects.detail(Resources.providerLabel, provider.label),
+      ...ChangeSubjects.optional(Resources.serverLabel, provider.serverAddress, PermissionDetailKind.Code),
       ...ChangeSubjects.optional(Resources.modelLabel, reader.readNullableString(Resources.modelField), PermissionDetailKind.AgentText),
       ...ChangeSubjects.optional(Resources.effortLabel, reader.readNullableString(Resources.effortField), PermissionDetailKind.AgentText),
       ...ChangeSubjects.optional(Resources.contextWindowLabel, ChangeSubjects.windowOf(reader.hasField(Resources.contextWindowField) ? reader.readNullableInteger(Resources.contextWindowField) : null),
         PermissionDetailKind.AgentText)
-    ], JSON.stringify([provider.label]));
+    ], JSON.stringify([provider.label, provider.serverAddress]));
   }
 
   private async changedTeammateOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
@@ -327,18 +328,20 @@ export class ChangeSubjects {
     const shown = (label: string, field: string, now: string | null): readonly IPermissionDetail[] =>
       ChangeSubjects.optional(label, valueOf(field, now), kindOf(field, now));
     const window = reader.hasField(Resources.contextWindowField) ? reader.readNullableInteger(Resources.contextWindowField) : teammate.contextWindow;
+    const server = Object.isNull(provider) ? null : provider.serverAddress;
     return new ChangeView(teammate.id, Resources.formatUpdateTeammateRequest(teammate.name), [
       ChangeSubjects.detail(Resources.teammateLabel, teammate.name),
       ...shown(Resources.nameLabel, Resources.nameField, teammate.name),
       ...shown(Resources.roleLabel, Resources.roleField, teammate.role),
       ChangeSubjects.detail(Resources.providerLabel, provider?.label ?? Resources.noProviderValue),
+      ...ChangeSubjects.optional(Resources.serverLabel, server, PermissionDetailKind.Code),
       ...shown(Resources.modelLabel, Resources.modelField, teammate.model),
       ...shown(Resources.effortLabel, Resources.effortField, teammate.effort),
       ...reader.hasField(Resources.modeField) && Object.isNull(reader.readNullableString(Resources.modeField)) && !Object.isNull(teammate.mode)
         ? [ChangeSubjects.detail(Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText)] : [],
       ...ChangeSubjects.optional(Resources.contextWindowLabel, ChangeSubjects.windowOf(window),
         window === teammate.contextWindow ? PermissionDetailKind.Text : PermissionDetailKind.AgentText)
-    ], ChangeSubjects.stateOf(teammate), null, null, providerId === teammate.providerId ? null : ToolRisk.High);
+    ], JSON.stringify([ChangeSubjects.stateOf(teammate), server]), null, null, providerId === teammate.providerId ? null : ToolRisk.High);
   }
 
   private async teammateOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
