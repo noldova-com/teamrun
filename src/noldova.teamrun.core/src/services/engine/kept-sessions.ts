@@ -85,7 +85,7 @@ export class KeptSessions {
       this.summaries.forgetFrom(conversation.id, target.sequence);
       this.removeSentFiles(conversation.id, rewound.removed.filter(t => t.id !== target.id || t.author !== MessageAuthor.User));
       this.context.reclaimSpace();
-      this.events.publish(new Event(EventName.ConversationRewound, new ConversationRewoundPayload(conversation.id, target.sequence).toJson()));
+      this.events.publish(new Event(EventName.ChatRewound, new ConversationRewoundPayload(conversation.id, target.sequence).toJson()));
       this.events.publish(new Event(EventName.StateInvalidated, null));
 
       return new ConversationRewindResult(rewound.conversation, rewound.removed.map(t => t.id), restored?.files ?? null, rewound.isForked, restored?.refusal ?? null);

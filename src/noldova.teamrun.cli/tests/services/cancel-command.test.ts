@@ -19,13 +19,13 @@ export class CancelCommandTests {
   @TestMethod
   public async stopsTheChatInOneAskAndNamesEveryReplyItStopped(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationCancel", () => ["m2", "m3", "m4"].map((t, index) => SampleData.reply(t, "c1", index + 1, MessageStatus.Cancelled).toJson()));
+    context.answer("teamrun.chatCancel", () => ["m2", "m3", "m4"].map((t, index) => SampleData.reply(t, "c1", index + 1, MessageStatus.Cancelled).toJson()));
 
     const result = await context.runAsync("teamrun.cancel", { chatId: "c1" });
 
     Assert.areEqual("Stopped m2, m3, m4.", result.text);
     Assert.areEqual("m2,m3,m4", (result.value as unknown[]).map(t => Message.fromJson(t).id).join(","));
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.conversationCancel")));
+    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual(0, context.payloadsOf("teamrun.messageListOpen").length);
     Assert.areEqual(0, context.payloadsOf("teamrun.messageCancel").length);
   }
@@ -33,7 +33,7 @@ export class CancelCommandTests {
   @TestMethod
   public async namesOnlyTheRepliesTheStopAnswersAsCancelled(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationCancel", () => [
+    context.answer("teamrun.chatCancel", () => [
       SampleData.reply("m2", "c1", 1, MessageStatus.Completed).toJson(),
       SampleData.reply("m3", "c1", 2, MessageStatus.Cancelled).toJson()
     ]);
@@ -47,7 +47,7 @@ export class CancelCommandTests {
   @TestMethod
   public async saysTheChatHasNoWorkingReplyWhenTheStopStoppedNone(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationCancel", () => []);
+    context.answer("teamrun.chatCancel", () => []);
 
     const result = await context.runAsync("teamrun.cancel", { chatId: "c1" });
 
@@ -58,7 +58,7 @@ export class CancelCommandTests {
   @TestMethod
   public async saysTheChatHasNoWorkingReplyWhenItHasNoSendInProgress(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationCancel", () => {
+    context.answer("teamrun.chatCancel", () => {
       throw new MethodFailureException(new Failure(FailureCode.Conflict, "The conversation \"c1\" has no reply in progress."));
     });
 
@@ -72,13 +72,13 @@ export class CancelCommandTests {
   public async failsOnAnyOtherRefusalOrError(): Promise<void> {
     const refused = await RecordingCliContext.activateAsync();
     const failure = new MethodFailureException(new Failure(FailureCode.NotFound, "The conversation \"c1\" does not exist."));
-    refused.answer("teamrun.conversationCancel", () => {
+    refused.answer("teamrun.chatCancel", () => {
       throw failure;
     });
     const unanswered = await RecordingCliContext.activateAsync();
 
     Assert.isTrue(await Assert.throwsAsync(() => refused.runAsync("teamrun.cancel", { chatId: "c1" }), MethodFailureException) === failure);
-    Assert.areEqual("The fixture has no answer for teamrun.conversationCancel.",
+    Assert.areEqual("The fixture has no answer for teamrun.chatCancel.",
       (await Assert.throwsAsync(() => unanswered.runAsync("teamrun.cancel", { chatId: "c1" }), Error)).message);
   }
 }

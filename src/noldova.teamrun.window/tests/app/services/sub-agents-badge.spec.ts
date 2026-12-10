@@ -144,7 +144,7 @@ describe("SubAgentsBadge", () => {
       SampleData.timestamp, SampleData.timestamp, null, []).toJson());
     context.emit(EventName.DetailAppended, new DetailEventPayload("x1", agent(0, finding)).toJson());
     context.emit(EventName.DetailAppended, new DetailEventPayload("x2", agent(0, checking)).toJson());
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("another-chat", 1).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("another-chat", 1).toJson());
 
     expect(badge()).toBe(running(2));
     expect(pages()).toBe(read);
@@ -153,7 +153,7 @@ describe("SubAgentsBadge", () => {
   it.each([
     { cause: "the runtime asks for a resync", resync: (): void => context.emit(EventName.StateResyncRequested, null) },
     { cause: "the window reconnects", resync: (): void => SubAgentsBadge.reload(context) },
-    { cause: "the chat is rewound", resync: (): void => context.emit(EventName.ConversationRewound, new ConversationRewoundPayload(SampleData.conversation.id, 4).toJson()) }
+    { cause: "the chat is rewound", resync: (): void => context.emit(EventName.ChatRewound, new ConversationRewoundPayload(SampleData.conversation.id, 4).toJson()) }
   ])("reads the chat's pages again after $cause, so the sub-agents a restart stopped leave the badge", async ({ resync }) => {
     await create();
     await Wait.until(() => expect(badge()).toBe(running(2)));
@@ -172,7 +172,7 @@ describe("SubAgentsBadge", () => {
     await Wait.until(() => expect(badge()).toBe(running(2)));
     replies = replies.slice(0, 2);
 
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload(SampleData.conversation.id, 4).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload(SampleData.conversation.id, 4).toJson());
 
     await Wait.until(() => expect(badge()).toBeNull());
   });

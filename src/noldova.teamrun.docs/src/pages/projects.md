@@ -28,6 +28,8 @@ A reply in its chats fails before the teammate starts, with a note naming the fo
 Restore the folder, or move the chat with its menu's **Move to another project…**.
 The next reply runs once the folder is back.
 
+A chat whose attached folder is missing or doesn't answer shows the same way: its title muted, and a crossed-out folder after it, with the folder in its tooltip.
+
 ## Chats without a project
 
 **New chat** with no project open, or from a chat without a project, starts a chat that asks for no folder.
@@ -45,6 +47,23 @@ Deleting a chat without a project whose folder holds files says how many files i
 Deleting a chat with an attached folder leaves that folder and its files as they are.
 
 A move, attach or detach is refused while a reply or a teammate's background work still runs in the chat; the refusal names that work.
+
+## Extra folders
+
+A chat can work in more than one folder: beside its main folder, it can have extra folders, such as a clone next to it.
+Teammates read and edit in an extra folder as in the main folder, which stays the folder they start in.
+
+Add one with **Add an extra folder…** in the chat's menu, or from the folder button in the chat's members bar.
+For a chat with an attached folder, that button shows the folder's name, and "+2" while the chat has two extra folders; its tooltip names them.
+A chat in a project works in the project's folder, so its button shows just the glyph and "+2".
+Its menu lists:
+
+- **Main folder**, for a chat with an attached folder, with its full path, **Replace the folder…** and **Detach the folder**;
+- **Extra folders**, each with its full path and a button to remove it, such as **Remove clone from chat**;
+- **Add a folder…**.
+
+A folder that is gone shows "(missing)" after its name, and a missing extra folder also turns the button to the warning color.
+A provider in the chat that can't work in extra folders is named at the end of the menu, with the reason.
 
 ## Checkpoints
 

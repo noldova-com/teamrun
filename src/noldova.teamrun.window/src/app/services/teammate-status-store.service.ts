@@ -53,8 +53,8 @@ export class TeammateStatusStoreService {
     });
     this.subscriptions = [
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.applyUpdated(Message.fromJson(t))),
-      context.onEvent(Resources.formatQualifiedName(EventName.ConversationRewound), t => this.reloadIfIn(ChatRewoundPayload.fromJson(t).chatId)),
-      context.onEvent(Resources.formatQualifiedName(EventName.ConversationDeleted), t => this.reloadIfIn(ChatIdParams.fromJson(t).chatId)),
+      context.onEvent(Resources.formatQualifiedName(EventName.ChatRewound), t => this.reloadIfIn(ChatRewoundPayload.fromJson(t).chatId)),
+      context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.reloadIfIn(ChatIdParams.fromJson(t).chatId)),
       context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => void this.reloadLastReplies()),
       EngineResync.on(context, () => void this.reloadLastReplies())
     ];

@@ -150,13 +150,13 @@ export class SampleData {
   public static keepCreatedEmpty(context: FakeWindowPartContext, create: (parameters: JsonValue) => Conversation): FakeWindowPartContext {
     const created: Conversation[] = [];
     return context
-      .answer(MethodName.ConversationCreate, t => {
+      .answer(MethodName.ChatCreate, t => {
         const chat = create(t);
         created.push(chat);
         return chat.toJson();
       })
-      .answer(MethodName.ConversationListEmpty, t => created.filter(u => u.projectId === ConversationListParams.fromJson(t).projectId).map(u => u.toJson()))
-      .answer(MethodName.ConversationTouch, t => SampleData.touched(created.find(u => u.id === ConversationIdParams.fromJson(t).conversationId)!).toJson());
+      .answer(MethodName.ChatListEmpty, t => created.filter(u => u.projectId === ConversationListParams.fromJson(t).projectId).map(u => u.toJson()))
+      .answer(MethodName.ChatTouch, t => SampleData.touched(created.find(u => u.id === ConversationIdParams.fromJson(t).conversationId)!).toJson());
   }
 
   public static touched(conversation: Conversation): Conversation {
@@ -186,10 +186,10 @@ export class SampleData {
       .answer(MethodName.TeammateList, () => [])
       .answer(MethodName.DefaultTeammateRead, () => null)
       .answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]))
-      .answer(MethodName.ConversationListMembers, () => [])
+      .answer(MethodName.ChatListMembers, () => [])
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
-      .answer(MethodName.ConversationResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
-      .answer(MethodName.ConversationListEmpty, () => [])
+      .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
+      .answer(MethodName.ChatListEmpty, () => [])
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
       .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)
@@ -198,7 +198,7 @@ export class SampleData {
       .answer(MethodName.OrganizationLayoutSave, t => OrganizationLayoutSaveParams.fromJson(t).layout)
       .answer(MethodName.ComposerDefaultRead, () => null)
       .answer(MethodName.ComposerDefaultSave, t => ComposerDefaultSaveParams.fromJson(t).choice)
-      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
+      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
       .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson())
       .answer(MethodName.MessageListOpen, () => [])
       .answer(MethodName.ApprovalListPending, () => [])

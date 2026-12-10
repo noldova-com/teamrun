@@ -31,7 +31,7 @@ export class ChangeServices {
   public countFiles: (conversationId: string) => number = t => this.folderFiles.get(t) ?? 0;
   public readonly teammates: Teammate[] = [
     { id: "t1", name: "Ada", role: "Reviewer", providerId: "v1", harness: Harness.Provider, model: "m1", effort: "high", speed: "fast",
-      contextWindow: null } as Teammate,
+      mode: "acceptEdits", contextWindow: null } as Teammate,
     { id: "t2", name: "Bo", role: null, providerId: "v1", harness: Harness.Provider, model: null, effort: null, speed: null, mode: null,
       contextWindow: null } as Teammate
   ];

@@ -135,6 +135,15 @@ You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB p
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
 
+## Images in a chat
+
+An image you attach, or one a teammate's reply writes or links, shows in the message.
+Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
+Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
+
+The popup has **Previous image** and **Next image** for the message's other images, **Zoom in**, **Zoom out** and **Fit image**, from 10% to 400%, and **Copy Image** and **Download Image**.
+Its keys are on [Keyboard shortcuts](shortcuts.md#in-an-image).
+
 ## Slash commands
 
 A message that is only a `/` command, such as `/review src`, goes to the provider as its own command, when the provider lists it.

@@ -115,7 +115,7 @@ export class WireContent {
   private static messageOf(message: JsonObject, details: readonly JsonValue[]): JsonObject {
     const count = WireContent.keptOf(message, details, ProtocolResources.messagePageLength, 1);
     const cut = WireContent.withKept(message, details, count);
-    const [only, ...rest] = details.slice(0, count);
+    const [only, ...rest] = details.slice(details.length - count);
     if (rest.length > 0 || !WireContent.isObject(only) || WireContent.lengthOf(cut) <= ProtocolResources.messagePageLength)
       return cut;
     return { ...cut, [Resources.wireDetailsField]: [WireContent.fitOf(only, ProtocolResources.messagePageLength - WireContent.lengthOf(cut) + WireContent.lengthOf(only))] };
@@ -124,8 +124,8 @@ export class WireContent {
   private static keptOf(message: JsonObject, details: readonly JsonValue[], length: number, least: number): number {
     if (WireContent.lengthOf(message) <= length)
       return details.length;
-    let total = WireContent.lengthOf({ ...message, [Resources.wireDetailsField]: [], [Resources.wireHasLaterDetailsField]: true });
-    const over = details.findIndex(t => {
+    let total = WireContent.lengthOf({ ...message, [Resources.wireDetailsField]: [], [Resources.wireHasEarlierDetailsField]: true });
+    const over = details.toReversed().findIndex(t => {
       total += WireContent.lengthOf(t) + 1;
       return total > length;
     });
@@ -133,7 +133,8 @@ export class WireContent {
   }
 
   private static withKept(message: JsonObject, details: readonly JsonValue[], count: number): JsonObject {
-    return count < details.length ? { ...message, [Resources.wireDetailsField]: details.slice(0, count), [Resources.wireHasLaterDetailsField]: true } : message;
+    return count < details.length
+      ? { ...message, [Resources.wireDetailsField]: details.slice(details.length - count), [Resources.wireHasEarlierDetailsField]: true } : message;
   }
 
   private static fitOf(item: JsonObject, length: number): JsonObject {

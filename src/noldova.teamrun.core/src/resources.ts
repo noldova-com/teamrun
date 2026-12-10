@@ -113,6 +113,7 @@ export class Resources {
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";
+  public static readonly sendFolderLabel: string = "Folder";
   public static readonly sendMessageLabel: string = "Message";
   public static readonly sendStartsSeparator: string = ", ";
   public static readonly sendDefaultTeammate: string = "The chat's default teammate";
@@ -220,6 +221,14 @@ export class Resources {
   public static readonly insertAcpAgent: string = "INSERT INTO acpAgents (kind, name, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateAcpAgent: string = "UPDATE acpAgents SET json = ?, updatedAt = ? WHERE kind = ?";
   public static readonly deleteAcpAgent: string = "DELETE FROM acpAgents WHERE kind = ?";
+  public static readonly apiKeysMigrationId: string = "20261210090000_ApiKeys";
+  public static readonly apiKeysTable: string = "apiKeys";
+  public static readonly selectApiKeys: string = "SELECT id, json, reference FROM apiKeys ORDER BY createdAt, id";
+  public static readonly insertApiKey: string = "INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
+  public static readonly updateApiKey: string = "UPDATE apiKeys SET json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly deleteApiKey: string = "DELETE FROM apiKeys WHERE id = ?";
+  public static readonly referenceColumn: string = "reference";
+  public static readonly apiKeyReferenceTaken: string = "That saved value already belongs to another API key.";
   public static readonly sharedMcpServersTable: string = "sharedMcpServers";
   public static readonly selectSharedMcpServers: string = "SELECT json FROM sharedMcpServers ORDER BY name";
   public static readonly selectSharedMcpServerById: string = "SELECT json FROM sharedMcpServers WHERE id = ?";
@@ -781,10 +790,11 @@ export class Resources {
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
-  public static readonly selectMessageDetailsAfter: string = "SELECT json_set(m.json, '$.details', json((SELECT json_group_array(json(value) ORDER BY key) FROM "
-    + "(SELECT d.key, d.value, sum(length(d.value)) OVER (ORDER BY d.key) - length(d.value) AS before FROM json_each(m.json, '$.details') d "
-    + "WHERE d.value ->> '$.sequence' > ?) WHERE before < ?))) AS json, "
-    + "(SELECT count(*) FROM json_each(m.json, '$.details') d WHERE d.value ->> '$.sequence' > ?) AS count FROM messages m WHERE m.id = ?";
+  public static readonly selectMessageDetailsBefore: string = "SELECT json_set(m.json, '$.details', "
+    + "json((SELECT json_group_array(json(value) ORDER BY key) FROM "
+    + "(SELECT d.key, d.value, sum(length(d.value)) OVER (ORDER BY d.key DESC) - length(d.value) AS later FROM json_each(m.json, '$.details') d "
+    + "WHERE d.value ->> '$.sequence' < ?) WHERE later < ?))) AS json, "
+    + "(SELECT count(*) FROM json_each(m.json, '$.details') d WHERE d.value ->> '$.sequence' < ?) AS count FROM messages m WHERE m.id = ?";
   public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
@@ -799,6 +809,9 @@ export class Resources {
     "SELECT json FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
   public static readonly selectMessagesAfterSequenceLimited: string =
     "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectEarlierMessagesEndedAfter: string =
+    "SELECT json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(json, '$.endedAt') IS NULL OR json_extract(json, '$.endedAt') > ?) "
+    + "ORDER BY sequence DESC LIMIT ?";
   public static readonly selectEarlierMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence < ? LIMIT 1";
   public static readonly selectLaterMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence > ? LIMIT 1";
   public static readonly selectOpenReplies: string =
@@ -809,6 +822,8 @@ export class Resources {
     + "ORDER BY chatId, sequence";
   public static readonly selectOpenReplyByConversation: string =
     `SELECT json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
+  public static readonly selectOpenReplyByMember: string = "SELECT json FROM messages WHERE chatId = ? AND json_extract(json, '$.teammateId') = ? "
+    + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly selectTeammateLastReplies: string =
     "SELECT l.teammateId, m.chatId, m.id, t.text, json_extract(m.json, '$.endedAt') AS endedAt FROM (SELECT tm.id AS teammateId, "
@@ -915,6 +930,8 @@ export class Resources {
   public static readonly maximumNamedFoldersLength: number = 80;
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
+  public static readonly wentAheadSource: string = "wentAhead";
+  public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
@@ -1099,6 +1116,9 @@ export class Resources {
   public static readonly reportsField: string = "reports";
   public static readonly chatsField: string = "chats";
   public static readonly leadsField: string = "leads";
+  public static readonly underField: string = "under";
+  public static readonly leaderField: string = "leader";
+  public static readonly throughField: string = "through";
   public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
   public static readonly steeredIntoField: string = "steeredInto";
@@ -1176,6 +1196,30 @@ export class Resources {
 
   public static formatAcpAgentInstalling(name: string): string {
     return `${name} is installing. Wait for it to end or cancel it first.`;
+  }
+
+  public static formatApiKeySecretKept(label: string, reason: string): string {
+    return `The value of the API key ${label} couldn't be removed from the secret store: ${reason}`;
+  }
+
+  public static formatApiKeyNotFound(apiKeyId: string): string {
+    return `There's no API key ${apiKeyId}.`;
+  }
+
+  public static formatApiKeysUnsupported(displayName: string): string {
+    return `${displayName} doesn't run on an API key TeamRun keeps.`;
+  }
+
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string {
+    return `${displayName} runs on ${vendor} API keys, and ${label} isn't one.`;
+  }
+
+  public static formatApiKeyUnreadable(label: string, reason: string): string {
+    return `The API key ${label} couldn't be read from the secret store: ${reason}`;
+  }
+
+  public static formatApiKeyMissing(label: string): string {
+    return `The API key ${label} has no saved value on this computer. Add it again in Settings.`;
   }
 
   public static formatAcpAgentSecretKept(kind: string, reason: string): string {
@@ -1959,6 +2003,14 @@ export class Resources {
     return `${JSON.stringify(title)} (${chatId})`;
   }
 
+  public static formatWaitingOnPerson(name: string, title: string, chatId: string): string {
+    return `${name} waits for the person's answer in chat ${Resources.formatChatName(title, chatId)}; later replies there go ahead.`;
+  }
+
+  public static formatWaitingNotTold(chatId: string, kind: string): string {
+    return `The chat ${chatId} waits for the person's answer, and telling so failed: ${kind}.`;
+  }
+
   public static formatWakeHandOffs(names: string): string {
     return `Also ended there, from hand-offs: ${names}.`;
   }
@@ -2270,6 +2322,10 @@ export class Resources {
 
   public static formatReplyInProgress(conversationId: string): string {
     return `The chat "${conversationId}" already has a reply in progress.`;
+  }
+
+  public static formatMemberReplyInProgress(conversationId: string, teammateId: string, messageId: string): string {
+    return `The teammate "${teammateId}" can't leave the chat "${conversationId}" while its reply "${messageId}" is in progress.`;
   }
 
   public static formatPlanNotAwaitingApproval(messageId: string): string {
@@ -2638,7 +2694,7 @@ export class Resources {
     return [
       Resources.otherChatsHandOffNote(),
       "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization.",
+        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization you are placed in.",
       `\`teamrun_list_messages\` ${Resources.otherChatsMessagesNote()}`,
       "`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` list the projects, a chat's approvals "
         + "and the providers with how much of their plans is used, and check a provider's sign-in.",

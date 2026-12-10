@@ -48,6 +48,16 @@ A figure the provider doesn't report is left out; some providers report none, as
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
 
+## The Activity and Changes panels
+
+The **Activity** panel, in the bottom dock, lists the chat's replies, the newest last, each with who wrote it and when.
+A finished reply also shows its tokens in and out, how long it worked and its cost, where its provider reports them.
+Under each reply are its steps, folded as in the reply; open a line to see its steps.
+Choosing a reply shows it in the chat.
+A chat with no replies yet shows "No activity in this chat."
+
+The **Changes** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
+
 ## Plans and Plan first
 
 ### The plan
@@ -121,6 +131,7 @@ It shows:
 - for a module's request, when it expires: five minutes after it was asked.
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
+A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 

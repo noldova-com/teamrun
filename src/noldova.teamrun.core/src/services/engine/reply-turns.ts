@@ -98,7 +98,7 @@ export class ReplyTurns {
     this.releaseAdopted = turns.releaseAdopted;
   }
 
-  public async runTurnAsync(item: ReplyWork, work: ReplyWork[], index: number, folder: WorkFolder, context: ParticipantContext): Promise<void> {
+  public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
     const reply = item.message;
     const conversation = await this.requireConversationAsync(reply.conversationId);
     const member = Object.isNull(reply.teammateId) ? null
@@ -186,7 +186,7 @@ export class ReplyTurns {
     const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
     this.state.continuing.delete(reply.id);
     if (!Object.isNull(continuation))
-      work.splice(index + 1, 0, continuation);
+      work.splice(work.indexOf(item) + 1, 0, continuation);
     else
       await this.republishFailedAsync(reply.id);
     await this.teammateHandOffs.handOffAsync(item, work);

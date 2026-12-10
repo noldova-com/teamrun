@@ -116,7 +116,9 @@ const failuresOf = (page: Page): Locator => page.getByRole("button", { name: /^\
 const HAS_BACKEND: boolean = process.platform === "win32" || process.platform === "darwin";
 
 const expectComputerToolsAsync = async (app: TeamRunApp): Promise<void> => {
-  await expect.poll(async () => (await listToolsAsync(app)).filter(t => t.startsWith(COMPUTER_TOOL_PREFIX)).length, TeamRunApp.pollOf(60_000)).toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await listToolsAsync(app)).filter(t => t.startsWith(COMPUTER_TOOL_PREFIX)).length, TeamRunApp.pollOf(60_000))
+    .toBeGreaterThan(0);
 };
 
 test("computer use starts off and offers a teammate no computer tools, and turned on where it has a backend offers them, then and after a restart",

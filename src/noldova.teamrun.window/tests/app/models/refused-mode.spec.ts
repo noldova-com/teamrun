@@ -26,7 +26,8 @@ describe("RefusedMode", () => {
 
   it("leaves out a mode the provider offers, a row that doesn't refuse, a kind without a table, and no kind", () => {
     expect(RefusedMode.of(refusing, [new ProviderMode("plan", "Plan", null, false, true), new ProviderMode("yolo", "Yolo", null, true)])).toEqual([]);
-    expect(RefusedMode.of(new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities()), [ask])).toEqual([]);
+    expect(RefusedMode.of(new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities()), [ask]))
+      .toEqual([]);
     expect(RefusedMode.of(new ProviderKind("old", "Old", true), [ask])).toEqual([]);
     expect(RefusedMode.of(undefined, [ask])).toEqual([]);
   });

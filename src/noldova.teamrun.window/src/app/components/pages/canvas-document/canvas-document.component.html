@@ -1,0 +1,20 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="nol-teamrun-canvas-area">
+  @if (isCovered()) {
+    <div class="nol-teamrun-canvas-state">
+      <span class="nol-teamrun-canvas-state-glyph material-symbols-rounded" aria-hidden="true">{{ resources.stoppedGlyph }}</span>
+      <h2 class="nol-teamrun-canvas-state-heading">{{ isStopped() ? resources.stoppedHeading : resources.openFailedHeading }}</h2>
+      <p class="nol-teamrun-canvas-state-detail">{{ isStopped() ? resources.stoppedDetail : resources.openFailedDetail }}</p>
+      <button nol-button type="button" data-action="restart" [variant]="primary" (click)="reload()">{{ resources.reload }}</button>
+    </div>
+  } @else {
+    <div #placeholder class="nol-teamrun-canvas-view"></div>
+  }
+</div>

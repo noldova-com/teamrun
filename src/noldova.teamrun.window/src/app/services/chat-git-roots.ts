@@ -48,7 +48,7 @@ export class ChatGitRoots {
     this.subscriptions = [
       store.onShownConversationChanged(t => this.load(t, null)),
       this.on(EventName.StateResyncRequested, () => this.load(store.shownConversationId(), null)),
-      this.on(EventName.ConversationRewound, t => this.reloadIfShown(ConversationRewoundPayload.fromJson(t).conversationId)),
+      this.on(EventName.ChatRewound, t => this.reloadIfShown(ConversationRewoundPayload.fromJson(t).conversationId)),
       ...[EventName.DetailAppended, EventName.DetailUpdated].map(t => this.on(t, u => this.note(DetailEventPayload.fromJson(u))))
     ];
     globalThis.addEventListener(Resources.pageHideEvent, this.hidden);

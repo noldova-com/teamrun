@@ -81,12 +81,12 @@ export class OrganizationChatsTests {
     const tree = await OrganizationChatsTests.treeAsync(host);
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Notes"));
 
-    const placed = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationPlace,
+    const placed = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, OrganizationChatsTests.placeIn(OrganizationParent.teammate(tree.bo.id))).toJson())).payload);
-    const refused = await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationPlace,
+    const refused = await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, OrganizationChatsTests.placeIn(OrganizationParent.department("gone"))).toJson());
     const kept = await host.conversations.findAsync(chat.id);
-    const cleared = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationPlace,
+    const cleared = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, null).toJson())).payload);
 
     Assert.areEqual(tree.bo.id, placed.place?.parent.id);
@@ -132,20 +132,48 @@ export class OrganizationChatsTests {
     const after = await OrganizationChatsTests.placesAsync(host, tree.copilot);
     const deep = await OrganizationChatsTests.placesAsync(host, tree.nova);
     const unknown = await OrganizationChatsTests.dispatchAsync(host, MethodName.OrganizationPlaceRead, new TeammateIdParams("gone").toJson());
+    const type = await OrganizationChatsTests.typeNameAsync(host);
+    const copilot = { teammateId: tree.copilot.id, name: "Copilot" };
+    const bo = { teammateId: tree.bo.id, name: "Bo" };
 
     Assert.areEqual(JSON.stringify([{
       organizationId: OrganizationChatsTests.mine, name: Listed.at(top, 0)["name"], manager: null,
-      units: [{ departmentId: tree.devs.id, name: "DEVS", leads: true }],
-      reports: [{ teammateId: tree.bo.id, name: "Bo", chatId: null }, { teammateId: tree.grok.id, name: "Grok", chatId: null }],
+      units: [{ departmentId: tree.devs.id, name: "DEVS", type, leader: copilot, leads: true, under: false },
+        { departmentId: tree.qa.id, name: "QA", type, leader: bo, leads: false, under: true }],
+      reports: [{ teammateId: tree.bo.id, name: "Bo", chatId: null, through: null }, { teammateId: tree.grok.id, name: "Grok", chatId: null, through: null }],
       chats: [{ chatId: placed.id, title: "Plan" }]
     }]), JSON.stringify(top));
-    Assert.areEqual(JSON.stringify([{ teammateId: tree.bo.id, name: "Bo", chatId: null },
-      { teammateId: tree.grok.id, name: "Grok", chatId: grokChat["chatId"] }]),
+    Assert.areEqual(JSON.stringify([{ teammateId: tree.bo.id, name: "Bo", chatId: null, through: null },
+      { teammateId: tree.grok.id, name: "Grok", chatId: grokChat["chatId"], through: null }]),
       JSON.stringify(Listed.at(after, 0)["reports"]));
     Assert.areEqual(JSON.stringify({ teammateId: tree.bo.id, name: "Bo", chatId: null }), JSON.stringify(Listed.at(deep, 0)["manager"]));
-    Assert.areEqual(JSON.stringify([{ departmentId: tree.qa.id, name: "QA", leads: false }]), JSON.stringify(Listed.at(deep, 0)["units"]));
+    Assert.areEqual(JSON.stringify([{ departmentId: tree.qa.id, name: "QA", type, leader: bo, leads: false, under: false }]),
+      JSON.stringify(Listed.at(deep, 0)["units"]));
     Assert.areEqual("[]", JSON.stringify(await OrganizationChatsTests.placesAsync(host, tree.eve)));
     Assert.areEqual(ErrorCode.NotFound, unknown.info?.name);
+  }
+
+  @TestMethod
+  public async listsALeaderlessUnitUnderALeadAndNamesItAsTheUnitItsMembersReportThrough(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await OrganizationChatsTests.teammateAsync(host, "Lead");
+    const dev = await OrganizationChatsTests.teammateAsync(host, "Dev");
+    const solo = await OrganizationChatsTests.teammateAsync(host, "Solo");
+    await host.organization.placeAsync(new TeammatePlaceParams(OrganizationChatsTests.mine, lead.id, OrganizationParent.person, 0));
+    await host.organization.placeAsync(new TeammatePlaceParams(OrganizationChatsTests.mine, solo.id, OrganizationParent.teammate(lead.id), 0));
+    const devs = await host.organization.createAsync(new DepartmentCreateParams(OrganizationChatsTests.mine, "DEVS", await host.typeAsync(),
+      OrganizationParent.teammate(lead.id), null));
+    await host.organization.setMemberAsync(new DepartmentMemberSetParams(OrganizationChatsTests.mine, dev.id, devs.id));
+
+    const leads = await OrganizationChatsTests.placeAsync(host, lead);
+    const member = await OrganizationChatsTests.placeAsync(host, dev);
+    const type = await OrganizationChatsTests.typeNameAsync(host);
+
+    Assert.areEqual(JSON.stringify([{ departmentId: devs.id, name: "DEVS", type, leader: null, leads: false, under: true }]), JSON.stringify(leads["units"]));
+    Assert.areEqual(JSON.stringify([{ teammateId: dev.id, name: "Dev", chatId: null, through: { departmentId: devs.id, name: "DEVS" } },
+      { teammateId: solo.id, name: "Solo", chatId: null, through: null }]), JSON.stringify(leads["reports"]));
+    Assert.areEqual(JSON.stringify({ teammateId: lead.id, name: "Lead", chatId: null }), JSON.stringify(member["manager"]));
+    Assert.areEqual(JSON.stringify([{ departmentId: devs.id, name: "DEVS", type, leader: null, leads: false, under: false }]), JSON.stringify(member["units"]));
   }
 
   @TestMethod
@@ -189,7 +217,8 @@ export class OrganizationChatsTests {
     const fromPeer = await OrganizationChatsTests.openReportAsync(host, eve, nova, null);
 
     Assert.areEqual(JSON.stringify([null, null, { teammateId: bo.id, name: "Bo", chatId: null }]), JSON.stringify(places.map(t => t["manager"])));
-    Assert.areEqual(JSON.stringify([[], [{ teammateId: nova.id, name: "Nova", chatId: null }], []]), JSON.stringify(places.map(t => t["reports"])));
+    Assert.areEqual(JSON.stringify([[], [{ teammateId: nova.id, name: "Nova", chatId: null, through: null }], []]),
+      JSON.stringify(places.map(t => t["reports"])));
     Assert.isFalse(fromLeader.hasErrors, fromLeader.info?.message);
     Assert.areEqual(Resources.formatNotYourReport("Nova"), fromPeer.info?.message);
   }
@@ -272,14 +301,14 @@ export class OrganizationChatsTests {
   }
 
   private static async createAsync(host: CoreHost, parent: OrganizationParent): Promise<Conversation> {
-    const response = await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationCreate,
+    const response = await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatCreate,
       new ConversationCreateParams(null, "Plan", null, new ChatPlace(OrganizationChatsTests.mine, parent)).toJson());
     Assert.isFalse(response.hasErrors, response.info?.message);
     return Conversation.fromJson(response.payload);
   }
 
   private static async createInAsync(host: CoreHost, organizationId: string, parent: OrganizationParent): Promise<Response> {
-    return await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationCreate,
+    return await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatCreate,
       new ConversationCreateParams(null, "Plan", null, new ChatPlace(organizationId, parent)).toJson());
   }
 
@@ -296,6 +325,12 @@ export class OrganizationChatsTests {
   private static async placesAsync(host: CoreHost, teammate: Teammate): Promise<JsonObject[]> {
     const response = await OrganizationChatsTests.dispatchAsync(host, MethodName.OrganizationPlaceRead, new TeammateIdParams(teammate.id).toJson());
     return JsonReader.fromValue({ items: response.payload }).readObjectArray("items").map(t => t.toJson());
+  }
+
+  private static async typeNameAsync(host: CoreHost): Promise<string> {
+    const organization = await host.organization.findAsync(OrganizationChatsTests.mine);
+    Assert.isNotNull(organization);
+    return Listed.at(organization.nodeTypes, 0).name;
   }
 
   private static async placeAsync(host: CoreHost, teammate: Teammate): Promise<JsonObject> {

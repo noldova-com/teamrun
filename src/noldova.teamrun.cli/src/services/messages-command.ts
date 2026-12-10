@@ -36,7 +36,7 @@ export class MessagesCommand extends TeamRunCommand {
     const titles = new Map<string, string>();
     const projects = await this.client.listAsync(MethodName.ProjectList, null, signal, t => ProjectListing.fromJson(t).project);
     for (const projectId of [...projects.map(t => t.id), null])
-      for (const chat of await this.client.listAsync(MethodName.ConversationList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t)))
+      for (const chat of await this.client.listAsync(MethodName.ChatList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t)))
         titles.set(chat.id, chat.title);
     return titles;
   }

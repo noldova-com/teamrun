@@ -215,7 +215,9 @@ async function placesAsync(page: Page): Promise<readonly IGroupPlace[]> {
 }
 
 function namesOf(places: readonly IGroupPlace[]): readonly DockGroup[] {
-  return places.map(t => new DockGroup(t.side, t.tabs, t.shown)).sort((a, b) => EXPECTED.findIndex(t => t.tabs[0] === a.tabs[0]) - EXPECTED.findIndex(t => t.tabs[0] === b.tabs[0]));
+  return places
+    .map(t => new DockGroup(t.side, t.tabs, t.shown))
+    .sort((a, b) => EXPECTED.findIndex(t => t.tabs[0] === a.tabs[0]) - EXPECTED.findIndex(t => t.tabs[0] === b.tabs[0]));
 }
 
 function groupOf(places: readonly IGroupPlace[], key: string): IGroupPlace {
@@ -262,7 +264,8 @@ test("a fresh install opens Explorer and Git on the left, Background tasks and P
     (strip?.top ?? 0) > height / 2, (strip?.top ?? 0) >= explorer.bottom, (strip?.top ?? 0) >= lower.bottom, (strip?.bottom ?? 0) <= height])
     .toEqual([true, true, true, true, true, true, true, true, true, true]);
   await rows.expectSecondTabWholeWhenItFitsAsync("view/teamrun.projects", "view/git.view", `at ${String(width)}×${String(height)} the left dock's row`);
-  await rows.expectSecondTabWholeWhenItFitsAsync("view/teamrun.backgroundTasks", "view/teamrun.pages", `at ${String(width)}×${String(height)} the right dock's upper row`);
+  await rows
+    .expectSecondTabWholeWhenItFitsAsync("view/teamrun.backgroundTasks", "view/teamrun.pages", `at ${String(width)}×${String(height)} the right dock's upper row`);
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await testInfo.attach(`fresh-install-${scheme}.png`, { body: await page.screenshot(), contentType: "image/png" });
@@ -332,6 +335,7 @@ test("a layout saved with Git's Workspaces, Repository and Commit view tabs open
   const restarted = await app.startAsync();
 
   await expect.poll(async () => namesOf(await placesAsync(restarted)), TeamRunApp.pollOf(30_000)).toEqual(EDITED);
-  await expect(restarted.locator("nol-tab[data-tab-key='view/git.workspaces'], nol-tab[data-tab-key='view/git.repository'], nol-tab[data-tab-key='view/git.commitView']")).toHaveCount(0);
+  await expect(restarted.locator("nol-tab[data-tab-key='view/git.workspaces'], nol-tab[data-tab-key='view/git.repository'], nol-tab[data-tab-key='view/git.commitView']"))
+    .toHaveCount(0);
   expect(app.unexpectedFailures).toEqual([]);
 });

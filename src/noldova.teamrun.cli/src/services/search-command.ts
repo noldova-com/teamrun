@@ -26,7 +26,7 @@ export class SearchCommand extends TeamRunCommand {
     if (limit < 1 || limit > Resources.maximumSearchLimit)
       throw new UsageException(Resources.searchLimitOutOfRange);
     const params = new ConversationSearchParams(values.readWords(Resources.textValue), limit);
-    const hits = ConversationSearchResult.fromJson(await this.client.requestAsync(MethodName.ConversationSearch, params.toJson(), signal)).hits;
+    const hits = ConversationSearchResult.fromJson(await this.client.requestAsync(MethodName.ChatSearch, params.toJson(), signal)).hits;
     return new CliCommandResult(hits.map(t => t.toJson()), Resources.formatList(hits.map(t => Resources.formatSearchHit(t))));
   }
 }

@@ -150,7 +150,8 @@ describe("ReplyHistoryRowComponent", () => {
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
     expect(element().querySelector(".nol-teamrun-reply-stats")?.textContent?.trim()).toBe("48,000 tokens in · 1,250 tokens out · 0s · $0.37");
-    expect(element().querySelector(".nol-teamrun-reply-header > .nol-teamrun-reply-name")?.nextElementSibling?.classList.contains("nol-teamrun-reply-stats")).toBe(true);
+    expect(element().querySelector(".nol-teamrun-reply-header > .nol-teamrun-reply-name")?.nextElementSibling?.classList.contains("nol-teamrun-reply-stats"))
+      .toBe(true);
     await show(measured(MessageStatus.Running));
     expect(element().querySelector(".nol-teamrun-reply-stats")).toBeNull();
     await show(edited("r1", "D:\\repo\\a.ts"));
@@ -468,7 +469,8 @@ describe("ReplyHistoryRowComponent", () => {
     await Wait.until(() => expect(context.shownInFolder).toEqual(["D:/elsewhere/y.png"]));
     expect(context.openedFiles).toEqual(["D:\\repo\\src/a.ts", "D:/elsewhere/notes.md"]);
     expect(context.links).toEqual(["https://example.com/docs"]);
-    expect(context.shownNotices().map(t => [t.title, t.text, t.severity])).toEqual([["Couldn't open the file", Resources.formatLinkedFileRefused("x.ts"), NotificationSeverity.Error]]);
+    expect(context.shownNotices().map(t => [t.title, t.text, t.severity]))
+      .toEqual([["Couldn't open the file", Resources.formatLinkedFileRefused("x.ts"), NotificationSeverity.Error]]);
     expect(chosen).toBe(0);
     link("the code")?.closest("p")?.click();
     expect(chosen).toBe(1);
@@ -830,7 +832,8 @@ describe("ReplyHistoryRowComponent", () => {
       expect([kept, progress.textContent?.trim(), element().textContent?.split(Resources.planNotApproved).length, time.textContent?.trim()])
         .toEqual([false, Resources.planNotApproved, 2, TestBed.inject(TimeFormatService).time(SampleData.timestamp)]);
       expect(progress.getBoundingClientRect().left).toBeGreaterThan(time.getBoundingClientRect().right);
-      expect([getComputedStyle(progress).color, getComputedStyle(progress).fontSize]).toEqual([getComputedStyle(time).color, getComputedStyle(header).fontSize]);
+      expect([getComputedStyle(progress).color, getComputedStyle(progress).fontSize])
+        .toEqual([getComputedStyle(time).color, getComputedStyle(header).fontSize]);
       if (forcedColors !== "active")
         expect(getComputedStyle(progress).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
     });

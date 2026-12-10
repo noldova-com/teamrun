@@ -160,7 +160,8 @@ describe("SharedMcpServerDialogComponent", () => {
     save().click();
 
     await Wait.until(() => expect(closes).toEqual([true]));
-    expect(sent(MethodName.SharedMcpServerCreate)).toEqual([new SharedMcpServerDefinition("tracker", SharedMcpTransport.Http, null, [], [], "https://tracker.example/mcp",
+    expect(sent(MethodName.SharedMcpServerCreate))
+      .toEqual([new SharedMcpServerDefinition("tracker", SharedMcpTransport.Http, null, [], [], "https://tracker.example/mcp",
       [new SharedMcpHeader("X-Team", "TRACKER_TEAM"), new SharedMcpHeader("X-Region", "TRACKER_REGION")], "TRACKER_TOKEN").toJson()]);
   });
 
@@ -182,7 +183,8 @@ describe("SharedMcpServerDialogComponent", () => {
     expect(before).toEqual([false, true]);
     expect(after).toEqual([true, null, 0]);
     expect(field("#nol-teamrun-shared-mcp-signs-in-hint").textContent?.trim()).toBe(Resources.sharedMcpSignsInHint);
-    expect(sent(MethodName.SharedMcpServerCreate)).toEqual([new SharedMcpServerDefinition("wiki", SharedMcpTransport.Http, null, [], [], "https://wiki.example/mcp",
+    expect(sent(MethodName.SharedMcpServerCreate))
+      .toEqual([new SharedMcpServerDefinition("wiki", SharedMcpTransport.Http, null, [], [], "https://wiki.example/mcp",
       [], null, true).toJson()]);
   });
 
@@ -409,7 +411,8 @@ describe("SharedMcpServerDialogComponent", () => {
     save().click();
 
     await Wait.until(() => expect(closes).toEqual([true]));
-    expect(sent(MethodName.SharedMcpServerCreate)).toEqual([new SharedMcpServerDefinition("open", SharedMcpTransport.Http, null, [], [], "https://open.example/mcp", [],
+    expect(sent(MethodName.SharedMcpServerCreate))
+      .toEqual([new SharedMcpServerDefinition("open", SharedMcpTransport.Http, null, [], [], "https://open.example/mcp", [],
       null).toJson()]);
   });
 
@@ -467,7 +470,8 @@ describe("SharedMcpServerDialogComponent", () => {
     remove?.click();
     await settle();
 
-    expect([changing, document.activeElement === rowOf("TRACKER_TOKEN").querySelector(".nol-teamrun-shared-mcp-source .nol-select-button")]).toEqual([true, true]);
+    expect([changing, document.activeElement === rowOf("TRACKER_TOKEN").querySelector(".nol-teamrun-shared-mcp-source .nol-select-button")])
+      .toEqual([true, true]);
   });
 
   it("shows a saved secret as Saved with Change and Remove, never its value, and Change takes a new value under a new reference", async () => {
@@ -521,7 +525,8 @@ describe("SharedMcpServerDialogComponent", () => {
     rowOf("DOCS_KEY").querySelector<HTMLButtonElement>(".nol-teamrun-shared-mcp-change")!.click();
     await settle();
     expect(secretOf("DOCS_KEY")?.value).toBe(String.empty);
-    expect([secretOf("DOCS_KEY")?.type, reveal().textContent?.trim(), reveal().getAttribute("aria-pressed")]).toEqual(["password", Resources.sharedMcpShowValueLabel, null]);
+    expect([secretOf("DOCS_KEY")?.type, reveal().textContent?.trim(), reveal().getAttribute("aria-pressed")])
+      .toEqual(["password", Resources.sharedMcpShowValueLabel, null]);
     await enter("DOCS_KEY", value);
     reveal().click();
     await settle();
@@ -656,7 +661,8 @@ describe("SharedMcpServerDialogComponent", () => {
     await enter("TRACKER_TEAM", value);
     await enter("TRACKER_TOKEN", value);
 
-    expect(element().querySelector(".nol-teamrun-shared-mcp-moved")?.textContent?.trim()).toBe(Resources.formatSharedMcpMovedToSaved(["TRACKER_TEAM", "TRACKER_TOKEN"]));
+    expect(element().querySelector(".nol-teamrun-shared-mcp-moved")?.textContent?.trim())
+      .toBe(Resources.formatSharedMcpMovedToSaved(["TRACKER_TEAM", "TRACKER_TOKEN"]));
   });
 
   it("says so when typing moves a variable to a saved secret, and drops the note once the environment is chosen again", async () => {

@@ -6,11 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UsualFolder } from "@noldova/teamrun.providers";
+
+import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class UsualFolderTests {
@@ -54,5 +57,20 @@ export class UsualFolderTests {
       UsualFolder.place({ XDG_CONFIG_HOME: "work/config" }, "XDG_CONFIG_HOME", ".config", "/home/person"),
       UsualFolder.place({ XDG_CONFIG_HOME: " " }, "XDG_CONFIG_HOME", ".config", "/home/person"),
       UsualFolder.place({}, "XDG_CONFIG_HOME", ".config", "/home/person")]));
+  }
+
+  @TestMethod
+  public startsAProcessInTheChatsFolderOrElseInTheLaunchFolderMadeWhenMissingAndNeverInTheHomeFolder(): void {
+    using directory = new TemporaryDirectory();
+    const launch = directory.resolve("providers", "launch");
+
+    const inChat = UsualFolder.startFolder(directory.resolve("chat"), launch);
+    const madeAfterChat = existsSync(launch);
+    const outside = UsualFolder.startFolder(null, launch);
+
+    Assert.areEqual(JSON.stringify([directory.resolve("chat"), launch]), JSON.stringify([inChat, outside]));
+    Assert.isFalse(madeAfterChat);
+    Assert.isTrue(existsSync(launch));
+    Assert.areNotEqual(homedir(), outside);
   }
 }

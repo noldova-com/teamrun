@@ -23,7 +23,7 @@ export class MoveChatCommand extends TeamRunCommand {
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const params = new ConversationMoveParams(values.readText(Resources.chatIdValue), values.readText(Resources.projectIdValue));
-    const chat = Conversation.fromJson(await this.client.requestAsync(MethodName.ConversationMove, params.toJson(), signal));
+    const chat = Conversation.fromJson(await this.client.requestAsync(MethodName.ChatMove, params.toJson(), signal));
     return new CliCommandResult(chat.toJson(), Resources.formatChatMoved(chat, params.projectId));
   }
 }
