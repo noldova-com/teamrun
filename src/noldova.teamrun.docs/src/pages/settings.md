@@ -104,6 +104,7 @@ The first time a teammate's memory for a project goes to a place, the memory the
 `MEMORY.md` keeps the lines of every copy and isn't shortened: past the first 200 lines or 25 KB, which Claude Code loads at a session's start, the rest isn't loaded until Claude shortens it, as Claude Code asks it to on its next save.
 Nothing is moved or deleted, so the old memory stays where it was.
 With Follow the teammate, teammates that work in the same folder no longer share its memory: each starts with a copy of what they shared, then keeps its own.
+For a project whose path is longer than 200 characters, Claude Code ends the folder's name with a hash TeamRun doesn't match, so The usual folder may not be the one your own Claude Code uses for it, and memory saved under Claude Code's name isn't copied in.
 
 ## Outside sessions
 
