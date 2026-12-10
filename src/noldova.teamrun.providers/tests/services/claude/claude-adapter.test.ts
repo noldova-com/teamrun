@@ -14,11 +14,11 @@ import type { AccountInfo, ApiKeySource, EffortLevel, ModelInfo, SDKAssistantMes
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
+  Resources as CoreResources, ForkRequest, OfferedSettings, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
   TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
 } from "@noldova/teamrun.core";
-import { AuthStatus, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources,
-  SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings,
+  Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand, ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
@@ -1984,6 +1984,33 @@ export class ClaudeAdapterTests {
     Assert.areEqual("default:low,medium,high,xhigh,max:true|claude-haiku-4-5-20251001:null:false|claude-opus-4-6:low,medium,high,max:false",
       models.map(t => [t.id, t.effortLevels?.join(",") ?? "null", t.isDefault].join(":")).join("|"));
     Assert.areEqual("Default (recommended)|Haiku 4.5|Opus 4.6", models.map(t => t.displayName).join("|"));
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    using host = new ClaudeTestHost();
+    host.factory.next.models = ClaudeModelListRecording.models.map(t => t.value === "claude-opus-4-6" ? { ...t, supportsFastMode: true } : t);
+    const provider = host.createProvider();
+    const list = await host.createAdapter().listModels(provider);
+    const refusal = (ownModel: string | null, settings: ChatMemberSettings): string => OfferedSettings.refusalOf(provider.label, list, ownModel, settings) ?? "null";
+
+    Assert.areEqual([
+      "null",
+      "null",
+      "Home doesn't offer the model claude-sonnet-5; it offers default, claude-haiku-4-5-20251001, claude-opus-4-6.",
+      "Opus 4.6 doesn't offer the effort xhigh; it offers low, medium, high, max.",
+      "Default (recommended) doesn't offer the effort ultra; it offers low, medium, high, xhigh, max.",
+      "Opus 4.6 doesn't offer the speed turbo; it offers standard, fast.",
+      "Haiku 4.5 has no speeds, so not fast."
+    ].join("|"), [
+      refusal(null, new ChatMemberSettings("claude-opus-4-6", "max", "fast")),
+      refusal(null, new ChatMemberSettings("claude-haiku-4-5-20251001", "max")),
+      refusal(null, new ChatMemberSettings("claude-sonnet-5", null)),
+      refusal("claude-opus-4-6", new ChatMemberSettings(null, "xhigh")),
+      refusal(null, new ChatMemberSettings(null, "ultra")),
+      refusal(null, new ChatMemberSettings("claude-opus-4-6", null, "turbo")),
+      refusal(null, new ChatMemberSettings("claude-haiku-4-5-20251001", null, "fast"))
+    ].join("|"));
   }
 
   @TestMethod

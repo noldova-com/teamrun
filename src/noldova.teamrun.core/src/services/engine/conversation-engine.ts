@@ -112,6 +112,7 @@ import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-ser
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { Guid } from "../../models/guid.js";
+import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import { DeliveredWake } from "../../models/delivered-wake.js";
@@ -968,23 +969,11 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     if (Object.isNull(provider) || !this.registry.has(provider.kind))
       return;
     const list = await this.registry.get(provider.kind).listModels(provider).catch(() => null);
-    if (Object.isNull(list) || list.partial || list.models.length === 0)
-      return;
-    const chosen = settings.model ?? teammate.model;
-    const model = Object.isNull(chosen) ? list.models.find(t => t.isDefault) : list.models.find(t => t.id === chosen);
-    if (Object.isUndefined(model)) {
-      if (!Object.isNull(settings.model))
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModelNotOffered(provider.label, settings.model, list.models.map(t => t.id)),
-          [teammate.id, settings.model]);
-      return;
-    }
-    if (!Object.isNull(settings.effort) && !Object.isNull(model.effortLevels) && !model.effortLevels.includes(settings.effort))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatEffortNotOffered(model.displayName, settings.effort, model.effortLevels),
-        [teammate.id, settings.effort]);
-    if (!Object.isNull(settings.speed) && !model.speeds.some(t => t.id === settings.speed))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSpeedNotOffered(model.displayName, settings.speed, model.speeds.map(t => t.id)),
-        [teammate.id, settings.speed]);
+    const refusal = Object.isNull(list) ? null : OfferedSettings.refusalOf(provider.label, list, teammate.model, settings);
+    if (!Object.isNull(refusal))
+      throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
   }
+
 
   private canReply(provider: Provider | null): boolean {
     return !Object.isNull(provider) && provider.enabled && provider.authStatus !== AuthStatus.LoggedOut && this.registry.has(provider.kind);

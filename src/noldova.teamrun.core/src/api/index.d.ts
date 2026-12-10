@@ -42,6 +42,7 @@ import type {
   ConversationMember,
   Chat,
   ChatMemberModeParams,
+  ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
   ConversationMemberParams,
@@ -13348,6 +13349,23 @@ export declare class ReplyWork {
    * Marks the reply as ended and settles `ended`; ending it again changes nothing.
    */
   public end(): void;
+}
+
+/**
+ * Checks a teammate's chat settings against what its provider's model list offers.
+ */
+export declare class OfferedSettings {
+  /**
+   * Gives the reason a provider doesn't take the settings, or `null` when it does or its list can't tell: a model the list doesn't name, an effort
+   * that model's levels don't name, or a speed it doesn't offer, where the model is the one set, else the teammate's own, else the list's default.
+   * A partial or empty list, and a teammate's own model the list doesn't name, check nothing.
+   * @param provider The provider's label, for the reason.
+   * @param list The provider's model list.
+   * @param ownModel The teammate's own model, or `null` for the provider's default.
+   * @param settings The settings to check.
+   * @returns The reason, which names what the provider offers, or `null`.
+   */
+  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): string | null;
 }
 
 /**

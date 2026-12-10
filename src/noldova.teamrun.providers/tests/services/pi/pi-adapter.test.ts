@@ -12,9 +12,9 @@ import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
-  from "@noldova/teamrun.core";
-import { AuthStatus, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
+import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome,
+  TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
+import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
 import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
@@ -443,6 +443,30 @@ export class PiAdapterTests {
     Assert.areEqual(3, first.modes.length);
     Assert.areEqual(JSON.stringify([3, 3]), JSON.stringify([refreshed.models.length, profiled.models.length]));
     Assert.isTrue(host.records.filter(t => Array.isArray(t["argv"])).every(t => (t["argv"] as string[]).includes("--no-session")));
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new PiTestHost();
+    const label = host.createProvider().label;
+    const list = await host.createAdapter().listModels(null);
+    const refusal = (ownModel: string | null, settings: ChatMemberSettings): string => OfferedSettings.refusalOf(label, list, ownModel, settings) ?? "null";
+
+    Assert.areEqual([
+      "null",
+      "null",
+      "Work doesn't offer the model openai/gpt-11; it offers anthropic/sonnet-9, openai/gpt-9, openai/gpt-10.",
+      "Sonnet 9 doesn't offer the effort xhigh; it offers off, minimal, low, medium, high.",
+      "openai/gpt-10 doesn't offer the effort minimal; it offers off, low, medium, high, xhigh.",
+      "Sonnet 9 has no speeds, so not fast."
+    ].join("|"), [
+      refusal(null, new ChatMemberSettings("anthropic/sonnet-9", "minimal")),
+      refusal(null, new ChatMemberSettings("openai/gpt-9", "high")),
+      refusal(null, new ChatMemberSettings("openai/gpt-11", null)),
+      refusal(null, new ChatMemberSettings(null, "xhigh")),
+      refusal("anthropic/sonnet-9", new ChatMemberSettings("openai/gpt-10", "minimal")),
+      refusal(null, new ChatMemberSettings("anthropic/sonnet-9", null, "fast"))
+    ].join("|"));
   }
 
   @TestMethod
