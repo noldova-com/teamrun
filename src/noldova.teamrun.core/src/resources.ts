@@ -2539,6 +2539,15 @@ export class Resources {
     return `A context window of ${tokens} tokens is outside what this model takes, from ${minimum} to ${maximum}.`;
   }
 
+  public static formatSessionReset(name: string | null, by: string | null): string {
+    const whose = Object.isNull(name) ? "the default teammate" : name;
+    return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
+  }
+
+  public static formatSessionResetOutsideChat(chatId: string): string {
+    return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
+  }
+
   public static formatMemberNotFound(conversationId: string, teammateId: string): string {
     return `Teammate ${teammateId} is not a member of chat ${conversationId}.`;
   }

@@ -397,6 +397,16 @@ export class FakeAcpAgent {
         else this.respond(id, process.env["TEAMRUN_FAKE_ACP_NO_METADATA"] === "1" ? { sessionId: this.sessionId }
           : { sessionId: this.sessionId, models: { currentModelId: "grok-test" }, _meta: { reasoningEffort: "low" }, modes: FakeAcpAgent.parse("TEAMRUN_FAKE_ACP_MODES") });
       };
+      if (method === "session/new" && process.env["TEAMRUN_FAKE_ACP_NEW"] === "hold" && !existsSync(join(process.cwd(), "new-held.txt"))) {
+        this.sessionId = "held-session";
+        writeFileSync(join(process.cwd(), "new-held.txt"), String(process.pid));
+        const released = setInterval(() => {
+          if (!existsSync(join(process.cwd(), "new-released.txt"))) return;
+          clearInterval(released);
+          answer();
+        }, 10);
+        return;
+      }
       if (method === "session/new" || Object.isUndefined(process.env["TEAMRUN_FAKE_ACP_LATE_COMMANDS"])) {
         answer();
         if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "exitAfter") process.stdout.write("", () => process.exit(9));

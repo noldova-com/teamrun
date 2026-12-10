@@ -37,6 +37,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Fixed
 
 - **Images under a reply:** a reply shows only the images it wrote, not the older ones its commands list, such as screenshots earlier replies left in the chat's folder; when TeamRun couldn't compare the folder after the reply, it shows the images the reply names that changed after its turn began, and says under the reply that it leaves out the others (#783).
+- **GitHub chips everywhere a message shows:** a GitHub pull request or issue link, an `owner/repo#N` and a bare `#N` of the chat's repository show as chips in a message received from another chat, in a sub-agent's result and in a thought in the reply panel's Activity view, as they do in a reply's own text; links and files in that Activity view now open too (#792).
 - **Large chats open quickly:** a chat with hundreds of long replies no longer waits several seconds for its Plan tab, which held the chat's history and its other tabs until it ended (#756).
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
 - **Code block runs:** after a chat moves, or a folder is attached or detached, the next Run of a reply's code block runs in the chat's current folder, not in the terminal an earlier Run left in its old one (#41).

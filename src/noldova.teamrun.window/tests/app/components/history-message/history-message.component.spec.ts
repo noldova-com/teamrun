@@ -6111,6 +6111,74 @@ describe("HistoryMessageComponent", () => {
       expect(context.requests.filter(t => t.method === readMethod).map(t => HostReference.fromJson(t.parameters).number)).toEqual([42, 7]);
     });
 
+    it("draws GitHub links in a reply received from another chat as chips, plain while signed out, and opens them on GitHub", async () => {
+      context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
+          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: replyText }] })
+      ]));
+      await click(one(".wake-toggle"));
+
+      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
+      expect([chips(), context.requests.filter(t => t.method === readMethod)]).toEqual([[], []]);
+      context.emitModule("git-github.signInChanged", signedIn);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
+        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]));
+      expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
+      Required.of(chips()[0]).click();
+
+      await Wait.until(() => expect(context.links).toEqual([pullUrl]));
+    });
+
+    it("draws owner/repo#N and a bare #N of the chat's GitHub repository in a reply received from another chat as chips", async () => {
+      context.answerModule("git.status", () =>
+        new GitStatus("main", null, null, [], false, "f1", null, new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)).toJson());
+      const woken = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
+          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Merged octocat/hello-world#42; fixed #7." }] })
+      ]);
+      await planningChat(false, [woken]);
+      render(woken);
+      await click(one(".wake-toggle"));
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
+        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      expect(chips().map(t => t.getAttribute("href"))).toEqual(["https://github.com/octocat/hello-world/issues/42", issueUrl]);
+    });
+
+    it("draws GitHub links in a finished sub-agent's text that woke the reply as chips, and opens them on GitHub", async () => {
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, "Started when the sub-agent Explore ended.", { source: "wakeReceived",
+          wakeTask: { kind: "subAgent", name: "Explore", ending: "ended as completed", text: replyText } })
+      ]));
+      await click(one(".wake-toggle"));
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
+        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
+      Required.of(chips()[1]).click();
+
+      await Wait.until(() => expect(context.links).toEqual([issueUrl]));
+    });
+
+    it("draws GitHub links in a finished sub-agent's result as chips, and opens them on GitHub", async () => {
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.SubAgent, "Explore the parser",
+          new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson()),
+        detail(1, DetailKind.Note, replyText, { toolUseId: "ta" })
+      ]));
+      await click(element().querySelector(".run-toggle"));
+      await click(element().querySelector(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
+        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".sub-agent-output")))]).toEqual([["https://example.com/a"], true]);
+      Required.of(chips()[1]).click();
+
+      await Wait.until(() => expect(context.links).toEqual([issueUrl]));
+    });
+
     it("draws owner/repo#N written in a reply's text as a chip, and leaves a bare #N and one in code as written", async () => {
       render(reply("Merged octocat/hello-world#42; see #7 and `octocat/hello-world#7`."));
 
