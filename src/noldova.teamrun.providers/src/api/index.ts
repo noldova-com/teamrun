@@ -168,6 +168,7 @@ export { ClaudePlan } from "../services/claude/claude-plan.js";
 export { ClaudePrompt } from "../services/claude/claude-prompt.js";
 export { ClaudeCompactionReader } from "../services/claude/claude-compaction.reader.js";
 export { ClaudeMemoryFolder } from "../services/claude/claude-memory-folder.js";
+export { ClaudeUserEnvironment } from "../services/claude/claude-user-environment.js";
 export { ClaudeMemoryMerge } from "../services/claude/claude-memory-merge.js";
 export { ClaudeSessionFile } from "../services/claude/claude-session-file.js";
 export { ClaudeSignInReader } from "../services/claude/claude-sign-in.reader.js";

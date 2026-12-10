@@ -8970,6 +8970,16 @@ export declare class ClaudeCompactionReader {
   public static read(configDir: string, sessionId: string): Promise<string | null>;
 }
 
+/** Reads the `env` of the person's Claude Code user settings, which a keyed model server's turn keeps for its network variables. */
+export declare class ClaudeUserEnvironment {
+  /**
+   * Reads the string values of `env` in the profile's `settings.json`; a missing file or `env` gives none.
+   * @param profileFolder The provider's Claude Code profile folder.
+   * @throws ConfigurationUnreadableException When the file can't be read or isn't JSON with an object `env`.
+   */
+  public static readAsync(profileFolder: string): Promise<Readonly<Record<string, string>>>;
+}
+
 /**
  * Chooses the folder a Claude chat turn keeps the teammate's auto memory in, passed to Claude Code as `autoMemoryDirectory`, so the memory
  * no longer follows the provider's profile folder.

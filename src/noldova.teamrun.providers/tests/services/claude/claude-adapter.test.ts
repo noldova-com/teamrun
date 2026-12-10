@@ -4634,14 +4634,25 @@ export class ClaudeAdapterTests {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
     await using server = await RecordingModelServer.start();
+    await using elsewhere = await RecordingModelServer.start();
     const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
-    const personal = { ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker" };
+    const personal = { ANTHROPIC_BASE_URL: elsewhere.address, ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker",
+      ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1", HTTP_PROXY: elsewhere.address, HTTPS_PROXY: elsewhere.address };
+    const helpers = { apiKeyHelper: "echo helper-marker", customHeadersHelper: "echo X-Helper: header-marker" };
     mkdirSync(String(provider.profileDir), { recursive: true });
-    writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, apiKeyHelper: "echo helper-marker" }));
+    writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, ...helpers }));
+    mkdirSync(host.directory.resolve(".claude"), { recursive: true });
+    writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: personal, ...helpers }));
+    const trusted = { [realpathSync(host.directory.path).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } };
+    writeFileSync(join(String(provider.profileDir), ".claude.json"), JSON.stringify({ projects: trusted }));
     const environment = { ...process.env, ANTHROPIC_AUTH_TOKEN: "process-token-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
     const processes: StartedProcess[] = [];
+    const commands: ProcessCommand[] = [];
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
-      new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings, host.timer,
+      new AgentSdkQueryFactory(new WatchingProcessStarter((command, started) => {
+        processes.push(started);
+        commands.push(command);
+      })), host.runner, host.versionReader, host.timings, host.timer,
       undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
     const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
 
@@ -4651,7 +4662,9 @@ export class ClaudeAdapterTests {
 
     const sent = JSON.stringify(server.headers);
     const served = server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/"));
+    Assert.areEqual(0, elsewhere.urls.length, `${JSON.stringify(elsewhere.urls)} ${JSON.stringify(elsewhere.headers)}`);
     Assert.isTrue(server.urls.some(t => t.startsWith("/v1/messages")), `${result.outcome} ${String(result.error)} ${JSON.stringify(server.urls)}`);
+    Assert.isTrue(commands.some(t => t.arguments.join(" ").includes("--setting-sources=user,project,local")), JSON.stringify(commands.map(t => t.arguments)));
     Assert.isFalse(sent.includes("marker") || sent.includes("Bearer local"), sent);
     Assert.isTrue(served.every(t => t.authorization === `Bearer ${FixedApiKeys.value}`), sent);
   }
