@@ -677,12 +677,14 @@ export class Resources {
   public static readonly titleTurnNotDeniable: string = "A title session asked for something it can't refuse.";
   public static readonly handoverDefaultWindowTokens: number = 128_000;
   public static readonly handoverProviderRoomTokens: number = 16_000;
-  public static readonly ownCompactionShare: number = 0.85;
+  public static readonly ownCompactionHeadroomShare: number = 0.15;
   public static readonly ownCompactionReserve: number = 16_000;
   public static readonly ownCompactionKeptTokens: number = 20_000;
   public static readonly ownCompactionKeptDivisor: number = 4;
   public static readonly charactersPerToken: number = 4;
   public static readonly ownCompactionUnanswered: string = "its summary turn gave no summary";
+  public static readonly ownCompactionNoRoom: string = "its context length leaves no room for a summary turn";
+  public static readonly ownCompactionWaitLimit: number = 480_000;
   public static readonly handoverProviderRoomShare: number = 4;
   public static readonly handoverImageTokens: number = 8_192;
   public static readonly handoverFileTokens: number = 4_096;
@@ -1382,8 +1384,12 @@ export class Resources {
     return `TeamRun couldn't compact ${name ?? "the default teammate"}'s session (${reason}), so it keeps its session as it was.`;
   }
 
+  public static formatOwnCompactionUnposted(chatId: string, reason: string): string {
+    return `TeamRun's compaction of a session in chat ${chatId} ended without its note or summary kept (${reason}).`;
+  }
+
   public static formatOwnCompactionUnsupported(kind: string): string {
-    return `${kind} has no way for TeamRun to compact its session.`;
+    return `${kind} gives TeamRun no way to compact its session`;
   }
 
   public static formatOwnSummaryUnanswered(outcome: string): string {

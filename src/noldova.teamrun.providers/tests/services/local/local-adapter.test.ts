@@ -29,6 +29,7 @@ import type { ILocalTurnOptions } from "../../interfaces/i-local-turn-options.js
 export class LocalAdapterTests {
   private static readonly MADE: string = "made.txt";
   private static readonly MAKE: string = `echo made > ${LocalAdapterTests.MADE}`;
+  private static readonly SUMMARY_HEADING: string = "--- TeamRun's summary of this session so far ---";
 
   @TestMethod
   public async asksBeforeACommandWhenNoModeIsRequestedAndRunsItOnceAllowedAsync(): Promise<void> {
@@ -134,7 +135,8 @@ export class LocalAdapterTests {
     const fourth = await turn.runAsync({ prompt: "Fourth question.", resume: session });
 
     Assert.areEqual(session, fourth.nativeSessionId);
-    Assert.areEqual(JSON.stringify(["user Earlier work, in short.", "user Third question.", "assistant Third answer.", "user Fourth question."]),
+    Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING}\n\nEarlier work, in short.`, "user Third question.", "assistant Third answer.",
+      "user Fourth question."]),
       JSON.stringify(turn.server.messages(3).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 
@@ -150,7 +152,7 @@ export class LocalAdapterTests {
     await second;
     await turn.runAsync({ prompt: "Third question.", resume: session });
 
-    Assert.areEqual(JSON.stringify(["user Earlier work, in short.", "user Third question."]),
+    Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING}\n\nEarlier work, in short.`, "user Third question."]),
       JSON.stringify(turn.server.messages(2).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 
@@ -329,23 +331,25 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async reportsWhatTheTurnUsedWithTheWindowTheServerRunsOrThePersonChoseAsync(): Promise<void> {
+  public async reportsWhatTheTurnUsedWithTheWindowTheServerRunsBeforeTheOneThePersonChoseAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "list_files", arguments: { path: "." } }] }, { text: "Done." }, { text: "Again." },
-      { text: "Unknown." });
+      { text: "Chosen." }, { text: "Unknown." });
     turn.seeImages();
 
     await turn.runAsync({ mode: "allow-all" });
     const served = turn.listener.usages.map(t => t.toJson());
     await turn.runAsync({ contextWindow: 20000 });
-    const chosen = LocalAdapterTests.lastUsage(turn);
+    const larger = LocalAdapterTests.lastUsage(turn);
     turn.server.facts.clear();
+    await turn.runAsync({ contextWindow: 20000 });
+    const chosen = LocalAdapterTests.lastUsage(turn);
     await turn.runAsync({});
     const unknown = LocalAdapterTests.lastUsage(turn);
 
     Assert.areEqual(JSON.stringify([[10, 5, 15, 32768], [20, 10, 15, 32768]]),
       JSON.stringify(served.map(t => [t["inputTokens"], t["outputTokens"], LocalAdapterTests.contextOf(t, "usedTokens"),
         LocalAdapterTests.contextOf(t, "windowTokens")])));
-    Assert.areEqual(20000, LocalAdapterTests.contextOf(chosen, "windowTokens"));
+    Assert.areEqual("32768,20000", [LocalAdapterTests.contextOf(larger, "windowTokens"), LocalAdapterTests.contextOf(chosen, "windowTokens")].join(","));
     Assert.isNull(unknown["context"]);
   }
 
@@ -854,16 +858,16 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async keepsTheSystemMessageWhenItCompactsASessionAsync(): Promise<void> {
+  public async keepsTheSystemMessageAndPutsTheSummaryInItInPlaceOfAnEarlierOneWhenItCompactsASessionAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." });
     const first = await turn.runAsync({ prompt: "First question.", instructions: "Be brief." });
     const session = String(first.nativeSessionId);
 
-    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "Earlier work, in short.", 0),
-      new AbortController().signal);
+    for (const summary of ["Earlier work, in short.", "All the work, in short."])
+      await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, summary, 0), new AbortController().signal);
     await turn.runAsync({ prompt: "Second question.", resume: session });
 
-    Assert.areEqual(JSON.stringify(["system Be brief.", "user Earlier work, in short.", "user Second question."]),
+    Assert.areEqual(JSON.stringify([`system Be brief.\n\n${LocalAdapterTests.SUMMARY_HEADING}\n\nAll the work, in short.`, "user Second question."]),
       JSON.stringify(turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 

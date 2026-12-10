@@ -251,10 +251,14 @@ A message whose text, without its mentions, is exactly `/compact`, with no files
 When there is no session to resume, or the session can't be resumed, the reply says there's no session to compact, and nothing runs.
 
 A local model server compacts nothing on its own, so TeamRun compacts a Local models teammate's session itself.
-After a turn whose context reaches 85% of the model's context length, or that length less 16,000 tokens when that is lower, TeamRun asks the model for a summary of the chat so far in a turn of its own, without tools.
-The session then keeps its system message, that summary and its latest whole turns, up to 20,000 tokens or a quarter of the context length, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · 6:40 PM", with "TeamRun's summary" under it to open the summary.
-When the server reports no token counts, TeamRun counts four characters of the chat since the last compaction as one token.
-The next turn waits for the compaction to end, and `/compact` runs it at once.
+After a turn whose context leaves less room than 15% of the model's context length, or than 16,000 tokens or a quarter of that length when that is more, TeamRun asks the model for a summary of the chat so far in a turn of its own, without tools.
+The context length is the one the model server runs, else the one chosen for the teammate.
+The summary turn gets the previous summary and the chat since it, not the `/compact` message itself.
+The session then keeps its system message, with that summary in it, and its latest whole turns, up to 20,000 tokens or a quarter of the context length, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · the summary covers the chat up to 6:38 PM · 6:40 PM", with "TeamRun's summary" under it to open the summary.
+A compaction that fails shows a line that says why, and `/compact` answers with that line in its reply.
+When the server reports no token counts, TeamRun counts four characters of the previous summary and the chat since it, with whole command outputs, as one token.
+The next turn waits for the compaction to end unless it is stopped, and `/compact` runs it at once, ending as stopped when it is stopped.
+Resetting, rewinding or deleting the chat stops a compaction that is still running, and so does closing TeamRun.
 TeamRun compacts only for a provider marked as unable to compact on its own, so a provider not yet checked compacts nothing.
 
 | Provider | Reports a compaction with | Reports a full context with | Gets `/compact` as | Known from |

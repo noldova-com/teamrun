@@ -176,7 +176,7 @@ export class LocalAdapter implements IProviderAdapter {
   private static windowOf(model: LocalModel, chosen: number | null): number | null {
     if (Object.isNull(model.address))
       return LocalAdapter.managedWindowOf(model, chosen);
-    return Object.isNull(chosen) ? model.facts.contextLength : chosen;
+    return model.facts.contextLength ?? chosen;
   }
 
   private static managedWindowOf(model: LocalModel, chosen: number | null): number {

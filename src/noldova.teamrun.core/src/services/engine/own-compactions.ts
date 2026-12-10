@@ -7,38 +7,45 @@
  */
 
 import "@noldova/context.core";
-import { ServiceException } from "@noldova/teamrun.services";
-import { AbilityAnswer, type ChatMember, DetailKind, ErrorCode, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
+import type { JsonObject } from "@noldova/context.json";
+import { AbilityAnswer, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
   ProviderAbility, Resources as ProtocolResources, type RequestedSettings } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { ITimer } from "../../interfaces/i-timer.js";
 import { Guid } from "../../models/guid.js";
 import { SessionCompaction } from "../../models/session-compaction.js";
+import { SummaryPrompt } from "../../models/summary-prompt.js";
 import { Resources } from "../../resources.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import type { ParticipantContext } from "./participant-context.js";
+import { PendingCompaction } from "./pending-compaction.js";
 
 export class OwnCompactions {
   private readonly messages: IMessagesService;
   private readonly registry: ProviderKindRegistry;
   private readonly summaries: HandoverSummaries;
   private readonly events: IEventSink;
+  private readonly timer: ITimer;
   private readonly log: ILog | null;
-  private readonly pending: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+  private readonly pending: Map<string, PendingCompaction> = new Map<string, PendingCompaction>();
 
-  public constructor(messages: IMessagesService, registry: ProviderKindRegistry, summaries: HandoverSummaries, events: IEventSink, log: ILog | null) {
+  public constructor(messages: IMessagesService, registry: ProviderKindRegistry, summaries: HandoverSummaries, events: IEventSink, timer: ITimer,
+    log: ILog | null) {
     this.messages = messages;
     this.registry = registry;
     this.summaries = summaries;
     this.events = events;
+    this.timer = timer;
     this.log = log;
   }
 
   public static thresholdOf(windowTokens: number): number {
-    return Math.min(Math.floor(windowTokens * Resources.ownCompactionShare), windowTokens - Resources.ownCompactionReserve);
+    return windowTokens - Math.max(Math.floor(windowTokens * Resources.ownCompactionHeadroomShare),
+      Math.min(Resources.ownCompactionReserve, Math.floor(windowTokens / Resources.ownCompactionKeptDivisor)));
   }
 
   public static keptTokensOf(windowTokens: number): number {
@@ -57,87 +64,140 @@ export class OwnCompactions {
       && adapter.descriptor.abilities?.cellOf(ProviderAbility.AutoCompact).answer === AbilityAnswer.Cannot;
   }
 
-  public async settledAsync(chatId: string, teammateId: string | null): Promise<void> {
-    if (Object.isNull(teammateId))
+  public async settledAsync(chatId: string, teammateId: string | null, signal: AbortSignal): Promise<void> {
+    const pending = this.pending.get(OwnCompactions.keyOf(chatId, teammateId));
+    if (Object.isUndefined(pending))
       return;
-    await this.pending.get(OwnCompactions.keyOf(chatId, teammateId));
+    const waited = new AbortController();
+    const limit = this.timer.delayAsync(Resources.ownCompactionWaitLimit, AbortSignal.any([signal, waited.signal])).then(() => undefined, () => undefined);
+    try {
+      await Promise.race([pending.work, limit]);
+    }
+    finally {
+      waited.abort();
+    }
   }
 
-  public async afterTurnAsync(reply: Message, member: ChatMember | null, provider: Provider | null, requested: RequestedSettings, folder: string,
-    context: ParticipantContext): Promise<void> {
-    if (Object.isNull(member) || Object.isNull(provider) || Object.isNull(reply.teammateId) || !this.compactsItself(requested.kind))
+  public afterTurn(reply: Message, provider: Provider | null, requested: RequestedSettings, folder: string, context: ParticipantContext): void {
+    if (Object.isNull(provider) || !this.compactsItself(requested.kind))
       return;
+    const key = OwnCompactions.keyOf(reply.chatId, reply.teammateId);
+    const pending = new PendingCompaction(reply.chatId);
+    this.pending.set(key, pending);
+    pending.work = this.compactAfterAsync(reply, provider, requested, folder, context, pending.stop.signal)
+      .then(() => undefined, (error: unknown) => this.log?.write(Resources.formatOwnCompactionUnposted(reply.chatId, Resources.formatFailureKind(error))))
+      .finally(() => {
+        if (this.pending.get(key) === pending)
+          this.pending.delete(key);
+      });
+  }
+
+  public async compactAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string, session: string,
+    windowTokens: number | null, context: ParticipantContext, signal: AbortSignal, answerAsync: (text: string, payload: JsonObject) => Promise<void>)
+    : Promise<boolean> {
+    const name = reply.teammateName;
+    const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal);
+    if (signal.aborted)
+      return false;
+    if (Object.isString(compacted)) {
+      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null));
+      return true;
+    }
+    await answerAsync(Resources.formatOwnCompaction(name), OwnCompactions.payloadOf(reply, compacted.through, compacted.text));
+    if (!Object.isNull(reply.teammateId))
+      await this.summaries.keepAsync(reply.chatId, reply.teammateId, compacted.through, compacted.text, requested.kind);
+    return true;
+  }
+
+  public forget(chatId: string): void {
+    for (const [key, pending] of this.pending)
+      if (pending.chatId === chatId) {
+        pending.stop.abort();
+        this.pending.delete(key);
+      }
+  }
+
+  public async stopAllAsync(): Promise<void> {
+    const all = [...this.pending.values()];
+    this.pending.clear();
+    for (const pending of all)
+      pending.stop.abort();
+    await Promise.all(all.map(t => t.work));
+  }
+
+  public async idleAsync(): Promise<void> {
+    while (this.pending.size > 0)
+      await Promise.all([...this.pending.values()].map(t => t.work));
+  }
+
+  private async compactAfterAsync(reply: Message, provider: Provider, requested: RequestedSettings, folder: string, context: ParticipantContext,
+    signal: AbortSignal): Promise<void> {
     const done = await this.messages.findAsync(reply.id);
-    const session = done?.provenance?.nativeSessionId ?? null;
-    if (Object.isNullOrUndefined(done) || done.status !== MessageStatus.Completed || Object.isNull(session))
+    const session = done?.provenance?.nativeSessionId;
+    if (Object.isNullOrUndefined(done) || done.status !== MessageStatus.Completed || Object.isNullOrUndefined(session))
       return;
-    const usage = done.provenance?.usage?.context ?? null;
+    const usage = done.provenance?.usage?.context;
     const window = usage?.windowTokens ?? requested.contextWindow;
     if (Object.isNull(window))
       return;
     const used = usage?.usedTokens ?? OwnCompactions.estimateOf(await context.transcriptSinceCompactionAsync(done));
     if (used < OwnCompactions.thresholdOf(window))
       return;
-    const key = OwnCompactions.keyOf(reply.chatId, reply.teammateId);
-    if (this.pending.has(key))
-      return;
-    const work = this.compactAsync(done, member, provider, requested, folder, session, window, context).then(() => undefined, () => undefined)
-      .finally(() => this.pending.delete(key));
-    this.pending.set(key, work);
+    await this.compactAsync(done, null, provider, requested, folder, session, window, context, signal, async (text, payload) => {
+      signal.throwIfAborted();
+      await this.postAsync(done, text, payload);
+    });
   }
 
-  public async compactAsync(reply: Message, member: ChatMember, provider: Provider, requested: RequestedSettings, folder: string, session: string,
-    windowTokens: number | null, context: ParticipantContext): Promise<string> {
-    const teammateId = member.teammateId;
+  private async compactSessionAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string,
+    session: string, windowTokens: number | null, context: ParticipantContext, signal: AbortSignal): Promise<SummaryPrompt | string> {
     const name = reply.teammateName;
     try {
-      const prompt = await context.createCompactionPromptAsync(reply, windowTokens);
+      const window = windowTokens ?? Resources.handoverDefaultWindowTokens;
+      const prompt = await context.createCompactionPromptAsync(reply, triggerId, window);
       if (Object.isNull(prompt))
-        return await this.postAsync(reply, teammateId, name, null, null, Resources.nothingToCompact);
-      const summary = await this.summaries.askAsync(provider, requested, prompt.text, AbortSignal.timeout(Resources.ownSummaryTimeout));
+        return Resources.formatOwnCompactionFailed(name, Resources.ownCompactionNoRoom);
+      const limited = AbortSignal.any([signal, AbortSignal.timeout(Resources.ownSummaryTimeout)]);
+      const summary = await this.summaries.askAsync(provider, requested, prompt.text, limited);
+      signal.throwIfAborted();
       if (Object.isNull(summary))
-        return await this.postAsync(reply, teammateId, name, null, null, Resources.formatOwnCompactionFailed(name, Resources.ownCompactionUnanswered));
-      const kept = OwnCompactions.keptTokensOf(windowTokens ?? Resources.handoverDefaultWindowTokens);
-      await this.compactorOf(requested.kind)(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary), kept),
-        AbortSignal.timeout(Resources.ownSummaryTimeout));
-      return await this.postAsync(reply, teammateId, name, prompt.through, summary, Resources.formatOwnCompaction(name));
+        return Resources.formatOwnCompactionFailed(name, Resources.ownCompactionUnanswered);
+      const adapter = this.registry.get(requested.kind);
+      if (Object.isUndefined(adapter.compactSessionAsync))
+        return Resources.formatOwnCompactionFailed(name, Resources.formatOwnCompactionUnsupported(adapter.descriptor.displayName));
+      await adapter.compactSessionAsync(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary),
+        OwnCompactions.keptTokensOf(window)), limited);
+      return new SummaryPrompt(prompt.through, summary);
     }
     catch (error) {
-      this.log?.write(Resources.formatOwnSummaryFailed(provider.id, Resources.formatFailureKind(error)));
-      return await this.postAsync(reply, teammateId, name, null, null, Resources.formatOwnCompactionFailed(name, Resources.formatFailureKind(error)));
+      if (!signal.aborted)
+        this.log?.write(Resources.formatOwnSummaryFailed(provider.id, Resources.formatFailureKind(error)));
+      return Resources.formatOwnCompactionFailed(name, Resources.formatFailureKind(error));
     }
   }
 
-  private async postAsync(reply: Message, teammateId: string, name: string | null, through: number | null, summary: string | null, text: string): Promise<string> {
+  private async postAsync(reply: Message, text: string, payload: JsonObject): Promise<void> {
     const now = new Date().toISOString();
-    const compacted = !Object.isNull(summary);
-    const payload = {
-      [ProtocolResources.sourceField]: ProtocolResources.sessionCompactedSource,
-      [ProtocolResources.teammateIdField]: teammateId,
-      [ProtocolResources.teammateNameField]: name,
-      [ProtocolResources.throughSequenceField]: through,
-      [ProtocolResources.summaryField]: summary,
-      [Resources.compactionField]: compacted
-    };
     const sequence = await this.messages.nextSequenceAsync(reply.chatId);
     const divider = new Message(Guid.createVersion7().toString(), reply.chatId, sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
     await this.messages.insertAsync(divider);
-    if (compacted)
-      await this.summaries.keepAsync(reply.chatId, teammateId, sequence - 1, summary, reply.provenance?.requested.kind ?? String.empty);
     this.events.publish(new Event(EventName.MessageCreated, divider.toJson()));
-    return text;
   }
 
-  private compactorOf(kind: string): (compaction: SessionCompaction, signal: AbortSignal) => Promise<void> {
-    const adapter = this.registry.get(kind);
-    const compact = adapter.compactSessionAsync;
-    if (Object.isUndefined(compact))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatOwnCompactionUnsupported(adapter.descriptor.displayName), [kind]);
-    return compact.bind(adapter);
+  private static payloadOf(reply: Message, through: number | null, summary: string | null): JsonObject {
+    return {
+      [ProtocolResources.sourceField]: ProtocolResources.sessionCompactedSource,
+      [ProtocolResources.teammateIdField]: reply.teammateId,
+      [ProtocolResources.teammateNameField]: reply.teammateName,
+      [ProtocolResources.throughSequenceField]: through,
+      [ProtocolResources.throughAtField]: Object.isNull(through) ? null : reply.createdAt,
+      [ProtocolResources.summaryField]: summary,
+      [Resources.compactionField]: !Object.isNull(summary)
+    };
   }
 
-  private static keyOf(chatId: string, teammateId: string): string {
-    return `${chatId}${Resources.lineSeparator}${teammateId}`;
+  private static keyOf(chatId: string, teammateId: string | null): string {
+    return `${chatId}${Resources.lineSeparator}${teammateId ?? String.empty}`;
   }
 }

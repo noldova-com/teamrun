@@ -156,28 +156,32 @@ export class ParticipantContext {
     const point = ParticipantContext.pointOf([...chat, continued ?? reply], reply.teammateId);
     if (Object.isUndefined(point))
       return null;
-    const earlier = chat.filter(t => t.sequence < point.sequence);
+    const through = ParticipantContext.throughOf(point);
+    const earlier = chat.filter(t => t.sequence <= through);
     const turns = this.turnsOf(reply, sent.id, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
     const history = Handover.choose(reply.chatId, turns, budget);
-    return Object.isNull(history) ? null : new SummaryPrompt(point.sequence - 1, Resources.formatOwnSummaryPrompt(history.text));
+    return Object.isNull(history) ? null : new SummaryPrompt(through, Resources.formatOwnSummaryPrompt(history.text));
   }
 
-  public async createCompactionPromptAsync(reply: Message, windowTokens: number | null): Promise<SummaryPrompt | null> {
+  public async createCompactionPromptAsync(reply: Message, triggerId: string | null, windowTokens: number): Promise<SummaryPrompt | null> {
     const chat = [...await this.chatBeforeAsync(reply, null), reply];
     const point = ParticipantContext.pointOf(chat, reply.teammateId);
-    const earlier = Object.isUndefined(point) ? chat : chat.filter(t => t.sequence > point.sequence);
-    const turns = this.turnsOf(reply, null, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
-    const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
-    const history = Handover.choose(reply.chatId, turns, budget);
+    const earlier = Object.isUndefined(point) ? chat : ParticipantContext.sinceOf(chat, point);
+    const turns = this.turnsOf(reply, triggerId, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
+    const asked = Handover.bytesOf(Resources.formatOwnSummaryPrompt(String.empty));
+    const budget = windowTokens - Math.floor(windowTokens / Resources.ownCompactionKeptDivisor) - asked;
+    const history = Handover.choose(reply.chatId, turns, budget, ParticipantContext.ownSummaryOf(point));
     return Object.isNull(history) ? null : new SummaryPrompt(reply.sequence, Resources.formatOwnSummaryPrompt(history.text));
   }
 
   public async transcriptSinceCompactionAsync(reply: Message): Promise<string> {
     const chat = [...await this.chatBeforeAsync(reply, null), reply];
     const point = ParticipantContext.pointOf(chat, reply.teammateId);
-    const since = Object.isUndefined(point) ? chat : chat.filter(t => t.sequence > point.sequence);
-    return this.turnsOf(reply, null, since, await this.teammatesAsync(), await this.titlesAsync(since)).map(t => t.text).join(Resources.transcriptSeparator);
+    const since = Object.isUndefined(point) ? chat : ParticipantContext.sinceOf(chat, point);
+    const teammates = await this.teammatesAsync();
+    const summary = ParticipantContext.ownSummaryOf(point);
+    return [...Object.isNull(summary) ? [] : [summary.text], ...since.map(t => this.handoverTextOf(t, false, teammates))].join(Resources.transcriptSeparator);
   }
 
   public async compactedAsync(reply: Message, continued: Message | null): Promise<boolean> {
@@ -350,13 +354,28 @@ export class ParticipantContext {
 
   private static summaryOf(chat: readonly Message[], teammateId: string | null, summary: ChatSummary): HandoverSummary | null {
     const point = ParticipantContext.pointOf(chat, teammateId);
-    return Object.isUndefined(point) ? null : new HandoverSummary(summary.text, point.sequence - 1, summary.author, summary.isCompaction);
+    return Object.isUndefined(point) ? null : new HandoverSummary(summary.text, ParticipantContext.throughOf(point), summary.author, summary.isCompaction);
+  }
+
+  private static ownSummaryOf(point: Message | undefined): HandoverSummary | null {
+    const text = point?.details.map(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.summaryField)).find(t => Object.isString(t));
+    return Object.isUndefined(point) || !Object.isString(text) ? null : new HandoverSummary(text, ParticipantContext.throughOf(point), null, true);
   }
 
   private static pointOf(chat: readonly Message[], teammateId: string | null): Message | undefined {
-    return chat.findLast(t => (t.teammateId === teammateId || ParticipantContext.isOwnCompactionOf(t, teammateId))
+    return chat.findLast(t => ((t.author === MessageAuthor.Provider && t.teammateId === teammateId) || ParticipantContext.isOwnCompactionOf(t, teammateId))
       && t.details.some(d => d.kind === DetailKind.Note && Object.isNull(d.parentSequence)
         && ParticipantContext.fieldOf(d.payload, Resources.compactionField) === true));
+  }
+
+  private static throughOf(point: Message): number {
+    const through = point.details.map(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.throughSequenceField)).find(t => Object.isNumber(t));
+    return Object.isNumber(through) ? through : point.sequence - 1;
+  }
+
+  private static sinceOf(chat: readonly Message[], point: Message): readonly Message[] {
+    const through = ParticipantContext.throughOf(point);
+    return chat.filter(t => t.sequence > through && t.id !== point.id);
   }
 
   private static isOwnCompactionOf(message: Message, teammateId: string | null): boolean {

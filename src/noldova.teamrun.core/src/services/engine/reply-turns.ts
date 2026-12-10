@@ -8,8 +8,9 @@
 
 import { randomBytes } from "node:crypto";
 
-import { type ChatMember, ChatMemberParams, DetailKind, Event, EventName, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
-  PermissionDetailKind, PermissionPayload, PermissionRisk, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
+import type { JsonValue } from "@noldova/context.json";
+import { ChatMemberParams, DetailKind, Event, EventName, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
+  PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -108,7 +109,7 @@ export class ReplyTurns {
 
   public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
     const reply = item.message;
-    await this.ownCompactions.settledAsync(reply.chatId, reply.teammateId);
+    await this.ownCompactions.settledAsync(reply.chatId, reply.teammateId, item.run.signal);
     const chat = await this.requireChatAsync(reply.chatId);
     const member = Object.isNull(reply.teammateId) ? null
       : await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId));
@@ -155,8 +156,11 @@ export class ReplyTurns {
         await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
       else if (compacts && Object.isNull(resume))
         await run.answerAsync(Resources.nothingToCompact, moved, early);
-      else if (ownCompact)
-        await run.answerAsync(await this.compactNowAsync(item, member, requested, folder, resume, context), moved, early);
+      else if (ownCompact && !Object.isNull(item.provider) && !Object.isNull(resume)) {
+        if (!await this.compactNowAsync(item, item.provider, requested, folder, resume, context,
+          (text, payload) => run.answerAsync(text, moved, early, payload)))
+          await run.endStoppedAsync();
+      }
       else {
         const adapter = this.registry.get(requested.kind);
         const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
@@ -190,7 +194,7 @@ export class ReplyTurns {
           await this.replySustain.noteLimitAsync(item.provider, run);
           this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
           if (!compacts)
-            await this.ownCompactions.afterTurnAsync(reply, member, item.provider, requested, folder.path, context);
+            this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
         finally {
           await this.childRuns.forgetChildrenAsync(item);
@@ -243,11 +247,11 @@ export class ReplyTurns {
       this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
   }
 
-  private async compactNowAsync(item: ReplyWork, member: ChatMember | null, requested: RequestedSettings, folder: WorkFolder, session: string | null,
-    context: ParticipantContext): Promise<string> {
-    const provider = item.provider;
-    return Object.isNull(member) || Object.isNull(provider) || Object.isNull(session) ? Resources.nothingToCompact
-      : await this.ownCompactions.compactAsync(item.message, member, provider, requested, folder.path, session, requested.contextWindow, context);
+  private async compactNowAsync(item: ReplyWork, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,
+    context: ParticipantContext, answerAsync: (text: string, payload: JsonValue) => Promise<void>): Promise<boolean> {
+    const window = await this.messages.findWindowTokensAsync(provider.id, requested.model) ?? requested.contextWindow;
+    return await this.ownCompactions.compactAsync(item.message, item.trigger.id, provider, requested, folder.path, session, window, context,
+      item.run.signal, answerAsync);
   }
 
   private async isAwaitedAsync(reply: Message): Promise<boolean> {

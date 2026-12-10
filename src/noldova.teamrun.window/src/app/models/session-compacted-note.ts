@@ -11,19 +11,19 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 export class SessionCompactedNote {
-  public constructor(public readonly teammateName: string | null, public readonly summary: string, public readonly createdAt: string) {
+  public constructor(public readonly chatId: string, public readonly messageId: string, public readonly teammateName: string | null,
+    public readonly summary: string | null, public readonly text: string, public readonly createdAt: string, public readonly throughAt: string | null) {
   }
 
   public static of(message: Message): SessionCompactedNote | null {
-    if (message.author !== MessageAuthor.TeamRun)
+    if (message.author === MessageAuthor.User)
       return null;
     for (const detail of message.details) {
       const payload = SessionCompactedNote.objectOf(detail.payload);
-      if (detail.kind !== DetailKind.Note || Object.isNull(payload) || payload[ProtocolResources.sourceField] !== ProtocolResources.sessionCompactedSource)
-        continue;
-      const summary = SessionCompactedNote.textOf(payload[ProtocolResources.summaryField]);
-      if (!Object.isNull(summary))
-        return new SessionCompactedNote(SessionCompactedNote.textOf(payload[ProtocolResources.teammateNameField]), summary, message.createdAt);
+      if (detail.kind === DetailKind.Note && !Object.isNull(payload) && payload[ProtocolResources.sourceField] === ProtocolResources.sessionCompactedSource)
+        return new SessionCompactedNote(message.chatId, message.id, SessionCompactedNote.textOf(payload[ProtocolResources.teammateNameField]),
+          SessionCompactedNote.textOf(payload[ProtocolResources.summaryField]), detail.text, message.createdAt,
+          SessionCompactedNote.textOf(payload[ProtocolResources.throughAtField]));
     }
     return null;
   }

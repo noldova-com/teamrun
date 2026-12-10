@@ -34,6 +34,8 @@ import type { ChatWakes } from "./chat-wakes.js";
 import type { ChildRuns } from "./child-runs.js";
 import type { EngineServices } from "./engine-services.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
+import type { OwnCompactions } from "./own-compactions.js";
+import { ParticipantContext } from "./participant-context.js";
 import type { TurnState } from "./turn-state.js";
 
 export class WakeTurns {
@@ -51,6 +53,7 @@ export class WakeTurns {
   private readonly readIdleCompaction: () => boolean;
   private readonly wakes: ChatWakes;
   private readonly readTurnLimit: () => number;
+  private readonly ownCompactions: OwnCompactions;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -68,7 +71,7 @@ export class WakeTurns {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
-    readTurnLimit: () => number) {
+    readTurnLimit: () => number, ownCompactions: OwnCompactions) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -83,6 +86,7 @@ export class WakeTurns {
     this.readIdleCompaction = readIdleCompaction;
     this.wakes = wakes;
     this.readTurnLimit = readTurnLimit;
+    this.ownCompactions = ownCompactions;
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
@@ -203,6 +207,7 @@ export class WakeTurns {
     try {
       await wake.useToolsAsync(tools);
       await run.followAsync(wake);
+      this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, new ParticipantContext(this.messages, this.teammates, this.chats));
     }
     finally {
       try {

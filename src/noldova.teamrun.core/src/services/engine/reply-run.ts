@@ -269,11 +269,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.finished = true;
   }
 
-  public async answerAsync(note: string, moved: string | null = null, early: number | null = null): Promise<void> {
+  public async answerAsync(note: string, moved: string | null = null, early: number | null = null, payload: JsonValue = null): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
     await this.noteMovedAsync(moved, { source: Resources.sustainSource }, early);
-    await this.appendDetailAsync(DetailKind.Note, note, null);
+    await this.appendDetailAsync(DetailKind.Note, note, payload);
     await this.updateAsync(this.message.withStatus(MessageStatus.Completed, ReplyRun.now()));
     this.finished = true;
     this.run.close();

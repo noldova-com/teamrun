@@ -3680,12 +3680,14 @@ export declare class Resources {
   public static readonly textColumn: string;
   public static readonly summarySessionsDirectoryName: string;
   public static readonly ownSummaryTimeout: number;
-  public static readonly ownCompactionShare: number;
+  public static readonly ownCompactionHeadroomShare: number;
   public static readonly ownCompactionReserve: number;
   public static readonly ownCompactionKeptTokens: number;
   public static readonly ownCompactionKeptDivisor: number;
   public static readonly charactersPerToken: number;
   public static readonly ownCompactionUnanswered: string;
+  public static readonly ownCompactionNoRoom: string;
+  public static readonly ownCompactionWaitLimit: number;
   public static readonly summaryTurnNotDeniable: string;
   public static readonly titleTurnNotDeniable: string;
   /**
@@ -6023,6 +6025,7 @@ export declare class Resources {
   public static formatOwnCompactionSummary(summary: string): string;
   public static formatOwnCompaction(name: string | null): string;
   public static formatOwnCompactionFailed(name: string | null, reason: string): string;
+  public static formatOwnCompactionUnposted(chatId: string, reason: string): string;
   public static formatOwnCompactionUnsupported(kind: string): string;
 
   /**

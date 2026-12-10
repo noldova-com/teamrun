@@ -218,6 +218,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly lastingWorks: LastingWorks;
   private readonly organizationChats: OrganizationChats;
   private readonly summaries: HandoverSummaries;
+  private readonly ownCompactions: OwnCompactions;
   private readonly replyStops: ReplyStops;
   private readonly replySustain: ReplySustain;
   private readonly replyTurns: ReplyTurns;
@@ -364,11 +365,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
+    this.ownCompactions = new OwnCompactions(messages, registry, this.summaries, events, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
-      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction,
-      new OwnCompactions(messages, registry, this.summaries, events, log));
+      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
-      readTurnLimit);
+      readTurnLimit, this.ownCompactions);
   }
 
   public get activeRunCount(): number {
@@ -553,6 +554,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.messages.insertAsync(message, transaction);
       return message;
     });
+    this.ownCompactions.forget(params.chatId);
     this.events.publish(new Event(EventName.MessageCreated, divider.toJson()));
     return divider;
   }
@@ -689,6 +691,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
+    this.ownCompactions.forget(params.chatId);
     return this.keptSessions.rewindAsync(params);
   }
 
@@ -773,6 +776,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.chosenModes.delete(chatId);
       this.replyHops.delete(chatId);
       this.keptSessions.forget(chatId);
+      this.ownCompactions.forget(chatId);
     }
     this.sharedFailures.forget(chatIds);
     this.stoppedCommands.forget(chatIds);
@@ -831,6 +835,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     await Promise.all([...this.completions.values()]);
     while (this.background.size > 0)
       await Promise.all([...this.background]);
+    await this.ownCompactions.idleAsync();
   }
 
   public askPermissionAsync(session: string, module: string, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
@@ -860,6 +865,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       run.cancel();
     await this.titles.shutdown();
     await this.childRuns.stopAllAsync();
+    await this.ownCompactions.stopAllAsync();
     await this.waitForIdle();
   }
 

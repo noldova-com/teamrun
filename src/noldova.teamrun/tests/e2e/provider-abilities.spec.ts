@@ -14,7 +14,7 @@ import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 const ABILITIES_PAGE: string = "What each provider can do";
 const OTHER_PAGE: string = "Appearance";
 const PROVIDER: string = "Provider";
-const ABILITY_COUNT: number = 43;
+const ABILITY_COUNT: number = 44;
 const BUILT_IN_PROVIDERS: readonly string[] = ["Claude Code", "Codex", "GitHub Copilot", "Grok", "OpenCode", "Cursor", "Antigravity", "Pi", "fx", "Muse Code", "Local models"];
 const CENTRE_TOLERANCE_REM: number = 0.5;
 const WINDOW_MINIMUM: { readonly width: number; readonly height: number } = { width: 640, height: 720 };
