@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, type WritableSignal, signal } from "@angular/core";
+import { computed, type Signal, type WritableSignal, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -62,6 +62,11 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
 
   public static of(context: IWindowPartContext): GitHubReferenceSource | null {
     return GitHubReferenceSource.sources.get(context) ?? null;
+  }
+
+  public static readerOf(context: IWindowPartContext, folder: () => string | null): Signal<ILinkReferenceSource | null> {
+    const source = GitHubReferenceSource.of(context);
+    return computed(() => Object.isNull(source) ? null : source.readerFor(source.homeOf(folder())()));
   }
 
   public static release(context: IWindowPartContext): void {
