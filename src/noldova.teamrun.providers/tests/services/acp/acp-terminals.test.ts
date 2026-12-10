@@ -7,7 +7,7 @@
  */
 
 import { once } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { JsonReader } from "@noldova/context.json";
@@ -147,5 +147,41 @@ export class AcpTerminalsTests {
 
     Assert.areEqual(JSON.stringify([[`${path.join(bin, "git")}.exe`], -32602, Resources.formatCommandNotOnPath("git")]),
       JSON.stringify([starts, refused.code, refused.message]));
+  }
+
+  @TestMethod
+  public async answersARequestWithAMalformedFieldAsInvalidParams(): Promise<void> {
+    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endOwnTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
+      endLeftovers: () => Promise.resolve() };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => new StartedProcess(), readEnvironmentAsync: own => Promise.resolve(own) },
+      new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
+    terminals.begin("s", () => undefined, () => undefined);
+
+    const refused = await Promise.all([{ sessionId: 7, command: "node" }, { sessionId: "s", command: 7 }, { sessionId: "s", terminalId: [] }].map((params, index) =>
+      Assert.throwsAsync(() => terminals.request(index === 2 ? "terminal/output" : "terminal/create", JsonReader.fromValue(params)), AcpRequestException)));
+
+    Assert.areEqual(JSON.stringify([-32602, -32602, -32602]), JSON.stringify(refused.map(t => t.code)));
+  }
+
+  @TestMethod
+  public async refusesAFolderInsideTheChatsFolderThatLinksOutsideIt(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using outside = new TemporaryDirectory();
+    const inner = directory.resolve("inner");
+    const link = directory.resolve("link");
+    mkdirSync(inner);
+    symlinkSync(outside.path, link, "junction");
+    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endOwnTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
+      endLeftovers: () => Promise.resolve() };
+    const starts: string[] = [];
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: (_command, _environment, folder) => { starts.push(folder ?? ""); return new StartedProcess(); },
+      readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(), directory.path, () => ({}), null, tree, "linux");
+    terminals.begin("s", () => undefined, () => undefined);
+
+    await terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node", cwd: inner }));
+    const refused = await Assert.throwsAsync(() => terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node", cwd: link })),
+      AcpRequestException);
+
+    Assert.areEqual(JSON.stringify([[inner], -32602, Resources.formatAcpTerminalOutside("Agent", link)]), JSON.stringify([starts, refused.code, refused.message]));
   }
 }
