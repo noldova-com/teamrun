@@ -62,7 +62,8 @@ describe("DocsSearchIndex", () => {
   it("finds a page by its title or its menu group's name first, then by its second- or third-level headings, whatever the case", () => {
     const start = DocsCatalog.pages.filter(t => t.group === DocsGroup.Start).map(t => t.title);
 
-    expect(DocsSearchIndex.catalog.search(" Install ").slice(0, 2).map(t => [t.page.title, t.heading])).toEqual([["Install", null], ["Providers and sign-in", "When you install it yourself"]]);
+    expect(DocsSearchIndex.catalog.search(" Install ").slice(0, 2).map(t => [t.page.title, t.heading]))
+      .toEqual([["Install", null], ["Providers and sign-in", "When you install it yourself"]]);
     expect(DocsSearchIndex.catalog.search("START").slice(0, start.length).map(t => t.page.title)).toEqual(start);
   });
 });

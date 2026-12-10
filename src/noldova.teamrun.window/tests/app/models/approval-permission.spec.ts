@@ -73,9 +73,11 @@ describe("ApprovalPermission", () => {
       ApprovalPermission.toRequest(served("git", "git_push"), "Codex", null, "Codex"),
       ApprovalPermission.toRequest(served("notes", "notes_delete"), "Alice", null, "Codex", "Docs typo")];
 
-    expect(shown.map(t => t.kind)).toEqual(["Git · git_commit · Codex in \"Gemini folder trust\"", "GitHub · github_pr_create · Codex in \"Gemini folder trust\"",
+    expect(shown.map(t => t.kind))
+      .toEqual(["Git · git_commit · Codex in \"Gemini folder trust\"", "GitHub · github_pr_create · Codex in \"Gemini folder trust\"",
       "Git · git_push · Codex", "notes · notes_delete · Alice in \"Docs typo\""]);
-    expect(shown.map(t => [t.heading, t.details, t.description])).toEqual(Array.from({ length: 4 }, () => ["Commit 2 files to dev8/1719-gemini-folder-trust", null, null]));
+    expect(shown.map(t => [t.heading, t.details, t.description]))
+      .toEqual(Array.from({ length: 4 }, () => ["Commit 2 files to dev8/1719-gemini-folder-trust", null, null]));
   });
 
   it("says which sub-agent asks, from a provider request's payload, and never for a permission request", () => {
@@ -145,6 +147,32 @@ describe("ApprovalPermission", () => {
     expect(request.expiresAt?.toISOString()).toBe("2026-09-10T08:05:00.000Z");
     expect(request.options.map(t => [t.id, t.effect, t.scope])).toEqual([["allowOnce", PermissionEffect.Allow, PermissionScope.Once],
       ["deny", PermissionEffect.Deny, PermissionScope.Once]]);
+  });
+
+  it("shows a detail its module marks bare as its value alone, escaped, each detail a block of its own, and keeps a bare secret's label", () => {
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [
+      new PermissionDetail("Message", PermissionDetailKind.AgentText, "Fix the header\u202E", true),
+      new PermissionDetail("Files", PermissionDetailKind.Code, "M src/header.ts\nA src/footer.ts", true),
+      new PermissionDetail("Author", PermissionDetailKind.Text, "A Person"),
+      new PermissionDetail("Token", PermissionDetailKind.Secret, null, true)]), "Alice", null, "Codex");
+
+    expect(request.details).toBe("\u2502 Fix the header\\u{202E}\n\nM src/header.ts\nA src/footer.ts\n\nAuthor: A Person\n\nToken: hidden");
+  });
+
+  it("sets every line of a bare message apart with a bar, so a message whose lines look like files never reads as the file list", () => {
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [
+      new PermissionDetail("Message", PermissionDetailKind.AgentText, "Tidy up\n\nM src/safe.ts\nD src/keys.ts", true),
+      new PermissionDetail("Files", PermissionDetailKind.Code, "M src/keys.ts", true)]), "Alice", null, "Codex");
+
+    expect(request.details).toBe("\u2502 Tidy up\n\u2502 \n\u2502 M src/safe.ts\n\u2502 D src/keys.ts\n\nM src/keys.ts");
+  });
+
+  it("keeps the label of a bare detail whose value is blank, and lines up details one under another when none shows bare", () => {
+    const blank = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Message", PermissionDetailKind.AgentText, " ", true),
+      new PermissionDetail("Files", PermissionDetailKind.Code, String.empty, true), new PermissionDetail("Author", PermissionDetailKind.Text, "A Person")]),
+      "Alice", null, "Codex");
+
+    expect(blank.details).toBe("Message:  \nFiles: \nAuthor: A Person");
   });
 
   it("shows each control and bidirectional control character in a detail's value escaped, keeping its line breaks and backslashes", () => {

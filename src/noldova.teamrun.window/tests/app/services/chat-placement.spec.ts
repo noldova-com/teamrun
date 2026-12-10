@@ -9,7 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { ChatFolderAttachParams, Conversation, ConversationIdParams, ConversationMoveParams, MethodName, ProjectOpenParams } from "@noldova/teamrun.protocol";
+import { ChatFolderAttachParams, Chat, ChatIdParams, ChatMoveParams, MethodName, ProjectOpenParams } from "@noldova/teamrun.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
 import { ChatPlacement } from "../../../src/app/services/chat-placement";
@@ -21,7 +21,7 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("ChatPlacement", () => {
-  const loose = new Conversation("c1", null, "First", SampleData.timestamp, SampleData.timestamp);
+  const loose = new Chat("c1", null, "First", SampleData.timestamp, SampleData.timestamp);
   let context: FakeWindowPartContext;
   let placement: ChatPlacement;
   let files: number | null;
@@ -29,8 +29,8 @@ describe("ChatPlacement", () => {
   beforeEach(async () => {
     files = 0;
     context = SampleData.createContext()
-      .answer(MethodName.ConversationFolderCount, () => files)
-      .answer(MethodName.ConversationMove, t => SampleData.conversation.withProjectId(ConversationMoveParams.fromJson(t).projectId, SampleData.timestamp).toJson())
+      .answer(MethodName.ChatFolderCount, () => files)
+      .answer(MethodName.ChatMove, t => SampleData.conversation.withProjectId(ChatMoveParams.fromJson(t).projectId, SampleData.timestamp).toJson())
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson())
       .answer(MethodName.ChatFolderAttach, t => SampleData.conversation.withAttachedFolder(ChatFolderAttachParams.fromJson(t).folder, SampleData.timestamp).toJson())
       .answer(MethodName.ChatFolderDetach, () => SampleData.conversation.toJson())
@@ -50,8 +50,8 @@ describe("ChatPlacement", () => {
   it("moves a chat that has a project into another without counting or asking", async () => {
     await placement.moveToProject(SampleData.conversation, SampleData.otherProject);
 
-    expect([context.count(MethodName.ConversationFolderCount), ConversationMoveParams.fromJson(context.parametersOf(MethodName.ConversationMove)),
-      ConfirmDialogPart.isOpen]).toEqual([0, new ConversationMoveParams("c1", "p2"), false]);
+    expect([context.count(MethodName.ChatFolderCount), ChatMoveParams.fromJson(context.parametersOf(MethodName.ChatMove)),
+      ConfirmDialogPart.isOpen]).toEqual([0, new ChatMoveParams("c1", "p2"), false]);
   });
 
   it("asks before moving a loose chat with files, naming the count and project, and moves once confirmed", async () => {
@@ -59,11 +59,11 @@ describe("ChatPlacement", () => {
     const moving = placement.moveToProject(loose, SampleData.otherProject);
     const dialog = await ConfirmDialogPart.openedAsync();
     const asked = [dialog.title, dialog.text.includes(Resources.formatMoveText(3, "other")), dialog.confirmLabel, dialog.isOpenedOnCancel,
-      context.count(MethodName.ConversationMove)];
+      context.count(MethodName.ChatMove)];
 
     await moving;
     await ConfirmDialogPart.answerAsync(true);
-    await Wait.until(() => expect(context.count(MethodName.ConversationMove)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.ChatMove)).toBe(1));
 
     expect(asked).toEqual([Resources.moveTitle, true, Resources.moveConfirmLabel, true, 0]);
   });
@@ -73,22 +73,22 @@ describe("ChatPlacement", () => {
     await placement.moveToProject(loose, SampleData.otherProject);
     await ConfirmDialogPart.openedAsync();
     await ConfirmDialogPart.answerAsync(false);
-    context.fail(MethodName.ConversationFolderCount, "Not readable");
+    context.fail(MethodName.ChatFolderCount, "Not readable");
 
     await placement.moveToProject(loose, SampleData.otherProject);
 
-    expect([context.count(MethodName.ConversationMove), ConfirmDialogPart.isOpen]).toEqual([0, false]);
+    expect([context.count(MethodName.ChatMove), ConfirmDialogPart.isOpen]).toEqual([0, false]);
   });
 
   it("opens a chosen folder as a project and moves the chat there, and does nothing when no folder is chosen", async () => {
     await placement.moveToFolder(SampleData.conversation);
-    const unchosen = [context.count(MethodName.ProjectOpen), context.count(MethodName.ConversationMove)];
+    const unchosen = [context.count(MethodName.ProjectOpen), context.count(MethodName.ChatMove)];
     context.chosenFolder = "D:\\other";
 
     await placement.moveToFolder(SampleData.conversation);
 
     expect([unchosen, ProjectOpenParams.fromJson(context.parametersOf(MethodName.ProjectOpen)).rootPath,
-      ConversationMoveParams.fromJson(context.parametersOf(MethodName.ConversationMove))]).toEqual([[0, 0], "D:\\other", new ConversationMoveParams("c1", "p2")]);
+      ChatMoveParams.fromJson(context.parametersOf(MethodName.ChatMove))]).toEqual([[0, 0], "D:\\other", new ChatMoveParams("c1", "p2")]);
   });
 
   it("leaves the chat where it is when the chosen folder can't be opened as a project", async () => {
@@ -97,7 +97,7 @@ describe("ChatPlacement", () => {
 
     await placement.moveToFolder(SampleData.conversation);
 
-    expect([context.count(MethodName.ProjectOpen), context.count(MethodName.ConversationMove)]).toEqual([1, 0]);
+    expect([context.count(MethodName.ProjectOpen), context.count(MethodName.ChatMove)]).toEqual([1, 0]);
   });
 
   it("attaches a chosen folder at once to a chat with none, and asks before replacing one", async () => {
@@ -119,7 +119,7 @@ describe("ChatPlacement", () => {
     await placement.attachFolder(SampleData.conversation);
     await placement.detachFolder(SampleData.conversation);
 
-    expect([context.count(MethodName.ChatFolderAttach), ConversationIdParams.fromJson(context.parametersOf(MethodName.ChatFolderDetach)).conversationId])
+    expect([context.count(MethodName.ChatFolderAttach), ChatIdParams.fromJson(context.parametersOf(MethodName.ChatFolderDetach)).chatId])
       .toEqual([0, "c1"]);
   });
 

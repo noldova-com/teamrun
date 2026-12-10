@@ -51,9 +51,11 @@ describe("TreeFlowLines", () => {
     const nodes = TreeFlowLines.nodesIn(container);
     const lines = (key: string): string[] => (nodes.get(key)?.uplink ?? []).map(t => `${t.x},${t.y}`);
 
-    expect([...nodes.keys()]).toEqual(["you", "leader", "member", "report", "lonely", "loose", "outside", "kidless", "kidReport", "second", "nested", "under", "aside"]);
+    expect([...nodes.keys()])
+      .toEqual(["you", "leader", "member", "report", "lonely", "loose", "outside", "kidless", "kidReport", "second", "nested", "under", "aside"]);
     expect([nodes.get("you")?.parentKey, nodes.get("member")?.parentKey, nodes.get("leader")?.box]).toEqual([null, "leader", new FlowBox(60, 30, 100, 40)]);
-    expect(["leader", "member", "report"].map(lines)).toEqual([["101,30", "101,10"], ["100,100", "100,92", "95,92", "95,80"], ["250,50", "250,20", "290,20", "290,0"]]);
+    expect(["leader", "member", "report"].map(lines))
+      .toEqual([["101,30", "101,10"], ["100,100", "100,92", "95,92", "95,80"], ["250,50", "250,20", "290,20", "290,0"]]);
     expect(["you", "lonely", "loose", "outside", "kidless"].map(lines)).toEqual([[], [], [], [], []]);
     expect(lines("kidReport")).toEqual(["330,144", "330,132", "290,132", "290,120"]);
   });

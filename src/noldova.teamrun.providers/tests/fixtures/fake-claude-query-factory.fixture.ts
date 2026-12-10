@@ -20,6 +20,7 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
   public next: FakeClaudeQuery = new FakeClaudeQuery([]);
   public readonly queued: FakeClaudeQuery[] = [];
   public repeat: (() => FakeClaudeQuery) | null = null;
+  public startError: Error | null = null;
 
   public get lastOptions(): Options | undefined {
     return this.optionsList.at(-1);
@@ -37,6 +38,8 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
     this.prompts.push(prompt);
     this.optionsList.push(options);
     this.origins.push(origin);
+    if (!Object.isNull(this.startError))
+      throw this.startError;
     this.next = this.queued.shift() ?? new FakeClaudeQuery([]);
 
     return query;

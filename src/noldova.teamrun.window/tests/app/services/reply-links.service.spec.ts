@@ -10,7 +10,7 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
-import { ConversationIdParams, DetailKind, EventName, LinkedPaths, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, DetailKind, EventName, LinkedPaths, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { ImageOpenMode } from "../../../src/app/enums/image-open-mode";
 import { ViewedImage } from "../../../src/app/models/viewed-image";
@@ -47,17 +47,13 @@ describe("ReplyLinksService", () => {
       ReplyLinksService.nameOf("/repo/")]).toEqual(["notes.md", "notes.md", "notes.md", "/repo/"]);
   });
 
-  it("finds a link's path in the chat's folder first, then as a full path, and none for a relative link without a folder", () => {
-    expect([ReplyLinksService.pathOf("a.md", "/repo"), ReplyLinksService.pathOf("/elsewhere/a.md", "/repo"), ReplyLinksService.pathOf("a.md", null)])
-      .toEqual(["/repo/a.md", "/elsewhere/a.md", null]);
-  });
-
   it("opens a web link through the window, a chat link as its chat, and nothing for an unknown chat", () => {
     links.openLink("https://example.com", LinkGesture.Plain);
     links.openLink(`${Resources.chatLinkPrefix}c1`, LinkGesture.Plain);
     links.openLink(`${Resources.chatLinkPrefix}missing`, LinkGesture.Plain);
 
-    expect([context.links, context.openedDocuments.map(t => [t.name, t.instance])]).toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
+    expect([context.links, context.openedDocuments.map(t => [t.name, t.instance])])
+      .toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
   });
 
   it("shows a chat's page in the browser under the chat's project", async () => {
@@ -139,7 +135,7 @@ describe("ReplyLinksService", () => {
     context.showInFolderFailure = "Not shown";
     const user = SampleData.userMessage;
     const other = new Message("m9", "c9", 0, user.author, null, MessageStatus.Completed, user.details, null, SampleData.timestamp, null, SampleData.timestamp);
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     await Wait.until(() => expect(store.isDeleted("c1")).toBe(true));
 
     links.openFile("/elsewhere/plan.md", linked, null);

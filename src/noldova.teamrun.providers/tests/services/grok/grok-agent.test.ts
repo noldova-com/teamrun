@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
@@ -133,15 +133,18 @@ export class GrokAgentTests {
     const person = directory.resolve("person");
     const environment = { HOME: person, USERPROFILE: person, PATH: "bin", XAI_API_KEY: "fixture", GROK_MEMORY: "1", GROK_CLAUDE_MCPS_ENABLED: "1",
       OPENAI_API_KEY: "fixture", COPILOT_HOME: "fixture", GIT_ASKPASS: "fixture", XAUTHORITY: "fixture" };
-    const agent = new GrokAgent(new ProcessCommand("grok", []), environment, directory.resolve("profile"));
+    const agent = new GrokAgent(new ProcessCommand("grok", []), environment, directory.resolve("profile"), undefined, undefined, undefined,
+      directory.resolve("launch"));
 
     const launch = agent.launch(null, new RequestedSettings("grok", null, null));
+    const inChat = agent.launch(null, new RequestedSettings("grok", null, null), directory.resolve("chat"));
     const moved = new GrokAgent(new ProcessCommand("grok", []), { ...environment, GROK_HOME: directory.resolve("moved") }, directory.resolve("profile"))
       .launch(null, new RequestedSettings("grok", null, null));
 
     Assert.areEqual(JSON.stringify({ ...environment, GROK_HOME: join(person, ".grok"), GROK_FOLDER_TRUST: "1", OPENAI_API_KEY: undefined, COPILOT_HOME: undefined,
       GIT_ASKPASS: undefined }), JSON.stringify(launch.environment));
-    Assert.areEqual(person, launch.directory);
+    Assert.areEqual(JSON.stringify([directory.resolve("launch"), directory.resolve("chat")]), JSON.stringify([launch.directory, inChat.directory]));
+    Assert.isTrue(existsSync(directory.resolve("launch")));
     Assert.areEqual(directory.resolve("moved"), moved.environment[Resources.grokHomeVariable]);
     Assert.areEqual(join(person, ".grok"), agent.descriptor.profile?.usualFolder);
     Assert.areEqual(JSON.stringify([join(person, ".grok"), directory.resolve("profile")]), JSON.stringify(agent.descriptor.profile?.personFolders));

@@ -10,11 +10,11 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type ChatPlace, type ChatPlaceParams, ChatResponder, type Conversation, ConversationCreateParams, ConversationResponderParams, ErrorCode, Event,
-  EventName, type Organization, OrganizationChat, OrganizationNodeKind, OrganizationParent, type OrganizationReportParams, Resources as ProtocolResources,
-  type Teammate } from "@noldova/teamrun.protocol";
+import { type ChatPlace, type ChatPlaceParams, ChatResponder, type Chat, ChatCreateParams, ChatResponderParams, type Department,
+  ErrorCode, Event, EventName, type Organization, OrganizationChat, OrganizationNodeKind, OrganizationParent, type OrganizationReportParams,
+  Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
@@ -27,7 +27,7 @@ import type { EngineServices } from "./engine-services.js";
 
 export class OrganizationChats {
   private readonly context: DatabaseContext;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly teammates: ITeammatesService;
   private readonly events: IEventSink;
   private readonly organization: OrganizationService;
@@ -35,30 +35,30 @@ export class OrganizationChats {
 
   public constructor(services: EngineServices, callbacks: IEngineCallbacks, organization: OrganizationService) {
     this.context = services.context;
-    this.conversations = services.conversations;
+    this.chats = services.chats;
     this.teammates = services.teammates;
     this.events = services.events;
     this.organization = organization;
     this.requireTeammateAsync = callbacks.requireTeammateAsync;
   }
 
-  public async createChatAsync(params: ConversationCreateParams): Promise<Conversation> {
+  public async createChatAsync(params: ChatCreateParams): Promise<Chat> {
     const place = params.place;
     if (Object.isNull(place))
-      return await this.conversations.createAsync(params);
+      return await this.chats.createAsync(params);
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const people = await this.peopleOfAsync(place, transaction);
-      const conversation = await this.conversations.createAsync(params, transaction, null, people.members);
-      return Object.isNull(people.lead) ? conversation
-        : await this.conversations.setResponderAsync(new ConversationResponderParams(conversation.id, new ChatResponder(people.lead)), transaction);
+      const chat = await this.chats.createAsync(params, transaction, null, people.members);
+      return Object.isNull(people.lead) ? chat
+        : await this.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(people.lead)), transaction);
     });
   }
 
-  public async placeChatAsync(params: ChatPlaceParams): Promise<Conversation> {
+  public async placeChatAsync(params: ChatPlaceParams): Promise<Chat> {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       if (!Object.isNull(params.place))
         await this.peopleOfAsync(params.place, transaction);
-      return await this.conversations.setPlaceAsync(params.chatId, params.place, transaction);
+      return await this.chats.setPlaceAsync(params.chatId, params.place, transaction);
     });
   }
 
@@ -74,15 +74,14 @@ export class OrganizationChats {
         const managerId = organization.managerOf(teammateId);
         const manager = teammates.find(t => t.id === managerId);
         const departmentId = organization.departmentOf(teammateId);
-        const units = organization.departments.filter(t => t.leaderId === teammateId || t.id === departmentId).map(t => ({
-          [ProtocolResources.departmentIdField]: t.id,
-          [ProtocolResources.nameField]: t.name,
-          [Resources.leadsField]: t.leaderId === teammateId
-        }));
+        const units = organization.departments
+          .filter(t => t.leaderId === teammateId || t.id === departmentId || OrganizationChats.unitManagerOf(organization, t) === teammateId)
+          .map(t => OrganizationChats.unitOf(organization, t, teammates, teammateId, departmentId));
         const reports: JsonObject[] = [];
         for (const report of teammates.filter(t => t.id !== teammateId && organization.managerOf(t.id) === teammateId))
-          reports.push(await this.contactAsync(organization, report, transaction));
-        const chats = (await this.conversations.listPlacedAsync(organization.id, transaction))
+          reports.push({ ...await this.contactAsync(organization, report, transaction),
+            [Resources.throughField]: OrganizationChats.throughOf(organization, report.id) });
+        const chats = (await this.chats.listPlacedAsync(organization.id, transaction))
           .filter(t => !Object.isNull(t.place) && t.place.parent.equals(node))
           .map(t => ({ [ProtocolResources.chatIdField]: t.id, [ProtocolResources.titleField]: t.title }));
         places.push({
@@ -112,13 +111,53 @@ export class OrganizationChats {
     const opening = await this.openAsync(new OrganizationChat(organization.id, report.id));
     return {
       [ProtocolResources.organizationIdField]: organization.id,
-      [ProtocolResources.chatIdField]: opening.conversation.id,
+      [ProtocolResources.chatIdField]: opening.chat.id,
       [Resources.madeField]: opening.made
     };
   }
 
-  public async openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation> {
-    return (await this.openAsync(chat)).conversation;
+  public async openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat> {
+    return (await this.openAsync(chat)).chat;
+  }
+
+  private static unitOf(organization: Organization, unit: Department, teammates: readonly Teammate[], teammateId: string,
+    departmentId: string | null): JsonObject {
+    const leader = teammates.find(t => t.id === unit.leaderId);
+    return {
+      [ProtocolResources.departmentIdField]: unit.id,
+      [ProtocolResources.nameField]: unit.name,
+      [ProtocolResources.typeField]: organization.typeOfUnit(unit).name,
+      [Resources.leaderField]: Object.isUndefined(leader) ? null
+        : { [ProtocolResources.teammateIdField]: leader.id, [ProtocolResources.nameField]: leader.name },
+      [Resources.leadsField]: unit.leaderId === teammateId,
+      [Resources.underField]: unit.leaderId !== teammateId && unit.id !== departmentId
+    };
+  }
+
+  private static unitManagerOf(organization: Organization, unit: Department): string | null {
+    for (let current: OrganizationParent | null = unit.parent; !Object.isNull(current); current = organization.parentOf(current)) {
+      if (current.kind === OrganizationNodeKind.Teammate)
+        return String(current.id);
+      const above = OrganizationChats.departmentAt(organization, current);
+      if (!Object.isUndefined(above) && !Object.isNull(above.leaderId))
+        return above.leaderId;
+    }
+    return null;
+  }
+
+  private static throughOf(organization: Organization, teammateId: string): JsonObject | null {
+    let unit = OrganizationChats.departmentAt(organization, organization.parentOf(OrganizationParent.teammate(teammateId)));
+    while (!Object.isUndefined(unit) && unit.leaderId === teammateId)
+      unit = OrganizationChats.departmentAt(organization, organization.parentOf(OrganizationParent.department(unit.id)));
+    return Object.isUndefined(unit) || !Object.isNull(unit.leaderId) ? null
+      : { [ProtocolResources.departmentIdField]: unit.id, [ProtocolResources.nameField]: unit.name };
+  }
+
+  private static departmentAt(organization: Organization, node: OrganizationParent | null): Department | undefined {
+    if (Object.isNull(node) || node.kind !== OrganizationNodeKind.Department)
+      return undefined;
+    const id = String(node.id);
+    return organization.departments.find(t => t.id === id);
   }
 
   private static reportOnPath(organization: Organization, managerId: string, teammateId: string): string | null {
@@ -130,7 +169,7 @@ export class OrganizationChats {
   }
 
   private async contactAsync(organization: Organization, teammate: Teammate, transaction: SqlTransaction): Promise<JsonObject> {
-    const chat = await this.conversations.findOrganizationChatAsync(new OrganizationChat(organization.id, teammate.id), transaction);
+    const chat = await this.chats.findOrganizationChatAsync(new OrganizationChat(organization.id, teammate.id), transaction);
     return {
       [ProtocolResources.teammateIdField]: teammate.id,
       [ProtocolResources.nameField]: teammate.name,
@@ -160,12 +199,12 @@ export class OrganizationChats {
     const opening = await this.context.database.connection.runInTransactionAsync(async transaction => {
       if (Object.isNull(await this.organization.findAsync(chat.organizationId, transaction)))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatOrganizationNotFound(chat.organizationId), [chat.organizationId]);
-      const known = await this.conversations.findOrganizationChatAsync(chat, transaction);
+      const known = await this.chats.findOrganizationChatAsync(chat, transaction);
       if (!Object.isNull(known))
         return new OrganizationChatOpening(known, false);
-      const made = await this.conversations.createAsync(new ConversationCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id),
+      const made = await this.chats.createAsync(new ChatCreateParams(null, Resources.formatOrganizationChatTitle(teammate.name), teammate.id),
         transaction, chat);
-      const answered = await this.conversations.setResponderAsync(new ConversationResponderParams(made.id, new ChatResponder(teammate.id)), transaction);
+      const answered = await this.chats.setResponderAsync(new ChatResponderParams(made.id, new ChatResponder(teammate.id)), transaction);
       return new OrganizationChatOpening(answered, true);
     });
     if (opening.made)

@@ -7,9 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { ConversationMemberParams, DetailKind, Event, EventName, MessageDetail, MessageStatus, type Teammate } from "@noldova/teamrun.protocol";
+import { ChatMemberParams, DetailKind, Event, EventName, MessageDetail, MessageStatus, type Teammate } from "@noldova/teamrun.protocol";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -25,7 +25,7 @@ import type { TurnState } from "./turn-state.js";
 
 export class UsageHandOffs {
   private readonly context: DatabaseContext;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
@@ -41,7 +41,7 @@ export class UsageHandOffs {
   public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, callbacks: IEngineCallbacks, readHopLimit: () => number,
     readTurnLimit: () => number) {
     this.context = services.context;
-    this.conversations = services.conversations;
+    this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
     this.teammates = services.teammates;
@@ -81,12 +81,12 @@ export class UsageHandOffs {
       { source: Resources.usageHandOffSource, [Resources.handedOffField]: !Object.isNull(to) }, now)).withStatus(MessageStatus.Completed, now);
     const { next, member } = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const next = Object.isNull(to) || work.some(t => t.message.teammateId === to.id && t.trigger.id === item.trigger.id) ? null
-        : await this.prepareTeammateReplyAsync(to, item.trigger, await this.messages.nextSequenceAsync(reply.conversationId, transaction), now, item.hop + 1,
+        : await this.prepareTeammateReplyAsync(to, item.trigger, await this.messages.nextSequenceAsync(reply.chatId, transaction), now, item.hop + 1,
           item.turns + 1, item.chain, null, transaction);
-      const joining = Object.isNull(next) || Object.isNull(to) ? null : new ConversationMemberParams(reply.conversationId, to.id);
-      const member = Object.isNull(joining) || !Object.isNull(await this.conversations.findMemberAsync(joining, transaction)) ? null : joining;
+      const joining = Object.isNull(next) || Object.isNull(to) ? null : new ChatMemberParams(reply.chatId, to.id);
+      const member = Object.isNull(joining) || !Object.isNull(await this.chats.findMemberAsync(joining, transaction)) ? null : joining;
       if (!Object.isNull(member))
-        await this.conversations.addMemberAsync(member, transaction);
+        await this.chats.addMemberAsync(member, transaction);
       await this.messages.updateAsync(ended, transaction);
       if (!Object.isNull(next))
         await this.messages.insertAsync(next.message, transaction);

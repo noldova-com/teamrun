@@ -20,7 +20,7 @@ export class SustainAttemptReasonsMigrationTests {
     const builder = new MigrationBuilder();
     migration.apply(builder);
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const connection = host.context.database.connection;
     await connection.executeAsync(new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, chatId) VALUES ('r', 't', 'p', ?)", [chat.id]));
     await connection.executeAsync(new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, chatId, reason) VALUES ('r', 't', 'q', ?, ?)",

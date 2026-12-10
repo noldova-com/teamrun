@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UsageException } from "@noldova/desktop.cli";
-import { ConversationSearchHit, ConversationSearchParams, ConversationSearchResult } from "@noldova/teamrun.protocol";
+import { ChatSearchHit, ChatSearchParams, ChatSearchResult } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -17,23 +17,23 @@ import { SampleData } from "../fixtures/sample-data.fixture.js";
 export class SearchCommandTests {
   @TestMethod
   public async findsChatsByTheirTitleOrAMessageAndSaysWhere(): Promise<void> {
-    const hits = [new ConversationSearchHit("c1", "p1", "Release notes", null, "Release notes", SampleData.time),
-      new ConversationSearchHit("c2", "p2", "Notes", "m4", "…the release notes are ready", SampleData.time, 4)];
+    const hits = [new ChatSearchHit("c1", "p1", "Release notes", null, "Release notes", SampleData.time),
+      new ChatSearchHit("c2", "p2", "Notes", "m4", "…the release notes are ready", SampleData.time, 4)];
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationSearch", () => new ConversationSearchResult(hits).toJson());
+    context.answer("teamrun.chatSearch", () => new ChatSearchResult(hits).toJson());
 
     const result = await context.runAsync("teamrun.search", { text: ["release", "notes"], limit: 5 });
 
     Assert.areEqual("c1  Release notes  in the title\nc2  Notes  #4: …the release notes are ready", result.text);
     Assert.areEqual(JSON.stringify(hits.map(t => t.toJson())), JSON.stringify(result.value));
-    const params = ConversationSearchParams.fromJson(context.payloadsOf("teamrun.conversationSearch")[0]);
+    const params = ChatSearchParams.fromJson(context.payloadsOf("teamrun.chatSearch")[0]);
     Assert.areEqual("release notes 5", `${params.query} ${params.limit}`);
   }
 
   @TestMethod
   public async printsNoneWhenNoChatHoldsTheText(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationSearch", () => new ConversationSearchResult([]).toJson());
+    context.answer("teamrun.chatSearch", () => new ChatSearchResult([]).toJson());
 
     const result = await context.runAsync("teamrun.search", { text: ["missing"], limit: 20 });
 

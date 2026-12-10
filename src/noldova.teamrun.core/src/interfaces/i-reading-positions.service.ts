@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ConversationPosition, ReadingPositionSaveParams } from "@noldova/teamrun.protocol";
+import type { ChatPosition, ReadingPositionSaveParams } from "@noldova/teamrun.protocol";
 
 export interface IReadingPositionsService {
-  listAsync(): Promise<readonly ConversationPosition[]>;
+  listAsync(): Promise<readonly ChatPosition[]>;
   saveAsync(params: ReadingPositionSaveParams): Promise<void>;
 }

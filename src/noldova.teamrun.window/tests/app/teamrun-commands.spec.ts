@@ -11,13 +11,13 @@ import { windowPart } from "@noldova/browser.window";
 import type { CommandContribution } from "@noldova/desktop.window";
 import {
   AuthStatus,
-  Conversation,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationResponder,
-  ConversationResponderParams,
-  ConversationMember,
-  ConversationMemberParams,
+  Chat,
+  ChatIdParams,
+  ChatListParams,
+  ChatResponder,
+  ChatResponderParams,
+  ChatMember,
+  ChatMemberParams,
   DataFolder,
   ErrorCode,
   EventName,
@@ -47,7 +47,7 @@ import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 
 describe("TeamRun's commands", () => {
-  const older = new Conversation("c2", "p1", "Second", "2026-09-09T08:00:00.000Z", "2026-09-09T08:00:00.000Z");
+  const older = new Chat("c2", "p1", "Second", "2026-09-09T08:00:00.000Z", "2026-09-09T08:00:00.000Z");
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
 
@@ -65,7 +65,7 @@ describe("TeamRun's commands", () => {
     await Wait.until(() => expect(store.isBusy()).toBe(false));
   };
   const withConversations = (t: FakeWindowPartContext): void => {
-    t.answer(MethodName.ConversationList, u => ConversationListParams.fromJson(u).projectId === "p1" ? [SampleData.conversation.toJson(), older.toJson()] : []);
+    t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === "p1" ? [SampleData.conversation.toJson(), older.toJson()] : []);
   };
 
   afterEach(() => {
@@ -76,32 +76,32 @@ describe("TeamRun's commands", () => {
     const pilot = new Teammate("pilot", "Pilot", null, "copilot-1", Harness.Provider, null, null, "t", "t");
     const providerOf = (id: string, kind: string, enabled: boolean): Provider =>
       new Provider(id, kind, "Work", `D:\\profiles\\${kind}`, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, enabled);
-    const keptOf = async (responder: ConversationResponder | null, providers: readonly Provider[]): Promise<ConversationResponderParams[]> => {
-      const empty = new Conversation("c9", null, Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp).withResponder(responder);
-      const members: ConversationMember[] = [];
-      await load(t => t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [empty.toJson()] : [])
-        .answer(MethodName.ConversationListEmpty, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [empty.toJson()] : [])
-        .answer(MethodName.ConversationTouch, () => SampleData.touched(empty).toJson())
+    const keptOf = async (responder: ChatResponder | null, providers: readonly Provider[]): Promise<ChatResponderParams[]> => {
+      const empty = new Chat("c9", null, Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp).withResponder(responder);
+      const members: ChatMember[] = [];
+      await load(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [empty.toJson()] : [])
+        .answer(MethodName.ChatListEmpty, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [empty.toJson()] : [])
+        .answer(MethodName.ChatTouch, () => SampleData.touched(empty).toJson())
         .answer(MethodName.ProviderList, () => providers.map(u => u.toJson()))
         .answer(MethodName.TeammateList, () => [pilot.toJson()])
-        .answer(MethodName.ConversationListMembers, () => members.map(u => u.toJson()))
-        .answer(MethodName.ConversationAddMember, () => {
-          members.push(new ConversationMember("c9", "pilot", "t", null, false));
+        .answer(MethodName.ChatListMembers, () => members.map(u => u.toJson()))
+        .answer(MethodName.ChatAddMember, () => {
+          members.push(new ChatMember("c9", "pilot", "t", null, false));
           return null;
         }));
 
       expect((await ConversationActions.start(context, store, null, "pilot"))?.id).toBe("c9");
-      expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationAddMember)).map(t => t.parameters))
-        .toEqual([new ConversationMemberParams("c9", "pilot").toJson()]);
-      return context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationResponderSet))
-        .map(t => ConversationResponderParams.fromJson(t.parameters));
+      expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatAddMember)).map(t => t.parameters))
+        .toEqual([new ChatMemberParams("c9", "pilot").toJson()]);
+      return context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
+        .map(t => ChatResponderParams.fromJson(t.parameters));
     };
 
     it("keeps the teammate's provider type as the chat's responder, over the one the empty chat kept", async () => {
-      const kept = await keptOf(new ConversationResponder(null, new RequestedSettings("claude", null, null), null),
+      const kept = await keptOf(new ChatResponder(null, new RequestedSettings("claude", null, null), null),
         [providerOf("claude-1", "claude", true), providerOf("copilot-1", "copilot", true)]);
 
-      expect(kept).toEqual([new ConversationResponderParams("c9", new ComposerSettings("copilot", null, null, "copilot-1").toResponder())]);
+      expect(kept).toEqual([new ChatResponderParams("c9", new ComposerSettings("copilot", null, null, "copilot-1").toResponder())]);
     });
 
     it("keeps no responder for a chat that kept none while no provider is enabled", async () => {
@@ -110,20 +110,21 @@ describe("TeamRun's commands", () => {
   });
 
   it("starts a conversation in the selected project, opens it and keeps it open", async () => {
-    const created = new Conversation("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
-    await load(t => t.answer(MethodName.ConversationCreate, () => created.toJson()));
+    const created = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+    await load(t => t.answer(MethodName.ChatCreate, () => created.toJson()));
     const newConversation = command(Resources.newConversationCommand);
     expect(newConversation.isEnabled(null)).toBe(true);
 
     await expect(newConversation.runAsync(null)).resolves.toBeNull();
 
-    expect(context.parametersOf(MethodName.ConversationCreate)).toEqual({ projectId: "p1", title: null, teammateId: null });
-    expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c9", title: created.title, options: { preview: true, breadcrumb: ["repo"] } }]);
+    expect(context.parametersOf(MethodName.ChatCreate)).toEqual({ projectId: "p1", title: null, teammateId: null });
+    expect(context.openedDocuments)
+      .toEqual([{ name: "teamrun.conversation", instance: "c9", title: created.title, options: { preview: true, breadcrumb: ["repo"] } }]);
     expect(context.keptDocuments).toEqual([{ name: "teamrun.conversation", instance: "c9" }]);
   });
 
   it("brings the project's empty new chat to the front and focuses its composer instead of starting another, also when run again before the composer shows", async () => {
-    const created = new Conversation("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+    const created = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
     await load(t => SampleData.keepCreatedEmpty(t, () => created));
     const newConversation = command(Resources.newConversationCommand);
     let focused = 0;
@@ -134,74 +135,74 @@ describe("TeamRun's commands", () => {
     await Wait.until(() => expect(focused).toBe(1));
     await newConversation.runAsync(null);
 
-    expect([context.count(MethodName.ConversationCreate), focused]).toEqual([1, 2]);
+    expect([context.count(MethodName.ChatCreate), focused]).toEqual([1, 2]);
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c9", "c9", "c9"]);
     expect(context.keptDocuments.map(t => t.instance)).toEqual(["c9", "c9", "c9"]);
   });
 
   it("starts another chat once the open one has something sent or in its composer, and when its members can't be read starts none and shows why", async () => {
-    await load(t => SampleData.keepCreatedEmpty(t, () => new Conversation(`c${8 + context.count(MethodName.ConversationCreate)}`, "p1", Resources.newConversationTitle,
+    await load(t => SampleData.keepCreatedEmpty(t, () => new Chat(`c${8 + context.count(MethodName.ChatCreate)}`, "p1", Resources.newConversationTitle,
       SampleData.timestamp, SampleData.timestamp)));
     const newConversation = command(Resources.newConversationCommand);
 
     await newConversation.runAsync(null);
     CommandTargetsService.of(context).provideComposer("c9", () => undefined, () => false);
     await newConversation.runAsync(null);
-    context.fail(MethodName.ConversationListMembers, "Chat is gone");
+    context.fail(MethodName.ChatListMembers, "Chat is gone");
     await newConversation.runAsync(null);
 
-    expect(context.count(MethodName.ConversationCreate)).toBe(2);
+    expect(context.count(MethodName.ChatCreate)).toBe(2);
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c9", "c10"]);
     expect(context.noticeText()).toBe("Chat is gone");
   });
 
   it("starts one chat for New chat run twice without waiting, the second bringing forward the chat the first started", async () => {
-    const created = new Conversation("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+    const created = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
     await load(t => SampleData.keepCreatedEmpty(t, () => created));
     const newConversation = command(Resources.newConversationCommand);
 
     await Promise.all([newConversation.runAsync(null), newConversation.runAsync(null)]);
 
-    expect(context.count(MethodName.ConversationCreate)).toBe(1);
+    expect(context.count(MethodName.ChatCreate)).toBe(1);
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c9", "c9"]);
   });
 
   it("waits for the chat settings writes still on their way before it looks for an empty chat, so a chat whose settings the person just chose starts another", async () => {
-    const first = new Conversation("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+    const first = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
     const held = new DeferredResponse();
     const chosen = new Set<string>();
-    await load(t => SampleData.keepCreatedEmpty(t, () => context.count(MethodName.ConversationCreate) === 1 ? first
-      : new Conversation("c10", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp)));
+    await load(t => SampleData.keepCreatedEmpty(t, () => context.count(MethodName.ChatCreate) === 1 ? first
+      : new Chat("c10", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp)));
     const newConversation = command(Resources.newConversationCommand);
     await newConversation.runAsync(null);
-    context.answer(MethodName.ConversationListEmpty, () => chosen.has(first.id) ? [] : [first.toJson()]);
-    context.answer(MethodName.ConversationResponderSet, async t => {
-      const params = ConversationResponderParams.fromJson(t);
+    context.answer(MethodName.ChatListEmpty, () => chosen.has(first.id) ? [] : [first.toJson()]);
+    context.answer(MethodName.ChatResponderSet, async t => {
+      const params = ChatResponderParams.fromJson(t);
       if (!params.chosen)
         await held.promise;
       else
-        chosen.add(params.conversationId);
+        chosen.add(params.chatId);
       return first.withResponder(params.responder).toJson();
     });
 
-    const kept = store.setResponder(first.id, new ConversationResponder("alice"));
-    const picked = store.setResponder(first.id, new ConversationResponder("bob"), true);
+    const kept = store.setResponder(first.id, new ChatResponder("alice"));
+    const picked = store.setResponder(first.id, new ChatResponder("bob"), true);
     const started = newConversation.runAsync(null);
-    await Wait.until(() => expect(context.count(MethodName.ConversationResponderSet)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.ChatResponderSet)).toBe(1));
     held.resolve(null);
     await Promise.all([kept, picked, started]);
 
-    expect(context.count(MethodName.ConversationCreate)).toBe(2);
+    expect(context.count(MethodName.ChatCreate)).toBe(2);
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c9", "c10"]);
   });
 
   it("brings forward an empty chat the runtime lists although its tab hasn't shown a composer, preferring one whose composer shows, and starts one when it lists none", async () => {
-    const created = new Conversation("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+    const created = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
     let empty = [SampleData.conversation, older];
     await load(t => {
       withConversations(t);
-      t.answer(MethodName.ConversationListEmpty, () => empty.map(u => u.toJson())).answer(MethodName.ConversationCreate, () => created.toJson())
-        .answer(MethodName.ConversationTouch, u => SampleData.touched([SampleData.conversation, older].find(v => v.id === ConversationIdParams.fromJson(u).conversationId)!).toJson());
+      t.answer(MethodName.ChatListEmpty, () => empty.map(u => u.toJson())).answer(MethodName.ChatCreate, () => created.toJson())
+        .answer(MethodName.ChatTouch, u => SampleData.touched([SampleData.conversation, older].find(v => v.id === ChatIdParams.fromJson(u).chatId)!).toJson());
     });
     const newConversation = command(Resources.newConversationCommand);
     let focused = 0;
@@ -212,46 +213,46 @@ describe("TeamRun's commands", () => {
     empty = [];
     await newConversation.runAsync(null);
 
-    expect([context.count(MethodName.ConversationCreate), focused]).toEqual([1, 1]);
+    expect([context.count(MethodName.ChatCreate), focused]).toEqual([1, 1]);
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c1", "c2", "c9"]);
-    expect(context.parametersOf(MethodName.ConversationListEmpty)).toEqual({ projectId: "p1" });
+    expect(context.parametersOf(MethodName.ChatListEmpty)).toEqual({ projectId: "p1" });
   });
 
   it("moves the empty chat it brings forward to the top of the project's newest-first list, as a new chat shows, and opens none when that fails", async () => {
     await load(t => {
       withConversations(t);
-      t.answer(MethodName.ConversationListEmpty, () => [older.toJson()]).answer(MethodName.ConversationTouch, () => SampleData.touched(older).toJson());
+      t.answer(MethodName.ChatListEmpty, () => [older.toJson()]).answer(MethodName.ChatTouch, () => SampleData.touched(older).toJson());
     });
     const newConversation = command(Resources.newConversationCommand);
     expect(store.newestConversationsOf("p1").map(t => t.id)).toEqual(["c1", "c2"]);
 
     await newConversation.runAsync(null);
     const moved = store.newestConversationsOf("p1").map(t => t.id);
-    context.fail(MethodName.ConversationTouch, "Chat is gone");
+    context.fail(MethodName.ChatTouch, "Chat is gone");
     await newConversation.runAsync(null);
 
-    expect([moved, context.parametersOf(MethodName.ConversationTouch), context.openedDocuments.map(t => t.instance), context.noticeText()])
+    expect([moved, context.parametersOf(MethodName.ChatTouch), context.openedDocuments.map(t => t.instance), context.noticeText()])
       .toEqual([["c2", "c1"], { chatId: "c2" }, ["c2"], "Chat is gone"]);
   });
 
   it("starts no chat and shows why when the project's empty chats can't be read", async () => {
-    await load(t => t.fail(MethodName.ConversationListEmpty, "Chats can't be read"));
+    await load(t => t.fail(MethodName.ChatListEmpty, "Chats can't be read"));
 
     await command(Resources.newConversationCommand).runAsync(null);
 
-    expect([context.count(MethodName.ConversationCreate), context.openedDocuments.length, context.noticeText()]).toEqual([0, 0, "Chats can't be read"]);
+    expect([context.count(MethodName.ChatCreate), context.openedDocuments.length, context.noticeText()]).toEqual([0, 0, "Chats can't be read"]);
   });
 
   it("starts a chat without a project while there is no project, asking for no folder", async () => {
-    const created = new Conversation("c9", null, Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c9");
-    await load(t => t.answer(MethodName.ProjectList, () => []).answer(MethodName.ConversationCreate, () => created.toJson()));
+    const created = new Chat("c9", null, Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c9");
+    await load(t => t.answer(MethodName.ProjectList, () => []).answer(MethodName.ChatCreate, () => created.toJson()));
     const newConversation = command(Resources.newConversationCommand);
     expect(newConversation.isEnabled(null)).toBe(true);
 
     await newConversation.runAsync(null);
 
     expect(context.folderChoices).toBe(0);
-    expect(context.parametersOf(MethodName.ConversationCreate)).toEqual({ projectId: null, title: null, teammateId: null });
+    expect(context.parametersOf(MethodName.ChatCreate)).toEqual({ projectId: null, title: null, teammateId: null });
     expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c9", title: created.title,
       options: { preview: true, breadcrumb: [Resources.chatsTitle] } }]);
   });
@@ -325,7 +326,8 @@ describe("TeamRun's commands", () => {
     const open = command(Resources.openChatPageCommand);
     await store.conversationInView("c1");
     const held = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === older.id ? held.promise : SampleData.page([], false, false).toJson());
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === older.id ? held.promise : SampleData.page([], false, false).toJson());
 
     const selected = store.conversationInView(older.id);
     await open.runAsync(null);
@@ -435,7 +437,7 @@ describe("TeamRun's commands", () => {
 
   it("stops the selected conversation's running reply, and is offered only while one runs", async () => {
     await load(t => t.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
-      .answer(MethodName.ConversationCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]));
+      .answer(MethodName.ChatCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]));
     const stop = command(Resources.stopReplyCommand);
     expect(stop.isEnabled(null)).toBe(false);
 
@@ -443,17 +445,17 @@ describe("TeamRun's commands", () => {
     expect(stop.isEnabled(null)).toBe(true);
     await stop.runAsync(null);
 
-    expect(context.parametersOf(MethodName.ConversationCancel)).toEqual({ chatId: "c1" });
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
     expect(stop.isEnabled(null)).toBe(false);
     await stop.runAsync(null);
-    expect(context.count(MethodName.ConversationCancel)).toBe(1);
+    expect(context.count(MethodName.ChatCancel)).toBe(1);
   });
 
   describe("while an opened project sets aside the chat on screen", () => {
-    const elsewhere = new Conversation("c3", "p2", "Elsewhere", SampleData.timestamp, SampleData.timestamp);
-    const opening = (chats: readonly Conversation[]): ((t: FakeWindowPartContext) => void) => (t: FakeWindowPartContext): void => {
-      t.answer(MethodName.ConversationList, u => {
-        const projectId = ConversationListParams.fromJson(u).projectId;
+    const elsewhere = new Chat("c3", "p2", "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    const opening = (chats: readonly Chat[]): ((t: FakeWindowPartContext) => void) => (t: FakeWindowPartContext): void => {
+      t.answer(MethodName.ChatList, u => {
+        const projectId = ChatListParams.fromJson(u).projectId;
         return projectId === "p1" ? [SampleData.conversation.toJson()] : projectId === "p2" ? chats.map(v => v.toJson()) : [];
       }).answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
     };
@@ -468,7 +470,7 @@ describe("TeamRun's commands", () => {
       await load(t => {
         opening([])(t);
         t.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
-          .answer(MethodName.ConversationCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+          .answer(MethodName.ChatCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
       });
       const stop = command(Resources.stopReplyCommand);
       await setAside(null);
@@ -476,7 +478,7 @@ describe("TeamRun's commands", () => {
       expect(stop.isEnabled(null)).toBe(true);
       await stop.runAsync(null);
 
-      expect(context.parametersOf(MethodName.ConversationCancel)).toEqual({ chatId: "c1" });
+      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
     });
 
     it("shows and focuses the composer of the chat on screen, not the opened project's first chat it selects", async () => {
@@ -595,7 +597,7 @@ describe("TeamRun's commands", () => {
   });
 
   it("offers no stepping while there are no conversations, and opens nothing if run anyway", async () => {
-    await load(t => t.answer(MethodName.ConversationList, () => []));
+    await load(t => t.answer(MethodName.ChatList, () => []));
     const next = command(Resources.nextConversationCommand);
 
     expect(next.isEnabled(null)).toBe(false);
@@ -608,7 +610,7 @@ describe("TeamRun's commands", () => {
 
     await open.runAsync({ [Resources.chatIdArgument]: "c2" });
     await open.runAsync({ [Resources.chatIdArgument]: "c7" });
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c2").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
     await open.runAsync({ [Resources.chatIdArgument]: "c2" });
 
     expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c2", title: older.title, options: { breadcrumb: ["repo"] } },

@@ -11,12 +11,13 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ConversationIdParams,
-  ConversationRewoundPayload,
+  ChatIdParams,
+  ChatRewoundPayload,
   DetailEventPayload,
   DetailKind,
   EventName,
-  MessageDetailsAfterParams,
+  MessageDetailsPageParams,
+  MessageIdParams,
   MessageStatus,
   MethodName,
   PlansClearedPayload,
@@ -117,26 +118,31 @@ describe("ReplyHistoryService", () => {
     expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1", "r2"]);
   });
 
-  it("reads on the details of a reply the runtime cut, after the last one it got, until none is left or the reply is gone", async () => {
-    const details = [0, 1, 2].map(t => SampleData.detail(t, DetailKind.Command, `step ${String(t)}`));
+  it("reads back the details of a reply the runtime cut, keeping their kinds, until it reaches what it asked for or the reply is gone", async () => {
+    const details = [SampleData.detail(0, DetailKind.Command, "step 0"), SampleData.detail(1, DetailKind.Text, "said 1"),
+      SampleData.detail(2, DetailKind.Command, "step 2"), SampleData.detail(3, DetailKind.Command, "step 3")];
     const reply = ReplyHistoryHost.reply("r1", 1).withDetails(details);
-    const after: number[] = [];
-    host.context.answer(MethodName.MessageDetails, () => reply.withDetails(details.slice(0, 1), true).toJson())
-      .answer(MethodName.MessageDetailsAfter, t => {
-        const params = MessageDetailsAfterParams.fromJson(t);
-        after.push(params.afterSequence);
-        return params.afterSequence === 1 && params.sequences.length === 0 ? reply.withDetails(details.slice(2)).toJson()
-          : reply.withDetails(details.filter(u => u.sequence === params.afterSequence + 1), true).toJson();
+    const before: (number | null)[] = [];
+    host.context.answer(MethodName.MessageDetails, t =>
+      reply.withDetails(MessageIdParams.fromJson(t).messageId === "bare" ? [] : details.slice(-1), true).toJson())
+      .answer(MethodName.MessageDetailsAfter, () => reply.withDetails(details.slice(-1), true).toJson())
+      .answer(MethodName.MessageDetailsPage, t => {
+        const params = MessageDetailsPageParams.fromJson(t);
+        before.push(params.beforeSequence);
+        return params.beforeSequence === 3 ? reply.withDetails(details.slice(1, 3), true).toJson() : reply.withDetails(details.slice(0, 1)).toJson();
       });
 
     const read = await history.readDetails("r1");
-    const later = await history.readDetailsAfter("r1", 0, [0]);
-    host.context.answer(MethodName.MessageDetailsAfter, () => null);
+    const later = await history.readDetailsAfter("r1", 1, []);
+    const changed = await history.readDetailsAfter("r1", 1, [0]);
+    const bare = await history.readDetails("bare");
+    host.context.answer(MethodName.MessageDetailsPage, () => null);
     const gone = await history.readDetails("r1");
 
-    expect([read?.hasLaterDetails, read?.details.map(t => t.sequence)]).toEqual([false, [0, 1, 2]]);
-    expect(later?.details.map(t => t.sequence)).toEqual([1, 2]);
-    expect(after).toEqual([0, 1, 0, 1]);
+    expect([read?.hasEarlierDetails, read?.details.map(t => t.sequence)]).toEqual([false, [0, 2, 3]]);
+    expect([later?.details.map(t => t.sequence), changed?.details.map(t => t.sequence)]).toEqual([[2, 3], [0, 2, 3]]);
+    expect(bare?.details.map(t => t.sequence)).toEqual([0]);
+    expect(before).toEqual([3, 1, 3, 3, 1, null]);
     expect(gone).toBeNull();
   });
 
@@ -150,12 +156,12 @@ describe("ReplyHistoryService", () => {
     history.select("c1", ReplyPanel.Activity);
     await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1", "r2"]));
 
-    host.context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c2", 0).toJson());
+    host.context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
     host.context.emit(EventName.StateResyncRequested, null);
     await ReplyHistoryHost.settleAsync();
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(1);
     host.replies.pop();
-    host.context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 3).toJson());
+    host.context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
 
     await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1"]));
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(2);
@@ -289,7 +295,7 @@ describe("ReplyHistoryService", () => {
         ReplyHistoryHost.planned("p4", 7, MessageStatus.AwaitingApproval)];
       cleared = ["p1", "p2"];
       host.context.answer(MethodName.MessagePlanPage, () => host.page())
-        .answer(MethodName.PlanClearFinished, t => new PlansClearedPayload(ConversationIdParams.fromJson(t).conversationId, SampleData.timestamp, cleared).toJson());
+        .answer(MethodName.PlanClearFinished, t => new PlansClearedPayload(ChatIdParams.fromJson(t).chatId, SampleData.timestamp, cleared).toJson());
     });
 
     it("counts an ended or approved plan as finished, and one that runs or waits for approval as not", async () => {
@@ -306,7 +312,7 @@ describe("ReplyHistoryService", () => {
       expect(history.clearing()).toBe(true);
       await clearing;
 
-      expect(ConversationIdParams.fromJson(host.context.parametersOf(MethodName.PlanClearFinished) ?? null).conversationId).toBe("c1");
+      expect(ChatIdParams.fromJson(host.context.parametersOf(MethodName.PlanClearFinished) ?? null).chatId).toBe("c1");
       expect(ReplyHistoryHost.idsOf(history)).toEqual(["p3", "p4"]);
       expect(history.clearing()).toBe(false);
       expect(history.clearError()).toBeNull();

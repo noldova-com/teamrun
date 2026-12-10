@@ -13,10 +13,10 @@ import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, ConversationsService, DatabaseContext, EventHub, FolderCheckTimings, FolderProbe, FolderState, Guid, type IConversationsService, type IEventSink,
+import { ChangeEntity, ChatsService, DatabaseContext, EventHub, FolderCheckTimings, FolderProbe, FolderState, Guid, type IChatsService, type IEventSink,
   ProjectsService } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ConversationCreateParams, ErrorCode, EventName, Project, ProjectFolderChange, ProjectIdParams, ProjectOpenParams, ProjectsLayoutSaveParams }
+import { ChatCreateParams, ErrorCode, EventName, Project, ProjectFolderChange, ProjectIdParams, ProjectOpenParams, ProjectsLayoutSaveParams }
   from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -220,7 +220,7 @@ export class ProjectsServiceTests {
     const log = new RecordingLog();
     const stat = new HeldFolderStat();
     const failing: IEventSink = { publish: () => { throw new Error("listener failed"); } };
-    const service = new ProjectsService(context, new ConversationsService(context), null, failing, ProjectsServiceTests.probe(stat, new ManualTimer()), log);
+    const service = new ProjectsService(context, new ChatsService(context), null, failing, ProjectsServiceTests.probe(stat, new ManualTimer()), log);
     const root = join(directory.path, "alpha");
     stat.hold(root);
 
@@ -357,35 +357,35 @@ export class ProjectsServiceTests {
   }
 
   @TestMethod
-  public async forgetsAProjectWithItsConversations(): Promise<void> {
+  public async forgetsAProjectWithItsChats(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     await using context = await TestDatabase.openAsync(directory.path);
-    const conversations = new ConversationsService(context);
-    const service = ProjectsServiceTests.create(context, conversations);
+    const chats = new ChatsService(context);
+    const service = ProjectsServiceTests.create(context, chats);
     const project = await service.openAsync(new ProjectOpenParams(join(directory.path, "alpha")));
     const kept = await service.openAsync(new ProjectOpenParams(join(directory.path, "beta")));
-    await conversations.createAsync(new ConversationCreateParams(project.id, "one"));
-    await conversations.createAsync(new ConversationCreateParams(project.id, "two"));
-    await conversations.createAsync(new ConversationCreateParams(kept.id, "three"));
+    await chats.createAsync(new ChatCreateParams(project.id, "one"));
+    await chats.createAsync(new ChatCreateParams(project.id, "two"));
+    await chats.createAsync(new ChatCreateParams(kept.id, "three"));
 
     await service.forgetAsync(new ProjectIdParams(project.id));
 
     Assert.areEqual(1, (await service.listProjectsAsync()).length);
-    Assert.areEqual(0, (await conversations.listAsync(new ProjectIdParams(project.id))).length);
-    Assert.areEqual(1, (await conversations.listAsync(new ProjectIdParams(kept.id))).length);
+    Assert.areEqual(0, (await chats.listAsync(new ProjectIdParams(project.id))).length);
+    Assert.areEqual(1, (await chats.listAsync(new ProjectIdParams(kept.id))).length);
     const [count] = await context.database.connection.queryAsync(new SqlQuery("SELECT COUNT(*) AS count FROM chats", []));
     Assert.areEqual(1, count?.readInteger("count"));
   }
 
-  private static create(context: DatabaseContext, conversations: IConversationsService = new ConversationsService(context)): ProjectsService {
-    return new ProjectsService(context, conversations, null, null, ProjectsServiceTests.probe(new HeldFolderStat(), new ManualTimer()), null);
+  private static create(context: DatabaseContext, chats: IChatsService = new ChatsService(context)): ProjectsService {
+    return new ProjectsService(context, chats, null, null, ProjectsServiceTests.probe(new HeldFolderStat(), new ManualTimer()), null);
   }
 
   private static publishing(context: DatabaseContext, listener: RecordingEventListener, stat: HeldFolderStat = new HeldFolderStat(), timer: ManualTimer = new ManualTimer(),
     timings: FolderCheckTimings = new FolderCheckTimings(1_000, 500)): ProjectsService {
     const events = new EventHub();
     events.subscribe(listener);
-    return new ProjectsService(context, new ConversationsService(context), null, events, ProjectsServiceTests.probe(stat, timer, timings), null);
+    return new ProjectsService(context, new ChatsService(context), null, events, ProjectsServiceTests.probe(stat, timer, timings), null);
   }
 
   private static probe(stat: HeldFolderStat, timer: ManualTimer, timings: FolderCheckTimings = new FolderCheckTimings(1_000, 500)): FolderProbe {

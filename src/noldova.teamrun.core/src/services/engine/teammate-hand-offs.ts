@@ -7,9 +7,9 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import { ConversationMemberParams, DetailKind, Event, EventName, MentionResolver, type Message, MessageDetail, MessageStatus, TeammateMention } from "@noldova/teamrun.protocol";
+import { ChatMemberParams, DetailKind, Event, EventName, MentionResolver, type Message, MessageDetail, MessageStatus, TeammateMention } from "@noldova/teamrun.protocol";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
@@ -24,7 +24,7 @@ import type { TurnState } from "./turn-state.js";
 export class TeammateHandOffs {
   private readonly context: DatabaseContext;
   private readonly messages: IMessagesService;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly teammates: ITeammatesService;
   private readonly events: IEventSink;
   private readonly state: TurnState;
@@ -35,7 +35,7 @@ export class TeammateHandOffs {
   public constructor(services: EngineServices, state: TurnState, teammateReplies: TeammateReplies, readHopLimit: () => number, readTurnLimit: () => number) {
     this.context = services.context;
     this.messages = services.messages;
-    this.conversations = services.conversations;
+    this.chats = services.chats;
     this.teammates = services.teammates;
     this.events = services.events;
     this.state = state;
@@ -100,11 +100,11 @@ export class TeammateHandOffs {
     const stored = stopped
       ? finished.withMentions(mentions).withDetail(new MessageDetail(finished.details.length, DetailKind.Note, note, { source: Resources.handOffSource }, now))
       : finished.withMentions(mentions);
-    const sequence = await this.messages.nextSequenceAsync(finished.conversationId, transaction);
+    const sequence = await this.messages.nextSequenceAsync(finished.chatId, transaction);
     const pending: ReplyWork[] = [];
     const waiting: ReplyWork[] = [];
     for (const teammate of stopped ? [] : others) {
-      const open = work.find(t => t.message.teammateId === teammate.id && !t.isEnded && Object.isNull(t.wake));
+      const open = work.find(t => t.message.teammateId === teammate.id && !t.isStarted && !t.isEnded && Object.isNull(t.wake));
       if (!Object.isUndefined(open)) {
         waiting.push(open);
         continue;
@@ -116,9 +116,9 @@ export class TeammateHandOffs {
     }
     let joined = false;
     for (const teammate of stopped ? [] : others) {
-      const member = new ConversationMemberParams(finished.conversationId, teammate.id);
-      if (Object.isNull(await this.conversations.findMemberAsync(member, transaction))) {
-        await this.conversations.addMemberAsync(member, transaction);
+      const member = new ChatMemberParams(finished.chatId, teammate.id);
+      if (Object.isNull(await this.chats.findMemberAsync(member, transaction))) {
+        await this.chats.addMemberAsync(member, transaction);
         joined = true;
       }
     }

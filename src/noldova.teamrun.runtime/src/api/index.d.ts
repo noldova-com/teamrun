@@ -40,6 +40,7 @@ import type {
   ToolCall,
   ToolFailure,
   ToolResult,
+  ToolRisk,
   ToolSession,
   WorkItem
 } from "@noldova/desktop.runtime";
@@ -47,12 +48,12 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
-  ConversationEngine,
+  ChatEngine,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
-  IConversationsService,
+  IChatsService,
   IEventListener,
   ILastingWorkSource,
   ILog,
@@ -61,6 +62,7 @@ import type {
   IOutsideMessages,
   IPermissionAsker,
   IProjectsService,
+  IProviderApiKeys,
   IProvidersService,
   IRunningCommand,
   IRememberedAppGrants,
@@ -86,7 +88,7 @@ import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
 import type {
   AttachmentInput,
-  Conversation,
+  Chat,
   Event,
   IMcpTransport,
   McpToolCallParams,
@@ -263,9 +265,10 @@ export interface IProviderKindRegistryFactory {
    * @param dataDirectory The module's folder, where the providers keep their profiles.
    * @param starter Starts the providers' programs.
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
+   * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
    * @returns The registry.
    */
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
@@ -298,13 +301,13 @@ export interface IChatPages {
 /**
  * Finds a chat by its id.
  */
-export interface IConversationLookup {
+export interface IChatLookup {
   /**
    * Finds a chat.
    * @param conversationId The chat's id.
    * @returns The chat, or `null` when there is none.
    */
-  findAsync(conversationId: string): Promise<Conversation | null>;
+  findAsync(chatId: string): Promise<Chat | null>;
 }
 
 /**
@@ -421,14 +424,14 @@ export interface IShownChats {
    * @param conversationId The chat's id.
    * @returns Whether a window shows it.
    */
-  isShown(conversationId: string): boolean;
+  isShown(chatId: string): boolean;
 
   /**
    * Listens for a chat that a window starts showing.
    * @param listener Called with the chat's id.
    * @returns Stops the listening.
    */
-  onShown(listener: (conversationId: string) => void): () => void;
+  onShown(listener: (chatId: string) => void): () => void;
 }
 
 /**
@@ -665,6 +668,8 @@ export declare class Resources {
   public static readonly pendingValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly providerIdValue: string;
+  /** The command value that carries the calling teammate's id to `teamrun.listTeammates`: "caller". */
+  public static readonly callerValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly messageIdValue: string;
   /** The command-line value a tool argument becomes. */
@@ -1094,7 +1099,7 @@ export declare class Resources {
   /** A method payload's field that a tool argument fills. */
   public static readonly projectIdField: string;
   /** A method payload's field that a tool argument fills. */
-  public static readonly conversationIdField: string;
+  public static readonly chatIdField: string;
   /** A move's or delete's payload field with the files counted in the chat's own folder when the tool checked or asked. */
   public static readonly expectedFilesField: string;
   /** A method payload's field that a tool argument fills. */
@@ -1190,6 +1195,8 @@ export declare class Resources {
   /** A permission request detail's label, which the person sees. */
   public static readonly speedLabel: string;
   /** A permission request detail's label, which the person sees. */
+  public static readonly modeLabel: string;
+  /** A permission request detail's label, which the person sees. */
   public static readonly contextWindowLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly organizationLabel: string;
@@ -1217,6 +1224,8 @@ export declare class Resources {
   public static readonly noLeadValue: string;
   /** The Provider detail's value when the teammate's provider was deleted and the change keeps it: "No provider". */
   public static readonly noProviderValue: string;
+  /** The Permission mode detail's value when a move to another provider puts the teammate's mode back to the provider's default: "back to the default". */
+  public static readonly defaultModeValue: string;
   /** The `Stale` failure's message when what the person allowed changed before TeamRun acted: "What the person allowed changed before TeamRun acted, so nothing changed." */
   public static readonly changedBeforeAllowed: string;
   /** A change tool's refusal of a change its caller's reply couldn't record: "A teammate can't delete the chat it is answering in, since its reply couldn't record the result." */
@@ -1347,6 +1356,7 @@ export declare class Resources {
   public static readonly opencodeProfileSegments: readonly string[];
   public static readonly cursorProfileSegments: readonly string[];
   public static readonly copilotWorkSegments: readonly string[];
+  public static readonly providerLaunchSegments: readonly string[];
   public static readonly antigravityProfileSegments: readonly string[];
   public static readonly antigravityInstallSegments: readonly string[];
   public static readonly antigravityUnpackTimeout: number;
@@ -1356,6 +1366,11 @@ export declare class Resources {
    * Where Claude Code's downloads are staged, under the data folder; Claude Code's own setup puts it in its own place.
    */
   public static readonly claudeInstallSegments: readonly string[];
+  /**
+   * Where Claude Code's key token folders go, under the data folder, which only the person's account can read; leftovers are cleared when the
+   * key server starts.
+   */
+  public static readonly claudeKeySegments: readonly string[];
   /**
    * Where Copilot's versions are installed on Windows, under the data folder; elsewhere it goes in `~/.local/bin`.
    */
@@ -1398,6 +1413,7 @@ export declare class Resources {
   public static readonly dataSourceName: string;
   public static readonly databaseFileExtension: string;
   public static readonly foreignKeysStatement: string;
+  public static readonly secureDeleteStatement: string;
   public static readonly requestId: string;
   public static readonly nameSeparator: string;
   public static readonly migrationIdSeparator: string;
@@ -1495,7 +1511,7 @@ export declare class Resources {
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line.
    */
-  public static formatChatTerminalsNotClosed(conversationId: string, kind: string): string;
+  public static formatChatTerminalsNotClosed(chatId: string, kind: string): string;
 
   /**
    * The log line for a deleted chat whose pages could not be removed.
@@ -1503,7 +1519,7 @@ export declare class Resources {
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line.
    */
-  public static formatChatPagesNotRemoved(conversationId: string, kind: string): string;
+  public static formatChatPagesNotRemoved(chatId: string, kind: string): string;
 
   /**
    * The title of a failed reply's notice.
@@ -1555,7 +1571,7 @@ export declare class Resources {
    * @param open Whether the panel was opened.
    * @returns The answer.
    */
-  public static formatPanelAnswer(panel: string, conversationId: string | null, open: boolean): string;
+  public static formatPanelAnswer(panel: string, chatId: string | null, open: boolean): string;
 
   /**
    * The answer of a Browser call that found the chat's page closed when TeamRun couldn't open it: the Browser's failure, then why, so the
@@ -1887,17 +1903,23 @@ export declare class TeamRunTool {
    * @param command The command's name.
    * @param values Which command value each argument becomes, by argument name; none by default.
    * @param defaults The command values given when an argument is left out; none by default.
+   * @param callerValue The command value that carries the calling teammate's id, which the call's scope gives and no argument
+   * can set; none by default.
    */
   public constructor(descriptor: IToolDescriptor, command: string, values?: ReadonlyMap<string, string>,
-    defaults?: Readonly<Record<string, JsonValue>>);
+    defaults?: Readonly<Record<string, JsonValue>>, callerValue?: string | null);
+
+  /** Whether the command takes the calling teammate's id, so a call needs a teammate's scope. */
+  public get takesCaller(): boolean;
 
   /**
    * The command's values for a call's arguments: the defaults, then each argument the call gives, except a `false` flag, which
-   * the command takes as unset.
+   * the command takes as unset, then, when the tool takes a caller, the caller's id, or an empty text for a call with no teammate.
    * @param input The call's checked arguments.
+   * @param caller The calling teammate's id, or `null`; ignored unless the tool takes a caller. `null` by default.
    * @returns The values.
    */
-  public toValues(input: JsonObject): Record<string, JsonValue>;
+  public toValues(input: JsonObject, caller?: string | null): Record<string, JsonValue>;
 }
 
 /**
@@ -2026,6 +2048,11 @@ export declare class ChangeView {
    * change sends in place of the given path; `null` when the change names none to send.
    */
   public readonly folder: string | null;
+  /**
+   * The risk the request asks at in place of the tool's default, as a teammate update that moves the teammate to another provider asks at High;
+   * `null` for the tool's default.
+   */
+  public readonly risk: ToolRisk | null;
 
   /**
    * Initializes the view.
@@ -2035,8 +2062,10 @@ export declare class ChangeView {
    * @param state The state as JSON.
    * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
    * @param folder The folder to send in place of the given path; `null`, the default, when the change names none.
+   * @param risk The risk to ask at in place of the tool's default; `null`, the default, for the tool's default.
    */
-  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null);
+  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null,
+    risk?: ToolRisk | null);
 }
 
 /**
@@ -2134,7 +2163,7 @@ export declare class ChangeSubjects {
    * @param organization The organizations, which tell whether the caller is placed in a new chat's or an organization change's organization,
    * and what an organization change shows the person.
    */
-  public constructor(projects: IProjectsService, conversations: IConversationsService, teammates: ITeammatesService, providers: IProvidersService,
+  public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
     organization: IOrganizationService);
 
   /**
@@ -2187,7 +2216,7 @@ export declare class ChangeSubjects {
    * @returns How many files it holds.
    * @throws {ToolFailureException} `Refused` when the folder can't be read, so the change does nothing.
    */
-  public countFilesOfAsync(conversationId: string): Promise<number>;
+  public countFilesOfAsync(chatId: string): Promise<number>;
 }
 
 /**
@@ -2235,7 +2264,7 @@ export declare class MethodTool implements IToolHandler {
    * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
    * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
    */
-  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, conversations: IConversationsService,
+  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
     placer?: IMethodHandler | null, opener?: IMethodHandler | null);
 
   /**
@@ -2376,7 +2405,7 @@ export declare class SessionResetTool implements IToolHandler {
    * @param conversations The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
-  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService);
 
   /**
    * Resets the session of `teammate_id`, or the caller's own without it; another teammate's only after the person allows it, in an ask that names the
@@ -2391,18 +2420,18 @@ export declare class SessionResetTool implements IToolHandler {
 
 /**
  * Handles `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, through
- * `MethodName.ConversationSetMemberSettings` with the calling turn's token.
+ * `MethodName.ChatSetMemberSettings` with the calling turn's token.
  */
 export declare class ChatSettingsTool implements IToolHandler {
   /**
    * Initializes the handler.
    * @param moduleId The module's id.
-   * @param handler The handler of `MethodName.ConversationSetMemberSettings`.
+   * @param handler The handler of `MethodName.ChatSetMemberSettings`.
    * @param senders The source of the calling turn's token.
    * @param conversations The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
-  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService);
 
   /**
    * Sets the given `model`, `effort` and `speed` of `teammate_id`, or the caller's own without it, replacing what was set for it in the chat
@@ -2858,7 +2887,7 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * @param record Takes each Browser call's record for its step in the reply.
    * @returns The session.
    */
-  public open(scope: string, conversationId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -2909,7 +2938,7 @@ export declare class EventCallback implements IEventListener {
 }
 
 /**
- * Removes a deleted chat's pages through the Pages API when a `ConversationDeleted` event names it, logging a removal that fails for
+ * Removes a deleted chat's pages through the Pages API when a `ChatDeleted` event names it, logging a removal that fails for
  * Pages' sweep at the next start to finish; other events are left out.
  */
 export declare class ChatPagesRemover implements IEventListener {
@@ -2921,7 +2950,7 @@ export declare class ChatPagesRemover implements IEventListener {
   public constructor(pages: IChatPages, log: ILog);
 
   /**
-   * Starts removing the pages of the chat a `ConversationDeleted` event names, without waiting for it; a removal that fails is logged.
+   * Starts removing the pages of the chat a `ChatDeleted` event names, without waiting for it; a removal that fails is logged.
    * @param event The event.
    */
   public onEvent(event: Event): void;
@@ -2936,7 +2965,7 @@ export declare class TeamRunPagesHost implements IPagesHost {
    * Initializes the host.
    * @param conversations The chats.
    */
-  public constructor(conversations: IConversationLookup);
+  public constructor(chats: IChatLookup);
 
   /** @inheritdoc */
   public chatOf(call: ToolCall): string;
@@ -2967,7 +2996,7 @@ export declare class ChatTerminalsCloser implements IEventListener {
   public constructor(owners: () => RuntimeTerminalOwners, log: ILog);
 
   /**
-   * Closes the terminals of the chat a `ConversationDeleted` event names, without waiting; other events are left out.
+   * Closes the terminals of the chat a `ChatDeleted` event names, without waiting; other events are left out.
    * @param event The event.
    */
   public onEvent(event: Event): void;
@@ -2995,8 +3024,8 @@ export declare class EventForwarder implements IEventListener {
 /**
  * Keeps chat content within one frame on its way to a window: every message and detail in a reply or an event has each string value
  * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
- * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its details from the oldest, at least
- * one, while they fit, and sets `hasLaterDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
+ * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its latest details, at least
+ * one, while they fit, and sets `hasEarlierDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
  * every message even with no details. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
  * fit that length from the end they read from, at least one, and set `hasEarlier` or `hasLater`. A `MessageList`, `ApprovalList` or
  * `ApprovalListPending` reply keeps as many from its first, at least one; an approval list's reader reads on with `afterId` after the last
@@ -3282,7 +3311,8 @@ export declare class ProviderUpdateMethod implements IMethodHandler {
 
 /**
  * The chat engine's SQL connection over the module's database.
- * It turns on foreign keys, which the chat engine's schema relies on, and runs its work through a `ModuleDatabaseSession`.
+ * It turns on foreign keys, which the chat engine's schema relies on, and secure delete, so SQLite overwrites deleted and replaced content with
+ * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
  */
 export declare class ModuleDatabaseConnection extends SqlConnection {
   /**
@@ -3484,7 +3514,8 @@ export declare class PermissionAnswerer implements IPermissionAnswerer {
   /**
    * Answers one request: `Denied` at once when it doesn't offer Allow once and isn't computer use's grant of the screen or of one
    * app offering Allow always; otherwise a `Permission` approval on the reply, whose payload holds the module, the subject, the risk
-   * and the details, a secret's value left out, and the served call that asked, by its tool and input, when the request's `callId`
+   * and the details, a secret's value left out, and the served call that asked, by its tool and its input with each place a secret detail's
+   * value appears in a string replaced through `SecretMask`, so the approval keeps no secret, when the request's `callId`
    * names a call still in flight in `calls` (a request without one, from a Desktop that doesn't name a question's call, names none),
    * and the decision of the person's answer: `AllowedAlways` for such a grant's allowing
    * or the module's allow-always label, `TakenOver` for its take-over label, `AllowedOnce` for Allow once, and `Denied` otherwise.
@@ -3571,9 +3602,11 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param dataDirectory The folder Grok's and Antigravity's default profiles live under, with Copilot's work folder and the Antigravity server TeamRun installs.
    * @param starter Starts the providers' programs.
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
+   * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
    * @returns The registry.
    */
-  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
+    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.
@@ -3608,7 +3641,7 @@ export declare class ReplyFailureNotices implements IEventListener, Disposable {
 }
 
 /**
- * Reports to Noldova Desktop, one work item each, the work that runs apart from a running reply, as `ConversationEngine.readLastingWorkAsync`
+ * Reports to Noldova Desktop, one work item each, the work that runs apart from a running reply, as `ChatEngine.readLastingWorkAsync`
  * reads it, so a restart to update or a quit asks first. Desktop's Stop aborts each item's signal, which stops a task or sub-agent;
  * a wake's item has nothing of its own to stop, so the restart goes ahead and delivers the wake as lost.
  */
@@ -4055,8 +4088,10 @@ export declare class Pages {
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
    * restore makes its next version and `pageStopped` when an open view of it misses its ping; registers the page methods, each taking a
-   * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML and `pageRestore` the page; starts the page server
-   * on the loopback address; and pings each open `<moduleId>.page` view every 5 seconds with a 3-second timeout. A server that can't
+   * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML, `pageRestore` the page and `canvasOpen` a
+   * `CanvasView`; starts the page server on the loopback address, which also serves a canvas version's stage, a page with no script
+   * that frames each shown artboard of the canvas's first page at its place; and pings each open `<moduleId>.page` and
+   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout. A server that can't
    * listen is logged, and the methods then answer `Unavailable`; an event that can't be sent is logged.
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.

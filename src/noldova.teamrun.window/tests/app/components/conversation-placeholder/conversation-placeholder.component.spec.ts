@@ -9,7 +9,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ConversationCreateParams, FirstLaunch, MethodName, ProviderTool } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, FirstLaunch, MethodName, ProviderTool } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -146,7 +146,8 @@ describe("ConversationPlaceholderComponent", () => {
     expect([drawn.width / rem(), drawn.height / rem()].map(t => near(t, 11))).toEqual([true, true]);
     expect([(line.top - drawn.bottom) / rem(), (row.top - line.bottom) / rem(), (keys.top - row.bottom) / rem()].map((t, index) => near(t, at([2, 1.5, 1.5], index))))
       .toEqual([true, true, true]);
-    expect([centre(drawn), centre(line), rowCentre(boxes), rowCentre(hintBoxes)].map(t => Math.abs(t - centre(bounds)) <= 0.5)).toEqual([true, true, true, true]);
+    expect([centre(drawn), centre(line), rowCentre(boxes), rowCentre(hintBoxes)].map(t => Math.abs(t - centre(bounds)) <= 0.5))
+      .toEqual([true, true, true, true]);
     expect(Math.abs((drawn.top - bounds.top) - (bounds.bottom - keys.bottom))).toBeLessThanOrEqual(0.5);
     expect([rows(boxes).length, rows(hintBoxes).length, at(boxes, 1).left - at(boxes, 0).right > 0, shown().scrollHeight <= shown().clientHeight])
       .toEqual([1, 1, true, true]);
@@ -193,7 +194,8 @@ describe("ConversationPlaceholderComponent", () => {
     await ChatStoreService.of(context).reload();
 
     await Wait.until(() => expect(context.openedDocuments.map(t => t.name)).toEqual(["teamrun.providers"]));
-    expect([context.count(MethodName.FirstLaunchRead), context.shownNotices(Resources.loadFailedNotice), ChatStoreService.of(context).welcoming()]).toEqual([2, [], true]);
+    expect([context.count(MethodName.FirstLaunchRead), context.shownNotices(Resources.loadFailedNotice), ChatStoreService.of(context).welcoming()])
+      .toEqual([2, [], true]);
   });
 
   it("opens no Providers tab once the first launch was finished, or while a provider exists, and doesn't ask when there is one", async () => {
@@ -219,7 +221,8 @@ describe("ConversationPlaceholderComponent", () => {
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
     await settle();
     expect(labels()).toEqual([Resources.addAProviderLabel, Resources.newConversationLabel, Resources.openFolderLabel]);
-    expect([mark().getBoundingClientRect().top, hintRow().getBoundingClientRect().top].map((t, index) => Math.abs(t - at(before, index)) <= 0.5)).toEqual([true, true]);
+    expect([mark().getBoundingClientRect().top, hintRow().getBoundingClientRect().top].map((t, index) => Math.abs(t - at(before, index)) <= 0.5))
+      .toEqual([true, true]);
   });
 
   it.each([
@@ -236,7 +239,8 @@ describe("ConversationPlaceholderComponent", () => {
       const first = newChat.getBoundingClientRect();
       const second = at(buttons(), 1).getBoundingClientRect();
 
-      expect([labels(), icons()]).toEqual([[Resources.newConversationLabel, Resources.openFolderLabel], [Resources.newConversationIcon, Resources.openProjectIcon]]);
+      expect([labels(), icons()])
+        .toEqual([[Resources.newConversationLabel, Resources.openFolderLabel], [Resources.newConversationIcon, Resources.openProjectIcon]]);
       expect([first.top >= line.bottom, second.left >= first.right, Math.abs(second.top - first.top) <= 0.5, Math.abs(rowCentre([first, second]) - centre(line)) <= 0.5])
         .toEqual([true, true, true, true]);
       expect(first.width > 0 && first.height > 0 && getComputedStyle(newChat).visibility === "visible").toBe(true);
@@ -275,9 +279,9 @@ describe("ConversationPlaceholderComponent", () => {
 
     one(HTMLButtonElement, ".nol-teamrun-placeholder-new-chat").click();
 
-    await Wait.until(() => expect(context.count(MethodName.ConversationCreate)).toBe(1));
-    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate)))
-      .toEqual(new ConversationCreateParams(SampleData.otherProject.id, null, null));
+    await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
+    expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)))
+      .toEqual(new ChatCreateParams(SampleData.otherProject.id, null, null));
   });
 
   it("offers Add a provider first, which opens the Providers tab, then New chat and Open a folder, with no provider, in one row centred under the text, and runs each",

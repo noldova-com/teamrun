@@ -13,14 +13,14 @@ import { DeleteFolderOutcome, type DeleteFolderRequest, type DeleteFolderResult,
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationEngine, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
+import { ChatEngine, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationMemberParams,
-  ConversationMoveParams,
-  ConversationRewindParams,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatMemberParams,
+  ChatMoveParams,
+  ChatRewindParams,
   ErrorCode,
   EventName,
   Harness,
@@ -48,8 +48,8 @@ export class KeptSessionsTests {
     const closed: string[] = [];
     host.adapter.closeSessions = ids => KeptSessionsTests.record(closed, "fake", ids);
     other.closeSessions = ids => KeptSessionsTests.record(closed, "other", ids);
-    const deleted = await host.createConversationAsync();
-    const kept = await host.createConversationAsync();
+    const deleted = await host.createChatAsync();
+    const kept = await host.createChatAsync();
     await KeptSessionsTests.replyAsync(host, deleted.id, "fake");
     await KeptSessionsTests.replyAsync(host, deleted.id, "fake");
     await KeptSessionsTests.replyAsync(host, deleted.id, "other");
@@ -57,9 +57,9 @@ export class KeptSessionsTests {
     const expected = [await KeptSessionsTests.sessionsOfAsync(host, deleted.id, "fake"), await KeptSessionsTests.sessionsOfAsync(host, deleted.id, "other"),
       await KeptSessionsTests.sessionsOfAsync(host, kept.id, "fake")];
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(deleted.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(deleted.id).toJson());
     const afterDelete = closed.join(";");
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(kept.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(kept.id).toJson());
 
     Assert.isFalse(expected.includes(""));
     Assert.areEqual(`fake ${expected[0]};other ${expected[1]}`, afterDelete);
@@ -72,7 +72,7 @@ export class KeptSessionsTests {
     const closed: string[] = [];
     host.adapter.closeSessions = ids => KeptSessionsTests.record(closed, "fake", ids);
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     await KeptSessionsTests.replyAsync(host, chat.id, "fake");
     const expected = await KeptSessionsTests.sessionsOfAsync(host, chat.id, "fake");
 
@@ -85,10 +85,10 @@ export class KeptSessionsTests {
   public async logsAKindThatFailsToCloseTheSessions(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.closeSessions = () => Promise.reject(new TypeError("Fixture close failed"));
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     await KeptSessionsTests.replyAsync(host, chat.id, "fake");
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
     await host.until("the failed close is logged", () => host.log.lines.length > 0);
 
     Assert.areEqual(Resources.formatKeptSessionsNotClosed("fake", "TypeError"), host.log.lines.join("\n"));
@@ -101,12 +101,12 @@ export class KeptSessionsTests {
     host.registry.register(other);
     const closed: string[] = [];
     host.adapter.closeSessions = ids => KeptSessionsTests.record(closed, "fake", ids);
-    const quiet = await host.createConversationAsync();
-    const chat = await host.createConversationAsync();
+    const quiet = await host.createChatAsync();
+    const chat = await host.createChatAsync();
     await KeptSessionsTests.replyAsync(host, chat.id, "other");
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(quiet.id).toJson());
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(quiet.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
 
     Assert.areEqual("", closed.join(";"));
     Assert.areEqual("", host.log.lines.join("\n"));
@@ -119,11 +119,11 @@ export class KeptSessionsTests {
     host.registry.register(other);
     const closed: string[] = [];
     other.closeSessions = ids => KeptSessionsTests.record(closed, "other", ids);
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     await KeptSessionsTests.replyAsync(host, chat.id, "other");
     host.registry.unregister("other");
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
 
     Assert.areEqual(JSON.stringify([[chat.id], ""]), JSON.stringify([KeptSessionsTests.deletedChats(host), closed.join(";")]));
   }
@@ -134,10 +134,10 @@ export class KeptSessionsTests {
     host.adapter.closeSessions = () => {
       throw new TypeError("Fixture close threw");
     };
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     await KeptSessionsTests.replyAsync(host, chat.id, "fake");
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
     await host.until("the thrown close is logged", () => host.log.lines.length > 0);
 
     Assert.areEqual(JSON.stringify([[chat.id], Resources.formatKeptSessionsNotClosed("fake", "TypeError")]),
@@ -147,7 +147,7 @@ export class KeptSessionsTests {
   @TestMethod
   public async rewindsTheChatsFolderToTheCheckpointBeforeTheRemovedReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = chat.folder;
     Assert.isNotNull(folder);
     host.adapter.writeFiles = { "notes.md": "first\n" };
@@ -157,7 +157,7 @@ export class KeptSessionsTests {
     const second = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "Second"));
     await host.engine.waitForIdle();
 
-    const result = await host.engine.rewindAsync(new ConversationRewindParams(chat.id, second.sent.id, true));
+    const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, true));
 
     Assert.areEqual(1, result.restoredFiles);
     Assert.areEqual("first\n", readFileSync(join(folder, "notes.md"), "utf8"));
@@ -168,7 +168,7 @@ export class KeptSessionsTests {
   @TestMethod
   public async holdsTheFolderAgainstRepliesAndMovesUntilARestoreThatOutlivedItsDeadlineEndsAndLogsHowItEnded(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = chat.folder;
     Assert.isNotNull(folder);
     host.adapter.writeFiles = { "notes.md": "first\n" };
@@ -179,7 +179,7 @@ export class KeptSessionsTests {
     await host.engine.waitForIdle();
     host.checkpoints.holds = "restore";
     host.checkpoints.isAbortIgnored = true;
-    const rewinding = host.engine.rewindAsync(new ConversationRewindParams(chat.id, second.sent.id, true));
+    const rewinding = host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, true));
     await host.until("the restore", () => host.checkpoints.restores.length === 1);
     host.timer.advance(Resources.checkpointDeadline);
     const rewound = await rewinding;
@@ -200,25 +200,25 @@ export class KeptSessionsTests {
   @TestMethod
   public async answersWhyARewindPutsBackTheWholeFolderOnlyForARestoreItWouldRun(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const other = await host.chats.createAsync(new ChatCreateParams(null, null));
     const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
     await host.engine.waitForIdle();
     host.checkpoints.captureError = new Error("capture");
     const second = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "Second"));
     await host.engine.waitForIdle();
-    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates,
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
       host.registry, host.events);
-    const scope = async (from: ConversationEngine, messageId: string, restoreFiles: boolean): Promise<string> =>
-      String((await from.rewindScopeAsync(new ConversationRewindParams(chat.id, messageId, restoreFiles))).wholeFolderReason);
+    const scope = async (from: ChatEngine, messageId: string, restoreFiles: boolean): Promise<string> =>
+      String((await from.rewindScopeAsync(new ChatRewindParams(chat.id, messageId, restoreFiles))).wholeFolderReason);
 
     const answers = [await scope(host.engine, first.sent.id, true), await scope(host.engine, first.sent.id, false), await scope(engine, first.sent.id, true),
       await scope(host.engine, second.sent.id, true)];
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [second.replies[0]?.id ?? String.empty]));
     answers.push(await scope(host.engine, second.sent.id, true));
     const unknown = await Assert.throwsAsync(() => scope(host.engine, "nope", true), ServiceException);
-    const foreign = await Assert.throwsAsync(() => host.engine.rewindScopeAsync(new ConversationRewindParams(other.id, first.sent.id, true)), ServiceException);
-    const refused = await engine.rewindAsync(new ConversationRewindParams(chat.id, first.sent.id, true));
+    const foreign = await Assert.throwsAsync(() => host.engine.rewindScopeAsync(new ChatRewindParams(other.id, first.sent.id, true)), ServiceException);
+    const refused = await engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
 
     Assert.areEqual(["A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it "
       + "removes, undoing every change since then, your own included.", "null", "null", "null", "null"].join("|"), answers.join("|"));
@@ -229,17 +229,17 @@ export class KeptSessionsTests {
   @TestMethod
   public async deletesAChatWithItsFolderAndThatFoldersCheckpoints(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = chat.folder;
     Assert.isNotNull(folder);
     writeFileSync(join(folder, "a.txt"), "a");
-    const inProject = await host.createConversationAsync();
+    const inProject = await host.createChatAsync();
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(inProject.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(inProject.id).toJson());
 
     Assert.isFalse(existsSync(folder));
-    Assert.isNull(await host.conversations.findAsync(chat.id));
+    Assert.isNull(await host.chats.findAsync(chat.id));
     Assert.areEqual(chat.id, host.checkpoints.deletes.map(t => t.folder.identity).join(","));
   }
 
@@ -247,12 +247,12 @@ export class KeptSessionsTests {
   public async removesTheScratchFolderOfADeletedChatAndOfEachChatOfAForgottenProject(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const [chat, inProject, kept] = [await host.conversations.createAsync(new ConversationCreateParams(null, null)),
-      await host.createConversationAsync(project), await host.conversations.createAsync(new ConversationCreateParams(null, null))];
+    const [chat, inProject, kept] = [await host.chats.createAsync(new ChatCreateParams(null, null)),
+      await host.createChatAsync(project), await host.chats.createAsync(new ChatCreateParams(null, null))];
     for (const id of [chat.id, inProject.id, kept.id])
       writeFileSync(join(host.context.chatScratch.prepare(id), "probe.txt"), id);
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
     await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
 
     Assert.areEqual(kept.id, host.context.chatScratch.list().join(","));
@@ -262,26 +262,26 @@ export class KeptSessionsTests {
   @TestMethod
   public async keepsAndLogsAScratchFolderThatCantBeRemovedAndStillDeletesTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     host.context.chatScratch.remove = (): void => {
       throw new Error("held");
     };
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
 
-    Assert.isNull(await host.conversations.findAsync(chat.id));
+    Assert.isNull(await host.chats.findAsync(chat.id));
     Assert.areEqual(Resources.formatScratchFolderKept(chat.id, "Error"), host.log.lines.join("\n"));
   }
 
   @TestMethod
   public async keepsTheFolderWhileItsCheckpointsAreHeldUpAndDeletesItAtTheNextStart(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = chat.folder;
     Assert.isNotNull(folder);
     host.checkpoints.deleteOutcome = DeleteFolderOutcome.HeldUp;
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
     const kept = existsSync(folder);
     host.checkpoints.deleteOutcome = DeleteFolderOutcome.Deleted;
     await host.engine.sweepFoldersAsync(new AbortController().signal);
@@ -295,12 +295,12 @@ export class KeptSessionsTests {
   @TestMethod
   public async keepsAndLogsAFolderWhoseCheckpointsTheSystemWontDelete(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = chat.folder;
     Assert.isNotNull(folder);
     host.checkpoints.deleteError = new TypeError("held");
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
 
     Assert.isTrue(existsSync(folder));
     Assert.areEqual(Resources.formatChatFolderKept(chat.id, "TypeError"), host.log.lines.join("\n"));
@@ -309,12 +309,12 @@ export class KeptSessionsTests {
   @TestMethod
   public async keepsAFolderWhoseCheckpointsArentDeletedInTimeAndLogsWhy(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = chat.folder;
     Assert.isNotNull(folder);
     host.checkpoints.deleteError = new TimeoutException(Resources.deleteTimedOut);
 
-    await KeptSessionsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
 
     Assert.isTrue(existsSync(folder));
     Assert.areEqual(Resources.formatChatFolderKept(chat.id, Resources.deleteTimedOut), host.log.lines.join("\n"));
@@ -323,12 +323,12 @@ export class KeptSessionsTests {
   @TestMethod
   public async deletesTheFolderAloneWithoutTheCheckpointsModule(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates,
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
       host.registry, host.events);
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = chat.folder;
     Assert.isNotNull(folder);
-    await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
 
     await engine.releaseFolderAsync(chat.id);
 
@@ -339,8 +339,8 @@ export class KeptSessionsTests {
   public async sweepsAtTheStartTheFoldersOfGoneAndMovedChatsAndKeepsTheRest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const [kept, deleted, moved] = [await host.conversations.createAsync(new ConversationCreateParams(null, null)),
-      await host.conversations.createAsync(new ConversationCreateParams(null, null)), await host.conversations.createAsync(new ConversationCreateParams(null, null))];
+    const [kept, deleted, moved] = [await host.chats.createAsync(new ChatCreateParams(null, null)),
+      await host.chats.createAsync(new ChatCreateParams(null, null)), await host.chats.createAsync(new ChatCreateParams(null, null))];
     Assert.isDefined(kept);
     Assert.isDefined(deleted);
     Assert.isDefined(moved);
@@ -348,8 +348,8 @@ export class KeptSessionsTests {
     Assert.isNotNull(keptFolder);
     Assert.isNotNull(deletedFolder);
     Assert.isNotNull(movedFolder);
-    await host.conversations.deleteAsync(new ConversationIdParams(deleted.id));
-    await host.conversations.moveAsync(new ConversationMoveParams(moved.id, project.id));
+    await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+    await host.chats.moveAsync(new ChatMoveParams(moved.id, project.id));
     mkdirSync(join(host.directory.path, "chats", "orphan"));
 
     await host.engine.sweepFoldersAsync(new AbortController().signal);
@@ -364,10 +364,10 @@ export class KeptSessionsTests {
   public async sweepsAtTheStartTheScratchFoldersOfGoneChatsAndKeepsThoseOfLiveChats(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const [kept, moved, deleted] = [await host.conversations.createAsync(new ConversationCreateParams(null, null)),
-      await host.conversations.createAsync(new ConversationCreateParams(null, null)), await host.conversations.createAsync(new ConversationCreateParams(null, null))];
-    await host.conversations.deleteAsync(new ConversationIdParams(deleted.id));
-    await host.conversations.moveAsync(new ConversationMoveParams(moved.id, project.id));
+    const [kept, moved, deleted] = [await host.chats.createAsync(new ChatCreateParams(null, null)),
+      await host.chats.createAsync(new ChatCreateParams(null, null)), await host.chats.createAsync(new ChatCreateParams(null, null))];
+    await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+    await host.chats.moveAsync(new ChatMoveParams(moved.id, project.id));
     for (const id of [kept.id, moved.id, deleted.id, "orphan"])
       host.context.chatScratch.prepare(id);
 
@@ -391,8 +391,8 @@ export class KeptSessionsTests {
   @TestMethod
   public async logsASweepWhoseScratchFolderCantBeListedAndKeepsSweepingTheChatsFolders(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const deleted = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    await host.conversations.deleteAsync(new ConversationIdParams(deleted.id));
+    const deleted = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.chats.deleteAsync(new ChatIdParams(deleted.id));
     writeFileSync(join(host.directory.path, "scratch"), "not a folder");
 
     await host.engine.sweepFoldersAsync(new AbortController().signal);
@@ -417,12 +417,12 @@ export class KeptSessionsTests {
   @TestMethod
   public async stopsTheSweepOnceItsSignalAbortsAndLogsAFolderWhoseChatCantBeReadWithoutRejecting(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    for (const chat of [await host.conversations.createAsync(new ConversationCreateParams(null, null)),
-      await host.conversations.createAsync(new ConversationCreateParams(null, null))])
-      await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+    for (const chat of [await host.chats.createAsync(new ChatCreateParams(null, null)),
+      await host.chats.createAsync(new ChatCreateParams(null, null))])
+      await host.chats.deleteAsync(new ChatIdParams(chat.id));
     const [first] = host.context.chatFolders.list();
     const stop = new AbortController();
-    host.conversations.findAsync = (): Promise<null> => {
+    host.chats.findAsync = (): Promise<null> => {
       stop.abort();
       return Promise.reject(new TypeError("closed"));
     };
@@ -437,9 +437,9 @@ export class KeptSessionsTests {
   @TestMethod
   public async endsTheCheckpointDeleteOfTheFolderItIsReleasingOnceItsSignalAbortsAndKeepsTheFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    for (const chat of [await host.conversations.createAsync(new ConversationCreateParams(null, null)),
-      await host.conversations.createAsync(new ConversationCreateParams(null, null))])
-      await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+    for (const chat of [await host.chats.createAsync(new ChatCreateParams(null, null)),
+      await host.chats.createAsync(new ChatCreateParams(null, null))])
+      await host.chats.deleteAsync(new ChatIdParams(chat.id));
     const [first] = host.context.chatFolders.list();
     const stop = new AbortController();
     const signals: (AbortSignal | undefined)[] = [];
@@ -459,38 +459,38 @@ export class KeptSessionsTests {
   @TestMethod
   public async resetsAffectedMembershipsOnRewindRebindAndRejoin(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
-    const member = new ConversationMemberParams(conversation.id, alice.id);
-    const first = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice @Bob first", null, null, [], [alice.id, bob.id]));
+    const member = new ChatMemberParams(chat.id, alice.id);
+    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob first", null, null, [], [alice.id, bob.id]));
     await host.engine.waitForIdle();
-    const second = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Second", null, null, [], [], alice.id));
+    const second = await host.engine.sendAsync(new MessageSendParams(chat.id, "Second", null, null, [], [], alice.id));
     await host.engine.waitForIdle();
-    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, second.sent.id, false));
-    Assert.isNull((await host.conversations.findMemberAsync(member))?.nativeSessionId);
-    Assert.areEqual("session-2", (await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, bob.id)))?.nativeSessionId);
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "After rewind", null, null, [], [], alice.id));
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
+    Assert.isNull((await host.chats.findMemberAsync(member))?.nativeSessionId);
+    Assert.areEqual("session-2", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.nativeSessionId);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "After rewind", null, null, [], [], alice.id));
     await host.engine.waitForIdle();
     Assert.isNull(host.adapter.requests[3]!.resumeNativeSessionId);
     Assert.isTrue(host.adapter.requests[3]!.prompt.includes("User: @Alice @Bob first"));
-    await host.conversations.removeMemberAsync(member);
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice rejoin", null, null, [], [alice.id]));
+    await host.chats.removeMemberAsync(member);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice rejoin", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     Assert.isNull(host.adapter.requests[4]!.resumeNativeSessionId);
     const other = await host.createProviderAsync("fake", "Other");
     await host.teammates.updateAsync(new TeammateUpdateParams(alice.id, "Alice", null, other.id, Harness.Provider, null, null));
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "New provider", null, null, [], [], alice.id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "New provider", null, null, [], [], alice.id));
     await host.engine.waitForIdle();
     Assert.isNull(host.adapter.requests[5]!.resumeNativeSessionId);
     Assert.isTrue(host.adapter.requests[5]!.prompt.includes("User: @Alice @Bob first"));
     await host.teammates.deleteAsync(new TeammateIdParams(alice.id));
-    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, first.sent.id, false));
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, false));
   }
 
   private static deletedChats(host: CoreHost): readonly string[] {
-    return host.listener.events.filter(t => t.name === EventName.ConversationDeleted).map(t => ConversationIdParams.fromJson(t.payload).conversationId);
+    return host.listener.events.filter(t => t.name === EventName.ChatDeleted).map(t => ChatIdParams.fromJson(t.payload).chatId);
   }
 
   private static record(closed: string[], kind: string, ids: readonly string[]): Promise<void> {
@@ -498,13 +498,13 @@ export class KeptSessionsTests {
     return Promise.resolve();
   }
 
-  private static async replyAsync(host: CoreHost, conversationId: string, kind: string): Promise<void> {
-    await host.engine.sendAsync(new MessageSendParams(conversationId, "Hi", new RequestedSettings(kind, null, null), (await host.providerOfAsync(kind)).id));
+  private static async replyAsync(host: CoreHost, chatId: string, kind: string): Promise<void> {
+    await host.engine.sendAsync(new MessageSendParams(chatId, "Hi", new RequestedSettings(kind, null, null), (await host.providerOfAsync(kind)).id));
     await host.engine.waitForIdle();
   }
 
-  private static async sessionsOfAsync(host: CoreHost, conversationId: string, kind: string): Promise<string> {
-    const ids = (await host.messages.listAsync(new MessageListParams(conversationId, null)))
+  private static async sessionsOfAsync(host: CoreHost, chatId: string, kind: string): Promise<string> {
+    const ids = (await host.messages.listAsync(new MessageListParams(chatId, null)))
       .filter(t => t.provenance?.requested.kind === kind)
       .map(t => t.provenance?.nativeSessionId);
     return [...new Set(ids)].join(",");
@@ -515,7 +515,7 @@ export class KeptSessionsTests {
     Assert.isFalse(response.hasErrors);
   }
 
-  private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(conversationId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+  private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
+    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 }

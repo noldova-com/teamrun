@@ -11,17 +11,17 @@ import type { SharedMcpFailure } from "./shared-mcp-failure.js";
 export class ReportedSharedMcpFailures {
   private readonly reported: Map<string, Set<string>> = new Map();
 
-  public add(conversationId: string, failure: SharedMcpFailure): boolean {
-    const keys = this.reported.get(conversationId) ?? new Set<string>();
-    this.reported.set(conversationId, keys);
+  public add(chatId: string, failure: SharedMcpFailure): boolean {
+    const keys = this.reported.get(chatId) ?? new Set<string>();
+    this.reported.set(chatId, keys);
     if (keys.has(failure.key))
       return false;
     keys.add(failure.key);
     return true;
   }
 
-  public forget(conversationIds: readonly string[]): void {
-    for (const conversationId of conversationIds)
-      this.reported.delete(conversationId);
+  public forget(chatIds: readonly string[]): void {
+    for (const chatId of chatIds)
+      this.reported.delete(chatId);
   }
 }

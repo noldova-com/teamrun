@@ -43,7 +43,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
@@ -59,7 +59,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 export class ProvidersService implements IProvidersService {
   private readonly context: DatabaseContext;
   private readonly registry: ProviderKindRegistry;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly events: IEventSink;
   private readonly signInTimeout: number;
   private readonly log: ILog | null;
@@ -68,11 +68,11 @@ export class ProvidersService implements IProvidersService {
   private readonly signOutRuns: Map<string, number> = new Map();
   private readonly discoveries: Map<string, Promise<ProviderProfileDiscovery>> = new Map();
 
-  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, conversations: IConversationsService, events: IEventSink,
+  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, chats: IChatsService, events: IEventSink,
     signInTimeout: number = Resources.signInTimeout, log: ILog | null = null) {
     this.context = context;
     this.registry = registry;
-    this.conversations = conversations;
+    this.chats = chats;
     this.events = events;
     this.signInTimeout = signInTimeout;
     this.log = log;
@@ -144,7 +144,7 @@ export class ProvidersService implements IProvidersService {
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
       const provider = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
       if (provider.profileDir !== current.profileDir) {
-        await this.conversations.resetProviderSessionsAsync(provider.id, transaction);
+        await this.chats.resetProviderSessionsAsync(provider.id, transaction);
         this.prepareChosenProfile(provider);
       }
       const now = new Date().toISOString();
@@ -164,15 +164,14 @@ export class ProvidersService implements IProvidersService {
     return new ProviderMcpServerList(provider.id, servers);
   }
 
+  public async setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider> {
+    const updated = await this.changeAsync(providerId, t => t.withApiKey(apiKeyId));
+    this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    return updated;
+  }
+
   public async setEnabledAsync(params: ProviderEnabledParams): Promise<Provider> {
-    const updated = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const provider = (await this.requireAsync(params.providerId, transaction)).withEnabled(params.enabled);
-      const now = new Date().toISOString();
-      const json = JSON.stringify(provider.toJson());
-      await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
-      return provider;
-    });
+    const updated = await this.changeAsync(params.providerId, t => t.withEnabled(params.enabled));
     if (!updated.enabled)
       this.signIns.get(updated.id)?.abort();
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
@@ -487,6 +486,17 @@ export class ProvidersService implements IProvidersService {
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id]);
 
     return provider;
+  }
+
+  private changeAsync(providerId: string, change: (provider: Provider) => Provider): Promise<Provider> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const provider = change(await this.requireAsync(providerId, transaction));
+      const now = new Date().toISOString();
+      const json = JSON.stringify(provider.toJson());
+      await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
+      return provider;
+    });
   }
 
   private async requireAsync(providerId: string, transaction?: SqlTransaction): Promise<Provider> {

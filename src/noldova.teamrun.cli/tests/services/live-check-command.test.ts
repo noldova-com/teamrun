@@ -10,7 +10,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CliCommandException } from "@noldova/desktop.cli";
 import {
-  Conversation, ConversationCreateParams, ConversationIdParams, DetailKind, type Message, MessageListParams, MessageSendParams, MessageSendResult,
+  Chat, ChatCreateParams, ChatIdParams, DetailKind, type Message, MessageListParams, MessageSendParams, MessageSendResult,
   MessageStatus
 } from "@noldova/teamrun.protocol";
 
@@ -33,12 +33,12 @@ export class LiveCheckCommandTests {
     const report = result.value as Readonly<Record<string, unknown>>;
     Assert.areEqual(`a1|codex|${LiveCheckCommandTests.prompt}|Completed|PONG|`, ["provider", "kind", "prompt", "status", "text", "error"].map(t => report[t]).join("|"));
     Assert.isTrue(Number.isSafeInteger(report["durationMilliseconds"]));
-    const created = ConversationCreateParams.fromJson(context.payloadsOf("teamrun.conversationCreate")[0]);
+    const created = ChatCreateParams.fromJson(context.payloadsOf("teamrun.chatCreate")[0]);
     Assert.areEqual("null Live check", `${created.projectId} ${created.title}`);
     const sent = MessageSendParams.fromJson(context.payloadsOf("teamrun.messageSend")[0]);
     Assert.areEqual(`c9 ${LiveCheckCommandTests.prompt} codex a1`, `${sent.chatId} ${sent.text} ${sent.requested?.kind} ${sent.providerId}`);
     Assert.areEqual("c9 0,c9 0", context.payloadsOf("teamrun.messageList").map(t => MessageListParams.fromJson(t)).map(t => `${t.chatId} ${t.afterSequence}`).join(","));
-    Assert.areEqual("c9", ConversationIdParams.fromJson(context.payloadsOf("teamrun.conversationDelete")[0]).conversationId);
+    Assert.areEqual("c9", ChatIdParams.fromJson(context.payloadsOf("teamrun.chatDelete")[0]).chatId);
   }
 
   @TestMethod
@@ -65,19 +65,19 @@ export class LiveCheckCommandTests {
     Assert.areEqual("LiveCheckFailed The reply of Work (codex) ended Failed: Rate limited", `${failed.code} ${failed.message}`);
     Assert.areEqual("Failed Rate limited", `${failed.details?.["status"]} ${failed.details?.["error"]}`);
     Assert.areEqual("The reply of Work (codex) ended Cancelled.", cancelled.message);
-    Assert.areEqual(2, context.payloadsOf("teamrun.conversationDelete").length);
+    Assert.areEqual(2, context.payloadsOf("teamrun.chatDelete").length);
   }
 
   @TestMethod
   public async stopsAReplyThatAsksForAnApprovalAndFails(): Promise<void> {
     const context = await LiveCheckCommandTests.contextAsync(() => [SampleData.reply("m2", "c9", 1, MessageStatus.AwaitingApproval).toJson()]);
-    context.answer("teamrun.conversationCancel", () => []);
+    context.answer("teamrun.chatCancel", () => []);
 
     const error = await Assert.throwsAsync(() => context.runAsync("teamrun.liveCheck", { provider: "a1", prompt: "Hi" }), CliCommandException);
 
     Assert.areEqual("Work (codex) asked for an approval, which only the window answers, so the live check stopped its reply.", error.message);
-    Assert.areEqual("c9", ConversationIdParams.fromJson(context.payloadsOf("teamrun.conversationCancel")[0]).conversationId);
-    Assert.areEqual("teamrun.conversationCancel,teamrun.conversationDelete", context.requests.slice(-2).map(t => t[0]).join(","));
+    Assert.areEqual("c9", ChatIdParams.fromJson(context.payloadsOf("teamrun.chatCancel")[0]).chatId);
+    Assert.areEqual("teamrun.chatCancel,teamrun.chatDelete", context.requests.slice(-2).map(t => t[0]).join(","));
   }
 
   @TestMethod
@@ -90,7 +90,7 @@ export class LiveCheckCommandTests {
 
     Assert.areEqual("The live check's reply is gone: its chat was deleted while the reply ran.", gone.message);
     Assert.areEqual("LiveCheckFailed The runtime started no reply for the live check's message.", `${none.code} ${none.message}`);
-    Assert.areEqual(2, context.payloadsOf("teamrun.conversationDelete").length);
+    Assert.areEqual(2, context.payloadsOf("teamrun.chatDelete").length);
   }
 
   @TestMethod
@@ -100,7 +100,7 @@ export class LiveCheckCommandTests {
       controller.abort();
       return [SampleData.reply("m2", "c9", 1, MessageStatus.Running).toJson()];
     });
-    context.answer("teamrun.conversationDelete", () => {
+    context.answer("teamrun.chatDelete", () => {
       throw new Error("The connection is closed.");
     });
 
@@ -108,7 +108,7 @@ export class LiveCheckCommandTests {
 
     Assert.areEqual("AbortError", error.name);
     Assert.areEqual(1, context.payloadsOf("teamrun.messageList").length);
-    Assert.areEqual(1, context.payloadsOf("teamrun.conversationDelete").length);
+    Assert.areEqual(1, context.payloadsOf("teamrun.chatDelete").length);
   }
 
   @TestMethod
@@ -116,7 +116,7 @@ export class LiveCheckCommandTests {
     const replies = [SampleData.reply("m2", "c9", 1, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "PONG")]),
       SampleData.reply("m2", "c9", 1, MessageStatus.Failed)];
     const context = await LiveCheckCommandTests.contextAsync(() => [(replies.shift() as Message).toJson()]);
-    context.answer("teamrun.conversationDelete", () => {
+    context.answer("teamrun.chatDelete", () => {
       throw new Error("The runtime went away.");
     });
 
@@ -136,7 +136,7 @@ export class LiveCheckCommandTests {
     const context = await LiveCheckCommandTests.contextAsync(() => {
       throw failures.shift();
     });
-    context.answer("teamrun.conversationDelete", () => {
+    context.answer("teamrun.chatDelete", () => {
       throw new Error("The runtime went away.");
     });
 
@@ -151,9 +151,9 @@ export class LiveCheckCommandTests {
   private static async contextAsync(messages: () => JsonValue): Promise<RecordingCliContext> {
     const context = await RecordingCliContext.activateAsync();
     return context.answer("teamrun.providerList", () => [SampleData.provider.toJson()])
-      .answer("teamrun.conversationCreate", () => new Conversation("c9", null, "Live check", SampleData.time, SampleData.time, false, null, null, false, "/data/chats/c9").toJson())
+      .answer("teamrun.chatCreate", () => new Chat("c9", null, "Live check", SampleData.time, SampleData.time, false, null, null, false, "/data/chats/c9").toJson())
       .answer("teamrun.messageSend", () => new MessageSendResult(SampleData.user("m1", "c9", 0, "Hi"), [SampleData.reply("m2", "c9", 1, MessageStatus.Pending)]).toJson())
       .answer("teamrun.messageList", messages)
-      .answer("teamrun.conversationDelete", () => null);
+      .answer("teamrun.chatDelete", () => null);
   }
 }

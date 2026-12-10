@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 
 import { TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
-import { AppServerClientInfo, CommandSource, MuseAdapter, NodeProcessStarter, ProcessCommand, ProcessTerminator, ProviderTimings } from "@noldova/teamrun.providers";
+import {
+  AppServerClientInfo, CommandSource, type IProcessStarter, MuseAdapter, NodeProcessStarter, ProcessCommand, ProcessTerminator, ProviderTimings
+} from "@noldova/teamrun.providers";
 
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
@@ -35,10 +37,11 @@ export class MuseTestHost implements AsyncDisposable {
   private readonly adapters: MuseAdapter[] = [];
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command,
-    locate: () => ProcessCommand | null = CommandSource.none): MuseAdapter {
+    locate: () => ProcessCommand | null = CommandSource.none, starter: IProcessStarter = new NodeProcessStarter(this.terminator),
+    launchDirectory: string = this.directory.resolve("launch")): MuseAdapter {
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
-    const adapter = new MuseAdapter(command, { ...this.environment, ...environment }, this.directory.path, this.info, new NodeProcessStarter(this.terminator), this.timings,
-      locate, this.timer);
+    const adapter = new MuseAdapter(command, { ...this.environment, ...environment }, this.directory.path, this.info, starter, this.timings,
+      locate, this.timer, null, undefined, launchDirectory);
     this.adapters.push(adapter);
     return adapter;
   }

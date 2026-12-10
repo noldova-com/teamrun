@@ -22,6 +22,7 @@ import "@noldova/context.core";
 
 import type { TeamRunTool } from "../models/teamrun-tool.js";
 import { Resources } from "../resources.js";
+import { ToolScope } from "./tool-scope.js";
 
 export class CommandTool implements IToolHandler {
   private static readonly REFUSED: readonly string[] = [FailureCode.InvalidParams, FailureCode.NotFound, FailureCode.Conflict, FailureCode.Unauthorized];
@@ -37,9 +38,10 @@ export class CommandTool implements IToolHandler {
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
+    const values = this.tool.toValues(call.arguments, this.tool.takesCaller ? ToolScope.of(call).teammateId : null);
     try {
       const lines: string[] = [];
-      const result = await this.handler.handleAsync(this.tool.toValues(call.arguments), call.signal, {
+      const result = await this.handler.handleAsync(values, call.signal, {
         writeLine: text => {
           lines.push(text);
         },

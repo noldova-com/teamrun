@@ -32,7 +32,8 @@ describe("KeptComposerDraftService", () => {
     drafts.drop("a+b");
     drafts.drop("gone");
 
-    expect([await textOf(drafts, "a+b"), await textOf(drafts, "c"), JSON.parse(localStorage.getItem(key) ?? "null")]).toEqual([null, "For one", { c: "For one" }]);
+    expect([await textOf(drafts, "a+b"), await textOf(drafts, "c"), JSON.parse(localStorage.getItem(key) ?? "null")])
+      .toEqual([null, "For one", { c: "For one" }]);
   });
 
   it("restores no draft from stored text that isn't JSON, and replaces it on the next change", async () => {

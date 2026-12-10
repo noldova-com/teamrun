@@ -219,7 +219,8 @@ describe("DocsOnThisPageComponent", () => {
     const highlight = ForcedColorsFixture.resolve("Highlight");
     const canvas = ForcedColorsFixture.resolve("Canvas");
 
-    expect(links(host).map(t => getComputedStyle(t).borderInlineStartColor)).toEqual(links(host).map(t => t.textContent.trim() === "Your first chat" ? highlight : canvas));
+    expect(links(host).map(t => getComputedStyle(t).borderInlineStartColor))
+      .toEqual(links(host).map(t => t.textContent.trim() === "Your first chat" ? highlight : canvas));
     expect(getComputedStyle(DocsFixture.one(host, ".nol-docs-outline-marker")).display).toBe("none");
   });
 

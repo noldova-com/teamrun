@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ConversationResponder, DefaultTeammate, RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatResponder, DefaultTeammate, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { ComposerSettings } from "../../../src/app/models/composer-settings";
 
@@ -42,7 +42,8 @@ describe("ComposerSettings", () => {
     expect(ComposerSettings.startingWith(new DefaultTeammate(new RequestedSettings("codex", null, null)), null)?.toJson())
       .toEqual({ kind: "codex", model: null, effort: null, providerId: null, responderTeammateId: null, speed: null, mode: null });
     expect(ComposerSettings.startingWith(new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, "flex"), "a1"), null)?.speed).toBe("flex");
-    expect(ComposerSettings.startingWith(new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, null, "read-only"), "a1"), null)?.mode).toBe("read-only");
+    expect(ComposerSettings.startingWith(new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, null, "read-only"), "a1"), null)?.mode)
+      .toBe("read-only");
     expect(ComposerSettings.startingWith(null, sent)?.toJson()).toEqual({ ...sent.toJson(), mode: null });
     expect(ComposerSettings.startingWith(null, null)).toBeNull();
   });
@@ -64,7 +65,7 @@ describe("ComposerSettings", () => {
     expect(settings.equals(new ComposerSettings("codex", "gpt-5", "high", "a1", "bob", null, "read-only"))).toBe(false);
     expect(settings.equals(new ComposerSettings("codex", "gpt-5", "high", "a1", "bob", "priority"))).toBe(false);
     expect(settings.equals(changed.withResponder("bob"))).toBe(true);
-    expect(settings.following(new ConversationResponder(null, new RequestedSettings("codex", "gpt-5", null, "flex"), "a1")).speed).toBe("flex");
-    expect(settings.following(new ConversationResponder(null, new RequestedSettings("codex", "gpt-5", null, null, "auto"), "a1")).mode).toBe("auto");
+    expect(settings.following(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", null, "flex"), "a1")).speed).toBe("flex");
+    expect(settings.following(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", null, null, "auto"), "a1")).mode).toBe("auto");
   });
 });

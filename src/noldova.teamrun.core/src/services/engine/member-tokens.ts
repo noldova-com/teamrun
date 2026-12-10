@@ -9,35 +9,35 @@
 import { randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
-import { ConversationMemberParams } from "@noldova/teamrun.protocol";
+import { ChatMemberParams } from "@noldova/teamrun.protocol";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import { MemberToken } from "../../models/member-token.js";
 import { Resources } from "../../resources.js";
 
 export class MemberTokens {
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly members: Map<string, MemberToken> = new Map();
 
-  public constructor(conversations: IConversationsService) {
-    this.conversations = conversations;
+  public constructor(chats: IChatsService) {
+    this.chats = chats;
   }
 
-  public async issueAsync(conversationId: string, teammateId: string | null): Promise<string> {
-    const joinedAt = await this.joinedAtOfAsync(conversationId, teammateId);
+  public async issueAsync(chatId: string, teammateId: string | null): Promise<string> {
+    const joinedAt = await this.joinedAtOfAsync(chatId, teammateId);
     for (const [token, member] of [...this.members]) {
       if (!await this.holdsAsync(member)) {
         if (this.members.get(token) === member)
           this.members.delete(token);
       }
-      else if (member.conversationId === conversationId && member.teammateId === teammateId && this.members.get(token) === member)
+      else if (member.chatId === chatId && member.teammateId === teammateId && this.members.get(token) === member)
         return token;
     }
-    const issued = [...this.members].find(([, t]) => t.conversationId === conversationId && t.teammateId === teammateId && t.joinedAt === joinedAt);
+    const issued = [...this.members].find(([, t]) => t.chatId === chatId && t.teammateId === teammateId && t.joinedAt === joinedAt);
     if (!Object.isUndefined(issued))
       return issued[0];
     const token = randomBytes(Resources.mcpTokenBytes).toString("base64url");
-    this.members.set(token, new MemberToken(conversationId, teammateId, joinedAt));
+    this.members.set(token, new MemberToken(chatId, teammateId, joinedAt));
     return token;
   }
 
@@ -53,11 +53,11 @@ export class MemberTokens {
   }
 
   private async holdsAsync(member: MemberToken): Promise<boolean> {
-    return !Object.isNull(await this.conversations.findAsync(member.conversationId))
-      && await this.joinedAtOfAsync(member.conversationId, member.teammateId) === member.joinedAt;
+    return !Object.isNull(await this.chats.findAsync(member.chatId))
+      && await this.joinedAtOfAsync(member.chatId, member.teammateId) === member.joinedAt;
   }
 
-  private async joinedAtOfAsync(conversationId: string, teammateId: string | null): Promise<string | null> {
-    return Object.isNull(teammateId) ? null : (await this.conversations.findMemberAsync(new ConversationMemberParams(conversationId, teammateId)))?.joinedAt ?? null;
+  private async joinedAtOfAsync(chatId: string, teammateId: string | null): Promise<string | null> {
+    return Object.isNull(teammateId) ? null : (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammateId)))?.joinedAt ?? null;
   }
 }

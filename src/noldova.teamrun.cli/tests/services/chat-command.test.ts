@@ -14,7 +14,7 @@ import type { ICliCommandConsole } from "@noldova/desktop.cli";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
-  ContentClip, ConversationIdParams, DetailKind, Message, MessageDetail, MessageDetailsPageParams, MessageSendParams, MessageSendResult, MessageStatus
+  ContentClip, ChatIdParams, DetailKind, Message, MessageDetail, MessageDetailsPageParams, MessageSendParams, MessageSendResult, MessageStatus
 } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -95,7 +95,7 @@ export class ChatCommandTests {
     Assert.areEqual(0, console.listening);
     const params = MessageSendParams.fromJson(context.payloadsOf("teamrun.messageSend")[0]);
     Assert.areEqual("c1 Hi there t2", `${params.chatId} ${params.text} ${params.responderTeammateId}`);
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.conversationListMembers")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatListMembers")));
     const sent = (result.value as JsonValue[]).map(t => MessageSendResult.fromJson(t));
     Assert.areEqual("m1 m2 Completed and then\nthe end", `${sent[0]?.sent.id} ${sent[0]?.replies[0]?.id} ${sent[0]?.replies[0]?.status} ${sent[0]?.replies[0]?.details.at(-1)?.text}`);
   }
@@ -125,19 +125,20 @@ export class ChatCommandTests {
   }
 
   @TestMethod
-  public async readsTheDetailsAnEndedReplyLeftOutBeforePrintingThem(): Promise<void> {
+  public async readsTheEarlierDetailsAnEndedReplyLeftOutBeforePrintingThem(): Promise<void> {
     const console = new ScriptedConsole(["Go"]);
     const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Completed, []).withDetails([], true)]
     ]]);
-    const pages = [ChatCommandTests.reply("m2", MessageStatus.Completed, [ChatCommandTests.text(1, "one")]).withDetails([ChatCommandTests.text(1, "one")], true).toJson(),
-      ChatCommandTests.reply("m2", MessageStatus.Completed, []).withDetails([ChatCommandTests.text(2, "two")], true).toJson(), null];
+    const pages = [ChatCommandTests.reply("m2", MessageStatus.Completed, []).withDetails([ChatCommandTests.text(2, "two")], true).toJson(),
+      ChatCommandTests.reply("m2", MessageStatus.Completed, []).withDetails([ChatCommandTests.text(1, "one")], true).toJson(), null];
     context.answer("teamrun.messageDetailsPage", () => pages.shift() ?? null);
 
     await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
 
     Assert.areEqual("Note one|Chat GPT:|one|two", console.lines.join("|"));
-    Assert.areEqual("null 1 2", context.payloadsOf("teamrun.messageDetailsPage").map(t => String(MessageDetailsPageParams.fromJson(t).afterSequence)).join(" "));
+    Assert.areEqual("null 2 1",
+      context.payloadsOf("teamrun.messageDetailsPage").map(t => String(MessageDetailsPageParams.fromJson(t).beforeSequence)).join(" "));
   }
 
   @TestMethod
@@ -156,7 +157,7 @@ export class ChatCommandTests {
   public async refusesAChatThatDoesntExistBeforeAskingForAnything(): Promise<void> {
     const console = new ScriptedConsole(["Hi"]);
     const failure = new MethodFailureException(new Failure(FailureCode.NotFound, "The conversation \"c1\" does not exist."));
-    const context = (await RecordingCliContext.activateAsync()).answer("teamrun.conversationListMembers", () => {
+    const context = (await RecordingCliContext.activateAsync()).answer("teamrun.chatListMembers", () => {
       throw failure;
     });
 
@@ -171,7 +172,7 @@ export class ChatCommandTests {
     const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running, [ChatCommandTests.text(1, "working\nst")])]
     ]], [["m2"]], () => controller.abort());
-    context.answer("teamrun.conversationCancel", () => {
+    context.answer("teamrun.chatCancel", () => {
       throw new MethodFailureException(new Failure(FailureCode.Conflict, "The conversation \"c1\" has no reply in progress."));
     });
 
@@ -180,7 +181,7 @@ export class ChatCommandTests {
     Assert.areEqual("Note one|Chat GPT:|working", console.lines.join("|"));
     Assert.areEqual("Chat ended after 1 message.", result.text);
     Assert.areEqual(1, context.payloadsOf("teamrun.messageSend").length);
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.conversationCancel")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual("false", String(context.signals.at(-1)?.aborted));
   }
 
@@ -191,12 +192,12 @@ export class ChatCommandTests {
     const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running, [ChatCommandTests.text(1, "working\nst")])]
     ]], [["m2"]], () => controller.abort());
-    context.answer("teamrun.conversationCancel", () => null);
+    context.answer("teamrun.chatCancel", () => null);
 
     const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, controller.signal, console);
 
     Assert.areEqual("Chat ended after 1 message.", result.text);
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.conversationCancel")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual(0, console.listening);
   }
 
@@ -210,12 +211,12 @@ export class ChatCommandTests {
       controller.abort();
       throw stopped;
     });
-    context.answer("teamrun.conversationCancel", () => null);
+    context.answer("teamrun.chatCancel", () => null);
 
     const thrown = await Assert.throwsAsync(() => context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, controller.signal, console), Error);
 
     Assert.isTrue(thrown === stopped);
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.conversationCancel")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual(0, console.listening);
   }
 
@@ -229,7 +230,7 @@ export class ChatCommandTests {
       controller.abort();
       throw stopped;
     });
-    context.answer("teamrun.conversationCancel", () => {
+    context.answer("teamrun.chatCancel", () => {
       throw new Error("The runtime went away.");
     });
 
@@ -252,7 +253,7 @@ export class ChatCommandTests {
     const thrown = await Assert.throwsAsync(() => context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console), Error);
 
     Assert.isTrue(thrown === failed);
-    Assert.areEqual(0, context.payloadsOf("teamrun.conversationCancel").length);
+    Assert.areEqual(0, context.payloadsOf("teamrun.chatCancel").length);
     Assert.areEqual(0, console.listening);
   }
 
@@ -266,7 +267,7 @@ export class ChatCommandTests {
       controller.abort();
       return new MessageSendResult(SampleData.user("m1", "c1", 0, "Go"), [ChatCommandTests.reply("m2", MessageStatus.Pending, [])]).toJson();
     });
-    context.answer("teamrun.conversationCancel", () => {
+    context.answer("teamrun.chatCancel", () => {
       throw lost;
     });
 
@@ -278,7 +279,7 @@ export class ChatCommandTests {
     replies: readonly (readonly string[])[] = [["m2"]], each?: () => void): RecordingCliContext {
     let sends = 0;
     return context.answer("teamrun.teammateList", () => [SampleData.alice.toJson(), SampleData.chat.toJson()])
-      .answer("teamrun.conversationListMembers", () => [])
+      .answer("teamrun.chatListMembers", () => [])
       .answer("teamrun.messageSend", payload => {
         const index = sends++;
         for (const id of replies[index] ?? [])

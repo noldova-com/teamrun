@@ -26,10 +26,6 @@ export class ChatMemberParams {
     this.teammateId = teammateId;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatMemberParams {
     const reader = JsonReader.fromValue(value, path);
     return new ChatMemberParams(

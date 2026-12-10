@@ -20,8 +20,8 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
-  Conversation,
-  ConversationListParams,
+  Chat,
+  ChatListParams,
   EventName,
   Message,
   MessageAuthor,
@@ -131,8 +131,9 @@ describe("QuestionCardComponent", () => {
   });
 
   it("links a bare chat id by the chat's title, marks a teammate's mention and hands a file link on to open, as a reply's text", async () => {
-    const release = new Conversation("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+    const release = new Chat("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
+    context
+      .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
     const scope = new ApprovalQuestion("scope", "Scope", "Like chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f, not 0192e4f0-7c1a-7b2e-9d3f-000000000000, @Bob? Read [the notes](src/notes.md).",
       [new QuestionOption("Yes", "Keep them")], false, true, false);
     await render(asking([scope]));
@@ -159,7 +160,8 @@ describe("QuestionCardComponent", () => {
     expect(texts(".nol-teamrun-question-hint")).toEqual(["Pick any"]);
     expect(texts(".nol-teamrun-question-text")).toEqual(["Which platform?", "Which parts?"]);
     expect(all(".nol-teamrun-question").map(t => t.getAttribute("role"))).toEqual([null, "group"]);
-    expect(all(".nol-teamrun-question nol-radio-group").map(t => [t.getAttribute("role"), t.getAttribute("aria-label")])).toEqual([["radiogroup", "Which platform?"]]);
+    expect(all(".nol-teamrun-question nol-radio-group").map(t => [t.getAttribute("role"), t.getAttribute("aria-label")]))
+      .toEqual([["radiogroup", "Which platform?"]]);
     expect(texts(".nol-choice-row-label")).toEqual(["Desktop app", "Web", "Attachments", "Slash commands"]);
     expect(texts(".nol-choice-row-description")).toEqual(["The window", "A browser", "Files"]);
     expect(all(".nol-choice-row input").map(t => (t as HTMLInputElement).type)).toEqual(["radio", "radio", "checkbox", "checkbox"]);
@@ -231,7 +233,8 @@ describe("QuestionCardComponent", () => {
   });
 
   it("clears a single choice's Other text when an option is picked, and its pick when Other text is typed", async () => {
-    context.answer(MethodName.ApprovalDecide, () => asking([platform]).withDecision("answer", decidedAt, [new QuestionAnswer("platform", [], "Both")]).toJson());
+    context
+      .answer(MethodName.ApprovalDecide, () => asking([platform]).withDecision("answer", decidedAt, [new QuestionAnswer("platform", [], "Both")]).toJson());
     await render(asking([platform]));
 
     await type(others()[0]!, "Linux");
@@ -246,7 +249,8 @@ describe("QuestionCardComponent", () => {
   });
 
   it("masks what a secret question's answer types, sends it, and folds it as hidden since it isn't kept", async () => {
-    context.answer(MethodName.ApprovalDecide, () => asking([platform, token]).withDecision("answer", decidedAt, [new QuestionAnswer("platform", ["Web"], null)]).toJson());
+    context
+      .answer(MethodName.ApprovalDecide, () => asking([platform, token]).withDecision("answer", decidedAt, [new QuestionAnswer("platform", ["Web"], null)]).toJson());
     await render(asking([platform, token]));
 
     expect(others().map(t => [t.type, t.placeholder, t.autocomplete])).toEqual([["text", "Other…", "off"], ["password", "Your answer", "off"]]);
@@ -288,7 +292,8 @@ describe("QuestionCardComponent", () => {
       .toEqual([null, null, null, null]);
     expect(choice("Web").checked).toBe(true);
     expect(context.noticeText()).toContain("The runtime part is gone");
-    context.answer(MethodName.ApprovalDecide, () => asking([platform]).withDecision("answer", decidedAt, [new QuestionAnswer("platform", ["Web"], null)]).toJson());
+    context
+      .answer(MethodName.ApprovalDecide, () => asking([platform]).withDecision("answer", decidedAt, [new QuestionAnswer("platform", ["Web"], null)]).toJson());
     await click(submit());
 
     await Wait.until(() => expect(textOf(".nol-teamrun-question-card-heading")).toBe("You answered Alice"));
@@ -450,7 +455,8 @@ describe("QuestionCardComponent", () => {
       expect(getComputedStyle(web).backgroundColor).toBe(getComputedStyle(desktop).backgroundColor);
       expect(getComputedStyle(web).borderTopWidth).toBe("0px");
       if (forcedColors === "none")
-        expect(getComputedStyle(web.querySelector(".nol-choice-row-description")!).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
+        expect(getComputedStyle(web.querySelector(".nol-choice-row-description")!).color)
+          .toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
     });
 
     it("centres a box on its label's first line and wraps a long label and description beside it at a narrow width", async () => {

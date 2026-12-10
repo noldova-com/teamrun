@@ -38,10 +38,6 @@ export class Draft {
     this.updatedAt = updatedAt;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): Draft {
     const reader = JsonReader.fromValue(value, path);
     return new Draft(

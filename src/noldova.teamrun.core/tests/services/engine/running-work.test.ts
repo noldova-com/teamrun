@@ -16,9 +16,9 @@ import {
   BackgroundTaskStatus,
   ChatFolderAttachParams,
   CommandStartParams,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationMoveParams,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatMoveParams,
   ErrorCode,
   MessageSendParams,
   MethodName,
@@ -36,7 +36,7 @@ export class RunningWorkTests {
   public async refusesAMoveAndAnAttachWhileABackgroundCommandRunsAndMovesOnceItEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = RunningWorkTests.folder(host, "site");
     host.adapter.holdTurn = async (request: TurnRequest): Promise<void> => {
       const token = SenderEnvironment.read(request.environment);
@@ -49,12 +49,12 @@ export class RunningWorkTests {
     Assert.isDefined(command);
 
     const refused = [
-      await RunningWorkTests.refusalAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()),
+      await RunningWorkTests.refusalAsync(host, MethodName.ChatMove, new ChatMoveParams(chat.id, project.id).toJson()),
       await RunningWorkTests.refusalAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, site).toJson())
     ];
     command.end(0);
     await host.engine.waitForIdle();
-    const moved = await RunningWorkTests.dispatchAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson());
+    const moved = await RunningWorkTests.dispatchAsync(host, MethodName.ChatMove, new ChatMoveParams(chat.id, project.id).toJson());
 
     const running = [Resources.formatRunningCommand("npm test")];
     Assert.areEqual(JSON.stringify([
@@ -62,13 +62,13 @@ export class RunningWorkTests {
       [ErrorCode.Conflict, Resources.formatChatWorkRunning(Resources.chatAttachChange, running), chat.id]
     ]), JSON.stringify(refused));
     Assert.isFalse(moved.hasErrors);
-    Assert.areEqual(project.id, (await host.conversations.findAsync(chat.id))?.projectId);
+    Assert.areEqual(project.id, (await host.chats.findAsync(chat.id))?.projectId);
   }
 
   @TestMethod
   public async refusesADetachWhileAHelperRunsNamingItAndDetachesOnceItEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = RunningWorkTests.folder(host, "site");
     Assert.isFalse((await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, site).toJson())).hasErrors);
     let release = (): void => undefined;
@@ -88,25 +88,25 @@ export class RunningWorkTests {
       }
     };
     await RunningWorkTests.sendAsync(host, chat.id);
-    await host.until("the running helper", async () => (await host.tasks.listAsync(new ConversationIdParams(chat.id)))
+    await host.until("the running helper", async () => (await host.tasks.listAsync(new ChatIdParams(chat.id)))
       .some(t => !Object.isNull(t.subAgentId) && t.status === BackgroundTaskStatus.Running));
 
-    const refused = await RunningWorkTests.refusalAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(chat.id).toJson());
+    const refused = await RunningWorkTests.refusalAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
     release();
     await host.engine.waitForIdle();
-    const detached = await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(chat.id).toJson());
+    const detached = await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson());
 
     Assert.areEqual(JSON.stringify([ErrorCode.Conflict,
       Resources.formatChatWorkRunning(Resources.chatDetachChange, [Resources.formatRunningHelper("Check the tests")]), chat.id]), JSON.stringify(refused));
     Assert.isFalse(detached.hasErrors);
-    Assert.isNull((await host.conversations.findAsync(chat.id))?.attachedFolder);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.attachedFolder);
   }
 
   @TestMethod
   public async refusesOnlyTheChatWhoseEndedReplyStaysOpenForItsProvidersWork(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const other = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = RunningWorkTests.folder(host, "site");
     host.adapter.afterDetails = () => host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => Promise.resolve(), null, false));
     await RunningWorkTests.sendAsync(host, chat.id);
@@ -124,7 +124,7 @@ export class RunningWorkTests {
     Assert.areEqual(JSON.stringify([ErrorCode.Conflict, Resources.formatChatWorkRunning(Resources.chatAttachChange, [Resources.runningReplyWork]), chat.id]),
       JSON.stringify(refused));
     Assert.isFalse(attached.hasErrors);
-    Assert.areEqual(site, (await host.conversations.findAsync(chat.id))?.attachedFolder);
+    Assert.areEqual(site, (await host.chats.findAsync(chat.id))?.attachedFolder);
   }
 
   private static folder(host: CoreHost, name: string): string {

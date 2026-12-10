@@ -7,14 +7,14 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { ConversationIdParams, Draft, DraftDiscardParams, DraftSaveParams } from "@noldova/teamrun.protocol";
+import type { ChatIdParams, Draft, DraftDiscardParams, DraftSaveParams } from "@noldova/teamrun.protocol";
 
 export interface IDraftsService {
   saveAsync(params: DraftSaveParams): Promise<Draft>;
-  readAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
+  readAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
   discardAsync(params: DraftDiscardParams): Promise<void>;
-  forgetAsync(conversationId: string, transaction?: SqlTransaction): Promise<void>;
-  removeFiles(conversationId: string): void;
-  removeChatFiles(conversationId: string): void;
-  removeSentFiles(conversationId: string, paths: readonly string[]): void;
+  forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
+  removeFiles(chatId: string): void;
+  removeChatFiles(chatId: string): void;
+  removeSentFiles(chatId: string, paths: readonly string[]): void;
 }

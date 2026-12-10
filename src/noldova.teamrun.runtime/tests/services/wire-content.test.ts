@@ -235,19 +235,20 @@ export class WireContentTests {
   }
 
   @TestMethod
-  public cutsAMessageOfManySmallStringsByItsDetailsFromTheOldestSoItsRestReadsOn(): void {
+  public cutsAMessageOfManySmallStringsByItsDetailsToItsLatestSoItsEarlierStepsReadBack(): void {
     const details = Array.from({ length: 5_000 }, (_, index) => new MessageDetail(index, DetailKind.Command, "$ run", { output: "s".repeat(3_500) }, "t"));
     const message = WireContentTests.message(1, details);
 
-    const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, afterSequence: null }, message.toJson());
+    const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, beforeSequence: null }, message.toJson());
     const cut = Message.fromJson(reply);
 
     Assert.isTrue(WireContent.lengthOf(message.toJson()) > ProtocolResources.frameLength);
     Assert.isTrue(WireContent.lengthOf(reply) <= ProtocolResources.messagePageLength);
-    Assert.isTrue(cut.hasLaterDetails);
+    const first = details.length - cut.details.length;
+    Assert.isTrue(cut.hasEarlierDetails);
     Assert.isTrue(cut.details.length > 200);
-    Assert.areEqual(JSON.stringify(cut.details.map((_, index) => index)), JSON.stringify(cut.details.map(t => t.sequence)));
-    Assert.areEqual(JSON.stringify(details.slice(0, cut.details.length).map(t => t.toJson())), JSON.stringify(cut.details.map(t => t.toJson())));
+    Assert.areEqual(JSON.stringify(cut.details.map((_, index) => first + index)), JSON.stringify(cut.details.map(t => t.sequence)));
+    Assert.areEqual(JSON.stringify(details.slice(first).map(t => t.toJson())), JSON.stringify(cut.details.map(t => t.toJson())));
   }
 
   @TestMethod
@@ -262,7 +263,8 @@ export class WireContentTests {
     Assert.isTrue(WireContent.lengthOf(open.map(t => t.toJson())) > ProtocolResources.frameLength);
     Assert.isTrue(WireContent.lengthOf(reply) <= ProtocolResources.messagePageLength);
     Assert.areEqual(JSON.stringify(open.map(t => t.id)), JSON.stringify(cut.map(t => t.id)));
-    Assert.isTrue(cut.every(t => t.hasLaterDetails && t.details.length > 0 && t.details.length < 300));
+    Assert.isTrue(cut.every(t => t.hasEarlierDetails && t.details.length > 0 && t.details.length < 300));
+    Assert.isTrue(cut.every(t => t.details.at(-1)?.sequence === 299));
     Assert.areEqual(JSON.stringify(small.map(t => t.toJson())), JSON.stringify(WireContent.replyOf(MethodName.MessageListOpen, null, small.map(t => t.toJson()))));
     Assert.areEqual("[7,{\"details\":7}]", JSON.stringify(WireContent.replyOf(MethodName.MessageListOpen, null, [7, { details: 7 }])));
   }
@@ -310,14 +312,14 @@ export class WireContentTests {
     const detail = new MessageDetail(0, DetailKind.Command, "$ run", { big, lines }, "t");
     const message = WireContentTests.message(1, [detail]);
 
-    const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, afterSequence: null }, message.toJson());
+    const reply = WireContent.replyOf(MethodName.MessageDetailsPage, { messageId: message.id, beforeSequence: null }, message.toJson());
     const event = WireContent.eventOf({ messageId: message.id, detail: detail.toJson() });
     const clipped = Message.fromJson(reply).details[0];
     const evented = MessageDetail.fromJson(WireItems.fieldOf(event, "detail"));
 
     Assert.isTrue(WireContent.lengthOf(message.toJson()) > ProtocolResources.messagePageLength);
     Assert.isTrue(WireContent.lengthOf(reply) <= ProtocolResources.messagePageLength);
-    Assert.isFalse(Message.fromJson(reply).hasLaterDetails);
+    Assert.isFalse(Message.fromJson(reply).hasEarlierDetails);
     Assert.isDefined(clipped);
     Assert.areEqual(1, clipped.clips.filter(t => t.path === "$.\"payload\".\"big\"").length);
     Assert.areEqual(5_000, clipped.clips.find(t => t.path === "$.\"payload\".\"big\"")?.length);

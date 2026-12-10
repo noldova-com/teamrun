@@ -12,6 +12,6 @@ import type { ITurnToolSession } from "./i-turn-tool-session.js";
 export interface ITurnToolSessions {
   readonly approvedTools: readonly string[];
   readonly endpoint: string | null;
-  open(scope: string, conversationId: string, workFolder: string, projectId: string | null, agentName: string,
+  open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }

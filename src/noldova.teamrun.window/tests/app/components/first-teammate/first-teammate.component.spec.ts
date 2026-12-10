@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AuthStatus, ConversationCreateParams, ErrorCode, Harness, MethodName, Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatCreateParams, ErrorCode, Harness, MethodName, Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
@@ -52,12 +52,12 @@ describe("FirstTeammateComponent", () => {
 
     part.start.click();
     await Wait.until(() => expect(part.closed).toBe(1));
-    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ChatCreate)).toBe(1));
 
     expect([TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).name,
       TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
-      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ConversationCreate))])
-      .toEqual(["Coder", "a1", new ConversationCreateParams(null, null, "t1")]);
+      ChatCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
+      .toEqual(["Coder", "a1", new ChatCreateParams(null, null, "t1")]);
   });
 
   it("marks a name it can't take and holds Start chatting until the name is valid", async () => {
@@ -128,13 +128,13 @@ describe("FirstTeammateComponent", () => {
     await Wait.until(() => expect(part.teammateDialogSave.disabled).toBe(false));
     part.teammateDialogSave.click();
     await Wait.until(() => expect(part.closed).toBe(1));
-    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ChatCreate)).toBe(1));
     await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
 
     expect([drafted, TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).name,
       TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
-      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ConversationCreate))])
-      .toEqual([ProviderChoice.ofProvider(lab, [SampleData.codex, SampleData.claude]).fullLabel, "Coder", "a2", new ConversationCreateParams(null, null, "t1")]);
+      ChatCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
+      .toEqual([ProviderChoice.ofProvider(lab, [SampleData.codex, SampleData.claude]).fullLabel, "Coder", "a2", new ChatCreateParams(null, null, "t1")]);
   });
 
   it("marks a name another teammate has taken until the name changes", async () => {
@@ -161,7 +161,7 @@ describe("FirstTeammateComponent", () => {
       part.button(".nol-teamrun-not-now").disabled, part.root.querySelector(".nol-teamrun-dialog-error"), part.nameField.getAttribute("aria-invalid"), part.closed];
     creation.resolve(new Teammate("t1", "Codex", null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson());
     await Wait.until(() => expect(part.closed).toBe(1));
-    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ChatCreate)).toBe(1));
 
     expect([held, part.context.count(MethodName.TeammateCreate)]).toEqual([[true, "true", true, true, null, null, 0], 2]);
   });
@@ -189,7 +189,7 @@ describe("FirstTeammateComponent", () => {
 
     const kept = !part.one("form").dispatchEvent(new Event("submit", { cancelable: true }));
     await Wait.until(() => expect(part.closed).toBe(1));
-    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ChatCreate)).toBe(1));
 
     expect([kept, part.context.count(MethodName.TeammateCreate)]).toEqual([true, 1]);
   });
@@ -203,6 +203,7 @@ describe("FirstTeammateComponent", () => {
     PartReads.buttonOf(PartReads.one(part.teammateDialog, ".nol-teamrun-cancel")).click();
     await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
 
-    expect([shown, part.closed, part.context.count(MethodName.TeammateCreate), part.root.isConnected]).toEqual([[Resources.firstTeammateTitle, Resources.notNowLabel], 0, 0, true]);
+    expect([shown, part.closed, part.context.count(MethodName.TeammateCreate), part.root.isConnected])
+      .toEqual([[Resources.firstTeammateTitle, Resources.notNowLabel], 0, 0, true]);
   });
 });

@@ -24,9 +24,8 @@ import {
   ChatIdParams,
   ChatResponderParams,
   ComposerDefaultSaveParams,
-  Conversation,
-  ConversationIdParams,
-  ConversationListParams,
+  Chat,
+  ChatListParams,
   type Department,
   DetailKind,
   Draft,
@@ -75,7 +74,7 @@ export class SampleData {
     new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
   public static readonly project: Project = new Project("p1", "repo", "D:\\repo", SampleData.timestamp);
   public static readonly otherProject: Project = new Project("p2", "other", "D:\\other", SampleData.timestamp);
-  public static readonly conversation: Conversation = new Conversation("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp);
+  public static readonly conversation: Chat = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp);
   public static readonly userMessage: Message =
     new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "hello")], null, SampleData.timestamp, null,
       SampleData.timestamp);
@@ -97,10 +96,10 @@ export class SampleData {
     null);
 
   public static readonly departmentType: NodeType = new NodeType("department", "Department", null, null, SampleData.timestamp, SampleData.timestamp);
-  public static readonly attachedChats: readonly Conversation[] = [
-    new Conversation("c5", null, "Site", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z", false, null, null, false, "/data/chats/c5")
+  public static readonly attachedChats: readonly Chat[] = [
+    new Chat("c5", null, "Site", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z", false, null, null, false, "/data/chats/c5")
       .withAttachedFolder("D:/site", SampleData.timestamp),
-    new Conversation("c6", null, "Other", "2026-09-12T08:00:00.000Z", "2026-09-12T08:00:00.000Z", false, null, null, false, "/data/chats/c6")
+    new Chat("c6", null, "Other", "2026-09-12T08:00:00.000Z", "2026-09-12T08:00:00.000Z", false, null, null, false, "/data/chats/c6")
       .withAttachedFolder("E:/other", SampleData.timestamp)];
 
   public static organizationOf(departments: readonly Department[], placements: readonly TeammatePlacement[]): Organization {
@@ -141,25 +140,25 @@ export class SampleData {
   }
 
   public static savedDraft(params: DraftSaveParams, revision: number): Draft {
-    const directory = `D:/data/attachments/drafts/${params.conversationId}/`;
+    const directory = `D:/data/attachments/drafts/${params.chatId}/`;
     const attachments = params.attachments.map(t =>
       new MessageAttachment(t.name, t.mediaType, 0, t.path?.startsWith(directory) ? t.path : `${directory}${t.name}`));
-    return new Draft(params.conversationId, params.text, attachments, [], revision, SampleData.timestamp);
+    return new Draft(params.chatId, params.text, attachments, [], revision, SampleData.timestamp);
   }
 
-  public static keepCreatedEmpty(context: FakeWindowPartContext, create: (parameters: JsonValue) => Conversation): FakeWindowPartContext {
-    const created: Conversation[] = [];
+  public static keepCreatedEmpty(context: FakeWindowPartContext, create: (parameters: JsonValue) => Chat): FakeWindowPartContext {
+    const created: Chat[] = [];
     return context
-      .answer(MethodName.ConversationCreate, t => {
+      .answer(MethodName.ChatCreate, t => {
         const chat = create(t);
         created.push(chat);
         return chat.toJson();
       })
-      .answer(MethodName.ConversationListEmpty, t => created.filter(u => u.projectId === ConversationListParams.fromJson(t).projectId).map(u => u.toJson()))
-      .answer(MethodName.ConversationTouch, t => SampleData.touched(created.find(u => u.id === ConversationIdParams.fromJson(t).conversationId)!).toJson());
+      .answer(MethodName.ChatListEmpty, t => created.filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()))
+      .answer(MethodName.ChatTouch, t => SampleData.touched(created.find(u => u.id === ChatIdParams.fromJson(t).chatId)!).toJson());
   }
 
-  public static touched(conversation: Conversation): Conversation {
+  public static touched(conversation: Chat): Chat {
     return conversation.withTitle(conversation.title, SampleData.touchedAt);
   }
 
@@ -186,10 +185,10 @@ export class SampleData {
       .answer(MethodName.TeammateList, () => [])
       .answer(MethodName.DefaultTeammateRead, () => null)
       .answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]))
-      .answer(MethodName.ConversationListMembers, () => [])
+      .answer(MethodName.ChatListMembers, () => [])
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
-      .answer(MethodName.ConversationResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
-      .answer(MethodName.ConversationListEmpty, () => [])
+      .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
+      .answer(MethodName.ChatListEmpty, () => [])
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
       .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)
@@ -198,7 +197,7 @@ export class SampleData {
       .answer(MethodName.OrganizationLayoutSave, t => OrganizationLayoutSaveParams.fromJson(t).layout)
       .answer(MethodName.ComposerDefaultRead, () => null)
       .answer(MethodName.ComposerDefaultSave, t => ComposerDefaultSaveParams.fromJson(t).choice)
-      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
       .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson())
       .answer(MethodName.MessageListOpen, () => [])
       .answer(MethodName.ApprovalListPending, () => [])
@@ -225,7 +224,7 @@ export class SampleData {
     const active = status === MessageStatus.Pending || status === MessageStatus.Running || status === MessageStatus.AwaitingApproval;
     const endedAt = active ? null : SampleData.timestamp;
     const startedAt = message.author !== MessageAuthor.Provider || status === MessageStatus.Pending ? null : message.startedAt ?? message.createdAt;
-    return new Message(message.id, message.conversationId, message.sequence, message.author, message.inReplyTo, status, details, message.provenance,
+    return new Message(message.id, message.chatId, message.sequence, message.author, message.inReplyTo, status, details, message.provenance,
       message.createdAt, startedAt, endedAt);
   }
 

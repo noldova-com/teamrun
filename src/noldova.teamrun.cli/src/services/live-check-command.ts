@@ -11,7 +11,7 @@ import { setTimeout as delayAsync } from "node:timers/promises";
 import type { JsonObject } from "@noldova/context.json";
 import { CliCommandException, CliCommandResult } from "@noldova/desktop.cli";
 import {
-  Conversation, ConversationCreateParams, ConversationIdParams, DetailKind, Message, MessageListParams, MessageSendParams, MessageSendResult, MessageStatus,
+  Chat, ChatCreateParams, ChatIdParams, DetailKind, Message, MessageListParams, MessageSendParams, MessageSendResult, MessageStatus,
   MethodName, type Provider, RequestedSettings
 } from "@noldova/teamrun.protocol";
 
@@ -31,8 +31,8 @@ export class LiveCheckCommand extends TeamRunCommand {
     const provider = await this.client.findProviderAsync(values.readText(Resources.providerValue), signal);
     const prompt = values.readText(Resources.promptValue);
     const startedAt = Date.now();
-    const created = new ConversationCreateParams(null, Resources.liveCheckTitle);
-    const chat = Conversation.fromJson(await this.client.requestAsync(MethodName.ConversationCreate, created.toJson(), signal));
+    const created = new ChatCreateParams(null, Resources.liveCheckTitle);
+    const chat = Chat.fromJson(await this.client.requestAsync(MethodName.ChatCreate, created.toJson(), signal));
     let result: CliCommandResult;
     try {
       result = await this.checkAsync(provider, prompt, chat.id, startedAt, signal);
@@ -56,13 +56,13 @@ export class LiveCheckCommand extends TeamRunCommand {
       throw new CliCommandException(Resources.liveCheckFailedCode, Resources.liveCheckNoReply);
     const reply = await this.settledAsync(chatId, started, signal);
     if (reply.status === MessageStatus.AwaitingApproval)
-      await this.client.requestAsync(MethodName.ConversationCancel, new ConversationIdParams(chatId).toJson(), signal);
+      await this.client.requestAsync(MethodName.ChatCancel, new ChatIdParams(chatId).toJson(), signal);
     return LiveCheckCommand.resultOf(provider, prompt, reply, Date.now() - startedAt);
   }
 
   private async deletedAsync(chatId: string, signal: AbortSignal): Promise<boolean> {
     try {
-      await this.client.requestAsync(MethodName.ConversationDelete, new ConversationIdParams(chatId).toJson(), signal);
+      await this.client.requestAsync(MethodName.ChatDelete, new ChatIdParams(chatId).toJson(), signal);
       return true;
     }
     catch {
