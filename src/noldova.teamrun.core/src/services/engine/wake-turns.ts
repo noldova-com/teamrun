@@ -50,6 +50,7 @@ export class WakeTurns {
   private readonly childRuns: ChildRuns;
   private readonly readIdleCompaction: () => boolean;
   private readonly wakes: ChatWakes;
+  private readonly readTurnLimit: () => number;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -66,7 +67,8 @@ export class WakeTurns {
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
-    followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes) {
+    followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
+    readTurnLimit: () => number) {
     this.context = services.context;
     this.conversations = services.conversations;
     this.messages = services.messages;
@@ -80,6 +82,7 @@ export class WakeTurns {
     this.childRuns = childRuns;
     this.readIdleCompaction = readIdleCompaction;
     this.wakes = wakes;
+    this.readTurnLimit = readTurnLimit;
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
@@ -212,15 +215,17 @@ export class WakeTurns {
   }
 
   private async followLeadsAsync(source: Message, reply: Message, now: string, transaction: SqlTransaction): Promise<void> {
-    const watching = [...await this.wakes.listAsync(ChatWakeState.Waiting, transaction), ...await this.wakes.listAsync(ChatWakeState.Ready, transaction),
-      ...await this.wakes.listAsync(ChatWakeState.Delivered, transaction)].filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.conversationId);
-    for (const wake of watching.filter(t => t.isContinuedFrom(source.id))) {
-      if (watching.some(t => t.chatId === wake.chatId && t.createdAt > wake.createdAt && !t.isContinuedFrom(source.id)))
+    const watching: ChatWake[] = [];
+    for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])
+      watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.conversationId));
+    for (const chatId of new Set(watching.map(t => t.chatId))) {
+      const wake = watching.filter(t => t.chatId === chatId).reduce((t, u) => u.createdAt > t.createdAt ? u : t);
+      if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && (wake.turns ?? 0) > this.readTurnLimit()))
         continue;
       await (wake.state === ChatWakeState.Waiting
         ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
         : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
-          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, null, [new WakeLink(source.id, reply.id)]), transaction));
+          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, (wake.turns ?? 0) + 1, [new WakeLink(source.id, reply.id)]), transaction));
     }
   }
 

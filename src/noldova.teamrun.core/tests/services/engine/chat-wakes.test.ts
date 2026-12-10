@@ -1306,6 +1306,28 @@ export class ChatWakesTests {
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }
 
+  @TestMethod
+  public async stopsWakingTheLeadAtTheTurnLimitWhenItsReportKeepsWakingItselfSinceEachLaterReplyCountsATurn(): Promise<void> {
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, null, true, undefined, undefined, () => 6);
+    const lead = await ChatWakesTests.leadWokenOnceAsync(host);
+    host.adapter.turnTexts = [];
+
+    for (let index = 0; index < 8; index++) {
+      const wake = (await lead.bobs!.onWakeAsync(new TurnWake(`task-${index}`, "npm run watch")))!;
+      await wake.onStartedAsync(new TurnStart(`native-${index}`, true, null));
+      await wake.onDetailAsync(new TurnDetail(DetailKind.Text, `Change ${index}.`, null, `w-${index}`));
+      wake.end(new TurnResult(TurnOutcome.Completed, `native-${index}`, new ObservedSettings("fake", null, null, null), null));
+      await host.until("the lead's wakes to settle", async () => !/Waiting|Ready/u.test(await ChatWakesTests.statesAsync(host)));
+      await host.engine.waitForIdle();
+    }
+
+    const wakes = (await ChatWakesTests.chatAsync(host, lead.first.id)).filter(t => ChatWakesTests.isWake(t));
+    Assert.isTrue(wakes.length > 2 && wakes.length < 9, String(wakes.length));
+    Assert.areEqual(Resources.formatChainTurnsStopped(6), wakes.at(-1)?.details[1]?.text);
+    Assert.isFalse(wakes.slice(0, -1).some(t => t.details[1]?.text === Resources.formatChainTurnsStopped(6)));
+    Assert.areEqual(2 + wakes.length - 1, host.adapter.requests.length);
+  }
+
   private static async leadWokenOnceAsync(host: CoreHost): Promise<WokenLead> {
     const project = await host.openProjectAsync();
     const first = await host.createConversationAsync(project, "Release plan");

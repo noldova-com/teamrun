@@ -350,7 +350,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction);
-    this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes);
+    this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
+      readTurnLimit);
   }
 
   public get activeRunCount(): number {
@@ -1337,10 +1338,10 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
           if (!await this.watchedEndedAsync(wake, transaction))
             continue;
           if (wake.continued.length > 0 && await this.sentToAskerAsync(wake, transaction)) {
-            await this.wakes.updateAsync(wake.settled(ChatWakeState.Delivered, Resources.wakeSentByItself, wake.hop, turns), transaction);
+            await this.wakes.updateAsync(wake.settled(ChatWakeState.Delivered, Resources.wakeSentByItself, wake.hop, Math.max(turns, wake.turns ?? 0)), transaction);
             continue;
           }
-          await this.wakes.updateAsync(wake.settled(ChatWakeState.Ready, await this.wakeTextOfAsync(wake, work, transaction), wake.hop, turns,
+          await this.wakes.updateAsync(wake.settled(ChatWakeState.Ready, await this.wakeTextOfAsync(wake, work, transaction), wake.hop, Math.max(turns, wake.turns ?? 0),
             await this.wakeViewOfAsync(wake, null, transaction)), transaction);
           ready.push(wake);
         }
