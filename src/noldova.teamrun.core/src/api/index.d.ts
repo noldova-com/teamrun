@@ -18,6 +18,10 @@ import type { CaptureRequest, CaptureResult, CompareRequest, CompareResult, Dele
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
+  ApiKey,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -99,6 +103,7 @@ import type {
   ComposerDefaultSaveParams,
   Provenance,
   Provider,
+  ProviderApiKeySetParams,
   ProviderCreateParams,
   QuestionAnswer,
   ProviderIdentity,
@@ -161,6 +166,7 @@ import type {
   WindowFocusedParams,
   WindowIdParams,
   WrittenImageReadParams,
+  LinkedFolderListParams,
   LinkedPaths,
   Department,
   DepartmentCreateParams,
@@ -237,7 +243,9 @@ export declare enum ChangeEntity {
   /** A `TeammatePlacement`: a teammate's place in an organization, keyed by `formatTeammatePlacementKey`. */
   TeammatePlacement = "TeammatePlacement",
   /** An `Organization`'s id, name, folder and order, keyed by its id; its tree is in its departments and placements. */
-  Organization = "Organization"
+  Organization = "Organization",
+  /** An `ApiKey`'s name and vendor, keyed by its id; never its value. */
+  ApiKey = "ApiKey"
 }
 
 /**
@@ -1200,9 +1208,11 @@ export interface IProjectsService {
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
+   * @param within The folder the path lies in, whose entries on the way to it are read without following a symbolic link, one of which
+   * leaves the path out as missing; or `null`, the default, to follow links.
    * @returns What the check found.
    */
-  checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Finds a project by id.
@@ -1637,6 +1647,16 @@ export interface IMessagesService {
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
 
   /**
+   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
+   * @param conversationId The conversation's id.
+   * @param beforeSequence The sequence the messages come before.
+   * @param endedAfter The ISO time the messages ended after.
+   * @param transaction The transaction to read in, or none.
+   * @returns The messages, oldest first.
+   */
+  listEndedAfterAsync(conversationId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
    * @param params Conversation, optional exclusive cursor, and page limit.
    * @param panel The panel whose replies to select.
@@ -1661,10 +1681,10 @@ export interface IMessagesService {
    */
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
   /**
-   * Reads a message with its details after a sequence, or from the first, straight from the stored row, so each page of a large reply
-   * reads only its own details: those whose stored JSON before them totals under `Resources.messagePageLength` (protocol), at least
-   * one, with `hasLaterDetails` set when more follow.
-   * @param params The message id and the last detail sequence the reader holds, or `null`.
+   * Reads a message with its details before a sequence, or from the last, straight from the stored row, so each page of a large reply
+   * reads only its own details: the latest whose stored JSON after them totals under `Resources.messagePageLength` (protocol), at least
+   * one, with `hasEarlierDetails` set when more precede them.
+   * @param params The message id and the first detail sequence the reader holds, or `null`.
    * @param transaction The transaction to read in, or the connection.
    * @returns The message with that page of its details, or `null` when it does not exist.
    */
@@ -2133,6 +2153,15 @@ export interface IProvidersService {
   setEnabledAsync(params: ProviderEnabledParams): Promise<Provider>;
 
   /**
+   * Sets the API key a provider runs on, or none, clearing its last check, and publishes `ProviderUpdated`; `IApiKeysService` checks the key first.
+   * @param providerId The provider's id.
+   * @param apiKeyId The key's id, or `null` for the provider's own sign-in.
+   * @returns The updated provider.
+   * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist.
+   */
+  setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider>;
+
+  /**
    * Runs the adapter's sign-in check, records what it observed on the provider as it is when the
    * check ends, and publishes `ProviderUpdated`; a check of a profile directory that was
    * changed while it ran, or of a provider that started signing out while it ran, is dropped, and
@@ -2375,12 +2404,15 @@ export interface IConversationEngine {
 
   /**
    * Says which of the paths a reply links to are folders on this computer, so the window shows a folder rather than asking to open it as a file.
-   * @param params The paths, as the window resolved them from the reply's links.
+   * @param params The chat, the paths, as the window resolved them from the reply's links, and whether the person clicked the link.
    * @returns The paths that are folders, in the order given; a path that isn't absolute, names a network share or holds a control character is
-   * never looked at, and one that is gone, can't be read, is a file or doesn't answer within the folder probe's deadline is left out. Each path
-   * is read through the projects' folder probe, off Core's thread.
+   * never looked at, and one that is gone, can't be read, is a file or doesn't answer within the folder probe's deadline is left out. Unless the
+   * link was clicked, a path outside the chat's own folder is never looked at either, and one reached through a symbolic link is left out
+   * without following it, so showing a reply never reads a protected folder. Each path is read through the projects' folder probe, off Core's
+   * thread.
+   * @throws ServiceException NotFound when the link wasn't clicked and the chat doesn't exist.
    */
-  listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
 
   /**
    * Reads the bytes of an image file a reply wrote in its conversation's project, as `WrittenImageReader` finds it in that reply, or one
@@ -2643,7 +2675,7 @@ export interface IConversationEngine {
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
 
   /**
-   * Sets a teammate's model, effort and speed in a chat, or clears them, as `MethodName.ConversationSetMemberSettings` describes it.
+   * Sets a teammate's model, effort and speed in a chat, or clears them, as `MethodName.ChatSetMemberSettings` describes it.
    * @param params The chat, the teammate, the settings or `null` to clear them, and the setting turn's token or `null` for the person.
    * @returns The teammate's membership in the chat.
    * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat, the
@@ -3008,6 +3040,10 @@ export declare class Resources {
    */
   public static readonly sendStartsLabel: string;
   /**
+   * The label of the folder a send's chat runs its replies in on its ask.
+   */
+  public static readonly sendFolderLabel: string;
+  /**
    * The label of a send's text on its ask.
    */
   public static readonly sendMessageLabel: string;
@@ -3311,6 +3347,22 @@ export declare class Resources {
   public static readonly insertAcpAgent: string;
   public static readonly updateAcpAgent: string;
   public static readonly deleteAcpAgent: string;
+  /** The API keys migration's fixed id, and the table it creates: one key per row, keyed by id, with its `ApiKey` JSON and its secret's reference. */
+  public static readonly apiKeysMigrationId: string;
+  public static readonly apiKeysTable: string;
+  public static readonly selectApiKeys: string;
+  public static readonly insertApiKey: string;
+  public static readonly updateApiKey: string;
+  public static readonly deleteApiKey: string;
+  public static readonly referenceColumn: string;
+  /** Refusal of a key whose saved value another key already refers to. */
+  public static readonly apiKeyReferenceTaken: string;
+  public static formatApiKeySecretKept(label: string, reason: string): string;
+  public static formatApiKeyNotFound(apiKeyId: string): string;
+  public static formatApiKeysUnsupported(displayName: string): string;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
+  public static formatApiKeyUnreadable(label: string, reason: string): string;
+  public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
    * @param provider The provider kind's display name.
@@ -4350,6 +4402,7 @@ export declare class Resources {
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
   public static readonly selectOpenReplyByConversation: string;
+  public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
    */
@@ -4598,6 +4651,22 @@ export declare class Resources {
    * The `source` of the note at the top of a reply the provider started on its own, which marks what started it; with `taskId` when a task's end did.
    */
   public static readonly wakeSource: string;
+  /**
+   * The `source` of the note that tells a reply waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadSource: string;
+  /**
+   * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadNote: string;
+  /**
+   * The note in a manager's organization chat that the manager's report waits on the person's answer in another chat.
+   */
+  public static formatWaitingOnPerson(name: string, title: string, chatId: string): string;
+  /**
+   * The log line when telling that a chat's reply waits on the person's answer failed.
+   */
+  public static formatWaitingNotTold(chatId: string, kind: string): string;
   /**
    * The payload field, `true`, that marks a wake note as a provider's compaction of an idle chat.
    */
@@ -5014,7 +5083,7 @@ export declare class Resources {
   public static readonly organizationRoleTeammateIdField: string;
   /** The field of a teammate's organization place for its manager: `manager`. */
   public static readonly managerField: string;
-  /** The field of a teammate's organization place for the units it is in or leads: `units`. */
+  /** The field of a teammate's organization place for the units it is in, leads or has under it: `units`. */
   public static readonly unitsField: string;
   /** The field of a teammate's organization place for its direct reports: `reports`. */
   public static readonly reportsField: string;
@@ -5022,6 +5091,18 @@ export declare class Resources {
   public static readonly chatsField: string;
   /** The field of a unit in a teammate's organization place for whether the teammate leads it: `leads`. */
   public static readonly leadsField: string;
+  /**
+   * The field of a unit in a teammate's organization place for whether it is under the teammate, its leader or members reporting
+   * to the teammate, rather than a unit the teammate is in or leads: `under`.
+   */
+  public static readonly underField: string;
+  /** The field of a unit in a teammate's organization place for its leader's id and name, or `null` for a unit with no leader: `leader`. */
+  public static readonly leaderField: string;
+  /**
+   * The field of a direct report in a teammate's organization place for the unit with no leader it reports through, its id and
+   * name, or `null` when it reports to the teammate directly: `through`.
+   */
+  public static readonly throughField: string;
   /** The field of an opened report chat for whether it was made: `made`. */
   public static readonly madeField: string;
   /**
@@ -6260,6 +6341,11 @@ export declare class Resources {
   public static formatReplyInProgress(conversationId: string): string;
 
   /**
+   * Composes the conflict message for a teammate that can't leave a chat while its own reply there is open.
+   */
+  public static formatMemberReplyInProgress(conversationId: string, teammateId: string, messageId: string): string;
+
+  /**
    * Composes the conflict message for a reply whose plan doesn't wait for approval.
    */
   public static formatPlanNotAwaitingApproval(messageId: string): string;
@@ -6624,6 +6710,11 @@ export declare class ActiveRun {
    * Settles once the run's decisions close.
    */
   public get released(): Promise<void>;
+
+  /**
+   * Settles once the run first waits on a decision, so the replies queued behind it in its chat need not wait for the person's answer.
+   */
+  public get asked(): Promise<void>;
 
   /**
    * Registers one independently addressable approval decision.
@@ -7695,6 +7786,10 @@ export declare class SendAsk {
    * Whose reply the send starts, as `ISenderSends.describeSendAsync` says.
    */
   public readonly starts: string;
+  /**
+   * The folder the chat's replies run in: its project's, its attached one or its own.
+   */
+  public readonly folder: string;
 
   /**
    * Creates the ask.
@@ -7702,8 +7797,9 @@ export declare class SendAsk {
    * @param chatTitle The chat's title.
    * @param title The ask's title.
    * @param starts Whose reply the send starts.
+   * @param folder The folder the chat's replies run in.
    */
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string);
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string);
 }
 
 /**
@@ -8310,8 +8406,10 @@ export declare class FolderProbe {
    * @param statAsync Reads a path's details, such as `stat` from `node:fs/promises`.
    * @param timings How long a check waits for its read, and a listing for its checks.
    * @param timer Waits out each deadline, a wait that ends once the work it bounds does.
+   * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
    */
-  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer);
+  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
+    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>);
 
   /**
    * Checks a path.
@@ -8326,10 +8424,12 @@ export declare class FolderProbe {
    * unanswered, a check of another path answers `FolderState.Unreachable` at once and starts no read, so
    * links to a stalled share hold at most that many threads, whatever a reply names.
    * @param path The path.
+   * @param within The folder the path lies in: each entry from it to the path is read without following a symbolic link, and a link, a
+   * file or a missing entry on the way leaves the path out as missing. `null`, the default, reads the path following links.
    * @returns What the check found, or `FolderState.Unreachable` once the timings' deadline passes or while
    * the reads are stalled.
    */
-  public checkLinkedAsync(path: string): Promise<FolderState>;
+  public checkLinkedAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Waits for a listing's checks, but no longer than the timings' list wait.
@@ -8509,9 +8609,11 @@ export declare class ProjectsService implements IProjectsService {
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
+   * @param within The folder the path lies in, whose entries on the way to it are read without following a symbolic link, one of which
+   * leaves the path out as missing; or `null`, the default, to follow links.
    * @returns What the check found.
    */
-  public checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  public checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Finds a project by id.
@@ -8859,6 +8961,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+
+  /**
+   * @inheritdoc
+   */
+  public listEndedAfterAsync(conversationId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -9706,6 +9813,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public setEnabledAsync(params: ProviderEnabledParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider>;
 
   /**
    * @inheritdoc
@@ -11045,7 +11157,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * @inheritdoc
    */
-  public listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  public listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
 
   /**
    * @inheritdoc
@@ -11326,7 +11438,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
  * the info: a `ServiceException`'s own info, `ErrorCode.InvalidParams` for a `JsonException` or an
  * `ArgumentException`, `ErrorCode.UnknownMethod` for a method outside the catalog, and
  * `ErrorCode.Internal` for anything else, with the error's message. A deleted conversation, on its
- * own or with its project, publishes `ConversationDeleted` for each, then a catalog change publishes
+ * own or with its project, publishes `ChatDeleted` for each, then a catalog change publishes
  * `StateInvalidated`; once the deletion is committed, each cleanup step after it runs on its own, and a step that fails is
  * logged rather than failing the request. A teammate created with a context window, or updated so that its provider, model or window changes while it has one,
  * is first checked against the windows its provider's model catalog offers for the model, and refused with `ErrorCode.InvalidParams`
@@ -11373,7 +11485,8 @@ export declare class RequestDispatcher {
     computerUseGrants?: IComputerUseGrantsService | null,
     acpAgents?: IAcpAgentsService | null,
     organization?: IOrganizationService | null,
-    log?: ILog | null);
+    log?: ILog | null,
+    apiKeys?: IApiKeysService | null);
 
   /**
    * Answers one request; never throws.
@@ -12804,6 +12917,34 @@ export declare class AcpAgentsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Creates the `apiKeys` table: each API key's id, its `ApiKey` JSON and the reference of its value in Noldova Desktop's secret store, never the value.
+ */
+export declare class ApiKeysMigration extends SqlMigration {
+  /**
+   * Uses the fixed API keys migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
+export declare class StoredApiKey {
+  public readonly key: ApiKey;
+  public readonly reference: string;
+  public constructor(key: ApiKey, reference: string);
+  /** The key's id. */
+  public get id(): string;
+  /** When the key was added. */
+  public get createdAt(): string;
+  /** When the key was last renamed, or added. */
+  public get updatedAt(): string;
+}
+
 /** An added ACP agent or local ACP command as the `acpAgents` table keeps it; only the catalog reads its JSON. */
 export declare class AcpStoredAgent {
   public readonly kind: string;
@@ -12835,6 +12976,60 @@ export interface IAcpAgentCatalog {
   referencesOf(stored: AcpStoredAgent): readonly string[];
   /** Removes the stored agent's installed files as far as it can. */
   removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+}
+
+/** The API keys the person added, by vendor, and the key each provider runs on. */
+export interface IApiKeysService {
+  /** The keys, oldest first; never their values. */
+  listAsync(): Promise<readonly ApiKey[]>;
+  /** Adds a key whose value the window saved under `params.reference`; refuses a reference another key has. */
+  createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
+  /** Renames a key. */
+  renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
+  /** Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. */
+  removeAsync(params: ApiKeyIdParams): Promise<void>;
+  /** Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendor` isn't, or any key for a kind with none. */
+  setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
+}
+
+/** Reads the value of the API key a provider runs on, for its adapter to pass only in that provider's process environment. */
+export interface IProviderApiKeys {
+  /**
+   * The value, or `null` when the provider runs on its own sign-in.
+   * @throws ServiceException named `ErrorCode.NotFound` when its key is gone, or `ErrorCode.Unavailable` when the secret store can't give its value;
+   * neither names the value.
+   */
+  readAsync(provider: Provider): Promise<string | null>;
+}
+
+/**
+ * Reads the `apiKeys` table and, for a provider's adapter, the value of the key the provider runs on from Noldova Desktop's secret store; it needs
+ * only the database and the store, so the adapters can have it before the services.
+ */
+export declare class ApiKeyStore implements IProviderApiKeys {
+  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets);
+  /** The stored keys, oldest first. */
+  public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredApiKey[]>;
+  /**
+   * The stored key.
+   * @throws ServiceException named `ErrorCode.NotFound` when there's none.
+   */
+  public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
+  public readAsync(provider: Provider): Promise<string | null>;
+}
+
+/**
+ * Keeps the API keys in the `apiKeys` table, their values in Noldova Desktop's secret store, and publishes `ApiKeysChanged` when one is added, renamed
+ * or removed. A value it can't remove from the store is logged by the key's name, never the value.
+ */
+export declare class ApiKeysService implements IApiKeysService {
+  public constructor(context: DatabaseContext, store: ApiKeyStore, registry: ProviderKindRegistry, providers: IProvidersService, secrets: ISharedMcpSecrets,
+    events: IEventSink, log?: ILog | null);
+  public listAsync(): Promise<readonly ApiKey[]>;
+  public createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
+  public renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
+  public removeAsync(params: ApiKeyIdParams): Promise<void>;
+  public setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
 }
 
 /** The added ACP agents and local ACP commands. */

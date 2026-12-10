@@ -19,44 +19,44 @@ export class ChatsCommandTests {
   public async listsTheChatsOfEveryProjectAndThenThoseWithoutOne(): Promise<void> {
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync());
     const listed = new Map<string | null, unknown>([["p1", [SampleData.release.toJson()]], ["p2", [SampleData.notes.toJson()]], [null, [SampleData.scratch.toJson()]]]);
-    context.answer("teamrun.conversationList", t => listed.get(ConversationListParams.fromJson(t).projectId) as never);
+    context.answer("teamrun.chatList", t => listed.get(ConversationListParams.fromJson(t).projectId) as never);
 
     const result = await context.runAsync("teamrun.listChats");
 
     Assert.areEqual("c1  Release  teammates: Alice, Chat GPT  replying  main folder: /work/site\nc2  Notes  no teammates  idle  main folder: /work/docs\n"
       + "c4  Scratch  no teammates  idle  main folder: /data/chats/c4", result.text);
-    Assert.areEqual("p1,p2,null", context.payloadsOf("teamrun.conversationList").map(t => String(ConversationListParams.fromJson(t).projectId)).join(","));
+    Assert.areEqual("p1,p2,null", context.payloadsOf("teamrun.chatList").map(t => String(ConversationListParams.fromJson(t).projectId)).join(","));
     Assert.areEqual("null", JSON.stringify((result.value as readonly { readonly projectId: unknown }[])[2]?.projectId));
   }
 
   @TestMethod
   public async listsOnlyTheGivenProjectsChats(): Promise<void> {
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync());
-    context.answer("teamrun.conversationList", () => [SampleData.notes.toJson()]);
+    context.answer("teamrun.chatList", () => [SampleData.notes.toJson()]);
 
     const result = await context.runAsync("teamrun.listChats", { project: "p2" });
 
     Assert.areEqual("c2  Notes  no teammates  idle  main folder: /work/docs", result.text);
-    Assert.areEqual(1, context.payloadsOf("teamrun.conversationList").length);
-    Assert.areEqual("p2", ConversationListParams.fromJson(context.payloadsOf("teamrun.conversationList")[0]).projectId);
+    Assert.areEqual(1, context.payloadsOf("teamrun.chatList").length);
+    Assert.areEqual("p2", ConversationListParams.fromJson(context.payloadsOf("teamrun.chatList")[0]).projectId);
   }
 
   @TestMethod
   public async printsEachChatsTeammatesAndWhetherAReplyIsRunningAsJson(): Promise<void> {
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync());
-    context.answer("teamrun.conversationList", () => [SampleData.release.toJson()]);
+    context.answer("teamrun.chatList", () => [SampleData.release.toJson()]);
 
     const result = await context.runAsync("teamrun.listChats", { project: "p1" });
 
     Assert.areEqual(JSON.stringify([{ ...SampleData.release.toJson(), mainFolder: "/work/site", teammates: ["Alice", "Chat GPT"], replying: true }]), JSON.stringify(result.value));
-    Assert.areEqual("c1", ConversationIdParams.fromJson(context.payloadsOf("teamrun.conversationListMembers")[0]).conversationId);
+    Assert.areEqual("c1", ConversationIdParams.fromJson(context.payloadsOf("teamrun.chatListMembers")[0]).conversationId);
   }
 
   @TestMethod
   public async namesAMemberNoLongerAmongTheTeammatesByItsId(): Promise<void> {
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
-      .answer("teamrun.conversationList", () => [SampleData.release.toJson()])
-      .answer("teamrun.conversationListMembers", () => [new ConversationMember("c1", "t9", SampleData.time, null, false).toJson()]);
+      .answer("teamrun.chatList", () => [SampleData.release.toJson()])
+      .answer("teamrun.chatListMembers", () => [new ConversationMember("c1", "t9", SampleData.time, null, false).toJson()]);
 
     const result = await context.runAsync("teamrun.listChats", { project: "p1" });
 
@@ -67,9 +67,9 @@ export class ChatsCommandTests {
   public async namesEachChatsTeammatesByNameIgnoringCaseWithAnAccentedNameBesideItsLetterInItsTextAndItsJson(): Promise<void> {
     const names = ["zoe", "Émile", "bob", "Alice", "edgar"];
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
-      .answer("teamrun.conversationList", () => [SampleData.release.toJson()])
+      .answer("teamrun.chatList", () => [SampleData.release.toJson()])
       .answer("teamrun.teammateList", () => names.map(t => new Teammate(t, t, null, "a1", Harness.Provider, null, null, SampleData.time, SampleData.time).toJson()))
-      .answer("teamrun.conversationListMembers", () => names.map(t => new ConversationMember("c1", t, SampleData.time, null, false).toJson()));
+      .answer("teamrun.chatListMembers", () => names.map(t => new ConversationMember("c1", t, SampleData.time, null, false).toJson()));
 
     const result = await context.runAsync("teamrun.listChats", { project: "p1" });
 
@@ -83,7 +83,7 @@ export class ChatsCommandTests {
       "/work/plans", null, null, ["/work/site", "/work/docs"]);
     const lost = new Conversation("c6", "p9", "Lost", SampleData.time, SampleData.time);
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
-      .answer("teamrun.conversationList", () => [attached.toJson(), lost.toJson()]);
+      .answer("teamrun.chatList", () => [attached.toJson(), lost.toJson()]);
 
     const result = await context.runAsync("teamrun.listChats", { project: "p9" });
 
@@ -97,7 +97,7 @@ export class ChatsCommandTests {
     return context.answer("teamrun.projectList", () => SampleData.listed.map(t => t.toJson()))
       .answer("teamrun.teammateList", () => [SampleData.alice.toJson(), SampleData.chat.toJson()])
       .answer("teamrun.messageListOpen", () => [SampleData.reply("m2", "c1", 1, MessageStatus.Running).toJson()])
-      .answer("teamrun.conversationListMembers", t => ConversationIdParams.fromJson(t).conversationId === "c1"
+      .answer("teamrun.chatListMembers", t => ConversationIdParams.fromJson(t).conversationId === "c1"
         ? ["t1", "t2"].map(u => new ConversationMember("c1", u, SampleData.time, null, false).toJson()) : []);
   }
 }

@@ -10,8 +10,9 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus, PlanWindowName,
-  type ProviderKindInstallation, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
+  PlanWindowName, type ProviderKindInstallation, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
+  SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -633,8 +634,8 @@ export class Resources {
   public static readonly pagesSlot: string = "pages";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly readingRestSlot: string = "readingRest";
-  public static readonly readingRestNote: string = "Reading the rest of this reply…";
-  public static readonly unreadRestNote: string = "The rest of this reply couldn't be read.";
+  public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
+  public static readonly unreadRestNote: string = "This reply's earlier steps couldn't be read.";
   public static readonly attachedImagesSlot: string = "attachedImages";
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
@@ -991,6 +992,27 @@ export class Resources {
   public static readonly providersViewIcon: IconName = "key";
   public static readonly mcpServersDocumentName: string = "teamrun.mcpServers";
   public static readonly abilitiesPageName: string = "teamrun.abilities";
+  public static readonly apiKeysPageName: string = "teamrun.apiKeys";
+  public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
+  public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+  };
+  public static readonly apiKeysAddTitle: string = "Add an API key";
+  public static readonly apiKeysListTitle: string = "Your API keys";
+  public static readonly apiKeyVendorLabel: string = "Vendor";
+  public static readonly apiKeyNameLabel: string = "Name";
+  public static readonly apiKeyNameHint: string = "How the key is listed and chosen for a provider.";
+  public static readonly apiKeyValueLabel: string = "Key";
+  public static readonly apiKeyValueHint: string =
+    "Kept in the system's secret store and passed only to the providers set to use it. TeamRun never shows it again.";
+  public static readonly addApiKeyLabel: string = "Add key";
+  public static readonly maskedApiKey: string = "••••••••";
+  public static readonly noApiKeys: string = "No API keys yet.";
+  public static readonly readingApiKeys: string = "Reading the API keys…";
+  public static readonly apiKeyUnused: string = "No provider uses it.";
+  public static readonly renameApiKeyLabel: string = "Rename";
+  public static readonly providerApiKeyLabel: string = "Signs in with";
+  public static readonly providerOwnSignInOption: string = "Its own sign-in";
   public static readonly abilitiesProviderLabel: string = "Provider";
   public static readonly abilitiesNoProviders: string = "TeamRun hasn't read its providers yet.";
   public static readonly abilityGroupChats: string = "Chats";
@@ -3064,6 +3086,26 @@ export class Resources {
 
   public static formatBinaryPath(path: string): string {
     return `Runs ${path}`;
+  }
+
+  public static formatApiKeyUsedBy(names: readonly string[]): string {
+    return `Used by ${names.join(", ")}.`;
+  }
+
+  public static formatProviderApiKeyOption(label: string): string {
+    return `The API key ${label}`;
+  }
+
+  public static formatProviderApiKeyHint(vendor: string): string {
+    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  }
+
+  public static formatProviderApiKeyInUse(label: string | null): string {
+    return Object.isNull(label) ? "Runs on an API key" : `Runs on the API key ${label}`;
+  }
+
+  public static formatApiKeyDescription(vendor: string, used: string): string {
+    return `${vendor} key ${Resources.maskedApiKey}. ${used}`;
   }
 
   public static formatRowAction(action: string, name: string): string {

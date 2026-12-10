@@ -57,7 +57,8 @@ describe("UsageHandOffsComponent", () => {
     part.add.click();
     await Wait.until(() => expect(part.rows).toHaveLength(2));
 
-    expect([part.host.handOffs(), part.add.disabled, part.root.querySelectorAll("nol-select.nol-teamrun-usage-hand-off-teammate").length]).toEqual([["t1", "t2"], true, 2]);
+    expect([part.host.handOffs(), part.add.disabled, part.root.querySelectorAll("nol-select.nol-teamrun-usage-hand-off-teammate").length])
+      .toEqual([["t1", "t2"], true, 2]);
   });
 
   it("lists only chosen teammates that are other listed teammates, and Add writes back only those", async () => {

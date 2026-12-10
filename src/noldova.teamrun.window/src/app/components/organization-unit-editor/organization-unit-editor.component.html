@@ -33,5 +33,5 @@ LICENSE file in the root directory of this source tree.
     </div>
   </div>
   <button type="button" nol-button class="delete" [variant]="outlined" (click)="confirmDelete(department)"><span nolButtonIcon class="material-symbols-rounded"
-    aria-hidden="true">{{ resources.organizationDeleteIcon }}</span>{{ resources.formatOrganizationDeleteUnit(node().type) }}</button>
+    aria-hidden="true">{{ resources.organizationDeleteIcon }}</span>{{ resources.formatOrganizationDeleteNamed(department.name) }}</button>
 }

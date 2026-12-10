@@ -119,7 +119,8 @@ describe("ConversationMembersComponent", () => {
     expect(element().getAttribute("role")).toBe("group");
     expect(element().getAttribute("aria-label")).toBe(Resources.conversationMembersLabel);
     expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "O"]);
-    expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
+    expect(avatars()[0]?.getAttribute("aria-label"))
+      .toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(member("Alice").contains(avatars()[1]!)).toBe(true);
     expect(member("Offline").contains(avatars()[2]!)).toBe(true);
     expect(addButton().getAttribute("aria-label")).toBe(Resources.addMemberLabel);
@@ -161,7 +162,8 @@ describe("ConversationMembersComponent", () => {
       return shown;
     };
 
-    expect(await tooltipOf(avatars()[0]!)).toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
+    expect(await tooltipOf(avatars()[0]!))
+      .toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(await tooltipOf(member("Alice"))).toBe("Alice · Codex · Work · gpt-5 · High");
     expect(await tooltipOf(member("Offline"))).toBe(
       `Offline · ${Resources.unavailableTeammateLabel} · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort} · ${Resources.unavailableTeammateLabel}`);
@@ -258,7 +260,8 @@ describe("ConversationMembersComponent", () => {
       t.answer(MethodName.MessagePage, () => SampleData.page([reply("r1", 1, "high", "bob")], false, false).toJson());
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null), "a1").toJson());
       data.teammates.push(new Teammate("carol", "Carol", null, "a1", Harness.Provider, null, null, "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false), new ConversationMember(SampleData.conversation.id, "carol", "t", null, false));
+      data.members
+        .push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false), new ConversationMember(SampleData.conversation.id, "carol", "t", null, false));
     });
     const line = (name: string, model: string, effort: string): string => [name, "Codex", "Work", model, effort].join(Resources.titleSeparator);
     const tooltipOf = async (target: Element): Promise<string | null> => {
@@ -654,7 +657,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(chosen, SampleData.timestamp);
     const later = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
-      .answer(MethodName.ConversationRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
+      .answer(MethodName.ChatRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1
         ? new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson() : later.promise));
 
@@ -674,7 +677,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp);
     const first = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
-      .answer(MethodName.ConversationList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
+      .answer(MethodName.ChatList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? first.promise
         : new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
 
@@ -819,7 +822,8 @@ describe("ConversationMembersComponent", () => {
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/web", "/work/new"]));
       await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
 
-      expect(order).toEqual([Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.formatRemoveFolderLabel("api"), Resources.formatRemoveFolderLabel("web"),
+      expect(order)
+        .toEqual([Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.formatRemoveFolderLabel("api"), Resources.formatRemoveFolderLabel("web"),
         Resources.addFolderLabel]);
       expect([opened, removing]).toEqual([Resources.addFolderLabel, Resources.formatRemoveFolderLabel("api")]);
       expect(folders.requested(MethodName.ChatFolderRemove)).toEqual(["/work/api"]);
@@ -832,7 +836,8 @@ describe("ConversationMembersComponent", () => {
     addButton().click();
     await settle();
 
-    expect(menuItems().map(t => [labelOf(t), t.getAttribute("aria-disabled"), t.querySelector("nol-avatar")])).toEqual([[Resources.noTeammatesToAdd, "true", null]]);
+    expect(menuItems().map(t => [labelOf(t), t.getAttribute("aria-disabled"), t.querySelector("nol-avatar")]))
+      .toEqual([[Resources.noTeammatesToAdd, "true", null]]);
   });
 
   describe.each([
@@ -881,7 +886,8 @@ describe("ConversationMembersComponent", () => {
       const menuText = TokenColor.read("--nol-menu-text", folders.button());
       const actions = [menuItem(Resources.replaceFolderLabel), menuItem(Resources.detachFolderLabel)];
 
-      expect(FolderMenuEntry.listIn(menu).slice(0, 4)).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("site (missing)", "/work/site"),
+      expect(FolderMenuEntry.listIn(menu).slice(0, 4))
+        .toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("site (missing)", "/work/site"),
         FolderMenuEntry.item(Resources.replaceFolderLabel), FolderMenuEntry.item(Resources.detachFolderLabel)]);
       expect(FoldersMenu.nameColour("site (missing)")).toBe(muted);
       expect(actions.map(t => [MenuItemColors.of(t), t.disabled, t.getAttribute("aria-disabled") === "true"]))
@@ -1124,7 +1130,8 @@ describe("ConversationMembersComponent", () => {
         .toEqual([monoFamily, `${AppearanceFixture.measureLook("text-small")}px`, "ellipsis", "nowrap"]);
       if (forcedColors === "none")
         expect(getComputedStyle(path).color).toBe(TokenColor.read("--nol-text-muted", menu));
-      expect([longPath.scrollWidth > longPath.clientWidth, extraName.scrollWidth > extraName.clientWidth, box(longPath).height]).toEqual([true, true, box(path).height]);
+      expect([longPath.scrollWidth > longPath.clientWidth, extraName.scrollWidth > extraName.clientWidth, box(longPath).height])
+        .toEqual([true, true, box(path).height]);
       expect(box(menu).right).toBeLessThanOrEqual(window.innerWidth);
       expect(box(longPath).right).toBeLessThanOrEqual(remove.left - AppearanceFixture.measureLook("space-2") + 0.5);
       AppearanceFixture.expectPixels(box(longPath).right, box(extraName).right);

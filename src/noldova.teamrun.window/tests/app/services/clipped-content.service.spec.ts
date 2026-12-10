@@ -202,7 +202,8 @@ describe("ClippedContentService", () => {
     service.loadShown(service, shown);
     await Wait.until(() => expect(service.withLoaded(shown).details[2]?.clips).toEqual([]));
 
-    expect(service.withLoaded(shown).details[2]?.text).toBe(`${"y".repeat(Resources.outputShownLength)}\n${Resources.formatOutputShown(Resources.outputShownLength, total)}`);
+    expect(service.withLoaded(shown).details[2]?.text)
+      .toBe(`${"y".repeat(Resources.outputShownLength)}\n${Resources.formatOutputShown(Resources.outputShownLength, total)}`);
     expect(service.withLoaded(shown).details[1]?.clips).toHaveLength(1);
   });
 
@@ -221,7 +222,8 @@ describe("ClippedContentService", () => {
       service.loadShown(row, service.withLoaded(row));
     const reads = context.count(MethodName.MessageContentRead);
     service.release(first);
-    await service.loadAsync(new Message("m4", "c1", 3, MessageAuthor.User, null, MessageStatus.Completed, [image], null, SampleData.timestamp, null, SampleData.timestamp), [1]);
+    await service
+      .loadAsync(new Message("m4", "c1", 3, MessageAuthor.User, null, MessageStatus.Completed, [image], null, SampleData.timestamp, null, SampleData.timestamp), [1]);
 
     expect(reads).toBe(3);
     expect(shown.map(t => service.withLoaded(t).details[0]?.clips.length)).toEqual([1, 0, 0]);

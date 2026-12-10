@@ -14,6 +14,7 @@ export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
   listOutlinesAsync(conversationId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  listEndedAfterAsync(conversationId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
   replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage>;
   findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null>;
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;

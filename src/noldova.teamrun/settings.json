@@ -108,12 +108,12 @@
     {
       "name": "teamrun.sendKey",
       "title": "Send a message with",
-      "description": "The key that sends what you type in the composer. With Enter, Shift+Enter starts a new line; with Ctrl+Enter, or Cmd+Enter on macOS, Enter starts a new line.",
+      "description": "The key that sends what you type in the composer. With Enter, {key:Shift+Enter} starts a new line; with {key:Mod+Enter}, Enter starts a new line.",
       "type": {
         "kind": "Choice",
         "options": [
           { "value": "Enter", "title": "Enter" },
-          { "value": "ModEnter", "title": "Ctrl+Enter (Cmd+Enter on macOS)" }
+          { "value": "ModEnter", "title": "{key:Mod+Enter}" }
         ]
       },
       "default": "Enter",
@@ -125,7 +125,7 @@
     {
       "name": "teamrun.whileReplying",
       "title": "While a reply runs, Enter",
-      "description": "What Enter does with a message typed while a teammate's reply runs. Steer puts it into the running reply, or queues it where the reply's provider can't take one; Queue sends it once the replies end; Stop and send stops the replies and sends it. The other two keep their keys: Alt+Enter queues, and Ctrl+Enter, or Cmd+Enter on macOS, stops and sends.",
+      "description": "What Enter does with a message typed while a teammate's reply runs. Steer puts it into the running reply, or queues it where the reply's provider can't take one; Queue sends it once the replies end; Stop and send stops the replies and sends it. The other two keep their keys: {key:Alt+Enter} queues, and {key:Mod+Enter} stops and sends.",
       "type": {
         "kind": "Choice",
         "options": [
@@ -331,6 +331,7 @@
     }
   ],
   "pages": [
-    { "name": "teamrun.abilities", "title": "What each provider can do" }
+    { "name": "teamrun.abilities", "title": "What each provider can do" },
+    { "name": "teamrun.apiKeys", "title": "API keys" }
   ]
 }

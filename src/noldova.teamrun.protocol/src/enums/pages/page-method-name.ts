@@ -11,5 +11,6 @@ export enum PageMethodName {
   PageRead = "PageRead",
   PageRestore = "PageRestore",
   PageList = "PageList",
-  PageEditedList = "PageEditedList"
+  PageEditedList = "PageEditedList",
+  CanvasOpen = "CanvasOpen"
 }

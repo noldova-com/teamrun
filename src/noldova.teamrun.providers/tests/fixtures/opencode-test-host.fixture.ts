@@ -39,9 +39,10 @@ export class OpencodeTestHost implements AsyncDisposable {
   }
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command,
-    starter: IProcessStarter = new NodeProcessStarter(this.terminator), npm: NpmFoundInstallation | null = null): OpencodeAdapter {
+    starter: IProcessStarter = new NodeProcessStarter(this.terminator), npm: NpmFoundInstallation | null = null,
+    launchDirectory: string = this.directory.resolve("launch")): OpencodeAdapter {
     const adapter = new OpencodeAdapter(command, { ...this.environment, ...environment }, this.directory.resolve("default-profile"), this.info,
-      this.programs.wrap(starter), this.timings, this.timer, undefined, undefined, null, npm);
+      this.programs.wrap(starter), this.timings, this.timer, undefined, undefined, null, npm, launchDirectory);
     this.adapters.push(adapter);
     return adapter;
   }

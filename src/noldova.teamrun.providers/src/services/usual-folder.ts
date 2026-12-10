@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
@@ -33,5 +34,12 @@ export class UsualFolder {
   public static place(environment: NodeJS.ProcessEnv, variable: string, name: string, home: string = homedir()): string {
     const named = environment[variable];
     return Object.isUndefined(named) || !isAbsolute(named) ? join(home, name) : named;
+  }
+
+  public static startFolder(workingDirectory: string | null, launchDirectory: string): string {
+    if (!Object.isNull(workingDirectory))
+      return workingDirectory;
+    mkdirSync(launchDirectory, { recursive: true });
+    return launchDirectory;
   }
 }

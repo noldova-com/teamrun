@@ -215,7 +215,7 @@ export class MethodToolTests {
   }
 
   @TestMethod
-  public async sendsOnlyWhatAnUpdateNamesClearingTheSpeedWithAModelOrProviderAndTheModeWithAProviderReadOnTheTeammatesProvider(): Promise<void> {
+  public async sendsOnlyWhatAnUpdateNamesClearingTheSpeedWithAModelOrProviderAndTheModeOnlyWithAMoveToAnotherProviderReadOnTheTeammatesProvider(): Promise<void> {
     const services = new ChangeServices();
     const handler = new RecordingMethod(() => Promise.resolve(null));
     const tool = MethodToolTests.toolOf("teamrun_update_teammate", services, handler);
@@ -223,14 +223,34 @@ export class MethodToolTests {
 
     await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", model: "m2" }, permissions));
     await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v2" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v1" }, permissions));
     await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t9", name: "Ghost" }, permissions));
 
     Assert.areEqual(JSON.stringify([
       { speed: null, expectedProviderId: "v1", model: "m2", teammateId: "t1" },
       { speed: null, mode: null, contextWindow: null, expectedProviderId: "v1", providerId: "v2", teammateId: "t1" },
+      { expectedProviderId: "v1", providerId: "v1", teammateId: "t1" },
       { name: "Ghost", teammateId: "t9" }
     ]), JSON.stringify(handler.payloads));
-    Assert.areEqual(2, permissions.requests.length);
+    Assert.areEqual(3, permissions.requests.length);
+  }
+
+  @TestMethod
+  public async asksAtHighRiskOffTheSessionForAnUpdateThatMovesATeammateToAnotherProviderAndAtMediumForAnyOtherUpdate(): Promise<void> {
+    const services = new ChangeServices();
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const tool = MethodToolTests.toolOf("teamrun_update_teammate", services, handler);
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v2" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v2", model: "m3", effort: "low" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v1" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v1", model: "m2" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", name: "Bea", role: "Lead", effort: "low" }, permissions));
+
+    Assert.areEqual(JSON.stringify([["High", false], ["High", false], ["Medium", false], ["Medium", false], ["Medium", false]]),
+      JSON.stringify(permissions.requests.map(t => [t.risk, t.isSessionOwned === true])));
+    Assert.areEqual(5, handler.payloads.length);
   }
 
   @TestMethod
@@ -289,6 +309,33 @@ export class MethodToolTests {
 
     Assert.areEqual(0, permissions.requests.length);
     Assert.areEqual(JSON.stringify([{ chatId: "c1" }]), JSON.stringify(handler.payloads));
+  }
+
+  @TestMethod
+  public async asksBeforeOpeningAProjectOrMovingEvenItsOwnChatToOneNamingTheFolderAndChangesNothingWhenDenied(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const fresh = await MethodToolTests.folderIn(directory, "new");
+    const other = await MethodToolTests.folderIn(directory, "other");
+    const services = new ChangeServices();
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const allowing = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const denying = new ScriptedPermissions(() => PermissionDecision.Denied);
+
+    await MethodToolTests.toolOf("teamrun_open_project", services, handler).handleAsync(MethodToolTests.callOf("c4/t1", { folder: fresh }, allowing));
+    await MethodToolTests.toolOf("teamrun_move_chat", services, handler)
+      .handleAsync(MethodToolTests.callOf("c4/t1", { chat_id: "c4", project_id: "p1" }, allowing));
+    await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_open_project", services, handler)
+      .handleAsync(MethodToolTests.callOf("c4/t1", { folder: other }, denying)), ToolFailureException);
+    await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_move_chat", services, handler)
+      .handleAsync(MethodToolTests.callOf("c4/t1", { chat_id: "c4", project_id: "p1" }, denying)), ToolFailureException);
+
+    Assert.areEqual(JSON.stringify([
+      [fresh, "Open the folder \"new\" as a project", "Medium", [["Folder", "Code", fresh]]],
+      ["c4", "Move the chat \"Notes\" to the project \"Site\"", "Medium",
+        [["Chat", "Text", "Notes"], ["Project", "Text", "Site"], ["Folder", "Code", "/work/site"]]]
+    ]), JSON.stringify(allowing.requests.map(t => [t.subject, t.title, t.risk, t.details.map(u => [u.label, u.kind, u.value])])));
+    Assert.areEqual(2, denying.requests.length);
+    Assert.areEqual(JSON.stringify([{ rootPath: fresh }, { chatId: "c4", projectId: "p1", expectedFiles: 0 }]), JSON.stringify(handler.payloads));
   }
 
   @TestMethod
@@ -891,14 +938,16 @@ export class MethodToolTests {
 
     await MethodToolTests.toolOf("teamrun_add_chat_folder", services, handler).handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c5", folder: dotted }, permissions));
     await MethodToolTests.toolOf("teamrun_attach_chat_folder", services, handler).handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c5", folder: linked }, permissions));
+    await MethodToolTests.toolOf("teamrun_open_project", services, handler).handleAsync(MethodToolTests.callOf("c1/t1", { folder: linked }, permissions));
 
-    Assert.areEqual(JSON.stringify([{ chatId: "c5", folder: plans }, { chatId: "c5", folder: plans }]), JSON.stringify(handler.payloads));
+    Assert.areEqual(JSON.stringify([{ chatId: "c5", folder: plans }, { chatId: "c5", folder: plans }, { rootPath: plans }]), JSON.stringify(handler.payloads));
     Assert.areEqual(JSON.stringify([
       [["Chat", "Text", "Scratch"], ["Folder", "Code", plans], ["As given", "Code", dotted]],
-      [["Chat", "Text", "Scratch"], ["Folder", "Code", plans], ["As given", "Code", linked]]
+      [["Chat", "Text", "Scratch"], ["Folder", "Code", plans], ["As given", "Code", linked]],
+      [["Folder", "Code", plans], ["As given", "Code", linked]]
     ]), JSON.stringify(permissions.requests.map(t => t.details.map(u => [u.label, u.kind, u.value]))));
-    Assert.areEqual(JSON.stringify([`folder of null ${plans}`, `folder of null ${plans}`, `attached ${linked}`, `attached ${linked}`]),
-      JSON.stringify(services.checkedFolders));
+    Assert.areEqual(JSON.stringify([`folder of null ${plans}`, `folder of null ${plans}`, `attached ${linked}`, `attached ${linked}`,
+      `folder of null ${linked}`, `folder of null ${linked}`]), JSON.stringify(services.checkedFolders));
   }
 
   @TestMethod
@@ -946,7 +995,9 @@ export class MethodToolTests {
   }
 
   @TestMethod
-  public async failsAsStaleWithoutCallingItsMethodWhenTheGivenLinkLeadsElsewhereOnceAllowed(): Promise<void> {
+  @TestData("teamrun_add_chat_folder", 1)
+  @TestData("teamrun_open_project", 0)
+  public async failsAsStaleWithoutCallingItsMethodWhenTheGivenLinkLeadsElsewhereOnceAllowed(tool: string, folderRow: number): Promise<void> {
     using directory = new TemporaryDirectory();
     const one = await MethodToolTests.folderIn(directory, "one");
     const two = await MethodToolTests.folderIn(directory, "two");
@@ -958,13 +1009,12 @@ export class MethodToolTests {
       return PermissionDecision.AllowedOnce;
     });
     const handler = new RecordingMethod(() => Promise.resolve(null));
-    const call = MethodToolTests.callOf("c1/t1", { chat_id: "c5", folder: link }, permissions);
+    const call = MethodToolTests.callOf("c1/t1", tool === "teamrun_open_project" ? { folder: link } : { chat_id: "c5", folder: link }, permissions);
 
-    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_add_chat_folder", new ChangeServices(), handler).handleAsync(call),
-      ToolFailureException);
+    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(tool, new ChangeServices(), handler).handleAsync(call), ToolFailureException);
 
     Assert.areEqual("Stale What the person allowed changed before TeamRun acted, so nothing changed.", `${failure.failure.code} ${failure.failure.message}`);
-    Assert.areEqual(JSON.stringify([one, 0]), JSON.stringify([permissions.requests[0]?.details[1]?.value, handler.payloads.length]));
+    Assert.areEqual(JSON.stringify([one, 0]), JSON.stringify([permissions.requests[0]?.details[folderRow]?.value, handler.payloads.length]));
   }
 
   private static organized(): ChangeServices {

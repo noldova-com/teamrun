@@ -17,9 +17,12 @@ import {
   AcpAgentListing,
   AuthStatus,
   DataFolder,
+  ApiKey,
+  ApiKeyVendor,
   EventName,
   MethodName,
   Provider,
+  ProviderApiKeySetParams,
   ProviderCreateParams,
   ProviderKind,
   ProviderKindInstallation,
@@ -28,7 +31,7 @@ import {
   ProviderTool,
   ProviderUpdateParams
 } from "@noldova/teamrun.protocol";
-import { DialogService, DialogTokens, LinkGesture, type SelectComponent, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
+import { DialogService, DialogTokens, LinkGesture, SelectComponent, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { ProviderDialogComponent } from "../../../../src/app/components/provider-dialog/provider-dialog.component";
@@ -42,6 +45,8 @@ import { DialogDescriptionFixture } from "../../../fixtures/dialog-description.f
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { Listed } from "../../../fixtures/listed.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -138,7 +143,8 @@ describe("ProviderDialogComponent", () => {
     expect([...element().querySelectorAll("nol-radio")].map(t => [t.textContent?.trim(), t.querySelector("input")?.checked]))
       .toEqual([["New folder", true], ["Existing folder", false]]);
     expect(shown(".nol-teamrun-profile-folder")).toBe(false);
-    expect(hint()).toBe("TeamRun makes a new folder for the provider in its data folder, named after the provider's name. Sign-in is managed by the provider's own application.");
+    expect(hint())
+      .toBe("TeamRun makes a new folder for the provider in its data folder, named after the provider's name. Sign-in is managed by the provider's own application.");
     expect(field<HTMLInputElement>(".nol-teamrun-provider-name").placeholder).toBe(Resources.providerNameHint);
 
     await pick("existing");
@@ -185,11 +191,13 @@ describe("ProviderDialogComponent", () => {
 
     expect([kind().options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.isDisabled]), kind().value()])
       .toEqual([[["codex", true], ["claude", false], [Resources.acpRowKind, false]], "claude"]);
-    expect([note.textContent?.trim(), note.id, kind().describedBy(), note.parentElement]).toEqual(["Codex keeps one sign-in on this computer, so TeamRun takes one Codex provider.", Resources.kindRefusalId, Resources.kindRefusalId, kindField]);
+    expect([note.textContent?.trim(), note.id, kind().describedBy(), note.parentElement])
+      .toEqual(["Codex keeps one sign-in on this computer, so TeamRun takes one Codex provider.", Resources.kindRefusalId, Resources.kindRefusalId, kindField]);
     expect(Math.round(note.getBoundingClientRect().left - select.getBoundingClientRect().left)).toBe(0);
     const label = field(".nol-teamrun-field:has(> nol-select.nol-teamrun-kind) > .nol-teamrun-field-label");
     const above = note.previousElementSibling ?? select;
-    expect(note.getBoundingClientRect().top - above.getBoundingClientRect().bottom).toBeCloseTo(select.getBoundingClientRect().top - label.getBoundingClientRect().bottom, 0);
+    expect(note.getBoundingClientRect().top - above.getBoundingClientRect().bottom)
+      .toBeCloseTo(select.getBoundingClientRect().top - label.getBoundingClientRect().bottom, 0);
 
     fixture.componentRef.setInput("startingKind", "codex");
     await settle();
@@ -252,7 +260,8 @@ describe("ProviderDialogComponent", () => {
 
     await type(".nol-teamrun-provider-name", "  Second: home ");
 
-    expect(hint()).toBe("TeamRun makes the folder D:\\data\\modules\\teamrun\\profiles\\codex\\Second- home for the provider. Sign-in is managed by the provider's own application.");
+    expect(hint())
+      .toBe("TeamRun makes the folder D:\\data\\modules\\teamrun\\profiles\\codex\\Second- home for the provider. Sign-in is managed by the provider's own application.");
     expect(save().disabled).toBe(false);
 
     await submit();
@@ -276,7 +285,8 @@ describe("ProviderDialogComponent", () => {
     expect(field(".nol-teamrun-name-message").id).toBe("nol-teamrun-name-message");
     expect(name.getAttribute("aria-describedby")).toBe("nol-teamrun-name-message nol-teamrun-profile-hint");
     expect(name.getAttribute("aria-invalid")).toBe("true");
-    expect(hint()).toBe("TeamRun makes a new folder for the provider in its data folder, named after the provider's name. Sign-in is managed by the provider's own application.");
+    expect(hint())
+      .toBe("TeamRun makes a new folder for the provider in its data folder, named after the provider's name. Sign-in is managed by the provider's own application.");
     expect(save().disabled).toBe(true);
     expect(context.count(MethodName.ProviderCreate)).toBe(0);
 
@@ -700,6 +710,50 @@ describe("ProviderDialogComponent", () => {
     expect(store.providers().find(t => t.id === "a2")?.binaryPath).toBeNull();
   });
 
+  it("chooses the API key a provider whose tool takes one signs in with, offering only its vendor's keys, and sends the choice after the edit", async () => {
+    const claude = new ProviderKind("claude", "Claude", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false, ApiKeyVendor.Anthropic);
+    const provider = new Provider("c1", "claude", "Work", "D:\\profiles\\claude", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
+    const keys = [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp),
+      new ApiKey("k2", ApiKeyVendor.OpenAI, "Other", SampleData.timestamp, SampleData.timestamp)];
+    await create(t => t.answer(MethodName.ProviderKindList, () => [claude.toJson()])
+      .answer(MethodName.ApiKeyList, () => keys.map(u => u.toJson()))
+      .answer(MethodName.ProviderUpdate, () => provider.toJson())
+      .answer(MethodName.ProviderApiKeySet, u => provider.withApiKey(ProviderApiKeySetParams.fromJson(u).apiKeyId).toJson()), provider);
+    const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
+    await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
+      .toEqual([["", "Its own sign-in"], ["k1", "The API key Team"]]));
+    expect(Required.of(field(".nol-teamrun-provider-api-key-hint").textContent).trim())
+      .toBe("An API key replaces the provider's own sign-in. Add Anthropic keys under Settings, API keys.");
+
+    select.valueChange.emit("k1");
+    await settle();
+    await submit();
+
+    await Wait.until(() => expect(closes).toBe(1));
+    expect(ProviderApiKeySetParams.fromJson(context.parametersOf(MethodName.ProviderApiKeySet)).apiKeyId).toBe("k1");
+    expect(Listed.at(store.providers().filter(t => t.id === "c1"), 0).apiKeyId).toBe("k1");
+  });
+
+  it("offers only the provider's own sign-in and says why when the API keys can't be read", async () => {
+    const claude = new ProviderKind("claude", "Claude", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false, ApiKeyVendor.Anthropic);
+    const provider = new Provider("c1", "claude", "Work", "D:\\profiles\\claude", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
+    await create(t => t.answer(MethodName.ProviderKindList, () => [claude.toJson()]).disconnect(MethodName.ApiKeyList, "The runtime is restarting."), provider);
+    const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
+
+    await Wait.until(() => expect(Required.of(field(".nol-teamrun-dialog-error").textContent).trim()).toBe("The runtime is restarting."));
+    expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => t.value)).toEqual([""]);
+  });
+
+  it("offers no API key for a type whose tool takes none and sends no key choice", async () => {
+    await create(t => t.answer(MethodName.ProviderUpdate, () => SampleData.provider.toJson()), SampleData.provider);
+
+    expect(element().querySelector(".nol-teamrun-provider-api-key")).toBeNull();
+    await submit();
+    expect([context.count(MethodName.ApiKeyList), context.count(MethodName.ProviderApiKeySet)]).toEqual([0, 0]);
+  });
+
   it("shows no binary path for a type that runs only its own server, and sends none", async () => {
     await create(t => t.answer(MethodName.ProviderUpdate, u => {
       const params = ProviderUpdateParams.fromJson(u);
@@ -876,7 +930,8 @@ describe("ProviderDialogComponent", () => {
     subscribe.dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true }));
     await settle();
 
-    expect([context.links, context.linkGestures]).toEqual([Array(3).fill("https://example.com/pricing"), [LinkGesture.Plain, LinkGesture.Modified, LinkGesture.Middle]]);
+    expect([context.links, context.linkGestures])
+      .toEqual([Array(3).fill("https://example.com/pricing"), [LinkGesture.Plain, LinkGesture.Modified, LinkGesture.Middle]]);
   });
 
   it("shows no install line while it edits a provider", async () => {

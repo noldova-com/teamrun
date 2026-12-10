@@ -76,10 +76,10 @@ describe("ConversationComponent", () => {
   beforeEach(() => {
     shown = signal(false);
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
       .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).conversationId === "c2" ? [elsewhere] : [SampleData.userMessage, answer], false, false)
         .toJson())
-      .answer(MethodName.ConversationRename, () => (store().conversation("c1") ?? SampleData.conversation).withTitle("Renamed", SampleData.timestamp).toJson());
+      .answer(MethodName.ChatRename, () => (store().conversation("c1") ?? SampleData.conversation).withTitle("Renamed", SampleData.timestamp).toJson());
     TestBed.configureTestingModule({
       imports: [ConversationComponent],
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }, CodeHighlightingFixture.sharedShiki]
@@ -199,7 +199,7 @@ describe("ConversationComponent", () => {
     beforeEach(async () => {
       cancel = new DeferredResponse();
       context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, running], false, false).toJson())
-        .answer(MethodName.ConversationCancel, () => cancel.promise);
+        .answer(MethodName.ChatCancel, () => cancel.promise);
       shown.set(true);
       await Wait.until(() => expect(store().runningReplyOf("c1")?.id).toBe("m2"));
       await settle();
@@ -213,12 +213,12 @@ describe("ConversationComponent", () => {
     ])("stops it once on Escape from %s, and leaves Escape alone while it stops and once nothing runs", async (_, target) => {
       expect(press(target())).toBe(false);
       expect(press(target())).toBe(true);
-      expect(context.count(MethodName.ConversationCancel)).toBe(1);
+      expect(context.count(MethodName.ChatCancel)).toBe(1);
 
       cancel.resolve([SampleData.withStatus(running, MessageStatus.Cancelled).toJson()]);
       await Wait.until(() => expect(store().runningReplyOf("c1")).toBeNull());
       expect(press(target())).toBe(true);
-      expect(context.count(MethodName.ConversationCancel)).toBe(1);
+      expect(context.count(MethodName.ChatCancel)).toBe(1);
     });
 
     it("stops it once on Escape from the page only while its tab is in view and its chat is selected, not from outside the chat", async () => {
@@ -240,14 +240,14 @@ describe("ConversationComponent", () => {
       await settle();
 
       expect([fromOutside, hidden, unselected]).toEqual([true, true, true]);
-      expect(context.count(MethodName.ConversationCancel)).toBe(0);
+      expect(context.count(MethodName.ChatCancel)).toBe(0);
       expect(press(document.body)).toBe(false);
       expect(press(document.body)).toBe(true);
-      expect(context.count(MethodName.ConversationCancel)).toBe(1);
+      expect(context.count(MethodName.ChatCancel)).toBe(1);
     });
 
     it("stops it once on Escape from the page after a click in its history while an opened project sets its chat aside", async () => {
-      context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()] : [])
+      context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()] : [])
         .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
       await Wait.until(() => expect(store().selectedConversationId()).toBe("c1"));
       await store().openProject(SampleData.otherProject.rootPath);
@@ -257,7 +257,7 @@ describe("ConversationComponent", () => {
 
       expect([store().selectedConversationId(), store().shownConversationId()]).toEqual([null, "c1"]);
       expect(press(document.body)).toBe(false);
-      expect(context.parametersOf(MethodName.ConversationCancel)).toEqual({ chatId: "c1" });
+      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
     });
 
     it("leaves Escape from the page alone once the last click or focus was outside TeamRun or on no element, and takes it after one in any TeamRun view", async () => {
@@ -277,9 +277,9 @@ describe("ConversationComponent", () => {
       view.parentElement!.remove();
 
       expect([afterBlank, afterDocument]).toEqual([true, true]);
-      expect(context.count(MethodName.ConversationCancel)).toBe(0);
+      expect(context.count(MethodName.ChatCancel)).toBe(0);
       expect(press(document.body)).toBe(false);
-      expect(context.count(MethodName.ConversationCancel)).toBe(1);
+      expect(context.count(MethodName.ChatCancel)).toBe(1);
     });
 
     it("asks once to stop it from the store, Stop, Escape and the reply's own Stop, and keeps Stop disabled while any of them stops it", async () => {
@@ -292,7 +292,7 @@ describe("ConversationComponent", () => {
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
       element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")!.click();
       expect(await store().stop("c1")).toBe(false);
-      expect(context.count(MethodName.ConversationCancel)).toBe(1);
+      expect(context.count(MethodName.ChatCancel)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);
       cancel.resolve([SampleData.withStatus(running, MessageStatus.Cancelled).toJson()]);
       expect(await first).toBe(true);
@@ -310,9 +310,9 @@ describe("ConversationComponent", () => {
       expect(owners.map(t => press(t))).toEqual(owners.map(() => true));
       expect(held.map(t => press(plain, t))).toEqual(held.map(() => true));
       expect(press(used)).toBe(false);
-      expect(context.count(MethodName.ConversationCancel)).toBe(0);
+      expect(context.count(MethodName.ChatCancel)).toBe(0);
       expect(press(placed("<div contenteditable=\"false\"><button data-focus></button></div>"))).toBe(false);
-      expect(context.count(MethodName.ConversationCancel)).toBe(1);
+      expect(context.count(MethodName.ChatCancel)).toBe(1);
     });
   });
 
@@ -402,7 +402,7 @@ describe("ConversationComponent", () => {
     fixture.destroy();
     ChatStoreService.release(context);
     const listed = new DeferredResponse();
-    context.answer(MethodName.ConversationList, () => listed.promise);
+    context.answer(MethodName.ChatList, () => listed.promise);
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     shown.set(true);
@@ -463,7 +463,8 @@ describe("ConversationComponent", () => {
     await store().renameConversation("c1", "Renamed");
     await settle();
 
-    expect(context.updates.map(t => t.update)).toEqual([{ breadcrumb: [Resources.chatsTitle, "site"] }, { breadcrumb: [Resources.chatsTitle, "/home/ada/notes/"] },
+    expect(context.updates.map(t => t.update))
+      .toEqual([{ breadcrumb: [Resources.chatsTitle, "site"] }, { breadcrumb: [Resources.chatsTitle, "/home/ada/notes/"] },
       { breadcrumb: [Resources.chatsTitle] }, { title: "Renamed" }]);
   });
 
@@ -471,7 +472,7 @@ describe("ConversationComponent", () => {
     const loose = new Conversation("c1", null, SampleData.conversation.title, SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
       .answer(MethodName.ChatFolderAttach, t => loose.withAttachedFolder(ChatFolderAttachParams.fromJson(t).folder, SampleData.timestamp).toJson())
-      .answer(MethodName.ConversationMove, t => {
+      .answer(MethodName.ChatMove, t => {
         const params = ConversationMoveParams.fromJson(t);
         return new Conversation(params.chatId, params.projectId, SampleData.conversation.title, SampleData.timestamp, SampleData.timestamp).toJson();
       });
@@ -496,9 +497,9 @@ describe("ConversationComponent", () => {
   it("writes the breadcrumb of a tab opened before the store lists its chat's project, once the project comes", async () => {
     const moved = new Conversation("c2", SampleData.otherProject.id, second.title, SampleData.timestamp, SampleData.timestamp);
     await Wait.until(() => expect(store().loaded()).toBe(true));
-    context.answer(MethodName.ConversationMove, () => moved.toJson())
+    context.answer(MethodName.ChatMove, () => moved.toJson())
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson())
-      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.otherProject.id ? [moved.toJson()] : []);
+      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.otherProject.id ? [moved.toJson()] : []);
     await store().moveConversation("c2", SampleData.otherProject.id);
     await settle();
     const other = TestBed.createComponent(ConversationComponent);
@@ -549,7 +550,7 @@ describe("ConversationComponent", () => {
   });
 
   it("keeps a project opened while its chat shows as the selection when focus or a click lands back in the chat, until the chat is shown anew", async () => {
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()] : [])
+    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()] : [])
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
     shown.set(true);
     await Wait.until(() => expect(store().selectedConversationId()).toBe("c1"));
@@ -571,13 +572,13 @@ describe("ConversationComponent", () => {
   });
 
   it("forgets a restored tab whose chat Core no longer has once the conversations load, without an error", async () => {
-    context.refuse(MethodName.ConversationListMembers, ErrorCode.NotFound, "Conversation gone was not found.", "gone");
+    context.refuse(MethodName.ChatListMembers, ErrorCode.NotFound, "Conversation gone was not found.", "gone");
     fixture.componentRef.setInput("instance", "gone");
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await settle();
 
     await Wait.until(() => expect(context.forgottenDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "gone" }]));
-    expect(context.count(MethodName.ConversationListMembers)).toBe(1);
+    expect(context.count(MethodName.ChatListMembers)).toBe(1);
     expect(store().isDeleted("gone")).toBe(true);
     expect(context.noticeText()).toBeNull();
   });
@@ -589,7 +590,7 @@ describe("ConversationComponent", () => {
     shown.set(true);
     await settle();
 
-    await Wait.until(() => expect(context.count(MethodName.ConversationListMembers)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.ChatListMembers)).toBe(1));
     expect(store().selectedConversationId()).toBeNull();
     expect(context.updates).toEqual([]);
     expect(context.forgottenDocuments).toEqual([]);
@@ -616,17 +617,20 @@ describe("ConversationComponent", () => {
 
     it("says once, politely, that the teammate replied when a reply in the chat on screen ends, nothing while it streams, and what it asks when a card appears", async () => {
       const said = await start();
-      context.emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Running, [SampleData.detail(0, DetailKind.Text, "Half a reply")]).toJson());
+      context
+        .emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Running, [SampleData.detail(0, DetailKind.Text, "Half a reply")]).toJson());
       context.emit(EventName.ApprovalCreated, card.toJson());
       await Wait.until(() => expect(store().pendingApprovals().map(t => t.id)).toContain("ap9"));
       await settle();
       const streaming = said();
-      context.emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "A reply")]).toJson());
+      context
+        .emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "A reply")]).toJson());
       await Wait.until(() => expect(store().workingReplies()).toEqual([]));
       await settle();
 
       expect(streaming).toEqual([asked]);
-      expect(said().slice(1)).toEqual([[Resources.formatReplied("Codex · Work"), AnnouncementPoliteness.Polite, { key: `${Resources.replyEndedKeyPrefix}m9` }]]);
+      expect(said().slice(1))
+        .toEqual([[Resources.formatReplied("Codex · Work"), AnnouncementPoliteness.Polite, { key: `${Resources.replyEndedKeyPrefix}m9` }]]);
     });
 
     it.each([MessageStatus.Cancelled, MessageStatus.Failed])("says nothing, rather than that the teammate replied, when a reply in the chat on screen ends %s", async status => {
@@ -640,7 +644,8 @@ describe("ConversationComponent", () => {
 
     it("says what the teammate asks when a card appears in a reply of the chat on screen after the reply ended", async () => {
       const said = await start();
-      context.emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "A reply")]).toJson());
+      context
+        .emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "A reply")]).toJson());
       await Wait.until(() => expect(store().workingReplies()).toEqual([]));
       await settle();
       context.emit(EventName.ApprovalCreated, card.toJson());

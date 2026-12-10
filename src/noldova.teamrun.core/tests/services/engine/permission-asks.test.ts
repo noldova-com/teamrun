@@ -690,6 +690,7 @@ export class PermissionAsksTests {
 
     Assert.areEqual(JSON.stringify(["teamrun.sendMessage", "Send a message to the chat \"Bugs\"", { module: "teamrun", subject: second.id, risk: "Medium",
       details: [{ label: "Chat", kind: "Text", value: "Bugs" }, { label: "Starts", kind: "Text", value: "Bob" },
+        { label: "Folder", kind: "Code", value: project.rootPath },
         { label: "Message", kind: "AgentText", value: "@Bob what changed?" }] }, ["allowOnce", "deny"]]),
     JSON.stringify([card.nativeKind, card.summary, card.payload, card.options.map(t => t.id)]));
     Assert.areEqual(0, before.length);
@@ -1012,7 +1013,7 @@ export class PermissionAsksTests {
   }
 
   private static async chooseAsync(host: CoreHost, conversationId: string, responder: ConversationResponder): Promise<void> {
-    const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ConversationResponderSet,
+    const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ChatResponderSet,
       new ConversationResponderParams(conversationId, responder, true).toJson()));
     Assert.isFalse(response.hasErrors);
   }

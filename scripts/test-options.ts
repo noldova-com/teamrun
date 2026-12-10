@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { AngularPart } from "./angular/angular-part.ts";
 import { TestOptionsException } from "./test-options.exception.ts";
 
 export class TestOptions {
@@ -18,10 +19,14 @@ export class TestOptions {
   private static readonly RERUN_FAILED: string = "--rerun-failed";
   private static readonly SKIP_TEST_DETAILS: string = "--skip-test-details";
   private static readonly SKIP_COVERAGE_DETAILS: string = "--skip-coverage-details";
+  private static readonly SHARD: string = "--shard=";
+  private static readonly MERGE: string = "--merge";
   private static readonly OPTION_PREFIX: string = "--";
   private static readonly COUNT: RegExp = /^[1-9]\d*$/;
   private static readonly DOCUMENTS_ALONE: string = "documents takes no other option.";
-  private static readonly ANGULAR_ALONE: string = "angular takes no other option.";
+  private static readonly ANGULAR_ALONE: string = "angular takes no other option but --shard=<part>/<parts> or --merge <folder>.";
+  private static readonly SHARD_VALUE: string = `--shard takes a part and the parts, such as 2/3, with 2 to ${AngularPart.MOST_PARTS} parts.`;
+  private static readonly MERGE_VALUE: string = "--merge takes the folder that holds the parts' blob reports.";
   private static readonly FILTER_VALUE: string = "--filter takes a text that is not blank and does not start with --.";
   private static readonly REPEAT_VALUE: string = "--repeat takes a whole number from 1.";
   private static readonly REPEAT_ONCE: string = "--repeat may be given only once.";
@@ -34,9 +39,11 @@ export class TestOptions {
   public readonly isRerunningFailed: boolean;
   public readonly skipsTestDetails: boolean;
   public readonly skipsCoverageDetails: boolean;
+  public readonly angularPart: AngularPart | null;
+  public readonly mergedParts: string | null;
 
   private constructor(isDocuments: boolean, isAngular: boolean, filters: readonly string[], repeat: number, isRerunningFailed: boolean, skipsTestDetails: boolean,
-    skipsCoverageDetails: boolean) {
+    skipsCoverageDetails: boolean, angularPart: AngularPart | null = null, mergedParts: string | null = null) {
     this.isDocuments = isDocuments;
     this.isAngular = isAngular;
     this.filters = filters;
@@ -44,6 +51,8 @@ export class TestOptions {
     this.isRerunningFailed = isRerunningFailed;
     this.skipsTestDetails = skipsTestDetails;
     this.skipsCoverageDetails = skipsCoverageDetails;
+    this.angularPart = angularPart;
+    this.mergedParts = mergedParts;
   }
 
   public static parse(args: readonly string[]): TestOptions {
@@ -52,11 +61,8 @@ export class TestOptions {
         throw new TestOptionsException(TestOptions.DOCUMENTS_ALONE);
       return new TestOptions(true, false, [], 1, false, false, false);
     }
-    if (args[0] === TestOptions.ANGULAR) {
-      if (args.length !== 1)
-        throw new TestOptionsException(TestOptions.ANGULAR_ALONE);
-      return new TestOptions(false, true, [], 1, false, false, false);
-    }
+    if (args[0] === TestOptions.ANGULAR)
+      return TestOptions.parseAngular(args.slice(1));
 
     const filters: string[] = [];
     let repeat: number | null = null;
@@ -88,6 +94,25 @@ export class TestOptions {
         throw new TestOptionsException(`${JSON.stringify(option)} is not an option of npm test.`);
     }
     return new TestOptions(false, false, filters, repeat ?? 1, isRerunningFailed, skipsTestDetails, skipsCoverageDetails);
+  }
+
+  private static parseAngular(args: readonly string[]): TestOptions {
+    const option = args[0];
+    if (Object.isUndefined(option))
+      return new TestOptions(false, true, [], 1, false, false, false);
+    if (option.startsWith(TestOptions.SHARD) && args.length === 1) {
+      const part = AngularPart.parse(option.slice(TestOptions.SHARD.length));
+      if (Object.isNull(part))
+        throw new TestOptionsException(TestOptions.SHARD_VALUE);
+      return new TestOptions(false, true, [], 1, false, false, false, part);
+    }
+    if (option === TestOptions.MERGE && args.length <= 2) {
+      const folder = args[1];
+      if (Object.isUndefined(folder) || folder.trim() === "" || folder.startsWith(TestOptions.OPTION_PREFIX))
+        throw new TestOptionsException(TestOptions.MERGE_VALUE);
+      return new TestOptions(false, true, [], 1, false, false, false, null, folder);
+    }
+    throw new TestOptionsException(TestOptions.ANGULAR_ALONE);
   }
 
   private static readText(value: string | undefined): string {

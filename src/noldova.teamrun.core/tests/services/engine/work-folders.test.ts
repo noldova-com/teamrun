@@ -321,7 +321,7 @@ export class WorkFoldersTests {
     const folder = WorkFoldersTests.organizationFolder(host, "placed");
     const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", folder));
     await host.organization.placeAsync(new TeammatePlaceParams(studio.id, ada.id, OrganizationParent.person, 0));
-    const created = await host.dispatcher.dispatch(new Request("r", MethodName.ConversationCreate,
+    const created = await host.dispatcher.dispatch(new Request("r", MethodName.ChatCreate,
       new ConversationCreateParams(null, "Plan", null, new ChatPlace(studio.id, OrganizationParent.teammate(ada.id))).toJson()));
     const chat = Conversation.fromJson(created.payload);
 

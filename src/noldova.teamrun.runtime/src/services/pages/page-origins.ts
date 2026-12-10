@@ -14,14 +14,14 @@ import { PagesResources } from "./pages-resources.js";
 
 export class PageOrigins {
   private readonly views: () => IRuntimeWebViews;
-  private readonly document: string;
+  private readonly documents: readonly string[];
   private readonly log: IModuleLog;
   private origins: readonly string[] = [];
   private readonly releases: (() => void)[] = [];
 
-  public constructor(views: () => IRuntimeWebViews, document: string, log: IModuleLog) {
+  public constructor(views: () => IRuntimeWebViews, documents: readonly string[], log: IModuleLog) {
     this.views = views;
-    this.document = document;
+    this.documents = documents;
     this.log = log;
   }
 
@@ -48,7 +48,7 @@ export class PageOrigins {
 
   private pageViews(): readonly WebViewInfo[] {
     try {
-      return this.views().list().filter(t => t.pane.name.text === this.document);
+      return this.views().list().filter(t => this.documents.includes(t.pane.name.text));
     }
     catch (error) {
       this.log.write(PagesResources.formatOriginsNotListed(PagesResources.formatFailureKind(error)));

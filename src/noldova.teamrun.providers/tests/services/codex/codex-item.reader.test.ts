@@ -339,7 +339,8 @@ export class CodexItemReaderTests {
     const started = CodexItemReaderTests.reader.readStarted(JsonReader.fromValue({ ...call, status: "inProgress", result: null, error: null }));
     const completed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...call, status: "completed", error: null, result: {
       content: [{ type: "text", text: "ok\n\n\n[Status: Exited. Exit code: 0.]" }],
-      structuredContent: { terminal_id: "t1", title: "bash - project", status: "Exited", exit_code: 0, output: "ok\n" }, _meta: null
+      structuredContent: { terminal_id: "t1", title: "bash - project", name: null, shell_name: "Bash", status: "Exited", exit_code: 0, output: "ok\n" },
+      _meta: null
     } }));
     const failed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...call, status: "failed", result: null,
       error: { message: "user rejected MCP tool call" } }), true);
@@ -348,7 +349,7 @@ export class CodexItemReaderTests {
       status: "inProgress", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "" }), JSON.stringify(started?.payload));
     Assert.areEqual(DetailKind.Command, completed?.kind);
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", completed?.text);
-    Assert.areEqual("Run in bash - project", CodexItemReaderTests.payloadOf(completed)["title"]);
+    Assert.areEqual("Run in Bash", CodexItemReaderTests.payloadOf(completed)["title"]);
     Assert.areEqual("completed", CodexItemReaderTests.payloadOf(completed)["status"]);
     Assert.areEqual("m1", completed?.providerItemId);
     Assert.areEqual("$ npm test\nuser rejected MCP tool call", failed?.text);

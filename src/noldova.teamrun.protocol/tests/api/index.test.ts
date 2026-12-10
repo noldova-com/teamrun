@@ -182,6 +182,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.AttachmentShare);
     Assert.isDefined(api.AttachmentReadParams);
     Assert.isDefined(api.WrittenImageReadParams);
+    Assert.isDefined(api.LinkedFolderListParams);
     Assert.isDefined(api.LinkedPaths);
     Assert.isDefined(api.Draft);
     Assert.isDefined(api.DraftDiscardParams);
@@ -236,6 +237,12 @@ export class ProtocolApiTests {
     Assert.isDefined(api.AbilityAnswer);
     Assert.isDefined(api.AbilitySource);
     Assert.isDefined(api.AbilityPlatform);
+    Assert.isDefined(api.ApiKeyVendor);
+    Assert.isDefined(api.ApiKey);
+    Assert.isDefined(api.ApiKeyCreateParams);
+    Assert.isDefined(api.ApiKeyRenameParams);
+    Assert.isDefined(api.ApiKeyIdParams);
+    Assert.isDefined(api.ProviderApiKeySetParams);
     Assert.isDefined(api.AbilityCell);
     Assert.isDefined(api.ProviderAbilities);
     Assert.isDefined(api.ProviderProfile);

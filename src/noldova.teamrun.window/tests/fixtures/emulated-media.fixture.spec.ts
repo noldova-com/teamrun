@@ -37,7 +37,8 @@ describe("EmulatedMediaFixture", () => {
     const during = [matchMedia("(forced-colors: active)").matches, matchMedia("(prefers-color-scheme: dark)").matches];
     await EmulatedMediaFixture.resetAsync();
 
-    expect([during, [matchMedia("(forced-colors: active)").matches, matchMedia("(prefers-color-scheme: dark)").matches]]).toEqual([[true, true], [false, false]]);
+    expect([during, [matchMedia("(forced-colors: active)").matches, matchMedia("(prefers-color-scheme: dark)").matches]])
+      .toEqual([[true, true], [false, false]]);
   });
 
   it("sends the media asked for after a send that failed, even when Chromium applied the failed one", async () => {

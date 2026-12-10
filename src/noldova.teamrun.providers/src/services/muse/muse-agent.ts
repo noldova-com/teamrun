@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -32,8 +33,9 @@ export class MuseAgent extends GeneralAcpAgent {
   private readonly ownFolder: string;
 
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, homeDirectory: string, locate: () => ProcessCommand | null = CommandSource.none,
-    platform: string = process.platform) {
-    super(Resources.museKindId, Resources.museDisplayName, command, { [Resources.museAcpGateVariable]: Resources.museAcpGateOn }, environment, homeDirectory, locate);
+    platform: string = process.platform, launchDirectory: string = join(tmpdir(), Resources.providerLaunchFolderName)) {
+    super(Resources.museKindId, Resources.museDisplayName, command, { [Resources.museAcpGateVariable]: Resources.museAcpGateOn }, environment,
+      launchDirectory, locate);
     this.descriptor = new ProviderKind(Resources.museKindId, Resources.museDisplayName, true, false, null,
       new ProviderProfile(Resources.xdgConfigVariable, Resources.museSignInCommand, UsualFolder.of(environment, Resources.xdgConfigVariable, Resources.museConfigFolderName)),
       false, Resources.museSignOutCommand, true, Resources.museOneAccountPerMac, false, null, ProviderAbilityTable.muse.forPlatform(platform));

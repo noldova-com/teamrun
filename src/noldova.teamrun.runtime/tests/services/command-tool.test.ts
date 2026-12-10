@@ -99,8 +99,30 @@ export class CommandToolTests {
     }
   }
 
+  @TestMethod
+  public async givesTheTeammatesListTheCallingTeammateAndRefusesACallWithNoChatScope(): Promise<void> {
+    const handler = new ScriptedCommand(() => Promise.resolve(new CliCommandResult([], "Ada")));
+    const teammates = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_list_teammates");
+    const projects = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_list_projects");
+    Assert.isDefined(teammates);
+    Assert.isDefined(projects);
+
+    await new CommandTool("teamrun", teammates, handler).handleAsync(CommandToolTests.scopedCallOf({}, "c1/t7"));
+    await new CommandTool("teamrun", teammates, handler).handleAsync(CommandToolTests.callOf({}));
+    await new CommandTool("teamrun", projects, handler).handleAsync(CommandToolTests.scopedCallOf({}, "s1"));
+    const refused = await Assert.throwsAsync(() => new CommandTool("teamrun", teammates, handler).handleAsync(CommandToolTests.scopedCallOf({}, "s1")),
+      ToolFailureException);
+
+    Assert.areEqual(JSON.stringify([{ caller: "t7" }, { caller: "" }, {}]), JSON.stringify(handler.values));
+    Assert.areEqual("Refused", refused.failure.code);
+  }
+
   private static callOf(input: JsonObject): ToolCall {
-    return new ToolCall("s1", "c1/default", {}, input, 30_000, new AbortController().signal);
+    return CommandToolTests.scopedCallOf(input, "c1/default");
+  }
+
+  private static scopedCallOf(input: JsonObject, scope: string): ToolCall {
+    return new ToolCall("s1", scope, {}, input, 30_000, new AbortController().signal);
   }
 }
 
