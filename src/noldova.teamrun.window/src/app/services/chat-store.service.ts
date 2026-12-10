@@ -148,6 +148,7 @@ import {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingMessagesPayload,
+  ReplyRetryingPayload,
   WindowIdParams,
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
@@ -200,7 +201,7 @@ export class ChatStoreService {
 
   private static readonly ACTIVE_STATUSES: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
   private static readonly REPLY_MARK_EVENTS: readonly string[] = [EventName.ReplyThinking, EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded,
-    EventName.ReplyCompactionStarted, EventName.ReplyCompactionEnded];
+    EventName.ReplyCompactionStarted, EventName.ReplyCompactionEnded, EventName.ReplyRetrying, EventName.ReplyRetryEnded];
   private static readonly stores: WeakMap<IWindowPartContext, ChatStoreService> = new WeakMap();
   private static readonly sustainFields: readonly string[] = [ProtocolResources.sustainField, ProtocolResources.fallbacksField, ProtocolResources.resetsSoonestFirstField];
 
@@ -304,6 +305,7 @@ export class ChatStoreService {
   private readonly thinkingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly savingCheckpointSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly compactingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly retryingSignal: WritableSignal<ReadonlyMap<string, ReplyRetryingPayload>> = signal(new Map());
   private readonly busySignal: WritableSignal<number> = signal(0);
   private readonly reloadsSignal: WritableSignal<number> = signal(0);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
@@ -418,6 +420,7 @@ export class ChatStoreService {
   public readonly thinkingReplies: Signal<ReadonlySet<string>> = this.thinkingSignal.asReadonly();
   public readonly savingCheckpointReplies: Signal<ReadonlySet<string>> = this.savingCheckpointSignal.asReadonly();
   public readonly compactingReplies: Signal<ReadonlySet<string>> = this.compactingSignal.asReadonly();
+  public readonly retryingReplies: Signal<ReadonlyMap<string, ReplyRetryingPayload>> = this.retryingSignal.asReadonly();
   public readonly runningReply: Signal<Message | null> = computed(() => this.runningReplyOf(this.screenConversationId()));
 
   public constructor(context: IWindowPartContext, terminals: ITerminalLauncher = TerminalLauncher) {
@@ -2317,10 +2320,13 @@ export class ChatStoreService {
           JSON.stringify([EventName.ReplyCheckpointStarted, payload.messageId]));
         this.captureEvent(new Event(EventName.ReplyCompactionEnded, new MessageIdParams(payload.messageId).toJson()),
           JSON.stringify([EventName.ReplyCompactionStarted, payload.messageId]));
+        this.captureEvent(new Event(EventName.ReplyRetryEnded, new MessageIdParams(payload.messageId).toJson()),
+          JSON.stringify([EventName.ReplyRetrying, payload.messageId]));
         this.forgetEvent(JSON.stringify([EventName.ReplyThinking, payload.messageId]));
         this.stopThinking(payload.messageId);
         this.stopSavingCheckpoint(payload.messageId);
         this.stopCompacting(payload.messageId);
+        this.stopRetrying(payload.messageId);
         this.applyDetail(payload);
         break;
       }
@@ -2355,6 +2361,19 @@ export class ChatStoreService {
         const messageId = MessageIdParams.fromJson(event.payload).messageId;
         this.captureEvent(event, JSON.stringify([EventName.ReplyCompactionStarted, messageId]));
         this.stopCompacting(messageId);
+        break;
+      }
+      case EventName.ReplyRetrying: {
+        const payload = ReplyRetryingPayload.fromJson(event.payload);
+        this.captureEvent(event, JSON.stringify([EventName.ReplyRetrying, payload.messageId]));
+        if (this.workingSignal().has(payload.messageId))
+          this.retryingSignal.update(t => new Map(t).set(payload.messageId, payload));
+        break;
+      }
+      case EventName.ReplyRetryEnded: {
+        const messageId = MessageIdParams.fromJson(event.payload).messageId;
+        this.captureEvent(event, JSON.stringify([EventName.ReplyRetrying, messageId]));
+        this.stopRetrying(messageId);
         break;
       }
       case EventName.WaitingMessagesChanged: {
@@ -2682,6 +2701,7 @@ export class ChatStoreService {
       this.thinkingSignal.update(t => new Set([...t].filter(u => this.workingSignal().has(u))));
       this.savingCheckpointSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.compactingSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
+      this.retryingSignal.update(t => resyncing ? new Map() : new Map([...t].filter(([u]) => this.workingSignal().has(u))));
       this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending));
       for (const approval of approvals)
         this.upsertApproval(approval);
@@ -2795,12 +2815,23 @@ export class ChatStoreService {
     });
   }
 
+  private stopRetrying(messageId: string): void {
+    if (!this.retryingSignal().has(messageId))
+      return;
+    this.retryingSignal.update(t => {
+      const next = new Map(t);
+      next.delete(messageId);
+      return next;
+    });
+  }
+
   private trackWorking(message: Message): void {
     const active = ChatStoreService.ACTIVE_STATUSES.includes(message.status);
     if (!active) {
       this.stopThinking(message.id);
       this.stopSavingCheckpoint(message.id);
       this.stopCompacting(message.id);
+      this.stopRetrying(message.id);
     }
     if (!active && !this.workingSignal().has(message.id))
       return;

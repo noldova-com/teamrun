@@ -34,6 +34,7 @@ import { ConversationMemberParams,
   type PlanWindow,
   type Provenance,
   ReplyPlan,
+  ReplyRetryingPayload,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
@@ -66,6 +67,7 @@ import type { ToolCallRecord } from "../../models/tool-call-record.js";
 import { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
 import { TurnResult } from "../../models/turn-result.js";
+import type { TurnRetry } from "../../models/turn-retry.js";
 import type { UsageLimit } from "../../models/usage-limit.js";
 import type { TurnStart } from "../../models/turn-start.js";
 import type { TurnSteer } from "../../models/turn-steer.js";
@@ -308,6 +310,13 @@ export class ReplyRun implements ITurnListener {
   public onCompacting(compacting: boolean): void {
     if (!this.finished)
       this.events.publish(new Event(compacting ? EventName.ReplyCompactionStarted : EventName.ReplyCompactionEnded, new MessageIdParams(this.message.id).toJson()));
+  }
+
+  public onRetrying(retry: TurnRetry | null): void {
+    if (this.finished)
+      return;
+    this.events.publish(Object.isNull(retry) ? new Event(EventName.ReplyRetryEnded, new MessageIdParams(this.message.id).toJson())
+      : new Event(EventName.ReplyRetrying, new ReplyRetryingPayload(this.message.id, retry.attempt, retry.maximum, retry.reason).toJson()));
   }
 
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

@@ -1060,6 +1060,13 @@ export interface ITurnListener {
    *   can't, such as when its turn just ended; `null` withdraws it.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+
+  /**
+   * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
+   * reply shows it isn't hung; absent on a listener that shows no retries.
+   * @param retry Which retry it is and why, sent anew on each retry; `null` once the turn goes on or ends its retries.
+   */
+  onRetrying?(retry: TurnRetry | null): void;
 }
 
 /**
@@ -2876,6 +2883,14 @@ export declare class Resources {
    * The parameter name of a shared MCP refusal's full sentence, `reason`.
    */
   public static readonly reasonParameterName: string;
+  /**
+   * The attempt parameter name.
+   */
+  public static readonly attemptParameterName: string;
+  /**
+   * The maximum parameter name.
+   */
+  public static readonly maximumParameterName: string;
   /**
    * The parameter name of a shared MCP refusal's few words, `short`.
    */
@@ -7899,6 +7914,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onCompacting(compacting: boolean): void;
   /** @inheritdoc */
+  public onRetrying(retry: TurnRetry | null): void;
+  /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
 
   /**
@@ -7926,6 +7943,23 @@ export declare class WakeTurn implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   /** @inheritdoc */
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
+}
+
+/** Which retry of a failed request a provider is on, and why the request failed. */
+export declare class TurnRetry {
+  /** Which retry this is, from 1. */
+  public readonly attempt: number;
+  /** How many retries the provider makes at most. */
+  public readonly maximum: number;
+  /** Why the request failed, in words the person reads. */
+  public readonly reason: string;
+
+  /**
+   * Initializes the retry.
+   * @throws ArgumentOutOfRangeException when the attempt or the maximum isn't a positive integer.
+   * @throws ArgumentException when the reason is blank.
+   */
+  public constructor(attempt: number, maximum: number, reason: string);
 }
 
 /**
@@ -10833,6 +10867,11 @@ export declare class ReplyRun implements ITurnListener {
   public onCompacting(compacting: boolean): void;
 
   /**
+   * Publishes `ReplyRetrying` with the retry, or `ReplyRetryEnded` for `null`, while the reply runs.
+   */
+  public onRetrying(retry: TurnRetry | null): void;
+
+  /**
    * Queues what a tool call kept for its step, to add it to the step, which keeps it when the provider reports the step again; a record whose step
    * hasn't come yet waits for it, and a record after the reply ended is dropped. Its image is stored as a step's image is. Records are stored one
    * at a time, in the order they come, and the turn waits for them before it reports its outcome; a record that fails to store is logged as
@@ -12925,6 +12964,11 @@ export interface IProviderApiKeys {
    * neither names the value.
    */
   readAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The label of the key the provider runs on, to name it where Anthropic refused it, never its value.
+   * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
+   */
+  readLabelAsync(provider: Provider): Promise<string | null>;
 }
 
 /**
@@ -12941,6 +12985,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
    */
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
+  public readLabelAsync(provider: Provider): Promise<string | null>;
 }
 
 /**

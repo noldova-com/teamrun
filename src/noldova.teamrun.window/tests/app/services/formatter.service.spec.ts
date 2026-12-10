@@ -31,6 +31,7 @@ import {
   ProviderKind,
   ProviderModel,
   ReplyPlan,
+  ReplyRetryingPayload,
   RequestedSettings,
   SubAgent,
   SubAgentStatus,
@@ -1057,6 +1058,17 @@ describe("FormatterService", () => {
       label([], MessageStatus.Pending, ReplyActivity.Thinking),
       label([], MessageStatus.Completed, ReplyActivity.Thinking)
     ]).toEqual(["Thinking… 12s", "Working for 12s", "Working for 12s", "Working for 12s", "Thinking… 12s", "Working for 12s", "Waiting for its turn", "Worked for 0s"]);
+  });
+
+  it("says a working reply is retrying with its attempt, maximum and reason unless it is stopping, and a reply that isn't working what it did", () => {
+    const at = Date.parse(SampleData.timestamp) + 12_000;
+    const retry = new ReplyRetryingPayload(SampleData.reply.id, 3, 10, "HTTP 429: rate limit");
+    const label = (status: MessageStatus, activity: ReplyActivity | null): string =>
+      formatter().activityLabel(reply([detail(0, DetailKind.Text, "Hello")], status), at, activity, [], retry);
+
+    expect([label(MessageStatus.Running, null), label(MessageStatus.Running, ReplyActivity.Compacting), label(MessageStatus.Running, ReplyActivity.Stopping),
+      label(MessageStatus.Completed, null)]).toEqual(["Retrying (3 of 10)… HTTP 429: rate limit", "Retrying (3 of 10)… HTTP 429: rate limit", "Stopping…",
+      "Worked for 0s"]);
   });
 
   it("says a working reply is saving a checkpoint, timed from its start, or stopping, and a reply that isn't working what it did", () => {

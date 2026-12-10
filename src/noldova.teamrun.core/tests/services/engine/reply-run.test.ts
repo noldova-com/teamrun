@@ -16,12 +16,13 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, ApprovalAsk, ConversationEngine, HandoverNote, type ITurnListener, PermissionAsk, QuestionAsk, ReplyCheckpoints, ReplyRun, Resources,
-  SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail, TurnOutcome, TurnRequest, TurnStart, TurnSteer,
+  SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail, TurnOutcome, TurnRequest, TurnRetry,
+  TurnStart, TurnSteer,
   TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ConversationCreateParams, ConversationIdParams, ConversationRewindParams, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
-  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyUsage, RequestedSettings, SenderEnvironment,
+  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment,
   SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
   SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
@@ -202,6 +203,25 @@ export class ReplyRunTests {
 
     Assert.areEqual(`${EventName.ReplyCompactionStarted}:true,${EventName.ReplyCompactionEnded}:true`, during);
     Assert.areEqual(during, compactions());
+  }
+
+  @TestMethod
+  public async announcesARetryWithItsAttemptAndReasonAndItsEndWhileItsReplyRunsAndNothingOnceItEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    host.adapter.retries = true;
+    const provider = await host.providerOfAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", new RequestedSettings("fake", null, null), provider.id));
+    await host.engine.waitForIdle();
+    const replyId = String(sent.replies[0]?.id);
+    const retries = (): string => JSON.stringify(host.listener.events.filter(t => t.name === EventName.ReplyRetrying || t.name === EventName.ReplyRetryEnded)
+      .map(t => [t.name, t.payload]));
+    const during = retries();
+    host.adapter.lastListener?.onRetrying?.(new TurnRetry(3, 10, "Overloaded"));
+
+    Assert.areEqual(JSON.stringify([[EventName.ReplyRetrying, new ReplyRetryingPayload(replyId, 2, 10, "HTTP 429: rate limit").toJson()],
+      [EventName.ReplyRetryEnded, new MessageIdParams(replyId).toJson()]]), during);
+    Assert.areEqual(during, retries());
   }
 
   @TestMethod

@@ -89,6 +89,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly idleTimer: ITimer;
   private readonly log: ILog | null;
   private readonly keys: ClaudeKeyServer;
+  private readonly apiKeys: IProviderApiKeys | null;
   private readonly keyHelper: ClaudeKeyCommand = new ClaudeKeyCommand(process.platform);
   private readonly signInReader: ClaudeSignInReader = new ClaudeSignInReader();
   private readonly runs: Set<ClaudeRun> = new Set();
@@ -124,6 +125,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     this.log = log;
     this.idleTimer = idleTimer;
     this.keys = new ClaudeKeyServer(apiKeys, keyFolder);
+    this.apiKeys = apiKeys;
     this.kind = ClaudeAdapter.kindOf(UsualFolder.of(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory));
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory),
       Resources.claudeProfileEntries);
@@ -504,11 +506,12 @@ export class ClaudeAdapter implements IProviderAdapter {
       await ServedToolNames.listAsync(request.tools, signal));
     let started = false;
     try {
+      const keyLabel = Object.isNull(request.provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readLabelAsync(request.provider);
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
         this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
-          ?? Resources.claudeDisplayName);
+          ?? Resources.claudeDisplayName, keyLabel);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;

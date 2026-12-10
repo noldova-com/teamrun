@@ -83,6 +83,7 @@ export { MessageSearchHit } from "../models/methods/message-search-hit.js";
 export { MessageSearchResult } from "../models/methods/message-search-result.js";
 export { ChatRewoundPayload, ChatRewoundPayload as ConversationRewoundPayload } from "../models/events/chat-rewound-payload.js";
 export { SignInLinkPayload } from "../models/events/sign-in-link-payload.js";
+export { ReplyRetryingPayload } from "../models/events/reply-retrying-payload.js";
 export { PanelRequestedPayload } from "../models/events/panel-requested-payload.js";
 export { WindowFocusedParams } from "../models/methods/window-focused-params.js";
 export { WindowIdParams } from "../models/methods/window-id-params.js";

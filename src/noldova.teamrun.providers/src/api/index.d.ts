@@ -5738,6 +5738,26 @@ export declare class Resources {
    * The `error` of the assistant message Claude Code writes when the account's rate limit stops a turn: `rate_limit`.
    */
   public static readonly rateLimitAssistantError: string;
+  /**
+   * The assistant error and retry error Claude Code reports when Anthropic refuses the key or the sign-in.
+   */
+  public static readonly authenticationFailedError: string;
+  /**
+   * The retry error Claude Code reports when it knows no more about the failure, which the retry reason leaves out.
+   */
+  public static readonly unknownAssistantError: string;
+  /**
+   * The HTTP status of a refused key or sign-in.
+   */
+  public static readonly unauthorizedStatus: number;
+  /**
+   * The system message subtype of a retry Claude Code reports.
+   */
+  public static readonly apiRetrySubtype: "api_retry";
+  /**
+   * The turn error when Anthropic refuses Claude Code's own sign-in.
+   */
+  public static readonly claudeSignInRefused: string;
   public static readonly imageGenerationItemType: string;
   public static readonly collabAgentToolCallItemType: string;
   public static readonly subAgentActivityItemType: string;
@@ -8097,6 +8117,14 @@ export declare class Resources {
    * @param errors The errors, possibly empty.
    * @returns The text.
    */
+  /**
+   * The turn error when Anthropic refuses the API key the provider runs on, naming its label and never its value.
+   */
+  public static formatClaudeKeyRefused(label: string): string;
+  /**
+   * Why Claude Code is retrying, such as `HTTP 429: rate limit`, `HTTP 529: overloaded` or `No response`.
+   */
+  public static formatClaudeRetryReason(status: number | null, error: string): string;
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string;
 
   /**
@@ -9579,10 +9607,15 @@ export declare class ClaudeTurn {
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
    * the default, for a turn that chose no window. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
    * names what caps it: the model's own window, or else Claude Code's managed settings.
+   * @param keyLabel The label of the API key the provider runs on, or `null`, the default, for its own sign-in. When Anthropic refuses the
+   * key or the sign-in, on Claude Code's first retry of it or on an assistant message that says so, the turn fails at once with a message
+   * naming the key's label, never its value, and stops Claude Code's retries. Any other retry Claude Code reports goes to the listener's
+   * `onRetrying` with its attempt, its maximum and why, and `null` once the turn goes on or ends. A result that succeeded but says it is an
+   * error fails the turn with its text.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string);
+    chosenWindow?: number | null, modelName?: string, keyLabel?: string | null);
 
   /**
    * Where the turn reports.

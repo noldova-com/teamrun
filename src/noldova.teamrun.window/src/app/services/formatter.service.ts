@@ -10,7 +10,8 @@ import { Injectable } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, FileChangeReader, type FileChangeSummary, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
-  PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ReplyAction, ReplyPlan, Resources as ProtocolResources, SubAgent, type Teammate,
+  PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
+  Resources as ProtocolResources, SubAgent, type Teammate,
   TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -628,7 +629,8 @@ export class FormatterService {
     return String.isNullOrWhitespace(line) ? null : line;
   }
 
-  public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = []): string {
+  public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = [],
+    retry: ReplyRetryingPayload | null = null): string {
     if (this.isWaitingForTurn(message))
       return Resources.waitingForTurnLabel;
     if (Object.isNull(message.startedAt))
@@ -638,6 +640,8 @@ export class FormatterService {
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
       return Resources.stoppingLabel;
+    if (!Object.isNull(retry))
+      return Resources.formatRetrying(retry.attempt, retry.maximum, retry.reason);
     if (activity === ReplyActivity.SavingCheckpoint)
       return Resources.formatSavingCheckpointFor(duration);
     if (activity === ReplyActivity.Compacting)
