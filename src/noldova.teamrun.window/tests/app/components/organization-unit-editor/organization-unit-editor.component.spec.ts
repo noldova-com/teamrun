@@ -91,14 +91,14 @@ describe("OrganizationUnitEditorComponent", () => {
     one(".close").click();
     await settle();
 
-    expect([shown, closes]).toEqual([["groups", "Design", ["Name", "Type", "Leader", "Reports to"], "Close", "deleteDelete Team"], 1]);
+    expect([shown, closes]).toEqual([["groups", "Design", ["Name", "Type", "Leader", "Reports to"], "Close", "deleteDelete Design"], 1]);
   });
 
-  it("names Delete by the unit type and heads a unit whose type has no icon with its name alone", async () => {
+  it("names Delete by the unit's own name, never its type's, and heads a unit whose type has no icon with its name alone", async () => {
     await create("ops");
 
     expect([one(".delete").textContent?.trim(), element().querySelectorAll(".head nol-teamrun-organization-type-icon .material-symbols-rounded").length,
-      one(".head .title").textContent?.trim()]).toEqual(["deleteDelete Department", 0, "Ops"]);
+      one(".head .title").textContent?.trim()]).toEqual(["deleteDelete Ops", 0, "Ops"]);
   });
 
   it("puts back the unit's name when the organization refuses the new one", async () => {
