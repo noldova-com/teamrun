@@ -45,6 +45,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class WorkFoldersTests {
@@ -147,9 +148,11 @@ export class WorkFoldersTests {
     rmSync(second, { recursive: true });
     rmSync(first, { recursive: true });
 
-    const checked = ChatMissingFolders.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderCheck, new ConversationIdParams(chat.id).toJson()));
+    const checked = ChatMissingFolders.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderCheck,
+      new ConversationIdParams(chat.id).toJson()));
     const empty = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const none = ChatMissingFolders.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderCheck, new ConversationIdParams(empty.id).toJson()));
+    const none = ChatMissingFolders.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderCheck,
+      new ConversationIdParams(empty.id).toJson()));
 
     Assert.areEqual(`${chat.id} ${first},${second}`, `${checked.chatId} ${checked.missing.join(",")}`);
     Assert.areEqual(0, none.missing.length);
@@ -160,18 +163,17 @@ export class WorkFoldersTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
     const site = WorkFoldersTests.folder(join(host.directory.path, "site"));
-    const refusal = async (method: MethodName, payload: unknown): Promise<string> =>
-      (await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)))).info?.name ?? "none";
 
     const refused = [
-      await refusal(MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, "site").toJson()),
-      await refusal(MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, join(host.directory.path, "gone")).toJson()),
-      await refusal(MethodName.ChatFolderAdd, new ChatFolderAttachParams("missing", site).toJson()),
-      await refusal(MethodName.ChatFolderRemove, new ChatFolderAttachParams("missing", site).toJson()),
-      await refusal(MethodName.ChatFolderCheck, new ConversationIdParams("missing").toJson())
+      await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, "site").toJson()),
+      await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, join(host.directory.path, "gone")).toJson()),
+      await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams("missing", site).toJson()),
+      await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderRemove, new ChatFolderAttachParams("missing", site).toJson()),
+      await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderCheck, new ConversationIdParams("missing").toJson())
     ];
 
-    Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.NotFound].join(","), refused.join(","));
+    Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.NotFound].join(","),
+      refused.join(","));
     Assert.areEqual(0, (await host.conversations.findAsync(chat.id))?.extraFolders.length);
   }
 
@@ -267,22 +269,21 @@ export class WorkFoldersTests {
     const site = WorkFoldersTests.filledFolder(join(host.directory.path, "site"), {});
     await WorkFoldersTests.attachAsync(host, chat.id, site);
     const notes: string[] = [];
-    const sendAsync = async (text: string): Promise<MessageSendResult> => host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chat.id, text));
 
     host.folderStat.failNext(site, "EACCES");
-    const denied = await sendAsync("Denied");
+    const denied = await WorkFoldersTests.askAsync(host, chat.id, "Denied");
     await host.engine.waitForIdle();
     notes.push(await WorkFoldersTests.noteOfAsync(host, denied));
     host.folderStat.hold(site);
     const before = host.folderStat.paths.length;
-    const held = await sendAsync("Held");
+    const held = await WorkFoldersTests.askAsync(host, chat.id, "Held");
     await host.until("the held folder check", () => host.folderStat.paths.length > before, host.runs());
     host.timer.advance(1_000);
     await host.engine.waitForIdle();
     host.folderStat.release(site, true);
     notes.push(await WorkFoldersTests.noteOfAsync(host, held));
     rmSync(site, { recursive: true });
-    const gone = await sendAsync("Gone");
+    const gone = await WorkFoldersTests.askAsync(host, chat.id, "Gone");
     await host.engine.waitForIdle();
     notes.push(await WorkFoldersTests.noteOfAsync(host, gone));
 
@@ -377,10 +378,10 @@ export class WorkFoldersTests {
     await WorkFoldersTests.sendAsync(host, new OrganizationChat(studio.id, ada.id), "Status?");
     await WorkFoldersTests.sendAsync(host, new OrganizationChat(Resources.defaultOrganizationId, ada.id), "Status?");
 
-    Assert.isTrue(host.adapter.requests[0]?.prompt.includes(Resources.formatOrganizationRolePrompt(Resources.formatOrganizationRole(Resources.formatOrganizationLeader("Art"),
-      Resources.organizationReportsToPerson, []), "Status?")) ?? false);
-    Assert.isTrue(host.adapter.requests[1]?.prompt.includes(Resources.formatOrganizationRolePrompt(Resources.formatOrganizationRole(Resources.formatOrganizationLeader("Design"),
-      Resources.organizationReportsToPerson, []), "Status?")) ?? false);
+    Assert.isTrue(Listed.at(host.adapter.requests, 0).prompt.includes(Resources.formatOrganizationRolePrompt(
+      Resources.formatOrganizationRole(Resources.formatOrganizationLeader("Art"), Resources.organizationReportsToPerson, []), "Status?")));
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes(Resources.formatOrganizationRolePrompt(
+      Resources.formatOrganizationRole(Resources.formatOrganizationLeader("Design"), Resources.organizationReportsToPerson, []), "Status?")));
   }
 
   private static folder(path: string): string {
@@ -390,6 +391,16 @@ export class WorkFoldersTests {
 
   private static async changeAsync(host: CoreHost, method: MethodName, chatId: string, folder: string): Promise<Conversation> {
     return Conversation.fromJson(await WorkFoldersTests.succeedAsync(host, method, new ChatFolderAttachParams(chatId, folder).toJson()));
+  }
+
+  private static async refusalAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<string> {
+    const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+    Assert.isTrue(response.hasErrors);
+    return response.info?.name ?? String.empty;
+  }
+
+  private static async askAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendResult> {
+    return await host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chatId, text));
   }
 
   private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {
