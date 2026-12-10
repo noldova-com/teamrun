@@ -30,13 +30,16 @@ export class TeammateFallback {
   }
 
   public static fromJson(value: unknown, path?: string): TeammateFallback {
-    const reader = JsonReader.fromValue(value, path);
+    return TeammateFallback.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): TeammateFallback {
     return new TeammateFallback(reader.readNonBlankString(Resources.providerIdField), reader.readNullableString(Resources.modelField),
       reader.readNullableString(Resources.effortField));
   }
 
   public static readList(reader: JsonReader): readonly TeammateFallback[] {
-    return reader.readObjectArray(Resources.fallbacksField).map(t => TeammateFallback.fromJson(t.toJson(), t.path));
+    return reader.readObjectArray(Resources.fallbacksField).map(t => TeammateFallback.fromReader(t));
   }
 
   public equals(other: TeammateFallback): boolean {

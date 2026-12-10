@@ -231,9 +231,9 @@ export class Organization {
       reader.readInteger(Resources.orderField),
       reader.readNonBlankString(Resources.createdAtField),
       reader.readNonBlankString(Resources.updatedAtField),
-      reader.readObjectArray(Resources.nodeTypesField).map(t => NodeType.fromJson(t.toJson(), t.path)),
-      reader.readObjectArray(Resources.departmentsField).map(t => Department.fromJson(t.toJson(), t.path)),
-      reader.readObjectArray(Resources.placementsField).map(t => TeammatePlacement.fromJson(t.toJson(), t.path)));
+      reader.readObjectArray(Resources.nodeTypesField).map(t => NodeType.fromReader(t)),
+      reader.readObjectArray(Resources.departmentsField).map(t => Department.fromReader(t)),
+      reader.readObjectArray(Resources.placementsField).map(t => TeammatePlacement.fromReader(t)));
   }
 
   public toJson(): JsonObject {

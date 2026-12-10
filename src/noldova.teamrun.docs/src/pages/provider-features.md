@@ -13,6 +13,8 @@ Each answer is one of four:
 - **Not built yet:** the provider could, but TeamRun doesn't support it for that provider yet.
 - **Not checked yet:** TeamRun offers it, but no one has seen it work or fail with that provider yet.
 
+Where an answer differs on one platform, the cell adds that platform's answer, such as "Works; macOS: Can't", and Settings shows it as a line of its own with the reason.
+
 The **Added ACP agent** column is any agent you add from the ACP Registry or as your own command; see [ACP agents](acp-agents.md).
 For OpenCode, fx and Pi, **Install** works by running the tool's own installer in a terminal, and you update the tool yourself, as [Providers and sign-in](providers.md) says for each.
 
@@ -36,7 +38,7 @@ The tables below have every ability: read down your provider's column.
 | Run and stop a turn | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Resume a chat | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Rewind within the provider's session | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Works | Can't | Can't |
-| Compact the context | Works | Works | Works | Works | Works | Can't | Can't | Can't | Works | Not checked yet | Works |
+| Compact the context | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Not checked yet | Works |
 | Images in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Files in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Can't | Works | Can't | Not checked yet |
@@ -68,7 +70,7 @@ The tables below have every ability: read down your provider's column.
 | List the person's own servers | Works | Works | Works | Works | Can't | Works | Works | Can't | Works | Works | Can't |
 | Sign in from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Sign out from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
-| Several accounts | Works | Works | Works | Works | Works | Works | Can't | Works | Works | Not checked yet | Can't |
+| Several accounts | Works | Works | Works | Works | Works | Works; macOS: Can't | Can't | Works | Works | Not checked yet; macOS: Can't | Can't |
 | Show the signed-in account | Works | Works | Works | Works | Not built yet | Works | Can't | Can't | Can't | Can't | Can't |
 | Install and update from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 
@@ -79,7 +81,7 @@ Commands you type in the composer starting with `/`.
 
 | Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| /compact | Works | Works | Works | Works | Works | Can't | Can't | Can't | Works | Not checked yet | Works |
+| /compact | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Not checked yet | Works |
 | Commands the provider lists | Can't | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Other built-in commands | Works | Works | Works | Works | Works | Not checked yet | Can't | Works | Can't | Not checked yet | Works |
 | Custom commands, prompts and skills | Can't | Works | Works | Not checked yet | Works | Not checked yet | Can't | Can't | Works | Not checked yet | Works |
@@ -117,11 +119,13 @@ Commands you type in the composer starting with `/`.
 - Each Cursor model comes with one fixed effort, speed and context size, and Cursor refuses any other, so you choose only the model.
 - It can't compact its context, rewind, report plan usage or plan limits, or ask you questions: its connection offers none of them.
 - It always starts the MCP servers in your own Cursor settings, so TeamRun can't switch them.
+- One account on macOS: it keeps its sign-in in the Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac.
 - Extra folders aren't checked yet: Cursor starts with `--add-dir`, but no turn has shown the folder reaching it, so TeamRun gives it none yet.
 
 **fx**
 
-- No rewind, no compaction, no plan-limit meters, no rows for its sub-agents and no stopping a background command: fx's connection offers none of them.
+- No rewind, no plan-limit meters, no rows for its sub-agents and no stopping a background command: fx's connection offers none of them.
+- It compacts on its own when a request reaches 80% of the context, and `/compact` compacts at once, with fx saying so in its reply.
 - No read-only mode: every fx mode keeps every tool.
 - It can't ask you questions: fx runs a TeamRun turn as not interactive.
 - No plan checklist and no generated images: fx sends only text and tool calls.
@@ -131,7 +135,8 @@ Commands you type in the composer starting with `/`.
 
 **Antigravity**
 
-- No rewind or compaction: its server offers neither.
+- No rewind: its server offers none.
+- It compacts on its own near the model's context limit, and `/compact` compacts at once.
 - No plan mode: its `/plan` is a command, not a mode, and doesn't wait for your approval.
 - No plan checklist: its server sends none.
 - No shared MCP servers: Antigravity keeps their values in its own session store.
@@ -157,6 +162,7 @@ Commands you type in the composer starting with `/`.
 - Most answers are **Not checked yet**: TeamRun reaches Muse Code, but hasn't seen it answer a turn yet.
 - No plan or read-only mode: Muse Code's own guide lists them as missing.
 - No sub-agents and no background commands: it offers neither.
+- One account on macOS: it keeps its sign-in in the Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac.
 - No extra folders: its sandbox writes only in the working folder and its temporary folder.
 
 **Added ACP agents**

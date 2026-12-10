@@ -10,7 +10,7 @@ LICENSE file in the root directory of this source tree.
   <button type="button" class="sent-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" [attr.aria-label]="toggleLabel()"
     (click)="toggle()">{{ label() }}</button>
   @if (chat(); as shown) {
-    <button type="button" class="sent-chat" (click)="open(shown)">{{ resources.formatSentChat(shown.title) }}</button>
+    <button type="button" class="sent-chat" (click)="open(shown)">{{ chatLabelOf(shown) }}</button>
   } @else if (sent().chatId !== null) {
     <span class="sent-chat-gone">{{ resources.sentChatGone }}</span>
   }

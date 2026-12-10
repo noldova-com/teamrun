@@ -805,6 +805,13 @@ export class ChatStoreService {
     return this.windowOf(conversationId)?.isLoaded() ?? false;
   }
 
+  public async historyReadAsync(conversationId: string): Promise<void> {
+    await Promise.resolve();
+    const window = this.windowOf(conversationId);
+    if (!Object.isNull(window) && !Object.isNull(window.loading))
+      await window.loading.catch(() => false);
+  }
+
   public onConversationDeleted(watcher: (conversationId: string) => void): () => void {
     this.deletionWatchers.add(watcher);
     return () => void this.deletionWatchers.delete(watcher);

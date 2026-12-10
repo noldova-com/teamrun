@@ -24,7 +24,7 @@ export class WaitingMessageAddParams {
   public static fromJson(value: unknown, path?: string): WaitingMessageAddParams {
     const reader = JsonReader.fromValue(value, path);
     const message = reader.readObject(Resources.messageField);
-    return new WaitingMessageAddParams(MessageSendParams.fromJson(message.toJson(), message.path),
+    return new WaitingMessageAddParams(MessageSendParams.fromReader(message),
       reader.readOneOf(Resources.deliveryField, Object.values(MessageDelivery)));
   }
 

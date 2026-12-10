@@ -23,7 +23,10 @@ export class QuestionOption {
   }
 
   public static fromJson(value: unknown, path?: string): QuestionOption {
-    const reader = JsonReader.fromValue(value, path);
+    return QuestionOption.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): QuestionOption {
     return new QuestionOption(reader.readNonBlankString(Resources.labelField), reader.readString(Resources.descriptionField));
   }
 

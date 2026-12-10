@@ -56,17 +56,20 @@ export class MessageSendParams {
   }
 
   public static fromJson(value: unknown, path?: string): MessageSendParams {
-    const reader = JsonReader.fromValue(value, path);
+    return MessageSendParams.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): MessageSendParams {
     if (reader.hasField(Resources.senderField))
       throw new ArgumentException(Resources.senderFromTokenOnly, Resources.senderField);
     const requested = reader.readNullableObject(Resources.requestedField);
     return new MessageSendParams(
       reader.readNonBlankString(Resources.chatIdField),
       reader.readString(Resources.textField),
-      Object.isNull(requested) ? null : RequestedSettings.fromJson(requested.toJson(), requested.path),
+      Object.isNull(requested) ? null : RequestedSettings.fromReader(requested),
       reader.readNullableString(Resources.providerIdField),
       reader.hasField(Resources.attachmentsField)
-        ? reader.readObjectArray(Resources.attachmentsField).map(t => AttachmentInput.fromJson(t.toJson(), t.path)) : [],
+        ? reader.readObjectArray(Resources.attachmentsField).map(t => AttachmentInput.fromReader(t)) : [],
       reader.hasField(Resources.mentionedTeammateIdsField) ? reader.readStringArray(Resources.mentionedTeammateIdsField) : [],
       reader.hasField(Resources.responderTeammateIdField) ? reader.readNullableString(Resources.responderTeammateIdField) : null,
       reader.hasField(Resources.senderTokenField) ? reader.readNonBlankString(Resources.senderTokenField) : null,

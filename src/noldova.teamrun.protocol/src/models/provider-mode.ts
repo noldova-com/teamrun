@@ -33,7 +33,10 @@ export class ProviderMode {
   }
 
   public static fromJson(value: unknown, path?: string): ProviderMode {
-    const reader = JsonReader.fromValue(value, path);
+    return ProviderMode.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ProviderMode {
     return new ProviderMode(reader.readNonBlankString(Resources.idField), reader.readNonBlankString(Resources.nameField),
       reader.readNullableString(Resources.descriptionField), reader.readBoolean(Resources.unrestrictedField), reader.readBoolean(Resources.readOnlyField));
   }

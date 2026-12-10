@@ -53,7 +53,10 @@ export class MessageDetail {
   }
 
   public static fromJson(value: unknown, path?: string): MessageDetail {
-    const reader = JsonReader.fromValue(value, path);
+    return MessageDetail.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): MessageDetail {
     return new MessageDetail(
       reader.readInteger(Resources.sequenceField),
       reader.readOneOf(Resources.kindField, Object.values(DetailKind)),
@@ -61,8 +64,8 @@ export class MessageDetail {
       reader.readValue(Resources.payloadField),
       reader.readNonBlankString(Resources.createdAtField),
       reader.hasField(Resources.parentSequenceField) ? reader.readNullableInteger(Resources.parentSequenceField) : null,
-      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromJson(t.toJson(), t.path)) : [],
-      reader.hasField(Resources.cutsField) ? reader.readObjectArray(Resources.cutsField).map(t => ContentClip.fromJson(t.toJson(), t.path)) : []);
+      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
+      reader.hasField(Resources.cutsField) ? reader.readObjectArray(Resources.cutsField).map(t => ContentClip.fromReader(t)) : []);
   }
 
   public toJson(): JsonObject {

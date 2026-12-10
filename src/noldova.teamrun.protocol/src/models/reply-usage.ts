@@ -42,11 +42,14 @@ export class ReplyUsage {
   }
 
   public static fromJson(value: unknown, path?: string): ReplyUsage {
-    const reader = JsonReader.fromValue(value, path);
+    return ReplyUsage.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ReplyUsage {
     const context = reader.readNullableObject(Resources.contextField);
     const cost = reader.readValue(Resources.costUsdField);
     return new ReplyUsage(reader.readNullableInteger(Resources.inputTokensField), reader.readNullableInteger(Resources.outputTokensField),
-      Object.isNull(cost) ? null : reader.readNumber(Resources.costUsdField), Object.isNull(context) ? null : ContextUsage.fromJson(context.toJson(), context.path),
+      Object.isNull(cost) ? null : reader.readNumber(Resources.costUsdField), Object.isNull(context) ? null : ContextUsage.fromReader(context),
       ReplyUsage.readOptionalCount(reader, Resources.cacheReadTokensField), ReplyUsage.readOptionalCount(reader, Resources.cacheWriteTokensField),
       ReplyUsage.readOptionalCount(reader, Resources.reasoningTokensField));
   }

@@ -28,8 +28,8 @@ export class MessageSearchResult {
 
   public static fromJson(value: unknown, path?: string): MessageSearchResult {
     const reader = JsonReader.fromValue(value, path);
-    return new MessageSearchResult(reader.readObjectArray(Resources.hitsField).map(t => MessageSearchHit.fromJson(t.toJson(), t.path)), reader.readInteger(Resources.totalField),
-      reader.readBoolean(Resources.cappedField));
+    return new MessageSearchResult(reader.readObjectArray(Resources.hitsField).map(t => MessageSearchHit.fromReader(t)),
+      reader.readInteger(Resources.totalField), reader.readBoolean(Resources.cappedField));
   }
 
   public toJson(): JsonObject {

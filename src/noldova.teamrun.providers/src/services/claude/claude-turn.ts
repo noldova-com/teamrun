@@ -30,6 +30,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type Cont
 import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
+import { EditPatch } from "../../models/edit-patch.js";
 import { ReadStep } from "../../models/read-step.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
@@ -46,6 +47,7 @@ import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { SummaryText } from "../summary-text.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
@@ -442,7 +444,7 @@ export class ClaudeTurn {
     this.tasks.noteResult(block.tool_use_id, result);
     const text = CommandOutputDecoder.decode(result).slice(0, Resources.maximumToolResultLength);
     await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, { toolUseId: block.tool_use_id, isError: block.is_error ?? false,
-      ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} }, id, parent?.itemId ?? null));
+      ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
   }
 
   private async reportPlanAsync(plan: TurnDetail | null, parent: IClaudeSubAgent | null = null): Promise<void> {
@@ -639,16 +641,16 @@ export class ClaudeTurn {
     const reader = JsonReader.fromValue(input, Resources.toolInputPath);
     const command = reader.hasField(Resources.claudeInputCommandKey) ? reader.readValue(Resources.claudeInputCommandKey) : null;
     if (Object.isString(command))
-      return Resources.formatToolWithCommand(toolName, command.slice(0, Resources.maximumSummaryLength));
+      return SummaryText.cut(Resources.formatToolWithCommand(toolName, command));
 
     for (const key of Resources.claudeInputPathKeys) {
       const path = reader.hasField(key) ? reader.readValue(key) : null;
       if (Object.isString(path))
-        return Resources.formatToolWithCommand(toolName, path);
+        return SummaryText.cut(Resources.formatToolWithCommand(toolName, path));
     }
 
-    const keys = Object.keys(input).slice(0, Resources.maximumInputKeys).join(Resources.listSeparator);
-    return keys.length === 0 ? toolName : Resources.formatToolWithKeys(toolName, keys);
+    const values = SummaryText.ofValues(reader, SummaryText.isSecretTool(toolName));
+    return values.length === 0 ? toolName : SummaryText.cut(Resources.formatToolWithKeys(toolName, values));
   }
 
   private static readQuestions(payload: JsonValue): readonly ApprovalQuestion[] | null {

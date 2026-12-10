@@ -26,7 +26,10 @@ export class PageAuthor {
   }
 
   public static fromJson(value: unknown, path?: string): PageAuthor {
-    const reader = JsonReader.fromValue(value, path);
+    return PageAuthor.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): PageAuthor {
     return new PageAuthor(reader.readNullableString(PageResources.teammateIdField), reader.readNonBlankString(PageResources.nameField));
   }
 

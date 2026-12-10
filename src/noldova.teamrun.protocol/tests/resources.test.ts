@@ -17,7 +17,7 @@ export class ResourcesTests {
   }
 
   @TestMethod
-  public saysChatNeverChatInEveryTextItHolds(): void {
+  public saysChatNeverConversationInEveryTextItHolds(): void {
     const texts = Object.values(Resources).filter((t: unknown): t is string => typeof t === "string" && t.includes(" "));
 
     Assert.isTrue(texts.includes(Resources.panelChatMismatch));

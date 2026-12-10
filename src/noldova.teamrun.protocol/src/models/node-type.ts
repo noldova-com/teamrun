@@ -72,7 +72,10 @@ export class NodeType {
   }
 
   public static fromJson(value: unknown, path?: string): NodeType {
-    const reader = JsonReader.fromValue(value, path);
+    return NodeType.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): NodeType {
     return new NodeType(
       reader.readNonBlankString(Resources.idField),
       NodeType.readName(reader),
