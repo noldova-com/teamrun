@@ -754,9 +754,12 @@ describe("OrganizationViewComponent", () => {
           end.join(" ") === `${round(report.left + report.width / 2)} ${round(report.top)}`];
       });
       const bob = local("bob");
+      const reviewer = local("reviewer");
+      const between = paths[3] ?? [];
 
-      expect([paths.length, fromLead, (paths[3]?.at(0) ?? []).join(" ")])
-        .toEqual([4, [[true, true, true], [true, true, true], [true, true, true]], `${round(bob.left + bob.width / 2)} ${round(bob.top)}`]);
+      expect([paths.length, fromLead, (between.at(0) ?? []).join(" "), (between.at(-1) ?? []).join(" "), between.every(t => (t[1] ?? 0) >= round(lead.bottom))])
+        .toEqual([4, [[true, true, true], [true, true, true], [true, true, true]], `${round(bob.left + bob.width / 2)} ${round(bob.top)}`,
+          `${round(reviewer.left + reviewer.width / 2)} ${round(reviewer.top)}`, true]);
     });
   });
 
