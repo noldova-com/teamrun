@@ -18,6 +18,7 @@ import {
   ApprovalQuestion,
   AttachmentInput,
   ChatIdParams,
+  type Conversation,
   ConversationIdParams,
   ConversationResponder,
   ConversationResponderParams,
@@ -30,13 +31,17 @@ import {
   MessageListParams,
   MessageSendParams,
   MessageStatus,
+  OrganizationChat,
+  OrganizationParent,
   ProviderEnabledParams,
   QuestionAnswer,
   QuestionOption,
   RequestedSettings,
   Resources as ProtocolResources,
   SenderEnvironment,
+  type Teammate,
   TeammateCreateParams,
+  TeammatePlaceParams,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -1201,6 +1206,93 @@ export class WaitingSendsTests {
     Assert.areEqual(3, host.adapter.requests.length);
   }
 
+  @TestMethod
+  public async queuesAnAtNameInAnOrganizationChatAsTextAndOnlyItsTeammateAnswersIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await WaitingSendsTests.placedTeammateAsync(host, "Builder");
+    await WaitingSendsTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await WaitingSendsTests.organizationChatAsync(host, builder);
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => host.adapter.requests.length === 1 ? gate.promise : Promise.resolve();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "First", null, null, [], [], builder.id));
+    await host.adapter.requested(1);
+
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Then hand it to @Reviewer.", null, null, [], [], builder.id),
+      MessageDelivery.Queue));
+    gate.resolve();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+
+    Assert.areEqual("First,Then hand it to @Reviewer.", messages.filter(t => t.author === MessageAuthor.User).map(t => t.details[0]?.text).join(","));
+    Assert.areEqual(`${builder.id},${builder.id}`, messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.teammateId).join(","));
+  }
+
+  @TestMethod
+  public async storesAWaitingMessageWithIdsInAnOrganizationChatWithoutThemAndSteersItIntoTheChatsTeammateAsWritten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await WaitingSendsTests.placedTeammateAsync(host, "Builder");
+    const reviewer = await WaitingSendsTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await WaitingSendsTests.organizationChatAsync(host, builder);
+    host.events.subscribe({ onEvent: () => ChangeSignal.notify() });
+    const steers: TurnSteer[] = [];
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => {
+      if (host.adapter.requests.length !== 1)
+        return Promise.resolve();
+      host.adapter.lastListener?.onSteerable?.(t => {
+        steers.push(t);
+        ChangeSignal.notify();
+        return Promise.resolve(true);
+      });
+      return gate.promise;
+    };
+    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "First", null, null, [], [], builder.id));
+    await host.adapter.requested(1);
+
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Reviewer look too.", null, null, [], [reviewer.id],
+      builder.id), MessageDelivery.Steer));
+    await host.until("the steered message", async () => (await host.messages.listAsync(new MessageListParams(chat.id, null)))
+      .some(t => t.details[0]?.text === "@Reviewer look too."));
+    gate.resolve();
+    await host.engine.waitForIdle();
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+    const steered = messages.find(t => t.details[0]?.text === "@Reviewer look too.");
+
+    Assert.areEqual(0, added.message.mentionedTeammateIds.length);
+    Assert.areEqual("@Reviewer look too.", steers.map(t => t.text).join("|"));
+    Assert.areEqual(JSON.stringify({ [Resources.steeredIntoField]: first.replies[0]?.id }), JSON.stringify(steered?.details[0]?.payload ?? null));
+    Assert.areEqual("", steered?.mentions.map(t => t.teammateId).join(",") ?? "missing");
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.isFalse(messages.some(t => t.teammateId === reviewer.id));
+  }
+
+  @TestMethod
+  public async editsAWaitingMessageInAnOrganizationChatToOneWithIdsAndStoresAndSendsItWithoutThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await WaitingSendsTests.placedTeammateAsync(host, "Builder");
+    const reviewer = await WaitingSendsTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await WaitingSendsTests.organizationChatAsync(host, builder);
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => host.adapter.requests.length === 1 ? gate.promise : Promise.resolve();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "First", null, null, [], [], builder.id));
+    await host.adapter.requested(1);
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Then", null, null, [], [], builder.id),
+      MessageDelivery.Queue));
+
+    const edited = await host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, new MessageSendParams(chat.id, "Then hand it to @Reviewer.", null, null,
+      [], [reviewer.id], builder.id)));
+    gate.resolve();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+
+    Assert.areEqual(0, edited.message.mentionedTeammateIds.length);
+    Assert.areEqual("First:|Then hand it to @Reviewer.:", messages.filter(t => t.author === MessageAuthor.User)
+      .map(t => `${t.details[0]?.text}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
+    Assert.areEqual(`${builder.id},${builder.id}`, messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.teammateId).join(","));
+  }
+
   private static offerSteer(host: CoreHost, steer: (steer: TurnSteer) => Promise<boolean>): () => void {
     const gate = Promise.withResolvers<void>();
     WaitingSendsTests.notifyOnEvents(host);
@@ -1248,5 +1340,15 @@ export class WaitingSendsTests {
   private static holdFirstUntilStopped(host: CoreHost, request: number = 1): void {
     host.adapter.holdTurn = (_, signal) => host.adapter.requests.length !== request || signal.aborted ? Promise.resolve()
       : new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+  }
+
+  private static async placedTeammateAsync(host: CoreHost, name: string): Promise<Teammate> {
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams(name, null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, teammate.id, OrganizationParent.person, 0));
+    return teammate;
+  }
+
+  private static async organizationChatAsync(host: CoreHost, teammate: Teammate): Promise<Conversation> {
+    return await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, teammate.id));
   }
 }
