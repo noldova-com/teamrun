@@ -822,6 +822,8 @@ export class Resources {
     [ToolCallStatus.Denied]: BrowserStepPhase.Denied
   };
   public static readonly subAgentField: string = "subAgent";
+  public static readonly askReasonField: string = "askReason";
+  public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalInputField: string = "input";
   public static readonly approvalToolCallField: string = "toolCall";
   public static readonly approvalRawInputField: string = "rawInput";

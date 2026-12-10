@@ -6017,6 +6017,12 @@ export declare class Resources {
    * name can widen a rule into a pattern.
    */
   public static readonly approvedToolNamePattern: RegExp;
+  /** Terminal escape sequences, such as colors and window titles, that a Claude Code ask's reason drops. */
+  public static readonly terminalEscapes: RegExp;
+  /** Runs of whitespace, which a Claude Code ask's reason shows as one space. */
+  public static readonly spaceRuns: RegExp;
+  /** The field of a Claude Code ask's payload that says why Claude Code asks. */
+  public static readonly askReasonField: string;
   /** The control characters an approval's summary replaces with spaces: C0, DEL, C1 and the bidirectional controls. */
   public static readonly controlCharacters: RegExp;
   /**
@@ -6475,6 +6481,22 @@ export declare class Resources {
   public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
+  /**
+   * Why Claude Code asks when an ask rule in the person's settings matched.
+   * @param rule The rule, as the tool or the tool with its content.
+   */
+  public static formatClaudeAskRule(rule: string): string;
+  /**
+   * An ask rule as Claude Code writes it, the tool with its content in parentheses.
+   * @param tool The rule's tool.
+   * @param content The rule's content.
+   */
+  public static formatClaudeAskRuleContent(tool: string, content: string): string;
+  /**
+   * Claude Code's own reason for an ask, such as its safety check's.
+   * @param reason The reason in plain words.
+   */
+  public static formatClaudeAskReason(reason: string): string;
   /**
    * The reason Claude Code gets for a sub-agent's tool use that TeamRun denies because the reply that started the sub-agent has ended and no reply in the
    * chat is running to ask in.
@@ -8789,6 +8811,17 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Interrupts and aborts every running turn.
    */
   public shutdown(): Promise<void>;
+
+  /**
+   * Why Claude Code asks for a tool in plain words, for the card's "Why you're asked" line: the person's ask rule that matched, then
+   * Claude Code's own reason, such as its safety check's, each with terminal escape sequences removed, control characters as spaces and
+   * runs of spaces as one, cut at `Resources.maximumSummaryLength`.
+   * @param decisionReason The SDK's `decisionReason`, or `undefined`.
+   * @param ruleTool The tool the SDK's `matchedAskRule` names, or `undefined` when no ask rule matched.
+   * @param ruleContent That rule's content, such as a command pattern, or `undefined` for a rule on the whole tool.
+   * @returns The reason, or `null` when the SDK gives none.
+   */
+  public static askReasonOf(decisionReason: string | undefined, ruleTool: string | undefined, ruleContent: string | undefined): string | null;
 }
 
 /**
@@ -9597,9 +9630,11 @@ export declare class ClaudeChat {
    * @param signal The SDK's signal for the request.
    * @param toolUseId The SDK's id of the tool use.
    * @param agentId The SDK's id of the sub-agent asking, or `undefined` for the session's own request.
+   * @param reason Why Claude Code asks, which the request's payload carries; `null`, the default, when it gives no reason.
    * @returns The decision.
    */
-  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string): Promise<PermissionResult>;
+  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
+    reason?: string | null): Promise<PermissionResult>;
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
@@ -9759,10 +9794,11 @@ export declare class ClaudeTurn {
    * @param subAgent The description of the sub-agent asking, which the request's payload, or its questions' `QuestionAsk`, names; `null`, the default, for the
    * turn's own.
    * @param resultsIn The turn that reports the tool's result, whose detail a denial marks; `null`, the default, for this turn.
+   * @param reason Why Claude Code asks, which the request's payload carries in `Resources.askReasonField`; `null`, the default, when it gives none.
    * @returns Allow with the unchanged input, or with the answers, or deny.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent?: string | null,
-    resultsIn?: ClaudeTurn | null): Promise<PermissionResult>;
+    resultsIn?: ClaudeTurn | null, reason?: string | null): Promise<PermissionResult>;
 
   /**
    * Builds the turn's result, with the turn's id: the uuid of its last top-level transcript entry, an assistant or user message, or `null`

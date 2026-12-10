@@ -187,7 +187,7 @@ export class ClaudeTurn {
   }
 
   public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent: string | null = null,
-    resultsIn: ClaudeTurn | null = null): Promise<PermissionResult> {
+    resultsIn: ClaudeTurn | null = null, reason: string | null = null): Promise<PermissionResult> {
     const payload = JsonReader.toJsonValue(input, Resources.toolInputPath);
     this.approvalCounter += 1;
     const requestId = [this.currentSessionId ?? Resources.pendingSessionId, String(this.approvalCounter)].join(Resources.requestIdSeparator);
@@ -197,7 +197,8 @@ export class ClaudeTurn {
       return { behavior: Resources.allowBehavior, updatedInput: input };
     const summary = ClaudeTurn.summarize(toolName, payload);
     const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary,
-      { tool: toolName, input: payload, ...Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent } }, ClaudeTurn.decisions());
+      { tool: toolName, input: payload, ...Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent },
+        ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions());
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);

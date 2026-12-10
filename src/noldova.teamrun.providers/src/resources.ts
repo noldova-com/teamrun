@@ -1903,6 +1903,9 @@ export class Resources {
   public static readonly acpTeamRunToolPattern: RegExp = /^teamrun(?:__|-)([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
   public static readonly teamRunToolNamePattern: RegExp = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u;
   public static readonly approvedToolNamePattern: RegExp = /^[A-Za-z0-9_-]+$/;
+  public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
+  public static readonly spaceRuns: RegExp = /\s+/g;
+  public static readonly askReasonField: string = "askReason";
   public static readonly controlCharacters: RegExp = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
   public static readonly pathFolders: RegExp =
     /(?<=[("'])(?:[A-Za-z]:[\\/]|\\\\|~?\/)(?:[^()"'\r\n]*[\\/])?|(?<=^|[\s=])(?:[A-Za-z]:[\\/]|\\\\|~?\/)(?:[^\s()"'\\/]+[\\/])*/g;
@@ -2741,6 +2744,18 @@ export class Resources {
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
   public static readonly turnNotSettled: string = "The turn has not ended yet, so it has no result.";
   public static readonly claudeDenied: string = "Denied by the TeamRun user.";
+
+  public static formatClaudeAskRule(rule: string): string {
+    return `An ask rule in your Claude Code settings matches ${rule}.`;
+  }
+
+  public static formatClaudeAskRuleContent(tool: string, content: string): string {
+    return `${tool}(${content})`;
+  }
+
+  public static formatClaudeAskReason(reason: string): string {
+    return `Claude Code says: ${reason}`;
+  }
   public static readonly claudeSubAgentUnasked: string =
     "Denied by TeamRun: the reply that started this sub-agent has ended, and no reply in the chat is running to ask the person in.";
   public static readonly claudeQuestionsSkipped: string = "The TeamRun user skipped these questions.";
