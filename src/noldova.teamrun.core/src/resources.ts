@@ -101,6 +101,15 @@ export class Resources {
   public static readonly toolScopeSeparator: string = "/";
   public static readonly senderTurnEnded: string = "This send names a teammate's turn that has ended or never ran, so it can't be sent as that teammate.";
   public static readonly sendMessageModule: string = "teamrun";
+  public static readonly unrestrictedAskReasonLabel: string = "Why you're asked";
+  public static readonly unrestrictedAskOutsideSession: string =
+    "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them.";
+  public static readonly unrestrictedAskForChat: string =
+    "The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.";
+  public static readonly unrestrictedAskLasting: string =
+    "The teammate's mode asks for nothing, but this answer would outlast this one call, so only you can give it.";
+  public static readonly unrestrictedAskTakeOver: string =
+    "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.";
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";
