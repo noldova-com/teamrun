@@ -29,13 +29,13 @@ export class ChatsCommand extends TeamRunCommand {
     const projectIds: readonly (string | null)[] = Object.isNull(project) ? [...projects.map(t => t.id), null] : [project];
     const chats: Conversation[] = [];
     for (const projectId of projectIds)
-      chats.push(...await this.client.listAsync(MethodName.ConversationList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t)));
+      chats.push(...await this.client.listAsync(MethodName.ChatList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t)));
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
     const rows: JsonObject[] = [];
     const lines: string[] = [];
     for (const chat of chats) {
-      const members = await this.client.listAsync(MethodName.ConversationListMembers, new ConversationIdParams(chat.id).toJson(), signal,
+      const members = await this.client.listAsync(MethodName.ChatListMembers, new ConversationIdParams(chat.id).toJson(), signal,
         t => ConversationMember.fromJson(t));
       const names = NameOrder.sort(members.map(t => teammates.find(u => u.id === t.teammateId)?.name ?? t.teammateId), t => t);
       const replying = open.some(t => t.conversationId === chat.id);

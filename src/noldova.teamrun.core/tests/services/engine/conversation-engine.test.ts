@@ -1964,8 +1964,8 @@ export class ConversationEngineTests {
     Assert.areNotEqual(checkpoint, await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(first)));
     Assert.areEqual(checkpoint, host.checkpoints.restores[0]?.plan.checkpoint);
     Assert.isFalse(existsSync(join(folder, ".git")));
-    Assert.areEqual(1, host.listener.count(EventName.ConversationRewound));
-    Assert.areEqual(2, ConversationRewoundPayload.fromJson(host.listener.events.find(t => t.name === EventName.ConversationRewound)?.payload).fromSequence);
+    Assert.areEqual(1, host.listener.count(EventName.ChatRewound));
+    Assert.areEqual(2, ConversationRewoundPayload.fromJson(host.listener.events.find(t => t.name === EventName.ChatRewound)?.payload).fromSequence);
     Assert.isNull(host.adapter.requests[2]?.resumeNativeSessionId);
     Assert.isTrue(host.adapter.requests[2]?.prompt.startsWith("This chat continues from an earlier session") ?? false);
     Assert.isTrue(host.adapter.requests[2]?.prompt.includes("User: First\n\nAssistant: Working\n\nNow the user says:\n\nThird") ?? false);
@@ -2204,7 +2204,7 @@ export class ConversationEngineTests {
     Assert.isNull(moved.restoredFiles);
     Assert.areEqual(Resources.formatRestoreRefusal(RestoreOutcome.MovedOn.value), moved.restoreRefusal);
     Assert.areNotEqual(Resources.formatRestoreRefusal("unknown outcome"), moved.restoreRefusal);
-    Assert.areEqual(1, host.listener.count(EventName.ConversationRewound));
+    Assert.areEqual(1, host.listener.count(EventName.ChatRewound));
     Assert.areEqual(invalidated + 1, host.listener.count(EventName.StateInvalidated));
     Assert.areEqual("reply\n", readFileSync(join(folder, "base.txt"), "utf8"));
   }
@@ -2244,7 +2244,7 @@ export class ConversationEngineTests {
 
       Assert.areEqual(failure, thrown);
       Assert.areEqual(2, (await host.messages.listAsync(new MessageListParams(conversation.id, null))).length);
-      Assert.areEqual(0, host.listener.count(EventName.ConversationRewound));
+      Assert.areEqual(0, host.listener.count(EventName.ChatRewound));
       Assert.areEqual("reply\n", readFileSync(join(folder, "base.txt"), "utf8"));
     }
   }
@@ -2282,7 +2282,7 @@ export class ConversationEngineTests {
     Assert.areEqual("2:one\n", `${kept}:${restored}`);
     Assert.areEqual(2, again.removedMessageIds.length);
     Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(conversation.id, null))).length);
-    Assert.areEqual(1, host.listener.count(EventName.ConversationRewound));
+    Assert.areEqual(1, host.listener.count(EventName.ChatRewound));
   }
 
   @TestMethod

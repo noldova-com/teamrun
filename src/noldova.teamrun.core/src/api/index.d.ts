@@ -2643,7 +2643,7 @@ export interface IConversationEngine {
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
 
   /**
-   * Sets a teammate's model, effort and speed in a chat, or clears them, as `MethodName.ConversationSetMemberSettings` describes it.
+   * Sets a teammate's model, effort and speed in a chat, or clears them, as `MethodName.ChatSetMemberSettings` describes it.
    * @param params The chat, the teammate, the settings or `null` to clear them, and the setting turn's token or `null` for the person.
    * @returns The teammate's membership in the chat.
    * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat, the
@@ -11326,7 +11326,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
  * the info: a `ServiceException`'s own info, `ErrorCode.InvalidParams` for a `JsonException` or an
  * `ArgumentException`, `ErrorCode.UnknownMethod` for a method outside the catalog, and
  * `ErrorCode.Internal` for anything else, with the error's message. A deleted conversation, on its
- * own or with its project, publishes `ConversationDeleted` for each, then a catalog change publishes
+ * own or with its project, publishes `ChatDeleted` for each, then a catalog change publishes
  * `StateInvalidated`; once the deletion is committed, each cleanup step after it runs on its own, and a step that fails is
  * logged rather than failing the request. A teammate created with a context window, or updated so that its provider, model or window changes while it has one,
  * is first checked against the windows its provider's model catalog offers for the model, and refused with `ErrorCode.InvalidParams`

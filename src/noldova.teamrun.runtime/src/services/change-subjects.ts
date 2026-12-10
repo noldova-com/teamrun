@@ -42,9 +42,9 @@ export class ChangeSubjects {
     this.organization = organization;
     this.views = new Map<MethodName, (payload: Readonly<Record<string, JsonValue>>) => Promise<ChangeView | null>>([
       [MethodName.ProjectForget, t => this.projectOfAsync(t)],
-      [MethodName.ConversationDelete, t => this.chatOfAsync(t, Resources.formatDeleteChatRequest, true)],
-      [MethodName.ConversationCancel, t => this.chatOfAsync(t, Resources.formatCancelRepliesRequest, false)],
-      [MethodName.ConversationRemoveMember, t => this.memberOfAsync(t)],
+      [MethodName.ChatDelete, t => this.chatOfAsync(t, Resources.formatDeleteChatRequest, true)],
+      [MethodName.ChatCancel, t => this.chatOfAsync(t, Resources.formatCancelRepliesRequest, false)],
+      [MethodName.ChatRemoveMember, t => this.memberOfAsync(t)],
       [MethodName.ChatFolderAttach, t => this.folderOfAsync(t, (chat, folder) => this.attachedFolderOfAsync(chat, folder))],
       [MethodName.ChatFolderAdd, t => this.folderOfAsync(t, (chat, folder) => this.addedFolderOfAsync(chat, folder))],
       [MethodName.ChatFolderRemove, t => this.folderOfAsync(t, (chat, folder) => this.removedFolderOfAsync(chat, folder))],

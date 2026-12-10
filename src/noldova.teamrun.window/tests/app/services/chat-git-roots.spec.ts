@@ -45,7 +45,7 @@ describe("ChatGitRoots", () => {
   const kept = (): string | null => localStorage.getItem(Resources.chatGitRepositoriesStorageKey);
   const create = async (shown: string | null = "c1"): Promise<void> => {
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()]
+      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()]
         : [loose.toJson()])
       .answer(MethodName.ChatWrittenFolders, async t => {
         const answer: Promise<JsonValue> | undefined = held?.promise;
@@ -246,9 +246,9 @@ describe("ChatGitRoots", () => {
     provide();
     await Wait.until(() => expect(asks()).toBe(1));
 
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c2", 0).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c2", 0).toJson());
     const other = asks();
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 0).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 0).toJson());
     await Wait.until(() => expect(asks()).toBe(2));
     context.emit(EventName.StateResyncRequested, null);
 

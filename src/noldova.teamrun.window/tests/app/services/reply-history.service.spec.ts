@@ -150,12 +150,12 @@ describe("ReplyHistoryService", () => {
     history.select("c1", ReplyPanel.Activity);
     await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1", "r2"]));
 
-    host.context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c2", 0).toJson());
+    host.context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c2", 0).toJson());
     host.context.emit(EventName.StateResyncRequested, null);
     await ReplyHistoryHost.settleAsync();
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(1);
     host.replies.pop();
-    host.context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 3).toJson());
+    host.context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 3).toJson());
 
     await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1"]));
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(2);

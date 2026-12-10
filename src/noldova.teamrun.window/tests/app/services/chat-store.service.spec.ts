@@ -201,7 +201,7 @@ describe("ChatStoreService", () => {
     return failures;
   };
   const marks = (...instances: string[]): DocumentMark[] => instances.map(t => new DocumentMark(Resources.conversationDocumentName, t));
-  const gone = (...conversationIds: string[]): void => void context.answer(MethodName.ConversationListMembers, t => {
+  const gone = (...conversationIds: string[]): void => void context.answer(MethodName.ChatListMembers, t => {
     const conversationId = ConversationIdParams.fromJson(t).conversationId;
     if (conversationIds.includes(conversationId))
       throw new RefusedError(`Conversation ${conversationId} was not found.`, ErrorCode.NotFound, conversationId);
@@ -278,7 +278,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     expect([...context.events].sort()).toEqual([
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
-      "teamrun.composerDefaultUpdated", "teamrun.conversationDeleted", "teamrun.conversationRewound", "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.messageCreated", "teamrun.messageSendAbandoned",
+      "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.messageCreated", "teamrun.messageSendAbandoned",
       "teamrun.messageSending", "teamrun.messageUpdated",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
@@ -296,19 +296,19 @@ describe("ChatStoreService", () => {
   it("calls the runtime part's methods by their qualified names", async () => {
     await store.initialize();
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
-      "teamrun.defaultTeammateRead", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.conversationList", "teamrun.conversationList", "teamrun.messageListOpen", "teamrun.approvalListPending",
+      "teamrun.defaultTeammateRead", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.chatList", "teamrun.chatList", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
   });
 
   it("turns a chat's Plan first on and off, keeping the chat the runtime part sends back", async () => {
-    context.answer(MethodName.ConversationSetPlanFirst, t => SampleData.conversation.withPlanFirst(ChatPlanFirstParams.fromJson(t).planFirst).toJson());
+    context.answer(MethodName.ChatSetPlanFirst, t => SampleData.conversation.withPlanFirst(ChatPlanFirstParams.fromJson(t).planFirst).toJson());
     await store.initialize();
     const states: unknown[] = [];
 
     for (const planFirst of [true, false])
       states.push([await store.setPlanFirst("c1", planFirst), store.conversation("c1")?.planFirst]);
 
-    expect([states, context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationSetPlanFirst))
+    expect([states, context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatSetPlanFirst))
       .map(t => ChatPlanFirstParams.fromJson(t.parameters)).map(t => [t.chatId, t.planFirst])]).toEqual([[[true, true], [true, false]], [["c1", true], ["c1", false]]]);
   });
 
@@ -324,7 +324,7 @@ describe("ChatStoreService", () => {
     const data = new TeammateFixture(context);
     await store.initialize();
     expect(store.teammates()).toHaveLength(3);
-    expect(context.count(MethodName.ConversationListMembers)).toBe(0);
+    expect(context.count(MethodName.ChatListMembers)).toBe(0);
     await store.selectConversation("c1");
     expect(store.membersOf("c1").map(t => t.teammateId)).toEqual(["alice"]);
     expect(store.isTeammateUnavailable("offline")).toBe(true);
@@ -335,10 +335,10 @@ describe("ChatStoreService", () => {
     await store.removeMember("c1", "bob");
     expect(store.membersOf("c1")).toHaveLength(1);
     expect(await store.setMemberMode("c1", "alice", "plan")).toBe(true);
-    expect([JSON.stringify(context.parametersOf(MethodName.ConversationSetMemberMode)), store.membersOf("c1").map(t => [t.teammateId, t.mode])])
+    expect([JSON.stringify(context.parametersOf(MethodName.ChatSetMemberMode)), store.membersOf("c1").map(t => [t.teammateId, t.mode])])
       .toEqual([JSON.stringify(new ChatMemberModeParams("c1", "alice", "plan").toJson()), [["alice", "plan"]]]);
     expect(await store.setMemberSettings("c1", "alice", new ChatMemberSettings(null, "high"))).toBe(true);
-    expect([JSON.stringify(context.parametersOf(MethodName.ConversationSetMemberSettings)), store.membersOf("c1").map(t => [t.teammateId, t.mode, t.settings?.effort])])
+    expect([JSON.stringify(context.parametersOf(MethodName.ChatSetMemberSettings)), store.membersOf("c1").map(t => [t.teammateId, t.mode, t.settings?.effort])])
       .toEqual([JSON.stringify(new ChatMemberSettingsParams("c1", "alice", new ChatMemberSettings(null, "high")).toJson()), [["alice", "plan", "high"]]]);
     const alice = data.alice;
     await store.saveTeammate(new TeammateUpdateParams(alice.id, "Renamed", null, alice.providerId, alice.harness, null, null));
@@ -356,9 +356,9 @@ describe("ChatStoreService", () => {
     expect(await store.deleteTeammate(data.bob)).toBe(true);
     expect(store.teammate("bob")).toBeNull();
     expect(store.membersOf("c1")).toEqual([]);
-    const listed = context.count(MethodName.ConversationListMembers);
+    const listed = context.count(MethodName.ChatListMembers);
     expect(await store.addMember("c9", "alice")).toBe(true);
-    expect(context.count(MethodName.ConversationListMembers)).toBe(listed);
+    expect(context.count(MethodName.ChatListMembers)).toBe(listed);
   });
 
   describe("a teammate's saves", () => {
@@ -623,14 +623,14 @@ describe("ChatStoreService", () => {
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, []).toJson());
     await store.initialize();
     await store.selectConversation("c1");
-    const before = context.count(MethodName.ConversationListMembers);
+    const before = context.count(MethodName.ChatListMembers);
     expect(await store.send("No mention", settings, "c1")).toBe(true);
-    expect(context.count(MethodName.ConversationListMembers)).toBe(before);
+    expect(context.count(MethodName.ChatListMembers)).toBe(before);
     data.members.push(new ConversationMember("c1", "bob", "t", null, false));
     expect(await store.send("@Bob, have a look", settings, "c1", [], ["bob"])).toBe(true);
-    expect(context.count(MethodName.ConversationListMembers)).toBe(before + 1);
+    expect(context.count(MethodName.ChatListMembers)).toBe(before + 1);
     expect(store.membersOf("c1").map(t => t.teammateId)).toEqual(["alice", "bob"]);
-    context.fail(MethodName.ConversationListMembers, "Disconnected");
+    context.fail(MethodName.ChatListMembers, "Disconnected");
     expect(await store.send("@Alice, and you", settings, "c1", [], ["alice"])).toBe(true);
     expect(context.noticeText()).toBe("Disconnected");
   });
@@ -1118,13 +1118,13 @@ describe("ChatStoreService", () => {
   it("keeps the responder the runtime holds when a starting choice finds the chat already answered", async () => {
     await store.initialize();
     const alice = new ConversationResponder("alice");
-    context.answer(MethodName.ConversationResponderSet, () => SampleData.conversation.withResponder(alice).toJson());
+    context.answer(MethodName.ChatResponderSet, () => SampleData.conversation.withResponder(alice).toJson());
     const responder = new ConversationResponder(null, new RequestedSettings("claude", "sonnet", null), "a1");
 
     await store.setResponder("c1", responder, false, true);
 
     expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
-    expect(JSON.stringify(context.parametersOf(MethodName.ConversationResponderSet))).toBe(JSON.stringify(new ConversationResponderParams("c1", responder, false, true).toJson()));
+    expect(JSON.stringify(context.parametersOf(MethodName.ChatResponderSet))).toBe(JSON.stringify(new ConversationResponderParams("c1", responder, false, true).toJson()));
     expect(context.noticeText()).toBeNull();
   });
 
@@ -1133,25 +1133,25 @@ describe("ChatStoreService", () => {
     const start = new DeferredResponse();
     const alice = new ConversationResponder("alice");
     let call = 0;
-    context.answer(MethodName.ConversationResponderSet, () => call++ === 0 ? start.promise : SampleData.conversation.withResponder(alice).toJson());
+    context.answer(MethodName.ChatResponderSet, () => call++ === 0 ? start.promise : SampleData.conversation.withResponder(alice).toJson());
     const fallback = (model: string): ConversationResponder => new ConversationResponder(null, new RequestedSettings("claude", model, null), "a1");
 
     const first = store.setResponder("c1", fallback("sonnet"), false, true);
     const second = store.setResponder("c1", fallback("opus"));
-    await Wait.until(() => expect(context.count(MethodName.ConversationResponderSet)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.ChatResponderSet)).toBe(1));
     expect(store.conversation("c1")?.responder?.requested?.model).toBe("opus");
     start.resolve(SampleData.conversation.withResponder(alice).toJson());
     await Promise.all([first, second]);
 
     expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
-    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationResponderSet))
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
       .map(t => ConversationResponderParams.fromJson(t.parameters).start)).toEqual([true, false]);
   });
 
   it("shows a chat's new chosen responder at once, while the runtime keeps it, and leaves an unknown chat alone", async () => {
     await store.initialize();
     const kept = new DeferredResponse();
-    context.answer(MethodName.ConversationResponderSet, () => kept.promise);
+    context.answer(MethodName.ChatResponderSet, () => kept.promise);
     const responder = new ConversationResponder(null, new RequestedSettings("claude", "sonnet", null), "a1");
 
     const setting = store.setResponder("c1", responder);
@@ -1160,9 +1160,9 @@ describe("ChatStoreService", () => {
     kept.resolve(SampleData.conversation.withResponder(responder).toJson());
     await setting;
     expect(context.noticeText()).toBeNull();
-    expect(JSON.stringify(context.parametersOf(MethodName.ConversationResponderSet))).toBe(JSON.stringify(new ConversationResponderParams("c1", responder).toJson()));
+    expect(JSON.stringify(context.parametersOf(MethodName.ChatResponderSet))).toBe(JSON.stringify(new ConversationResponderParams("c1", responder).toJson()));
     await store.setResponder("gone", responder);
-    expect(context.count(MethodName.ConversationResponderSet)).toBe(1);
+    expect(context.count(MethodName.ChatResponderSet)).toBe(1);
   });
 
   it("sends a chat's chosen responders one after another, and after a refusal shows the last one the runtime kept", async () => {
@@ -1170,7 +1170,7 @@ describe("ChatStoreService", () => {
     const answers = [new DeferredResponse(), new DeferredResponse(), new DeferredResponse(), new DeferredResponse()];
     const refused = [true, false, false, true];
     let call = 0;
-    context.answer(MethodName.ConversationResponderSet, t => {
+    context.answer(MethodName.ChatResponderSet, t => {
       const index = call++;
       return Required.of(answers[index]).promise.then(() => {
         if (refused[index])
@@ -1187,11 +1187,11 @@ describe("ChatStoreService", () => {
     const first = store.setResponder("c1", alice);
     const second = store.setResponder("c1", bob);
     expect(shown()).toBe("bob");
-    await Wait.until(() => expect(context.count(MethodName.ConversationResponderSet)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.ChatResponderSet)).toBe(1));
     await Promise.resolve();
-    expect(context.count(MethodName.ConversationResponderSet)).toBe(1);
+    expect(context.count(MethodName.ChatResponderSet)).toBe(1);
     Required.of(answers[0]).resolve(null);
-    await Wait.until(() => expect(context.count(MethodName.ConversationResponderSet)).toBe(2));
+    await Wait.until(() => expect(context.count(MethodName.ChatResponderSet)).toBe(2));
     expect([shown(), context.noticeText()]).toEqual(["bob", "Refused"]);
     Required.of(answers[1]).resolve(null);
     await Promise.all([first, second]);
@@ -1200,17 +1200,17 @@ describe("ChatStoreService", () => {
     const third = store.setResponder("c1", carol);
     const fourth = store.setResponder("c1", dave);
     Required.of(answers[2]).resolve(null);
-    await Wait.until(() => expect(context.count(MethodName.ConversationResponderSet)).toBe(4));
+    await Wait.until(() => expect(context.count(MethodName.ChatResponderSet)).toBe(4));
     expect(shown()).toBe("dave");
     Required.of(answers[3]).resolve(null);
     await Promise.all([third, fourth]);
     expect(shown()).toBe("carol");
-    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationResponderSet))
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
       .map(t => ConversationResponderParams.fromJson(t.parameters).responder?.teammateId)).toEqual(["alice", "bob", "carol", "dave"]);
   });
 
   it("shows the last chat shown whose tab is still open, and none once no chat tab is open, while the selection stays", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.conversationInView("c1");
     await store.conversationInView("c2");
@@ -1228,7 +1228,7 @@ describe("ChatStoreService", () => {
   it("finds a teammate's Organization chats by the organization and the teammate, so one teammate keeps a chat in each organization", async () => {
     const chatIn = (id: string, organizationId: string): Conversation => new Conversation(id, null, "Organization · Alice", SampleData.timestamp, SampleData.timestamp,
       false, null, null, false, null, false, [], false, false, null, new OrganizationChat(organizationId, "alice"));
-    context.answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId)
+    context.answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId)
       ? [chatIn("mine", "my-organization").toJson(), chatIn("studio", "studio").toJson()] : [SampleData.conversation.toJson()]);
     await store.initialize();
 
@@ -1240,7 +1240,7 @@ describe("ChatStoreService", () => {
   });
 
   it("hands out each message that arrives in a chat on screen once, and none that arrive elsewhere, updated, or after the chat leaves the screen", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.conversationInView("c1");
     const arrived = (id: string, conversationId: string, sequence: number): Message => new Message(id, conversationId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
@@ -1258,7 +1258,7 @@ describe("ChatStoreService", () => {
   });
 
   it("tells its watchers each time the chat on screen changes, and only then, until they stop watching", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const shown: (string | null)[] = [];
     const unwatch = store.onShownConversationChanged(t => shown.push(t));
@@ -1275,7 +1275,7 @@ describe("ChatStoreService", () => {
   });
 
   it("tells its watchers from inside an effect without making the effect follow the chat on screen", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const shown: (string | null)[] = [];
     store.onShownConversationChanged(t => shown.push(t));
@@ -1300,15 +1300,15 @@ describe("ChatStoreService", () => {
     const history = store.history();
     const pages = context.count(MethodName.MessagePage);
     const renamed = new Conversation("c1", "p1", "Renamed", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [renamed.toJson()]);
-    context.answer(MethodName.ConversationRename, () => {
+    context.answer(MethodName.ChatList, () => [renamed.toJson()]);
+    context.answer(MethodName.ChatRename, () => {
       context.emit(EventName.StateInvalidated, null);
       return renamed.toJson();
     });
     await store.renameConversation("c1", "Renamed");
     await Wait.until(() => expect(store.isBusy()).toBe(false));
     const peer = new Conversation("peer", "p1", "Created elsewhere", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [renamed.toJson(), peer.toJson()]);
+    context.answer(MethodName.ChatList, () => [renamed.toJson(), peer.toJson()]);
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.isBusy()).toBe(false));
     expect(store.hasConversation("peer")).toBe(true);
@@ -1363,7 +1363,7 @@ describe("ChatStoreService", () => {
   });
 
   it("shows the selected conversation only while it is in view, and selects the last other one in view when it leaves", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const selected: (string | null)[] = [];
     const shown: (string | null)[] = [];
@@ -1390,7 +1390,7 @@ describe("ChatStoreService", () => {
 
   it("marks only the chat being opened while its tab replaces the one shown, and selects no other chat in view meanwhile", async () => {
     const loose = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
     await store.initialize();
     await store.conversationInView("c1");
     await store.conversationInView("c2");
@@ -1410,7 +1410,7 @@ describe("ChatStoreService", () => {
   });
 
   it("selects and marks the chat being opened in a new tab as soon as it comes into view, before its messages load", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.conversationInView("c1");
     const delayed = new DeferredResponse();
@@ -1430,7 +1430,7 @@ describe("ChatStoreService", () => {
 
   it("focuses a hit's message once its chat, selected and still loading, has loaded, and none in a chat whose load fails", async () => {
     const loose = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
     await store.initialize();
     const held = new DeferredResponse();
     context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c2" ? held.promise : SampleData.page([], false, false).toJson());
@@ -1448,7 +1448,7 @@ describe("ChatStoreService", () => {
 
   it("keeps the chat selected last, and its project, when the held load of a chat selected before it ends later", async () => {
     const loose = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);
     await store.initialize();
     const held = new Map([["c3", new DeferredResponse()], ["c2", new DeferredResponse()]]);
     context.answer(MethodName.MessagePage, t => held.get(MessagePageParams.fromJson(t).conversationId)?.promise ?? SampleData.page([], false, false).toJson());
@@ -1472,7 +1472,7 @@ describe("ChatStoreService", () => {
   it("focuses a hit's message in the first chat of a project being selected once that chat, still loading, has loaded", async () => {
     const elsewhere = new Conversation("c4", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [elsewhere.toJson()]);
+      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [elsewhere.toJson()]);
     await store.initialize();
     await store.selectConversation("c1");
     const held = new DeferredResponse();
@@ -1489,7 +1489,7 @@ describe("ChatStoreService", () => {
   });
 
   it("selects a chat opened while its tab is already in view in another group, and the chat left in view once the selected one closes", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.conversationInView("c1");
     await store.conversationInView("c2");
@@ -1504,7 +1504,7 @@ describe("ChatStoreService", () => {
   });
 
   it("marks the chat shown again once a chat being opened closes, follows a project opened meanwhile, and opening the chat shown changes nothing", async () => {
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === "p2" ? [] : [SampleData.conversation.toJson(), second.toJson()])
+    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === "p2" ? [] : [SampleData.conversation.toJson(), second.toJson()])
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
     await store.initialize();
     await store.conversationInView("c1");
@@ -1524,7 +1524,7 @@ describe("ChatStoreService", () => {
   });
 
   it("marks no chat while an organization is in view, keeps it in view when another organization goes out of view, and marks the chat shown once it goes or is left", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson()]);
     await store.initialize();
     await store.conversationInView("c1");
     const marks = [[store.organizationInView(), store.markedConversationId()]];
@@ -1564,7 +1564,7 @@ describe("ChatStoreService", () => {
   });
 
   it("keeps the latest selection when earlier page requests finish late", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const delayed = new DeferredResponse();
     context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c2"
@@ -1597,7 +1597,7 @@ describe("ChatStoreService", () => {
   });
 
   it("keeps the latest selection when an earlier selection's approvals or members answer late", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const approvals = new DeferredResponse();
     context.answer(MethodName.ApprovalList, t => ConversationIdParams.fromJson(t).conversationId === "c2"
@@ -1613,11 +1613,11 @@ describe("ChatStoreService", () => {
 
     const members = new DeferredResponse();
     context.answer(MethodName.ApprovalList, () => []);
-    context.answer(MethodName.ConversationListMembers, t => ConversationIdParams.fromJson(t).conversationId === "c2"
+    context.answer(MethodName.ChatListMembers, t => ConversationIdParams.fromJson(t).conversationId === "c2"
       ? members.promise : []);
-    const membersAsked = context.count(MethodName.ConversationListMembers);
+    const membersAsked = context.count(MethodName.ChatListMembers);
     const byMembers = store.selectConversation("c2");
-    await Wait.until(() => expect(context.count(MethodName.ConversationListMembers)).toBe(membersAsked + 1));
+    await Wait.until(() => expect(context.count(MethodName.ChatListMembers)).toBe(membersAsked + 1));
     await store.selectConversation("c1");
     members.resolve([new ConversationMember("c2", "alice", "t", null, false).toJson()]);
     await byMembers;
@@ -1626,7 +1626,7 @@ describe("ChatStoreService", () => {
   });
 
   it("selects nothing when the conversation it opens leaves the catalog while it loads", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.selectConversation("c1");
     const page = new DeferredResponse();
@@ -1635,7 +1635,7 @@ describe("ChatStoreService", () => {
     const selecting = store.selectConversation("c2");
     await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
 
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson()]);
     gone("c2");
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.conversation("c2")).toBeNull());
@@ -1649,7 +1649,7 @@ describe("ChatStoreService", () => {
   it("selects nothing when the conversation it opens is in a project a resync no longer lists", async () => {
     const elsewhere = new Conversation("c4", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [elsewhere.toJson()]);
+      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [elsewhere.toJson()]);
     await store.initialize();
     await store.selectConversation("c1");
     const page = new DeferredResponse();
@@ -1674,7 +1674,7 @@ describe("ChatStoreService", () => {
     const listed = new Map([[SampleData.project.id, [SampleData.conversation]], [SampleData.otherProject.id, [elsewhere]]]);
     const opening = new DeferredResponse();
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-      .answer(MethodName.ConversationList, t => (listed.get(ConversationListParams.fromJson(t).projectId ?? String.empty) ?? []).map(u => u.toJson()))
+      .answer(MethodName.ChatList, t => (listed.get(ConversationListParams.fromJson(t).projectId ?? String.empty) ?? []).map(u => u.toJson()))
       .answer(MethodName.ProjectOpen, () => opening.promise);
     await store.initialize();
     await store.selectConversation("c1");
@@ -1708,7 +1708,7 @@ describe("ChatStoreService", () => {
     const ofC1 = (id: string, sequence: number): Message => new Message(id, "c1", sequence, MessageAuthor.User, null, MessageStatus.Completed, [], null,
       SampleData.timestamp, null, SampleData.timestamp);
     const shown = (): string[] => heldOf("c1").map(t => t.id);
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     context.answer(MethodName.MessagePage, t => pageOf([...numbered, other("n0", 0), other("n1", 1)], t).toJson());
     context.answer(MethodName.ApprovalList, t => ConversationIdParams.fromJson(t).conversationId === "c1" ? [SampleData.approval.toJson()] : []);
     await store.initialize();
@@ -1751,7 +1751,7 @@ describe("ChatStoreService", () => {
   });
 
   it("reads a conversation once for its history and its selection together, and drops a page whose window closed before it answered", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const first = new DeferredResponse();
     context.answer(MethodName.MessagePage, () => first.promise);
@@ -1786,7 +1786,7 @@ describe("ChatStoreService", () => {
   it("reads every shown conversation's window again on a resync, and leaves a window of an unknown conversation unread", async () => {
     const asked: string[] = [];
     const kept = new Message("n0", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.selectConversation("c1");
     const release = store.showConversation("c2");
@@ -1814,9 +1814,9 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     const late = new DeferredResponse();
-    context.answer(MethodName.ConversationListMembers, () => late.promise);
+    context.answer(MethodName.ChatListMembers, () => late.promise);
     const adding = store.addMember("c1", "bob");
-    context.answer(MethodName.ConversationListMembers, () => [new ConversationMember("c1", "bob", "t", null, false).toJson()]);
+    context.answer(MethodName.ChatListMembers, () => [new ConversationMember("c1", "bob", "t", null, false).toJson()]);
     await store.removeMember("c1", "alice");
     late.resolve([new ConversationMember("c1", "alice", "t", null, false).toJson()]);
     expect(await adding).toBe(true);
@@ -1941,7 +1941,7 @@ describe("ChatStoreService", () => {
       SampleData.timestamp, SampleData.timestamp);
     const chat = [...numbered.slice(0, 2), earlier, ...numbered.slice(3, 4), planned];
     const unopened = new Conversation("c9", "p1", "Unopened", SampleData.timestamp, SampleData.timestamp).withPlanFirst(true);
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.withPlanFirst(true).toJson(), unopened.toJson()])
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.withPlanFirst(true).toJson(), unopened.toJson()])
       .answer(MethodName.MessagePage, t => pageOf(chat, t).toJson());
     await store.initialize();
     await store.selectConversation("c1");
@@ -1962,7 +1962,7 @@ describe("ChatStoreService", () => {
     const delayed = new DeferredResponse();
     context.answer(MethodName.MessagePage, () => delayed.promise);
     const reading = store.history()?.readAsync(1, 3);
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 2).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 2).toJson());
     delayed.resolve(new MessagePage(numbered.slice(1, 3), true, true, 5).toJson());
     await reading;
     expect(ids()).toEqual(["m1"]);
@@ -1987,10 +1987,10 @@ describe("ChatStoreService", () => {
     context.emit(EventName.MessageCreated, steered("s3", 3).toJson());
     context.emit(EventName.MessageUpdated, steered("s2", 2).toJson());
     expect(steers()).toEqual(["s2", "s3"]);
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c2", 0).toJson());
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 3).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c2", 0).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 3).toJson());
     expect(steers()).toEqual(["s2"]);
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     expect(steers()).toEqual([]);
   });
 
@@ -2001,7 +2001,7 @@ describe("ChatStoreService", () => {
     const delayed = new DeferredResponse();
     context.answer(MethodName.MessagePage, () => delayed.promise);
     const reading = store.history()?.readAsync(1, 3);
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 2).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 2).toJson());
     const replacement = new Message("m2b", "c1", 2, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
       SampleData.timestamp);
     context.emit(EventName.MessageCreated, replacement.toJson());
@@ -2018,14 +2018,14 @@ describe("ChatStoreService", () => {
     const delayed = new DeferredResponse();
     context.answer(MethodName.MessagePage, () => delayed.promise);
     const reading = store.history()?.readAsync(1, 3);
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 1).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 1).toJson());
     delayed.resolve(new MessagePage(numbered.slice(1, 3), true, true, 5).toJson());
     await reading;
     expect(store.messageIndex().map(t => t.id)).toEqual(["m0"]);
   });
 
   it("leaves a read that answers after its window closed out of the message index", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();
     await store.selectConversation("c1");
@@ -2119,24 +2119,24 @@ describe("ChatStoreService", () => {
     expect(store.runningReply()?.id).toBe("m2");
     expect(store.pendingApprovals().map(t => t.id)).toEqual(["ap1"]);
     const renamed = new Conversation("c1", "p1", "Renamed elsewhere", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [renamed.toJson()]);
+    context.answer(MethodName.ChatList, () => [renamed.toJson()]);
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.selectedConversation()?.title).toBe("Renamed elsewhere"));
   });
 
   it("deselects a conversation and forgets its positions once the catalog no longer lists it", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     await store.selectConversation("c2");
     store.rememberPosition("c1", new ReadingPosition("m1", 0, 10));
-    context.answer(MethodName.ConversationList, () => []);
+    context.answer(MethodName.ChatList, () => []);
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.otherProject)]);
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.selectedConversationId()).toBeNull());
     expect(store.selectedProjectId()).toBeNull();
     expect(store.selectedProject()).toBeNull();
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)]);
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson()]);
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.isBusy()).toBe(false));
     await store.selectConversation("c1");
@@ -2144,7 +2144,7 @@ describe("ChatStoreService", () => {
   });
 
   it("keeps a remembered position across a catalog reload that still lists its conversation", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();
     await store.selectConversation("c2");
@@ -2158,7 +2158,7 @@ describe("ChatStoreService", () => {
   });
 
   it("reads the newest page for a conversation left following its end, rather than the page around the message it was at", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();
     await store.selectConversation("c2");
@@ -2177,7 +2177,7 @@ describe("ChatStoreService", () => {
       SampleData.timestamp, null, SampleData.timestamp);
     const newest = (): MessagePage => new MessagePage(numbered, false, false, numbered.length);
     const openAtFirst = async (): Promise<void> => {
-      context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+      context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
       context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
       await store.initialize();
       store.rememberPosition("c1", new ReadingPosition("m1", 1, 40));
@@ -2264,7 +2264,7 @@ describe("ChatStoreService", () => {
     });
 
     it("shows nothing and reads nothing for a chat it holds no window for, or whose window hasn't loaded", async () => {
-      context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+      context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
       await store.initialize();
       const page = new DeferredResponse();
       context.answer(MethodName.MessagePage, () => page.promise);
@@ -2575,10 +2575,10 @@ describe("ChatStoreService", () => {
     const member = (conversationId: string, teammateId: string, mode: string | null): ConversationMember =>
       new ConversationMember(conversationId, teammateId, "t", null, false, mode);
     const members = new Map<string, readonly ConversationMember[]>([["c1", [member("c1", "alice", "plan")]], ["c3", [member("c3", "bob", null)]]]);
-    context.answer(MethodName.ConversationListMembers, t => (members.get(ConversationIdParams.fromJson(t).conversationId) ?? []).map(u => u.toJson()))
-      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === "p2" ? [third.toJson()] : [SampleData.conversation.toJson()])
+    context.answer(MethodName.ChatListMembers, t => (members.get(ConversationIdParams.fromJson(t).conversationId) ?? []).map(u => u.toJson()))
+      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === "p2" ? [third.toJson()] : [SampleData.conversation.toJson()])
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson())
-      .answer(MethodName.ConversationSetMemberMode, () => null);
+      .answer(MethodName.ChatSetMemberMode, () => null);
     const modes = (conversationId: string): string[] => store.membersOf(conversationId).map(t => `${t.teammateId}: ${t.mode ?? "none"}`);
     await store.initialize();
     await store.selectConversation("c1");
@@ -2627,7 +2627,7 @@ describe("ChatStoreService", () => {
     const repo = new DeferredResponse();
     const other = new DeferredResponse();
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(third)]);
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === "p3" ? [thirdChat.toJson()] : []);
+    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === "p3" ? [thirdChat.toJson()] : []);
     context.answer(MethodName.ProjectOpen, t => ProjectOpenParams.fromJson(t).rootPath === "D:\\repo" ? repo.promise : other.promise);
     await store.initialize();
     await store.conversationInView("c3");
@@ -2680,7 +2680,7 @@ describe("ChatStoreService", () => {
   it("leaves the chat the person starts while an Open folder is pending selected when the open answers", async () => {
     const reply = new DeferredResponse();
     context.answer(MethodName.ProjectOpen, () => reply.promise);
-    context.answer(MethodName.ConversationCreate, () => second.toJson());
+    context.answer(MethodName.ChatCreate, () => second.toJson());
     await store.initialize();
 
     const opening = store.openProject("D:\\third");
@@ -2712,10 +2712,10 @@ describe("ChatStoreService", () => {
   });
 
   it("creates, renames, moves and deletes conversations, closing a deleted conversation's tab", async () => {
-    context.answer(MethodName.ConversationCreate, () => second.toJson());
-    context.answer(MethodName.ConversationRename, t =>
+    context.answer(MethodName.ChatCreate, () => second.toJson());
+    context.answer(MethodName.ChatRename, t =>
       new Conversation("c2", "p1", ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
-    context.answer(MethodName.ConversationDelete, () => null);
+    context.answer(MethodName.ChatDelete, () => null);
     await store.initialize();
 
     expect((await store.createConversation("Second"))?.id).toBe("c2");
@@ -2725,7 +2725,7 @@ describe("ChatStoreService", () => {
     await store.renameConversation("c2", "Renamed");
     expect(store.selectedConversation()?.title).toBe("Renamed");
 
-    context.answer(MethodName.ConversationMove, () => new Conversation("c2", "p2", "Renamed", SampleData.timestamp, SampleData.timestamp).toJson());
+    context.answer(MethodName.ChatMove, () => new Conversation("c2", "p2", "Renamed", SampleData.timestamp, SampleData.timestamp).toJson());
     expect(await store.moveConversation("c2", "p2")).toBe(true);
     expect(store.conversationsOf("p1").map(t => t.id)).toEqual(["c1"]);
     expect(store.conversationsOf("p2").map(t => t.id)).toEqual(["c2"]);
@@ -2743,7 +2743,7 @@ describe("ChatStoreService", () => {
   });
 
   it("keeps a conversation's tab open when its delete fails", async () => {
-    context.fail(MethodName.ConversationDelete, "The conversation is busy.");
+    context.fail(MethodName.ChatDelete, "The conversation is busy.");
     await store.initialize();
 
     await store.deleteConversation("c1");
@@ -2767,7 +2767,7 @@ describe("ChatStoreService", () => {
     expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 2]);
     isFolder = false;
     expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 2]);
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 2).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 2).toJson());
     expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 3]);
     isFolder = true;
     expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 4]);
@@ -2777,7 +2777,7 @@ describe("ChatStoreService", () => {
     isFolder = true;
     expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 6]);
     isFolder = false;
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 7]);
   });
 
@@ -2787,19 +2787,19 @@ describe("ChatStoreService", () => {
     const deleted: string[] = [];
     store.onConversationDeleted(t => deleted.push(t));
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
 
     expect(store.conversation("c1")).toBeNull();
     expect(store.conversations()).toEqual([]);
     expect(store.selectedConversationId()).toBeNull();
     expect(context.forgottenDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c1" }]);
     expect(deleted).toEqual(["c1"]);
-    expect(context.count(MethodName.ConversationDelete)).toBe(0);
+    expect(context.count(MethodName.ChatDelete)).toBe(0);
   });
 
   it("asks Core about each chat a resync no longer lists, keeps one Core still has, and drops one it doesn't, telling the watchers before it forgets the tab", async () => {
     const kept = new Conversation("c2", "p1", "Created meanwhile", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), kept.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), kept.toJson()]);
     gone("c1");
     await store.initialize();
     await store.selectConversation("c1");
@@ -2809,7 +2809,7 @@ describe("ChatStoreService", () => {
       deleted.push(t);
       forgottenThen.push(context.forgottenDocuments.length);
     });
-    context.answer(MethodName.ConversationList, () => []);
+    context.answer(MethodName.ChatList, () => []);
 
     context.emit(EventName.StateInvalidated, null);
 
@@ -2825,15 +2825,15 @@ describe("ChatStoreService", () => {
   it("keeps a chat this window creates while a resync's list is under way, listed the whole time Core is asked about it", async () => {
     await store.initialize();
     const listing = new DeferredResponse();
-    const lists = context.count(MethodName.ConversationList);
+    const lists = context.count(MethodName.ChatList);
     const listed: boolean[] = [];
-    context.answer(MethodName.ConversationList, () => listing.promise).answer(MethodName.ConversationCreate, () => second.toJson())
-      .answer(MethodName.ConversationListMembers, () => {
+    context.answer(MethodName.ChatList, () => listing.promise).answer(MethodName.ChatCreate, () => second.toJson())
+      .answer(MethodName.ChatListMembers, () => {
         listed.push(!Object.isNull(store.conversation("c2")));
         return [];
       });
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ConversationList)).toBe(lists + 2));
+    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(lists + 2));
 
     const creating = store.createConversation("Second");
     await Wait.until(() => expect(store.conversation("c2")).not.toBeNull());
@@ -2850,7 +2850,7 @@ describe("ChatStoreService", () => {
 
   it("keeps a chat a resync no longer lists when Core can't say whether it still has it, and shows why", async () => {
     await store.initialize();
-    context.answer(MethodName.ConversationList, () => []).fail(MethodName.ConversationListMembers, "The runtime stopped.");
+    context.answer(MethodName.ChatList, () => []).fail(MethodName.ChatListMembers, "The runtime stopped.");
 
     context.emit(EventName.StateInvalidated, null);
 
@@ -2860,15 +2860,15 @@ describe("ChatStoreService", () => {
   });
 
   it("finishes a resync whose check of a chat it no longer lists fails, replaying a deletion made while it read, and shows why", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const listing = new DeferredResponse();
-    const lists = context.count(MethodName.ConversationList);
-    context.answer(MethodName.ConversationList, () => listing.promise).fail(MethodName.ConversationListMembers, "The runtime stopped.");
+    const lists = context.count(MethodName.ChatList);
+    context.answer(MethodName.ChatList, () => listing.promise).fail(MethodName.ChatListMembers, "The runtime stopped.");
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ConversationList)).toBe(lists + 2));
+    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(lists + 2));
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c2").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c2").toJson());
     listing.resolve([second.toJson()]);
 
     await Wait.until(() => expect(context.noticeText()).toBe("The runtime stopped."));
@@ -2878,7 +2878,7 @@ describe("ChatStoreService", () => {
   });
 
   it("asks Core about a chat it doesn't list, and drops one Core no longer has", async () => {
-    context.answer(MethodName.ConversationListMembers, t => {
+    context.answer(MethodName.ChatListMembers, t => {
       const conversationId = ConversationIdParams.fromJson(t).conversationId;
       if (conversationId === "gone")
         throw new RefusedError("Conversation gone was not found.", ErrorCode.NotFound, "gone");
@@ -2894,14 +2894,14 @@ describe("ChatStoreService", () => {
       await store.confirmConversation("gone"), await store.confirmConversation("down")];
 
     expect(answers).toEqual([true, true, false, false, true]);
-    expect(context.count(MethodName.ConversationListMembers)).toBe(3);
+    expect(context.count(MethodName.ChatListMembers)).toBe(3);
     expect(deleted).toEqual(["gone"]);
     expect(context.forgottenDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "gone" }]);
     expect(context.noticeText()).toBe("The runtime stopped.");
   });
 
   it("asks Core once about a chat it doesn't list while several ask at once, and again once that answer is in", async () => {
-    context.answer(MethodName.ConversationListMembers, t => {
+    context.answer(MethodName.ChatListMembers, t => {
       if (ConversationIdParams.fromJson(t).conversationId === "gone")
         throw new RefusedError("Conversation gone was not found.", ErrorCode.NotFound, "gone");
       return [];
@@ -2912,24 +2912,24 @@ describe("ChatStoreService", () => {
 
     const answers = await Promise.all([store.confirmConversation("gone"), store.confirmConversation("gone"), store.confirmConversation("elsewhere"),
       store.confirmConversation("elsewhere")]);
-    const asked = context.count(MethodName.ConversationListMembers);
+    const asked = context.count(MethodName.ChatListMembers);
     const later = await store.confirmConversation("elsewhere");
 
     expect(answers).toEqual([false, false, true, true]);
     expect(asked).toBe(2);
     expect(deleted).toEqual(["gone"]);
     expect(later).toBe(true);
-    expect(context.count(MethodName.ConversationListMembers)).toBe(3);
+    expect(context.count(MethodName.ChatListMembers)).toBe(3);
   });
 
   it("asks Core once about a chat several confirm at once when the question fails, keeps it for both, and asks again later", async () => {
-    context.answer(MethodName.ConversationListMembers, () => {
+    context.answer(MethodName.ChatListMembers, () => {
       throw new Error("The runtime stopped.");
     });
     await store.initialize();
 
     const answers = await Promise.all([store.confirmConversation("down"), store.confirmConversation("down")]);
-    const asked = context.count(MethodName.ConversationListMembers);
+    const asked = context.count(MethodName.ChatListMembers);
     const error = context.noticeText();
     await store.confirmConversation("down");
 
@@ -2937,7 +2937,7 @@ describe("ChatStoreService", () => {
     expect(asked).toBe(1);
     expect(error).toBe("The runtime stopped.");
     expect(store.isDeleted("down")).toBe(false);
-    expect(context.count(MethodName.ConversationListMembers)).toBe(2);
+    expect(context.count(MethodName.ChatListMembers)).toBe(2);
   });
 
   it("leaves a chat deleted since out of the chats and messages the search finds, and out of their totals, keeping whether Core capped the count", async () => {
@@ -2947,7 +2947,7 @@ describe("ChatStoreService", () => {
         new MessageSearchHit("c1", "p1", "Chat", "m2", 0, MessageAuthor.User, null, null, null, null, "a chat", SampleData.timestamp)], 9, true).toJson());
     await store.initialize();
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c2").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c2").toJson());
     const chats = await store.findChats("chat");
     const messages = await store.searchMessages("chat");
 
@@ -2957,11 +2957,11 @@ describe("ChatStoreService", () => {
   it("keeps a deletion that arrives while the catalog loads over the catalog's older list", async () => {
     await store.initialize();
     const listed = new DeferredResponse();
-    context.answer(MethodName.ConversationList, () => listed.promise);
+    context.answer(MethodName.ChatList, () => listed.promise);
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ConversationList)).toBe(4));
+    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(4));
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     listed.resolve([SampleData.conversation.toJson()]);
 
     await Wait.until(() => expect(store.isBusy()).toBe(false));
@@ -2976,34 +2976,34 @@ describe("ChatStoreService", () => {
 
   it("gives a chat without a project its own folder, a project's chat its project's folder and an unknown chat none, and counts a chat's files", async () => {
     const scratch = new Conversation("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
-    context.answer(MethodName.ConversationList, t => [(Object.isNull(ConversationListParams.fromJson(t).projectId) ? scratch : SampleData.conversation).toJson()])
-      .answer(MethodName.ConversationFolderCount, () => 4);
+    context.answer(MethodName.ChatList, t => [(Object.isNull(ConversationListParams.fromJson(t).projectId) ? scratch : SampleData.conversation).toJson()])
+      .answer(MethodName.ChatFolderCount, () => 4);
     await store.initialize();
 
     expect([store.folderOf("c5"), store.folderOf("c1"), store.folderOf("missing")]).toEqual(["/data/chats/c5", SampleData.project.rootPath, null]);
     expect(await store.countFolderFilesAsync("c5", ChatAction.DeleteChat)).toBe(4);
-    expect(ConversationIdParams.fromJson(context.parametersOf(MethodName.ConversationFolderCount) ?? null).conversationId).toBe("c5");
+    expect(ConversationIdParams.fromJson(context.parametersOf(MethodName.ChatFolderCount) ?? null).conversationId).toBe("c5");
   });
 
   it("starts a chat without a project and lists it apart from each project's chats, also after a resync", async () => {
     const scratch = new Conversation("c3", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c3");
     let stored: readonly Conversation[] = [];
-    context.answer(MethodName.ConversationCreate, () => {
+    context.answer(MethodName.ChatCreate, () => {
       stored = [scratch];
       return scratch.toJson();
-    }).answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? stored.map(u => u.toJson()) : [SampleData.conversation.toJson()])
-      .answer(MethodName.ConversationListEmpty, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : []);
+    }).answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? stored.map(u => u.toJson()) : [SampleData.conversation.toJson()])
+      .answer(MethodName.ChatListEmpty, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : []);
     await store.initialize();
-    const listed = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationList)).map(t => ConversationListParams.fromJson(t.parameters).projectId);
+    const listed = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatList)).map(t => ConversationListParams.fromJson(t.parameters).projectId);
 
     const created = await store.createConversation(null, null, "t1");
     const empty = await store.listEmptyConversations(null);
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ConversationList)).toBe(4));
+    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(4));
     await Wait.until(() => expect(store.isBusy()).toBe(false));
 
     expect(listed).toEqual(["p1", null]);
-    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate) ?? null)).toEqual(new ConversationCreateParams(null, null, "t1"));
+    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate) ?? null)).toEqual(new ConversationCreateParams(null, null, "t1"));
     expect(created?.folder).toBe("/data/chats/c3");
     expect(empty).toEqual(["c3"]);
     expect(store.selectedProjectId()).toBeNull();
@@ -3015,15 +3015,15 @@ describe("ChatStoreService", () => {
 
   it("leaves naming a new conversation to the core and shows the title it gives", async () => {
     const untitled = new Conversation("c1", "p1", "New chat", SampleData.timestamp, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [untitled.toJson()]);
+    context.answer(MethodName.ChatList, () => [untitled.toJson()]);
     context.answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, []).toJson());
     await store.initialize();
     await store.selectConversation("c1");
 
     expect(await store.send("Fix the login page", settings)).toBe(true);
-    expect(context.count(MethodName.ConversationRename)).toBe(0);
-    context.answer(MethodName.ConversationList, () => [untitled.withTitle("Fix the login page", SampleData.timestamp).toJson()]);
+    expect(context.count(MethodName.ChatRename)).toBe(0);
+    context.answer(MethodName.ChatList, () => [untitled.withTitle("Fix the login page", SampleData.timestamp).toJson()]);
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.selectedConversation()?.title).toBe("Fix the login page"));
   });
@@ -3033,11 +3033,11 @@ describe("ChatStoreService", () => {
     const opening = new DeferredResponse();
     const message = (id: string, conversationId: string, sequence: number): Message =>
       new Message(id, conversationId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp);
-    context.answer(MethodName.ConversationList, () => [untitled("c1").toJson(), untitled("c2").toJson()]);
+    context.answer(MethodName.ChatList, () => [untitled("c1").toJson(), untitled("c2").toJson()]);
     context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c1" ? opening.promise
       : SampleData.page([message("m8", "c2", 0)], false, true).toJson());
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, []).toJson());
-    context.answer(MethodName.ConversationRename, t => {
+    context.answer(MethodName.ChatRename, t => {
       const params = ConversationRenameParams.fromJson(t);
       return new Conversation(params.conversationId, "p1", params.title, SampleData.timestamp, SampleData.timestamp).toJson();
     });
@@ -3054,12 +3054,12 @@ describe("ChatStoreService", () => {
     await focusing;
     expect(store.selectedConversationId()).toBe("c1");
 
-    context.answer(MethodName.ConversationList, () => [untitled("c1").toJson(), untitled("c2").toJson()]);
+    context.answer(MethodName.ChatList, () => [untitled("c1").toJson(), untitled("c2").toJson()]);
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.conversation("c1")?.title).toBe("New chat"));
     context.answer(MethodName.MessageSend, () => new MessageSendResult(message("m3", "c1", 2), []).toJson());
     expect(await store.send("Again", settings, "c1")).toBe(true);
-    expect(context.count(MethodName.ConversationRename)).toBe(0);
+    expect(context.count(MethodName.ChatRename)).toBe(0);
 
     await store.selectConversation("c2");
     context.answer(MethodName.MessageSend, () => new MessageSendResult(message("m9", "c2", 1), []).toJson());
@@ -3104,7 +3104,7 @@ describe("ChatStoreService", () => {
 
   it("steps through the most recently updated conversations", async () => {
     const newer = new Conversation("c2", "p1", "Second", SampleData.timestamp, "2026-09-11T08:00:00.000Z");
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === "p1"
+    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === "p1"
       ? [SampleData.conversation.toJson(), newer.toJson()] : []);
     await store.initialize();
     expect(store.recentConversations().map(t => t.id)).toEqual(["c2", "c1"]);
@@ -3124,7 +3124,7 @@ describe("ChatStoreService", () => {
 
   it("rewinds the selected conversation, with the approvals of removed messages it doesn't hold, and applies rewinds from elsewhere", async () => {
     const marked = new Conversation("c1", "p1", "Chat", SampleData.timestamp, SampleData.timestamp, true);
-    context.answer(MethodName.ConversationRewind, t =>
+    context.answer(MethodName.ChatRewind, t =>
       new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId, "m2"], 2).toJson());
     await store.initialize();
     await store.selectConversation("c1");
@@ -3136,7 +3136,7 @@ describe("ChatStoreService", () => {
     expect(messages()).toEqual([]);
     expect(store.pendingApprovals()).toEqual([]);
     expect(store.selectedConversation()?.sessionReset).toBe(true);
-    expect(context.parametersOf(MethodName.ConversationRewind)).toEqual({ chatId: "c1", messageId: "m1", restoreFiles: true });
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual({ chatId: "c1", messageId: "m1", restoreFiles: true });
 
     context.answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
     context.answer(MethodName.ApprovalList, () => []);
@@ -3153,9 +3153,9 @@ describe("ChatStoreService", () => {
     expect(store.pendingApprovals()).toEqual([]);
     context.emit(EventName.MessageCreated, SampleData.userMessage.toJson());
     context.emit(EventName.MessageCreated, SampleData.reply.toJson());
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("other", 0).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("other", 0).toJson());
     expect(messages()).toHaveLength(2);
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 1).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 1).toJson());
     expect(ids()).toEqual(["m1"]);
     expect(store.pendingApprovals()).toEqual([]);
 
@@ -3169,13 +3169,13 @@ describe("ChatStoreService", () => {
   it("posts why no files came back when a rewind's restore is refused, and nothing when they did", async () => {
     const marked = new Conversation("c1", "p1", "Chat", SampleData.timestamp, SampleData.timestamp, true);
     const refusal = "The chat's folder has changed since that reply, so no files were restored.";
-    context.answer(MethodName.ConversationRewind, t => new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId], null, false, refusal).toJson());
+    context.answer(MethodName.ChatRewind, t => new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId], null, false, refusal).toJson());
     await store.initialize();
     await store.selectConversation("c1");
 
     const result = await store.rewind(SampleData.userMessage, true);
     const refused = context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text, t.severity, t.open]);
-    context.answer(MethodName.ConversationRewind, t => new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId], 2).toJson());
+    context.answer(MethodName.ChatRewind, t => new ConversationRewindResult(marked, [ConversationRewindParams.fromJson(t).messageId], 2).toJson());
     context.emit(EventName.MessageCreated, SampleData.reply.toJson());
     await store.rewind(SampleData.reply, true);
 
@@ -3192,7 +3192,7 @@ describe("ChatStoreService", () => {
     store.forgetPosition("c1");
     const forgotten = store.messageIndex().map(t => t.id);
 
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 0).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 0).toJson());
 
     expect([shown, forgotten, store.messageIndex()]).toEqual([["m1", "m2"], ["m1", "m2"], []]);
   });
@@ -3203,7 +3203,7 @@ describe("ChatStoreService", () => {
       [SampleData.detail(0, DetailKind.Text, "first"), SampleData.detail(1, DetailKind.Note, "aside"), SampleData.detail(2, DetailKind.Text, "second")], null,
       SampleData.timestamp, null, SampleData.timestamp, [file]);
     context.answer(MethodName.MessagePage, () => SampleData.page([asked, SampleData.reply], false, false).toJson());
-    context.fail(MethodName.ConversationRewind, "A reply in this conversation is in progress.");
+    context.fail(MethodName.ChatRewind, "A reply in this conversation is in progress.");
     await store.initialize();
     await store.selectConversation("c1");
 
@@ -3211,7 +3211,7 @@ describe("ChatStoreService", () => {
     expect(store.rewoundDraft()).toBeNull();
 
     const rewound: string[] = [];
-    context.answer(MethodName.ConversationRewind, t => {
+    context.answer(MethodName.ChatRewind, t => {
       const params = ConversationRewindParams.fromJson(t);
       rewound.push(params.conversationId);
       return new ConversationRewindResult(SampleData.conversation, [params.messageId], null).toJson();
@@ -3228,7 +3228,7 @@ describe("ChatStoreService", () => {
 
     store.clearRewoundDraft();
     context.emit(EventName.MessageCreated, asked.toJson());
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 0).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 0).toJson());
     expect(store.rewoundDraft()).toBeNull();
 
     const other = new Message("m9", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "there")], null,
@@ -3242,7 +3242,7 @@ describe("ChatStoreService", () => {
   it("asks nothing to stop a reply while its chat's stop is under way, and tells that the reply is being stopped", async () => {
     const stop = new DeferredResponse();
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
-      .answer(MethodName.ConversationCancel, () => stop.promise);
+      .answer(MethodName.ChatCancel, () => stop.promise);
     await store.initialize();
 
     const stopping = store.stop("c1");
@@ -3278,7 +3278,7 @@ describe("ChatStoreService", () => {
     const stop = new DeferredResponse();
     const queued = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", MessageStatus.Pending, [], SampleData.provenance, SampleData.timestamp, null, null);
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson(), queued.toJson()])
-      .answer(MethodName.ConversationCancel, () => stop.promise);
+      .answer(MethodName.ChatCancel, () => stop.promise);
     await store.initialize();
 
     const first = store.stop("c1");
@@ -3288,12 +3288,12 @@ describe("ChatStoreService", () => {
     const stopped = await first;
 
     expect([stopping, second, stopped, store.isStopping("c1")]).toEqual([true, false, true, false]);
-    expect(context.count(MethodName.ConversationCancel)).toBe(1);
-    expect(context.parametersOf(MethodName.ConversationCancel)).toEqual({ chatId: "c1" });
+    expect(context.count(MethodName.ChatCancel)).toBe(1);
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
     expect(store.runningReplyOf("c1")).toBeNull();
-    context.answer(MethodName.ConversationCancel, () => []);
+    context.answer(MethodName.ChatCancel, () => []);
     expect(await store.stop("c1")).toBe(true);
-    expect(context.count(MethodName.ConversationCancel)).toBe(2);
+    expect(context.count(MethodName.ChatCancel)).toBe(2);
   });
 
   it("sends, cancels, and decides", async () => {
@@ -5376,7 +5376,7 @@ describe("ChatStoreService", () => {
 
     store.forgetPosition("c1");
     store.rememberMessageControls("m1", controls);
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 10).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 10).toJson());
     expect(store.messageIndex()).toEqual([]);
     context.emit(EventName.MessageCreated, new Message("late", "c1", 5, MessageAuthor.User, null, MessageStatus.Completed, [], null,
       SampleData.timestamp, null, SampleData.timestamp).toJson());
@@ -5400,7 +5400,7 @@ describe("ChatStoreService", () => {
     const saves = (on: FakeWindowPartContext = context): ReadingPositionSaveParams[] => on.requests
       .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ReadingPositionSave)).map(t => ReadingPositionSaveParams.fromJson(t.parameters));
     const keep = (on: FakeWindowPartContext): FakeWindowPartContext => on
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
       .answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson())
       .answer(MethodName.ReadingPositionList, () => [...stored.values()].map(t => t.toJson()))
       .answer(MethodName.ReadingPositionSave, t => {
@@ -5540,7 +5540,7 @@ describe("ChatStoreService", () => {
       store.rememberPosition("c2", new ReadingPosition("x9", 9, 0));
       const failing = store.savePositions();
       await Wait.until(() => expect(saves()).toHaveLength(1));
-      context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 2).toJson());
+      context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 2).toJson());
       await store.selectConversation("c2");
       release();
       await failing;
@@ -5582,7 +5582,7 @@ describe("ChatStoreService", () => {
       await otherStore.initialize();
       stored.delete("c1");
       for (const each of [context, other])
-        each.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 2).toJson());
+        each.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 2).toJson());
       store.rememberPosition("c1", new ReadingPosition("m1", 1, 5));
       store.rememberPosition("c2", new ReadingPosition("m2", 2, 0));
       await store.savePositions();
@@ -5624,7 +5624,7 @@ describe("ChatStoreService", () => {
   });
 
   it("remembers where the reader was in a conversation and brings the window back around it", async () => {
-    context.answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();
     await store.selectConversation("c1");
@@ -5655,10 +5655,10 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c2");
     await store.selectConversation("c1");
     expect(store.pendingPosition()?.messageId).toBe("m3");
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 3).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 3).toJson());
     expect(store.pendingPosition()).toBeNull();
     store.rememberPosition("c2", new ReadingPosition("x", 5, 0));
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c2", 1).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c2", 1).toJson());
     const pages = context.count(MethodName.MessagePage);
     await store.selectConversation("c2");
     expect(context.count(MethodName.MessagePage)).toBe(pages + 1);
@@ -5954,23 +5954,23 @@ describe("ChatStoreService", () => {
     const failures: readonly FailureCase[] = [
       new FailureCase(MethodName.ProjectOpen, t => t.openProject("D:\\other"), t => expect(t.projects()).toHaveLength(2)),
       new FailureCase(MethodName.ProjectForget, t => t.forgetProject("p1"), t => expect(t.selectedProjectId()).toBe("p1")),
-      new FailureCase(MethodName.ConversationCreate, t => t.createConversation("x"), t => expect(t.conversations()).toHaveLength(1)),
-      new FailureCase(MethodName.ConversationRename, t => t.renameConversation("c1", "x"), t => expect(t.selectedConversation()?.title).toBe("First")),
-      new FailureCase(MethodName.ConversationMove, async t => expect(await t.moveConversation("c1", "p2")).toBe(false), t => expect(t.conversation("c1")?.projectId).toBe("p1")),
+      new FailureCase(MethodName.ChatCreate, t => t.createConversation("x"), t => expect(t.conversations()).toHaveLength(1)),
+      new FailureCase(MethodName.ChatRename, t => t.renameConversation("c1", "x"), t => expect(t.selectedConversation()?.title).toBe("First")),
+      new FailureCase(MethodName.ChatMove, async t => expect(await t.moveConversation("c1", "p2")).toBe(false), t => expect(t.conversation("c1")?.projectId).toBe("p1")),
       new FailureCase(MethodName.ChatFolderAttach, async t => expect(await t.attachFolder("c1", "D:/site")).toBe(false),
         t => expect(t.conversation("c1")?.attachedFolder).toBeNull()),
       new FailureCase(MethodName.ChatFolderDetach, async t => expect(await t.detachFolder("c1")).toBe(false), t => expect(t.conversation("c1")?.folder).toBeNull()),
       new FailureCase(MethodName.ChatFolderAdd, async t => expect(await t.addFolder("c1", "D:/api")).toBe(false), t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
       new FailureCase(MethodName.ChatFolderRemove, async t => expect(await t.removeFolder("c1", "D:/api")).toBe(false),
         t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
-      new FailureCase(MethodName.ConversationResponderSet, t => t.setResponder("c1", new ConversationResponder("bob")), t => expect(t.conversation("c1")?.responder).toBeNull()),
-      new FailureCase(MethodName.ConversationDelete, t => t.deleteConversation("c1"), t => expect(t.selectedConversationId()).toBe("c1")),
-      new FailureCase(MethodName.ConversationAddMember, t => t.addMember("c1", "bob"), t => expect(t.membersOf("c1")).toEqual([])),
-      new FailureCase(MethodName.ConversationRemoveMember, t => t.removeMember("c1", "bob"), t => expect(t.membersOf("c1")).toEqual([])),
-      new FailureCase(MethodName.ConversationSetMemberMode, async t => expect(await t.setMemberMode("c1", "bob", "plan")).toBe(false), t => expect(t.membersOf("c1")).toEqual([])),
-      new FailureCase(MethodName.ConversationSetMemberSettings, async t => expect(await t.setMemberSettings("c1", "bob", null)).toBe(false),
+      new FailureCase(MethodName.ChatResponderSet, t => t.setResponder("c1", new ConversationResponder("bob")), t => expect(t.conversation("c1")?.responder).toBeNull()),
+      new FailureCase(MethodName.ChatDelete, t => t.deleteConversation("c1"), t => expect(t.selectedConversationId()).toBe("c1")),
+      new FailureCase(MethodName.ChatAddMember, t => t.addMember("c1", "bob"), t => expect(t.membersOf("c1")).toEqual([])),
+      new FailureCase(MethodName.ChatRemoveMember, t => t.removeMember("c1", "bob"), t => expect(t.membersOf("c1")).toEqual([])),
+      new FailureCase(MethodName.ChatSetMemberMode, async t => expect(await t.setMemberMode("c1", "bob", "plan")).toBe(false), t => expect(t.membersOf("c1")).toEqual([])),
+      new FailureCase(MethodName.ChatSetMemberSettings, async t => expect(await t.setMemberSettings("c1", "bob", null)).toBe(false),
         t => expect(t.membersOf("c1")).toEqual([])),
-      new FailureCase(MethodName.ConversationSetPlanFirst, async t => expect(await t.setPlanFirst("c1", true)).toBe(false),
+      new FailureCase(MethodName.ChatSetPlanFirst, async t => expect(await t.setPlanFirst("c1", true)).toBe(false),
         t => expect(t.conversation("c1")?.planFirst).toBe(false)),
       new FailureCase(MethodName.ChatSessionReset, async t => expect(await t.resetSession("c1", "bob")).toBe(false), t => expect(t.membersOf("c1")).toEqual([])),
       new FailureCase(MethodName.TeammateCreate, t => t.saveTeammate(new TeammateCreateParams("Carol", null, "a1", Harness.Provider, null, null)),
@@ -5983,21 +5983,21 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.MessageCancel, t => t.cancel("m2"), t => expect(t.runningReply()?.id).toBe("m2")),
       new FailureCase(MethodName.MessageApprovePlan, async t => expect(await t.approvePlan(SampleData.reply)).toBe(false), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.ApprovalDecide, t => t.decide("ap1", "yes"), t => expect(t.pendingApprovals()).toHaveLength(1)),
-      new FailureCase(MethodName.ConversationRewind, t => t.rewind(SampleData.userMessage, false), t => expect(t.history()?.held).toHaveLength(2)),
+      new FailureCase(MethodName.ChatRewind, t => t.rewind(SampleData.userMessage, false), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.ProviderCreate, t => t.addProvider("claude", "Home", "D:\\h"), t => expect(t.providers()).toHaveLength(1)),
       new FailureCase(MethodName.ProviderUpdate, async t => expect(await t.updateProvider("a1", "Office", "D:\\o")).toBe(false),
         t => expect(t.providers()[0]?.label).toBe("Work")),
       new FailureCase(MethodName.ProviderCheck, t => t.checkProvider("a1"), t => expect(t.providers()[0]?.authStatus).toBe(AuthStatus.LoggedIn)),
       new FailureCase(MethodName.ProviderDelete, t => t.removeProvider("a1"), t => expect(t.providers()).toHaveLength(1)),
       new FailureCase(MethodName.ApprovalList, t => t.selectProject("p2"), t => expect(t.history()?.held ?? []).toEqual([])),
-      new FailureCase(MethodName.ConversationList, t => t.openProject("D:\\other"), t => expect(t.selectedProjectId()).toBe("p1"))
+      new FailureCase(MethodName.ChatList, t => t.openProject("D:\\other"), t => expect(t.selectedProjectId()).toBe("p1"))
     ];
 
     for (const failure of failures)
       it(`records the runtime part's message for ${failure.method} and keeps the store as it was`, async () => {
         context.answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
         context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)]);
-        context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === "p1" ? [SampleData.conversation.toJson()]
+        context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === "p1" ? [SampleData.conversation.toJson()]
           : [new Conversation("c3", "p2", "Third", SampleData.timestamp, SampleData.timestamp).toJson()]);
         await store.initialize();
         await store.selectConversation("c1");
@@ -6234,10 +6234,10 @@ describe("ChatStoreService", () => {
       expect(store.contextOf("c2", null)?.context).toEqual(used(5_000));
 
       paged = [SampleData.userMessage];
-      context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 1).toJson());
+      context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 1).toJson());
       expect(store.contextOf("c1", null)).toBeNull();
       expect(store.contextOf("c2", null)).not.toBeNull();
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c2").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c2").toJson());
       expect(store.contextOf("c2", null)).toBeNull();
       await Wait.until(() => expect(ids()).toEqual(["m1"]));
       expect(store.contextOf("c1", null)).toBeNull();
@@ -6357,7 +6357,7 @@ describe("ChatStoreService", () => {
         [Resources.chatActionFailedNotice, Resources.formatNoticeKey(ChatAction.RenameChat, "c2")],
         [Resources.chatActionFailedNotice, Resources.formatNoticeKey(ChatAction.OpenProject, "D:\\work")]]);
 
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
 
       await Wait.until(() => expect(context.shownNotices().map(t => t.key)).toEqual([Resources.formatNoticeKey(ChatAction.RenameChat, "c2"),
         Resources.formatNoticeKey(ChatAction.OpenProject, "D:\\work")]));
@@ -6450,7 +6450,7 @@ describe("ChatStoreService", () => {
     it("drops a chat's failed Try again once the chat's tab closed or the chat was deleted while it loaded, and posts it while the tab stays", async () => {
       const other = new Conversation("c2", SampleData.otherProject.id, "Other", SampleData.timestamp, SampleData.timestamp);
       context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-        .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [other.toJson()]);
+        .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [other.toJson()]);
       await store.initialize();
       const page = (): JsonValue => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson();
       const failLater = (): (() => void) => {
@@ -6486,7 +6486,7 @@ describe("ChatStoreService", () => {
       await Wait.until(() => expect(loads()).toEqual(["chat/c1"]));
       const deleting = failLater();
       const deleted = store.reload();
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
       deleting();
       await deleted;
 
@@ -6517,7 +6517,7 @@ describe("ChatStoreService", () => {
       const deleting = failLater();
       const held = store.showConversation("c1");
       await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(2));
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
       deleting();
       await Wait.until(() => expect(store.isBusy()).toBe(false));
 
@@ -6599,7 +6599,7 @@ describe("ChatStoreService", () => {
     it("loads again only a chat whose load failed when Try again comes while another chat is shown, which stays selected", async () => {
       const other = new Conversation("c2", SampleData.otherProject.id, "Other", SampleData.timestamp, SampleData.timestamp);
       context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-        .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [other.toJson()]);
+        .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [other.toJson()]);
       await store.initialize();
       context.fail(MethodName.MessagePage, "The page is gone.");
       const first = store.showConversation("c1");
@@ -6635,11 +6635,11 @@ describe("ChatStoreService", () => {
 
     it("posts a chat whose existence couldn't be checked, and asks again from Try again", async () => {
       await store.initialize();
-      context.fail(MethodName.ConversationListMembers, "The runtime stopped.");
+      context.fail(MethodName.ChatListMembers, "The runtime stopped.");
 
       expect(await store.confirmConversation("elsewhere")).toBe(true);
       expect(context.shownNotices(Resources.loadFailedNotice).map(t => [local(t.key), t.open])).toEqual([["chat/elsewhere", openChat("elsewhere")]]);
-      context.answer(MethodName.ConversationListMembers, () => []);
+      context.answer(MethodName.ChatListMembers, () => []);
       await store.reload();
 
       await Wait.until(() => expect(loads()).toEqual([]));
@@ -6684,9 +6684,9 @@ describe("ChatStoreService", () => {
 
     it("posts a failed chat action by its action and target, with Open chat for a chat's, and keeps it through later successes", async () => {
       await store.initialize();
-      context.fail(MethodName.ConversationRename, "The title is taken.");
+      context.fail(MethodName.ChatRename, "The title is taken.");
       await store.renameConversation("c1", "Other");
-      context.answer(MethodName.ConversationRename, t => SampleData.conversation.withTitle(ConversationRenameParams.fromJson(t).title, SampleData.timestamp).toJson());
+      context.answer(MethodName.ChatRename, t => SampleData.conversation.withTitle(ConversationRenameParams.fromJson(t).title, SampleData.timestamp).toJson());
       await store.renameConversation("c1", "Renamed");
       store.reportFailure(ChatAction.CopyImage, "image-1", Resources.imageCopyFailed, null);
 
