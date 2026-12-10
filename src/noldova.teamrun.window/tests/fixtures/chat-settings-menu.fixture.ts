@@ -57,7 +57,7 @@ export class ChatSettingsMenu {
 
   public static sentOf(context: FakeWindowPartContext): string[] {
     return context.requests
-      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationSetMemberSettings))
+      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatSetMemberSettings))
       .map(t => ChatMemberSettingsParams.fromJson(t.parameters))
       .map(t => `${t.chatId}/${t.teammateId} ${ChatSettingsMenu.textOf(t.settings)}`);
   }
