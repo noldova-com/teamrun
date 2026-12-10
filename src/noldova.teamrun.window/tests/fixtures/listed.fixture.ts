@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
+import type { Provider } from "@noldova/teamrun.protocol";
 
 export class Listed {
   public static at<T>(items: readonly T[], index: number): T {
@@ -15,10 +16,10 @@ export class Listed {
     return item;
   }
 
-  public static withId<T extends { readonly id: string }>(items: readonly T[], id: string): T {
-    const item = items.find(t => t.id === id);
-    if (Object.isUndefined(item))
-      throw new Error(`The list holds no item with the id ${id}.`);
-    return item;
+  public static providerOf(providers: readonly Provider[], id: string): Provider {
+    const provider = providers.find(t => t.id === id);
+    if (Object.isUndefined(provider))
+      throw new Error(`The list holds no provider with the id ${id}.`);
+    return provider;
   }
 }

@@ -1741,7 +1741,7 @@ describe("ProvidersViewComponent", () => {
       let status = AuthStatus.LoggedOut;
       await withTerminalKinds(t => t.answer(MethodName.ProviderCheck, () => {
         providers = providers.map(u => u.id === "a6" ? u.withCheck(status, null, "1.0", SampleData.timestamp, status === AuthStatus.LoggedIn ? null : "Not logged in.") : u);
-        return Listed.withId(providers, "a6").toJson();
+        return Listed.providerOf(providers, "a6").toJson();
       }));
       await startSignIn(row("Desk"));
       await Wait.until(() => expect(terminals.launches).toHaveLength(1));
@@ -2417,7 +2417,7 @@ describe("ProvidersViewComponent", () => {
     expect(await offOf([".nol-teamrun-sign-out", ".nol-teamrun-edit", ".nol-teamrun-check", ".nol-teamrun-disable", ".nol-teamrun-remove"],
       row("Lounge"))).toEqual([true, true, true, true, true]);
 
-    signedOut.resolve(Listed.withId(providers, "a8").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson());
+    signedOut.resolve(Listed.providerOf(providers, "a8").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson());
     await settle();
 
     expect(statusOf("Lounge")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedOut]);
@@ -2444,7 +2444,7 @@ describe("ProvidersViewComponent", () => {
       await withSignOut(t => t.answer(MethodName.ProviderCheck, u => {
         const id = ProviderIdParams.fromJson(u).providerId;
         providers = providers.map(v => v.id === id ? v.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null) : v);
-        return Listed.withId(providers, id).toJson();
+        return Listed.providerOf(providers, id).toJson();
       }));
 
       await choose(".nol-teamrun-sign-out", row("Wing"));
@@ -2482,7 +2482,7 @@ describe("ProvidersViewComponent", () => {
     providers.push(signedIn("a9", "copilot", "Wing"));
     const byCommand = new ProviderKind("copilot", "GitHub Copilot", true, false, null, copilot.profile, false, "copilot logout", true);
     await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), byCommand.toJson()])
-      .answer(MethodName.ProviderCheck, u => Listed.withId(providers, ProviderIdParams.fromJson(u).providerId).toJson()));
+      .answer(MethodName.ProviderCheck, u => Listed.providerOf(providers, ProviderIdParams.fromJson(u).providerId).toJson()));
 
     await choose(".nol-teamrun-sign-out", row("Wing"));
 
@@ -2648,7 +2648,7 @@ describe("ProvidersViewComponent", () => {
     expect([store.signingIn().has("a8"), store.terminalSignIns().has("a9")]).toEqual([true, true]);
     expect([await offers(".nol-teamrun-sign-out", row("Lounge")), await offers(".nol-teamrun-sign-out", row("Wing"))]).toEqual([false, false]);
 
-    signedIn.resolve(Listed.withId(providers, "a8").toJson());
+    signedIn.resolve(Listed.providerOf(providers, "a8").toJson());
     await store.stopTerminalSignIn("a9");
     await Promise.all([signingIn, terminalSignIn]);
     await settle();
