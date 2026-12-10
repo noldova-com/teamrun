@@ -36,7 +36,10 @@ export class ProtocolVersion {
   }
 
   public static fromJson(value: unknown, path?: string): ProtocolVersion {
-    const reader = JsonReader.fromValue(value, path);
+    return ProtocolVersion.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ProtocolVersion {
     return new ProtocolVersion(reader.readInteger(Resources.majorField), reader.readInteger(Resources.minorField));
   }
 

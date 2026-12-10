@@ -50,12 +50,12 @@ export class ProviderModelList {
 
   public static fromJson(value: unknown, path?: string): ProviderModelList {
     const reader = JsonReader.fromValue(value, path);
-    return new ProviderModelList(reader.readObjectArray(Resources.modelsField).map(t => ProviderModel.fromJson(t.toJson(), t.path)),
+    return new ProviderModelList(reader.readObjectArray(Resources.modelsField).map(t => ProviderModel.fromReader(t)),
       Object.isNull(reader.toJson()[Resources.signedInField]) ? null : reader.readBoolean(Resources.signedInField),
       reader.hasField(Resources.emptyField) ? reader.readBoolean(Resources.emptyField) : false,
       reader.hasField(Resources.planNameField) ? reader.readNullableString(Resources.planNameField) : null,
       reader.hasField(Resources.awaitsTurnField) ? reader.readBoolean(Resources.awaitsTurnField) : false,
-      reader.hasField(Resources.modesField) ? reader.readObjectArray(Resources.modesField).map(t => ProviderMode.fromJson(t.toJson(), t.path)) : [],
+      reader.hasField(Resources.modesField) ? reader.readObjectArray(Resources.modesField).map(t => ProviderMode.fromReader(t)) : [],
       reader.hasField(Resources.defaultModeField) ? reader.readNullableString(Resources.defaultModeField) : null,
       reader.hasField(Resources.defaultTakesListedEffortsField) ? reader.readBoolean(Resources.defaultTakesListedEffortsField) : false,
       reader.hasField(Resources.planModeField) ? reader.readNullableString(Resources.planModeField) : null,

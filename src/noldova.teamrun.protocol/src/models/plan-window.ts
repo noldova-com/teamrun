@@ -52,7 +52,10 @@ export class PlanWindow {
   }
 
   public static fromJson(value: unknown, path?: string): PlanWindow {
-    const reader = JsonReader.fromValue(value, path);
+    return PlanWindow.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): PlanWindow {
     return new PlanWindow(reader.readOneOf(Resources.nameField, Object.values(PlanWindowName)), PlanWindow.readNullableNumber(reader, Resources.usedPercentField),
       reader.readNullableString(Resources.resetsAtField), PlanWindow.readNullableNumber(reader, Resources.usedField),
       PlanWindow.readNullableNumber(reader, Resources.allowanceField), reader.readBoolean(Resources.unlimitedField),

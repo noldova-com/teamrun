@@ -30,7 +30,7 @@ export class WaitingMessagesPayload {
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload {
     const reader = JsonReader.fromValue(value, path);
     return new WaitingMessagesPayload(reader.readNonBlankString(Resources.chatIdField),
-      reader.readObjectArray(Resources.messagesField).map(t => WaitingMessage.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.messagesField).map(t => WaitingMessage.fromReader(t)),
       reader.hasField(Resources.hasLaterField) && reader.readBoolean(Resources.hasLaterField));
   }
 

@@ -31,11 +31,14 @@ export class TeammatePlacement {
   }
 
   public static fromJson(value: unknown, path?: string): TeammatePlacement {
-    const reader = JsonReader.fromValue(value, path);
+    return TeammatePlacement.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): TeammatePlacement {
     const parent = reader.readObject(Resources.parentField);
     return new TeammatePlacement(
       reader.readNonBlankString(Resources.teammateIdField),
-      OrganizationParent.fromJson(parent.toJson(), parent.path),
+      OrganizationParent.fromReader(parent),
       reader.readInteger(Resources.orderField));
   }
 

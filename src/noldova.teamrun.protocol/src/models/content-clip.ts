@@ -27,7 +27,10 @@ export class ContentClip {
   }
 
   public static fromJson(value: unknown, path?: string): ContentClip {
-    const reader = JsonReader.fromValue(value, path);
+    return ContentClip.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ContentClip {
     return new ContentClip(reader.readString(Resources.pathField), reader.readInteger(Resources.lengthField));
   }
 

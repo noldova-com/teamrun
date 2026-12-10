@@ -26,7 +26,7 @@ export class ChatFindResult {
 
   public static fromJson(value: unknown, path?: string): ChatFindResult {
     const reader = JsonReader.fromValue(value, path);
-    return new ChatFindResult(reader.readObjectArray(Resources.hitsField).map(t => ChatFindHit.fromJson(t.toJson(), t.path)), reader.readInteger(Resources.totalField));
+    return new ChatFindResult(reader.readObjectArray(Resources.hitsField).map(t => ChatFindHit.fromReader(t)), reader.readInteger(Resources.totalField));
   }
 
   public toJson(): JsonObject {
