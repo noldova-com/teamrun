@@ -1451,6 +1451,8 @@ export declare class Resources {
 
   /** The remote whose host and path name a working folder's repository. */
   public static readonly originRemote: string;
+  /** The host whose origins the GitHub module is asked for an account by repository; any other host keeps the first account. */
+  public static readonly gitHubHost: string;
 
   /**
    * Wraps a background command in the quotes `cmd.exe /s /c` takes away, so the command's own quotes and operators reach
@@ -2578,8 +2580,9 @@ export declare class SharedMcpAccounts implements ISharedMcpAccounts {
   /** Whether a published service is the Git module's `git.repositories`. */
   public static isGitRepositories(service: object): service is IGitRepositories;
   /**
-   * Asks for the account that reaches the working folder's `origin` when the folder has one on a host and path and the GitHub module answers per
-   * repository; else for the first account. An origin that can't be read is logged and leaves the first account.
+   * Asks for the account that reaches the working folder's `origin` when the folder has one on `github.com` with a path and the GitHub module answers per
+   * repository; else for the first account. A folder outside a repository leaves the first account quietly; an origin that can't be read for another
+   * reason is logged and leaves the first account.
    * @param account The account the server signs in with.
    * @param workingDirectory The turn's working directory, or `null`.
    * @returns The token, granted with no expiry; or refused with the GitHub module's reason, or `formatSharedMcpAccountInactive` while it isn't on.

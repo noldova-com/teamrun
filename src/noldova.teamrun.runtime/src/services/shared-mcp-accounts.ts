@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import type { IModuleLog } from "@noldova/desktop.runtime";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
 import { type ISharedMcpAccounts, Resources as CoreResources, SharedMcpAccess } from "@noldova/teamrun.core";
 import type { SharedMcpAccount } from "@noldova/teamrun.protocol";
 
@@ -37,6 +38,14 @@ export class SharedMcpAccounts implements ISharedMcpAccounts {
     return "readRemoteAsync" in service && typeof service.readRemoteAsync === "function";
   }
 
+  private static isOnGitHub(host: string): boolean {
+    return host.toLowerCase() === Resources.gitHubHost;
+  }
+
+  private static isOutsideRepository(error: unknown): boolean {
+    return error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound;
+  }
+
   public async accessAsync(account: SharedMcpAccount, workingDirectory: string | null): Promise<SharedMcpAccess> {
     const access = this.find();
     if (Object.isNull(access))
@@ -56,12 +65,13 @@ export class SharedMcpAccounts implements ISharedMcpAccounts {
   private async repositoryOfAsync(repositories: IGitRepositories, folder: string, signal: AbortSignal): Promise<GitHubRepositoryQuery | null> {
     try {
       const remote = await repositories.readRemoteAsync(folder, Resources.originRemote, signal);
-      return Object.isNull(remote) || Object.isNull(remote.host) || Object.isNull(remote.path)
+      return Object.isNull(remote) || Object.isNull(remote.host) || Object.isNull(remote.path) || !SharedMcpAccounts.isOnGitHub(remote.host)
         ? null
         : new GitHubRepositoryQuery(remote.host, remote.path, folder);
     }
     catch (error) {
-      this.log.write(Resources.formatSharedMcpRemoteUnreadable(CoreResources.formatFailureKind(error)));
+      if (!SharedMcpAccounts.isOutsideRepository(error))
+        this.log.write(Resources.formatSharedMcpRemoteUnreadable(CoreResources.formatFailureKind(error)));
       return null;
     }
   }

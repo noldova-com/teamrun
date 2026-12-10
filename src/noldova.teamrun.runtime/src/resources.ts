@@ -166,6 +166,7 @@ export class Resources {
   public static readonly gitHubAccessService: string = "git-github.access";
   public static readonly gitRepositoriesService: string = "git.repositories";
   public static readonly originRemote: string = "origin";
+  public static readonly gitHubHost: string = "github.com";
   public static readonly appIconEncoding: BufferEncoding = "base64";
   public static readonly mainProcessOnly: string = "Only the person answers this, from TeamRun's window.";
   public static readonly partStopping: string = "TeamRun is stopping, so it starts no rewind or move now.";

@@ -8,7 +8,8 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { IModuleLog } from "@noldova/desktop.runtime";
+import { Failure, FailureCode } from "@noldova/desktop.protocol";
+import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
 import { SharedMcpAccount } from "@noldova/teamrun.protocol";
 import { type GitHubRepositoryQuery, type IGitHubAccess, type IGitHubGrant, type IGitHubRefusal, type IGitRemoteAddress, type IGitRepositories, Resources,
   SharedMcpAccounts } from "@noldova/teamrun.runtime";
@@ -63,8 +64,10 @@ class TwoAccounts implements IGitHubAccess {
     return Promise.resolve(new Grant("gho_first", "octocat"));
   }
 
-  public accessForAsync(repository: GitHubRepositoryQuery): Promise<IGitHubGrant> {
+  public accessForAsync(repository: GitHubRepositoryQuery): Promise<IGitHubGrant | IGitHubRefusal> {
     this.asked.push(`${repository.host} ${repository.path} ${repository.folder}`);
+    if (repository.host !== "github.com")
+      return Promise.resolve(new Refusal("The GitHub module gives other modules access to github.com only; other GitHub servers aren't served yet."));
     return Promise.resolve(repository.path === "noldova-com/second" ? new Grant("gho_second", "hubot") : new Grant("gho_first", "octocat"));
   }
 }
@@ -140,24 +143,30 @@ export class SharedMcpAccountsTests {
     const noHost = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second");
     origins.origin = new RemoteAddress("github.com", null);
     const noPath = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second");
+    origins.origin = new RemoteAddress("dev.azure.com", "noldova/second");
+    const otherHost = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second");
 
-    Assert.areEqual(JSON.stringify(["gho_first", "gho_older", "gho_first", "gho_first", "gho_first"]),
-      JSON.stringify([noGit.token, olderModule.token, noOrigin.token, noHost.token, noPath.token]));
-    Assert.areEqual(JSON.stringify(["first", "first", "first", "first"]), JSON.stringify(access.asked));
-    Assert.areEqual(3, origins.reads.length);
+    Assert.areEqual(JSON.stringify(["gho_first", "gho_older", "gho_first", "gho_first", "gho_first", "gho_first"]),
+      JSON.stringify([noGit.token, olderModule.token, noOrigin.token, noHost.token, noPath.token, otherHost.token]));
+    Assert.areEqual(JSON.stringify(["first", "first", "first", "first", "first"]), JSON.stringify(access.asked));
+    Assert.areEqual(4, origins.reads.length);
     Assert.areEqual(0, log.lines.length);
   }
 
   @TestMethod
-  public async logsAnOriginThatCantBeReadAndAsksForTheFirstAccount(): Promise<void> {
+  public async logsAnOriginThatCantBeReadButNotAFolderOutsideARepositoryAndAsksForTheFirstAccount(): Promise<void> {
     const access = new TwoAccounts();
     const origins = new Origins();
-    origins.failure = new TypeError("The folder isn't in a repository.");
     const log = new RecordingLog();
+    const accounts = new SharedMcpAccounts(() => access, () => origins, log);
 
-    const granted = await new SharedMcpAccounts(() => access, () => origins, log).accessAsync(SharedMcpAccount.GitHub, "/work/elsewhere");
+    origins.failure = new MethodFailureException(new Failure(FailureCode.NotFound, "The folder isn't in a repository."));
+    const outside = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/notes");
+    const quiet = log.lines.length;
+    origins.failure = new TypeError("The remote can't be read.");
+    const granted = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/elsewhere");
 
-    Assert.areEqual("gho_first", granted.token);
+    Assert.areEqual(JSON.stringify(["gho_first", 0, "gho_first"]), JSON.stringify([outside.token, quiet, granted.token]));
     Assert.areEqual(JSON.stringify([Resources.formatSharedMcpRemoteUnreadable("TypeError")]), JSON.stringify(log.lines));
     Assert.areEqual("TeamRun couldn't read the working folder's origin remote (TypeError), so it asks for the first GitHub account.", log.lines[0]);
   }
@@ -182,7 +191,7 @@ export class SharedMcpAccountsTests {
     Assert.isTrue(SharedMcpAccounts.isGitRepositories(new Origins()));
     Assert.isFalse(SharedMcpAccounts.isGitRepositories({ readRemoteAsync: "origin" }));
     Assert.isFalse(SharedMcpAccounts.isGitRepositories({}));
-    Assert.areEqual(JSON.stringify(["git-github.access", "git.repositories", "origin"]),
-      JSON.stringify([Resources.gitHubAccessService, Resources.gitRepositoriesService, Resources.originRemote]));
+    Assert.areEqual(JSON.stringify(["git-github.access", "git.repositories", "origin", "github.com"]),
+      JSON.stringify([Resources.gitHubAccessService, Resources.gitRepositoriesService, Resources.originRemote, Resources.gitHubHost]));
   }
 }
