@@ -7,11 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, MessageDetail, MessageSendResult } from "@noldova/teamrun.protocol";
+import { MessageSendResult } from "@noldova/teamrun.protocol";
 
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { SentMessage } from "../../../src/app/models/sent-message";
-import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
 
 describe("SentMessage", () => {
@@ -55,18 +54,15 @@ describe("SentMessage", () => {
   it("reads nothing from another tool, a send whose input wasn't kept, or a step with no payload", () => {
     expect([SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_list_chats", sendInput), null)),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", null), null)),
-      SentMessage.of(new ActivityEntry(new MessageDetail(0, DetailKind.Note, "Note", null, SampleData.timestamp), null)),
-      SentMessage.of(new ActivityEntry(new MessageDetail(0, DetailKind.Note, "Note", ["list"], SampleData.timestamp), null))])
+      SentMessage.of(new ActivityEntry(SendSteps.note(null), null)),
+      SentMessage.of(new ActivityEntry(SendSteps.note(["list"]), null))])
       .toEqual([null, null, null, null]);
   });
 
   it("reads nothing from a step with no served tool, a served input that isn't an object, or an input with no text", () => {
-    const note = (payload: Readonly<Record<string, string | Readonly<Record<string, string>>>>): ActivityEntry =>
-      new ActivityEntry(new MessageDetail(0, DetailKind.Note, "Note", payload, SampleData.timestamp), null);
-
-    expect([SentMessage.of(note({ servedInput: sendInput })),
-      SentMessage.of(note({ servedTool: "teamrun_send_message", servedInput: "text" })),
-      SentMessage.of(note({ servedTool: "teamrun_send_message", servedInput: { chat_id: "c1" } }))])
+    expect([SentMessage.of(new ActivityEntry(SendSteps.note({ servedInput: sendInput }), null)),
+      SentMessage.of(new ActivityEntry(SendSteps.note({ servedTool: "teamrun_send_message", servedInput: "text" }), null)),
+      SentMessage.of(new ActivityEntry(SendSteps.note({ servedTool: "teamrun_send_message", servedInput: { chat_id: "c1" } }), null))])
       .toEqual([null, null, null]);
   });
 

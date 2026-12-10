@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageSendResult, MessageStatus, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { SampleData } from "./sample-data.fixture";
@@ -23,6 +24,10 @@ export class SendSteps {
     const served = Object.isNull(input) ? { servedTool: tool } : { servedTool: tool, servedInput: input };
     return new MessageDetail(sequence, DetailKind.Note, `mcp__teamrun__${tool}`, { tool: `mcp__teamrun__${tool}`, toolUseId: `tu-${sequence}`, ...served },
       SampleData.timestamp);
+  }
+
+  public static note(payload: JsonValue): MessageDetail {
+    return new MessageDetail(0, DetailKind.Note, "Note", payload, SampleData.timestamp);
   }
 
   public static answer(sequence: number, callSequence: number, text: string): MessageDetail {
