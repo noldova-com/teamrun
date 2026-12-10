@@ -925,7 +925,7 @@ export class Resources {
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
   public static readonly wentAheadSource: string = "wentAhead";
-  public static readonly wentAheadNote: string = "Waiting for your answer, and later replies went ahead.";
+  public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";

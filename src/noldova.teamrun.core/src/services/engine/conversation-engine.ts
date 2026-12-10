@@ -1032,7 +1032,10 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
         if (Object.isUndefined(item)) {
           if (asking.size === 0)
             break;
-          await Promise.race(asking.values());
+          const joined = Promise.withResolvers<void>();
+          this.state.groupJoins.set(work, joined.resolve);
+          await Promise.race([...asking.values(), joined.promise]);
+          this.state.groupJoins.delete(work);
           continue;
         }
         for (const waiting of [...asking.keys()].filter(t => !told.has(t))) {

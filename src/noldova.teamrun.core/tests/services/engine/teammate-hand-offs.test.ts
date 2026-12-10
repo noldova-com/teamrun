@@ -33,6 +33,7 @@ import {
   MessageIdParams,
   MessageListParams,
   MessageSendParams,
+  type MessageSendResult,
   MessageStatus,
   OrganizationChat,
   OrganizationParent,
@@ -855,6 +856,77 @@ export class TeammateHandOffsTests {
     Assert.isNotNull(second);
     Assert.areEqual(MessageStatus.Completed, first.status);
     Assert.areEqual(MessageStatus.Completed, second.status);
+  }
+
+  @TestMethod
+  public async startsWorkThatJoinsTheChatAfterTheRepliesThatWentAheadEndedWhileAReplyStillWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const conversation = await host.createConversationAsync(project);
+    const ops = await host.createConversationAsync(project, "Ops");
+    const [alice, bob, carol] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Carol");
+    Assert.isDefined(alice);
+    Assert.isDefined(bob);
+    Assert.isDefined(carol);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice @Bob go", null, null, [], [alice.id, bob.id]));
+    const [aliceReply, bobReply] = sent.replies;
+    Assert.isDefined(aliceReply);
+    Assert.isDefined(bobReply);
+    await host.until("Alice's ask", async () => (await host.approvals.listPendingAsync(aliceReply.id)).length === 1, host.runs());
+    host.adapter.approvalAsk = null;
+    await host.until("Bob's reply", async () => (await host.messages.findAsync(bobReply.id))?.status === MessageStatus.Completed, host.runs());
+    const joined: MessageSendResult[] = [];
+    host.adapter.holdTurn = async request => {
+      if (request.instructions?.startsWith("Carol's role") === true && joined.length === 0)
+        joined.push(await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob again", null, null, [], [bob.id], null,
+          SenderEnvironment.read(request.environment), false)));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(ops.id, "@Carol ask Bob", null, null, [], [carol.id]));
+    await host.until("the joined send's reply while Alice's ask waits", async () => {
+      const [reply] = joined.at(0)?.replies ?? [];
+      return !Object.isUndefined(reply) && (await host.messages.findAsync(reply.id))?.status === MessageStatus.Completed;
+    }, host.runs());
+
+    Assert.areEqual(MessageStatus.AwaitingApproval, (await host.messages.findAsync(aliceReply.id))?.status);
+    const [ask] = await host.approvals.listPendingAsync(aliceReply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(aliceReply.id))?.status);
+  }
+
+  @TestMethod
+  public async showsATeammateWhoseReplyWentAheadTheWaitingReplyAsItEndedInItsNextPrompt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const [alice, carol, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Carol", "Bob");
+    Assert.isDefined(alice);
+    Assert.isDefined(carol);
+    Assert.isDefined(bob);
+    host.adapter.turnTexts = [["Alice ran the tests"], ["Carol checked the docs"], ["Bob done"], ["Bob again"]];
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice @Carol @Bob go", null, null, [], [alice.id, carol.id, bob.id]));
+    const [aliceReply, , bobReply] = sent.replies;
+    Assert.isDefined(aliceReply);
+    Assert.isDefined(bobReply);
+    await host.until("Alice's ask", async () => (await host.approvals.listPendingAsync(aliceReply.id)).length === 1, host.runs());
+    host.adapter.approvalAsk = null;
+    await host.until("Bob's reply", async () => (await host.messages.findAsync(bobReply.id))?.status === MessageStatus.Completed, host.runs());
+    const [ask] = await host.approvals.listPendingAsync(aliceReply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob next", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+
+    const next = host.adapter.requests.at(-1);
+    Assert.isDefined(next);
+    Assert.isNotNull(next.resumeNativeSessionId);
+    Assert.areEqual(JSON.stringify([true, false]),
+      JSON.stringify([next.prompt.includes("Alice ran the tests"), next.prompt.includes("Carol checked the docs")]));
   }
 
   @TestMethod

@@ -47,6 +47,7 @@ export class ParticipantContext {
     let before = reply.sequence;
     let omitted = false;
     let done = false;
+    let seenAt: string | null = null;
     while (!done) {
       const page = await this.messages.pageAsync(new MessagePageParams(reply.conversationId, before, null, Resources.contextPageSize));
       await this.addTitlesAsync(titles, page.messages);
@@ -55,11 +56,19 @@ export class ParticipantContext {
           done = true;
           break;
         }
-        if (!Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)) {
+        if (!Object.isNull(seenAt)) {
+          if (message.author === MessageAuthor.User && Object.isNull(message.sender)) {
+            done = true;
+            break;
+          }
+          if (!Object.isNull(message.endedAt) && message.endedAt <= seenAt)
+            continue;
+        }
+        else if (!Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)) {
           for (const sequence of steered.get(message.id) ?? [])
             lines.delete(sequence);
-          done = true;
-          break;
+          seenAt = message.startedAt ?? message.createdAt;
+          continue;
         }
         const into = ParticipantContext.steeredIntoOf(message);
         if (!Object.isNull(into))
