@@ -587,6 +587,11 @@ export class Resources {
   };
   public static readonly permissionWaitMilliseconds: number = 300_000;
   public static readonly secretDetailValue: string = "hidden";
+  public static readonly windowsLineBreak: RegExp = /\r\n/gu;
+  public static readonly lineBreak: string = "\n";
+  public static readonly unseenCharacters: RegExp =
+    /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+  public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
   public static readonly approvalIdAttribute: string = "data-nol-teamrun-approval";
@@ -2117,6 +2122,10 @@ export class Resources {
 
   public static formatStopSubAgent(description: string): string {
     return `${Resources.stopSubAgentLabel} ${description}`;
+  }
+
+  public static formatUnseenCharacter(codePoint: number): string {
+    return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
   }
 
   public static formatPermissionDetail(label: string, value: string | null): string {

@@ -6,7 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export interface ISharedMcpChallenge {
-  readonly resourceMetadataUrl: string | null;
-  readonly scope: string | null;
+export class SignOutFailure {
+  public readonly error: unknown;
+
+  public constructor(error: unknown) {
+    this.error = error;
+  }
 }

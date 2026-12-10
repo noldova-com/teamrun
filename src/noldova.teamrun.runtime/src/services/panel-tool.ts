@@ -16,8 +16,9 @@ import {
   ToolResult
 } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { type IWindowsService, RequestDispatcher, Resources as CoreResources } from "@noldova/teamrun.core";
-import { ErrorCode, type PanelName } from "@noldova/teamrun.protocol";
+import { ErrorCode, PanelName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
@@ -35,11 +36,11 @@ export class PanelTool implements IToolHandler {
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
-    const panel = call.arguments[Resources.panelArgument] as PanelName;
+    const panel = JsonReader.fromValue(call.arguments).readOneOf(Resources.panelArgument, Object.values(PanelName));
     const chatId = call.arguments[Resources.chatIdArgument];
     const conversationId = typeof chatId === "string" ? chatId : null;
     try {
-      await this.windows.requestAsync(panel, conversationId, this.open, call.scope.split(CoreResources.toolScopeSeparator)[0]!, call.signal);
+      await this.windows.requestAsync(panel, conversationId, this.open, call.scope.split(CoreResources.toolScopeSeparator, 1).join(String.empty), call.signal);
       return new ToolResult([ToolContent.fromText(Resources.formatPanelAnswer(panel, conversationId, this.open), null)]);
     }
     catch (error) {

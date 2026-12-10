@@ -147,6 +147,23 @@ describe("ApprovalPermission", () => {
       ["deny", PermissionEffect.Deny, PermissionScope.Once]]);
   });
 
+  it("shows each control and bidirectional control character in a detail's value escaped, keeping its line breaks and backslashes", () => {
+    const value = ["git commit -m \"a", "\tb\"", String.fromCodePoint(0x202e), "exe.txt", String.fromCodePoint(0x2066), "C:\\x\r\n2nd", String.fromCodePoint(0), "\n3rd",
+      String.fromCodePoint(0xe0041), String.fromCodePoint(0x200f)].join(String.empty);
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Command", PermissionDetailKind.Code, value)]), "Alice", null, "Codex");
+
+    expect(request.details).toBe("Command: git commit -m \"a\\tb\"\\u{202E}exe.txt\\u{2066}C:\\x\n2nd\\u{0000}\n3rd\\u{E0041}\\u{200F}");
+  });
+
+  it("escapes a lone carriage return, the line and paragraph separators and next line in every kind of detail, and shows visible text outside ASCII as it is", () => {
+    const visible = "café שלום مرحبا 🙂 👍🏽";
+    const separated = ["a", "\r", "b", String.fromCodePoint(0x2028), "c", String.fromCodePoint(0x2029), "d", String.fromCodePoint(0x85), "e"].join(String.empty);
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Chat", PermissionDetailKind.Text, separated),
+      new PermissionDetail("Command", PermissionDetailKind.Code, visible)]), "Alice", null, "Codex");
+
+    expect(request.details).toBe(`Chat: a\\rb\\u{2028}c\\u{2029}d\\u{0085}e\nCommand: ${visible}`);
+  });
+
   it("marks a high-risk permission request by its risk alone, with no description line, and shows no details when it has none", () => {
     const requests = [RequestRisk.Low, RequestRisk.High].map(t => ApprovalPermission.toRequest(permission(t, []), "Alice", null, "Codex"));
 

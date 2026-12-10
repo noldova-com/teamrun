@@ -349,7 +349,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction);
-    this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction);
+    this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
+      readTurnLimit);
   }
 
   public get activeRunCount(): number {
@@ -1191,7 +1192,12 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
           .filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === conversationId)) {
           if (!await this.watchedEndedAsync(wake, transaction))
             continue;
-          await this.wakes.updateAsync(wake.settled(ChatWakeState.Ready, await this.wakeTextOfAsync(wake, work, transaction), wake.hop, turns,
+          const wakeTurns = Math.max(turns, wake.turnsSoFar);
+          if (wake.continued.length > 0 && await this.sentToAskerAsync(wake, transaction)) {
+            await this.wakes.updateAsync(wake.settled(ChatWakeState.Delivered, Resources.wakeSentByItself, wake.hop, wakeTurns), transaction);
+            continue;
+          }
+          await this.wakes.updateAsync(wake.settled(ChatWakeState.Ready, await this.wakeTextOfAsync(wake, work, transaction), wake.hop, wakeTurns,
             await this.wakeViewOfAsync(wake, null, transaction)), transaction);
           ready.push(wake);
         }
@@ -1201,6 +1207,16 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
         await this.sendWakesAsync(wake.chatId);
       await this.sendWakesAsync(conversationId);
     });
+  }
+
+  private async sentToAskerAsync(wake: ChatWake, transaction: SqlTransaction): Promise<boolean> {
+    const sent = (await this.messages.listOutlinesAsync(wake.chatId, null, transaction)).filter(t => t.sender?.chatId === wake.watchedChatId);
+    for (const id of wake.watchedIds) {
+      const reply = await this.messages.findAsync(id, transaction);
+      if (!Object.isNull(reply) && sent.some(t => t.sender?.teammateId === reply.teammateId && t.createdAt >= reply.createdAt))
+        return true;
+    }
+    return false;
   }
 
   private async watchedEndedAsync(wake: ChatWake, transaction: SqlTransaction): Promise<boolean> {

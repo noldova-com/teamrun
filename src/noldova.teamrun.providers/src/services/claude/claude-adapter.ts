@@ -433,8 +433,12 @@ export class ClaudeAdapter implements IProviderAdapter {
   private async readBeforeStartAsync(shutdowns: number = this.shutdowns): Promise<NodeJS.ProcessEnv> {
     const environment = await this.runner.readEnvironmentAsync(this.baseEnvironment);
     if (shutdowns !== this.shutdowns)
-      throw new ProviderStoppedException(Resources.formatStoppedForShutdown(this.descriptor.displayName));
+      throw this.stoppedForShutdown();
     return environment;
+  }
+
+  private stoppedForShutdown(): ProviderStoppedException {
+    return new ProviderStoppedException(Resources.formatStoppedForShutdown(this.descriptor.displayName));
   }
 
   private originOf(provider: Provider | null): ProcessOrigin {
@@ -590,6 +594,10 @@ export class ClaudeAdapter implements IProviderAdapter {
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)) };
     const trusted = !request.isolated && await this.trustsAsync(request);
     const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
+    if (shutdowns !== this.shutdowns) {
+      chat.close();
+      throw this.stoppedForShutdown();
+    }
     const query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory),
       this.originOf(request.provider));
     chat.attach(query, ClaudeAdapter.startModeOf(request));
