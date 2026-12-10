@@ -24,6 +24,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Fixed
 
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
+- **Codex and Pi:** a Codex app-server or Pi that writes a message over 16 MiB is stopped with that reason, as an ACP agent is, so it no longer grows TeamRun's memory without end, and Pi no longer copies all it has buffered on every chunk (#60).
 
 ## 0.0.19
 

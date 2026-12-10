@@ -126,6 +126,22 @@ export class PiRpcClientTests {
   }
 
   @TestMethod
+  public async failsWhatItWaitsForAndEndsAPiWhoseLineOutgrowsTheMessageSizeLimit(): Promise<void> {
+    using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "oversize" });
+    const client = host.createClient();
+
+    client.start(null);
+    const waiting = Assert.throwsAsync(() => client.request("never", {}, 20000), PiRpcException);
+    await client.request("prompt", { message: "Go" }, 5000);
+    const failure = await waiting;
+    await client.waitForExit();
+    const refused = await Assert.throwsAsync(() => client.request("get_state", {}, 5000), PiRpcException);
+
+    Assert.areEqual(Resources.piMessageTooLarge, failure.message);
+    Assert.areEqual(Resources.formatPiNotRunning("get_state"), refused.message);
+  }
+
+  @TestMethod
   public async endsAPiThatOutlivesTheGraceAfterItsInputClosesAndWritesNothingOnceInputHasClosed(): Promise<void> {
     using host = new PiTestHost({ TEAMRUN_FAKE_PI_STAY: "1" });
     const client = host.createClient(["--mode", "rpc"], 50);

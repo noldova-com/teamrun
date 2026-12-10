@@ -439,6 +439,18 @@ export class AppServerClientTests {
   }
 
   @TestMethod
+  public async failsAndEndsAnAppServerWhoseLineOutgrowsTheMessageSizeLimit(): Promise<void> {
+    using host = new CodexTestHost();
+    const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "oversize" });
+
+    const failure = await Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
+    await client.waitForExit();
+
+    Assert.areEqual(Resources.appServerMessageTooLarge, failure.message);
+    Assert.isFalse(client.isAlive);
+  }
+
+  @TestMethod
   public async reportsInitializationFailures(): Promise<void> {
     using host = new CodexTestHost();
     const refusing = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "fail" });

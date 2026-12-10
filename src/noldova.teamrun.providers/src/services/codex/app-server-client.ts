@@ -123,7 +123,7 @@ export class AppServerClient {
     });
     child.on(Resources.errorEvent, (error: Error) => this.handleSpawnError(error));
     child.stdout.setEncoding(Resources.utf8Encoding);
-    child.stdout.on(Resources.dataEvent, (chunk: string) => this.receive(chunk));
+    child.stdout.on(Resources.dataEvent, (chunk: string) => this.receive(child, chunk));
     child.stderr.setEncoding(Resources.utf8Encoding);
     child.stderr.on(Resources.dataEvent, (chunk: string) => this.stderrTail.push(chunk));
 
@@ -191,8 +191,17 @@ export class AppServerClient {
       this.child.stdin.write(`${JSON.stringify(message)}${Resources.lineSeparator}`);
   }
 
-  private receive(chunk: string): void {
+  private receive(child: StartedProcess, chunk: string): void {
+    if (this.exited)
+      return;
     this.buffer += chunk;
+    if (this.buffer.length > Resources.rpcMaximumBufferedCharacters) {
+      this.buffer = String.empty;
+      this.exited = true;
+      this.failPending(new AppServerUnavailableException(Resources.appServerMessageTooLarge));
+      void child.stopAsync().catch(() => undefined);
+      return;
+    }
     if (!chunk.includes(Resources.lineSeparator))
       return;
     let index = this.buffer.indexOf(Resources.lineSeparator);

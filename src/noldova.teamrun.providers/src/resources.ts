@@ -330,7 +330,6 @@ export class Resources {
   public static readonly inputField: string = "input";
   public static readonly roleField: string = "role";
   public static readonly providerField: string = "provider";
-  public static readonly lineFeedByte: number = 0x0a;
   public static readonly maximumToolOutputLength: number = 4000;
   public static readonly piCompactTimeout: number = 600_000;
   public static readonly piNotFound: string = "TeamRun can't find Pi's pi command. Install Pi with curl -fsSL https://pi.dev/install.sh | sh, or on Windows with npm i -g @earendil-works/pi-coding-agent, then check again.";
@@ -340,6 +339,7 @@ export class Resources {
   public static readonly piCompacted: string = "Pi compacted its context.";
   public static readonly piForkCancelled: string = "A Pi extension cancelled the fork.";
   public static readonly piAlreadyStarted: string = "Pi has already started.";
+  public static readonly piMessageTooLarge: string = "Pi exceeded the message size limit.";
   public static readonly copilotSignInCommand: string = "copilot login";
   public static readonly copilotToolCommand: string = "copilot";
   public static readonly copilotExcludedEnvironment: RegExp = /^(?:GROK|XAI|CODEX|CLAUDE|ANTHROPIC|OPENAI|GEMINI|GOOGLE|AWS|AZURE)(?:_|$)|^COPILOT_(?:ALLOW_ALL|HOME)$/i;
@@ -693,6 +693,7 @@ export class Resources {
   public static readonly acpJsonRpcVersion: string = "2.0";
   public static readonly acpMaximumPending: number = 128;
   public static readonly acpMaximumBufferedCharacters: number = 16 * 1024 * 1024;
+  public static readonly rpcMaximumBufferedCharacters: number = 16 * 1024 * 1024;
   public static readonly acpKillWait: number = 5000;
   public static readonly acpAlreadyStarted: string = "The ACP client is already started.";
   public static readonly acpDisconnected: string = "The ACP agent connection is closed.";
@@ -2672,6 +2673,7 @@ export class Resources {
   public static readonly codexNotFound: string = "The Codex CLI was not found. Install it with `npm install -g @openai/codex` and sign in once with `codex login`.";
   public static readonly claudeNotFound: string = "The Claude Code executable was not found. Install Claude Code and sign in once with `claude auth login`.";
   public static readonly appServerAlreadyStarted: string = "The Codex app-server was already started.";
+  public static readonly appServerMessageTooLarge: string = "The Codex app-server exceeded the message size limit.";
   public static readonly appServerNoRequestHandler: string = "TeamRun has no handler for server requests.";
   public static readonly appServerExitedDuringTurn: string = "The Codex app-server exited during the turn.";
   public static readonly codexUnifiedExecFailure: string = "Failed to create unified exec process:";

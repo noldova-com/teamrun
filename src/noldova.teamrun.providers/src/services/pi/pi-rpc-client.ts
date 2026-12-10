@@ -29,7 +29,7 @@ export class PiRpcClient {
   private readonly exit: PromiseWithResolvers<ProcessExit> = Promise.withResolvers<ProcessExit>();
   private eventHandler: ((event: JsonReader) => Promise<void> | void) | null = null;
   private child: StartedProcess | null = null;
-  private buffer: Buffer = Buffer.alloc(0);
+  private buffer: string = String.empty;
   private nextId: number = 1;
   private handlerFailures: number = 0;
   private exited: boolean = false;
@@ -67,7 +67,8 @@ export class PiRpcClient {
     this.child = child;
     child.on(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => this.handleExit(new ProcessExit(code, signal)));
     child.on(Resources.errorEvent, (error: Error) => this.fail(new PiRpcException(error.message)));
-    child.stdout.on(Resources.dataEvent, (chunk: Buffer) => this.receive(chunk));
+    child.stdout.setEncoding(Resources.utf8Encoding);
+    child.stdout.on(Resources.dataEvent, (chunk: string) => this.receive(child, chunk));
     child.stderr.setEncoding(Resources.utf8Encoding);
     child.stderr.on(Resources.dataEvent, (chunk: string) => this.stderrTail.push(chunk));
   }
@@ -111,15 +112,25 @@ export class PiRpcClient {
       await child.stopAsync();
   }
 
-  private receive(chunk: Buffer): void {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
-    let index = this.buffer.indexOf(Resources.lineFeedByte);
+  private receive(child: StartedProcess, chunk: string): void {
+    if (this.exited)
+      return;
+    this.buffer += chunk;
+    if (this.buffer.length > Resources.rpcMaximumBufferedCharacters) {
+      this.buffer = String.empty;
+      this.fail(new PiRpcException(Resources.piMessageTooLarge));
+      void child.stopAsync().catch(() => undefined);
+      return;
+    }
+    if (!chunk.includes(Resources.lineSeparator))
+      return;
+    let index = this.buffer.indexOf(Resources.lineSeparator);
     while (index >= 0) {
-      const line = this.buffer.subarray(0, index).toString(Resources.utf8Encoding).replace(Resources.trailingCarriageReturnPattern, String.empty);
-      this.buffer = this.buffer.subarray(index + 1);
+      const line = this.buffer.slice(0, index).replace(Resources.trailingCarriageReturnPattern, String.empty);
+      this.buffer = this.buffer.slice(index + 1);
       if (!String.isNullOrWhitespace(line))
         this.receiveLine(line);
-      index = this.buffer.indexOf(Resources.lineFeedByte);
+      index = this.buffer.indexOf(Resources.lineSeparator);
     }
   }
 

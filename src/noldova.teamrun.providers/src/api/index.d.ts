@@ -3637,6 +3637,7 @@ export declare class Resources {
   public static readonly acpJsonRpcVersion: string;
   public static readonly acpMaximumPending: number;
   public static readonly acpMaximumBufferedCharacters: number;
+  public static readonly rpcMaximumBufferedCharacters: number;
   public static readonly acpKillWait: number;
   public static readonly acpAlreadyStarted: string;
   public static readonly acpDisconnected: string;
@@ -6206,7 +6207,6 @@ export declare class Resources {
   public static readonly inputField: string;
   public static readonly roleField: string;
   public static readonly providerField: string;
-  public static readonly lineFeedByte: number;
   public static readonly maximumToolOutputLength: number;
   public static readonly piCompactTimeout: number;
   public static readonly piNotFound: string;
@@ -6216,6 +6216,7 @@ export declare class Resources {
   public static readonly piCompacted: string;
   public static readonly piForkCancelled: string;
   public static readonly piAlreadyStarted: string;
+  public static readonly piMessageTooLarge: string;
   public static readonly copilotMcpConfigFile: string;
   public static readonly copilotMcpServersField: string;
   public static readonly missingFileCode: string;
@@ -6307,6 +6308,7 @@ export declare class Resources {
   public static readonly codexLoginStatusArguments: readonly string[];
   public static readonly claudeNotFound: string;
   public static readonly appServerAlreadyStarted: string;
+  public static readonly appServerMessageTooLarge: string;
   public static readonly appServerNoRequestHandler: string;
   public static readonly appServerExitedDuringTurn: string;
   /**

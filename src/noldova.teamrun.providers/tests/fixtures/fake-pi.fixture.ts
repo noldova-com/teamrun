@@ -237,6 +237,10 @@ export class FakePi {
         process.stderr.write("Pi crashed");
         process.stdout.write("", () => process.exit(3));
         return;
+      case "oversize":
+        process.stdout.write("x".repeat(17 * 1024 * 1024));
+        this.holding = true;
+        return;
       case "approval":
       case "approval-held":
       case "approved-tool":
