@@ -112,6 +112,7 @@ export class Resources {
   public static readonly dataSourceName: string = "teamrun";
   public static readonly databaseFileExtension: string = ".sqlite";
   public static readonly foreignKeysStatement: string = "PRAGMA foreign_keys = ON";
+  public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
   public static readonly migrationIdSeparator: string = "_";

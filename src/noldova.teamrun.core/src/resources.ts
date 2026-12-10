@@ -370,6 +370,11 @@ export class Resources {
   public static readonly idParameterName: string = "id";
   public static readonly appParameterName: string = "app";
   public static readonly nameParameterName: string = "name";
+  public static readonly maskedSecret: string = "••••••••";
+  public static readonly browserTypeTool: string = "browser_type";
+  public static readonly browserElementField: string = "element";
+  public static readonly browserIsSecretField: string = "isSecret";
+  public static readonly browserTextField: string = "text";
   public static readonly reasonParameterName: string = "reason";
   public static readonly shortParameterName: string = "short";
   public static readonly iconParameterName: string = "icon";
