@@ -87,6 +87,7 @@ import { KeyedImage } from "../../models/keyed-image";
 import { KeyedMissingImage } from "../../models/keyed-missing-image";
 import { MarkdownImageSource } from "../../models/markdown-image-source";
 import { MessageControlState } from "../../models/message-control-state";
+import { OrganizationPlace } from "../../models/organization-place";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyFold } from "../../models/reply-fold";
 import { ReplyFoldSource } from "../../models/reply-fold-source";
@@ -111,6 +112,7 @@ import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
 import { GitHubReferenceSource } from "../../services/github-reference-source";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
+import { OrganizationCatalog } from "../../services/organization-catalog";
 import { PaintPacerService } from "../../services/paint-pacer.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
@@ -147,6 +149,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
   private readonly clock: ClockService = inject(ClockService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
@@ -442,7 +445,11 @@ export class HistoryMessageComponent implements OnInit {
     if (sender.outside)
       return Resources.outsideSenderLine;
     const chat = this.senderChat();
-    return Object.isNull(chat) ? Resources.senderChatGone : Resources.formatSenderChat(chat.title);
+    if (Object.isNull(chat))
+      return Resources.senderChatGone;
+    const place = OrganizationPlace.of(chat, Object.isNull(sender.teammateId) ? [] : [sender.teammateId],
+      this.organizations.organizations());
+    return Object.isNull(place) ? Resources.formatSenderChat(chat.title) : Resources.formatOrganizationPlace(place);
   });
   protected readonly senderChat: Signal<Chat | null> = computed(() => {
     const sender = this.message().sender;

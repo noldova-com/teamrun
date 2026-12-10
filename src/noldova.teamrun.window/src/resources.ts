@@ -2247,6 +2247,10 @@ export class Resources {
     return `in ${title}`;
   }
 
+  public static formatOrganizationPlace(place: string): string {
+    return `· ${place}`;
+  }
+
   public static formatSentToggleLabel(title: string | null): string {
     return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.sentToggleChatGone : `to ${title}`}`;
   }
