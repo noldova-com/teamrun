@@ -97,6 +97,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
+import { HeaderLook } from "../../../fixtures/header-look.fixture";
 import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
@@ -5203,20 +5204,14 @@ describe("HistoryMessageComponent", () => {
     it("draws a chat's wake's header as a sent message's: the names, the chat's link one header gap on, then the chevron, in the header's size and colours", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
-      const look = (name: string, link: string, chevron: string): (string | number)[] => {
-        const [shownName, shownLink, shownChevron] = [name, link, chevron].map(t => one(t));
-        const style = (view: HTMLElement): CSSStyleDeclaration => getComputedStyle(view);
-        return [Math.round(shownLink.getBoundingClientRect().left - shownName.getBoundingClientRect().right), style(shownName).fontSize, style(shownName).color,
-          style(shownLink).fontSize, style(shownLink).color, style(shownChevron).color];
-      };
-      const sent = look(".nol-message-author", ".sender-chat", ".sender-toggle");
+      const sent = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Received.", { source: "wakeReceived", wakeChatId: "c1", wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Done." }] }),
         detail(1, DetailKind.Text, "Thanks.")
       ]));
 
-      expect(look(".wake-toggle", ".wake-chat", ".wake-chevron")).toEqual(sent);
+      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(sent);
     });
 
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {
