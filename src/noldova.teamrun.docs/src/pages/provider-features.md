@@ -36,7 +36,7 @@ The tables below have every ability: read down your provider's column.
 | Run and stop a turn | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Resume a chat | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Rewind within the provider's session | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Works | Can't | Can't |
-| Compact the context | Works | Works | Works | Works | Works | Can't | Can't | Can't | Works | Not checked yet | Works |
+| Compact the context | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Not checked yet | Works |
 | Images in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Files in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Steer a message into a running turn | Works | Can't | Works | Can't | Can't | Can't | Not checked yet | Can't | Works | Can't | Can't |
@@ -78,7 +78,7 @@ Commands you type in the composer starting with `/`.
 
 | Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| /compact | Works | Works | Works | Works | Works | Can't | Can't | Can't | Works | Not checked yet | Works |
+| /compact | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Not checked yet | Works |
 | Commands the provider lists | Can't | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Other built-in commands | Works | Works | Works | Works | Works | Not checked yet | Can't | Works | Can't | Not checked yet | Works |
 | Custom commands, prompts and skills | Can't | Works | Works | Not checked yet | Works | Not checked yet | Can't | Can't | Works | Not checked yet | Works |
@@ -118,7 +118,8 @@ Commands you type in the composer starting with `/`.
 
 **fx**
 
-- No rewind, no compaction, no plan-limit meters, no rows for its sub-agents and no stopping a background command: fx's connection offers none of them.
+- No rewind, no plan-limit meters, no rows for its sub-agents and no stopping a background command: fx's connection offers none of them.
+- It compacts on its own when a request reaches 80% of the context, and `/compact` compacts at once, with fx saying so in its reply.
 - No read-only mode: every fx mode keeps every tool.
 - It can't ask you questions: fx runs a TeamRun turn as not interactive.
 - No plan checklist and no generated images: fx sends only text and tool calls.
@@ -127,7 +128,8 @@ Commands you type in the composer starting with `/`.
 
 **Antigravity**
 
-- No rewind or compaction: its server offers neither.
+- No rewind: its server offers none.
+- It compacts on its own near the model's context limit, and `/compact` compacts at once.
 - No plan mode: its `/plan` is a command, not a mode, and doesn't wait for your approval.
 - No plan checklist: its server sends none.
 - No shared MCP servers: Antigravity keeps their values in its own session store.

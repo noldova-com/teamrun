@@ -61,6 +61,8 @@ export class FxAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean = false;
   public readonly fallbackModels: readonly string[] = [];
   public readonly compacts: boolean = false;
+  public readonly compactsIfListed: boolean = true;
+  public readonly reportsCompactionInReply: boolean = true;
   public readonly sharedServerTransports: readonly SharedMcpTransport[] = [];
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;

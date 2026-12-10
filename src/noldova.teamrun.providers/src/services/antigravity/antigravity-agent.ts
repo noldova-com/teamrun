@@ -61,6 +61,7 @@ export class AntigravityAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean = false;
   public readonly fallbackModels: readonly string[] = [];
   public readonly compacts: boolean = false;
+  public readonly compactsIfListed: boolean = true;
   public readonly sharedServerTransports: readonly SharedMcpTransport[] = [];
   public readonly sharedServerRefusal: SharedMcpRefusal | null = new SharedMcpRefusal(Resources.antigravitySharedServersKept,
     Resources.antigravitySharedServersKeptShort);

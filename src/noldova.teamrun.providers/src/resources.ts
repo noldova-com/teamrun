@@ -2760,9 +2760,9 @@ export class Resources {
   public static readonly grokCompactAbility: string = "/compact, listed and sent alone";
   public static readonly opencodeCompactAbility: string = "/compact runs summarize";
   public static readonly cursorCompactAbility: string = "it has no compact command; asking for one only makes the model write a summary";
-  public static readonly antigravityCompactAbility: string = "it has no compact command; one sent alone just gets an answer, and the context meter keeps rising";
+  public static readonly antigravityCompactAbility: string = "when it lists /compact; it also compacts on its own near the context limit";
   public static readonly piCompactAbility: string = "compact";
-  public static readonly fxCompactAbility: string = "it has no compact command";
+  public static readonly fxCompactAbility: string = "when it lists /compact, saying so in its reply; it also compacts on its own at 80% of the context";
   public static readonly fxCommandsAbility: string = "it lists no commands";
   public static readonly acpAgentCompactAbility: string = "when it lists /compact and reports the compaction";
   public static readonly copilotImagesAbility: string = "when offered";
