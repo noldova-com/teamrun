@@ -16,6 +16,7 @@ import type { IParseDiagnostic } from "./interfaces/i-parse-diagnostic.ts";
 import type { IPreBundleFile } from "./interfaces/i-pre-bundle-file.ts";
 import type { IVitestLogger } from "./interfaces/i-vitest-logger.ts";
 import type { IVitestPluginContext } from "./interfaces/i-vitest-plugin-context.ts";
+import { PreBundleException } from "./pre-bundle.exception.ts";
 
 export class PreBundleCheck {
   private static readonly NAME: string = "noldova-pre-bundle-check";
@@ -86,7 +87,8 @@ export class PreBundleCheck {
     for (const file of scripts) {
       const error = this.parse(file.name, file.bytes.toString(PreBundleCheck.TEXT_ENCODING)).find(t => t.severity === PreBundleCheck.ERROR);
       if (!Object.isUndefined(error))
-        throw new Error(`Vite's pre-bundled ${path.join(folder, file.name)} doesn't parse: ${error.message}. Each pre-bundled file's size and SHA-256, as the browser's first request for one found them, are in ${this.record}.`);
+        throw new PreBundleException(`Vite's pre-bundled ${path.join(folder, file.name)} doesn't parse: ${error.message}. `
+          + `Each pre-bundled file's size and SHA-256, as the browser's first request for one found them, are in ${this.record}.`);
     }
     this.logger?.log(`The pre-bundle check read ${files.length} files in ${folder}, and its ${scripts.length} scripts parse.`);
   }
