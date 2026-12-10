@@ -1262,9 +1262,7 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await Wait.until(() => expect(feed.rowOf(5_000)).toBeDefined());
     await feed.settleAsync();
-    const view = feed.viewport();
-    if (!(view instanceof HTMLElement))
-      throw new Error("The history shows no view.");
+    const view = PartReads.elementOf(feed.viewport());
     const samples = new ReplyEndSamples(feed, view);
 
     try {
@@ -1803,6 +1801,39 @@ describe("HistoryComponent", () => {
         expect(text.right).toBeLessThanOrEqual(reply.right + 0.5);
         expect([style.color, getComputedStyle(line.querySelector(".nol-teamrun-usage-hand-off-glyph") ?? line).color]).toEqual([muted, muted]);
       }
+    });
+
+    it("draws a session reset as one muted line between two rules on the reply column's edges, in place of a message, with the messages around it as they were", async () => {
+      const at = SampleData.timestamp;
+      const reset = { source: "sessionReset", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null };
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
+        new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at),
+        new Message("n2", "c3", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, "Context reset for Bob.", reset, at)], null, at, null, at),
+        new Message("q3", "c3", 3, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Start over.")], null, at, null, at),
+        new Message("r4", "c3", 4, MessageAuthor.Provider, "q3", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Started over.")], SampleData.provenance, at, at, at)];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 5).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect([rows.sessionResetLines().length, rows.replyOf("Started over.")]).toEqual([1, expect.anything()]));
+      await feed.settleAsync();
+      const reply = ReplyRows.bounds(rows.replyOf("Capped it."));
+      const line = Required.of(Required.of(rows.sessionResetLines()[0]).querySelector<HTMLElement>(".nol-teamrun-session-reset-line"));
+      const text = Required.of(line.querySelector<HTMLElement>(".nol-teamrun-session-reset-text"));
+      const bounds = line.getBoundingClientRect();
+      const before = getComputedStyle(line, "::before");
+      const after = getComputedStyle(line, "::after");
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.color = "CanvasText";
+      const muted = forcedColors === "active" ? getComputedStyle(probe).color : AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
+      probe.remove();
+
+      expect(text.textContent?.trim().startsWith("Bob's context reset by you · ")).toBe(true);
+      expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, getComputedStyle(text).color]).toEqual([4, muted]);
+      AppearanceFixture.expectPixels(bounds.left, reply.left);
+      AppearanceFixture.expectPixels(bounds.right, reply.right);
+      for (const rule of [before, after])
+        expect([rule.borderTopStyle, Number.parseFloat(rule.borderTopWidth) > 0]).toEqual(["solid", true]);
     });
 
     it("draws a chat's wake as one closed row at the top of the reply it started, hiding the wake's own message, and one that started no turn as the row alone, on the reply column's edges", async () => {

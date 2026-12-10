@@ -61,10 +61,7 @@ export class SustainSettingsPart {
   }
 
   public get switch(): HTMLInputElement {
-    const found = this.one("nol-switch.nol-teamrun-sustain-switch [role=switch]");
-    if (!(found instanceof HTMLInputElement))
-      throw new Error("The sustain switch isn't an input.");
-    return found;
+    return PartReads.inputOf(this.one("nol-switch.nol-teamrun-sustain-switch [role=switch]"));
   }
 
   public get rows(): HTMLElement[] {
@@ -72,10 +69,7 @@ export class SustainSettingsPart {
   }
 
   public get soonestBox(): HTMLInputElement {
-    const found = this.one("nol-checkbox.nol-teamrun-resets-soonest .nol-checkbox-box");
-    if (!(found instanceof HTMLInputElement))
-      throw new Error("The Resets soonest first box isn't an input.");
-    return found;
+    return PartReads.inputOf(this.one("nol-checkbox.nol-teamrun-resets-soonest .nol-checkbox-box"));
   }
 
   public get add(): HTMLButtonElement {

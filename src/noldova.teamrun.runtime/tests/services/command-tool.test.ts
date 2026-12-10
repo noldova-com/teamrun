@@ -62,6 +62,24 @@ export class CommandToolTests {
   }
 
   @TestMethod
+  public async readsAMessagesLongStringOrCutByItsPathAndDetailWithAHundredThousandCharactersByDefault(): Promise<void> {
+    const handler = new ScriptedCommand(() => Promise.resolve(new CliCommandResult(null, "abc")));
+    const content = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_read_content")!;
+    const cut = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_read_cut")!;
+    const path = "$.\"payload\".\"output\"";
+
+    await new CommandTool("teamrun", content, handler).handleAsync(CommandToolTests.callOf({ message_id: "m1", path, detail: 2 }));
+    await new CommandTool("teamrun", content, handler).handleAsync(CommandToolTests.callOf({ message_id: "m1", path, detail: 2, offset: 100_000, length: 5 }));
+    await new CommandTool("teamrun", cut, handler).handleAsync(CommandToolTests.callOf({ message_id: "m1", path, detail: 2, offset: 7 }));
+
+    Assert.areEqual(JSON.stringify([
+      { length: 100_000, messageId: "m1", path, detail: 2 }, { length: 5, messageId: "m1", path, detail: 2, offset: 100_000 }, { messageId: "m1", path, detail: 2, offset: 7 }
+    ]), JSON.stringify(handler.values));
+    Assert.areEqual(JSON.stringify([["message_id", "path", "detail"], 1_048_576]), JSON.stringify([content.descriptor.inputSchema["required"],
+      (content.descriptor.inputSchema["properties"] as Record<string, Record<string, unknown>>)["length"]?.["maximum"]]));
+  }
+
+  @TestMethod
   public async refusesWhatTheCallerCanFixAndCallsTheRestUnavailable(): Promise<void> {
     const cases: readonly [unknown, string][] = [
       [new MethodFailureException(new Failure(FailureCode.NotFound, "No such chat.")), "Refused teamrun.notFound No such chat."],

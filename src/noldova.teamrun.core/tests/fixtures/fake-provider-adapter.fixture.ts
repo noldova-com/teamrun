@@ -134,7 +134,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
     const works = AbilityCell.works(AbilitySource.Acp);
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works])) as Record<ProviderAbility, AbilityCell>;
     const abilities = new ProviderAbilities({ ...cells, [ProviderAbility.Fork]: supportsFork ? works : AbilityCell.cannot("The fake provider doesn't fork."),
-      [ProviderAbility.OwnServersSwitch]: Object.isNull(ownMcpServersUnavailable) ? works : AbilityCell.cannot(ownMcpServersUnavailable) });
+      [ProviderAbility.OwnServersSwitch]: Object.isNull(ownMcpServersUnavailable) ? works : AbilityCell.cannot(ownMcpServersUnavailable),
+      [ProviderAbility.SeveralAccounts]: Object.isNull(singleAccount) ? works : AbilityCell.cannot(singleAccount) });
     this.descriptor = new ProviderKind(id, "Fake provider", true, supportsSignIn, null,
       Object.isNull(usualFolder) ? null : new ProviderProfile("FAKE_HOME", null, usualFolder), supportsSignOut, null, false, singleAccount, false, null, abilities,
       false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, choosesServerPath, reportsLimits);

@@ -554,11 +554,8 @@ export class RequestDispatcher {
         return (await this.messages.readContentAsync(MessageContentReadParams.fromJson(payload))).toJson();
       case MethodName.MessageCutRead:
         return (await this.messages.readCutAsync(MessageContentReadParams.fromJson(payload))).toJson();
-      case MethodName.MessageDetailsPage: {
-        const params = MessageDetailsPageParams.fromJson(payload);
-        const message = await this.messages.findAsync(params.messageId);
-        return Object.isNull(message) ? null : message.withDetails(message.details.filter(t => Object.isNull(params.afterSequence) || t.sequence > params.afterSequence)).toJson();
-      }
+      case MethodName.MessageDetailsPage:
+        return (await this.messages.readDetailsPageAsync(MessageDetailsPageParams.fromJson(payload)))?.toJson() ?? null;
       case MethodName.MessageDetailsAfter: {
         const params = MessageDetailsAfterParams.fromJson(payload);
         const message = await this.messages.findAsync(params.messageId);

@@ -452,17 +452,21 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(sender) || sender.outside ? null : Resources.formatSenderToggleLabel(this.senderChat()?.title ?? null);
   });
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
+  protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasLaterDetails);
+  protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isFolded())
       return [new MessageSlot(Resources.foldedSlot)];
+    if (this.isReadingRest())
+      return [new MessageSlot(Resources.readingRestSlot)];
     return this.isPerson() ? this.ownBlocks() : this.replyBlocks();
   });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
-  protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null : this.copyTextOf(this.message()));
+  protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() || this.isReadingRest() ? null : this.copyTextOf(this.message()));
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
     const message = this.message();
     const sequences = this.copiedOf(message).filter(t => t.isPartial).map(t => t.sequence);
-    return sequences.length === 0 ? null : () => this.wholeCopyTextAsync(message, sequences);
+    return sequences.length === 0 || this.isReadingRest() ? null : () => this.wholeCopyTextAsync(message, sequences);
   });
 
   public constructor() {
@@ -580,6 +584,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected clippedStateOf(sequences: readonly number[]): ToolCallOutputState {
     return this.clipped.stateOf(this.message().id, sequences);
+  }
+
+  protected retryRest(): void {
+    this.store.retryRest(this.message());
   }
 
   protected retryClipped(sequences: readonly number[]): void {

@@ -7,7 +7,7 @@
  */
 
 import {
-  type Approval, type ContentClip, type Conversation, type ConversationRewindResult, type ConversationSearchHit, type CutRange, DetailKind, type Message, type MessageSender, type MessageSendResult,
+  type Approval, type ContentClip, type ContentRange, type Conversation, type ConversationRewindResult, type ConversationSearchHit, type CutRange, DetailKind, type Message, type MessageSender, type MessageSendResult,
   MessageStatus, type PlanWindow, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
@@ -32,6 +32,7 @@ export class Resources {
   public static readonly cancelCommand: string = "teamrun.cancel";
   public static readonly approvalsCommand: string = "teamrun.listApprovals";
   public static readonly readCutCommand: string = "teamrun.readCut";
+  public static readonly readContentCommand: string = "teamrun.readContent";
   public static readonly providersCommand: string = "teamrun.listProviders";
   public static readonly checkProviderCommand: string = "teamrun.checkProvider";
   public static readonly addProviderCommand: string = "teamrun.addProvider";
@@ -65,6 +66,8 @@ export class Resources {
   public static readonly pathValue: string = "path";
   public static readonly detailValue: string = "detail";
   public static readonly offsetValue: string = "offset";
+  public static readonly lengthValue: string = "length";
+  public static readonly contentLength: number = 1_048_576;
   public static readonly restoreFilesValue: string = "restoreFiles";
   public static readonly promptValue: string = "prompt";
 
@@ -259,9 +262,13 @@ export class Resources {
     return `${author}:`;
   }
 
-  public static formatReplyClipped(messageId: string, sequence: number, length: number): string {
-    return `[The reply's text is cut to its start; it has ${length.toLocaleString("en-US")} characters. `
-      + `Read them with teamrun.messageContentRead: message ${messageId}, detail ${sequence}.]`;
+  public static formatReplyClipped(messageId: string, sequence: number, clip: ContentClip): string {
+    return `[The reply's text is cut to its start; it has ${clip.length.toLocaleString("en-US")} characters. `
+      + `Read them with ${Resources.formatReadContent(messageId, sequence, clip.path)}.]`;
+  }
+
+  public static formatStopFailed(error: unknown): string {
+    return `[Couldn't stop the reply: ${Resources.formatReason(error)}]`;
   }
 
   public static formatReplyEnded(status: MessageStatus): string {
@@ -272,9 +279,18 @@ export class Resources {
     return count === 1 ? "Chat ended after 1 message." : `Chat ended after ${count.toLocaleString("en-US")} messages.`;
   }
 
-  public static formatClippedText(text: string, sequence: number, length: number): string {
-    return `${text} [showing the first ${text.length.toLocaleString("en-US")} of ${length.toLocaleString("en-US")} characters of detail ${sequence}; `
-      + "read the rest with teamrun.messageContentRead]";
+  public static formatClippedText(text: string, messageId: string, sequence: number, clip: ContentClip): string {
+    return `${text} [showing the first ${text.length.toLocaleString("en-US")} of ${clip.length.toLocaleString("en-US")} characters of detail ${String(sequence)}; `
+      + `read the rest with ${Resources.formatReadContent(messageId, sequence, clip.path)}]`;
+  }
+
+  public static formatReadContent(messageId: string, sequence: number, path: string): string {
+    return `teamrun.readContent ${messageId} '${path}' --detail ${String(sequence)}`;
+  }
+
+  public static formatContentRange(range: ContentRange, offset: number): string {
+    const next = range.isEnd ? "This is the end." : `Read on with --offset ${String(range.next)}.`;
+    return `${range.text}\n[characters ${offset.toLocaleString("en-US")} to ${range.next.toLocaleString("en-US")}. ${next}]`;
   }
 
   public static formatCutNote(messageId: string, sequence: number, cut: ContentClip): string {
@@ -282,9 +298,9 @@ export class Resources {
       + `read them with teamrun.readCut ${messageId} '${cut.path}' --detail ${String(sequence)}]`;
   }
 
-  public static formatCutRange(range: CutRange, offset: number): string {
+  public static formatCutRange(range: CutRange, offset: number, messageId: string, sequence: number): string {
     const clipped = range.clips.length === 0 ? String.empty
-      : " Its long strings show their first characters; read them with teamrun.messageContentRead.";
+      : ` Its long strings show their first characters; read them with ${range.clips.map(t => Resources.formatReadContent(messageId, sequence, t.path)).join(Resources.listSeparator)}.`;
     const next = range.isEnd ? "This is the end." : `Read on with --offset ${String(range.next)}.`;
     return `${JSON.stringify(range.value)}\n[entries ${offset.toLocaleString("en-US")} to ${(range.next - 1).toLocaleString("en-US")}.${clipped} ${next}]`;
   }

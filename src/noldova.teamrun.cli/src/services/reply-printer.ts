@@ -101,7 +101,7 @@ export class ReplyPrinter {
         continue;
       const clip = detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField]));
       if (!Object.isUndefined(clip))
-        this.console.writeLine(Resources.formatReplyClipped(message.id, detail.sequence, clip.length));
+        this.console.writeLine(Resources.formatReplyClipped(message.id, detail.sequence, clip));
       [sequence, length] = [detail.sequence + 1, 0];
     }
     if (shows)

@@ -15,6 +15,7 @@ export class ProfileOptions {
   private static readonly PAIRS_OPTION: string = "--pairs";
   private static readonly SCENARIOS_OPTION: string = "--scenarios";
   private static readonly NODE_OPTION: string = "--node";
+  private static readonly TRACE_OPTION: string = "--trace";
   private static readonly SCENARIO_SEPARATOR: string = ",";
 
   public readonly label: string;
@@ -22,13 +23,15 @@ export class ProfileOptions {
   public readonly pairs: string | null;
   public readonly scenarios: readonly string[] | null;
   public readonly profileNode: boolean;
+  public readonly trace: boolean;
 
-  public constructor(label: string, seed: boolean, pairs: string | null, scenarios: readonly string[] | null, profileNode: boolean) {
+  public constructor(label: string, seed: boolean, pairs: string | null, scenarios: readonly string[] | null, profileNode: boolean, trace: boolean = false) {
     this.label = label;
     this.seed = seed;
     this.pairs = pairs;
     this.scenarios = scenarios;
     this.profileNode = profileNode;
+    this.trace = trace;
   }
 
   public static parse(args: readonly string[]): ProfileOptions | null {
@@ -39,6 +42,7 @@ export class ProfileOptions {
     let pairs: string | null = null;
     let scenarios: readonly string[] | null = null;
     let profileNode = false;
+    let trace = false;
     for (let index = 0; index < rest.length; index++) {
       const option = rest[index];
       const value = rest[index + 1];
@@ -46,6 +50,8 @@ export class ProfileOptions {
         seed = true;
       else if (option === ProfileOptions.NODE_OPTION)
         profileNode = true;
+      else if (option === ProfileOptions.TRACE_OPTION)
+        trace = true;
       else if (option === ProfileOptions.PAIRS_OPTION && !Object.isUndefined(value) && ProfileOptions.COUNT.test(value)) {
         pairs = value;
         index++;
@@ -57,6 +63,6 @@ export class ProfileOptions {
       else
         return null;
     }
-    return !Object.isNull(pairs) && !seed ? null : new ProfileOptions(label, seed, pairs, scenarios, profileNode);
+    return !Object.isNull(pairs) && !seed ? null : new ProfileOptions(label, seed, pairs, scenarios, profileNode, trace);
   }
 }

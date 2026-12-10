@@ -14,6 +14,7 @@ import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 
 import { PreBundleCheck } from "../pre-bundle-check.ts";
+import { PreBundleException } from "../pre-bundle.exception.ts";
 
 const folders: string[] = [];
 
@@ -79,7 +80,8 @@ describe("PreBundleCheck", () => {
     const check = new PreBundleCheck(file => file === "chunk-B2.js" ? [{ severity: "Advice", message: "Advice isn't a parse error" },
       { severity: "Error", message: "Expected `,` but found `wasLastNodeCreated`" }] : [], record);
     check.configResolved({ cacheDir: cache });
-    const refusal = (error: unknown): boolean => error instanceof Error && error.message === `Vite's pre-bundled ${path.join(deps, "chunk-B2.js")} doesn't parse: `
+    const refusal = (error: unknown): boolean => error instanceof PreBundleException
+      && error.message === `Vite's pre-bundled ${path.join(deps, "chunk-B2.js")} doesn't parse: `
       + `Expected \`,\` but found \`wasLastNodeCreated\`. Each pre-bundled file's size and SHA-256, as the browser's first request for one found them, are in ${record}.`;
 
     await assert.rejects(check.transform("", idOf(deps, "@angular_core.js", "b1")), refusal);

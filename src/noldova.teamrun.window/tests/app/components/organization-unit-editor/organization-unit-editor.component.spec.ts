@@ -21,6 +21,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -38,12 +39,7 @@ describe("OrganizationUnitEditorComponent", () => {
   let asked: RecordedRequest[];
   let closes: number;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const one = (selector: string): HTMLElement => {
     const found = element().querySelector<HTMLElement>(selector);
     if (Object.isNull(found))
@@ -106,9 +102,7 @@ describe("OrganizationUnitEditorComponent", () => {
 
   it("puts back the unit's name when the organization refuses the new one", async () => {
     await create("design", () => Promise.reject(new RuntimeRequestException(FailureCode.Unavailable, "The runtime is busy.")));
-    const field = one("input.name-field");
-    if (!(field instanceof HTMLInputElement))
-      throw new PartReadError("The name field is no input.");
+    const field = PartReads.inputOf(one("input.name-field"));
 
     field.value = "Craft";
     field.dispatchEvent(new Event("change"));

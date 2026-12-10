@@ -239,6 +239,18 @@ export class PermissionAnswererTests {
   }
 
   @TestMethod
+  public async passesOnWhetherTheModuleMarksTheRequestsResourceAsTheSessionsOwn(): Promise<void> {
+    const asker = new RecordingAsker(PermissionAnswer.AllowedOnce);
+    const answerer = new PermissionAnswerer(asker);
+    const request = PermissionAnswererTests.request([PermissionOption.AllowOnce, PermissionOption.Deny], ToolRisk.High);
+
+    for (const owned of [{ isSessionOwned: true }, { isSessionOwned: false }, {}])
+      await answerer.answerAsync(new PermissionQuestion("terminal", "session-1", "c1/default", { ...request, ...owned }), new AbortController().signal);
+
+    Assert.areEqual("true,false,false", asker.asks.map(t => String(t[2].isSessionOwned)).join(","));
+  }
+
+  @TestMethod
   public async asksComputerUsesGrantOfOneAppInTheChatAndAnswersAnAllowingAlways(): Promise<void> {
     const asker = new RecordingAsker(PermissionAnswer.AllowedAlways);
 

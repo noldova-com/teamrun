@@ -242,6 +242,10 @@ export class FakePi {
       case "deaf":
         this.holding = true;
         return;
+      case "flood":
+        process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
+        this.holding = true;
+        return;
       case "exit":
         process.stderr.write("Pi crashed");
         process.stdout.write("", () => process.exit(3));
