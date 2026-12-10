@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AbilityAnswer, AbilityCell, AbilitySource } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, AbilityCell, AbilityPlatform, AbilitySource } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class AbilityCellTests {
@@ -78,5 +78,31 @@ export class AbilityCellTests {
     Assert.throws(() => new AbilityCell("Maybe" as AbilityAnswer, null, "Unknown."), ArgumentException);
     Assert.throws(() => new AbilityCell(AbilityAnswer.Works, "Elsewhere" as AbilitySource), ArgumentException);
     Assert.areEqual("$.answer", Assert.throws(() => AbilityCell.fromJson({ answer: "Maybe", source: null, detail: null }), JsonException).path);
+    Assert.areEqual("$.source", Assert.throws(() => AbilityCell.fromJson({ answer: "Works", source: "Elsewhere", detail: null }), JsonException).path);
+    Assert.isNull(AbilityCell.fromJson({ answer: "Cannot", detail: "No." }).source);
+  }
+
+  @TestMethod
+  public answersOnEachPlatformWithItsOwnAnswerOrTheSharedOneAndLabelsThemAll(): void {
+    const mac = AbilityCell.cannot("it keeps one sign-in per Mac");
+    const cell = AbilityCell.works(AbilitySource.Outside, "a profile each")
+      .except({ [AbilityPlatform.Windows]: AbilityCell.notChecked("not seen yet"), [AbilityPlatform.Mac]: mac });
+    const read = AbilityCell.fromJson(cell.toJson());
+
+    Assert.areEqual(JSON.stringify([mac.toJson(), cell.toJson(), cell.toJson()]),
+      JSON.stringify([read.on(AbilityPlatform.Mac).toJson(), read.on(AbilityPlatform.Linux).toJson(), read.on(null).toJson()]));
+    Assert.areEqual("Works, outside ACP; macOS: Can't; Windows: Not checked yet", read.labelEverywhere);
+    Assert.areEqual(JSON.stringify(["Mac", "Windows"]), JSON.stringify(Object.keys(cell.toJson()["platforms"] as object)));
+    Assert.areEqual("Works, outside ACP", AbilityCell.works(AbilitySource.Outside).labelEverywhere);
+    Assert.isFalse("platforms" in AbilityCell.works(AbilitySource.Outside).toJson());
+  }
+
+  @TestMethod
+  public rejectsAPlatformItDoesNotKnowAndAPlatformsAnswerWithPlatformsOfItsOwn(): void {
+    const nested = AbilityCell.cannot("No.").except({ [AbilityPlatform.Linux]: AbilityCell.works(AbilitySource.Acp) });
+
+    Assert.throws(() => AbilityCell.cannot("No.").except({ ["aix" as AbilityPlatform]: AbilityCell.works(AbilitySource.Acp) }), ArgumentException);
+    Assert.throws(() => AbilityCell.cannot("No.").except({ [AbilityPlatform.Mac]: nested }), ArgumentException);
+    Assert.throws(() => AbilityCell.cannot("No.").except({ [AbilityPlatform.Mac]: {} as AbilityCell }), ArgumentException);
   }
 }

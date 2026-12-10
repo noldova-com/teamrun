@@ -2106,6 +2106,10 @@ export class Resources {
     browser_type: "the page changed before the typing, so nothing was typed"
   };
 
+  public static formatAbilityOnPlatform(platform: string, answer: string, note: string | null): string {
+    return Object.isNull(note) ? `${platform}: ${answer}` : `${platform}: ${answer}. ${note}`;
+  }
+
   public static formatAbilityReason(reason: string): string {
     const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
     return Resources.sentenceEnds.includes(sentence.slice(-1)) ? sentence : `${sentence}.`;

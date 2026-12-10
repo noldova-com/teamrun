@@ -20,10 +20,17 @@ export class ProviderAbilityTableTests {
   };
 
   @TestMethod
-  public answersCursorsSeveralAccountsAsWorkingWithOnePerMacInItsNoteSinceOnlyMacOSRefusesASecond(): void {
-    const cell = ProviderAbilityTable.cursor.cellOf(ProviderAbility.SeveralAccounts);
+  public answersSeveralAccountsForCursorAndMuseCodeAsOnePerMacOnMacOSAndAsTheirOwnAnswerElsewhere(): void {
+    const answers = [ProviderAbilityTable.cursor, ProviderAbilityTable.muse].flatMap(t => ["darwin", "linux", "win32"].map(u => {
+      const cell = t.forPlatform(u).cellOf(ProviderAbility.SeveralAccounts);
+      return [cell.answer, cell.reasonAgainst()].map(String).join("|");
+    }));
 
-    Assert.areEqual(`${AbilityAnswer.Works}|a profile each; one per Mac on macOS|null`, [cell.answer, cell.detail, cell.reasonAgainst()].map(String).join("|"));
+    Assert.areEqual(JSON.stringify([
+      `${AbilityAnswer.Cannot}|${Resources.cursorMacSeveralAccountsAbility}`, `${AbilityAnswer.Works}|null`, `${AbilityAnswer.Works}|null`,
+      `${AbilityAnswer.Cannot}|${Resources.museMacSeveralAccountsAbility}`, `${AbilityAnswer.NotChecked}|null`, `${AbilityAnswer.NotChecked}|null`
+    ]), JSON.stringify(answers));
+    Assert.areEqual(Resources.cursorSeveralAccountsAbility, ProviderAbilityTable.cursor.cellOf(ProviderAbility.SeveralAccounts).detail);
   }
 
   @TestMethod
