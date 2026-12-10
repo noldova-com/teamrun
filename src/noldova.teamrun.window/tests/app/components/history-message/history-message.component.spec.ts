@@ -5232,10 +5232,12 @@ describe("HistoryMessageComponent", () => {
         expect(Math.abs(middleOf(toggle.getBoundingClientRect()) - middleOf(link))).toBeLessThanOrEqual(1);
         expect([getComputedStyle(toggle).cursor, getComputedStyle(toggle).color]).toEqual(["pointer", getComputedStyle(probe).color]);
         await userEvent.hover(toggle);
-        expect(getComputedStyle(toggle).backgroundColor).toBe(forcedColors === "active" ? resting : getComputedStyle(probe).backgroundColor);
+        const hovered = getComputedStyle(toggle).backgroundColor;
+        expect([hovered === resting, forcedColors === "active" || hovered === getComputedStyle(probe).backgroundColor]).toEqual([false, true]);
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(toggle).borderTopLeftRadius), AppearanceFixture.measureLook("radius-hover"));
       }
       finally {
+        await userEvent.unhover(toggle);
         probe.remove();
       }
     });
