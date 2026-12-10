@@ -2971,6 +2971,10 @@ export declare class Resources {
    */
   public static readonly unrestrictedAskLasting: string;
   /**
+   * Why an unrestricted mode asks for a request that offers the person to take over.
+   */
+  public static readonly unrestrictedAskTakeOver: string;
+  /**
    * The action a send's ask names, `teamrun.sendMessage`.
    */
   public static readonly sendMessageAction: string;

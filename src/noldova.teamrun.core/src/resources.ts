@@ -108,6 +108,8 @@ export class Resources {
     "The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.";
   public static readonly unrestrictedAskLasting: string =
     "The teammate's mode asks for nothing, but this answer would outlast this one call, so only you can give it.";
+  public static readonly unrestrictedAskTakeOver: string =
+    "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.";
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";

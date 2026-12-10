@@ -356,6 +356,40 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async asksForARequestOnTheSessionsOwnResourceThatOffersTakeOverOrIsRememberedForTheChatOrOffersNoAllowOnceInAModeThatAsksForNothing(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const payload = { module: "terminal", subject: "run-1", risk: "High", details: [] };
+    const asks = [
+      new PermissionAsk("terminal.run", "Run a command in a terminal", payload, false, null, "I'll type it myself", undefined, true, true),
+      new PermissionAsk("terminal.run", "Run a command in a terminal", payload, true, null, null, undefined, true, true),
+      new PermissionAsk("terminal.run", "Run a command in a terminal", payload, false, "Allow for this terminal", null, undefined, false, true)
+    ];
+
+    const reasons: (string | null)[] = [];
+    const answers: PermissionAnswer[] = [];
+    for (const ask of asks) {
+      const asking = host.engine.askPermissionAsync("session-1", "terminal", ask, new AbortController().signal);
+      const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+      reasons.push(PermissionAsksTests.reasonOf(asked.payload));
+      await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "deny"));
+      answers.push(await asking);
+    }
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([
+      "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.",
+      "The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.",
+      "The teammate's mode asks for nothing, but this answer would outlast this one call, so only you can give it."
+    ].join("|"), reasons.join("|"));
+    Assert.areEqual("Denied,Denied,Denied", answers.join(","));
+  }
+
+  @TestMethod
   public async asksThePersonForAnAskWithoutAllowOnceEvenInAModeThatAsksForNothing(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
