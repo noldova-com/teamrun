@@ -4629,6 +4629,33 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async sendsARealClaudeCodeTurnOnAKeyedModelServerWithOnlyTheProvidersKeyFromTheKeyHelperAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await RecordingModelServer.start();
+    const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
+    const personal = { ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker" };
+    mkdirSync(String(provider.profileDir), { recursive: true });
+    writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, apiKeyHelper: "echo helper-marker" }));
+    const environment = { ...process.env, ANTHROPIC_AUTH_TOKEN: "process-token-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+    const processes: StartedProcess[] = [];
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
+      new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
+    const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
+
+    const result = await adapter.runTurn(request, new RecordingTurnListener(), AbortSignal.timeout(90_000));
+    await adapter.shutdown();
+    await Promise.all(processes.filter(t => !t.hasExited).map(t => once(t, Resources.exitEvent)));
+
+    const sent = JSON.stringify(server.headers);
+    const served = server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/"));
+    Assert.isTrue(server.urls.some(t => t.startsWith("/v1/messages")), `${result.outcome} ${String(result.error)} ${JSON.stringify(server.urls)}`);
+    Assert.isFalse(sent.includes("marker") || sent.includes("Bearer local"), sent);
+    Assert.isTrue(served.every(t => t.authorization === `Bearer ${FixedApiKeys.value}`), sent);
+  }
+
+  @TestMethod
   public async capsTheAutoCompactWindowOfAModelServerAtItsMaximumButKeepsTheServersWholeWindowAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     await using server = await LocalChatServer.start();
