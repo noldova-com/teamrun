@@ -2347,7 +2347,8 @@ export class Resources {
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
-  public static readonly terminalTitleKey: string = "title";
+  public static readonly terminalNameKey: string = "name";
+  public static readonly terminalShellNameKey: string = "shell_name";
   public static readonly terminalStatusKey: string = "status";
   public static readonly terminalExitCodeKey: string = "exit_code";
   public static readonly terminalOutputKey: string = "output";

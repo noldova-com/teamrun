@@ -545,7 +545,7 @@ export class ClaudeTurnTests {
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
     const ran = SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "ok\n\n\n[Status: Exited. Exit code: 0.]")]);
     ran.tool_use_result = { content: [{ type: "text", text: "ok" }],
-      structuredContent: { terminal_id: "t1", title: "bash - project", status: "Exited", exit_code: 0, output: "ok\n" } };
+      structuredContent: { terminal_id: "t1", title: "bash - project", name: null, shell_name: "Bash", status: "Exited", exit_code: 0, output: "ok\n" } };
     const refused = SdkMessages.user("44444444-4444-4444-4444-444444444444", [SdkMessages.toolResult("tu-2", "Denied by the TeamRun user.", true),
       SdkMessages.toolResult("tu-3", "[]")]);
     refused.tool_use_result = [{ type: "text", text: "Denied by the TeamRun user." }];
@@ -565,7 +565,7 @@ export class ClaudeTurnTests {
 
     const run = listener.details.filter(t => t.providerItemId === "11111111-1111-1111-1111-111111111111:0");
     const write = listener.details.filter(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:0");
-    Assert.areEqual("Command:Run in a terminal:inProgress,Command:Run in bash - project:completed",
+    Assert.areEqual("Command:Run in a terminal:inProgress,Command:Run in Bash:completed",
       run.map(t => `${t.kind}:${String((t.payload as Record<string, unknown>)["title"])}:${String((t.payload as Record<string, unknown>)["status"])}`).join(","));
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", run.at(-1)?.text);
     Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", denied: true, tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null,
