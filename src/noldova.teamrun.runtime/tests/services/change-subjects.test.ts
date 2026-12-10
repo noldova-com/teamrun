@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { PermissionDetailKind, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
+import { type IPermissionDetail, PermissionDetailKind, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MethodName } from "@noldova/teamrun.protocol";
@@ -88,7 +88,10 @@ export class ChangeSubjectsTests {
     const kept = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t1", "v1");
     const plain = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t2", "v2");
 
-    Assert.areEqual(JSON.stringify([[Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText]]), JSON.stringify(moved));
+    Assert.areEqual(
+      JSON.stringify([[Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText]]),
+      JSON.stringify(moved.map(t => [t.label, t.value, t.kind]))
+    );
     Assert.areEqual(JSON.stringify(["Permission mode", "back to the default"]), JSON.stringify([Resources.modeLabel, Resources.defaultModeValue]));
     Assert.areEqual("[]", JSON.stringify(kept));
     Assert.areEqual("[]", JSON.stringify(plain));
@@ -102,7 +105,8 @@ export class ChangeSubjectsTests {
     const provider = await subjects.clearedOfAsync(update, { [Resources.teammateIdArgument]: "t1", [Resources.providerIdArgument]: "v2" });
     const named = await subjects.clearedOfAsync(update, { [Resources.teammateIdArgument]: "t1", [Resources.nameArgument]: "Ada Lovelace" });
     const own = await subjects.clearedOfAsync(update, { [Resources.teammateIdArgument]: "t1", [Resources.providerIdArgument]: "v1" });
-    const ownModel = await subjects.clearedOfAsync(update, { [Resources.teammateIdArgument]: "t1", [Resources.providerIdArgument]: "v1", [Resources.modelArgument]: "m2" });
+    const ownModel = await subjects.clearedOfAsync(update,
+      { [Resources.teammateIdArgument]: "t1", [Resources.providerIdArgument]: "v1", [Resources.modelArgument]: "m2" });
     const other = await subjects.clearedOfAsync(ChangeSubjectsTests.changeOf(MethodName.TeammateCreate), { [Resources.providerIdArgument]: "v2" });
 
     Assert.areEqual(JSON.stringify({ [Resources.speedField]: null, [Resources.modeField]: null, [Resources.contextWindowField]: null,
@@ -124,12 +128,12 @@ export class ChangeSubjectsTests {
     Assert.areEqual(JSON.stringify([ToolFailureCode.Refused, Resources.placeIncomplete]), JSON.stringify([incomplete.failure.code, incomplete.failure.message]));
   }
 
-  private static async modeLinesOfMoveAsync(subjects: ChangeSubjects, teammateId: string, providerId: string): Promise<readonly (readonly unknown[])[]> {
+  private static async modeLinesOfMoveAsync(subjects: ChangeSubjects, teammateId: string, providerId: string): Promise<readonly IPermissionDetail[]> {
     const update = ChangeSubjectsTests.changeOf(MethodName.TeammateUpdate);
     const input = { [Resources.teammateIdArgument]: teammateId, [Resources.providerIdArgument]: providerId };
     const view = await subjects.viewOfAsync(update, update.payloadOf(input, await subjects.clearedOfAsync(update, input)));
     Assert.isNotNull(view);
-    return view.details.filter(t => t.label === Resources.modeLabel).map(t => [t.label, t.value, t.kind]);
+    return view.details.filter(t => t.label === Resources.modeLabel);
   }
 
   private static changeOf(method: MethodName): TeamRunChange {
