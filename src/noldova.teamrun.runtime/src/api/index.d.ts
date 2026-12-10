@@ -1074,6 +1074,8 @@ export declare class Resources {
   public static readonly folderLabel: string;
   /** A permission request detail's label, which the person sees: the main folder an attached one replaces. */
   public static readonly replacesLabel: string;
+  /** A permission request detail's label, which the person sees: a chat folder change's path as the teammate gave it, when it isn't the folder. */
+  public static readonly givenLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly chatsLabel: string;
   /** A permission request detail's label, which the person sees: how many files a chat without a project holds. */
@@ -1889,6 +1891,11 @@ export declare class ChangeView {
   public readonly state: string;
   /** The files counted in a chat's own folder that the request names, which the change then expects; `null` when it counts none. */
   public readonly files: number | null;
+  /**
+   * The folder a chat folder change attaches or adds: the given path resolved, `..` worked out and links followed, which the card shows and the
+   * change sends in place of the given path; `null` when the change names none to send.
+   */
+  public readonly folder: string | null;
 
   /**
    * Initializes the view.
@@ -1897,8 +1904,9 @@ export declare class ChangeView {
    * @param details The details.
    * @param state The state as JSON.
    * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
+   * @param folder The folder to send in place of the given path; `null`, the default, when the change names none.
    */
-  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null);
+  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null);
 }
 
 /**

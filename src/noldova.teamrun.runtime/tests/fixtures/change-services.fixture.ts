@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { resolve } from "node:path";
+
 import { FolderState, type IConversationsService, type IOrganizationService, type IProjectsService, type IProvidersService, type ITeammatesService } from "@noldova/teamrun.core";
 import { Conversation, type ConversationIdParams, type ConversationMemberParams, Harness, type Organization, type Project, type ProjectIdParams, type Provider, type Teammate } from "@noldova/teamrun.protocol";
 import { ChangeSubjects } from "@noldova/teamrun.runtime";
@@ -35,7 +37,7 @@ export class ChangeServices {
   ];
   public readonly providers: Provider[] = [{ id: "v1", label: "Claude" } as Provider, { id: "v2", label: "Codex" } as Provider];
   public readonly organizations: Organization[] = [];
-  public readonly folderStates: Map<string, FolderState> = new Map([["/work/gone", FolderState.Missing], ["/work/far", FolderState.Unreachable]]);
+  public readonly folderStates: Map<string, FolderState> = new Map([[resolve("/work/gone"), FolderState.Missing], [resolve("/work/far"), FolderState.Unreachable]]);
   public readonly checkedFolders: string[] = [];
 
   public get projectsService(): IProjectsService {

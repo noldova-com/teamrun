@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { isAbsolute } from "node:path";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, resolve } from "node:path";
 
 import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -197,17 +198,34 @@ export class ChangeSubjects {
     return await view(chat, folder);
   }
 
-  private async attachedFolderOfAsync(chat: Chat, folder: string): Promise<ChangeView> {
+  private async attachedFolderOfAsync(chat: Chat, given: string): Promise<ChangeView> {
     if (!Object.isNull(chat.projectId))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatChatInProject(chat.title)));
-    ChangeSubjects.requirePresent(folder, await this.projects.checkAttachedFolderAsync(folder));
-    return ChangeSubjects.folderView(chat, Resources.formatAttachFolderRequest(chat.title), folder,
-      ChangeSubjects.optional(Resources.replacesLabel, chat.attachedFolder, PermissionDetailKind.Code));
+    const folder = await ChangeSubjects.locateAsync(given, t => this.projects.checkAttachedFolderAsync(t));
+    return ChangeSubjects.folderView(chat, Resources.formatAttachFolderRequest(chat.title), folder, [
+      ...ChangeSubjects.givenOf(given, folder),
+      ...ChangeSubjects.optional(Resources.replacesLabel, chat.attachedFolder, PermissionDetailKind.Code)
+    ], folder);
   }
 
-  private async addedFolderOfAsync(chat: Chat, folder: string): Promise<ChangeView> {
-    ChangeSubjects.requirePresent(folder, await this.projects.checkFolderAsync(folder, null));
-    return ChangeSubjects.folderView(chat, Resources.formatAddFolderRequest(chat.title), folder, []);
+  private async addedFolderOfAsync(chat: Chat, given: string): Promise<ChangeView> {
+    const folder = await ChangeSubjects.locateAsync(given, t => this.projects.checkFolderAsync(t, null));
+    return ChangeSubjects.folderView(chat, Resources.formatAddFolderRequest(chat.title), folder, ChangeSubjects.givenOf(given, folder), folder);
+  }
+
+  private static async locateAsync(given: string, check: (path: string) => Promise<FolderState>): Promise<string> {
+    const resolved = resolve(given);
+    ChangeSubjects.requirePresent(resolved, await check(resolved));
+    try {
+      return await realpath(resolved);
+    }
+    catch {
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatFolderMissing(resolved)));
+    }
+  }
+
+  private static givenOf(given: string, folder: string): readonly IPermissionDetail[] {
+    return given === folder ? [] : [ChangeSubjects.detail(Resources.givenLabel, given, PermissionDetailKind.Code)];
   }
 
   private static removedFolderOf(chat: Chat, folder: string): ChangeView {
@@ -222,12 +240,12 @@ export class ChangeSubjects {
         state === FolderState.Missing ? Resources.formatFolderMissing(folder) : Resources.formatFolderUnreachable(folder)));
   }
 
-  private static folderView(chat: Chat, title: string, folder: string, more: readonly IPermissionDetail[]): ChangeView {
+  private static folderView(chat: Chat, title: string, folder: string, more: readonly IPermissionDetail[], sent: string | null = null): ChangeView {
     return new ChangeView(chat.id, title, [
       ChangeSubjects.detail(Resources.chatLabel, chat.title),
       ChangeSubjects.detail(Resources.folderLabel, folder, PermissionDetailKind.Code),
       ...more
-    ], JSON.stringify([chat.title, chat.projectId, chat.attachedFolder, chat.extraFolders]));
+    ], JSON.stringify([chat.title, chat.projectId, chat.attachedFolder, chat.extraFolders, folder]), null, sent);
   }
 
   private async newTeammateOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {

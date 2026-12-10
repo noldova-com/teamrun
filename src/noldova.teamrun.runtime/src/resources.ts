@@ -536,6 +536,7 @@ export class Resources {
   public static readonly projectLabel: string = "Project";
   public static readonly folderLabel: string = "Folder";
   public static readonly replacesLabel: string = "Replaces";
+  public static readonly givenLabel: string = "As given";
   public static readonly chatsLabel: string = "Chats";
   public static readonly filesLabel: string = "Files";
   public static readonly chatLabel: string = "Chat";

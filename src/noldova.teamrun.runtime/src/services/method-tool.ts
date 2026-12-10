@@ -66,7 +66,9 @@ export class MethodTool implements IToolHandler {
     const asked = this.change.asks && (this.change.asksInOwnChat || payload[Resources.conversationIdField] !== chatId)
       ? await this.askAsync(call, payload, placing) : null;
     const counted = this.change.guard === ChangeGuard.ChatFiles ? 0 : asked?.files ?? null;
-    const sent = Object.isNull(counted) ? payload : { ...payload, [Resources.expectedFilesField]: counted };
+    const counts = Object.isNull(counted) ? payload : { ...payload, [Resources.expectedFilesField]: counted };
+    const folder = asked?.folder ?? null;
+    const sent = Object.isNull(folder) ? counts : { ...counts, [Resources.folderField]: folder };
     call.markSending();
     const result = await this.sendAsync(call, sent);
     const origin = Resources.formatToolOrigin(this.change.descriptor.name);
