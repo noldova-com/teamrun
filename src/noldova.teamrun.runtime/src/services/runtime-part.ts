@@ -29,6 +29,8 @@ import {
   AttachmentStore,
   ChatEngine,
   ChatsService,
+  ApiKeyStore,
+  ApiKeysService,
   DatabaseContext,
   DraftsService,
   EventHub,
@@ -133,7 +135,8 @@ export class RuntimePart implements IRuntimePart {
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
     MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd, MethodName.SharedMcpServerCreate,
-    MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet]);
+    MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
+    MethodName.ApiKeyCreate, MethodName.ApiKeyRename, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet]);
   private static readonly MODE_SETTING: ReadonlySet<string> = new Set([MethodName.TeammateCreate, MethodName.TeammateUpdate]);
 
   private readonly registries: IProviderKindRegistryFactory;
@@ -239,12 +242,12 @@ export class RuntimePart implements IRuntimePart {
   private async composeAsync(context: IRuntimePartContext): Promise<void> {
     const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
-    const registry = this.registries.create(version, context.moduleFolder, starter,
-      context.log);
-    this.registry = registry;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
     this.database = database;
+    const apiKeyStore = new ApiKeyStore(database, context.secrets);
+    const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
+    this.registry = registry;
     const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
@@ -255,6 +258,7 @@ export class RuntimePart implements IRuntimePart {
     const tasks = new BackgroundTasksService(events, undefined, undefined, context.log, database);
     this.tasks = tasks;
     const providers = new ProvidersService(database, registry, chats, events, undefined, context.log);
+    const apiKeys = new ApiKeysService(database, apiKeyStore, registry, providers, context.secrets, events, context.log);
     const organization = new OrganizationService(database);
     const teammates = new TeammatesService(database, providers, chats, organization);
     const planUsage = new PlanUsageService(events);
@@ -310,7 +314,7 @@ export class RuntimePart implements IRuntimePart {
       : new ComputerUseGrantsService(new RuntimeRememberedAppGrants(context.permissions), chats, teammates, apps,
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
-      tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log);
+      tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys);
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));

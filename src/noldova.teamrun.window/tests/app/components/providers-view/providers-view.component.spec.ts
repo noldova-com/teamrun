@@ -15,6 +15,8 @@ import {
   AbilityCell,
   AcpAgentEntry,
   AcpAgentListing,
+  ApiKey,
+  ApiKeyVendor,
   AuthStatus,
   Chat,
   ChatCreateParams,
@@ -349,6 +351,23 @@ describe("ProvidersViewComponent", () => {
     expect(row("Home").querySelector(".nol-teamrun-status-dot")?.getAttribute("aria-label")).toBe(Resources.providerStatusLabels[AuthStatus.Error]);
     expect(texts(".nol-teamrun-settings-view > .nol-teamrun-notice")).toEqual([Resources.namesNotice]);
     expect(element().querySelectorAll("details, .nol-teamrun-path, .nol-teamrun-kind-block")).toHaveLength(0);
+  });
+
+  it("reads the API keys once a provider runs on one and names the key in its row", async () => {
+    providers = [desk.withApiKey("k1")];
+    const team = new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp);
+    await create(t => t.answer(MethodName.ApiKeyList, () => [team.toJson()]));
+
+    await Wait.until(() => expect(texts(".nol-teamrun-api-key-in-use")).toEqual(["Runs on the API key Team"]));
+    expect(context.count(MethodName.ApiKeyList)).toBe(1);
+  });
+
+  it("names no key in the row of a provider that runs on one when the keys can't be read", async () => {
+    providers = [desk.withApiKey("k1")];
+    await create(t => t.disconnect(MethodName.ApiKeyList, "gone"));
+
+    await Wait.until(() => expect(context.count(MethodName.ApiKeyList)).toBe(1));
+    expect(texts(".nol-teamrun-api-key-in-use")).toEqual(["Runs on an API key"]);
   });
 
   it("heads a kind TeamRun doesn't list with its id, after the kinds it lists, in their ids' order", async () => {

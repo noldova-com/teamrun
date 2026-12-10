@@ -220,6 +220,14 @@ export class Resources {
   public static readonly insertAcpAgent: string = "INSERT INTO acpAgents (kind, name, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateAcpAgent: string = "UPDATE acpAgents SET json = ?, updatedAt = ? WHERE kind = ?";
   public static readonly deleteAcpAgent: string = "DELETE FROM acpAgents WHERE kind = ?";
+  public static readonly apiKeysMigrationId: string = "20261210090000_ApiKeys";
+  public static readonly apiKeysTable: string = "apiKeys";
+  public static readonly selectApiKeys: string = "SELECT id, json, reference FROM apiKeys ORDER BY createdAt, id";
+  public static readonly insertApiKey: string = "INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
+  public static readonly updateApiKey: string = "UPDATE apiKeys SET json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly deleteApiKey: string = "DELETE FROM apiKeys WHERE id = ?";
+  public static readonly referenceColumn: string = "reference";
+  public static readonly apiKeyReferenceTaken: string = "That saved value already belongs to another API key.";
   public static readonly sharedMcpServersTable: string = "sharedMcpServers";
   public static readonly selectSharedMcpServers: string = "SELECT json FROM sharedMcpServers ORDER BY name";
   public static readonly selectSharedMcpServerById: string = "SELECT json FROM sharedMcpServers WHERE id = ?";
@@ -1177,6 +1185,30 @@ export class Resources {
 
   public static formatAcpAgentInstalling(name: string): string {
     return `${name} is installing. Wait for it to end or cancel it first.`;
+  }
+
+  public static formatApiKeySecretKept(label: string, reason: string): string {
+    return `The value of the API key ${label} couldn't be removed from the secret store: ${reason}`;
+  }
+
+  public static formatApiKeyNotFound(apiKeyId: string): string {
+    return `There's no API key ${apiKeyId}.`;
+  }
+
+  public static formatApiKeysUnsupported(displayName: string): string {
+    return `${displayName} doesn't run on an API key TeamRun keeps.`;
+  }
+
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string {
+    return `${displayName} runs on ${vendor} API keys, and ${label} isn't one.`;
+  }
+
+  public static formatApiKeyUnreadable(label: string, reason: string): string {
+    return `The API key ${label} couldn't be read from the secret store: ${reason}`;
+  }
+
+  public static formatApiKeyMissing(label: string): string {
+    return `The API key ${label} has no saved value on this computer. Add it again in Settings.`;
   }
 
   public static formatAcpAgentSecretKept(kind: string, reason: string): string {
@@ -2639,7 +2671,7 @@ export class Resources {
     return [
       Resources.otherChatsHandOffNote(),
       "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization.",
+        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization you are placed in.",
       `\`teamrun_list_messages\` ${Resources.otherChatsMessagesNote()}`,
       "`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` list the projects, a chat's approvals "
         + "and the providers with how much of their plans is used, and check a provider's sign-in.",

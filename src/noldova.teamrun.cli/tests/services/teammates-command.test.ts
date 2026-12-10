@@ -127,6 +127,30 @@ export class TeammatesCommandTests {
     Assert.isFalse(JSON.stringify(rows).includes("/profiles/"));
   }
 
+  @TestMethod
+  public async listsOnlyTheOrganizationsTheCallingTeammateIsPlacedInAndNoneForACallWithNoTeammate(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+
+    const inAcme = await TeammatesCommandTests.organizationsAsync(context, { caller: "t2" });
+    const inLab = await TeammatesCommandTests.organizationsAsync(context, { caller: "t6" });
+    const outside = await TeammatesCommandTests.organizationsAsync(context, { caller: "t3" });
+    const unscoped = await TeammatesCommandTests.organizationsAsync(context, { caller: "" });
+    const person = await TeammatesCommandTests.organizationsAsync(context, {});
+    const text = (await context.runAsync("teamrun.listTeammates", { caller: "t6" })).text;
+
+    Assert.areEqual("o1,o1,o1", inAcme);
+    Assert.areEqual("o2,o2", inLab);
+    Assert.areEqual(String.empty, outside);
+    Assert.areEqual(String.empty, unscoped);
+    Assert.areEqual("o1,o1,o1,o2,o2", person);
+    Assert.areEqual("false true", `${String(text.includes("in Acme:"))} ${String(text.includes("in Lab:"))}`, text);
+  }
+
+  private static async organizationsAsync(context: RecordingCliContext, values: Readonly<Record<string, string>>): Promise<string> {
+    const rows = JsonReader.fromValue({ rows: (await context.runAsync("teamrun.listTeammates", values)).value }).readObjectArray("rows");
+    return rows.flatMap(t => t.readObjectArray("organizations").map(u => u.readString("id"))).join(",");
+  }
+
   private static catalogOf(providerId: string | null): ProviderModelList {
     if (providerId === "a2")
       throw new MethodFailureException(new Failure(FailureCode.Conflict, "The provider couldn't list its models."));

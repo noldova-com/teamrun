@@ -40,6 +40,7 @@ import type {
   ToolCall,
   ToolFailure,
   ToolResult,
+  ToolRisk,
   ToolSession,
   WorkItem
 } from "@noldova/desktop.runtime";
@@ -61,6 +62,7 @@ import type {
   IOutsideMessages,
   IPermissionAsker,
   IProjectsService,
+  IProviderApiKeys,
   IProvidersService,
   IRunningCommand,
   IRememberedAppGrants,
@@ -263,9 +265,10 @@ export interface IProviderKindRegistryFactory {
    * @param dataDirectory The module's folder, where the providers keep their profiles.
    * @param starter Starts the providers' programs.
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
+   * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
    * @returns The registry.
    */
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
@@ -665,6 +668,8 @@ export declare class Resources {
   public static readonly pendingValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly providerIdValue: string;
+  /** The command value that carries the calling teammate's id to `teamrun.listTeammates`: "caller". */
+  public static readonly callerValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly messageIdValue: string;
   /** The command-line value a tool argument becomes. */
@@ -1361,6 +1366,11 @@ export declare class Resources {
    */
   public static readonly claudeInstallSegments: readonly string[];
   /**
+   * Where Claude Code's key token folders go, under the data folder, which only the person's account can read; leftovers are cleared when the
+   * key server starts.
+   */
+  public static readonly claudeKeySegments: readonly string[];
+  /**
    * Where Copilot's versions are installed on Windows, under the data folder; elsewhere it goes in `~/.local/bin`.
    */
   public static readonly copilotInstallSegments: readonly string[];
@@ -1891,17 +1901,23 @@ export declare class TeamRunTool {
    * @param command The command's name.
    * @param values Which command value each argument becomes, by argument name; none by default.
    * @param defaults The command values given when an argument is left out; none by default.
+   * @param callerValue The command value that carries the calling teammate's id, which the call's scope gives and no argument
+   * can set; none by default.
    */
   public constructor(descriptor: IToolDescriptor, command: string, values?: ReadonlyMap<string, string>,
-    defaults?: Readonly<Record<string, JsonValue>>);
+    defaults?: Readonly<Record<string, JsonValue>>, callerValue?: string | null);
+
+  /** Whether the command takes the calling teammate's id, so a call needs a teammate's scope. */
+  public get takesCaller(): boolean;
 
   /**
    * The command's values for a call's arguments: the defaults, then each argument the call gives, except a `false` flag, which
-   * the command takes as unset.
+   * the command takes as unset, then, when the tool takes a caller, the caller's id, or an empty text for a call with no teammate.
    * @param input The call's checked arguments.
+   * @param caller The calling teammate's id, or `null`; ignored unless the tool takes a caller. `null` by default.
    * @returns The values.
    */
-  public toValues(input: JsonObject): Record<string, JsonValue>;
+  public toValues(input: JsonObject, caller?: string | null): Record<string, JsonValue>;
 }
 
 /**
@@ -2030,6 +2046,11 @@ export declare class ChangeView {
    * change sends in place of the given path; `null` when the change names none to send.
    */
   public readonly folder: string | null;
+  /**
+   * The risk the request asks at in place of the tool's default, as a teammate update that moves the teammate to another provider asks at High;
+   * `null` for the tool's default.
+   */
+  public readonly risk: ToolRisk | null;
 
   /**
    * Initializes the view.
@@ -2039,8 +2060,10 @@ export declare class ChangeView {
    * @param state The state as JSON.
    * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
    * @param folder The folder to send in place of the given path; `null`, the default, when the change names none.
+   * @param risk The risk to ask at in place of the tool's default; `null`, the default, for the tool's default.
    */
-  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null);
+  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null,
+    risk?: ToolRisk | null);
 }
 
 /**
@@ -3575,9 +3598,11 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param dataDirectory The folder Grok's and Antigravity's default profiles live under, with Copilot's work folder and the Antigravity server TeamRun installs.
    * @param starter Starts the providers' programs.
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
+   * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
    * @returns The registry.
    */
-  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
+    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.
@@ -4059,8 +4084,10 @@ export declare class Pages {
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
    * restore makes its next version and `pageStopped` when an open view of it misses its ping; registers the page methods, each taking a
-   * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML and `pageRestore` the page; starts the page server
-   * on the loopback address; and pings each open `<moduleId>.page` view every 5 seconds with a 3-second timeout. A server that can't
+   * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML, `pageRestore` the page and `canvasOpen` a
+   * `CanvasView`; starts the page server on the loopback address, which also serves a canvas version's stage, a page with no script
+   * that frames each shown artboard of the canvas's first page at its place; and pings each open `<moduleId>.page` and
+   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout. A server that can't
    * listen is logged, and the methods then answer `Unavailable`; an event that can't be sent is logged.
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.

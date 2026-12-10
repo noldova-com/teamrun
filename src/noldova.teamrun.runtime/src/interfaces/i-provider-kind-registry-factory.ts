@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IAcpAgentCatalog, ILog, ISharedMcpSecrets, ProviderKindRegistry } from "@noldova/teamrun.core";
+import type { IAcpAgentCatalog, ILog, IProviderApiKeys, ISharedMcpSecrets, ProviderKindRegistry } from "@noldova/teamrun.core";
 import type { IProcessStarter } from "@noldova/teamrun.providers";
 
 export interface IProviderKindRegistryFactory {
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
   createAcpCatalog?(productVersion: string, dataDirectory: string, starter: IProcessStarter, secrets: ISharedMcpSecrets, log?: ILog | null): IAcpAgentCatalog;
 }

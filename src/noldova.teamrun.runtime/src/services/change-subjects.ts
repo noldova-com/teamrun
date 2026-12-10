@@ -9,7 +9,7 @@
 import { realpath } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 
-import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
+import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureCode, ToolFailureException, ToolRisk } from "@noldova/desktop.runtime";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
 import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService,
@@ -313,7 +313,7 @@ export class ChangeSubjects {
         ? [ChangeSubjects.detail(Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText)] : [],
       ...ChangeSubjects.optional(Resources.contextWindowLabel, ChangeSubjects.windowOf(window),
         window === teammate.contextWindow ? PermissionDetailKind.Text : PermissionDetailKind.AgentText)
-    ], ChangeSubjects.stateOf(teammate));
+    ], ChangeSubjects.stateOf(teammate), null, null, providerId === teammate.providerId ? null : ToolRisk.High);
   }
 
   private async teammateOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {

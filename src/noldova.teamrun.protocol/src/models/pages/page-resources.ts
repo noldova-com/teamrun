@@ -25,4 +25,5 @@ export class PageResources {
   public static readonly addressField: string = "address";
   public static readonly fileField: string = "file";
   public static readonly kindField: string = "kind";
+  public static readonly notACanvas: string = "The canvas view needs a canvas.";
 }

@@ -164,7 +164,7 @@ export class MethodTool implements IToolHandler {
       subject: view.subject,
       title: PermissionTitle.clean(view.title),
       details: view.details,
-      risk: this.change.descriptor.risk.default,
+      risk: Object.isNull(view.risk) ? this.change.descriptor.risk.default : view.risk,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]
     });
     if (!outcome.isAllowed)
