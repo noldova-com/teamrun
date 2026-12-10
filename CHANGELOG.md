@@ -24,6 +24,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Fixed
 
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
+- **Pi:** a Pi kept running between a chat's turns no longer holds on to each earlier turn until it exits, so a long chat with Pi no longer grows TeamRun's memory turn by turn (#59).
 
 ## 0.0.19
 
