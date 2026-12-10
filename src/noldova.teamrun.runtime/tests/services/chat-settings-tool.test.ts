@@ -97,7 +97,7 @@ export class ChatSettingsToolTests {
   private static toolOf(handler: RecordingMethod, token: string | null = "token-1"): ChatSettingsTool {
     const services = new ChangeServices();
     const tokens: ISenderTokens = { senderTokenOf: session => session === "s1" ? token : null };
-    return new ChatSettingsTool("teamrun", handler, tokens, services.conversationsService, services.teammatesService);
+    return new ChatSettingsTool("teamrun", handler, tokens, services.chatsService, services.teammatesService);
   }
 
   private static callOf(scope: string, input: JsonObject,

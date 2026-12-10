@@ -44,7 +44,7 @@ describe("ComposerDraft", () => {
     }, 4);
 
     expect(asked).toEqual(["notes.txt", "other.txt"]);
-    expect(params.conversationId).toBe("c1");
+    expect(params.chatId).toBe("c1");
     expect(params.text).toBe("hello");
     expect(params.revision).toBe(4);
     expect(params.attachments.map(t => t.path)).toEqual(["D:/prepared/notes.txt", "D:/prepared/other.txt"]);

@@ -107,16 +107,16 @@ class ScriptedWindows implements IWindowsService {
     throw new Error("The tool doesn't reload windows.");
   }
 
-  public isShown(_conversationId: string): boolean {
+  public isShown(_chatId: string): boolean {
     throw new Error("The tool doesn't read the shown chats.");
   }
 
-  public onShown(_listener: (conversationId: string) => void): () => void {
+  public onShown(_listener: (chatId: string) => void): () => void {
     throw new Error("The tool doesn't follow the shown chats.");
   }
 
-  public requestAsync(panel: PanelName, conversationId: string | null, open: boolean, callerConversationId: string | null, signal?: AbortSignal): Promise<string> {
-    this.requests.push([panel, conversationId, open, callerConversationId]);
+  public requestAsync(panel: PanelName, chatId: string | null, open: boolean, callerChatId: string | null, signal?: AbortSignal): Promise<string> {
+    this.requests.push([panel, chatId, open, callerChatId]);
     this.signals.push(signal);
     return this.reply();
   }

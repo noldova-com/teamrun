@@ -42,10 +42,6 @@ export class MessageSender {
     this.outside = outside;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): MessageSender {
     const reader = JsonReader.fromValue(value, path);
     const chatId = reader.readNonBlankString(Resources.chatIdField);

@@ -136,7 +136,7 @@ export class ReplyHistoryComponent {
   }
 
   protected choose(summary: ReplySummary): void {
-    const focus = new MessageFocus(summary.preview.conversationId, summary.preview.id, summary.preview.sequence, true);
+    const focus = new MessageFocus(summary.preview.chatId, summary.preview.id, summary.preview.sequence, true);
     this.unpin();
     this.shownFocus = focus;
     this.selectedId.set(focus.messageId);

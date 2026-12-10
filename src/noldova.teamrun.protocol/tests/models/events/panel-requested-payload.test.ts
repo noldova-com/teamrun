@@ -42,7 +42,7 @@ export class PanelRequestedPayloadTests {
       const exception = Assert.throws(make, ArgumentException);
       Assert.areEqual("chatId", exception.parameterName);
     }
-    Assert.areEqual("conv-1", new PanelRequestedPayload("request-1", "window-1", PanelName.Page, "conv-1", false).conversationId);
+    Assert.areEqual("conv-1", new PanelRequestedPayload("request-1", "window-1", PanelName.Page, "conv-1", false).chatId);
   }
 
   @TestMethod
