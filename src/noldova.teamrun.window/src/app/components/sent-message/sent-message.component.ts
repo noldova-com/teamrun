@@ -16,11 +16,13 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 import { Resources } from "../../../resources";
 import { ChatLinks } from "../../models/chat-links";
 import type { MessageControlState } from "../../models/message-control-state";
+import { OrganizationPlace } from "../../models/organization-place";
 import type { SentMessage } from "../../models/sent-message";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ImageViewerService } from "../../services/image-viewer.service";
+import { OrganizationCatalog } from "../../services/organization-catalog";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 
@@ -35,6 +37,7 @@ export class SentMessageComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
+  private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
 
   public readonly message: InputSignal<Message> = input.required<Message>();
   public readonly sent: InputSignal<SentMessage> = input.required<SentMessage>();
@@ -46,11 +49,12 @@ export class SentMessageComponent {
     const chatId = this.sent().chatId;
     return Object.isNull(chatId) ? null : this.store.conversation(chatId);
   });
-  protected readonly label: Signal<string> = computed(() => {
+  protected readonly recipients: Signal<readonly string[]> = computed(() => {
     const { names, teammateId } = this.sent();
     const reported = this.store.teammates().find(t => t.id === teammateId)?.name;
-    return Resources.formatSentNames(names.length > 0 || Object.isUndefined(reported) ? names : [reported]);
+    return names.length > 0 || Object.isUndefined(reported) ? names : [reported];
   });
+  protected readonly label: Signal<string> = computed(() => Resources.formatSentNames(this.recipients()));
   protected readonly toggleLabel: Signal<string> = computed(() => Resources.formatSentToggleLabel(this.chat()?.title ?? null));
   protected readonly isOpen: Signal<boolean> = computed(() => this.state().sentChoices().get(this.sent().sequence) ?? ChatDetails.otherChatsOpen());
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
@@ -59,6 +63,13 @@ export class SentMessageComponent {
   protected toggle(): void {
     const open = !this.isOpen();
     this.state().sentChoices.update(t => new Map(t).set(this.sent().sequence, open));
+  }
+
+  protected chatLabelOf(chat: Chat): string {
+    const recipients = this.recipients();
+    const only = recipients.length === 1 ? this.store.teammates().find(t => t.name === recipients[0])?.id ?? null : null;
+    const place = OrganizationPlace.of(chat, only, this.organizations.organizations());
+    return Object.isNull(place) ? Resources.formatSentChat(chat.title) : Resources.formatOrganizationPlace(place);
   }
 
   protected open(chat: Chat): void {

@@ -14,7 +14,10 @@ import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { SentMessage } from "../../../../src/app/models/sent-message";
 import { Resources } from "../../../../src/resources";
+import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
+import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SentMessagePart } from "../../../fixtures/sent-message-part.fixture";
@@ -134,5 +137,36 @@ describe("SentMessageComponent", () => {
     const mentions = [...part.root.querySelectorAll(".sent-text .nol-markdown-mention")];
     expect(mentions.map(t => [t.textContent?.trim(), t.classList.contains("nol-markdown-mention-unavailable")]))
       .toEqual([["@Bob", false], ["@Offline", true]]);
+  });
+
+  it("names the teammate's place in the organization in place of its own Organization chat's title, and opens that chat from it", async () => {
+    part = await SentMessagePart.createAsync(new SentMessage(0, "org-bob", null, ["Bob"], "Hi"), t => {
+      new TeammateFixture(t);
+      OrganizationChats.answer(t);
+    });
+    await Wait.until(() => expect(part.text(".sent-chat")).toBe("· Operations"));
+    const opened = part.context.openedDocuments.length;
+
+    PartReads.one(part.root, ".sent-chat").click();
+
+    await Wait.until(() => expect(part.context.openedDocuments.length).toBe(opened + 1));
+    expect([part.text(".sent-toggle"), PartReads.one(part.root, ".sent-toggle").getAttribute("aria-label"), part.context.openedDocuments.at(-1)?.instance])
+      .toEqual(["To Bob", "Message to Organization · Bob", "org-bob"]);
+  });
+
+  it.each([
+    new OrganizationPlaceCase("a report to a teammate in no department, by the organization's name", "org-alice", "alice", [], "· My organization"),
+    new OrganizationPlaceCase("more than the chat's teammate, by the chat's title", "org-bob", null, ["Bob", "Alice"], "in Organization · Bob"),
+    new OrganizationPlaceCase("another teammate than the chat's, by the chat's title", "org-bob", null, ["Alice"], "in Organization · Bob"),
+    new OrganizationPlaceCase("a name no teammate has, by the chat's title", "org-bob", null, ["Ghost"], "in Organization · Bob"),
+    new OrganizationPlaceCase("an organization that isn't listed, by the chat's title", "org-elsewhere", null, ["Bob"], "in Organization · Bob elsewhere")
+  ])("names an Organization chat a message went to for $shown", async ({ chatId, teammateId, names, label }) => {
+    part = await SentMessagePart.createAsync(new SentMessage(0, chatId, teammateId, names, "Hi"), t => {
+      new TeammateFixture(t);
+      OrganizationChats.answer(t);
+    });
+    await Wait.until(() => expect([OrganizationCatalog.of(part.context).organizations().length, part.store.teammates().length]).toEqual([1, 3]));
+
+    await Wait.until(() => expect(part.text(".sent-chat")).toBe(label));
   });
 });

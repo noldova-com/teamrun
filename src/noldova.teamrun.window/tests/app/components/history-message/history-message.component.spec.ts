@@ -104,6 +104,8 @@ import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { MentionCase } from "../../../fixtures/mention-case.fixture";
+import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
+import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
 import { OutsideLinkCase } from "../../../fixtures/outside-link-case.fixture";
 import { PaceCase } from "../../../fixtures/pace-case.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -145,6 +147,7 @@ import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
 import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
@@ -2468,6 +2471,23 @@ describe("HistoryMessageComponent", () => {
     expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat", Resources.collapsedIcon]);
     expect(element().querySelector(".sender-chat")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
+  });
+
+  it.each([
+    new OrganizationPlaceCase("its own teammate, by its department", "org-bob", "bob", [], "· Operations"),
+    new OrganizationPlaceCase("its own teammate in no department, by the organization's name", "org-alice", "alice", [], "· My organization"),
+    new OrganizationPlaceCase("another teammate, by its title", "org-alice", "bob", [], "from Organization · Alice"),
+    new OrganizationPlaceCase("its default teammate, by its title", "org-bob", null, [], "from Organization · Bob"),
+    new OrganizationPlaceCase("its teammate in an organization that isn't listed, by its title", "org-elsewhere", "bob", [], "from Organization · Bob elsewhere")
+  ])("names an Organization chat a message came from with $shown, and opens that chat", async ({ chatId, teammateId, label }) => {
+    OrganizationChats.answer(context);
+    await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
+    render(new Message("m9", "c2", 8, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "What changed?")], null, SampleData.timestamp, null,
+      SampleData.timestamp, [], null, null, [], new MessageSender(chatId, teammateId, "Bob")));
+
+    await Wait.until(() => expect(textOf(".sender-chat")).toBe(label));
+    await click(element().querySelector(".sender-chat"));
+    expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: chatId });
   });
 
   it("folds a message another chat's teammate sent to its header line by default, and opens and folds it from its chevron with a click or Enter", async () => {

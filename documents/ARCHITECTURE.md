@@ -360,6 +360,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The group also has Messages from other chats (`teamrun.otherChatMessages`, Folded or Open, Folded by default).
   It folds or opens a message another chat's teammate sends and a wake's quoted replies alike.
   Both share one header line: the teammate's name, `from <chat>` as the link that opens that chat, and a chevron, at the message header's size, gap and colours.
+  When that chat is the teammate's own Organization chat, the link names the teammate's place instead, `· <department>`, or `· <organization>` for a teammate in no department, from `OrganizationPlace` and the organizations `OrganizationCatalog` lists, so the line reads `FLAKES · Operations`.
+  A sent message's line does the same for a message to only that chat's teammate, `To FLAKES · Operations`, and every other chat keeps its title.
   Folded shows only that line, which opens with a click or Enter, named `Message from <chat>`; open shows the whole text under it.
   A message the person opens or folds by hand keeps that state in its message's controls, which the chat's store keeps while the chat stays open, so a later change of the setting moves only the others.
   The window follows them through `ChatDetails`, so a change shows at once in every open chat, a running reply included; with a switch off only its line is gone, the steps and the stats panel stay, and a footer whose tokens are hidden keeps the stats button as its icon.
