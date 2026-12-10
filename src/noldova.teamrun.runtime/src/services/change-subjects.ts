@@ -10,13 +10,15 @@ import { realpath } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 
 import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
 import { FolderState, type IConversationsService, type IOrganizationService, type IProjectsService, type IProvidersService,
   type ITeammatesService } from "@noldova/teamrun.core";
 import { type Chat, ChatPlace, ConversationIdParams, ConversationMemberParams, MethodName, type Organization, OrganizationNodeKind, OrganizationParent, ProfileFolderPath, ProjectIdParams,
   type Teammate } from "@noldova/teamrun.protocol";
 
+import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
+import { ChangeDetail } from "../models/change-detail.js";
 import { ChangeView } from "../models/change-view.js";
 import type { TeamRunChange } from "../models/teamrun-change.js";
 import { Resources } from "../resources.js";
@@ -77,7 +79,7 @@ export class ChangeSubjects {
     const changesProvider = Object.hasOwn(input, Resources.providerIdArgument);
     const changesModel = changesProvider || Object.hasOwn(input, Resources.modelArgument);
     const bound = changesModel || [Resources.effortArgument, Resources.contextWindowArgument].some(t => Object.hasOwn(input, t));
-    const teammate = bound ? await this.teammates.findAsync(input[Resources.teammateIdArgument] as string) : null;
+    const teammate = bound ? await this.teammates.findAsync(JsonReader.fromValue(input).readString(Resources.teammateIdArgument)) : null;
     return {
       ...changesModel ? { [Resources.speedField]: null } : {},
       ...changesProvider ? { [Resources.modeField]: null, [Resources.contextWindowField]: null } : {},
@@ -128,7 +130,10 @@ export class ChangeSubjects {
   }
 
   public async viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
-    return await this.views.get(change.method)!(payload);
+    const view = this.views.get(change.method);
+    if (Object.isUndefined(view))
+      throw new RuntimePartException(Resources.formatNoChangeView(change.method));
+    return await view(payload);
   }
 
   public async placingCreatorAsync(view: ChangeView, teammateId: string): Promise<ChangeView> {
@@ -149,7 +154,7 @@ export class ChangeSubjects {
   }
 
   private async projectOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
-    const project = await this.projects.findAsync(payload[Resources.projectIdField] as string);
+    const project = await this.projects.findAsync(JsonReader.fromValue(payload).readString(Resources.projectIdField));
     if (Object.isNull(project))
       return null;
 
@@ -162,7 +167,7 @@ export class ChangeSubjects {
   }
 
   private async chatOfAsync(payload: Readonly<Record<string, JsonValue>>, format: (title: string, files: number) => string, countsFiles: boolean): Promise<ChangeView | null> {
-    const chat = await this.conversations.findAsync(payload[Resources.conversationIdField] as string);
+    const chat = await this.conversations.findAsync(JsonReader.fromValue(payload).readString(Resources.conversationIdField));
     if (Object.isNull(chat))
       return null;
 
@@ -176,7 +181,8 @@ export class ChangeSubjects {
   }
 
   private async memberOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
-    const params = new ConversationMemberParams(payload[Resources.conversationIdField] as string, payload[Resources.teammateIdField] as string);
+    const reader = JsonReader.fromValue(payload);
+    const params = new ConversationMemberParams(reader.readString(Resources.conversationIdField), reader.readString(Resources.teammateIdField));
     const chat = await this.conversations.findAsync(params.conversationId);
     const teammate = await this.teammates.findAsync(params.teammateId);
     if (Object.isNull(chat) || Object.isNull(teammate) || Object.isNull(await this.conversations.findMemberAsync(params)))
@@ -189,10 +195,10 @@ export class ChangeSubjects {
   }
 
   private async folderOfAsync(payload: Readonly<Record<string, JsonValue>>, view: (chat: Chat, folder: string) => Promise<ChangeView>): Promise<ChangeView | null> {
-    const chat = await this.conversations.findAsync(payload[Resources.conversationIdField] as string);
+    const chat = await this.conversations.findAsync(JsonReader.fromValue(payload).readString(Resources.conversationIdField));
     if (Object.isNull(chat))
       return null;
-    const folder = payload[Resources.folderField] as string;
+    const folder = JsonReader.fromValue(payload).readString(Resources.folderField);
     if (!isAbsolute(folder))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatFolderNotAbsolute(folder)));
     return await view(chat, folder);
@@ -261,28 +267,30 @@ export class ChangeSubjects {
   }
 
   private async newTeammateOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
-    const provider = await this.providers.findAsync(payload[Resources.providerIdField] as string);
+    const reader = JsonReader.fromValue(payload);
+    const provider = await this.providers.findAsync(reader.readString(Resources.providerIdField));
     if (Object.isNull(provider))
       return null;
 
-    const name = payload[Resources.nameField] as string;
+    const name = reader.readString(Resources.nameField);
     return new ChangeView(name, Resources.formatCreateTeammateRequest(name), [
       ChangeSubjects.detail(Resources.nameLabel, name, PermissionDetailKind.AgentText),
-      ...ChangeSubjects.optional(Resources.roleLabel, payload[Resources.roleField] as string | null, PermissionDetailKind.AgentText),
+      ...ChangeSubjects.optional(Resources.roleLabel, reader.readNullableString(Resources.roleField), PermissionDetailKind.AgentText),
       ChangeSubjects.detail(Resources.providerLabel, provider.label),
-      ...ChangeSubjects.optional(Resources.modelLabel, payload[Resources.modelField] as string | null, PermissionDetailKind.AgentText),
-      ...ChangeSubjects.optional(Resources.effortLabel, payload[Resources.effortField] as string | null, PermissionDetailKind.AgentText),
-      ...ChangeSubjects.optional(Resources.contextWindowLabel, ChangeSubjects.windowOf(payload[Resources.contextWindowField] as number | null | undefined ?? null),
+      ...ChangeSubjects.optional(Resources.modelLabel, reader.readNullableString(Resources.modelField), PermissionDetailKind.AgentText),
+      ...ChangeSubjects.optional(Resources.effortLabel, reader.readNullableString(Resources.effortField), PermissionDetailKind.AgentText),
+      ...ChangeSubjects.optional(Resources.contextWindowLabel, ChangeSubjects.windowOf(reader.hasField(Resources.contextWindowField) ? reader.readNullableInteger(Resources.contextWindowField) : null),
         PermissionDetailKind.AgentText)
     ], JSON.stringify([provider.label]));
   }
 
   private async changedTeammateOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
-    const teammate = await this.teammates.findAsync(payload[Resources.teammateIdField] as string);
+    const reader = JsonReader.fromValue(payload);
+    const teammate = await this.teammates.findAsync(reader.readString(Resources.teammateIdField));
     if (Object.isNull(teammate))
       return null;
-    const valueOf = (field: string, now: string | null): string | null => Object.hasOwn(payload, field) ? payload[field] as string | null : now;
-    const providerId = valueOf(Resources.providerIdField, teammate.providerId) as string;
+    const valueOf = (field: string, now: string | null): string | null => reader.hasField(field) ? reader.readNullableString(field) : now;
+    const providerId = reader.hasField(Resources.providerIdField) ? reader.readString(Resources.providerIdField) : teammate.providerId;
     const provider = await this.providers.findAsync(providerId);
     if (Object.isNull(provider) && providerId !== teammate.providerId)
       return null;
@@ -291,7 +299,7 @@ export class ChangeSubjects {
       valueOf(field, now) === now ? PermissionDetailKind.Text : PermissionDetailKind.AgentText;
     const shown = (label: string, field: string, now: string | null): readonly IPermissionDetail[] =>
       ChangeSubjects.optional(label, valueOf(field, now), kindOf(field, now));
-    const window = Object.hasOwn(payload, Resources.contextWindowField) ? payload[Resources.contextWindowField] as number | null : teammate.contextWindow;
+    const window = reader.hasField(Resources.contextWindowField) ? reader.readNullableInteger(Resources.contextWindowField) : teammate.contextWindow;
     return new ChangeView(teammate.id, Resources.formatUpdateTeammateRequest(teammate.name), [
       ChangeSubjects.detail(Resources.teammateLabel, teammate.name),
       ...shown(Resources.nameLabel, Resources.nameField, teammate.name),
@@ -305,7 +313,7 @@ export class ChangeSubjects {
   }
 
   private async teammateOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
-    const teammate = await this.teammates.findAsync(payload[Resources.teammateIdField] as string);
+    const teammate = await this.teammates.findAsync(JsonReader.fromValue(payload).readString(Resources.teammateIdField));
     if (Object.isNull(teammate))
       return null;
 
@@ -455,6 +463,6 @@ export class ChangeSubjects {
   }
 
   private static detail(label: string, value: string, kind: PermissionDetailKind = PermissionDetailKind.Text): IPermissionDetail {
-    return { label, kind, value };
+    return new ChangeDetail(label, kind, value);
   }
 }
