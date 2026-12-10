@@ -587,6 +587,11 @@ export class Resources {
   };
   public static readonly permissionWaitMilliseconds: number = 300_000;
   public static readonly secretDetailValue: string = "hidden";
+  public static readonly windowsLineBreak: RegExp = /\r\n/gu;
+  public static readonly lineBreak: string = "\n";
+  public static readonly unseenCharacters: RegExp =
+    /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+  public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
   public static readonly approvalIdAttribute: string = "data-nol-teamrun-approval";
@@ -735,6 +740,17 @@ export class Resources {
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
   public static readonly wakeMessageWord: string = "Message";
+  public static readonly sentChatGone: string = "in a deleted chat";
+  public static readonly sentToggleChatGone: string = "to a deleted chat";
+  public static readonly sentTeammateName: string = "a teammate";
+  public static readonly sentToWord: string = "To";
+  public static readonly sentSendTool: string = "teamrun_send_message";
+  public static readonly sentReportTool: string = "teamrun_message_report";
+  public static readonly sentChatIdField: string = "chat_id";
+  public static readonly sentTeammateIdField: string = "teammate_id";
+  public static readonly sentTextField: string = "text";
+  public static readonly sentResultField: string = "sent";
+  public static readonly sentRegionLabel: string = "Message sent";
   public static readonly wakeLostText: string = "TeamRun restarted before the work sent there ended.";
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
@@ -1895,6 +1911,12 @@ export class Resources {
     return `${count} ${count === 1 ? one : many}`;
   }
 
+  public static formatUnconfirmedImages(count: number): string {
+    const one = count === 1;
+    return `This reply names ${one ? "an image" : `${count} images`} in its folder that it may not have written: `
+      + `TeamRun couldn't fully compare the folder after this reply, so it doesn't show ${one ? "it" : "them"}.`;
+  }
+
   public static formatTeammateChanges(count: number): string {
     return Resources.formatCount(count, "changed file", "changed files");
   }
@@ -2119,6 +2141,10 @@ export class Resources {
     return `${Resources.stopSubAgentLabel} ${description}`;
   }
 
+  public static formatUnseenCharacter(codePoint: number): string {
+    return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
+  }
+
   public static formatPermissionDetail(label: string, value: string | null): string {
     return `${label}: ${value ?? Resources.secretDetailValue}`;
   }
@@ -2169,6 +2195,18 @@ export class Resources {
 
   public static formatSenderChat(title: string): string {
     return `from ${title}`;
+  }
+
+  public static formatSentNames(names: readonly string[]): string {
+    return `${Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  }
+
+  public static formatSentChat(title: string): string {
+    return `in ${title}`;
+  }
+
+  public static formatSentToggleLabel(title: string | null): string {
+    return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.sentToggleChatGone : `to ${title}`}`;
   }
 
   public static formatImagesNotSeen(names: readonly string[]): string {
@@ -2859,6 +2897,10 @@ export class Resources {
 
   public static formatSteerSlot(messageId: string): string {
     return `steer-${messageId}`;
+  }
+
+  public static formatSentSlot(sequence: number): string {
+    return `sent-${sequence}`;
   }
 
   public static formatApprovalsSlot(key: number): string {

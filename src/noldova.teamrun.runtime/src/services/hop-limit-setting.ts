@@ -14,6 +14,8 @@ export class HopLimitSetting {
   public static readerOf(settings: IModuleSettings): () => number {
     return () => {
       const value = settings.read(Resources.chainHopLimitSetting);
+      if (Object.isNull(value))
+        return Number.POSITIVE_INFINITY;
       return typeof value === "number" ? value : 0;
     };
   }

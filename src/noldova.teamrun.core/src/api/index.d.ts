@@ -179,6 +179,7 @@ import type {
   ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
+  ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
   OrganizationUpdateParams
@@ -2617,6 +2618,15 @@ export interface IConversationEngine {
   placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
 
   /**
+   * Resets a teammate's session in a chat, or the chat's default teammate's, as `MethodName.ChatSessionReset` describes it.
+   * @param params The chat, the teammate or `null`, and the resetting turn's token or `null` for the person.
+   * @returns The divider posted in the chat.
+   * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat or the
+   * sender's turn runs in another chat; `Unauthorized` when the sender's turn has ended.
+   */
+  resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
+
+  /**
    * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
    * @param teammateId The teammate's id.
    * @returns One object per organization.
@@ -2988,6 +2998,10 @@ export declare class Resources {
    * The refusal of a teammate's send whose reply group ended while it was sent.
    */
   public static readonly replyEndedWhileSent: string;
+  /**
+   * The text a lead's wake keeps when the report's later reply it followed sent its own message to the lead's chat, so the wake starts no turn.
+   */
+  public static readonly wakeSentByItself: string;
   /**
    * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
    */
@@ -5796,6 +5810,19 @@ export declare class Resources {
   public static formatSustainEntryReset(account: string, resetsAt: string | null, now: Date, named: boolean): string;
 
   /**
+   * The text of a session reset's divider.
+   * @param name The name of the teammate whose session was reset, or `null` for the chat's default teammate.
+   * @param by The name of the teammate that reset it, or `null` for the person.
+   */
+  public static formatSessionReset(name: string | null, by: string | null): string;
+
+  /**
+   * The refusal of a teammate's session reset in a chat other than its turn's.
+   * @param chatId The chat it asked for.
+   */
+  public static formatSessionResetOutsideChat(chatId: string): string;
+
+  /**
    * Missing membership diagnostic.
    */
   public static formatMemberNotFound(conversationId: string, teammateId: string): string;
@@ -6404,6 +6431,11 @@ export declare class Resources {
   public static formatCommandsOutsideFolder(folder: string): string;
 
   /**
+   * Composes the text of a reply's step that lists the images its steps name in the chat's folder that changed after its turn began, when the folder
+   * wasn't compared after it.
+   */
+  public static formatDatedImages(names: string): string;
+  /**
    * Composes the text of a reply's step that lists the files its commands named and changed outside the chat's folder.
    */
   public static formatCommandWrites(names: string): string;
@@ -6718,6 +6750,10 @@ export declare class QuestionAsk {
    * The questions; a copy.
    */
   public readonly questions: readonly ApprovalQuestion[];
+  /**
+   * The first question's text, which the question's approval shows as its summary.
+   */
+  public readonly summary: string;
   /**
    * The description of the sub-agent that asks, or `null` when the reply's own agent asks.
    */
@@ -9300,6 +9336,22 @@ export declare class HandoverHistory {
 }
 
 /**
+ * The prompt of TeamRun's own summary of the chat a compaction covers.
+ */
+export declare class SummaryPrompt {
+  /**
+   * The last sequence number the summary covers.
+   */
+  public readonly through: number;
+  /**
+   * The prompt.
+   */
+  public readonly text: string;
+
+  public constructor(through: number, text: string);
+}
+
+/**
  * A handover prompt and what it carried.
  */
 export declare class HandoverPrompt {
@@ -11095,6 +11147,11 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
    * See {@link IConversationEngine.placeChatAsync}.
    */
   public placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
+
+  /**
+   * See {@link IConversationEngine.resetSessionAsync}.
+   */
+  public resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
 
   /**
    * See {@link IConversationEngine.readOrganizationPlaceAsync}.
@@ -13313,10 +13370,10 @@ export declare class ParticipantContext {
    * @param sent The message it answers, left out of the summary.
    * @param continued The reply that stopped at a usage limit, or null.
    * @param windowTokens The window of the entry the request runs on, or null.
-   * @returns The last sequence number the summary covers, before the point `compactedAsync` finds, and the prompt, whose chat is chosen as a handover's
-   * history is, to the window's budget; or null without a point, or when not even the left-out line fits.
+   * @returns The prompt and the last sequence number the summary covers, before the point `compactedAsync` finds, with the prompt's chat chosen as a
+   * handover's history is, to the window's budget; or null without a point, or when not even the left-out line fits.
    */
-  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<readonly [number, string] | null>;
+  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
 
   /**
    * Whether a reply of the teammate's before the reply, or the continued reply itself, holds a compaction note of its own, not a sub-agent's,
@@ -13325,4 +13382,19 @@ export declare class ParticipantContext {
    * @param continued The reply that stopped at a usage limit, or null.
    */
   public compactedAsync(reply: Message, continued: Message | null): Promise<boolean>;
+
+  /**
+   * Whether the reply's teammate had its session in the reply's chat reset after the reply was created, by a divider later in the chat, so a
+   * turn that was running or queued when the reset landed doesn't save its session.
+   * @param messages The messages to read the chat's later dividers from.
+   * @param reply The reply whose teammate's reset is looked for.
+   */
+  public static isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
+
+  /**
+   * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.
+   * @param message The message to check.
+   * @param teammateId The teammate whose reset is looked for, or null for the default teammate.
+   */
+  public static isResetOf(message: Message, teammateId: string | null): boolean;
 }

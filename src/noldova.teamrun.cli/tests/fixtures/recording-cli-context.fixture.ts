@@ -49,8 +49,9 @@ export class RecordingCliContext implements ICliPartContext {
     return this;
   }
 
-  public runAsync(name: string, values: Readonly<Record<string, JsonValue>> = {}, signal: AbortSignal = new AbortController().signal): Promise<CliCommandResult> {
-    return this.commands.get(name)!.handleAsync(values, signal, RecordingCliContext.CONSOLE);
+  public runAsync(name: string, values: Readonly<Record<string, JsonValue>> = {}, signal: AbortSignal = new AbortController().signal,
+    console: ICliCommandConsole = RecordingCliContext.CONSOLE): Promise<CliCommandResult> {
+    return this.commands.get(name)!.handleAsync(values, signal, console);
   }
 
   public payloadsOf(method: string): readonly JsonValue[] {

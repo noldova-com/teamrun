@@ -45,7 +45,10 @@ export class ProjectActivity {
   }
 
   public enter(rootPath: string): string {
-    return this.enterAll([rootPath])[0]!;
+    const root = ProjectActivity.rootOf(rootPath);
+    this.check(root, this.turns);
+    this.check(root, this.rewinds);
+    return this.rewindOf(root);
   }
 
   public enterAll(rootPaths: readonly string[]): readonly string[] {
@@ -54,11 +57,7 @@ export class ProjectActivity {
       this.check(root, this.turns);
       this.check(root, this.rewinds);
     }
-    return roots.map(root => {
-      const id = Guid.createVersion7().toString();
-      this.rewinds.set(id, root);
-      return id;
-    });
+    return roots.map(t => this.rewindOf(t));
   }
 
   public holdForRestore(id: string): void {
@@ -99,6 +98,12 @@ export class ProjectActivity {
   private addTurn(root: string): string {
     const id = Guid.createVersion7().toString();
     this.turns.set(id, root);
+    return id;
+  }
+
+  private rewindOf(root: string): string {
+    const id = Guid.createVersion7().toString();
+    this.rewinds.set(id, root);
     return id;
   }
 

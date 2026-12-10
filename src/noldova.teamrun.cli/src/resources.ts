@@ -28,6 +28,7 @@ export class Resources {
   public static readonly deleteChatCommand: string = "teamrun.deleteChat";
   public static readonly messagesCommand: string = "teamrun.listMessages";
   public static readonly sendCommand: string = "teamrun.send";
+  public static readonly chatCommand: string = "teamrun.chat";
   public static readonly cancelCommand: string = "teamrun.cancel";
   public static readonly approvalsCommand: string = "teamrun.listApprovals";
   public static readonly readCutCommand: string = "teamrun.readCut";
@@ -142,6 +143,11 @@ export class Resources {
   public static readonly liveCheckFailedCode: string = "LiveCheckFailed";
   public static readonly liveCheckNoReply: string = "The runtime started no reply for the live check's message.";
   public static readonly liveCheckReplyGone: string = "The live check's reply is gone: its chat was deleted while the reply ran.";
+  public static readonly openReplyStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
+  public static readonly chatPrompt: string = "> ";
+  public static readonly abortEvent: string = "abort";
+  public static readonly stopMilliseconds: number = 4_000;
+  public static readonly replyAwaitsApproval: string = "[The reply is waiting for an approval in the app.]";
   public static readonly liveCheckEndStatuses: readonly MessageStatus[] = [MessageStatus.AwaitingApproval, MessageStatus.Completed, MessageStatus.Failed,
     MessageStatus.Cancelled, MessageStatus.Interrupted];
   public static readonly promptField: string = "prompt";
@@ -247,6 +253,23 @@ export class Resources {
 
   public static formatMessage(message: Message, author: string, text: string): string {
     return `#${message.sequence} ${author} (${message.status}): ${text}`;
+  }
+
+  public static formatReplyHeader(author: string): string {
+    return `${author}:`;
+  }
+
+  public static formatReplyClipped(messageId: string, sequence: number, length: number): string {
+    return `[The reply's text is cut to its start; it has ${length.toLocaleString("en-US")} characters. `
+      + `Read them with teamrun.messageContentRead: message ${messageId}, detail ${sequence}.]`;
+  }
+
+  public static formatReplyEnded(status: MessageStatus): string {
+    return `[The reply ended as ${status}.]`;
+  }
+
+  public static formatChatEnded(count: number): string {
+    return count === 1 ? "Chat ended after 1 message." : `Chat ended after ${count.toLocaleString("en-US")} messages.`;
   }
 
   public static formatClippedText(text: string, sequence: number, length: number): string {

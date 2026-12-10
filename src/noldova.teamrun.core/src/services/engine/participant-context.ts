@@ -10,11 +10,13 @@ import { randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePageParams, ReplyPlan, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
+import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePageParams, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import { MentionLine } from "../../models/mention-line.js";
+import { SummaryPrompt } from "../../models/summary-prompt.js";
 import { Resources } from "../../resources.js";
 import type { ChatSummary } from "../sustain/chat-summary.js";
 import { Handover } from "../sustain/handover.js";
@@ -49,6 +51,10 @@ export class ParticipantContext {
       const page = await this.messages.pageAsync(new MessagePageParams(reply.conversationId, before, null, Resources.contextPageSize));
       await this.addTitlesAsync(titles, page.messages);
       for (const message of [...page.messages].reverse()) {
+        if (ParticipantContext.isResetOf(message, reply.teammateId)) {
+          done = true;
+          break;
+        }
         if (!Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)) {
           for (const sequence of steered.get(message.id) ?? [])
             lines.delete(sequence);
@@ -85,10 +91,11 @@ export class ParticipantContext {
           break;
         }
       }
-      if (page.messages.length === 0 || !page.hasEarlier)
+      const [earliest] = page.messages;
+      if (Object.isUndefined(earliest) || !page.hasEarlier)
         done = true;
       else
-        before = page.messages[0]!.sequence;
+        before = earliest.sequence;
     }
     const text = this.askedTextOf(sent, reply, teammates);
     const asked = Object.isNull(sent.sender) ? text : this.prefixOf(sent, titles, [], false, true) + text;
@@ -134,7 +141,7 @@ export class ParticipantContext {
   }
 
   public async createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null)
-    : Promise<readonly [number, string] | null> {
+    : Promise<SummaryPrompt | null> {
     const chat = await this.chatBeforeAsync(reply, continued);
     const point = ParticipantContext.pointOf([...chat, continued ?? reply], reply.teammateId);
     if (Object.isUndefined(point))
@@ -143,7 +150,7 @@ export class ParticipantContext {
     const turns = this.turnsOf(reply, sent, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
     const history = Handover.choose(reply.conversationId, turns, budget);
-    return Object.isNull(history) ? null : [point.sequence - 1, Resources.formatOwnSummaryPrompt(history.text)];
+    return Object.isNull(history) ? null : new SummaryPrompt(point.sequence - 1, Resources.formatOwnSummaryPrompt(history.text));
   }
 
   public async compactedAsync(reply: Message, continued: Message | null): Promise<boolean> {
@@ -191,9 +198,9 @@ export class ParticipantContext {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator);
     const available = [...teammates.values()].map(t => new TeammateMention(t.id, t.name));
     const spans = MentionResolver.findAddressed(text, available)
-      .map(t => ({ id: t.mention.teammateId, line: text.lastIndexOf(Resources.lineSeparator, t.start - 1) + 1 }));
-    const starts = [...new Set(spans.map(t => t.line))];
-    const parts = starts.filter(start => spans.some(t => t.line === start && t.id === teammateId))
+      .map(t => new MentionLine(t.mention.teammateId, text.lastIndexOf(Resources.lineSeparator, t.start - 1) + 1));
+    const starts = [...new Set(spans.map(t => t.start))];
+    const parts = starts.filter(start => spans.some(t => t.start === start && t.teammateId === teammateId))
       .map(start => text.slice(start, starts.find(t => t > start) ?? text.length).trim());
     if (parts.length === 0)
       return this.textOf(message, teammates);
@@ -251,6 +258,16 @@ export class ParticipantContext {
     return Object.isString(prompt) ? prompt : null;
   }
 
+  public static async isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
+    return (await messages.listAsync(new MessageListParams(reply.conversationId, reply.sequence, [DetailKind.Note]))).some(t => ParticipantContext.isResetOf(t, reply.teammateId));
+  }
+
+  public static isResetOf(message: Message, teammateId: string | null): boolean {
+    return message.author === MessageAuthor.TeamRun && message.details.some(t => t.kind === DetailKind.Note
+      && ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === ProtocolResources.sessionResetSource
+      && ParticipantContext.fieldOf(t.payload, ProtocolResources.teammateIdField) === teammateId);
+  }
+
   private static steeredIntoOf(message: Message): string | null {
     const into = message.details.filter(t => t.kind === DetailKind.Text).map(t => ParticipantContext.fieldOf(t.payload, Resources.steeredIntoField)).find(t => Object.isString(t));
     return Object.isString(into) ? into : null;
@@ -262,7 +279,9 @@ export class ParticipantContext {
 
   private async chatBeforeAsync(reply: Message, continued: Message | null): Promise<readonly Message[]> {
     const end = continued ?? reply;
-    return (await this.messages.listAsync(new MessageListParams(reply.conversationId, null))).filter(t => t.sequence < end.sequence);
+    const chat = (await this.messages.listAsync(new MessageListParams(reply.conversationId, null))).filter(t => t.sequence < end.sequence);
+    const reset = chat.findLastIndex(t => ParticipantContext.isResetOf(t, reply.teammateId));
+    return chat.slice(reset + 1);
   }
 
   private async teammatesAsync(): Promise<ReadonlyMap<string, Teammate>> {

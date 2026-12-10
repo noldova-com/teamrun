@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { DetailKind } from "../enums/detail-kind.js";
 import type { Message } from "../models/message.js";
 import type { MessageDetail } from "../models/message-detail.js";
 import { Resources } from "../resources.js";
@@ -15,31 +16,44 @@ import { FileChangeReader } from "./file-change.reader.js";
 
 export class WrittenImageReader {
   public pathsOf(message: Message, rootPath: string): readonly string[] {
-    const root = WrittenImageReader.rootOf(rootPath);
-    const edits = new FileChangeReader().editsOf(message);
-    const generated = message.details.flatMap(t => [Resources.savedPathField, Resources.storedPathField].map(u => WrittenImageReader.pathFieldOf(t, u)));
-    const excluded = new Set([...generated.map(t => Object.isNull(t) ? null : WrittenImageReader.normalize(t, rootPath)),
-      ...edits.filter(t => t.kind === Resources.deleteKind).map(t => WrittenImageReader.normalize(t.path, rootPath)),
-      ...this.markdownImagePathsOf(message, rootPath).map(t => WrittenImageReader.normalize(t, rootPath))]);
     const found = new Map<string, string>();
-    const consider = (path: string): void => {
-      const key = WrittenImageReader.normalize(path, rootPath);
-      if (WrittenImageReader.isUnder(key, root) && !excluded.has(key) && !found.has(key))
-        found.set(key, path);
-    };
-    for (const edit of edits)
-      if (Resources.writtenImagePathPattern.test(edit.path))
-        consider(edit.path);
+    const edits = new FileChangeReader().editsOf(message);
+    const excluded = new Set([...this.excludedOf(message, rootPath),
+      ...edits.filter(t => t.kind === Resources.deleteKind).map(t => WrittenImageReader.normalize(t.path, rootPath))]);
+    const root = WrittenImageReader.rootOf(rootPath);
+    for (const edit of edits) {
+      const key = WrittenImageReader.normalize(edit.path, rootPath);
+      if (Resources.writtenImagePathPattern.test(edit.path) && WrittenImageReader.isUnder(key, root) && !excluded.has(key) && !found.has(key))
+        found.set(key, edit.path);
+    }
+
+    return [...found.values()];
+  }
+
+  public unconfirmedPathsOf(message: Message, rootPath: string): readonly string[] {
+    if (!message.details.some(t => WrittenImageReader.isPartialNote(t)))
+      return [];
+    const written = new Set(this.pathsOf(message, rootPath).map(t => WrittenImageReader.normalize(t, rootPath)));
+    return this.namedPathsOf(message, rootPath).filter(t => !written.has(WrittenImageReader.normalize(t, rootPath)));
+  }
+
+  public namedPathsOf(message: Message, rootPath: string): readonly string[] {
+    const root = WrittenImageReader.rootOf(rootPath);
+    const excluded = this.excludedOf(message, rootPath);
+    const found = new Map<string, string>();
     const reads = message.details.filter(t => WrittenImageReader.isReadingStep(t));
     const readIds = new Set(reads.map(t => WrittenImageReader.toolUseIdOf(t)).filter(t => !Object.isNull(t)));
     const isRead = (detail: MessageDetail): boolean => {
       const id = WrittenImageReader.toolUseIdOf(detail);
       return reads.includes(detail) || (!Object.isNull(id) && readIds.has(id));
     };
-    for (const detail of message.details.filter(t => !isRead(t)))
+    for (const detail of message.details.filter(t => WrittenImageReader.isToolStep(t) && !isRead(t)))
       for (const text of [detail.text, ...WrittenImageReader.stringsOf(detail.payload)])
-        for (const path of WrittenImageReader.pathsIn(text))
-          consider(path);
+        for (const path of WrittenImageReader.pathsIn(text)) {
+          const key = WrittenImageReader.normalize(path, rootPath);
+          if (WrittenImageReader.isUnder(key, root) && !excluded.has(key) && !found.has(key))
+            found.set(key, path);
+        }
 
     return [...found.values()];
   }
@@ -81,6 +95,21 @@ export class WrittenImageReader {
   public storedPathOf(detail: MessageDetail): string | null {
     const path = WrittenImageReader.pathFieldOf(detail, Resources.storedPathField);
     return !Object.isNull(path) && Resources.writtenImagePathPattern.test(path) ? path : null;
+  }
+
+  private excludedOf(message: Message, rootPath: string): ReadonlySet<string> {
+    const generated = message.details.flatMap(t => [Resources.savedPathField, Resources.storedPathField].map(u => WrittenImageReader.pathFieldOf(t, u)))
+      .filter((t): t is string => !Object.isNull(t));
+    return new Set([...generated, ...this.markdownImagePathsOf(message, rootPath)].map(t => WrittenImageReader.normalize(t, rootPath)));
+  }
+
+  private static isToolStep(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Command || detail.kind === DetailKind.FileChange
+      || (detail.kind === DetailKind.Note && !Object.isNull(WrittenImageReader.toolUseIdOf(detail)));
+  }
+
+  private static isPartialNote(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Note && WrittenImageReader.isJsonObject(detail.payload) && detail.payload[Resources.partialEvidenceField] === true;
   }
 
   private static pathFieldOf(detail: MessageDetail, field: string): string | null {

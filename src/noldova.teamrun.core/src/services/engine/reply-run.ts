@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import "@noldova/context.core";
@@ -38,7 +38,8 @@ import { ConversationMemberParams,
   type ReplyUsage,
   Resources as ProtocolResources,
   SubAgent,
-  SubAgentStatus
+  SubAgentStatus,
+  WrittenImageReader
 } from "@noldova/teamrun.protocol";
 
 import { PermissionAnswer } from "../../enums/permission-answer.js";
@@ -71,7 +72,7 @@ import type { TurnSteer } from "../../models/turn-steer.js";
 import type { TurnWake } from "../../models/turn-wake.js";
 import type { WakeTurn } from "../../models/wake-turn.js";
 import type { WorkFolder } from "../../models/work-folder.js";
-import type { WorkingTreeChange } from "../../models/working-tree-change.js";
+import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import { Resources } from "../../resources.js";
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
@@ -79,6 +80,7 @@ import { ChatScratchFolders } from "../conversations/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
 import { CommandWrites } from "./command-writes.js";
+import { ParticipantContext } from "./participant-context.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { ToolWindows } from "./tool-windows.js";
 
@@ -111,6 +113,7 @@ export class ReplyRun implements ITurnListener {
   private readonly sharedFailures: ReportedSharedMcpFailures;
   private readonly titles: ChatTitles | null;
   private writes: CommandWrites | null = null;
+  private turnStarted: number = 0;
   private readonly windows: ToolWindows = new ToolWindows();
   private steerTo: ((steer: TurnSteer) => Promise<boolean>) | null = null;
   private failedTurn: TurnResult | null = null;
@@ -193,6 +196,7 @@ export class ReplyRun implements ITurnListener {
       await this.toolCalls;
       const compared = await this.reportChangesAsync(checkpoint, this.afterTurn);
       await this.reportCommandWritesAsync();
+      await this.reportDatedImagesAsync(compared);
       await this.reportCommandNotesAsync(compared);
       await this.completeAsync(result);
     }
@@ -227,6 +231,7 @@ export class ReplyRun implements ITurnListener {
       if (!Object.isNull(checkpoint) && this.message.details.some(t => t.kind === DetailKind.Command || t.kind === DetailKind.FileChange))
         await this.appendDetailAsync(DetailKind.Note, Resources.wakeCheckpointNote, ReplyRun.partialNote());
       await this.reportCommandWritesAsync();
+      await this.reportDatedImagesAsync(compared);
       await this.reportCommandNotesAsync(compared);
       await this.completeAsync(result);
     }
@@ -314,7 +319,7 @@ export class ReplyRun implements ITurnListener {
 
   public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
     signal?.throwIfAborted();
-    const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Question, ask.nativeKind, ask.questions[0]!.text,
+    const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Question, ask.nativeKind, ask.summary,
       Object.isNull(ask.subAgent) ? null : { [Resources.subAgentField]: ask.subAgent }, Resources.questionOptions, ApprovalStatus.Pending, null, ReplyRun.now(), null,
       ask.questions);
     const decision = await this.awaitDecisionAsync(approval, signal);
@@ -616,7 +621,38 @@ export class ReplyRun implements ITurnListener {
   }
 
   private startWrites(): CommandWrites | null {
-    return Object.isNull(this.folder) ? null : new CommandWrites(this.folder.path, Date.now());
+    this.turnStarted = Date.now();
+    return Object.isNull(this.folder) ? null : new CommandWrites(this.folder.path, this.turnStarted);
+  }
+
+  private async reportDatedImagesAsync(compared: boolean): Promise<void> {
+    if (compared || Object.isNull(this.folder))
+      return;
+    const root = this.folder.path;
+    const reader = new WrittenImageReader();
+    const written = new Set(reader.pathsOf(this.message, root).map(t => CommandWrites.pathKey(t)));
+    const since = this.turnStarted - Resources.toolWindowSlackMilliseconds;
+    const changes = reader.namedPathsOf(this.message, root).filter(t => !written.has(CommandWrites.pathKey(t)) && ReplyRun.isChangedSince(t, since))
+      .map(t => new WorkingTreeChange(t, Resources.updateKind, null));
+    if (changes.length === 0)
+      return;
+    const payload = {
+      [Resources.filesField]: changes.map(t => t.path),
+      status: Resources.completedStatus,
+      changes: changes.map(t => ReplyRun.changeJson(t, new Set())),
+      source: Resources.workingTreeSource
+    };
+    await this.appendDetailAsync(DetailKind.FileChange, Resources.formatDatedImages(ReplyRun.namesOf(root, changes)), payload);
+  }
+
+  private static isChangedSince(path: string, since: number): boolean {
+    try {
+      const stats = statSync(path);
+      return stats.isFile() && stats.mtimeMs >= since;
+    }
+    catch {
+      return false;
+    }
   }
 
   private async reportCommandWritesAsync(): Promise<void> {
@@ -800,10 +836,11 @@ export class ReplyRun implements ITurnListener {
     const params = new ConversationMemberParams(this.message.conversationId, this.message.teammateId);
     const current = await this.conversations.findMemberAsync(params);
     const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
-    if (current?.nativeSessionId === this.provenance.nativeSessionId && current.resumedNativeSession === this.provenance.resumedNativeSession
-      && current.sessionProviderId === account)
-      return;
-    await this.conversations.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
+    if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
+      || current.sessionProviderId !== account)
+      await this.conversations.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
+    if (await ParticipantContext.isResetSinceAsync(this.messages, this.message))
+      await this.conversations.setMemberSessionAsync(params, null, false, null);
   }
 
   private async awaitDecisionAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {

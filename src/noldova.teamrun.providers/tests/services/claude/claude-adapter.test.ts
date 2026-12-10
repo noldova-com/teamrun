@@ -1221,6 +1221,66 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async startsANewSessionOnANewQueryForATurnThatResumesNothingAfterAResetWhetherTheOldSessionIsKeptOrStillStarting(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const starting = new GateStep();
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-old", "none", null, []), new StampedStep(SdkMessages.success("s-old", "Old")),
+      new WaitForInputStep(), new StampedStep(SdkMessages.success("s-old", "Unused")), new WaitForCloseStep()]);
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-new", "none", null, []), SdkMessages.success("s-new", "New")]),
+      new FakeClaudeQuery([starting, SdkMessages.init("s-slow", "none", null, []), SdkMessages.success("s-slow", "Slow")]),
+      new FakeClaudeQuery([SdkMessages.init("s-reset", "none", null, []), SdkMessages.success("s-reset", "Reset")]));
+    const provider = host.createProvider();
+    const request = (prompt: string): TurnRequest => new TurnRequest(provider, host.directory.path, prompt, new RequestedSettings("claude", null, null), null);
+
+    try {
+      const old = await adapter.runTurn(request("Old task"), new RecordingTurnListener(), new AbortController().signal);
+      const fresh = await adapter.runTurn(request("New task"), new RecordingTurnListener(), new AbortController().signal);
+      const slow = adapter.runTurn(request("Slow task"), new RecordingTurnListener(), new AbortController().signal);
+      await Wait.until(() => host.factory.queries.length === 3, "The slow turn did not open its query.");
+      const reset = await adapter.runTurn(request("After the reset"), new RecordingTurnListener(), new AbortController().signal);
+      starting.open();
+      const ended = await slow;
+
+      Assert.areEqual("s-old s-new s-reset s-slow", [old, fresh, reset, ended].map(t => t.nativeSessionId).join(" "));
+      Assert.areEqual(4, host.factory.queries.length);
+      Assert.areEqual("undefined,undefined,undefined,undefined", host.factory.optionsList.map(t => String(t.resume)).join(","));
+      Assert.areEqual(1, host.factory.queries[0]?.inputs.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async startsANewSessionOnANewQueryForATurnThatResumesNothingAfterAResetWhileAnotherTurnsSessionIsStillRunning(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const running = new GateStep();
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-running", "none", null, []), running,
+      new StampedStep(SdkMessages.success("s-running", "Running")), new WaitForCloseStep()]);
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-reset", "none", null, []), SdkMessages.success("s-reset", "Reset")]));
+    const provider = host.createProvider();
+    const request = (prompt: string): TurnRequest => new TurnRequest(provider, host.directory.path, prompt, new RequestedSettings("claude", null, null), null);
+    const runningListener = new RecordingTurnListener();
+    const resetListener = new RecordingTurnListener();
+
+    try {
+      const pending = adapter.runTurn(request("Running task"), runningListener, new AbortController().signal);
+      await Wait.until(() => runningListener.starts.length === 1, "The running turn did not start its session.");
+      const reset = await adapter.runTurn(request("After the reset"), resetListener, new AbortController().signal);
+      running.open();
+      const ended = await pending;
+
+      Assert.areEqual("s-reset s-running", [reset, ended].map(t => t.nativeSessionId).join(" "));
+      Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, [reset, ended].map(t => t.outcome).join(" "));
+      Assert.areEqual("s-reset false", [resetListener.starts[0]?.nativeSessionId, resetListener.starts[0]?.resumedNativeSession].join(" "));
+      Assert.areEqual(2, host.factory.queries.length);
+      Assert.areEqual("undefined,undefined", host.factory.optionsList.map(t => String(t.resume)).join(","));
+      Assert.areEqual(1, host.factory.queries[0]?.inputs.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async releasesAKeptChatWhenTheNoteThatItEndsForExpiredToolsFailsSoItsSilenceLimitStarts(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -3454,6 +3514,33 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await listing).message);
     Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await running).message);
+    Assert.areEqual(0, host.factory.queries.length);
+    Assert.areEqual(0, adapter.activeRunCount);
+  }
+
+  @TestMethod
+  public async startsNoQueryForATurnStillTellingItsMemoryWasNotPlacedWhenItShutsDown(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    const provider = host.createProvider("acc-1", "work");
+    const blocked = host.directory.resolve("data", "file");
+    mkdirSync(host.directory.resolve("data"), { recursive: true });
+    writeFileSync(blocked, "not a folder");
+    const request = host.createRequest("Hi", provider);
+    const listener = new RecordingTurnListener();
+    const told = Promise.withResolvers<void>();
+    listener.heldDetail = told.promise;
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    const running = Assert.throwsAsync(() => adapter.runTurn(new TurnRequest(provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false,
+      null, [], null, () => false, SharedMcpValues.none, null, false, null, false, null, [], new TurnMemory(join(blocked, "t1"), true, [])), listener,
+      new AbortController().signal), ProviderStoppedException);
+    await Wait.until(() => listener.details.length === 1, "The turn did not tell that its memory was not placed.");
+
+    await adapter.shutdown();
+    told.resolve();
+
+    Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await running).message);
+    Assert.isTrue(listener.texts[0]?.startsWith(Resources.formatClaudeMemoryUnplaced("").trimEnd()) ?? false, listener.texts.join("\n"));
     Assert.areEqual(0, host.factory.queries.length);
     Assert.areEqual(0, adapter.activeRunCount);
   }

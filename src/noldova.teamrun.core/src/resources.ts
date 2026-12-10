@@ -113,6 +113,7 @@ export class Resources {
   public static readonly sendChangedBeforeAllowed: string = "Who this send starts changed before the person allowed it, so nothing was sent. Send it again.";
   public static readonly chatMovedWhileSent: string = "The chat moved to another project while this message was sent, so nothing was sent. Send it again.";
   public static readonly replyEndedWhileSent: string = "The reply this message was joining ended while it was sent, so nothing was sent. Send it again.";
+  public static readonly wakeSentByItself: string = "The reply sent its own message to this chat, so it wakes no one.";
   public static readonly unrestrictedModeRefused: string = "A teammate's message can't start a turn in an unrestricted mode; only the person can choose one.";
   public static readonly unchosenModeRefused: string = "A message from outside TeamRun's window can only ask for the mode the person chose for the chat or for the default teammate.";
   public static readonly helperAgent: string = "helper";
@@ -669,6 +670,7 @@ export class Resources {
   public static readonly shortSearchRows: number = 2000;
   public static readonly messageSearchCountCap: number = 1000;
   public static readonly chatColumn: string = "chat";
+  public static readonly requestedColumn: string = "requested";
   public static readonly quote: string = "\"";
   public static readonly selectMessageInChat: string = "SELECT 1 AS found FROM messages WHERE id = ? AND chatId = ?";
   public static readonly upsertRunOutput: string =
@@ -738,7 +740,8 @@ export class Resources {
   public static readonly selectRecentConversations: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectProviderlessConversations: string =
-    "SELECT json FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL AND json_extract(json, '$.responder.providerId') IS NULL "
+    "SELECT json, json_extract(json, '$.responder.requested') AS requested FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL "
+    + "AND json_extract(json, '$.responder.providerId') IS NULL "
     + "ORDER BY createdAt, rowid";
   public static readonly selectConversationsWithoutMessagesByProject: string =
     "SELECT json FROM chats c WHERE projectId IS ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";
@@ -1019,7 +1022,7 @@ export class Resources {
   public static readonly unnamedToolWindowPrefix: string = "unnamed:";
   public static readonly taskWindowPrefix: string = "task:";
   public static readonly outsideFilesField: string = "outsideFiles";
-  public static readonly partialEvidenceField: string = "partialEvidence";
+  public static readonly partialEvidenceField: string = ProtocolResources.partialEvidenceField;
   public static readonly outsideChangesShown: number = 5;
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
@@ -2136,6 +2139,10 @@ export class Resources {
     return `Changed while this reply ran, but not by its tools: ${shown}${more > 0 ? ` and ${more} more` : String.empty}`;
   }
 
+  public static formatDatedImages(names: string): string {
+    return `Images this reply's steps name that changed after its turn began: ${names}`;
+  }
+
   public static formatCommandWrites(names: string): string {
     return `Files commands changed outside this chat's folder: ${names}`;
   }
@@ -2529,6 +2536,15 @@ export class Resources {
 
   public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string {
     return `A context window of ${tokens} tokens is outside what this model takes, from ${minimum} to ${maximum}.`;
+  }
+
+  public static formatSessionReset(name: string | null, by: string | null): string {
+    const whose = Object.isNull(name) ? "the default teammate" : name;
+    return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
+  }
+
+  public static formatSessionResetOutsideChat(chatId: string): string {
+    return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
   }
 
   public static formatMemberNotFound(conversationId: string, teammateId: string): string {

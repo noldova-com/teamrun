@@ -29,6 +29,15 @@ describe("MessageControlState", () => {
     expect(wrapped.hasChanges).toBe(true);
   });
 
+  it("has changes once a wake line or a sent message's line is folded or opened by hand", () => {
+    const woken = new MessageControlState();
+    woken.wakeChoice.set(true);
+    const sent = new MessageControlState();
+    sent.sentChoices.set(new Map([[3, true]]));
+
+    expect([woken.hasChanges, sent.hasChanges]).toEqual([true, true]);
+  });
+
   it("keeps one question draft for each approval, which has changes once a question has a pick or typed text", () => {
     const picked = new MessageControlState();
     expect(picked.draftOf("q1")).toBeNull();

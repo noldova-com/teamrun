@@ -102,6 +102,7 @@ export { AcpInstallTools } from "../models/acp-install-tools.js";
 export { AppServerClientInfo } from "../models/app-server-client-info.js";
 export { AppServerInitialization } from "../models/app-server-initialization.js";
 export { BoundedOutput } from "../models/bounded-output.js";
+export { TailOutput } from "../models/tail-output.js";
 export { ClaudeRun } from "../models/claude-run.js";
 export { CmdletCall } from "../models/cmdlet-call.js";
 export { CmdletParameters } from "../models/cmdlet-parameters.js";

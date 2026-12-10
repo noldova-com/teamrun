@@ -15,7 +15,7 @@ import { type OAuthClientInformationFull, OAuthClientInformationFullSchema, type
 import type { IModuleLog, IModuleSecrets } from "@noldova/desktop.runtime";
 import { type ISharedMcpSignIn, Resources as CoreResources, SharedMcpAccess } from "@noldova/teamrun.core";
 
-import type { ISharedMcpChallenge } from "../interfaces/i-shared-mcp-challenge.js";
+import { SharedMcpChallenge } from "../models/shared-mcp-challenge.js";
 import { SharedMcpSavedSignIn } from "../models/shared-mcp-saved-sign-in.js";
 import { Resources } from "../resources.js";
 import { SharedMcpOauthFlow } from "./shared-mcp-oauth-flow.js";
@@ -62,7 +62,7 @@ export class SharedMcpOauth implements ISharedMcpSignIn {
       SharedMcpOauth.close(server);
       return null;
     }
-    let challenge: ISharedMcpChallenge;
+    let challenge: SharedMcpChallenge;
     try {
       challenge = await SharedMcpOauth.challengeAsync(url, this.deadline());
     }
@@ -133,7 +133,7 @@ export class SharedMcpOauth implements ISharedMcpSignIn {
   }
 
   private async answerAsync(address: URL, response: ServerResponse, url: string, reference: string, flow: SharedMcpOauthFlow,
-    challenge: ISharedMcpChallenge): Promise<SharedMcpAccess> {
+    challenge: SharedMcpChallenge): Promise<SharedMcpAccess> {
     const code = address.searchParams.get(Resources.codeParameter);
     const refusal = address.searchParams.get(Resources.errorParameter);
     let access: SharedMcpAccess;
@@ -150,7 +150,7 @@ export class SharedMcpOauth implements ISharedMcpSignIn {
     return access;
   }
 
-  private exchangeAsync(url: string, reference: string, flow: SharedMcpOauthFlow, challenge: ISharedMcpChallenge, code: string): Promise<SharedMcpAccess> {
+  private exchangeAsync(url: string, reference: string, flow: SharedMcpOauthFlow, challenge: SharedMcpChallenge, code: string): Promise<SharedMcpAccess> {
     return this.serialize(reference, async () => {
       try {
         await auth(flow, this.optionsOf(url, challenge, code));
@@ -185,7 +185,7 @@ export class SharedMcpOauth implements ISharedMcpSignIn {
       return SharedMcpAccess.refused(Object.isNull(saved.expiresAt) ? Resources.sharedMcpSignInRevoked : Resources.sharedMcpSignInExpiredForGood);
 
     const flow = new SharedMcpOauthFlow(saved.redirectUrl, randomBytes(Resources.sharedMcpStateBytes).toString(Resources.hexEncoding), saved.client, saved.tokens);
-    const challenge = { resourceMetadataUrl: saved.resourceMetadataUrl, scope: saved.scope };
+    const challenge = new SharedMcpChallenge(saved.resourceMetadataUrl, saved.scope);
     try {
       if (await auth(flow, this.optionsOf(url, challenge, null)) !== Resources.sharedMcpAuthorizedResult)
         return SharedMcpAccess.refused(Resources.sharedMcpRefreshRefused);
@@ -196,12 +196,12 @@ export class SharedMcpOauth implements ISharedMcpSignIn {
     }
   }
 
-  private saveAsync(reference: string, flow: SharedMcpOauthFlow, challenge: ISharedMcpChallenge): Promise<SharedMcpAccess> {
+  private saveAsync(reference: string, flow: SharedMcpOauthFlow, challenge: SharedMcpChallenge): Promise<SharedMcpAccess> {
     return this.writeAsync(reference, flow.redirectUrl, challenge, OAuthClientInformationFullSchema.parse(flow.registeredClient),
       OAuthTokensSchema.parse(flow.tokens()));
   }
 
-  private async writeAsync(reference: string, redirectUrl: string, challenge: ISharedMcpChallenge, client: OAuthClientInformationFull, tokens: OAuthTokens)
+  private async writeAsync(reference: string, redirectUrl: string, challenge: SharedMcpChallenge, client: OAuthClientInformationFull, tokens: OAuthTokens)
     : Promise<SharedMcpAccess> {
     const expiresAt = Object.isUndefined(tokens.expires_in) ? null : new Date(this.now() + tokens.expires_in * Resources.millisecondsPerSecond).toISOString();
     await this.secrets.saveAsync(reference, new SharedMcpSavedSignIn(redirectUrl, challenge.resourceMetadataUrl, challenge.scope, client, tokens,
@@ -209,14 +209,14 @@ export class SharedMcpOauth implements ISharedMcpSignIn {
     return SharedMcpAccess.granted(tokens.access_token, expiresAt);
   }
 
-  private static async challengeAsync(url: string, signal: AbortSignal): Promise<ISharedMcpChallenge> {
+  private static async challengeAsync(url: string, signal: AbortSignal): Promise<SharedMcpChallenge> {
     const response = await fetch(url, { method: Resources.postMethod, headers: { [Resources.contentTypeHeader]: Resources.jsonContentType,
       [Resources.acceptHeader]: Resources.mcpAcceptTypes }, body: Resources.sharedMcpProbeBody, redirect: Resources.manualRedirect, signal });
     await response.body?.cancel();
     if (response.status !== Resources.unauthorizedStatus)
-      return { resourceMetadataUrl: null, scope: null };
+      return new SharedMcpChallenge(null, null);
     const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(response);
-    return { resourceMetadataUrl: resourceMetadataUrl?.toString() ?? null, scope: scope ?? null };
+    return new SharedMcpChallenge(resourceMetadataUrl?.toString() ?? null, scope ?? null);
   }
 
   private acceptsAsync(url: string, token: string): Promise<boolean> {
@@ -229,7 +229,7 @@ export class SharedMcpOauth implements ISharedMcpSignIn {
       }, () => true);
   }
 
-  private optionsOf(url: string, challenge: ISharedMcpChallenge, code: string | null): Parameters<typeof auth>[1] {
+  private optionsOf(url: string, challenge: SharedMcpChallenge, code: string | null): Parameters<typeof auth>[1] {
     return { serverUrl: url, fetchFn: (input, init) => fetch(input, { ...init, signal: this.deadline() }), ...(Object.isNull(challenge.resourceMetadataUrl) ? {} : { resourceMetadataUrl: new URL(challenge.resourceMetadataUrl) }),
       ...(Object.isNull(challenge.scope) ? {} : { scope: challenge.scope }), ...(Object.isNull(code) ? {} : { authorizationCode: code }) };
   }
