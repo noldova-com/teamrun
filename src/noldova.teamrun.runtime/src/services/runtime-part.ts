@@ -60,6 +60,7 @@ import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { DataFolder, EventName, MessageSendParams, MethodName, WaitingMessageAddParams, WaitingMessageEditParams } from "@noldova/teamrun.protocol";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
+import { ChangeGuard } from "../enums/change-guard.js";
 import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 import type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind-registry-factory.js";
 import { Resources } from "../resources.js";
@@ -352,7 +353,8 @@ export class RuntimePart implements IRuntimePart {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     for (const change of TeamRunChanges.all)
       context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, conversations,
-        change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null));
+        change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null,
+        change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null));
     const send = new SendTool(context.moduleId, engine, engine, teammates);
     context.tools.register(TeamRunChanges.send, send);
     context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
