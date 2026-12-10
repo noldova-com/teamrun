@@ -41,6 +41,16 @@ Both settings are in [Settings](settings.md#composer); more on sending is on [Wr
 | F2 | Rename the row. |
 | Ctrl+Shift+↑ / ↓ | Move the row up or down. Cmd+Shift on macOS. |
 
+## In the Git view
+
+| Key | What it does |
+|---|---|
+| Ctrl+P | Push |
+| Ctrl+Shift+S | Stash |
+| Ctrl+Shift+N | New branch |
+
+Each works while a Git view is open and its button is on.
+
 ## In a terminal
 
 | Key | What it does |

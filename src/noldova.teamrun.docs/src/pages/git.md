@@ -33,6 +33,25 @@ Signed out of the remote's organization, the row names that organization and say
 
 Your teammates' Git tools work in an Azure DevOps repository as in any other; the GitHub tools below don't reach Azure DevOps.
 
+## Changes and commits in the Git view
+
+The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
+Choose a file to open its diff, where each change's actions sit in the gutter.
+
+- Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
+  A folder's buttons act on every file under it.
+- Each group's header folds it, and its buttons act on the whole group: **Stage all** and **Discard all** on Changes, **Unstage all** on Staged.
+- Discarding asks first, and **Discard all** names how many files it discards.
+  A discard keeps a checkpoint, so **Recent actions** can undo it.
+- A long stage counts the files Git has added so far, with **Cancel**, which keeps what was already staged.
+
+The branch card above the lists names the branch, with **Open history**, **Pull**, **Push** and **Publish**; point at a button for its name.
+In the history, choose a commit to open it with its files.
+**Recent actions** lists what you did in the Git view, and undoes it.
+
+Fetch, Pull, Push, Stash, Stage all, Commit and New branch are commands too: Search finds them, and each can take a key in Settings › Keyboard shortcuts.
+See [Keyboard shortcuts](shortcuts.md#in-the-git-view) for the keys they start with.
+
 ## What teammates can do
 
 - **Git**, in the chat's folder: status, diff, log and branches; stage and unstage; create and switch a branch; commit, push and pull.
