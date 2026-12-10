@@ -8,7 +8,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createSocketServer } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,8 +25,8 @@ export class FakeLlamaServer {
     return fileURLToPath(new URL("./fake-llama-server.fixture.js", import.meta.url));
   }
 
-  public static argumentsOf(target: string, record: string, exit: number | null, sick: boolean): readonly string[] {
-    return [FakeLlamaServer.file, "--target", target, "--record", record, ...exit === null ? [] : ["--exit", String(exit)], ...sick ? ["--sick"] : []];
+  public static argumentsOf(target: string, record: string, exit: number | null, health: string | null): readonly string[] {
+    return [FakeLlamaServer.file, "--target", target, "--record", record, ...exit === null ? [] : ["--exit", String(exit)], ...health === null ? [] : [health]];
   }
 
   public run(): void {
@@ -38,8 +38,16 @@ export class FakeLlamaServer {
     const server = createServer((request, response) => {
       void this.answerAsync(request, response);
     });
+    if (this.args.includes("--hangs-up")) {
+      const hanging = createSocketServer(socket => socket.destroy());
+      hanging.listen(0, "127.0.0.1", () => {
+        process.stderr.write(`srv  server_on_listening: listening on http://127.0.0.1:${String((hanging.address() as AddressInfo).port)}\n`);
+      });
+      return;
+    }
     server.listen(Number(this.valueOf("--port")), this.valueOf("--host"), () => {
-      process.stderr.write(`srv  server_on_listening: listening on http://127.0.0.1:${String((server.address() as AddressInfo).port)}\n`);
+      if (!this.args.includes("--silent"))
+        process.stderr.write(`srv  server_on_listening: listening on http://127.0.0.1:${String((server.address() as AddressInfo).port)}\n`);
     });
   }
 
