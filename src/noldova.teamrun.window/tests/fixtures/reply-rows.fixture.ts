@@ -49,6 +49,10 @@ export class ReplyRows {
     return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-usage-hand-off-line")];
   }
 
+  public sessionResetLines(): HTMLElement[] {
+    return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-session-reset-line")];
+  }
+
   public wakeLines(): HTMLElement[] {
     return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-wake-line")];
   }

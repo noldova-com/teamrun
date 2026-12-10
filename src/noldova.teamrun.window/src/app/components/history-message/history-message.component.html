@@ -264,6 +264,18 @@ LICENSE file in the root directory of this source tree.
       }
     </ng-template>
   }
+  <ng-template [nolMessageSlot]="resources.readingRestSlot">
+    @if (areSlotsShown()) {
+      <p class="reading-rest-note nol-teamrun-note-line" role="status">
+        <span class="nol-teamrun-note-line-text">{{ isRestUnread() ? resources.unreadRestNote : resources.readingRestNote }}</span>
+        @if (isRestUnread()) {
+          <button type="button" nol-button class="reading-rest-retry" [variant]="text" [size]="compact" (click)="retryRest()">
+            {{ resources.retryLabel }}
+          </button>
+        }
+      </p>
+    }
+  </ng-template>
   <ng-template [nolMessageSlot]="resources.writtenImagesSlot">
     @if (areSlotsShown()) {
       @if (writtenImages().length > 0) {

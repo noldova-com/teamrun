@@ -12,10 +12,11 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, SignInCheck, TeammateCommand, TurnOutcome } from "@noldova/teamrun.core";
-import { AuthStatus, ConversationIdParams, ConversationMemberParams, ConversationResponder, ConversationResponderParams, DefaultTeammate,
+import { AuthStatus, type Conversation, ConversationIdParams, ConversationMemberParams, ConversationResponder, ConversationResponderParams, DefaultTeammate,
   DefaultTeammateSetParams, DetailKind, ErrorCode, EventName, Harness, MentionToken, Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, Provenance, ProviderCreateParams, ProviderEnabledParams, ProviderIdParams,
-  RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams } from "@noldova/teamrun.protocol";
+  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, Provenance, ProviderCreateParams,
+  ProviderEnabledParams, ProviderIdParams,
+  RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -933,6 +934,39 @@ export class SendPlannerTests {
     Assert.areEqual(1, usual.requests.length);
   }
 
+  @TestMethod
+  public async sendsAnAtNameInAnOrganizationChatAsTextAndOnlyItsTeammateAnswers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await SendPlannerTests.placedTeammateAsync(host, "Builder");
+    const reviewer = await SendPlannerTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await SendPlannerTests.organizationChatAsync(host, builder);
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "When you're done, hand your change to @Reviewer.", null, null, [], [], builder.id));
+    await host.engine.waitForIdle();
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual(builder.id, messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.teammateId).join(","));
+    Assert.areEqual("When you're done, hand your change to @Reviewer.:", messages.filter(t => t.author === MessageAuthor.User)
+      .map(t => `${t.details[0]?.text}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
+    Assert.isFalse(messages.some(t => t.teammateId === reviewer.id));
+  }
+
+  @TestMethod
+  public async keepsRefusingAnUnmentionedAtNameInAnOrdinaryChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await SendPlannerTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await host.createConversationAsync();
+
+    const refused = await host.engine.sendAsync(new MessageSendParams(chat.id, "Hand it to @Reviewer.", new RequestedSettings("fake", null, null),
+      (await host.providerOfAsync()).id)).then(() => null, (error: unknown) => error);
+    await host.engine.waitForIdle();
+    const described = refused instanceof ServiceException ? `${refused.info.name}:${refused.message}` : String(refused);
+
+    Assert.areEqual(`${ErrorCode.Conflict}:${Resources.mentionsChanged}`, described);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
   private static from(host: CoreHost, targetId: string, text: string, mentioned: readonly Teammate[]): MessageSendParams {
     const token = SenderEnvironment.read(host.adapter.requests.at(-1)?.environment ?? {});
     return new MessageSendParams(targetId, text, null, null, [], mentioned.map(t => t.id), null, token);
@@ -948,5 +982,15 @@ export class SendPlannerTests {
 
   private static chatAsync(host: CoreHost, conversationId: string): Promise<readonly Message[]> {
     return host.messages.listAsync(new MessageListParams(conversationId, null));
+  }
+
+  private static async placedTeammateAsync(host: CoreHost, name: string): Promise<Teammate> {
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams(name, null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, teammate.id, OrganizationParent.person, 0));
+    return teammate;
+  }
+
+  private static async organizationChatAsync(host: CoreHost, teammate: Teammate): Promise<Conversation> {
+    return await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, teammate.id));
   }
 }

@@ -97,8 +97,7 @@ export class CursorAgent implements IAcpAgent {
     locate: () => ProcessCommand | null = CommandSource.none, platform: string = process.platform) {
     this.descriptor = new ProviderKind(Resources.cursorKindId, Resources.cursorDisplayName, true, false, null,
       new ProviderProfile(Resources.cursorConfigVariable, Resources.cursorSignInCommand, defaultProfileDirectory, null, Resources.cursorSignInVariables(platform)),
-      true, null, false, platform === Resources.cursorMacPlatform ? Resources.cursorOneAccountPerMac : null,
-      false, null, ProviderAbilityTable.cursor);
+      true, null, false, Resources.cursorOneAccountPerMac, false, null, ProviderAbilityTable.cursor.forPlatform(platform));
     this.commands = new CommandSource(command, locate);
     this.baseEnvironment = environment;
     this.defaultProfileDirectory = defaultProfileDirectory;

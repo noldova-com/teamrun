@@ -142,6 +142,7 @@ import type {
   ContentRange,
   CutRange,
   MessageContentReadParams,
+  MessageDetailsPageParams,
   Request,
   RequestedSettings,
   Response,
@@ -1146,8 +1147,11 @@ export interface ILog {
 export interface IPermissionAsker {
   /**
    * Answers a Noldova Desktop permission request by asking the person on the reply whose turn opened the session, unless the turn runs in an
-   * unrestricted permission mode, which asks for nothing: then a request below High risk is allowed without asking, except one whose allowing
-   * the base remembers for the chat, which always asks the person.
+   * unrestricted permission mode, which asks for nothing: then a request below High risk, or a High-risk one whose module marks its
+   * resource as the session's own inside the session's folder (`isSessionOwned`), is allowed without asking, except one whose allowing the
+   * base remembers for the chat or that offers no Allow once, which always asks the person, and a High-risk one that offers Take over,
+   * which asks even on the session's own resource; such an ask in an unrestricted mode carries a "Why you're asked" detail that says what
+   * the mode doesn't cover.
    * @param session The id of the Noldova Desktop session the request's call is in.
    * @param module The id of the module that raised it.
    * @param ask The request; its payload is a `PermissionPayload`.
@@ -1663,8 +1667,19 @@ export interface IMessagesService {
    */
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
   /**
+   * Reads a message with its details after a sequence, or from the first, straight from the stored row, so each page of a large reply
+   * reads only its own details: those whose stored JSON before them totals under `Resources.messagePageLength` (protocol), at least
+   * one, with `hasLaterDetails` set when more follow.
+   * @param params The message id and the last detail sequence the reader holds, or `null`.
+   * @param transaction The transaction to read in, or the connection.
+   * @returns The message with that page of its details, or `null` when it does not exist.
+   */
+  readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null>;
+  /**
    * Reads one range of a detail's value, at most `Resources.contentRangeLength` characters from the offset, straight from the stored
-   * row, so a clipped value is read whole in ranges without loading the message.
+   * row, so a clipped value is read whole in ranges without loading the message; the last value longer than a range is kept until its message, or any
+   * message, is written again, so reading it to its end takes the stored row once rather than once per range; a value read while a message
+   * was written isn't kept, since that write's time can match the time the read began with.
    * @param params The message id, the detail's sequence, the value's path in the detail and the offset.
    * @param transaction The transaction to read in, or the connection.
    * @returns The range, where the next one starts, and whether it reaches the end.
@@ -2967,6 +2982,26 @@ export declare class Resources {
    */
   public static readonly sendMessageModule: string;
   /**
+   * The label of the detail an ask in an unrestricted mode adds to say why the mode doesn't cover it.
+   */
+  public static readonly unrestrictedAskReasonLabel: string;
+  /**
+   * Why an unrestricted mode asks at High risk: the request doesn't act only in what the session owns.
+   */
+  public static readonly unrestrictedAskOutsideSession: string;
+  /**
+   * Why an unrestricted mode asks for an answer the base remembers for the chat.
+   */
+  public static readonly unrestrictedAskForChat: string;
+  /**
+   * Why an unrestricted mode asks for a request that offers no Allow once.
+   */
+  public static readonly unrestrictedAskLasting: string;
+  /**
+   * Why an unrestricted mode asks for a request that offers the person to take over.
+   */
+  public static readonly unrestrictedAskTakeOver: string;
+  /**
    * The action a send's ask names, `teamrun.sendMessage`.
    */
   public static readonly sendMessageAction: string;
@@ -4263,6 +4298,15 @@ export declare class Resources {
    * Selects a message's JSON: `id`.
    */
   public static readonly selectMessageById: string;
+  /**
+   * Selects when a message was last written: `id`.
+   */
+  public static readonly selectMessageUpdatedAt: string;
+  /**
+   * Selects part of a value in a message's detail, as `text`, and the value's `length`: the first character, the count, the value's path,
+   * the detail's sequence path, `id` and the sequence.
+   */
+  public static readonly selectMessageContent: string;
   /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order: `conversationId`, `sequence`.
    */
@@ -6700,6 +6744,13 @@ export declare class PermissionAsk {
   public readonly offersAllowOnce: boolean;
 
   /**
+   * Whether the module marks the request's resource as one the session opened itself, acting inside the folder the app bound to the session,
+   * such as the chat's own terminal whose current folder lies there, as Noldova Desktop's `isSessionOwned` says; it says nothing about what
+   * the action may read or change. False by default.
+   */
+  public readonly isSessionOwned: boolean;
+
+  /**
    * Initializes the ask.
    * @param action The action; must not be blank.
    * @param title The title; must not be blank.
@@ -6709,11 +6760,12 @@ export declare class PermissionAsk {
    * @param takeOverLabel The module's take-over label, or `null`; must not be blank.
    * @param id The request's id; a new id by default.
    * @param offersAllowOnce Whether the card offers Allow once; true, the default.
+   * @param isSessionOwned Whether the module marks the request's resource as the session's own inside its folder; false, the default.
    * @throws ArgumentException when a text or a label is blank, or when the ask offers no way to allow: no Allow once, no allowing in the
    * chat and no allow-always label.
    */
   public constructor(action: string, title: string, payload: JsonValue, remembersInChat: boolean, allowAlwaysLabel?: string | null,
-    takeOverLabel?: string | null, id?: string, offersAllowOnce?: boolean);
+    takeOverLabel?: string | null, id?: string, offersAllowOnce?: boolean, isSessionOwned?: boolean);
 }
 
 /**
@@ -8833,6 +8885,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
    * @inheritdoc

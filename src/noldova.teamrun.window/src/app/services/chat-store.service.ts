@@ -39,6 +39,7 @@ import {
   ChatMissingFolders,
   type ChatPlace,
   ChatPlanFirstParams,
+  ChatSessionResetParams,
   ComputerUseGrant,
   ComputerUseGrantIdParams,
   Conversation,
@@ -280,6 +281,7 @@ export class ChatStoreService {
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly stoppingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly unreadRestsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly conversationsInViewSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly focusSignal: WritableSignal<MessageFocus | null> = signal(null);
   private readonly planFocusSignal: WritableSignal<MessageFocus | null> = signal(null);
@@ -1259,6 +1261,13 @@ export class ChatStoreService {
     }, this.actionFailed(ChatAction.SetPlanFirst, conversationId, conversationId));
   }
 
+  public async resetSession(conversationId: string, teammateId: string | null): Promise<boolean> {
+    return this.perform(async () => {
+      await this.request(MethodName.ChatSessionReset, new ChatSessionResetParams(conversationId, teammateId).toJson());
+    }, this.actionFailed(ChatAction.ResetSession,
+      Object.isNull(teammateId) ? conversationId : Resources.formatNoticeKey(conversationId, teammateId), conversationId));
+  }
+
   public async removeMember(conversationId: string, teammateId: string): Promise<boolean> {
     return this.perform(async () => {
       await this.request(MethodName.ConversationRemoveMember, new ConversationMemberParams(conversationId, teammateId).toJson());
@@ -1569,6 +1578,15 @@ export class ChatStoreService {
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
     }
+  }
+
+  public hasUnreadRest(messageId: string): boolean {
+    return this.unreadRestsSignal().has(messageId);
+  }
+
+  public retryRest(message: Message): void {
+    this.unreadRestsSignal.update(t => new Set([...t].filter(u => u !== message.id)));
+    this.completeLater(message);
   }
 
   public isStopping(conversationId: string): boolean {
@@ -3039,6 +3057,7 @@ export class ChatStoreService {
         this.dropPosition(conversationId, position);
       window.pendingPosition.set(found ? position : null);
       this.setHistory(window, page);
+      this.completeRests(page.messages);
       window.isLoaded.set(true);
       this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, conversationId));
       this.learnChats(ChatStoreService.mapped(listed, t => t.messageId, () => conversationId));
@@ -3067,6 +3086,7 @@ export class ChatStoreService {
       const source: ConversationHistorySource = new ConversationHistorySource(page,
         (start, end) => this.readHistoryAsync(window, source, start, end));
       window.history.set(source);
+      this.completeRests(page.messages);
       for (const message of page.messages)
         this.trackWorking(message);
       this.replaySnapshot(events);
@@ -3094,13 +3114,15 @@ export class ChatStoreService {
         break;
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
     }
-    if (page.messages.some(t => t.hasLaterDetails))
-      page = new MessagePage(await Promise.all(page.messages.map(t => this.readRestAsync(t))), page.hasEarlier, page.hasLater, page.count);
-    this.chatContextsSignal.update(t => page.messages.reduce((all, message) => ChatContext.merge(all, ChatContext.ofMessage(message)), t));
-    this.chatSpeedsSignal.update(t => page.messages.reduce((all, message) => ChatSpeed.merge(all, ChatSpeed.ofMessage(message)), t));
-    this.chatThreadsSignal.update(t => page.messages.reduce((all, message) => ChatThread.merge(all, ChatThread.ofMessage(message)), t));
-    this.rememberSteers(page.messages);
+    this.learnReplies(page.messages);
     return page;
+  }
+
+  private learnReplies(messages: readonly Message[]): void {
+    this.chatContextsSignal.update(t => messages.reduce((all, message) => ChatContext.merge(all, ChatContext.ofMessage(message)), t));
+    this.chatSpeedsSignal.update(t => messages.reduce((all, message) => ChatSpeed.merge(all, ChatSpeed.ofMessage(message)), t));
+    this.chatThreadsSignal.update(t => messages.reduce((all, message) => ChatThread.merge(all, ChatThread.ofMessage(message)), t));
+    this.rememberSteers(messages);
   }
 
   private async readRestAsync(message: Message): Promise<Message> {
@@ -3112,7 +3134,7 @@ export class ChatStoreService {
       read = Message.fromJson(value);
       details = [...details, ...read.details];
     }
-    return message.hasLaterDetails ? message.withDetails(details) : message;
+    return message.withDetails(details);
   }
 
   private withHeldDetails(message: Message): Message {
@@ -3125,10 +3147,18 @@ export class ChatStoreService {
     return this.windowOf(message.conversationId)?.history()?.find(message.id) ?? this.workingSignal().get(message.id) ?? null;
   }
 
+  private completeRests(messages: readonly Message[]): void {
+    for (const message of messages.filter(t => t.hasLaterDetails))
+      this.readRestLater(message, message);
+  }
+
   private completeLater(message: Message): void {
     const start = message.hasLaterDetails ? this.heldMessage(message) : null;
-    if (Object.isNull(start))
-      return;
+    if (!Object.isNull(start))
+      this.readRestLater(message, start);
+  }
+
+  private readRestLater(message: Message, start: Message): void {
     if (this.completingMessages.has(message.id)) {
       this.recompletingMessages.add(message.id);
       return;
@@ -3143,7 +3173,11 @@ export class ChatStoreService {
         const whole = held.withDetails([...held.details, ...read.details.filter(t => t.sequence > last)], this.recompletingMessages.has(message.id));
         this.trackWorking(whole);
         this.upsertMessage(whole);
-      }, (error: unknown) => ChatStoreService.rethrowUnlessRead(error))
+        this.learnReplies([whole]);
+      }, (error: unknown) => {
+        ChatStoreService.rethrowUnlessRead(error);
+        this.unreadRestsSignal.update(t => new Set([...t, message.id]));
+      })
       .finally(() => {
         this.completingMessages.delete(message.id);
         if (this.recompletingMessages.delete(message.id))
@@ -3186,6 +3220,7 @@ export class ChatStoreService {
     finally {
       index.endRead(start, end);
     }
+    this.completeRests(page.messages);
     const kept = page.messages.filter(t => t.sequence < source.length() && (source.heldAt(t.sequence)?.id ?? t.id) === t.id);
     if (this.isHeld(window) && kept.length > 0)
       this.rememberBlock(window, new MessagePage(kept, page.hasEarlier, page.hasLater, page.count));

@@ -35,6 +35,11 @@ export class CutContent {
       SampleData.timestamp, SampleData.timestamp, null);
   }
 
+  public static finished(id: string, sequence: number, details: readonly MessageDetail[], cut: boolean): Message {
+    return new Message(id, "c1", sequence, MessageAuthor.Provider, null, MessageStatus.Completed, cut ? details.slice(0, 1) : details, SampleData.provenance,
+      SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], null, null, [], null, cut);
+  }
+
   public static approval(id: string): Approval {
     const sample = SampleData.approval;
     return new Approval(id, sample.messageId, sample.kind, sample.nativeKind, sample.summary, null, sample.options, ApprovalStatus.Pending, null,

@@ -6,7 +6,14 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<span class="nol-teamrun-default" [nolTooltip]="defaultDescription()"><nol-teamrun-teammate-avatar [teammate]="null" [label]="defaultDescription()" /></span>
+<button type="button" class="nol-teamrun-default" [attr.aria-label]="defaultDescription()" [nolTooltip]="defaultDescription()" [nolMenuTriggerFor]="defaultMenu">
+  <nol-teamrun-teammate-avatar [teammate]="null" [label]="defaultDescription()" />
+</button>
+<ng-template #defaultMenu>
+  <nol-menu>
+    <button nol-menu-item [label]="resources.resetSessionLabel" (triggered)="store.resetSession(conversationId(), null)"></button>
+  </nol-menu>
+</ng-template>
 <div class="nol-teamrun-members">
   @for (teammate of members(); track teammate.id) {
     <button type="button" class="nol-teamrun-member" [attr.aria-label]="store.disabledMarkedName(teammate)" [nolTooltip]="description(teammate)" [nolMenuTriggerFor]="memberMenu">
@@ -14,6 +21,7 @@ LICENSE file in the root directory of this source tree.
     </button>
     <ng-template #memberMenu>
       <nol-menu>
+        <button nol-menu-item [label]="resources.resetSessionLabel" (triggered)="store.resetSession(conversationId(), teammate.id)"></button>
         <button nol-menu-item [label]="resources.removeMemberLabel" [disabled]="store.isWorking(conversationId())" (triggered)="store.removeMember(conversationId(), teammate.id)"></button>
       </nol-menu>
     </ng-template>

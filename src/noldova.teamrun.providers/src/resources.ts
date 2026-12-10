@@ -160,7 +160,6 @@ export class Resources {
   public static readonly museAcpGateVariable: string = "MUSE_EXPERIMENTAL_ACP";
   public static readonly museAcpGateOn: string = "on";
   public static readonly museExcludedEnvironment: RegExp = /^MUSE_EXPERIMENTAL_SDK_ENABLED$/iu;
-  public static readonly museMacPlatform: string = "darwin";
   public static readonly museOneAccountPerMac: string =
     "Muse Code keeps its sign-in in this Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac.";
   public static readonly museSignedOutRefusal: string = "log in to muse before opening a session";
@@ -330,7 +329,6 @@ export class Resources {
   public static readonly inputField: string = "input";
   public static readonly roleField: string = "role";
   public static readonly providerField: string = "provider";
-  public static readonly lineFeedByte: number = 0x0a;
   public static readonly maximumToolOutputLength: number = 4000;
   public static readonly piCompactTimeout: number = 600_000;
   public static readonly piNotFound: string = "TeamRun can't find Pi's pi command. Install Pi with curl -fsSL https://pi.dev/install.sh | sh, or on Windows with npm i -g @earendil-works/pi-coding-agent, then check again.";
@@ -340,6 +338,7 @@ export class Resources {
   public static readonly piCompacted: string = "Pi compacted its context.";
   public static readonly piForkCancelled: string = "A Pi extension cancelled the fork.";
   public static readonly piAlreadyStarted: string = "Pi has already started.";
+  public static readonly piMessageTooLarge: string = "Pi exceeded the message size limit.";
   public static readonly copilotSignInCommand: string = "copilot login";
   public static readonly copilotToolCommand: string = "copilot";
   public static readonly copilotExcludedEnvironment: RegExp = /^(?:GROK|XAI|CODEX|CLAUDE|ANTHROPIC|OPENAI|GEMINI|GOOGLE|AWS|AZURE)(?:_|$)|^COPILOT_(?:ALLOW_ALL|HOME)$/i;
@@ -693,6 +692,7 @@ export class Resources {
   public static readonly acpJsonRpcVersion: string = "2.0";
   public static readonly acpMaximumPending: number = 128;
   public static readonly acpMaximumBufferedCharacters: number = 16 * 1024 * 1024;
+  public static readonly rpcMaximumBufferedCharacters: number = 16 * 1024 * 1024;
   public static readonly acpKillWait: number = 5000;
   public static readonly acpAlreadyStarted: string = "The ACP client is already started.";
   public static readonly acpDisconnected: string = "The ACP agent connection is closed.";
@@ -2674,6 +2674,7 @@ export class Resources {
   public static readonly codexNotFound: string = "The Codex CLI was not found. Install it with `npm install -g @openai/codex` and sign in once with `codex login`.";
   public static readonly claudeNotFound: string = "The Claude Code executable was not found. Install Claude Code and sign in once with `claude auth login`.";
   public static readonly appServerAlreadyStarted: string = "The Codex app-server was already started.";
+  public static readonly appServerMessageTooLarge: string = "The Codex app-server exceeded the message size limit.";
   public static readonly appServerNoRequestHandler: string = "TeamRun has no handler for server requests.";
   public static readonly appServerExitedDuringTurn: string = "The Codex app-server exited during the turn.";
   public static readonly codexUnifiedExecFailure: string = "Failed to create unified exec process:";
@@ -2948,7 +2949,9 @@ export class Resources {
   public static readonly fxSignOutAbility: string = "fx logout, for its Vercel, Codex and Grok accounts";
   public static readonly acpAgentSignOutAbility: string = "when it offers logout";
   public static readonly copilotSeveralAccountsAbility: string = "a profile each";
-  public static readonly cursorSeveralAccountsAbility: string = "a profile each; one per Mac on macOS";
+  public static readonly cursorSeveralAccountsAbility: string = "a profile each";
+  public static readonly cursorMacSeveralAccountsAbility: string =
+    "it keeps its sign-in in the Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac";
   public static readonly acpListedCommandsAbility: string = "sent alone when it lists them; any other is answered with its list";
   public static readonly acpCommandsItListsAbility: string = "those it lists";
   public static readonly acpCommandsUncheckedAbility: string = "TeamRun sends the ones it lists, but which those are hasn't been checked yet";
@@ -3024,7 +3027,9 @@ export class Resources {
   public static readonly museSignInAbility: string = "the provider's Sign in runs muse login in a terminal, but this hasn't been checked with Muse Code yet";
   public static readonly museSignOutAbility: string = "TeamRun runs muse logout in a terminal, which hasn't been seen signing it out yet";
   public static readonly museInstallAbility: string = "the provider's Install runs its install command in a terminal, but this hasn't been checked with Muse Code yet";
-  public static readonly museSeveralAccountsAbility: string = "it keeps an account in each profile, though on macOS only one provider per Mac; two signed-in profiles haven't been seen yet";
+  public static readonly museSeveralAccountsAbility: string = "it keeps an account in each profile; two signed-in profiles haven't been seen yet";
+  public static readonly museMacSeveralAccountsAbility: string =
+    "it keeps its sign-in in the Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac";
   public static readonly acpSteerTurnAbility: string = "it takes no message during a running turn in the way TeamRun connects to it, so the message waits for the turn's end";
   public static readonly fxSteerTurnAbility: string = "a message sent during a running turn should reach it, and one with an image waits for the turn's end; this hasn't been seen yet";
   public static readonly claudeSteerTurnAbility: string = "it answers a message added to its running query in a turn of its own that TeamRun doesn't show, so the message waits for the turn's end";
