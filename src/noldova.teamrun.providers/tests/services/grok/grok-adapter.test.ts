@@ -146,7 +146,7 @@ export class GrokAdapterTests {
     const asked = await adapter.runTurn(request(`use tool ${callOf("search__find")}`), listener, new AbortController().signal);
     const refused = await adapter.runTurn(request(`use tool ${callOf("teamrun__teamrun_check_provider")}`), listener, new AbortController().signal);
 
-    const sent = readFileSync(host.directory.resolve("person", "mcp-servers.txt"), "utf8").split("\n");
+    const sent = readFileSync(host.directory.resolve("mcp-servers.txt"), "utf8").split("\n");
     const launch = new SharedMcpLaunch();
     const shared = JSON.stringify([
       { name: "search", command: launch.program, args: [launch.script, "--variables", "SEARCH_KEY", "--", "npx", "-y", "search-server"],
@@ -435,7 +435,7 @@ export class GrokAdapterTests {
     Assert.areEqual(JSON.stringify(host.programs.started.slice(0, 2).map(t => t.processId)), JSON.stringify(host.programs.ended));
     Assert.areEqual("--model grok-test --reasoning-effort low stdio|--model grok-test --reasoning-effort high stdio|--model grok-other stdio",
       host.programs.started.map(t => t.arguments.slice(t.arguments.indexOf("--model")).join(" ")).join("|"));
-    Assert.areEqual("session/new low|session/load high|session/load null", readFileSync(host.directory.resolve("person", "session-meta.txt"), "utf8").trim()
+    Assert.areEqual("session/new low|session/load high|session/load null", readFileSync(host.directory.resolve("session-meta.txt"), "utf8").trim()
       .split("\n").map(t => `${t.slice(0, t.indexOf(" "))} ${SessionMeta.effortOf(t.slice(t.indexOf(" ") + 1))}`).join("|"));
     const sessions = ["session/new", "session/load", "session/resume", "session/set_model"];
     Assert.areEqual("session/new|session/load|session/load,session/set_model", [opened, effortChanged, modelChanged]
@@ -519,6 +519,20 @@ export class GrokAdapterTests {
     Assert.areEqual("Grok CLI offers no sign-in TeamRun can start. Run grok login with the profile's GROK_HOME.", unavailable.message);
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  public async startsGrokInTheLaunchFolderOutsideAChatTurnNeverInTheHomeFolder(): Promise<void> {
+    await using host = new GrokTestHost();
+    const launch = host.directory.resolve("launch");
+    const starter = new WatchingProcessStarter(() => undefined);
+    const adapter = host.createAdapter(host.environment, host.command, host.terminator, host.timings, starter, undefined, undefined, null, undefined, launch);
+
+    await adapter.listModels(null);
+
+    Assert.isTrue(starter.directories.length > 0);
+    Assert.isTrue(starter.directories.every(t => t === launch));
+    Assert.areNotEqual(host.directory.resolve("person"), launch);
   }
 
   @TestMethod
@@ -645,7 +659,7 @@ export class GrokAdapterTests {
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
     await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     const taken = offers.at(-1)?.(new TurnSteer("Check the tests too.", [])) ?? Promise.resolve(null);
-    writeFileSync(join(host.directory.resolve("person"), "plan-left-released.txt"), "");
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
     const turn = await running;
 
     Assert.areEqual(`${TurnOutcome.Completed} true {"restarted":["${CoreResources.planApprovedPrompt}","Check the tests too."],"sets":["mode=plan","mode=ask"]}`,
@@ -668,7 +682,7 @@ export class GrokAdapterTests {
     const unread = offer?.(new TurnSteer("See the screenshot.", [new MessageAttachment("missing.png", "image/png", 13, host.directory.resolve("missing.png"))]))
       ?? Promise.resolve(null);
     const taken = offer?.(new TurnSteer("Check the tests too.", [])) ?? Promise.resolve(null);
-    writeFileSync(join(host.directory.resolve("person"), "plan-left-released.txt"), "");
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
     const turn = await running;
 
     Assert.areEqual(`${TurnOutcome.Completed} false true {"restarted":["${CoreResources.planApprovedPrompt}","Check the tests too."],"sets":["mode=plan","mode=ask"]}`,
@@ -688,7 +702,7 @@ export class GrokAdapterTests {
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, stop.signal);
     await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     stop.abort();
-    writeFileSync(join(host.directory.resolve("person"), "plan-left-released.txt"), "");
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
     const turn = await running;
 
     Assert.areEqual(`${TurnOutcome.Interrupted} 1 false`, [turn.outcome, readFileSync(prompts, "utf8").trim().split("\n").length,
@@ -787,10 +801,10 @@ export class GrokAdapterTests {
     const signingOutNow = Resources.formatSigningOut("Grok");
 
     const signingOut = adapter.signOut(provider);
-    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("person", "logout-held.txt")), signingOut);
+    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("logout-held.txt")), signingOut);
     const during = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
     const checked = await adapter.checkSignIn(provider);
-    writeFileSync(host.directory.resolve("person", "logout-released.txt"), "");
+    writeFileSync(host.directory.resolve("logout-released.txt"), "");
     await signingOut;
     const after = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
 
@@ -806,7 +820,7 @@ export class GrokAdapterTests {
     const request = (turnId: string): ForkRequest => new ForkRequest(null, host.directory.path, "grok-session", turnId, new RequestedSettings("grok", null, null));
     const forkWith = (mode: string, turnId: string = "0"): Promise<string> =>
       host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_FORK: mode }).forkSession(request(turnId)).then(t => t.nativeSessionId);
-    const requests = (): string[] => readFileSync(join(host.directory.resolve("person"), "fork-requests.txt"), "utf8").trimEnd().split("\n");
+    const requests = (): string[] => readFileSync(host.directory.resolve("fork-requests.txt"), "utf8").trimEnd().split("\n");
 
     const first = await adapter.runTurn(host.request("hello"), new RecordingTurnListener(), new AbortController().signal);
     Assert.isNotNull(first.nativeTurnId);
@@ -855,7 +869,7 @@ export class GrokAdapterTests {
       "LoggedIn none none", "LoggedOut none none"].join(","), checked.join(","));
     Assert.areEqual(["_x.ai/auth/info,_x.ai/billing", "_x.ai/auth/info,x.ai/auth/info,_x.ai/billing", "_x.ai/auth/info,_x.ai/billing",
       "_x.ai/auth/info,x.ai/auth/info,_x.ai/billing", "_x.ai/auth/info,_x.ai/billing"].join(","), GrokAdapterTests.usageRequests(host));
-    Assert.isFalse(existsSync(join(host.directory.resolve("person"), "new-sessions.txt")));
+    Assert.isFalse(existsSync(host.directory.resolve("new-sessions.txt")));
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
   }
@@ -1067,7 +1081,7 @@ export class GrokAdapterTests {
     tools.markListed();
     const result = await running;
 
-    const sent = readFileSync(join(host.directory.resolve("person"), "mcp-servers.txt"), "utf8").trimEnd();
+    const sent = readFileSync(host.directory.resolve("mcp-servers.txt"), "utf8").trimEnd();
     const token = RecordedMcpServers.bearerOf(sent);
     Assert.isTrue(waited);
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
@@ -1322,7 +1336,7 @@ export class GrokAdapterTests {
     await using host = new GrokTestHost();
     const timer = new ManualTimer();
     const adapter = new GrokAdapter(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_STAY_OPEN: "1" }, host.directory.resolve("profile"), host.info,
-      host.programs.wrap(host.starter), host.timings, timer);
+      host.programs.wrap(host.starter), host.timings, timer, undefined, undefined, null, null, undefined, host.directory.path);
     const models = adapter.listModels(null);
     await IdleLimit.elapseAsync(timer, host.timings.stopGrace, "The stop held no wait due within the stop grace.");
     Assert.areEqual(2, (await models).models.length);
@@ -1409,7 +1423,7 @@ export class GrokAdapterTests {
     const listener = new RecordingTurnListener();
 
     const running = adapter.runTurn(host.request("complete", "garble"), listener, new AbortController().signal);
-    await Wait.until(() => existsSync(join(host.directory.resolve("person"), "load-closed.txt")), "The fake did not write load-closed.txt.");
+    await Wait.until(() => existsSync(host.directory.resolve("load-closed.txt")), "The fake did not write load-closed.txt.");
     const stopping = adapter.shutdown();
     const started = host.programs.started[0];
     Assert.isDefined(started);
@@ -1445,7 +1459,7 @@ export class GrokAdapterTests {
     const stopped = stopping.createAdapter();
     const shut = new RecordingTurnListener();
     const holding = stopped.runTurn(stopping.request("complete", "hold"), shut, new AbortController().signal);
-    await Wait.until(() => existsSync(join(stopping.directory.resolve("person"), "load-held.txt")), "The fake did not write load-held.txt.");
+    await Wait.until(() => existsSync(stopping.directory.resolve("load-held.txt")), "The fake did not write load-held.txt.");
     await stopped.shutdown();
     Assert.areEqual(TurnOutcome.Failed, (await holding).outcome);
     Assert.areEqual(0, shut.starts.length);
@@ -1457,7 +1471,7 @@ export class GrokAdapterTests {
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const held = new RecordingTurnListener();
-    const marker = join(host.directory.resolve("person"), "load-held.txt");
+    const marker = host.directory.resolve("load-held.txt");
     const running = adapter.runTurn(host.request("complete", "hold"), held, controller.signal);
     await Wait.until(() => existsSync(marker), "The marker file was not written.");
     controller.abort();
@@ -1657,7 +1671,7 @@ export class GrokAdapterTests {
 
     const hooks = JSON.stringify({ "x.ai/hooks": { PreToolUse: [{ hookCallbackIds: ["teamrun-read-only-chat"] }] } });
     Assert.areEqual(`session/new ${hooks}\nsession/load ${hooks}\nsession/new null`,
-      [host, plain].map(t => readFileSync(join(t.directory.resolve("person"), "session-meta.txt"), "utf8").trim()).join("\n"));
+      [host, plain].map(t => readFileSync(t.directory.resolve("session-meta.txt"), "utf8").trim()).join("\n"));
   }
 
   @TestMethod
@@ -1702,7 +1716,7 @@ export class GrokAdapterTests {
   }
 
   private static usageRequests(host: GrokTestHost): string {
-    return readFileSync(join(host.directory.resolve("person"), "usage-requests.txt"), "utf8").trimEnd().split("\n").join(",");
+    return readFileSync(host.directory.resolve("usage-requests.txt"), "utf8").trimEnd().split("\n").join(",");
   }
 
   private static async abortingWhileReading<T>(path: string, controller: AbortController, action: () => Promise<T>): Promise<T> {

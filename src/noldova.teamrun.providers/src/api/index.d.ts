@@ -2294,10 +2294,11 @@ export declare class LocalAcpCommand {
    * arguments has none.
    * @param values The variables' values read from their saved secrets, or a function that throws why they can't be read.
    * @param environment The person's environment the agent's own is built from.
-   * @param homeDirectory The folder the agent starts in outside a turn.
+   * @param launchDirectory TeamRun's empty folder the agent starts in outside a turn, never the person's home folder.
    * @param platform The system the command runs on, the current one by default.
    */
-  public toAgent(values: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>), environment: NodeJS.ProcessEnv, homeDirectory: string, platform?: string): GeneralAcpAgent;
+  public toAgent(values: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>), environment: NodeJS.ProcessEnv, launchDirectory: string,
+    platform?: string): GeneralAcpAgent;
 
   /**
    * The program that runs the command, as `SharedMcpLauncher.commandOf` finds it for a shared MCP server: on Windows a `.cmd` or `.bat` file, found
@@ -2443,8 +2444,12 @@ export declare class AcpAgentInstaller implements IProviderKindInstallation {
  * saved values, read once when it opens; one that can't be read fails its launch with the reason.
  */
 export declare class AcpAgentCatalog implements IAcpAgentCatalog {
+  /**
+   * @param launchDirectory TeamRun's empty folder each agent it opens starts in outside a turn, never the person's home folder.
+   */
   public constructor(source: AcpRegistrySource, icons: AcpRegistryIcons, directory: string, target: string | null, platform: string, environment: NodeJS.ProcessEnv,
-    homeDirectory: string, tools: AcpInstallTools, runner: CommandRunner, rename: (from: string, to: string) => void, settle: (from: string, to: string) => Promise<void>,
+    launchDirectory: string, tools: AcpInstallTools, runner: CommandRunner, rename: (from: string, to: string) => void,
+    settle: (from: string, to: string) => Promise<void>,
     secrets: ISharedMcpSecrets, adapterOf: (agent: GeneralAcpAgent, installation: IProviderKindInstallation | null) => IProviderAdapter);
   public listAsync(stored: readonly AcpStoredAgent[]): Promise<AcpAgentListing>;
   public readIconAsync(id: string): Promise<string | null>;
@@ -2771,6 +2776,7 @@ export declare class Resources {
   public static readonly acpCloseCapabilityField: string;
   public static readonly acpAdditionalDirectoriesField: string;
   public static readonly profileMarker: string;
+  public static readonly providerLaunchFolderName: string;
   public static readonly profileDirectoryParameter: string;
   public static readonly acpModelsField: string;
   public static readonly acpStopReasonField: string;
@@ -6046,6 +6052,8 @@ export declare class Resources {
   public static readonly terminalIdKey: string;
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
+  public static readonly terminalAwaitingSecretMark: string;
+  public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
   public static readonly terminalStatusKey: string;
@@ -9398,6 +9406,10 @@ export declare class ClaudeChat {
    */
   public readonly stderr: TailBuffer;
   /**
+   * The session's terminals that last reported they wait for a secret, kept across the query's turns.
+   */
+  public readonly terminalSecrets: TerminalSecrets;
+  /**
    * The query's shown tasks.
    */
   public readonly tasks: ClaudeTasks;
@@ -9607,6 +9619,8 @@ export declare class ClaudeTurn {
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
    * the default, for a turn that chose no window. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
    * names what caps it: the model's own window, or else Claude Code's managed settings.
+   * @param terminalSecrets The chat's terminals that last reported they wait for a secret, which the turn tells each result's report and asks
+   * to mask a `terminal_write`'s keys; a new one by default.
    * @param keyLabel The label of the API key the provider runs on, or `null`, the default, for its own sign-in. When Anthropic refuses the
    * key or the sign-in, on Claude Code's first retry of it or on an assistant message that says so, the turn fails at once with a message
    * naming the key's label, never its value, and stops Claude Code's retries. Any other retry Claude Code reports goes to the listener's
@@ -9615,7 +9629,7 @@ export declare class ClaudeTurn {
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string, keyLabel?: string | null);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null);
 
   /**
    * Where the turn reports.
@@ -10264,6 +10278,15 @@ export declare class UsualFolder {
    * @returns `USERPROFILE` on Windows and `HOME` elsewhere when it is set and not blank, else this process's home.
    */
   public static home(environment: NodeJS.ProcessEnv, platform?: string): string;
+
+  /**
+   * Finds the folder a provider's process starts in, so one with no chat folder never starts in the person's home folder, where macOS would
+   * charge what the tool reads there, such as Desktop, Documents or Downloads, to TeamRun.
+   * @param workingDirectory The chat's folder, or `null` for a launch outside a chat turn, such as a model list, a sign-in check or a probe.
+   * @param launchDirectory TeamRun's empty launch folder, made when missing.
+   * @returns `workingDirectory` when it is given, else `launchDirectory`.
+   */
+  public static startFolder(workingDirectory: string | null, launchDirectory: string): string;
 }
 
 /**
@@ -11478,6 +11501,28 @@ export declare class TerminalToolResult {
 }
 
 /**
+ * Keeps which terminals last reported, in Terminal's `is_awaiting_secret`, that they wait for a password or another secret, so a `terminal_write`
+ * sent to one is shown with `••••••••` in place of its keys, even if Terminal didn't refuse it.
+ */
+export declare class TerminalSecrets {
+  /**
+   * Notes a terminal's report: a report that names its terminal and says whether it waits for a secret.
+   * @param report Terminal's structured report, or `null`.
+   */
+  public note(report: JsonObject | null): void;
+
+  /**
+   * Gives a call's arguments to show: a `terminal_write`'s with `••••••••` in place of its keys when its terminal last reported it waits for a
+   * secret, or when the same call was masked before; any other call's as they are.
+   * @param callId The provider's id of the call, the same for the call and for it again with its result.
+   * @param tool The tool, without the server's name.
+   * @param input The call's arguments.
+   * @returns The arguments to show.
+   */
+  public inputOf(callId: string, tool: string, input: JsonValue): JsonValue;
+}
+
+/**
  * Reads a call of Terminal's `terminal_run` or `terminal_write` into a command step that names the terminal, for every provider that names the tool it called.
  */
 export declare class TerminalToolReader {
@@ -11649,11 +11694,13 @@ export declare class CommandRunner {
    * @param environment The process environment.
    * @param timeoutMilliseconds How long the command may take before it is stopped, or `null` to let it run to its end.
    * @param cancel Stops the command when it is aborted, even before it starts; the command then ends as a stopped one. `null` by default.
+   * @param directory The folder the command starts in, or `null`, the default, for this process's own folder.
    * @returns How the command ended.
    * @throws ArgumentOutOfRangeException when the timeout is not `null` or a positive integer.
    * @throws Error when the process cannot be spawned.
    */
-  public run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number | null, cancel?: AbortSignal | null): Promise<CommandResult>;
+  public run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number | null, cancel?: AbortSignal | null,
+    directory?: string | null): Promise<CommandResult>;
 }
 
 /**
@@ -12459,9 +12506,11 @@ export declare class GrokAdapter extends AcpAdapter {
    * @param formerProfileDirectory The folder TeamRun once made for Grok, which `GrokHome` reads as the person's own home.
    * @param installation How TeamRun installs and updates Grok, kept as `installation`; none by default.
    * @param idleTimer Tells the time a kept session has had no turn, as `AcpAdapter` takes it; a `NodeTimer` by default.
+   * @param launchDirectory The empty folder Grok starts in outside a chat turn, as `GrokAgent` takes it; `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings, timer?: ITimer,
-    processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, installation?: IProviderKindInstallation | null, idleTimer?: ITimer);
+    processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, installation?: IProviderKindInstallation | null, idleTimer?: ITimer,
+    launchDirectory?: string);
 
   /**
    * How TeamRun installs and updates Grok, when it was given one.
@@ -12554,13 +12603,14 @@ export declare class MuseAgent extends GeneralAcpAgent {
   /**
    * @param command The `muse` to run, without `acp`, or `null` when none was found.
    * @param environment The environment to copy for a run, without the person's credentials.
-   * @param homeDirectory The folder a run with no chat folder starts in.
+   * @param homeDirectory The person's home folder, where Muse Code's usual config folder is.
    * @param locate Finds `muse` again for a launch when `command` is `null`.
    * @param platform The platform, by default this computer's; on macOS the kind's `singleAccount` is `Resources.museOneAccountPerMac`, since Muse Code
    * keeps its sign-in in the keychain every profile shares.
+   * @param launchDirectory The empty folder a run with no chat folder starts in, made when missing; `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, homeDirectory: string, locate?: () => ProcessCommand | null,
-    platform?: string);
+    platform?: string, launchDirectory?: string);
 
   public override launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
     environment?: NodeJS.ProcessEnv): AcpLaunch;
@@ -12583,7 +12633,7 @@ export declare class MuseAdapter extends AcpAdapter {
   /**
    * @param command The `muse` to run, or `null` when none was found.
    * @param environment The environment to copy for a run.
-   * @param homeDirectory The folder a run with no chat folder starts in.
+   * @param homeDirectory The person's home folder, where Muse Code's usual config folder is.
    * @param clientInfo How TeamRun names itself to Muse Code.
    * @param starter Starts `muse`.
    * @param timings The time limits.
@@ -12591,9 +12641,10 @@ export declare class MuseAdapter extends AcpAdapter {
    * @param timer Waits for a stop, by default `NodeTimer`.
    * @param log Takes the session lines, by default none.
    * @param platform The platform, by default this computer's.
+   * @param launchDirectory The empty folder a run with no chat folder starts in; `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, homeDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, locate?: () => ProcessCommand | null, timer?: ITimer, log?: ILog | null, platform?: string);
+    timings: ProviderTimings, locate?: () => ProcessCommand | null, timer?: ITimer, log?: ILog | null, platform?: string, launchDirectory?: string);
 }
 
 export declare class OpencodeAdapter extends AcpAdapter {
@@ -12601,9 +12652,12 @@ export declare class OpencodeAdapter extends AcpAdapter {
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`, and its session lines go to the log, by default none.
    * @param formerProfileDirectory The folder TeamRun once made for OpenCode's first provider, which now means the person's own.
    * @param npm The update of an OpenCode installed with npm, or `null`, the default, for none.
+   * @param launchDirectory The empty folder OpenCode starts in outside a chat turn, as `OpencodeAgent` takes it; `teamrun-launch` in the temporary folder
+   * by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, npm?: NpmFoundInstallation | null);
+    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null,
+    npm?: NpmFoundInstallation | null, launchDirectory?: string);
 
   /**
    * `npm` while the OpenCode found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`, as for a
@@ -13065,9 +13119,10 @@ export declare class FxAdapter extends AcpAdapter {
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`, and its session lines go to the log, by default none.
    * @param platform The system whose home folder variable names the person's own fx, the current one by default.
+   * @param launchDirectory The empty folder fx starts in outside a chat turn, as `FxAgent` takes it; `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings, timer?: ITimer,
-    processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, platform?: string);
+    processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, platform?: string, launchDirectory?: string);
 
   /**
    * Asks `fx status --json` first: when its `auth` is `missing`, fx is signed out, with a hint to run `fx login`, and no `fx acp` starts. Otherwise, also
@@ -14782,14 +14837,16 @@ export declare class GrokAgent implements IAcpAgent {
    * @param formerProfileDirectory The folder TeamRun once made for Grok, read as the person's own home.
    * @param home Where each provider's Grok home is; from the environment and `formerProfileDirectory` by default.
    * @param shortHome What a launch names as `GROK_HOME` when the Grok home is too deep for Grok's saved images on Windows.
+   * @param launchDirectory The empty folder Grok starts in outside a chat turn, made when missing, so it never starts in the person's home folder;
+   * `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, locate?: () => ProcessCommand | null,
-    home?: GrokHome, shortHome?: GrokShortHome);
+    home?: GrokHome, shortHome?: GrokShortHome, launchDirectory?: string);
 
   /**
-   * Launches Grok in the provider's Grok home, with `GrokEnvironment`, from the person's home folder, with `--permission-mode bypassPermissions`
-   * for Always-approve and `--permission-mode default` otherwise, and without its own sub-agents in a read-only mode; Grok's own settings,
-   * memory, rules and MCP servers apply, and TeamRun writes none of its files. A launch with no requested settings is outside a chat turn,
+   * Launches Grok in the provider's Grok home, with `GrokEnvironment`, from the turn's folder, or the launch folder without one, with
+   * `--permission-mode bypassPermissions` for Always-approve and `--permission-mode default` otherwise, and without its own sub-agents in a read-only
+   * mode; Grok's own settings, memory, rules and MCP servers apply, and TeamRun writes none of its files. A launch with no requested settings is outside a chat turn,
    * so its memory is off. A title session runs in `GrokHome.titleDirectory`, made if missing, signed in through the provider's Grok home's
    * `auth.json`, or the person's own `GROK_AUTH_PATH` for their home, so it reads none of the person's instructions, memory, configuration or
    * MCP servers.
@@ -14874,12 +14931,13 @@ export declare class GeneralAcpAgent implements IAcpAgent {
    * @param command The command that starts the agent's ACP server, with its arguments, or `null` when it isn't found yet.
    * @param variables The variables the agent starts with beside the person's own, such as a registry entry's `env`.
    * @param environment The person's environment the agent's own is built from.
-   * @param homeDirectory The folder the agent starts in outside a turn, such as for a sign-in check.
+   * @param launchDirectory TeamRun's empty folder the agent starts in outside a turn, such as for a sign-in check, made when missing, so it never starts in
+   * the person's home folder.
    * @param locate Finds the command at each launch while it is `null`, so an update's new version takes effect.
    * @param program The agent's own program, without a batch file's `cmd.exe`, for a terminal sign-in.
    */
   public constructor(id: string, displayName: string, command: ProcessCommand | null, variables: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>),
-    environment: NodeJS.ProcessEnv, homeDirectory: string, locate?: () => ProcessCommand | null, program?: () => string | null);
+    environment: NodeJS.ProcessEnv, launchDirectory: string, locate?: () => ProcessCommand | null, program?: () => string | null);
 
   /**
    * The command a `terminal` entry of `authMethods` signs in with, when no `agent` entry is listed: the program's name and the entry's `args`, with the program's folder put before
@@ -14898,7 +14956,7 @@ export declare class GeneralAcpAgent implements IAcpAgent {
 
   /**
    * Launches the command with the person's environment, less what `Resources.generalAcpExcludedEnvironment` names, and the agent's variables on top,
-   * in the turn's folder or the home folder.
+   * in the turn's folder or the launch folder.
    * @throws Error when the command isn't found.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
@@ -14960,8 +15018,8 @@ export declare class GeneralAcpAgent implements IAcpAgent {
 }
 
 /**
- * The OpenCode part of the shared ACP adapter: the person's own OpenCode, 1.18.31 and later 1.x, started as `opencode acp` in their home folder with
- * their configuration, sign-in and environment (`OpencodeDataFolder`, `OpencodeEnvironment`). OpenCode keeps its own sign-in, made with
+ * The OpenCode part of the shared ACP adapter: the person's own OpenCode, 1.18.31 and later 1.x, started as `opencode acp` in the chat's folder, or in
+ * TeamRun's empty launch folder outside a chat turn, with their configuration, sign-in and environment (`OpencodeDataFolder`, `OpencodeEnvironment`). OpenCode keeps its own sign-in, made with
  * `opencode auth login` in a TeamRun terminal: its `authenticate` does nothing, so a `session/new` tells whether it is signed in, and its `model`
  * and `mode` config options name the models and the Build and Plan modes; each model's effort levels come from `opencode models --verbose`,
  * since the session's `effort` option names a model's levels only once that model is chosen. Allow All runs in Build with every tool allowed at
@@ -15015,11 +15073,15 @@ export declare class OpencodeAgent implements IAcpAgent {
    * Creates the agent, its command looked for again while it is missing.
    * @param formerProfileDirectory The folder TeamRun once made for OpenCode's first provider, which now means the person's own.
    * @param data Where its data goes; from the environment by default.
+   * @param launchDirectory The empty folder OpenCode starts in outside a chat turn, made when missing, so it never starts in the person's home folder;
+   * `teamrun-launch` in the temporary folder by default.
    */
-  public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, locate?: () => ProcessCommand | null, data?: OpencodeDataFolder);
+  public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, locate?: () => ProcessCommand | null,
+    data?: OpencodeDataFolder, launchDirectory?: string);
 
   /**
-   * Launches `opencode acp` in the person's home folder, with `OpencodeEnvironment` built for the provider's folder and the requested mode.
+   * Launches `opencode acp` in the turn's folder, or the launch folder without one, with `OpencodeEnvironment` built for the provider's folder and the
+   * requested mode.
    * @param approvedTools The TeamRun tools the person isn't asked about, as the turn's tools name them; a launch outside a turn, such as a sign-in
    * check, passes `null` and keeps the last turn's tools.
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
@@ -15235,7 +15297,7 @@ export declare class FxAgent implements IAcpAgent {
   public statusLaunch(provider: Provider, environment: NodeJS.ProcessEnv): AcpLaunch;
 
   /**
-   * How `fx logout <account>` runs, in the person's home folder with fx's environment.
+   * How `fx logout <account>` runs, in the launch folder with fx's environment.
    * @param environment The environment fx's own is built from.
    * @throws Error when fx isn't installed.
    */
@@ -15291,11 +15353,14 @@ export declare class FxAgent implements IAcpAgent {
    * The kind's profile is the person's own `.fx` in the home folder that `HOME`, or `USERPROFILE` on Windows, names: its usual folder and a
    * person's folder, so the sign-in terminal runs `fx login` with no profile variable, and the Providers tab's search finds it by its `settings.json`
    * or `auth.json`. Its `singleAccount` is `Resources.fxOneAccountPerComputer` on every platform, since every fx provider would use that fx.
+   * @param launchDirectory The empty folder fx starts in without a working directory, made when missing, so it never starts in the person's home folder;
+   * `teamrun-launch` in the temporary folder by default.
    */
-  public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, locate?: () => ProcessCommand | null, platform?: string);
+  public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, locate?: () => ProcessCommand | null, platform?: string,
+    launchDirectory?: string);
 
   /**
-   * Starts `fx acp` in the working directory, or in the person's home folder without one; the provider's folder isn't passed.
+   * Starts `fx acp` in the working directory, or in the launch folder without one; the provider's folder isn't passed.
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
    * @throws Error with `Resources.fxNotFound`, or `Resources.fxWindowsNotFound` on Windows, when fx isn't installed.
    */

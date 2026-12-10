@@ -48,6 +48,7 @@ import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
@@ -79,6 +80,7 @@ export class ClaudeTurn {
   private readonly tasks: ClaudeTasks;
   private readonly plan: ClaudePlan;
   private readonly subAgents: ClaudeSubAgents;
+  private readonly terminalSecrets: TerminalSecrets;
   private readonly leavePlan: (() => Promise<void>) | null;
   private leaving: Promise<void> = Promise.resolve();
   private planned: { readonly windows: readonly PlanWindow[]; readonly readAt: string } | null = null;
@@ -94,7 +96,8 @@ export class ClaudeTurn {
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null,
-    modelName: string = Resources.claudeDisplayName, keyLabel: string | null = null) {
+    modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
+    keyLabel: string | null = null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -106,6 +109,7 @@ export class ClaudeTurn {
     this.leavePlan = leavePlan;
     this.chosenWindow = chosenWindow;
     this.modelName = modelName;
+    this.terminalSecrets = terminalSecrets;
     this.keyLabel = keyLabel;
   }
 
@@ -410,8 +414,9 @@ export class ClaudeTurn {
       const parentItemId = parent?.itemId ?? null;
       const terminalTool = ClaudeTurn.terminalStepOf(block.name);
       if (!Object.isNull(terminalTool)) {
-        this.terminalCalls.set(block.id, new TerminalToolCall(terminalTool, input, id, parentItemId));
-        await this.listener.onDetailAsync(TerminalToolReader.read(terminalTool, input, null, { toolUseId: block.id }, id, parentItemId));
+        const shown = this.terminalSecrets.inputOf(block.id, terminalTool, input);
+        this.terminalCalls.set(block.id, new TerminalToolCall(terminalTool, shown, id, parentItemId));
+        await this.listener.onDetailAsync(TerminalToolReader.read(terminalTool, shown, null, { toolUseId: block.id }, id, parentItemId));
         return;
       }
       const kind = ClaudeTurn.classify(block.name) === ApprovalKind.Tool ? DetailKind.Note : ClaudeTurn.toDetailKind(block.name);
@@ -447,6 +452,7 @@ export class ClaudeTurn {
   private async handleUserBlockAsync(block: ContentBlockParam, id: string | null, structured: unknown, parent: IClaudeSubAgent | null): Promise<void> {
     if (block.type !== Resources.toolResultBlockType)
       return;
+    this.terminalSecrets.note(ClaudeTurn.structuredContentOf(structured));
     const plan = parent?.plan ?? this.plan;
     if (plan.owns(block.tool_use_id)) {
       const allowed = this.allowed.has(block.tool_use_id);

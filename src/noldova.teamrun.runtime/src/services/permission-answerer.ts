@@ -16,9 +16,10 @@ import {
   type PermissionQuestion,
   ToolRisk
 } from "@noldova/desktop.runtime";
-import { type IPermissionAsker, PermissionAnswer, PermissionAsk } from "@noldova/teamrun.core";
+import { type IPermissionAsker, PermissionAnswer, PermissionAsk, SecretMask } from "@noldova/teamrun.core";
 import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
 
+import { ServedCall } from "../models/served-call.js";
 import { Resources } from "../resources.js";
 import { ServedCalls } from "./served-calls.js";
 
@@ -59,8 +60,11 @@ export class PermissionAnswerer implements IPermissionAnswerer {
     const allowAlwaysLabel = remembersInChat ? null : PermissionAnswerer.labelOf(request, PermissionOption.AllowAlways);
     if (!remembersInChat && !offersAllowOnce && Object.isNull(allowAlwaysLabel))
       return PermissionDecision.Denied;
+    const served = this.calls.find(PermissionAnswerer.callIdOf(question));
+    const mask = new SecretMask(request.details.filter(t => PermissionAnswerer.KINDS[t.kind] === PermissionDetailKind.Secret).map(t => t.value));
     const payload = new PermissionPayload(question.module, request.subject ?? null, PermissionAnswerer.RISKS[request.risk],
-      request.details.map(t => PermissionAnswerer.detailOf(t)), this.calls.find(PermissionAnswerer.callIdOf(question)));
+      request.details.map(t => PermissionAnswerer.detailOf(t)),
+      Object.isNull(served) ? null : new ServedCall(served.tool, mask.object(served.input)));
     const ask = new PermissionAsk(request.action, request.title, payload.toJson(), remembersInChat, allowAlwaysLabel,
       PermissionAnswerer.labelOf(request, PermissionOption.TakeOver), question.id, offersAllowOnce, request.isSessionOwned === true);
     return PermissionAnswerer.DECISIONS[await this.asker.askPermissionAsync(question.session, question.module, ask, signal)];
@@ -82,6 +86,6 @@ export class PermissionAnswerer implements IPermissionAnswerer {
 
   private static detailOf(detail: IPermissionDetail): PermissionDetail {
     const kind = PermissionAnswerer.KINDS[detail.kind];
-    return new PermissionDetail(detail.label, kind, kind === PermissionDetailKind.Secret ? null : detail.value);
+    return new PermissionDetail(detail.label, kind, kind === PermissionDetailKind.Secret ? null : detail.value, detail.isBare === true);
   }
 }

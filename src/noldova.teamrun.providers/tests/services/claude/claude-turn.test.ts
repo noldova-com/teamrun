@@ -11,7 +11,7 @@ import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
-import { ClaudeTurn, DeltaStream, Resources, UsageValues } from "@noldova/teamrun.providers";
+import { ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, TerminalSecrets, UsageValues } from "@noldova/teamrun.providers";
 
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -382,12 +382,12 @@ export class ClaudeTurnTests {
   public async failsAtOnceNamingTheKeysLabelOnClaudeCodesFirstRefusedRetryWithAnApiKeyAndStopsItsRetries(): Promise<void> {
     const keyedListener = new RecordingTurnListener();
     const keyed = new ClaudeTurn(keyedListener, null, new DeltaStream(keyedListener, 1), null, undefined, undefined, undefined, undefined, null, null,
-      Resources.claudeDisplayName, "Work key");
+      Resources.claudeDisplayName, new TerminalSecrets(), "Work key");
     const keyedQuery = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.retry("s-1", 1, 401, "authentication_failed"),
       SdkMessages.failure("s-1", "error_during_execution", [])]);
     const endedListener = new RecordingTurnListener();
     const ended = new ClaudeTurn(endedListener, null, new DeltaStream(endedListener, 1), null, undefined, undefined, undefined, undefined, null, null,
-      Resources.claudeDisplayName, "Work key");
+      Resources.claudeDisplayName, new TerminalSecrets(), "Work key");
     const endedQuery = new FakeClaudeQuery([SdkMessages.retry("s-2", 1, null, "authentication_failed"),
       SdkMessages.failure("s-2", "error_during_execution", [])]);
     endedQuery.interruptFailure = new Error("Claude Code already ended.");
@@ -418,7 +418,7 @@ export class ClaudeTurnTests {
   public async failsOnARefusalAnAssistantMessageReportsAndOnASucceededResultThatSaysItIsAnError(): Promise<void> {
     const refusedListener = new RecordingTurnListener();
     const refused = new ClaudeTurn(refusedListener, null, new DeltaStream(refusedListener, 1), null, undefined, undefined, undefined, undefined, null, null,
-      Resources.claudeDisplayName, "Work key");
+      Resources.claudeDisplayName, new TerminalSecrets(), "Work key");
     const signedInListener = new RecordingTurnListener();
     const signedIn = new ClaudeTurn(signedInListener, null, new DeltaStream(signedInListener, 1));
     const erroredListener = new RecordingTurnListener();
@@ -615,6 +615,35 @@ export class ClaudeTurnTests {
     Assert.isTrue(plans.every(t => t.providerItemId === Resources.planDetailId));
     Assert.areEqual("tu-3,tu-3", listener.details.map(t => JSON.stringify(t.payload).match(/"toolUseId":"(tu-\d)"/)?.[1]).filter(t => t !== undefined).join(","));
     Assert.areEqual("allow:0", `${allowed.behavior}:${listener.asks.length}`);
+  }
+
+  @TestMethod
+  public async masksAWritesKeysFromItsToolUseWhenAnEarlierTurnsReportSaidItsTerminalWaitedForASecret(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const secrets = new TerminalSecrets();
+    const read = SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Password:")]);
+    read.tool_use_result = { content: [{ type: "text", text: "Password:" }], structuredContent: { terminal_id: "t1", is_awaiting_secret: true } };
+    await TurnFeed.consume(ClaudeTurnTests.sharing(listener, secrets), new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "mcp__teamrun__terminal_read", { terminal_id: "t1" })],
+        "claude-opus-5"),
+      read,
+      SdkMessages.success("s-9", "Done.")
+    ]));
+    const sent = SdkMessages.user("44444444-4444-4444-4444-444444444444", [SdkMessages.toolResult("tu-2", "Sent the keys to terminal t1.")]);
+    sent.tool_use_result = { content: [{ type: "text", text: "Sent the keys to terminal t1." }], structuredContent: { terminal_id: "t1", shell_name: "Bash" } };
+
+    await TurnFeed.consume(ClaudeTurnTests.sharing(listener, secrets), new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-2", "mcp__teamrun__terminal_write",
+        { terminal_id: "t1", keys: "hunter2\r" })], "claude-opus-5"),
+      sent,
+      SdkMessages.success("s-9", "Done.")
+    ]));
+
+    const write = listener.details.filter(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:0");
+    Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`]), JSON.stringify(write.map(t => t.text)));
+    Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.payload])).includes("hunter2"));
   }
 
   @TestMethod
@@ -906,5 +935,10 @@ export class ClaudeTurnTests {
     }
 
     Assert.areEqual(Array(cases.length).fill(`${TurnOutcome.Completed}:null`).join(","), outcomes.join(","));
+  }
+
+  private static sharing(listener: RecordingTurnListener, secrets: TerminalSecrets): ClaudeTurn {
+    return new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, new ClaudeTasks(), Resources.claudeUsageTimeout, new ClaudePlan(),
+      new ClaudeSubAgents(), null, null, Resources.claudeDisplayName, secrets);
   }
 }

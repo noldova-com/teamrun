@@ -56,10 +56,6 @@ export class ChatMember {
     this.sessionProviderId = sessionProviderId;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatMember {
     const reader = JsonReader.fromValue(value, path);
     return new ChatMember(

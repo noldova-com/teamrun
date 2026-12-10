@@ -24,7 +24,7 @@ export class ChatPlaceParamsTests {
     Assert.areEqual(JSON.stringify(placed.toJson()), JSON.stringify(ChatPlaceParams.fromJson(placed.toJson()).toJson()));
     Assert.isNull(cleared.place);
     Assert.areEqual(JSON.stringify({ chatId: "c1", place: null }), JSON.stringify(cleared.toJson()));
-    Assert.areEqual("c1", cleared.conversationId);
+    Assert.areEqual("c1", cleared.chatId);
   }
 
   @TestMethod

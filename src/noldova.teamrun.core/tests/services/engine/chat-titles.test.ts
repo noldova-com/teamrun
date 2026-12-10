@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatTitles, Resources, SignInCheck, TitleModel, type TurnRequest } from "@noldova/teamrun.core";
-import { AttachmentInput, AuthStatus, ConversationCreateParams, ConversationRenameParams, EventName, Harness, MessageSendParams, MessageStatus, type Provider,
+import { AttachmentInput, AuthStatus, ChatCreateParams, ChatRenameParams, EventName, Harness, MessageSendParams, MessageStatus, type Provider,
   ProviderEnabledParams, ProviderIdParams, RequestedSettings, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -24,7 +24,7 @@ export class ChatTitlesTests {
   private static readonly recordedFrenchAnswer: string = "Titre de chat : Lecture de marqueur et écriture de preuve";
 
   private static titles(host: CoreHost, choice: string = String.empty, timeout?: number): ChatTitles {
-    return new ChatTitles(host.conversations, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => choice, host.log, timeout);
+    return new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => choice, host.log, timeout);
   }
 
   private static chatModel(model: string | null = "fake-small", provider: Provider | null = null): TitleModel {
@@ -38,7 +38,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async asksTheChatsModelInAnIsolatedTurnAndTakesTheTitleWithoutMovingTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const requests: TurnRequest[] = [];
     host.adapter.answerTitles(request => {
       requests.push(request);
@@ -48,7 +48,7 @@ export class ChatTitlesTests {
     const titles = ChatTitlesTests.titles(host);
 
     await titles.beginAsync(chat.id, "x".repeat(Resources.titleOpeningLength) + "tail", ChatTitlesTests.chatModel());
-    await host.until("the model's title", async () => (await host.conversations.findAsync(chat.id))?.title !== chat.title);
+    await host.until("the model's title", async () => (await host.chats.findAsync(chat.id))?.title !== chat.title);
 
     const [request] = requests;
     Assert.areEqual(1, requests.length);
@@ -65,7 +65,7 @@ export class ChatTitlesTests {
     Assert.isNull(request.requested.mode);
     Assert.isTrue(request.prompt.includes("x".repeat(Resources.titleOpeningLength)));
     Assert.isFalse(request.prompt.includes("tail"));
-    const titled = await host.conversations.findAsync(chat.id);
+    const titled = await host.chats.findAsync(chat.id);
     Assert.isNotNull(titled);
     Assert.areEqual("Fix the login page", titled.title);
     Assert.areEqual(chat.updatedAt, titled.updatedAt);
@@ -78,7 +78,7 @@ export class ChatTitlesTests {
   public async asksTheChosenModelFirstAndTheChatsWhenItFailsThenLeavesTheFirstCharacters(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.providerOfAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
     const asked: (string | null)[] = [];
     const answers: (() => Promise<string | null>)[] = [
       () => Promise.reject(new Error("secret provider text")),
@@ -93,19 +93,19 @@ export class ChatTitlesTests {
     const titles = ChatTitlesTests.titles(host, `${provider.id}/fake-large`);
 
     await titles.beginAsync(chat.id, "Opening", ChatTitlesTests.chatModel());
-    await host.until("the chat model's title", async () => (await host.conversations.findAsync(chat.id))?.title === "From the chat's model");
+    await host.until("the chat model's title", async () => (await host.chats.findAsync(chat.id))?.title === "From the chat's model");
     Assert.areEqual(JSON.stringify(["fake-large", "fake-small"]), JSON.stringify(asked));
     Assert.isTrue(host.log.lines.includes(Resources.formatTitleAskFailed("fake")));
     Assert.isFalse(host.log.lines.join().includes("secret"));
 
-    const second = await host.conversations.createAsync(new ConversationCreateParams(null, "Still the first characters"));
+    const second = await host.chats.createAsync(new ChatCreateParams(null, "Still the first characters"));
     asked.length = 0;
     answers[0] = () => Promise.resolve(null);
     answers[1] = () => Promise.resolve(" . ");
     await titles.beginAsync(second.id, "Opening", ChatTitlesTests.chatModel());
     await host.until("both title asks", () => asked.length === 2);
     await titles.shutdown();
-    Assert.areEqual("Still the first characters", (await host.conversations.findAsync(second.id))?.title);
+    Assert.areEqual("Still the first characters", (await host.chats.findAsync(second.id))?.title);
   }
 
   @TestMethod
@@ -124,9 +124,9 @@ export class ChatTitlesTests {
       return Promise.resolve("Named");
     });
     for (const choice of unavailable) {
-      const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Waiting"));
+      const chat = await host.chats.createAsync(new ChatCreateParams(null, "Waiting"));
       await ChatTitlesTests.titles(host, choice).beginAsync(chat.id, "Opening", ChatTitlesTests.chatModel());
-      await host.until("the model's title", async () => (await host.conversations.findAsync(chat.id))?.title === "Named");
+      await host.until("the model's title", async () => (await host.chats.findAsync(chat.id))?.title === "Named");
     }
     const off = await host.createProviderAsync("fake", "Off");
     const out = await host.createProviderAsync("fake", "Out");
@@ -134,9 +134,9 @@ export class ChatTitlesTests {
     host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
     await host.providers.checkAsync(new ProviderIdParams(out.id));
     for (const changed of [off, out]) {
-      const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Waiting"));
+      const chat = await host.chats.createAsync(new ChatCreateParams(null, "Waiting"));
       await ChatTitlesTests.titles(host, `${changed.id}/fake-large`).beginAsync(chat.id, "Opening", ChatTitlesTests.chatModel());
-      await host.until("the model's title", async () => (await host.conversations.findAsync(chat.id))?.title === "Named");
+      await host.until("the model's title", async () => (await host.chats.findAsync(chat.id))?.title === "Named");
     }
     Assert.areEqual(JSON.stringify(Array<string>(6).fill("fake-small")), JSON.stringify(asked));
   }
@@ -144,14 +144,14 @@ export class ChatTitlesTests {
   @TestMethod
   public async asksTheChatsModelWhenTheSettingCantBeRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     host.adapter.answerTitles(() => Promise.resolve("A title"));
-    const titles = new ChatTitles(host.conversations, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => {
+    const titles = new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => {
       throw new Error("The settings are gone.");
     }, host.log);
 
     await titles.beginAsync(chat.id, "An opening", ChatTitlesTests.chatModel());
-    await host.until("the model's title", async () => (await host.conversations.findAsync(chat.id))?.title === "A title");
+    await host.until("the model's title", async () => (await host.chats.findAsync(chat.id))?.title === "A title");
 
     Assert.isTrue(host.log.lines.includes(Resources.titleChoiceNotRead));
   }
@@ -161,10 +161,10 @@ export class ChatTitlesTests {
     await using host = await CoreHost.createAsync();
     const provider = await host.providerOfAsync();
     let asked = 0;
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Waiting"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "Waiting"));
     const titles = ChatTitlesTests.titles(host, `${provider.id}/fake-small`);
     await titles.beginAsync(chat.id, "Opening", null);
-    Assert.areEqual("Waiting", (await host.conversations.findAsync(chat.id))?.title);
+    Assert.areEqual("Waiting", (await host.chats.findAsync(chat.id))?.title);
     await titles.shutdown();
 
     host.adapter.answerTitles(() => {
@@ -185,7 +185,7 @@ export class ChatTitlesTests {
   public async movesOnWhenAModelTakesTooLongAndLeavesTheFirstCharacters(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.providerOfAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
     const signals: AbortSignal[] = [];
     host.adapter.answerTitles((_request, signal) => {
       signals.push(signal);
@@ -193,39 +193,39 @@ export class ChatTitlesTests {
     });
     await ChatTitlesTests.titles(host, `${provider.id}/fake-large`, 1).beginAsync(chat.id, "Opening", ChatTitlesTests.chatModel());
     await host.until("both title asks ended", () => signals.length === 2 && signals.every(t => t.aborted));
-    Assert.areEqual("First characters", (await host.conversations.findAsync(chat.id))?.title);
+    Assert.areEqual("First characters", (await host.chats.findAsync(chat.id))?.title);
   }
 
   @TestMethod
   public async neverReplacesATitleAPersonSetWhileTheAskWasRunning(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
     const answer = Promise.withResolvers<string | null>();
     host.adapter.answerTitles(() => answer.promise);
-    const give = host.conversations.giveTitleAsync.bind(host.conversations);
+    const give = host.chats.giveTitleAsync.bind(host.chats);
     let given = 0;
-    host.conversations.giveTitleAsync = (id, title, transaction) => {
+    host.chats.giveTitleAsync = (id, title, transaction) => {
       given += 1;
       ChangeSignal.notify();
       return give(id, title, transaction);
     };
     const titles = ChatTitlesTests.titles(host);
     await titles.beginAsync(chat.id, "Opening", ChatTitlesTests.chatModel());
-    await host.conversations.renameAsync(new ConversationRenameParams(chat.id, "The person's title"));
+    await host.chats.renameAsync(new ChatRenameParams(chat.id, "The person's title"));
     const before = ChatTitlesTests.invalidations(host);
 
     answer.resolve("From the model");
     await host.until("the given title", () => given === 1);
     await titles.shutdown();
 
-    Assert.areEqual("The person's title", (await host.conversations.findAsync(chat.id))?.title);
+    Assert.areEqual("The person's title", (await host.chats.findAsync(chat.id))?.title);
     Assert.areEqual(before, ChatTitlesTests.invalidations(host));
   }
 
   @TestMethod
   public async takesAnAgentsOwnTitleWhileTheAskRunsAndEndsTheAsk(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
     const answer = Promise.withResolvers<string | null>();
     const signals: AbortSignal[] = [];
     host.adapter.answerTitles((_request, signal) => {
@@ -234,7 +234,7 @@ export class ChatTitlesTests {
     });
     const titles = ChatTitlesTests.titles(host);
     await titles.offerAsync(chat.id, "Before the ask");
-    Assert.areEqual("First characters", (await host.conversations.findAsync(chat.id))?.title);
+    Assert.areEqual("First characters", (await host.chats.findAsync(chat.id))?.title);
 
     await titles.beginAsync(chat.id, "Opening", ChatTitlesTests.chatModel());
     await host.until("the title ask", () => signals.length === 1);
@@ -242,25 +242,25 @@ export class ChatTitlesTests {
     Assert.isDefined(titleAsk);
     await titles.offerAsync(chat.id, "  ");
     Assert.isFalse(titleAsk.aborted);
-    Assert.areEqual("First characters", (await host.conversations.findAsync(chat.id))?.title);
+    Assert.areEqual("First characters", (await host.chats.findAsync(chat.id))?.title);
 
     await titles.offerAsync(chat.id, "From the agent");
     Assert.isTrue(titleAsk.aborted);
-    Assert.areEqual("From the agent", (await host.conversations.findAsync(chat.id))?.title);
+    Assert.areEqual("From the agent", (await host.chats.findAsync(chat.id))?.title);
 
     await titles.offerAsync(chat.id, "A later one");
     answer.resolve("From the model");
     await titles.shutdown();
-    Assert.areEqual("From the agent", (await host.conversations.findAsync(chat.id))?.title);
+    Assert.areEqual("From the agent", (await host.chats.findAsync(chat.id))?.title);
   }
 
   @TestMethod
   public async takesAnAgentsTitleAfterEveryModelFailedUntilTheFirstTurnEndsAndNotAfterAModelsTitle(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const first = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
-    const ended = await host.conversations.createAsync(new ConversationCreateParams(null, "Ended"));
-    const named = await host.conversations.createAsync(new ConversationCreateParams(null, "Named"));
-    const forgotten = await host.conversations.createAsync(new ConversationCreateParams(null, "Forgotten"));
+    const first = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
+    const ended = await host.chats.createAsync(new ChatCreateParams(null, "Ended"));
+    const named = await host.chats.createAsync(new ChatCreateParams(null, "Named"));
+    const forgotten = await host.chats.createAsync(new ChatCreateParams(null, "Forgotten"));
     let asked = 0;
     host.adapter.answerTitles(request => {
       asked += 1;
@@ -273,7 +273,7 @@ export class ChatTitlesTests {
     await titles.beginAsync(named.id, "Name it", ChatTitlesTests.chatModel());
     await titles.beginAsync(forgotten.id, "Opening", null);
     await host.until("three title asks and the model's title",
-      async () => asked === 3 && (await host.conversations.findAsync(named.id))?.title === "From the model");
+      async () => asked === 3 && (await host.chats.findAsync(named.id))?.title === "From the model");
     await titles.shutdown();
     titles.end(ended.id);
     titles.forget([forgotten.id]);
@@ -284,15 +284,15 @@ export class ChatTitlesTests {
 
     const found: (string | undefined)[] = [];
     for (const chat of [first, ended, named, forgotten])
-      found.push((await host.conversations.findAsync(chat.id))?.title);
+      found.push((await host.chats.findAsync(chat.id))?.title);
     Assert.areEqual("From the agent,Ended,From the model,Forgotten", found.join(","));
   }
 
   @TestMethod
   public async endsTheAsksOfADeletedChatAndAtShutdownWithoutTakingALateAnswer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const deleted = await host.conversations.createAsync(new ConversationCreateParams(null, "Deleted"));
-    const kept = await host.conversations.createAsync(new ConversationCreateParams(null, "Kept"));
+    const deleted = await host.chats.createAsync(new ChatCreateParams(null, "Deleted"));
+    const kept = await host.chats.createAsync(new ChatCreateParams(null, "Kept"));
     const signals: AbortSignal[] = [];
     host.adapter.answerTitles((_request, signal) => {
       signals.push(signal);
@@ -312,34 +312,34 @@ export class ChatTitlesTests {
 
     await titles.shutdown();
     Assert.isTrue(keptAsk.aborted);
-    Assert.areEqual("Deleted", (await host.conversations.findAsync(deleted.id))?.title);
-    Assert.areEqual("Kept", (await host.conversations.findAsync(kept.id))?.title);
+    Assert.areEqual("Deleted", (await host.chats.findAsync(deleted.id))?.title);
+    Assert.areEqual("Kept", (await host.chats.findAsync(kept.id))?.title);
   }
 
   @TestMethod
   public async logsATitleItCouldNotKeepAndLeavesNoFailureBehind(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
     host.adapter.answerTitles(() => Promise.resolve("From the model"));
-    host.conversations.giveTitleAsync = () => Promise.reject(new Error("The database is closed."));
+    host.chats.giveTitleAsync = () => Promise.reject(new Error("The database is closed."));
     const titles = ChatTitlesTests.titles(host);
     await titles.beginAsync(chat.id, "Opening", ChatTitlesTests.chatModel());
     await host.until("the title-not-kept line", () => host.log.lines.includes(Resources.titleNotKept));
     await titles.shutdown();
-    Assert.areEqual("First characters", (await host.conversations.findAsync(chat.id))?.title);
+    Assert.areEqual("First characters", (await host.chats.findAsync(chat.id))?.title);
   }
 
   @TestMethod
   public async namesTheChatFromItsFirstCharactersWhenSentAndKeepsThemWithoutAModelThatAnswers(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const params = await ChatTitlesTests.sendAsync(host, chat.id, "\n  Fix the login page  \nand more");
     const before = host.listener.count(EventName.StateInvalidated);
 
     await host.engine.sendAsync(params);
     Assert.areEqual("Fix the login page", await ChatTitlesTests.titleAsync(host, chat.id));
     Assert.isTrue(host.listener.count(EventName.StateInvalidated) > before);
-    const stored = await host.conversations.findAsync(chat.id);
+    const stored = await host.chats.findAsync(chat.id);
     Assert.isNotNull(stored);
     Assert.isFalse(stored.titleChosen);
     await host.runsEndAsync();
@@ -349,7 +349,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async namesAChatThatStartsWithOnlyAFileFromTheFilesName(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     await host.engine.sendAsync(await ChatTitlesTests.sendAsync(host, chat.id, String.empty,
       [new AttachmentInput("notes.txt", "text/plain", Buffer.from("text").toString("base64"), null)]));
     await host.runsEndAsync();
@@ -359,7 +359,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async takesTheModelsTitleWhenItArrivesWithoutHoldingOrFailingTheTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const answer = Promise.withResolvers<string | null>();
     const requests: TurnRequest[] = [];
     host.adapter.answerTitles(request => {
@@ -386,7 +386,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async leavesTheFirstCharactersAndTheTurnAloneWhenAskingFails(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     let asked = false;
     host.adapter.answerTitles(() => {
       asked = true;
@@ -410,19 +410,19 @@ export class ChatTitlesTests {
       asked += 1;
       return Promise.resolve("From the model");
     });
-    const given = await host.conversations.createAsync(new ConversationCreateParams((await host.openProjectAsync()).id, "Given"));
+    const given = await host.chats.createAsync(new ChatCreateParams((await host.openProjectAsync()).id, "Given"));
     await host.engine.sendAsync(await ChatTitlesTests.sendAsync(host, given.id, "first"));
     await host.runsEndAsync();
     Assert.areEqual("Given", await ChatTitlesTests.titleAsync(host, given.id));
 
-    const named = await host.createConversationAsync();
-    await host.conversations.renameAsync(new ConversationRenameParams(named.id, named.title));
+    const named = await host.createChatAsync();
+    await host.chats.renameAsync(new ChatRenameParams(named.id, named.title));
     await host.engine.sendAsync(await ChatTitlesTests.sendAsync(host, named.id, "first"));
     await host.runsEndAsync();
     Assert.areEqual(named.title, await ChatTitlesTests.titleAsync(host, named.id));
     Assert.areEqual(0, asked);
 
-    const fresh = await host.createConversationAsync();
+    const fresh = await host.createChatAsync();
     await host.engine.sendAsync(await ChatTitlesTests.sendAsync(host, fresh.id, "first"));
     await host.runsEndAsync();
     await host.until("the model's title", async () => await ChatTitlesTests.titleAsync(host, fresh.id) === "From the model");
@@ -435,7 +435,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async asksTheModelOfTheFirstMentionedTeammate(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const providerId = (await host.providerOfAsync()).id;
     const created: Teammate[] = [];
     for (const name of ["Ana", "Ben"])
@@ -459,7 +459,7 @@ export class ChatTitlesTests {
     let provider = String.empty;
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, null, true, () => `${provider}/fake-large`);
     provider = (await host.providerOfAsync()).id;
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const member = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider, Harness.Provider, "Ana-model", null));
     const models: (string | null)[] = [];
     host.adapter.answerTitles(request => {
@@ -475,7 +475,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async takesATitleTheProviderGaveItsSessionWhileTheAskRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const signals: AbortSignal[] = [];
     host.adapter.answerTitles((_request, signal) => {
       signals.push(signal);
@@ -498,7 +498,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async takesTheAgentsTitleAfterEveryModelFailedUntilTheChatsFirstTurnEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     let asked = 0;
     host.adapter.answerTitles(() => {
       asked += 1;
@@ -514,7 +514,7 @@ export class ChatTitlesTests {
     await ChatTitlesTests.giveTitleAsync(host, "The agent's title");
     await host.until("the agent's title", async () => await ChatTitlesTests.titleAsync(host, chat.id) !== first);
     const named = await ChatTitlesTests.titleAsync(host, chat.id);
-    await host.conversations.giveTitleAsync(chat.id, "fix login");
+    await host.chats.giveTitleAsync(chat.id, "fix login");
     held.resolve();
     await host.runsEndAsync();
     await ChatTitlesTests.giveTitleAsync(host, "After the first turn");
@@ -525,8 +525,8 @@ export class ChatTitlesTests {
   @TestMethod
   public async endsTheAskWhenTheChatIsForgottenAndAtShutdown(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const first = await host.createConversationAsync();
-    const second = await host.createConversationAsync();
+    const first = await host.createChatAsync();
+    const second = await host.createChatAsync();
     const signals: AbortSignal[] = [];
     host.adapter.answerTitles((_request, signal) => {
       signals.push(signal);
@@ -552,7 +552,7 @@ export class ChatTitlesTests {
   public async dropsTheRecordedFrenchTitleForAnEnglishOpeningAndAsksTheNextModel(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.providerOfAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
     const prompts: string[] = [];
     const answers = [ChatTitlesTests.recordedFrenchAnswer, "Read marker and write proof"];
     host.adapter.answerTitles(request => {
@@ -571,7 +571,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async leavesTheFirstCharactersWhenTheOnlyModelAnswersTheRecordedFrenchTitle(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
     let asked = 0;
     host.adapter.answerTitles(() => {
       asked += 1;
@@ -590,7 +590,7 @@ export class ChatTitlesTests {
   @TestMethod
   public async takesNoAgentsTitleInAnotherLanguageThanTheOpeningAndKeepsAsking(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "First characters"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "First characters"));
     const signals: AbortSignal[] = [];
     host.adapter.answerTitles((_request, signal) => {
       signals.push(signal);
@@ -617,7 +617,7 @@ export class ChatTitlesTests {
   }
 
   private static async titleAsync(host: CoreHost, chatId: string): Promise<string | undefined> {
-    return (await host.conversations.findAsync(chatId))?.title;
+    return (await host.chats.findAsync(chatId))?.title;
   }
 
   private static async giveTitleAsync(host: CoreHost, title: string): Promise<void> {

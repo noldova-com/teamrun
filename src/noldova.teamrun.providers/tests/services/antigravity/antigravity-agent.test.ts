@@ -114,7 +114,8 @@ export class AntigravityAgentTests {
     const tempRoot = directory.resolve("tmp");
     AntigravityAgentTests.signIn(profile);
     const base = { PATH: "/bin", HOME: "/people/person-1", GEMINI_API_KEY: "fixture", GOOGLE_CLOUD_PROJECT: "p", GEMINI_HOME: "/people/person-1/.gemini", AGY_ACP_ENABLE_OAUTH: "1",
-      ANTIGRAVITY_HARNESS_PATH: "/x", BROWSER: "firefox", TMPDIR: "/tmp", TEMP: "C:/Temp", GITHUB_TOKEN: "fixture", ELECTRON_RUN_AS_NODE: "1" };
+      ANTIGRAVITY_HARNESS_PATH: "/x", BROWSER: "firefox", TMPDIR: "/tmp", TEMP: "C:/Temp", GITHUB_TOKEN: "fixture", ELECTRON_RUN_AS_NODE: "1", DB_PASS: "db",
+      MYSQL_PWD: "mysql", SESSION_COOKIE: "cookie", API_JWT: "jwt", MY_BEARER: "bearer", OPENAI_API_KEY: "openai", AWS_PROFILE: "aws" };
     const server = new ProcessCommand("/data/providers/antigravity/1.3.0/agy_acp_server.par", []);
     const linux = new AntigravityAgent(() => new AntigravityServer(server, "/data/providers/antigravity/1.3.0/localharness_external"), "linux", base, "/data/default", tempRoot)
       .launch(AntigravityAgentTests.provider(profile), null, null, null, base, true);

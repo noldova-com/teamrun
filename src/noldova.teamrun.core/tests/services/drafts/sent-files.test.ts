@@ -13,7 +13,7 @@ import { mock } from "node:test";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  AttachmentInput, ConversationIdParams, ConversationRewindParams, DraftSaveParams, type MessageSendResult, MessageSendParams, ProjectIdParams, RequestedSettings
+  AttachmentInput, ChatIdParams, ChatRewindParams, DraftSaveParams, type MessageSendResult, MessageSendParams, ProjectIdParams, RequestedSettings
 } from "@noldova/teamrun.protocol";
 
 import { BusyFileError } from "../../fixtures/busy-file-error.fixture.js";
@@ -27,15 +27,15 @@ export class SentFilesTests {
   public async removesTheSentFilesOfADeletedChatOrAForgottenProjectsChatsAndKeepsAnotherChats(forgets: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
-    const other = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const chat = await host.createChatAsync(project);
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const sent = SentFilesTests.pathOf(await SentFilesTests.sendAsync(host, chat.id, "a.txt"));
     const kept = SentFilesTests.pathOf(await SentFilesTests.sendAsync(host, other.id, "b.txt"));
 
     if (forgets)
       await host.projects.forgetAsync(new ProjectIdParams(project.id));
     else
-      await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+      await host.chats.deleteAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([existsSync(sent), existsSync(kept)]));
   }
@@ -43,12 +43,12 @@ export class SentFilesTests {
   @TestMethod
   public async removesTheSentFilesOfTheMessagesARewindRemovesButTheRewoundMessagesOwnWhichItsDraftTakes(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const first = await SentFilesTests.sendAsync(host, chat.id, "a.txt");
     const second = await SentFilesTests.sendAsync(host, chat.id, "b.txt");
     const third = await SentFilesTests.sendAsync(host, chat.id, "c.txt");
 
-    await host.engine.rewindAsync(new ConversationRewindParams(chat.id, second.sent.id, false));
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
 
     Assert.areEqual(JSON.stringify([true, true, false]), JSON.stringify([first, second, third].map(t => existsSync(SentFilesTests.pathOf(t)))));
   }
@@ -56,7 +56,7 @@ export class SentFilesTests {
   @TestMethod
   public async sweepsTheSentFilesNoMessageNamesAndKeepsTheOthersAndTheDraftsFiles(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const sent = SentFilesTests.pathOf(await SentFilesTests.sendAsync(host, chat.id, "a.txt"));
     const draft = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Later", [SentFilesTests.upload("b.txt")]));
     const stray = join(dirname(sent), "stray.txt");
@@ -70,8 +70,8 @@ export class SentFilesTests {
   @TestMethod
   public async logsASentFileRemovalThatFailsOnADeleteARewindOrTheSweep(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const deleted = await host.createConversationAsync();
-    const rewound = await host.createConversationAsync();
+    const deleted = await host.createChatAsync();
+    const rewound = await host.createChatAsync();
     const sent = SentFilesTests.pathOf(await SentFilesTests.sendAsync(host, deleted.id, "a.txt"));
     const target = await SentFilesTests.sendAsync(host, rewound.id, "b.txt");
     const later = SentFilesTests.pathOf(await SentFilesTests.sendAsync(host, rewound.id, "c.txt"));
@@ -80,8 +80,8 @@ export class SentFilesTests {
     });
     try {
       syncBuiltinESMExports();
-      await host.conversations.deleteAsync(new ConversationIdParams(deleted.id));
-      await host.engine.rewindAsync(new ConversationRewindParams(rewound.id, target.sent.id, false));
+      await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+      await host.engine.rewindAsync(new ChatRewindParams(rewound.id, target.sent.id, false));
       await host.drafts.sweepAsync();
     }
     finally {

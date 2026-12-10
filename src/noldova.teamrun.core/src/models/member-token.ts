@@ -7,12 +7,12 @@
  */
 
 export class MemberToken {
-  public readonly conversationId: string;
+  public readonly chatId: string;
   public readonly teammateId: string | null;
   public readonly joinedAt: string | null;
 
-  public constructor(conversationId: string, teammateId: string | null, joinedAt: string | null) {
-    this.conversationId = conversationId;
+  public constructor(chatId: string, teammateId: string | null, joinedAt: string | null) {
+    this.chatId = chatId;
     this.teammateId = teammateId;
     this.joinedAt = joinedAt;
   }

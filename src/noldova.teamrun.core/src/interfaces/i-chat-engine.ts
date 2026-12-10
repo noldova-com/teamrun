@@ -11,8 +11,8 @@ import type {
   ChatPlaceParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
-  ConversationMember,
-  ConversationCreateParams,
+  ChatMember,
+  ChatCreateParams,
   OrganizationReportParams,
   OrganizationChat,
   AttachmentContent,
@@ -23,13 +23,14 @@ import type {
   Approval,
   BackgroundTask,
   ApprovalDecideParams,
-  Conversation,
+  Chat,
   CommandStartParams,
-  ConversationIdParams,
-  ConversationResponderParams,
-  ConversationRewindParams,
-  ConversationRewindResult,
+  ChatIdParams,
+  ChatResponderParams,
+  ChatRewindParams,
+  ChatRewindResult,
   ChatRewindScope,
+  LinkedFolderListParams,
   LinkedPaths,
   Message,
   MessageIdParams,
@@ -42,7 +43,6 @@ import type {
   SubAgentStopParams,
   SubAgentWaitParams,
   SubAgentWaitResult,
-  ChatIdParams,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -53,7 +53,7 @@ import type {
 
 import type { IOpenedFile } from "./i-opened-file.js";
 
-export interface IConversationEngine {
+export interface IChatEngine {
   prepareAttachment(input: AttachmentInput): MessageAttachment;
   prepareOpenedAttachmentAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment>;
   refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
@@ -61,34 +61,34 @@ export interface IConversationEngine {
   readAttachmentAsync(params: AttachmentReadParams, draft: Draft | null): Promise<AttachmentContent>;
   locateAttachmentAsync(params: AttachmentReadParams, draft: Draft | null): Promise<MessageAttachment>;
   hasAttachmentAsync(params: AttachmentReadParams): Promise<boolean>;
-  listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
   readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
   locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
   sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult>;
   cancelAsync(params: MessageIdParams): Promise<Message>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
-  cancelConversationAsync(params: ConversationIdParams): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
   sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
-  setResponderAsync(params: ConversationResponderParams): Promise<Conversation>;
-  forgetAsync(conversationIds: readonly string[]): Promise<void>;
-  forgetTeammate(teammateId: string, conversationId: string | null): void;
-  planFirstAsync(conversationId: string): Promise<void>;
+  setResponderAsync(params: ChatResponderParams): Promise<Chat>;
+  forgetAsync(chatIds: readonly string[]): Promise<void>;
+  forgetTeammate(teammateId: string, chatId: string | null): void;
+  planFirstAsync(chatId: string): Promise<void>;
   decideAsync(params: ApprovalDecideParams): Promise<Approval>;
-  rewindAsync(params: ConversationRewindParams): Promise<ConversationRewindResult>;
-  rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope>;
-  releaseFolderAsync(conversationId: string): Promise<void>;
-  openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation>;
-  createChatAsync(params: ConversationCreateParams): Promise<Conversation>;
-  placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
+  rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;
+  rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
+  releaseFolderAsync(chatId: string): Promise<void>;
+  openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
+  createChatAsync(params: ChatCreateParams): Promise<Chat>;
+  placeChatAsync(params: ChatPlaceParams): Promise<Chat>;
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
-  setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember>;
+  setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
-  requireNothingRunningAsync(conversationId: string, change: string): Promise<void>;
+  requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
   listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;
   callMcpToolAsync(params: McpToolCallParams, signal?: AbortSignal): Promise<JsonObject>;

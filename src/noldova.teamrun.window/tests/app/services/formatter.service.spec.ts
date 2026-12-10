@@ -685,7 +685,7 @@ describe("FormatterService", () => {
     ]);
     const shot = formatter().screenshotOf(message, 1);
 
-    expect([shot?.key, shot?.conversationId, shot?.messageId, shot?.path]).toEqual([`${message.id}:${stored}`, message.conversationId, message.id, stored]);
+    expect([shot?.key, shot?.conversationId, shot?.messageId, shot?.path]).toEqual([`${message.id}:${stored}`, message.chatId, message.id, stored]);
     expect([0, 2, 3, 4].map(t => formatter().screenshotOf(message, t))).toEqual([null, null, null, null]);
     expect([0, 1, 2, 3, 4].map(t => formatter().pageOf(message, t))).toEqual([null, "shop.test/cart", "shop.test/cart", null, null]);
     expect(message.details.map(t => formatter().callOf(new ActivityEntry(t, null), false, null).hasOutputControl)).toEqual([false, true, true, false]);

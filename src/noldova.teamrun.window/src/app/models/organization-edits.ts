@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Department, NameOrder, type NodeType, type Teammate } from "@noldova/teamrun.protocol";
+import { type Department, NameOrder, type Teammate } from "@noldova/teamrun.protocol";
 import { SelectOption } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -26,9 +26,9 @@ export class OrganizationEdits {
     await organization.setLeader(node.id, value.length === 0 ? null : value);
   }
 
-  public static deleteRequest(department: Department, type: NodeType | null, parents: readonly INamedParent[]): ConfirmRequest {
+  public static deleteRequest(department: Department, parents: readonly INamedParent[]): ConfirmRequest {
     const parent = parents.find(t => t.id === department.parent.id)?.name ?? null;
-    return new ConfirmRequest(Resources.formatOrganizationDeleteUnit(type), Resources.formatOrganizationDeleteDepartment(department.name, parent),
+    return new ConfirmRequest(Resources.formatOrganizationDeleteNamed(department.name), Resources.formatOrganizationDeleteDepartment(department.name, parent),
       Resources.organizationDeleteLabel, null, true);
   }
 

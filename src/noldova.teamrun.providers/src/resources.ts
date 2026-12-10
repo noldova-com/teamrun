@@ -410,6 +410,7 @@ export class Resources {
   public static readonly acpCloseCapabilityField: string = "close";
   public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
+  public static readonly providerLaunchFolderName: string = "teamrun-launch";
   public static readonly profileDirectoryParameter: string = "profileDirectory";
   public static readonly acpModelsField: string = "models";
   public static readonly acpStopReasonField: string = "stopReason";
@@ -858,7 +859,6 @@ export class Resources {
   public static readonly savedSecretsStdioOnlyShort: string = "saved secrets reach its stdio servers only";
   public static readonly savedSecretsFromEnvironmentOnlyShort: string = "reads values only from its environment";
   public static readonly sharedMcpUnconfirmedShort: string = "not confirmed yet";
-  public static readonly antigravityExcludedEnvironment: RegExp = /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)|^(?:GEMINI|GOOGLE|GCLOUD|CLOUDSDK|AGY|ANTIGRAVITY)_|^(?:BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TEMP|TMP|TMPDIR)$/i;
   public static readonly antigravityDownloadOrigin: string = "https://dl.google.com/";
   public static readonly antigravityDownloadPath: string = "/agy-extensions/releases/";
   public static readonly antigravityNoRelease: string = "Antigravity's ACP server has no build for this computer.";
@@ -1056,6 +1056,8 @@ export class Resources {
   public static readonly acpRegistryLengthHeader: string = "content-length";
   public static readonly generalAcpExcludedEnvironment: RegExp =
     /(?:KEY|TOKEN|SECRET|PASS|_PWD|CREDENTIAL|AUTH|COOKIE|JWT|BEARER)|^(?:ANTHROPIC|OPENAI|OPENROUTER|GROQ|DEEPSEEK|MISTRAL|XAI|GROK|GEMINI|GOOGLE|GCLOUD|CLOUDSDK|VERTEX|AWS|AZURE|CODEX|CLAUDE|COPILOT|GITHUB|GH|CURSOR|OPENCODE|ANTIGRAVITY|AGY|HF|HUGGINGFACE|TOGETHER|FIREWORKS|CEREBRAS|ZHIPU|MOONSHOT|CLOUDFLARE|VERCEL|AI_GATEWAY|FX|GIT_CONFIG|GIT_ASKPASS|SSH_ASKPASS)(?:_|$)/i;
+  public static readonly antigravityExcludedEnvironment: RegExp =
+    new RegExp(`${Resources.generalAcpExcludedEnvironment.source}|^(?:BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TEMP|TMP|TMPDIR)$`, "i");
   public static readonly acpRegistryVariablePattern: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/u;
   public static readonly localAcpKindPrefix: string = "local-";
   public static readonly geminiCliMetaField: string = "gemini-cli";
@@ -2368,6 +2370,8 @@ export class Resources {
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
+  public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
+  public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
   public static readonly terminalShellNameKey: string = "shell_name";
   public static readonly terminalStatusKey: string = "status";
