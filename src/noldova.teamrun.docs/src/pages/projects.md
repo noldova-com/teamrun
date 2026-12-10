@@ -89,7 +89,7 @@ A named teammate always starts a fresh session the same way.
 
 ## Git and GitHub in a chat
 
-The **Git** view shows the folder the chat on screen works in.
+The **Git** view shows the repositories the chat on screen works in; see [Git and GitHub](git.md).
 
 A GitHub link to an issue or a pull request in a message, yours or a teammate's, shows as a chip with GitHub's mark.
 Its card shows the item's state, number, title, repository and author, and each part opens its page on GitHub.

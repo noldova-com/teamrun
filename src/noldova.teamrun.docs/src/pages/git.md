@@ -5,8 +5,9 @@ The Git view also shows a repository's pull request and checks from GitHub or Az
 
 ## The Git view
 
-The **Git** view, in the right dock, shows the folder that the chat on screen works in.
-At the default window size it waits behind **Show all tabs**.
+The **Git** view, a tab beside **Explorer** on the left, shows the repositories that the chat on screen works in.
+Its picker lists the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside it.
+The repository you pick stays for each chat, after a restart too.
 
 ## Sign in to GitHub
 
