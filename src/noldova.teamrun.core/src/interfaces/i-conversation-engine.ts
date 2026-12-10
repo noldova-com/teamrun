@@ -10,6 +10,8 @@ import type { JsonObject } from "@noldova/context.json";
 import type {
   ChatPlaceParams,
   ChatSessionResetParams,
+  ChatMemberSettingsParams,
+  ConversationMember,
   ConversationCreateParams,
   OrganizationReportParams,
   OrganizationChat,
@@ -83,6 +85,7 @@ export interface IConversationEngine {
   createChatAsync(params: ConversationCreateParams): Promise<Conversation>;
   placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
+  setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   requireNothingRunningAsync(conversationId: string, change: string): Promise<void>;

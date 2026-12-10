@@ -12,11 +12,11 @@ import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  type ITimer, Resources as CoreResources, McpEndpoint, NodeTimer, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, type TurnResult,
-  TurnTools
+  type ITimer, Resources as CoreResources, McpEndpoint, NodeTimer, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
+  TimeoutException, TurnOutcome, TurnRequest, type TurnResult, TurnTools
 } from "@noldova/teamrun.core";
-import { AuthStatus, MessageAttachment, Provider, ProviderMode, ReplyAction, RequestedSettings, SenderEnvironment, SharedMcpHeader, SharedMcpServerDefinition,
-  SharedMcpTransport }
+import { AuthStatus, ChatMemberSettings, MessageAttachment, Provider, ProviderMode, ReplyAction, RequestedSettings, SenderEnvironment, SharedMcpHeader,
+  SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
 import {
   type AcpAdapter, AcpMcpTool, AcpModelMember, AcpPermissionSwitch, CommandRunner, CursorPlanReader, GrokUsageReader, NodeProcessStarter, ProcessTree, ProviderTimings,
@@ -327,6 +327,28 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async takesAChangedModelAndEffortOnAKeptSessionByResumingItInANewProcessThatSetsThem(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpAdapterTests.adapter(host, [model, effort], resumable, {}, host.idleTimer);
+    const opened = new RecordingTurnListener();
+    const first = await adapter.runTurn(host.request("methods", null, "fake-a", "low"), opened, new AbortController().signal);
+    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
+    const kept = [host.programs.started.length, host.programs.ended.length];
+    const changed = new RecordingTurnListener();
+    const second = await adapter.runTurn(host.request("methods", first.nativeSessionId, "fake-b", "high"), changed, new AbortController().signal);
+    await host.programs.endedAt(1);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, first.nativeSessionId]), JSON.stringify([first.outcome, second.outcome, second.nativeSessionId]));
+    Assert.areEqual(JSON.stringify([[1, 0], 2, [host.programs.started[0]?.processId]]), JSON.stringify([kept, host.programs.started.length, host.programs.ended]));
+    Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt|effort=low",
+      `${AcpAdapterTests.echo(opened).methods.join(",")}|${AcpAdapterTests.echo(opened).sets.join(",")}`);
+    Assert.areEqual("initialize,authenticate,session/resume,session/set_config_option,session/set_config_option,session/prompt|model=fake-b,effort=high",
+      `${AcpAdapterTests.echo(changed).methods.join(",")}|${AcpAdapterTests.echo(changed).sets.join(",")}`);
+    Assert.isTrue(changed.starts[0]?.resumedNativeSession ?? false);
+    Assert.areEqual("fake-b/high", `${String(second.observed.model)}/${String(second.observed.effort)}`);
+  }
+
+  @TestMethod
   public async takesAGroupedAnswersGroupAsAModelWithItsChoicesAsLevelsAndLogsTheOptionsOnce(): Promise<void> {
     await using host = new GrokTestHost();
     const grouped = { id: "model", name: "Model", category: "model", type: "select", currentValue: "flash-high", options: [
@@ -349,6 +371,36 @@ export class AcpAdapterTests {
     Assert.areEqual(1, lines.length);
     Assert.isTrue(lines[0]!.includes('"group":"flash","groupName":"Flash"') && lines[0]!.includes('"group":"bare","groupName":null')
       && lines[0]!.includes('"category":"thought_level"') && !lines[0]!.includes("Plan"));
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new GrokTestHost();
+    const grouped = { id: "model", name: "Model", category: "model", type: "select", currentValue: "flash-high", options: [
+      { group: "flash", name: "Flash", options: [{ value: "flash-low", name: "Low" }, { value: "flash-high", name: "High" }] },
+      { group: "bare", options: [{ value: "bare-one", name: "One" }] },
+      { value: "solo", name: "Solo" }] };
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [grouped, effort, plan], resumable), host.directory.path);
+    agent.turnModels = new MemoryAcpModelStore();
+    const adapter = host.createAcpAdapter(agent);
+    const provider = new Provider("a1", "fake-acp", "Work", host.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null,
+      "2026-09-09T00:00:00.000Z");
+    const turn = await AcpAdapterTests.run(adapter, host.request("complete", null, "flash", "flash-low"));
+
+    const list = await adapter.listModels(provider);
+    const refusals = [new ChatMemberSettings("solo", "medium"), new ChatMemberSettings("flash", "flash-low"), new ChatMemberSettings("nope", null),
+      new ChatMemberSettings(null, "low"), new ChatMemberSettings("bare-one", "max"), new ChatMemberSettings("solo", null, "fast")]
+      .map(t => String(OfferedSettings.refusalOf(provider.label, list, null, t)));
+
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
+    Assert.areEqual([
+      "null",
+      "null",
+      "Work doesn't offer the model nope; it offers flash, bare-one, solo.",
+      "Flash doesn't offer the effort low; it offers flash-low, flash-high.",
+      "One doesn't offer the effort max; it offers low, medium, high.",
+      "Solo has no speeds, so not fast."
+    ].join("|"), refusals.join("|"));
   }
 
   @TestMethod

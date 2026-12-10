@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AbilityCell, AbilitySource, ProviderAbilities, ProviderAbility, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
+import { AbilityCell, AbilityPlatform, AbilitySource, ProviderAbilities, ProviderAbility, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ProviderKindTests {
@@ -164,6 +164,19 @@ export class ProviderKindTests {
   }
 
   @TestMethod
+  public readsWhetherThisComputerTakesOnlyOneProviderFromItsTablesSeveralAccountsAnswerForItsPlatform(): void {
+    const note = "One sign-in per Mac.";
+    const mac = ProviderKindTests.cursorOn("darwin", note);
+    const read = [mac.singleAccount, ProviderKindTests.cursorOn("linux", note).singleAccount, ProviderKindTests.cursorOn("darwin", null).singleAccount,
+      ProviderKind.fromJson(mac.toJson()).singleAccount, ProviderKind.fromJson(ProviderKindTests.cursorOn("win32", note).toJson()).singleAccount];
+
+    const refusal = "Cursor can't take more than one provider here: it keeps one sign-in per Mac.";
+
+    Assert.areEqual(JSON.stringify([note, null, refusal, note, null]), JSON.stringify(read));
+    Assert.areEqual(note, mac.withNamesChats(true).singleAccount);
+  }
+
+  @TestMethod
   public carriesItsAbilitiesOrNullForAKindThatStatesNone(): void {
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
     const grok = new ProviderKind("grok", "Grok", true, false, null, null, false, null, false, null, false, null,
@@ -226,5 +239,13 @@ export class ProviderKindTests {
     const profile = Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, profile: { variable: 1, signInCommand: null } }), JsonException);
     Assert.areEqual("$.profile.variable", profile.path);
     Assert.areEqual("$.supportsSignOut", Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, supportsSignOut: "yes" }), JsonException).path);
+  }
+
+  private static cursorOn(platform: string, note: string | null): ProviderKind {
+    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Outside).toJson()]));
+    const working = ProviderAbilities.fromJson({ cells });
+    const oneOnMac = AbilityCell.works(AbilitySource.Outside).except({ [AbilityPlatform.Mac]: AbilityCell.cannot("it keeps one sign-in per Mac") });
+    const table = new ProviderAbilities({ ...working.cells, [ProviderAbility.SeveralAccounts]: oneOnMac });
+    return new ProviderKind("cursor", "Cursor", true, false, null, null, true, null, false, note, false, null, table.forPlatform(platform));
   }
 }

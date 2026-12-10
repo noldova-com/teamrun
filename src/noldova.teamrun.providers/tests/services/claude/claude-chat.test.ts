@@ -2076,6 +2076,30 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async stopsTheOpenQueryAndResumesItsSessionOnAnotherInFastModeWhenOnlyTheSpeedChanges(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([]);
+    host.factory.next.models = [{ value: "opus", displayName: "Opus", description: "Fast", supportsFastMode: true }];
+    const open = new FakeClaudeQuery([SdkMessages.init("s-speed", "none", null, []), SdkMessages.success("s-speed", "Standard"), new WaitForCloseStep()]);
+    host.factory.queued.push(open, new FakeClaudeQuery([SdkMessages.init("s-speed", "none", null, []), SdkMessages.success("s-speed", "Fast")]));
+
+    try {
+      await adapter.listModels(null);
+      const first = await adapter.runTurn(host.createRequest("Start", null, null, "opus", null, "standard"), new RecordingTurnListener(), new AbortController().signal);
+      const result = await adapter.runTurn(host.createRequest("Again", null, first.nativeSessionId, "opus", null, "fast"), new RecordingTurnListener(),
+        new AbortController().signal);
+      await Wait.until(() => open.closeCount === 1, "The open query was not closed.");
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(3, host.factory.queries.length);
+      Assert.areEqual(JSON.stringify([[null, "opus", { fastMode: false }], ["s-speed", "opus", { fastMode: true }]]),
+        JSON.stringify(host.factory.optionsList.slice(1).map(t => [t.resume ?? null, t.model, t.settings])));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async closesTheKeptQueriesOfTheProviderThatSignsOutAndKeepsTheOthers(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

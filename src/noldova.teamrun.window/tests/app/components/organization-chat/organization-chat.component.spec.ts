@@ -32,6 +32,7 @@ import { OrganizationStoreService } from "../../../../src/app/services/organizat
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
@@ -57,12 +58,7 @@ describe("OrganizationChatComponent", () => {
   let openAnswer: (teammateId: string) => JsonValue | Promise<JsonValue>;
   let listing: Promise<void>;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const sent = (): MessageSendParams[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageSend))
     .map(t => MessageSendParams.fromJson(t.parameters));
   const scopeOf = (id: string): OrganizationScope => {
@@ -585,9 +581,7 @@ describe("OrganizationChatComponent", () => {
     single.componentRef.setInput("conversationId", SampleData.conversation.id);
     single.autoDetectChanges();
     await single.whenStable();
-    const root: unknown = single.nativeElement;
-    if (!(root instanceof HTMLElement))
-      throw new Error("The composer has no element.");
+    const root = PartReads.elementOf(single.nativeElement);
     await typeAndSettle(root, "@");
     const toOne = shown();
     single.destroy();

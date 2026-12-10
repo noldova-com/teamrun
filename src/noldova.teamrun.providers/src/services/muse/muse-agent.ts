@@ -36,8 +36,7 @@ export class MuseAgent extends GeneralAcpAgent {
     super(Resources.museKindId, Resources.museDisplayName, command, { [Resources.museAcpGateVariable]: Resources.museAcpGateOn }, environment, homeDirectory, locate);
     this.descriptor = new ProviderKind(Resources.museKindId, Resources.museDisplayName, true, false, null,
       new ProviderProfile(Resources.xdgConfigVariable, Resources.museSignInCommand, UsualFolder.of(environment, Resources.xdgConfigVariable, Resources.museConfigFolderName)),
-      false, Resources.museSignOutCommand, true, platform === Resources.museMacPlatform ? Resources.museOneAccountPerMac : null,
-      false, null, ProviderAbilityTable.muse);
+      false, Resources.museSignOutCommand, true, Resources.museOneAccountPerMac, false, null, ProviderAbilityTable.muse.forPlatform(platform));
     this.ownFolders = UsualFolder.places(environment, Resources.xdgConfigVariable, Resources.museConfigFolderName, homeDirectory);
     this.ownFolder = UsualFolder.place(environment, Resources.xdgConfigVariable, Resources.museConfigFolderName, homeDirectory);
   }

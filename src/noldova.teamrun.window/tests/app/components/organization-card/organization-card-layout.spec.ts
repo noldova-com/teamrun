@@ -22,6 +22,7 @@ import { TeammateStatusStoreService } from "../../../../src/app/services/teammat
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
@@ -33,12 +34,7 @@ describe("OrganizationCardComponent's layout", () => {
   const clock = new FakeClock(Date.parse("2026-09-10T08:05:00.000Z"));
   let sized: HTMLElement | null = null;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const one = (selector: string): HTMLElement => {
     const found = element().querySelector<HTMLElement>(selector);
     if (Object.isNull(found))

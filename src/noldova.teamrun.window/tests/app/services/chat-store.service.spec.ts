@@ -5974,6 +5974,7 @@ describe("ChatStoreService", () => {
         t => expect(t.membersOf("c1")).toEqual([])),
       new FailureCase(MethodName.ConversationSetPlanFirst, async t => expect(await t.setPlanFirst("c1", true)).toBe(false),
         t => expect(t.conversation("c1")?.planFirst).toBe(false)),
+      new FailureCase(MethodName.ChatSessionReset, async t => expect(await t.resetSession("c1", "bob")).toBe(false), t => expect(t.membersOf("c1")).toEqual([])),
       new FailureCase(MethodName.TeammateCreate, t => t.saveTeammate(new TeammateCreateParams("Carol", null, "a1", Harness.Provider, null, null)),
         t => expect(t.teammates()).toEqual([])),
       new FailureCase(MethodName.TeammateUpdate, t => t.saveTeammate(new TeammateUpdateParams("t1", "Carol", null, "a1", Harness.Provider, null, null)),
@@ -6038,6 +6039,16 @@ describe("ChatStoreService", () => {
       expect(reported).toEqual(["The computer-use grant \"g1\" does not exist or was already revoked."]);
       expect(context.noticeText()).toBeNull();
       expect(store.isBusy()).toBe(false);
+    });
+
+    it("posts a failed session reset as a failed chat action keyed by the chat for the default teammate and by the chat and teammate for a member", async () => {
+      context.fail(MethodName.ChatSessionReset, "The session is still starting.");
+
+      expect([await store.resetSession("c1", null), await store.resetSession("c1", "bob"), store.isBusy()]).toEqual([false, false, false]);
+      expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text])).toEqual([
+        [Resources.formatNoticeKey(ChatAction.ResetSession, "c1"), Resources.chatActionTitles[ChatAction.ResetSession], "The session is still starting."],
+        [Resources.formatNoticeKey(ChatAction.ResetSession, Resources.formatNoticeKey("c1", "bob")), Resources.chatActionTitles[ChatAction.ResetSession],
+          "The session is still starting."]]);
     });
 
     it("rejects a failed search, model list, attachment preparation, attachment read or own MCP server list with the runtime part's message", async () => {

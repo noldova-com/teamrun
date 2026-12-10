@@ -96,6 +96,8 @@ export class Resources {
   public static readonly conversationMembersLabel: string = "Chat members";
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
+  public static readonly sessionResetTimeFormat: string = "shortTime";
+  public static readonly resetSessionLabel: string = "Reset session";
   public static readonly removeMemberLabel: string = "Remove from chat";
   public static readonly noTeammatesToAdd: string = "No teammates yet";
   public static readonly attachmentsLabel: string = "Attachments";
@@ -1229,6 +1231,7 @@ export class Resources {
     [ChatAction.SetMemberMode]: "Couldn't change the teammate's permissions in the chat",
     [ChatAction.SetMemberSettings]: "Couldn't change the teammate's model or effort in the chat",
     [ChatAction.SetPlanFirst]: "Couldn't change Plan first in the chat",
+    [ChatAction.ResetSession]: "Couldn't reset the teammate's session in the chat",
     [ChatAction.MoveChat]: "Couldn't move the chat",
     [ChatAction.AttachFolder]: "Couldn't attach the folder to the chat",
     [ChatAction.DetachFolder]: "Couldn't detach the folder from the chat",
@@ -1756,6 +1759,7 @@ export class Resources {
   public static readonly signingOutLabel: string = "Signing out…";
   public static readonly openTerminalLabel: string = "Open terminal";
   public static readonly logoutCommand: string = "/logout";
+  public static readonly resetCommand: string = "/reset";
   public static readonly logoutUnavailable: string =
     "This chat's provider isn't signed in, or TeamRun can't sign it out, so nothing was signed out. Your message wasn't sent.";
   public static readonly terminalSigningInHint: string =
@@ -2106,6 +2110,10 @@ export class Resources {
     browser_type: "the page changed before the typing, so nothing was typed"
   };
 
+  public static formatAbilityOnPlatform(platform: string, answer: string, note: string | null): string {
+    return Object.isNull(note) ? `${platform}: ${answer}` : `${platform}: ${answer}. ${note}`;
+  }
+
   public static formatAbilityReason(reason: string): string {
     const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
     return Resources.sentenceEnds.includes(sentence.slice(-1)) ? sentence : `${sentence}.`;
@@ -2214,6 +2222,10 @@ export class Resources {
 
   public static formatImagesNotSeen(names: readonly string[]): string {
     return `${names.join(", ")} won't see the attached images: ${names.length === 1 ? "its model doesn't" : "their models don't"} take images.`;
+  }
+
+  public static formatSessionResetLine(teammate: string | null, by: string | null, time: string): string {
+    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} context reset by ${by ?? "you"} · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {

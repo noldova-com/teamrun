@@ -34,6 +34,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -72,12 +73,7 @@ describe("BackgroundTasksViewComponent", () => {
       throw new Error(`The background tasks view shows no ${selector}.`);
     return found;
   };
-  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => {
-    const host: unknown = component.nativeElement;
-    if (!(host instanceof HTMLElement))
-      throw new Error("The component has no host element.");
-    return host;
-  };
+  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => PartReads.elementOf(component.nativeElement);
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
