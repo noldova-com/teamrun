@@ -558,6 +558,28 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async takesAnyTeammateModelWhenItsProvidersModelListCantBeReadAndRefusesASpeedTheModelDoesntOffer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.listModelsFailure = new Error("The CLI didn't start.");
+
+    const created = await RequestDispatcherTests.createOutcomeAsync(host,
+      new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "fake-huge", "low"));
+    const ada = (await host.teammates.listAsync()).find(t => t.name === "Ada")?.id ?? "missing";
+    const unread = [created, await RequestDispatcherTests.updateOutcomeAsync(host,
+      new TeammateUpdateParams(ada, undefined, undefined, undefined, undefined, "fake-tiny", undefined, undefined, undefined, provider.id))];
+    host.adapter.listModelsFailure = null;
+    host.adapter.speeds = { "fake-small": ["fast"] };
+    const speeds = [
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, "fake-small", null, "slow")),
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Cy", null, provider.id, Harness.Provider, "fake-small", null, "fast"))];
+
+    Assert.areEqual("ok|ok", unread.join("|"));
+    Assert.areEqual([`${ErrorCode.InvalidParams} speed ${Resources.formatSpeedNotOffered("fake-small", "slow", ["fast"])}`, "ok"].join("|"), speeds.join("|"));
+    Assert.areEqual("Ada fake-tiny,Cy fake-small", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.model)}`).join(","));
+  }
+
+  @TestMethod
   public async createsATeammateWithSustainEntriesOnlyWhenEachIsAnAccountWhoseLimitsAreReadAndNamesTheEntryOtherwise(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true));

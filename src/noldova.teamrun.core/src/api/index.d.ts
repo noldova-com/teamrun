@@ -2913,6 +2913,10 @@ export declare class Resources {
    */
   public static readonly browserTextField: string;
   /**
+   * The parameter name of a setting refusal's field, `field`.
+   */
+  public static readonly fieldParameterName: string;
+  /**
    * The parameter name of a shared MCP refusal's few words, `short`.
    */
   public static readonly shortParameterName: string;
@@ -13654,6 +13658,37 @@ export declare class OfferedSettings {
    * @returns The reason, which names what the provider offers, or `null`.
    */
   public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): string | null;
+  /**
+   * Gives the setting a provider doesn't take and why, as `refusalOf` does, or `null` when it takes them or its list can't tell.
+   * A model matches the list by its id or the name it resolves to.
+   * @param provider The provider's label, for the reason.
+   * @param list The provider's model list.
+   * @param ownModel The teammate's own model, or `null` for the provider's default.
+   * @param settings The settings to check.
+   * @returns The refused setting's field, `model`, `effort` or `speed`, with the reason, or `null`.
+   */
+  public static settingRefusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): SettingRefusal | null;
+}
+
+/**
+ * A setting a provider doesn't take: the setting's field, and why, naming what the provider offers.
+ */
+export declare class SettingRefusal {
+  /**
+   * The refused setting's field: `model`, `effort` or `speed`.
+   */
+  public readonly field: string;
+  /**
+   * Why the provider doesn't take it, naming what it offers.
+   */
+  public readonly reason: string;
+  /**
+   * Creates a validated immutable value.
+   * @param field The refused setting's field.
+   * @param reason Why the provider doesn't take it.
+   * @throws ArgumentException when `field` or `reason` are blank.
+   */
+  public constructor(field: string, reason: string);
 }
 
 /**

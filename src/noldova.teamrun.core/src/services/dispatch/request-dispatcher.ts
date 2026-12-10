@@ -20,6 +20,7 @@ import {
   ChatWrittenFoldersParams,
   ChatFolderAttachParams,
   ChatMemberModeParams,
+  ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
   TeammateCreateParams,
@@ -141,6 +142,7 @@ import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-ser
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
 import type { IWindowsService } from "../../interfaces/i-windows.service.js";
+import { OfferedSettings } from "../../models/offered-settings.js";
 import { Resources } from "../../resources.js";
 
 export class RequestDispatcher {
@@ -252,7 +254,7 @@ export class RequestDispatcher {
         return (await this.teammates.listAsync()).map(t => t.toJson());
       case MethodName.TeammateCreate: {
         const params = TeammateCreateParams.fromJson(payload);
-        await this.requireOffered(params.providerId, params.model, params.effort);
+        await this.requireOffered(params.providerId, params.model, params.effort, params.speed);
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
         await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs);
         return (await this.teammates.createAsync(params)).toJson();
@@ -262,11 +264,11 @@ export class RequestDispatcher {
         const current = await this.teammates.findAsync(params.teammateId);
         const bound = [params.providerId, params.model, params.contextWindow];
         const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
-        if (Object.isNull(current) || [...bound, ...sustained].every(t => Object.isUndefined(t)))
+        if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
           return (await this.teammates.updateAsync(params)).toJson();
         const next = params.applyTo(current, current.updatedAt);
-        if ([params.providerId, params.model, params.effort].some(t => !Object.isUndefined(t)))
-          await this.requireOffered(next.providerId, next.model, next.effort);
+        if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
+          await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
@@ -667,23 +669,14 @@ export class RequestDispatcher {
     }
   }
 
-  private async requireOffered(providerId: string, model: string | null, effort: string | null): Promise<void> {
+  private async requireOffered(providerId: string, model: string | null, effort: string | null, speed: string | null): Promise<void> {
     const provider = await this.providers.findAsync(providerId);
-    if (Object.isNull(provider) || !provider.enabled || (Object.isNull(model) && Object.isNull(effort)))
+    if (Object.isNull(provider) || !provider.enabled || [model, effort, speed].every(t => Object.isNull(t)))
       return;
-    const list = await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id));
-    if (list.partial || list.models.length === 0)
-      return;
-    const listed = list.models.find(t => t.matches(model));
-    if (Object.isUndefined(listed)) {
-      if (!Object.isNull(model))
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModelNotOffered(provider.label, model, list.models.map(t => t.id)),
-          [ProtocolResources.modelField]);
-      return;
-    }
-    if (!Object.isNull(effort) && !Object.isNull(listed.effortLevels) && !listed.effortLevels.includes(effort))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatEffortNotOffered(listed.displayName, effort, listed.effortLevels),
-        [ProtocolResources.effortField]);
+    const list = await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)).catch(() => null);
+    const refusal = Object.isNull(list) ? null : OfferedSettings.settingRefusalOf(provider.label, list, null, new ChatMemberSettings(model, effort, speed));
+    if (!Object.isNull(refusal))
+      throw new ServiceException(ErrorCode.InvalidParams, refusal.reason, [refusal.field]);
   }
 
   private async requireContextWindow(providerId: string, model: string | null, contextWindow: number | null): Promise<void> {
