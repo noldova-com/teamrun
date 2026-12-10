@@ -2,48 +2,10 @@
 
 **Scope:** What each released version of TeamRun holds, newest first.
 
-A pull request that changes what a person gets adds its entry under `## Unreleased`, and the release names its version over the entries it ships, with `npm run set-version`, as the [README](README.md#releases) says.
+A pull request that changes what a person gets adds its entry as a file of its own under [changes/](changes/README.md), never here, and the release moves the entries it ships into its version's section under `## Unreleased`, which stays empty, with `npm run set-version`, as the [README](README.md#releases) says.
 The pull request that then names the version here on `main` also adds the release's notes for people who use the app to the documentation site's Changelog, [src/noldova.teamrun.docs/src/pages/changelog.md](src/noldova.teamrun.docs/src/pages/changelog.md), which the website's Changelog link opens.
 
 ## Unreleased
-
-### Added
-
-- **Messages sent to other chats:** a message a teammate sends to another chat, or hands to a report, now shows in its reply after the step that sent it, as a line such as *To Bob* *in Release* ›, with the chat's name opening that chat.
-  Messages from other chats folds or opens it like a received message, and one you opened or folded keeps that state while its chat is open; the send step stays among the reply's steps (#776).
-- **Claude memory:** Settings › TeamRun › Teammates and providers chooses where Claude Code keeps a teammate's memory, which Claude Code otherwise keeps in each Claude provider's folder, so a teammate moved to another provider didn't find it (#736).
-  Follow the teammate, the default, keeps each teammate's memory in its own folder in TeamRun's data folder whichever provider runs it; The usual folder keeps it in `~/.claude`, shared with your own Claude Code.
-  The first time a teammate's memory for a project goes to a place, the memory the providers' folders and the other place hold for it is copied in, and nothing is moved or deleted.
-- **Providers:** a Not installed provider's row offers Install, the same install as Add provider's, with its progress on the kind's heading, and then Sign in when the provider isn't signed in (#737).
-- **Chat folders from a chat:** a teammate attaches a chat's main folder with `teamrun_attach_chat_folder`, and adds or removes its extra folders with `teamrun_add_chat_folder` and `teamrun_remove_chat_folder`, each after you allow it, so a lead can set up a new teammate's folders before its first message; with `teammate_id` they change a direct report's Organization chat, opening it when it doesn't exist yet.
-  The card shows the folder the change attaches, with `..` worked out and links followed, and a folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked.
-  A folder added by a link or a `..` path is removed by that same path.
-  `teamrun_list_chats` names each chat's main and extra folders (#740, #757).
-- **Chat on the command line:** the command line's `chat <chatId>` sends each line you type, as `send` does, and prints the reply's text as it streams; an empty line or the end of the input ends it, and Ctrl+C stops the working reply (#21).
-
-### Changed
-
-- **Unlimited hand-offs:** Settings › TeamRun › Teammate hand-offs offers Unlimited besides a number, so a lead and its reports can pass work and questions back and forth with no depth limit; Teammate turns still stops teammates that keep sending each other work, and 0 still means a teammate starts no one (#743).
-- **Organization:** a chat placed under a teammate or a department shows under it in the Organizations tree, newest first, and no longer in Chats, its project or Pinned; it opens from its row there, and its menu has no Pin (#298).
-- **Hidden characters on permission cards:** a permission card shows a tab, a bidirectional control such as U+202E and any other control or invisible formatting character in a detail's value escaped, as `\t` or `\u{202E}`, so a command or commit message reads as it runs (#388).
-- **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.
-  The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).
-- **Messages from other chats:** a message a teammate sends from another chat and a reply that brings back work sent to another chat now look alike, under one line naming the teammates, the chat they come from as a link, and a chevron.
-  The new Messages from other chats setting, under Settings › TeamRun › Chat details, shows both folded to that line, the default, or open, and one you opened or folded keeps that state while its chat is open; the line no longer reads "Received a message from" (#744).
-
-### Fixed
-
-- **Docks across chats:** a chat's terminal moved to another dock is still there after you switch to another chat and back, and a dock you collapsed stays collapsed; a terminal tab you close doesn't come back (Terminal 0.0.20, #739).
-- **Images under a reply:** a reply shows only the images it wrote, not the older ones its commands list, such as screenshots earlier replies left in the chat's folder; when TeamRun couldn't compare the folder after the reply, it shows the images the reply names that changed after its turn began, and says under the reply that it leaves out the others (#783).
-- **Large chats open quickly:** a chat with hundreds of long replies no longer waits several seconds for its Plan tab, which held the chat's history and its other tabs until it ended (#756).
-- **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
-- **Code block runs:** after a chat moves, or a folder is attached or detached, the next Run of a reply's code block runs in the chat's current folder, not in the terminal an earlier Run left in its old one (#41).
-- **Organization:** a message a lead with a unit of its own sends to one of its reports is drawn from the lead's card down to that report, not from your card around the outside of the chart (#741).
-- **ACP terminals:** a command an ACP agent runs in TeamRun's terminal no longer copies all its kept output on every chunk it prints, so a noisy build no longer slows TeamRun; the output kept and its cut are as before (#58).
-- **Claude at shutdown:** a Claude chat that was still starting when TeamRun shut down could go on to start Claude Code, which then ran with nothing to stop it; such a chat now ends with the shutdown and starts nothing (#56).
-- **Pi:** a Pi kept running between a chat's turns no longer holds on to each earlier turn until it exits, so a long chat with Pi no longer grows TeamRun's memory turn by turn (#59).
-- **ACP agents:** a permission card an ACP agent cancels while it waits, such as at its own timeout, goes away, as a cancelled question or plan does (#53).
-  A terminal request with a field of the wrong kind is answered as invalid parameters, not as unsupported (#54), and a terminal whose folder is a link inside the chat's folder to a folder outside it is refused (#55).
 
 ## 0.0.19
 

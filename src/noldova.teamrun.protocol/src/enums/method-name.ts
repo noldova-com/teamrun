@@ -97,6 +97,7 @@ export enum MethodName {
   ComposerDefaultSave = "ComposerDefaultSave",
   ConversationMove = "ConversationMove",
   ConversationPlace = "ConversationPlace",
+  ChatSessionReset = "ChatSessionReset",
   ConversationDelete = "ConversationDelete",
   ConversationFolderCount = "ConversationFolderCount",
   ChatFolderAttach = "ChatFolderAttach",
