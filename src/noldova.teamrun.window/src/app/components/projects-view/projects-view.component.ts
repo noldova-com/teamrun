@@ -129,11 +129,10 @@ export class ProjectsViewComponent {
   private readonly placedChats: Signal<ReadonlyMap<string, readonly Conversation[]>> = computed(() => {
     const chats = new Map<string, Conversation[]>();
     for (const organization of this.catalog.organizations())
-      for (const chat of this.store.placedChats(organization.id))
-        for (const place of Object.isNull(chat.place) ? [] : [chat.place]) {
-          const key = ProjectsViewComponent.placeKeyOf(organization.id, place.parent);
-          chats.set(key, [...chats.get(key) ?? [], chat]);
-        }
+      for (const chat of this.store.placedChats(organization.id)) {
+        const key = ProjectsViewComponent.placeKeyOf(organization.id, chat.place.parent);
+        chats.set(key, [...chats.get(key) ?? [], chat]);
+      }
     return chats;
   });
 

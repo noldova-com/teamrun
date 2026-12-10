@@ -32,6 +32,7 @@ import {
   ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatMissingFolders,
+  type ChatPlace,
   ChatPlanFirstParams,
   ComputerUseGrant,
   ComputerUseGrantIdParams,
@@ -660,8 +661,9 @@ export class ChatStoreService {
     return this.organizationChatsByTeammate(organizationId).get(teammateId) ?? null;
   }
 
-  public placedChats(organizationId: string): readonly Conversation[] {
-    return ChatStoreService.newestFirst([...this.conversationsByProjectSignal().values()].flatMap(t => t.filter(u => u.place?.organizationId === organizationId)));
+  public placedChats(organizationId: string): readonly (Conversation & { readonly place: ChatPlace })[] {
+    return ChatStoreService.newestFirst([...this.conversationsByProjectSignal().values()]
+      .flatMap(t => t.filter((u): u is Conversation & { readonly place: ChatPlace } => u.place?.organizationId === organizationId)));
   }
 
   public organizationChats(organizationId: string): readonly Conversation[] {
@@ -3652,7 +3654,7 @@ export class ChatStoreService {
     return grouped;
   }
 
-  private static newestFirst(conversations: readonly Conversation[]): readonly Conversation[] {
+  private static newestFirst<T extends Conversation>(conversations: readonly T[]): readonly T[] {
     return conversations.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
