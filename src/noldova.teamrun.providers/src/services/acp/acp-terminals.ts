@@ -138,7 +138,7 @@ export class AcpTerminals {
     const args = Object.isNullOrUndefined(fields[Resources.acpArgsField]) ? [] : params.readStringArray(Resources.acpArgsField);
     const cwd = params.hasField(Resources.cwdField) ? params.readNullableString(Resources.cwdField) : null;
     const directory = cwd ?? this.directory;
-    if (!isAbsolute(directory) || !SavedImageFile.isInside(AcpTerminals.realOf(this.directory), AcpTerminals.realOf(directory)))
+    if (!isAbsolute(directory) || !this.holds(directory))
       throw new AcpRequestException(Resources.formatAcpTerminalOutside(this.providerName, directory), Resources.acpInvalidParamsCode);
     const variables = Object.isNullOrUndefined(fields[Resources.acpEnvField]) ? {}
       : Object.fromEntries(params.readObjectArray(Resources.acpEnvField).map(t => [t.readNonBlankString(Resources.nameField), t.readString(Resources.acpValueField)]));
@@ -238,8 +238,11 @@ export class AcpTerminals {
     });
   }
 
-  private static realOf(path: string): string {
-    return SavedImageFile.realPathOf(path) ?? path;
+
+  private holds(directory: string): boolean {
+    const real = SavedImageFile.realPathOf(directory);
+    return Object.isNull(real) ? SavedImageFile.isInside(this.directory, directory)
+      : SavedImageFile.isInside(SavedImageFile.realPathOf(this.directory) ?? this.directory, real);
   }
 
   private static exitOf(exit: IAcpTerminalExit): JsonValue {

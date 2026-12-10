@@ -10,7 +10,7 @@ import { once } from "node:events";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { JsonReader } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { TaskEnd, TaskStart } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
@@ -164,24 +164,32 @@ export class AcpTerminalsTests {
   }
 
   @TestMethod
-  public async refusesAFolderInsideTheChatsFolderThatLinksOutsideIt(): Promise<void> {
+  public async refusesAFolderInsideTheChatsFolderThatLinksOutsideItAndTakesOneNotMadeYetByItsPath(): Promise<void> {
     using directory = new TemporaryDirectory();
     using outside = new TemporaryDirectory();
     const inner = directory.resolve("inner");
     const link = directory.resolve("link");
+    const missing = directory.resolve("missing");
     mkdirSync(inner);
     symlinkSync(outside.path, link, "junction");
     const tree: IProcessTree = { endTree: () => Promise.resolve(true), endOwnTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
       endLeftovers: () => Promise.resolve() };
     const starts: string[] = [];
-    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: (_command, _environment, folder) => { starts.push(folder ?? ""); return new StartedProcess(); },
-      readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(), directory.path, () => ({}), null, tree, "linux");
-    terminals.begin("s", () => undefined, () => undefined);
+    const terminalsIn = (folder: string): AcpTerminals => {
+      const made = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: (_command, _environment, cwd) => { starts.push(cwd ?? ""); return new StartedProcess(); },
+        readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(), folder, () => ({}), null, tree, "linux");
+      made.begin("s", () => undefined, () => undefined);
+      return made;
+    };
+    const create = (terminals: AcpTerminals, cwd: string): Promise<JsonValue> =>
+      terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node", cwd }));
 
-    await terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node", cwd: inner }));
-    const refused = await Assert.throwsAsync(() => terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node", cwd: link })),
-      AcpRequestException);
+    await create(terminalsIn(directory.path), inner);
+    await create(terminalsIn(directory.path), missing);
+    const refused = await Assert.throwsAsync(() => create(terminalsIn(directory.path), link), AcpRequestException);
+    const away = await Assert.throwsAsync(() => create(terminalsIn(missing), outside.path), AcpRequestException);
 
-    Assert.areEqual(JSON.stringify([[inner], -32602, Resources.formatAcpTerminalOutside("Agent", link)]), JSON.stringify([starts, refused.code, refused.message]));
-  }
+    Assert.areEqual(JSON.stringify([[inner, missing], -32602, Resources.formatAcpTerminalOutside("Agent", link), -32602]),
+      JSON.stringify([starts, refused.code, refused.message, away.code]));
+   }
 }
