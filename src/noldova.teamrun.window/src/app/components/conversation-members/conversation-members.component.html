@@ -21,8 +21,43 @@ LICENSE file in the root directory of this source tree.
     </button>
     <ng-template #memberMenu>
       <nol-menu>
+        <button nol-menu-item class="nol-teamrun-chat-settings" [label]="resources.chatSettingsLabel" [nolMenuTriggerFor]="settingsMenu"></button>
         <button nol-menu-item [label]="resources.resetSessionLabel" (triggered)="store.resetSession(conversationId(), teammate.id)"></button>
         <button nol-menu-item [label]="resources.removeMemberLabel" [disabled]="store.isWorking(conversationId())" (triggered)="store.removeMember(conversationId(), teammate.id)"></button>
+      </nol-menu>
+    </ng-template>
+    <ng-template #settingsMenu>
+      <nol-menu class="nol-teamrun-chat-settings-menu">
+        @if (catalogOf(teammate); as catalog) {
+          <nol-menu-group [label]="resources.chatModelGroupLabel">
+            @for (model of catalog.choices; track model.id) {
+              <button nol-menu-item [label]="model.displayName" [checked]="isChosenModel(teammate, model)" (triggered)="chooseModel(teammate, catalog, model.id)"></button>
+            }
+          </nol-menu-group>
+          @if (catalog.effortLevelsOf(chosenModelOf(teammate)); as levels) {
+            @if (levels.length > 0) {
+              <nol-menu-group [label]="resources.chatEffortGroupLabel">
+                @for (level of levels; track level) {
+                  <button nol-menu-item [label]="catalog.effortName(chosenModelOf(teammate), level)" [checked]="level === chosenEffortOf(teammate, catalog)"
+                    (triggered)="chooseEffort(teammate, level)"></button>
+                }
+              </nol-menu-group>
+            }
+          }
+          @if (catalog.speedsOf(chosenModelOf(teammate)); as speeds) {
+            @if (speeds.length > 0) {
+              <nol-menu-group [label]="resources.chatSpeedGroupLabel">
+                @for (choice of speeds; track choice.id) {
+                  <button nol-menu-item [label]="choice.name ?? resources.formatEffort(choice.id)" [checked]="choice.id === chosenSpeedOf(teammate, catalog)"
+                    (triggered)="chooseSpeed(teammate, choice.id)"></button>
+                }
+              </nol-menu-group>
+            }
+          }
+          <nol-menu-separator />
+        }
+        <button nol-menu-item class="nol-teamrun-use-own-settings" [label]="resources.formatUseOwnSettings(teammate.name)" [disabled]="memberSettingsOf(teammate) === null"
+          (triggered)="useOwnSettings(teammate)"></button>
       </nol-menu>
     </ng-template>
   }

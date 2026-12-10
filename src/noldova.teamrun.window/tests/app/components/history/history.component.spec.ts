@@ -1836,6 +1836,32 @@ describe("HistoryComponent", () => {
         expect([rule.borderTopStyle, Number.parseFloat(rule.borderTopWidth) > 0]).toEqual(["solid", true]);
     });
 
+    it("draws a teammate's model and effort set for the chat as one muted note line, labelling its row, in place of a message, with the messages around it as they were", async () => {
+      const at = SampleData.timestamp;
+      const settings = { source: "memberSettings", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null,
+        settings: { model: "opus", effort: "high", speed: null } };
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
+        new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at),
+        new Message("n2", "c3", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, "Bob's model set.", settings, at)], null, at, null, at),
+        new Message("q3", "c3", 3, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Try again.")], null, at, null, at),
+        new Message("r4", "c3", 4, MessageAuthor.Provider, "q3", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Tried again.")], SampleData.provenance, at, at, at)];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 5).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect([feed.element().querySelectorAll("nol-teamrun-member-settings-line").length, rows.replyOf("Tried again.")])
+        .toEqual([1, expect.anything()]));
+      await feed.settleAsync();
+      const line = Required.of(Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-member-settings-line"))
+        .querySelector<HTMLElement>(".nol-teamrun-member-settings-line"));
+      const text = Required.of(line.querySelector<HTMLElement>(".nol-teamrun-member-settings-text"));
+
+      expect([line.getAttribute("role"), text.textContent?.trim().startsWith("You set Bob's model opus, effort high for this chat · ")])
+        .toEqual(["note", true]);
+      expect(document.getElementById(Required.of(Required.of(line.closest("[role='article']")).getAttribute("aria-labelledby")))).toBe(text);
+      expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, rows.sessionResetLines().length]).toEqual([4, 0]);
+    });
+
     it("draws a chat's wake as one closed row at the top of the reply it started, hiding the wake's own message, and one that started no turn as the row alone, on the reply column's edges", async () => {
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask Bob.")], null, at, null, at),
