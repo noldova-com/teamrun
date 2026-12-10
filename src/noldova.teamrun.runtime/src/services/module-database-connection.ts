@@ -19,6 +19,7 @@ export class ModuleDatabaseConnection extends SqlConnection {
 
   public constructor(dataSource: DataSource, database: IModuleDatabase) {
     database.run(Resources.foreignKeysStatement);
+    database.run(Resources.secureDeleteStatement);
     super(dataSource, new ModuleDatabaseSession(database));
   }
 

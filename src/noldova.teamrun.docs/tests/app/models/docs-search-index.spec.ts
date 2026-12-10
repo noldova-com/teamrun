@@ -62,7 +62,8 @@ describe("DocsSearchIndex", () => {
     const fragments = DocsCatalog.pages.map(page => DocsSearchIndex.catalog.sections.filter(t => t.page === page && t.fragment !== null).map(t => t.fragment));
 
     expect(new Set(DocsSearchIndex.catalog.sections.map(t => t.page))).toEqual(new Set(DocsCatalog.pages));
-    expect(install.map(t => t.heading)).toEqual([null, "What your computer needs", "Windows", "macOS", "Linux", "Checking a download", "Updates"]);
+    expect(install.map(t => t.heading))
+      .toEqual([null, "What your computer needs", "Windows", "macOS", "Linux", "Checking a download", "Updates", "Quitting or updating while work runs"]);
     expect(install.slice(1).every(t => t.fragment === DocsOutline.idOf(t.heading ?? ""))).toBe(true);
     expect(fragments.every(t => new Set(t).size === t.length)).toBe(true);
     expect(DocsSearchIndex.catalog.sections.find(t => t.heading === "1. Add a provider")?.fragment).toBe("1-add-a-provider");

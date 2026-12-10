@@ -32,10 +32,6 @@ export class DraftSaveParams {
     this.revision = revision;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): DraftSaveParams {
     const reader = JsonReader.fromValue(value, path);
     return new DraftSaveParams(

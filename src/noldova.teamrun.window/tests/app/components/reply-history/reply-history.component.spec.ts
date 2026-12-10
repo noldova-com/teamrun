@@ -16,8 +16,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { DatePattern } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ConversationIdParams,
-  ConversationRewoundPayload,
+  ChatIdParams,
+  ChatRewoundPayload,
   DetailEventPayload,
   DetailKind,
   EventName,
@@ -683,7 +683,7 @@ describe("ReplyHistoryComponent", () => {
     const reads = context.count(MethodName.MessageActivityPage);
     replies = replies.filter(t => t.sequence < 3);
 
-    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 3).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
 
     await Wait.until(() => expect(headers()).toEqual([header(replies[0] as Message)]));
     expect(context.count(MethodName.MessageActivityPage)).toBe(reads + 1);
@@ -844,7 +844,7 @@ describe("ReplyHistoryComponent", () => {
     await userEvent.keyboard("{Enter}");
     await settle();
     expect(header.clear.disabled).toBe(true);
-    expect(ConversationIdParams.fromJson(context.parametersOf(MethodName.PlanClearFinished) ?? null).conversationId).toBe(SampleData.conversation.id);
+    expect(ChatIdParams.fromJson(context.parametersOf(MethodName.PlanClearFinished) ?? null).chatId).toBe(SampleData.conversation.id);
     answer.resolve(PlansHeader.cleared(["r1"]));
     await settle();
 

@@ -31,12 +31,12 @@ export class ChatContext {
     const provenance = message.provenance;
     const context = provenance?.usage?.context ?? null;
     return Object.isNull(provenance) || Object.isNull(context) ? null
-      : new ChatContext(message.conversationId, message.teammateId, message.id, message.startedAt, context, provenance.providerId);
+      : new ChatContext(message.chatId, message.teammateId, message.id, message.startedAt, context, provenance.providerId);
   }
 
   public static ofTeammate(usage: TeammateUsage, providerId: string | null): ChatContext | null {
     return Object.isNull(usage.usage.context) ? null
-      : new ChatContext(usage.conversationId, usage.teammateId, usage.messageId, usage.startedAt, usage.usage.context, providerId);
+      : new ChatContext(usage.chatId, usage.teammateId, usage.messageId, usage.startedAt, usage.usage.context, providerId);
   }
 
   public static merge(all: readonly ChatContext[], next: ChatContext | null): readonly ChatContext[] {

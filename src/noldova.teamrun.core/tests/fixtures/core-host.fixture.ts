@@ -16,8 +16,8 @@ import {
   ApprovalsService,
   BackgroundTasksService,
   AttachmentStore,
-  ConversationEngine,
-  ConversationsService,
+  ChatEngine,
+  ChatsService,
   DatabaseContext,
   DraftsService,
   EventHub,
@@ -44,8 +44,8 @@ import {
   Approval,
   ApprovalDecideParams,
   ApprovalStatus,
-  type Conversation,
-  ConversationCreateParams,
+  type Chat,
+  ChatCreateParams,
   type Event,
   EventName,
   NodeTypeCreateParams,
@@ -89,7 +89,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly attachments: AttachmentStore;
   public readonly drafts: DraftsService;
   public readonly projects: ProjectsService;
-  public readonly conversations: ConversationsService;
+  public readonly chats: ChatsService;
   public readonly messages: MessagesService;
   public readonly approvals: ApprovalsService;
   public readonly tasks: BackgroundTasksService;
@@ -99,7 +99,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly organization: OrganizationService;
   public readonly kinds: ProviderKindsService;
   public readonly planUsage: PlanUsageService;
-  public readonly engine: ConversationEngine;
+  public readonly engine: ChatEngine;
   public readonly dispatcher: RequestDispatcher;
   public readonly readingPositions: ReadingPositionsService;
   public readonly environment: Record<string, string> = {};
@@ -136,27 +136,27 @@ export class CoreHost implements AsyncDisposable {
     this.events.subscribe({ onEvent: event => this.allowSend(event) });
     this.attachments = new AttachmentStore(this.directory.path);
     this.drafts = new DraftsService(this.context, this.attachments, this.log);
-    this.conversations = new ConversationsService(this.context, this.drafts, this.log);
-    this.projects = new ProjectsService(this.context, this.conversations, this.drafts, this.events, this.folders, this.log);
+    this.chats = new ChatsService(this.context, this.drafts, this.log);
+    this.projects = new ProjectsService(this.context, this.chats, this.drafts, this.events, this.folders, this.log);
     this.messages = new MessagesService(this.context);
     this.approvals = new ApprovalsService(this.context);
     this.tasks = new BackgroundTasksService(this.events, 0, 50, null, this.context);
-    this.providers = new ProvidersService(this.context, this.registry, this.conversations, this.events, signInTimeout, this.log);
+    this.providers = new ProvidersService(this.context, this.registry, this.chats, this.events, signInTimeout, this.log);
     this.organization = new OrganizationService(this.context);
-    this.teammates = new TeammatesService(this.context, this.providers, this.conversations, this.organization);
+    this.teammates = new TeammatesService(this.context, this.providers, this.chats, this.organization);
     this.planUsage = new PlanUsageService(this.events, this.timer);
     this.sharedServers = new SharedMcpServersService(this.context, this.providers, this.teammates, this.registry, () => Promise.resolve(this.environment),
       this.secrets, this.signIns, this.accounts, this.events, this.log);
     this.readingPositions = new ReadingPositionsService(this.context);
-    this.windows = new WindowsService(this.events, this.conversations, 50);
-    this.computerUseGrants = new ComputerUseGrantsService(this.rememberedGrants, this.conversations, this.teammates, this.appDescriptions,
+    this.windows = new WindowsService(this.events, this.chats, 50);
+    this.computerUseGrants = new ComputerUseGrantsService(this.rememberedGrants, this.chats, this.teammates, this.appDescriptions,
       new ComputerUseGrantTimings(1_000, 60_000), this.timer);
     this.kinds = new ProviderKindsService(this.registry, this.providers, this.events, new FakeToolUpdateChecks(true), this.planUsage, this.teammates, this.log);
-    this.engine = new ConversationEngine(this.context, this.projects, this.conversations, this.messages, this.approvals,
+    this.engine = new ChatEngine(this.context, this.projects, this.chats, this.messages, this.approvals,
       this.providers, this.teammates, this.registry, this.events, this.attachments, readHopLimit, this.log, readCommand, this.tasks, this.planUsage, tools,
       this.checkpoints, this.sharedServers, null, runsCommands ? this.commands : null, readTitleModel, readIdleCompaction, this.timer, readTurnLimit,
       readMemoryFollowsTeammate);
-    this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.conversations,
+    this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
       this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization);
   }
@@ -186,9 +186,9 @@ export class CoreHost implements AsyncDisposable {
     return this.projects.openAsync(new ProjectOpenParams(rootPath));
   }
 
-  public async createConversationAsync(project?: Project, title: string | null = null): Promise<Conversation> {
+  public async createChatAsync(project?: Project, title: string | null = null): Promise<Chat> {
     const owner = project ?? await this.openProjectAsync();
-    return this.conversations.createAsync(new ConversationCreateParams(owner.id, title));
+    return this.chats.createAsync(new ChatCreateParams(owner.id, title));
   }
 
   public async createProviderAsync(kind: string = "fake", label: string = "Work"): Promise<Provider> {

@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ILog } from "@noldova/teamrun.core";
-import { ConversationIdParams, Event, EventName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, Event, EventName } from "@noldova/teamrun.protocol";
 import { ChatPagesRemover, type IChatPages } from "@noldova/teamrun.runtime";
 
 class RemovingPages implements IChatPages {
@@ -42,8 +42,8 @@ export class ChatPagesRemoverTests {
     const log = new RecordingLog();
     const remover = new ChatPagesRemover(pages, log);
 
-    remover.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c1").toJson()));
-    remover.onEvent(new Event(EventName.ChatRewound, new ConversationIdParams("c2").toJson()));
+    remover.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c1").toJson()));
+    remover.onEvent(new Event(EventName.ChatRewound, new ChatIdParams("c2").toJson()));
     await removal;
 
     Assert.areEqual("c1", pages.removed.join());
@@ -56,7 +56,7 @@ export class ChatPagesRemoverTests {
     const log = new RecordingLog();
     const remover = new ChatPagesRemover(new RemovingPages(removal), log);
 
-    remover.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c1").toJson()));
+    remover.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c1").toJson()));
     await removal.catch(() => undefined);
 
     Assert.areEqual("The pages of deleted chat c1 could not be removed (TypeError).", log.lines.join("|"));

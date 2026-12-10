@@ -23,6 +23,6 @@ export class ReadingPositionsMigration extends SqlMigration {
         table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.conversationId)
-        .addForeignKey<{ readonly id: string }>(t => t.conversationId, Resources.legacyConversationsTable, t => t.id));
+        .addForeignKey<{ readonly id: string }>(t => t.conversationId, Resources.legacyChatsTable, t => t.id));
   }
 }

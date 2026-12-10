@@ -7,31 +7,54 @@
  */
 
 import "@noldova/context.core";
-import type { CanvasArtboard } from "@noldova/teamrun.protocol";
+import { CanvasFrame, type CanvasArtboard } from "@noldova/teamrun.protocol";
 
 import type { CanvasContent } from "../../models/pages/canvas-content.js";
 import { PagesResources } from "./pages-resources.js";
 
 export class CanvasStage {
-  public static htmlOf(content: CanvasContent, addressOf: (pageId: string, version: number) => string): string {
-    const title = CanvasStage.escape(content.canvas.title);
-    const first = content.manifest.pages.slice(0, 1).map(t => t.id);
-    const artboards = content.manifest.artboards.filter(t => !t.hidden && first.includes(t.canvasPage));
-    if (artboards.length === 0)
-      return PagesResources.formatEmptyStage(title);
-    const left = Math.min(...artboards.map(t => t.x));
-    const top = Math.min(...artboards.map(t => t.y));
-    const padding = PagesResources.stagePadding;
-    const label = PagesResources.stageLabelHeight;
-    const placed = artboards.map(t => CanvasStage.artboardOf(t, t.x - left + padding, t.y - top + padding, addressOf(t.pageId, t.pageVersion)));
-    const width = Math.max(...artboards.map(t => t.x + t.width)) - left + 2 * padding;
-    const height = Math.max(...artboards.map(t => t.y + t.height)) - top + label + 2 * padding;
+  public readonly title: string;
+  public readonly width: number;
+  public readonly height: number;
+  public readonly frames: readonly CanvasFrame[];
+  private readonly artboards: readonly CanvasArtboard[];
+  private readonly left: number;
+  private readonly top: number;
 
-    return PagesResources.formatStage(title, width, height, placed.join(String.empty));
+  private constructor(title: string, width: number, height: number, frames: readonly CanvasFrame[], artboards: readonly CanvasArtboard[], left: number,
+    top: number) {
+    this.title = title;
+    this.width = width;
+    this.height = height;
+    this.frames = frames;
+    this.artboards = artboards;
+    this.left = left;
+    this.top = top;
   }
 
-  private static artboardOf(artboard: CanvasArtboard, left: number, top: number, address: string): string {
-    return PagesResources.formatStageArtboard(CanvasStage.escape(artboard.title), left, top, artboard.width, artboard.height, CanvasStage.escape(address));
+  public static of(content: CanvasContent): CanvasStage {
+    const first = content.manifest.pages.slice(0, 1).map(t => t.id);
+    const artboards = content.manifest.artboards.filter(t => !t.hidden && first.includes(t.canvasPage));
+    const padding = PagesResources.stagePadding;
+    if (artboards.length === 0)
+      return new CanvasStage(content.canvas.title, 2 * padding, 2 * padding, [], [], 0, 0);
+    const left = Math.min(...artboards.map(t => t.x)) - padding;
+    const top = Math.min(...artboards.map(t => t.y)) - padding;
+    const label = PagesResources.stageLabelHeight;
+    const frames = artboards.map(t => new CanvasFrame(t.id, t.title, PagesResources.formatArtboardAnchor(t.id), t.x - left, t.y - top, t.width,
+      t.height + label));
+    const width = Math.max(...artboards.map(t => t.x + t.width)) - left + padding;
+    const height = Math.max(...artboards.map(t => t.y + t.height)) - top + label + padding;
+    return new CanvasStage(content.canvas.title, width, height, frames, artboards, left, top);
+  }
+
+  public htmlOf(addressOf: (pageId: string, version: number) => string): string {
+    const title = CanvasStage.escape(this.title);
+    if (this.artboards.length === 0)
+      return PagesResources.formatEmptyStage(title);
+    const placed = this.artboards.map(t => PagesResources.formatStageArtboard(CanvasStage.escape(PagesResources.formatArtboardAnchor(t.id)),
+      CanvasStage.escape(t.title), t.x - this.left, t.y - this.top, t.width, t.height, CanvasStage.escape(addressOf(t.pageId, t.pageVersion))));
+    return PagesResources.formatStage(title, this.width, this.height, placed.join(String.empty));
   }
 
   private static escape(text: string): string {

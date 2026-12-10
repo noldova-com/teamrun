@@ -16,7 +16,7 @@ import { ChatCreateParams, DetailKind, Event, EventName, type Message, MessageAu
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { OutsideReplyState } from "../../enums/outside-reply-state.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { OutsideChatOpening } from "../../models/outside-chat-opening.js";
@@ -26,14 +26,14 @@ import type { DatabaseContext } from "../database-context.js";
 
 export class OutsideChats {
   private readonly context: DatabaseContext;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly events: IEventSink;
   private readonly continuing: ReadonlySet<string>;
 
-  public constructor(context: DatabaseContext, conversations: IConversationsService, messages: IMessagesService, events: IEventSink, continuing: ReadonlySet<string>) {
+  public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, events: IEventSink, continuing: ReadonlySet<string>) {
     this.context = context;
-    this.conversations = conversations;
+    this.chats = chats;
     this.messages = messages;
     this.events = events;
     this.continuing = continuing;
@@ -47,9 +47,9 @@ export class OutsideChats {
     const opening = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<OutsideChatOpening> => {
       const chats = await this.readAsync(Resources.outsideChatsPreference, transaction);
       const known = chats[teammate.id];
-      if (Object.isString(known) && !Object.isNull(await this.conversations.findAsync(known, transaction)))
+      if (Object.isString(known) && !Object.isNull(await this.chats.findAsync(known, transaction)))
         return new OutsideChatOpening(known, false);
-      const chat = await this.conversations.createAsync(new ChatCreateParams(null, Resources.formatOutsideChatTitle(teammate.name), teammate.id), transaction);
+      const chat = await this.chats.createAsync(new ChatCreateParams(null, Resources.formatOutsideChatTitle(teammate.name), teammate.id), transaction);
       await this.writeAsync(Resources.outsideChatsPreference, { ...chats, [teammate.id]: chat.id }, transaction);
       return new OutsideChatOpening(chat.id, true);
     });
@@ -76,7 +76,7 @@ export class OutsideChats {
     const message = Object.isString(messageId) ? await this.messages.findAsync(messageId) : null;
     if (Object.isNull(message))
       return new OutsideReply(handle, OutsideReplyState.Unknown);
-    const reply = (await this.messages.listAsync(new MessageListParams(message.conversationId, message.sequence)))
+    const reply = (await this.messages.listAsync(new MessageListParams(message.chatId, message.sequence)))
       .filter(t => t.author === MessageAuthor.Provider && t.inReplyTo === message.id).at(-1) ?? null;
     if (Object.isNull(reply))
       return new OutsideReply(handle, OutsideReplyState.Failed, Resources.outsideReplyNotStarted);
