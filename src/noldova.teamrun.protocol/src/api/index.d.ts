@@ -1029,6 +1029,17 @@ export declare enum MethodName {
    */
   ConversationPlace = "ConversationPlace",
   /**
+   * Resets a teammate's session in a chat, or the chat's default teammate's with no teammate: its next turn starts a new provider session
+   * that carries nothing from before, neither the chat's messages nor a summary, and a divider posted in the chat, whose note's `source` is
+   * `sessionResetSource`, says whose session was reset and which teammate reset it, or none for the person. A turn that
+   * runs while the reset lands, or was asked for before it, ends as it would, and its session is dropped. With a `senderToken`, the teammate
+   * whose turn holds it resets, in that turn's chat only.
+   * Parameters: `ChatSessionResetParams`. Result: the divider's `Message`.
+   * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat;
+   * `Unauthorized` when the sender's turn has ended; `InvalidParams` when the sender's turn runs in another chat.
+   */
+  ChatSessionReset = "ChatSessionReset",
+  /**
    * Deletes a chat with its messages and approvals, and a chat without a project also with its own folder and that
    * folder's checkpoints. With `expectedFiles`, refused with `Conflict` when that folder no longer holds that many files.
    * Parameters: `ChatDeleteParams`. Result: none, `null` on the wire.
@@ -1946,6 +1957,20 @@ export declare class Resources {
    */
   public static readonly wakeReceivedSource: string;
   /**
+   * The sessionResetSource protocol value: the `source` of the note a session reset posts as the chat's divider, whose payload names the
+   * teammate whose session was reset by `teammateId`, `null` for the chat's default teammate, and `teammateName`, and the teammate that reset it
+   * by `byTeammateId` and `byName`, both `null` for the person.
+   */
+  public static readonly sessionResetSource: string;
+  /**
+   * The byTeammateId protocol field: in a session reset's divider, the id of the teammate that reset, or `null` for the person.
+   */
+  public static readonly byTeammateIdField: string;
+  /**
+   * The byName protocol field: in a session reset's divider, the name of the teammate that reset, or `null` for the person.
+   */
+  public static readonly byNameField: string;
+  /**
    * Name of the field carrying the ID of the chat a wake came from: `wakeChatId`.
    */
   public static readonly wakeChatField: string;
@@ -2011,6 +2036,10 @@ export declare class Resources {
    * commands ran outside the chat's folder.
    */
   public static readonly changesNoteField: string;
+  /**
+   * The partialEvidenceField protocol value: the payload field, `true`, of a reply's note that its changes details may not list every file it changed.
+   */
+  public static readonly partialEvidenceField: string;
   /**
    * The checkpointReasonField protocol value: the payload field of the note that no checkpoint was taken before a reply, holding why, such as
    * `checkpointTooLargeReason`, another capture outcome of the checkpoints module, or `Failed`.
@@ -9276,6 +9305,43 @@ export declare class ChatPlaceParams {
 }
 
 /**
+ * Parameters of `ChatSessionReset`: the chat, the teammate whose session to reset, `null` for the chat's default teammate, and the token of
+ * the teammate's turn that resets, `null` for the person.
+ */
+export declare class ChatSessionResetParams {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** The id of the teammate whose session to reset, or `null` for the chat's default teammate. */
+  public readonly teammateId: string | null;
+  /** The token of the turn of the teammate that resets, or `null` for the person. */
+  public readonly senderToken: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The chat's id.
+   * @param teammateId The teammate's id, or `null` for the chat's default teammate.
+   * @param senderToken The resetting turn's token; `null` for the person by default.
+   * @throws ArgumentException when the chat id, a given teammate id or a given token is blank.
+   */
+  public constructor(chatId: string, teammateId: string | null, senderToken?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, the nullable `teammateId` and an optional `senderToken`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): ChatSessionResetParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, the nullable `teammateId`, and `senderToken` when there is one.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Payload of `DetailAppended` and `DetailUpdated`: the message the detail belongs to and the
  * detail itself.
  * @remarks
@@ -12168,10 +12234,11 @@ export declare class ReplyPage {
 }
 
 /**
- * Finds the image files a reply wrote in its project: the PNG, JPEG, GIF and WebP files its file changes add or update, and the
- * absolute image paths its texts and payloads name, leaving out generated images and their stored copies, and every path a read,
- * search or listing step names: one whose payload is marked read-only or names a reading tool, and a tool result for such a step,
- * linked by its tool use id. Commands that no provider classifies still count, as they may write images. A path counts as in the
+ * Finds the image files a reply wrote in its project: the PNG, JPEG, GIF, WebP and SVG files its file changes add or update, leaving out
+ * generated images and their stored copies; an image a step only names is never counted as written, since it may be one an earlier reply
+ * wrote. When the reply's evidence is partial, it also lists the absolute image paths its tool steps name that its changes don't hold,
+ * leaving out every path a read, search or listing step names: one whose payload is marked read-only or names a reading tool, and a
+ * tool result for such a step, linked by its tool use id. A path counts as in the
  * project folder when it starts with the folder's path, compared without regard to slashes, and to case only when the folder is a
  * Windows path, one with a drive letter or backslashes, and has no `..` segment; Core checks the real path when it reads the file.
  */
@@ -12184,6 +12251,22 @@ export declare class WrittenImageReader {
    * Windows folder.
    */
   public pathsOf(message: Message, rootPath: string): readonly string[];
+  /**
+   * Lists the image files a reply's tool steps name but its changes don't hold, when a note marks its evidence partial, so the reply can say
+   * it may have written images it can't show.
+   * @param message The recorded reply.
+   * @param rootPath The chat's project folder.
+   * @returns The paths, as the steps name them, in their first-seen order, each file once; empty when the reply's evidence is complete.
+   */
+  public unconfirmedPathsOf(message: Message, rootPath: string): readonly string[];
+  /**
+   * Lists the image files in the project a reply's tool steps name, leaving out those its read, search or listing steps name, its generated images and the
+   * images its Markdown draws, whether or not it wrote them.
+   * @param message The recorded reply.
+   * @param rootPath The chat's project folder.
+   * @returns The paths, as the steps name them, in their first-seen order, each file once.
+   */
+  public namedPathsOf(message: Message, rootPath: string): readonly string[];
   /**
    * Lists the image files a reply's Markdown draws, which `pathsOf` leaves out: each `![alt](src)` and each reference definition
    * in its details' texts outside code spans, fenced code blocks and indented code blocks, with its backslash escapes removed, whose address

@@ -1010,11 +1010,13 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  @TestData(0, null)
-  @TestData(2, null)
-  @TestData(10, null)
-  @TestData(100, 11)
-  public async stopsATeammateChainAtTheHandOffLimitTheWindowSetAndGivesItTheToolsAndTheProductsCommandFolder(limit: number, handOffs: number | null): Promise<void> {
+  @TestData(0, null, 50, 1, "0 hand-offs")
+  @TestData(2, null, 50, 3, "2 hand-offs")
+  @TestData(10, null, 50, 11, "10 hand-offs")
+  @TestData(100, 11, 50, 12, "100 hand-offs")
+  @TestData(null, null, 12, 12, "12 turns since your message")
+  public async stopsATeammateChainAtTheLimitsTheWindowSetAndGivesItTheToolsAndTheProductsCommandFolder(limit: number | null, handOffs: number | null, turnLimit: number,
+    turns: number, note: string): Promise<void> {
     using product = new ProductFile();
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -1022,6 +1024,7 @@ export class RuntimePartTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const settings = new DeclaredSettings();
     settings.writeFromWindow("teamrun.chainHopLimit", limit);
+    settings.writeFromWindow("teamrun.chainTurnLimit", turnLimit);
     context.settings = settings;
     const registry = new ProviderKindRegistry();
     const adapter = new MentioningAdapter();
@@ -1052,8 +1055,8 @@ export class RuntimePartTests {
     const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat, null).toJson()));
     await part.deactivateAsync();
 
-    Assert.areEqual((handOffs ?? limit) + 1, adapter.turns);
-    Assert.areEqual(Object.isNull(handOffs), listed.includes(`${limit} hand-offs`));
+    Assert.areEqual(turns, adapter.turns);
+    Assert.areEqual(Object.isNull(handOffs), listed.includes(note));
     Assert.isTrue(adapter.instructions.every(t => t?.includes("`teamrun_send_message` sends a message") === true && !t.includes(`${product.slug} teamrun`)));
     Assert.isTrue(existsSync(join(directory.path, "command", product.slug)));
     Assert.isTrue(adapter.environments.every(t => Object.values(t).some(u => u.startsWith(join(directory.path, "command")))));
@@ -1158,7 +1161,7 @@ export class RuntimePartTests {
     Assert.areEqual(JSON.stringify(["teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
       "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals",
       "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_organization", "teamrun_move_unit",
-      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_run_in_background",
+      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
       "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
       JSON.stringify((listed as JsonObject[]).map(t => t["name"]).sort()));
     const described = (listed as JsonObject[]).find(t => t["name"] === "teamrun_list_messages")!;
@@ -1186,7 +1189,7 @@ export class RuntimePartTests {
       "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_forget_project", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
       "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_organization", "teamrun_move_unit", "teamrun_open_panel", "teamrun_open_project",
       "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_organization", "teamrun_read_page",
-      "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
+      "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_send_message", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
       "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
       "terminal_list", "terminal_open", "terminal_read", "terminal_run", "terminal_write"]),
     JSON.stringify([...RuntimePartTests.toolsOf(adapter).approvedTools].sort()));

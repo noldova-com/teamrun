@@ -46,6 +46,7 @@ import {
   OrganizationChat,
   OrganizationReportParams,
   ChatPlaceParams,
+  ChatSessionResetParams,
   DepartmentMoveParams,
   DepartmentUpdateParams,
   NodeTypeCreateParams,
@@ -144,7 +145,7 @@ export class RequestDispatcher {
     MethodName.ConversationRemoveMember, MethodName.ConversationSetMemberMode, MethodName.ConversationSetMemberSettings,
     MethodName.ConversationSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ConversationCreate, MethodName.ConversationRename, MethodName.ConversationTouch,
-    MethodName.ConversationResponderSet, MethodName.ConversationMove, MethodName.ConversationPlace, MethodName.ConversationDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
+    MethodName.ConversationResponderSet, MethodName.ConversationMove, MethodName.ConversationPlace, MethodName.ChatSessionReset, MethodName.ConversationDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
     MethodName.ChatFolderAdd, MethodName.ChatFolderRemove,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
@@ -479,6 +480,8 @@ export class RequestDispatcher {
         return (await this.engine.createChatAsync(ConversationCreateParams.fromJson(payload))).toJson();
       case MethodName.ConversationPlace:
         return (await this.engine.placeChatAsync(ChatPlaceParams.fromJson(payload))).toJson();
+      case MethodName.ChatSessionReset:
+        return (await this.engine.resetSessionAsync(ChatSessionResetParams.fromJson(payload))).toJson();
       case MethodName.ConversationRename:
         return (await this.conversations.renameAsync(ConversationRenameParams.fromJson(payload))).toJson();
       case MethodName.ConversationTouch:

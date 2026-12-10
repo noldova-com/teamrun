@@ -166,6 +166,9 @@ export class Resources {
   public static readonly usageHandOffSource: string = "usageHandOff";
   public static readonly chatWakeSource: string = "chatWake";
   public static readonly wakeReceivedSource: string = "wakeReceived";
+  public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly byTeammateIdField: string = "byTeammateId";
+  public static readonly byNameField: string = "byName";
   public static readonly wakeChatField: string = "wakeChatId";
   public static readonly wakeRepliesField: string = "wakeReplies";
   public static readonly wakeReplyField: string = "wakeReplyId";
@@ -182,6 +185,7 @@ export class Resources {
   public static readonly wakeSubAgentLostOpening: string = "TeamRun restarted before your sub-agent ";
   public static readonly resumeSource: string = "resume";
   public static readonly changesNoteField: string = "changesNote";
+  public static readonly partialEvidenceField: string = "partialEvidence";
   public static readonly checkpointReasonField: string = "checkpointReason";
   public static readonly repeatedNoteField: string = "repeated";
   public static readonly checkpointTooLargeReason: string = "TooLarge";

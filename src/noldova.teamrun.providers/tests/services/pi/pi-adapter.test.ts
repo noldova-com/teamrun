@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
   from "@noldova/teamrun.core";
@@ -626,6 +627,81 @@ export class PiAdapterTests {
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(host.records.filter(t => Array.isArray(t["argv"])).map(t => (t["argv"] as string[])
       .includes("--session"))));
     Assert.areEqual(3, host.commands("prompt").length);
+  }
+
+  @TestMethod
+  public async startsANewSessionInANewPiForATurnThatResumesNothingAfterAResetWhileTheOldSessionsPiIsKept(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const turn = (resume: string | null): Promise<TurnResult> => adapter.runTurn(host.createRequest("Hi", provider, resume), new RecordingTurnListener(),
+      new AbortController().signal);
+
+    const old = await turn(null);
+    const reset = await turn(null);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([old.outcome, reset.outcome]));
+    Assert.areNotEqual(old.nativeSessionId, reset.nativeSessionId);
+    Assert.areEqual(JSON.stringify([2, 0]), JSON.stringify([host.programs.started.length, host.programs.ended.length]));
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(host.records.map(t => JsonReader.fromValue(t)).filter(t => t.hasField("argv"))
+      .map(t => t.readStringArray("argv").includes("--session"))));
+  }
+
+  @TestMethod
+  public async startsANewSessionInANewPiForATurnThatResumesNothingAfterAResetWhileAnotherTurnsPiIsStillRunning(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const turn = async (): Promise<{ readonly listener: RecordingTurnListener; readonly finish: () => Promise<TurnResult> }> => {
+      const listener = new RecordingTurnListener();
+      const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+      listener.onSteerable = t => offers.push(t);
+      const running = adapter.runTurn(host.createRequest("Hi", provider), listener, new AbortController().signal);
+      await Wait.untilOrSettled(() => offers.length === 1, running);
+      return { listener, finish: async () => {
+        await offers[0]?.(new TurnSteer("Done", []));
+        return running;
+      } };
+    };
+
+    const running = await turn();
+    const reset = await turn();
+    const resetResult = await reset.finish();
+    const runningResult = await running.finish();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([resetResult.outcome, runningResult.outcome]));
+    Assert.areNotEqual(runningResult.nativeSessionId, resetResult.nativeSessionId);
+    Assert.areEqual(JSON.stringify([resetResult.nativeSessionId, false, runningResult.nativeSessionId, false]), JSON.stringify([
+      reset.listener.starts[0]?.nativeSessionId, reset.listener.starts[0]?.resumedNativeSession, running.listener.starts[0]?.nativeSessionId,
+      running.listener.starts[0]?.resumedNativeSession]));
+    Assert.areEqual(JSON.stringify([2, 0]), JSON.stringify([host.programs.started.length, host.programs.ended.length]));
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(host.records.map(t => JsonReader.fromValue(t)).filter(t => t.hasField("argv"))
+      .map(t => t.readStringArray("argv").includes("--session"))));
+  }
+
+  @TestMethod
+  public async startsANewSessionInANewPiForATurnThatResumesNothingAfterAResetWhileAnotherTurnsPiIsStillStarting(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STATE: "hold" });
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const startingListener = new RecordingTurnListener();
+    const resetListener = new RecordingTurnListener();
+
+    const starting = adapter.runTurn(host.createRequest("Hi", provider), startingListener, new AbortController().signal);
+    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("state-held.txt")), starting);
+    const reset = await adapter.runTurn(host.createRequest("Hi", provider), resetListener, new AbortController().signal);
+    const startsBeforeRelease = startingListener.starts.length;
+    writeFileSync(host.directory.resolve("state-released.txt"), "");
+    const ended = await starting;
+
+    Assert.areEqual(0, startsBeforeRelease);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([reset.outcome, ended.outcome]));
+    Assert.areNotEqual(ended.nativeSessionId, reset.nativeSessionId);
+    Assert.areEqual(JSON.stringify([reset.nativeSessionId, false, ended.nativeSessionId, false]), JSON.stringify([resetListener.starts[0]?.nativeSessionId,
+      resetListener.starts[0]?.resumedNativeSession, startingListener.starts[0]?.nativeSessionId, startingListener.starts[0]?.resumedNativeSession]));
+    Assert.areEqual(JSON.stringify([2, 0]), JSON.stringify([host.programs.started.length, host.programs.ended.length]));
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(host.records.map(t => JsonReader.fromValue(t)).filter(t => t.hasField("argv"))
+      .map(t => t.readStringArray("argv").includes("--session"))));
   }
 
   @TestMethod

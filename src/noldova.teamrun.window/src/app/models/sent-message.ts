@@ -1,0 +1,82 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { ArgumentException } from "@noldova/context.exceptions";
+import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
+import { MessageSendResult, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../resources";
+import type { ActivityEntry } from "./activity-entry";
+
+export class SentMessage {
+  public readonly sequence: number;
+  public readonly chatId: string | null;
+  public readonly teammateId: string | null;
+  public readonly names: readonly string[];
+  public readonly text: string;
+
+  public constructor(sequence: number, chatId: string | null, teammateId: string | null, names: readonly string[], text: string) {
+    this.sequence = sequence;
+    this.chatId = chatId;
+    this.teammateId = teammateId;
+    this.names = names;
+    this.text = text;
+  }
+
+  public static of(entry: ActivityEntry): SentMessage | null {
+    const fields = SentMessage.readerOf(entry.detail.payload);
+    if (Object.isNull(fields))
+      return null;
+    const tool = SentMessage.fieldOf(fields, ProtocolResources.servedToolField);
+    const input = SentMessage.readerOf(SentMessage.fieldOf(fields, ProtocolResources.servedInputField));
+    if ((tool !== Resources.sentSendTool && tool !== Resources.sentReportTool) || Object.isNull(input))
+      return null;
+    const text = SentMessage.fieldOf(input, Resources.sentTextField);
+    if (!Object.isString(text))
+      return null;
+    const result = SentMessage.resultOf(SentMessage.resultTextOf(entry));
+    const chatId = SentMessage.fieldOf(input, Resources.sentChatIdField);
+    const teammateId = SentMessage.fieldOf(input, Resources.sentTeammateIdField);
+    return new SentMessage(entry.detail.sequence, result?.sent.chatId ?? (Object.isString(chatId) ? chatId : null),
+      Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result), text);
+  }
+
+  private static namesOf(result: MessageSendResult): readonly string[] {
+    const replied = result.replies.flatMap(t => Object.isNull(t.teammateName) ? [] : [t.teammateName]);
+    return [...new Set([...result.sent.mentions.map(t => t.name), ...replied])];
+  }
+
+  private static resultTextOf(entry: ActivityEntry): string {
+    if (!Object.isNull(entry.result))
+      return entry.result.text;
+    const text = entry.detail.text;
+    return text.slice(text.indexOf(Resources.lineSeparator) + 1);
+  }
+
+  private static resultOf(text: string): MessageSendResult | null {
+    try {
+      const outer = JsonReader.parse(text);
+      const inner = outer.readObject(Resources.sentResultField);
+      return MessageSendResult.fromJson(inner.hasField(Resources.sentResultField) ? inner.toJson() : outer.toJson());
+    }
+    catch (error) {
+      if (!(error instanceof JsonException || error instanceof ArgumentException))
+        throw error;
+      return null;
+    }
+  }
+
+  private static readerOf(value: JsonValue): JsonReader | null {
+    return Object.isPlainObject(value) ? JsonReader.fromValue(value) : null;
+  }
+
+  private static fieldOf(reader: JsonReader, name: string): JsonValue {
+    return reader.hasField(name) ? reader.readValue(name) : null;
+  }
+}

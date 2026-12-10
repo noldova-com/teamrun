@@ -16,7 +16,7 @@
       "teamrun.providerListModels", "teamrun.providerModelCatalog", "teamrun.providerKindInstallationList", "teamrun.providerKindInstallationCheck", "teamrun.providerKindInstall",
       "teamrun.providerKindInstallCancel", "teamrun.providerToolList", "teamrun.providerList", "teamrun.providerCreate", "teamrun.providerUpdate", "teamrun.providerSetEnabled", "teamrun.providerCheck",
       "teamrun.providerSignIn", "teamrun.providerSignInCancel", "teamrun.providerSignInList", "teamrun.providerSignInCommand", "teamrun.acpAgentList", "teamrun.acpAgentIcon", "teamrun.acpAgentAdd", "teamrun.acpLocalCommandAdd", "teamrun.acpAgentRemove", "teamrun.providerSignOut", "teamrun.providerProfileDiscover", "teamrun.providerDelete", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.projectOpen", "teamrun.projectForget", "teamrun.projectCheckpointCount", "teamrun.projectsLayoutRead", "teamrun.projectsLayoutSave", "teamrun.composerDefaultRead", "teamrun.composerDefaultSave", "teamrun.conversationList",
-      "teamrun.conversationListEmpty", "teamrun.conversationCreate", "teamrun.conversationRename", "teamrun.conversationTouch", "teamrun.conversationResponderSet", "teamrun.conversationMove", "teamrun.conversationPlace", "teamrun.conversationDelete", "teamrun.conversationFolderCount", "teamrun.chatFolderAttach", "teamrun.chatFolderDetach", "teamrun.chatFolderAdd", "teamrun.chatFolderRemove", "teamrun.chatFolderCheck", "teamrun.conversationRewind", "teamrun.chatRewindScope",
+      "teamrun.conversationListEmpty", "teamrun.conversationCreate", "teamrun.conversationRename", "teamrun.conversationTouch", "teamrun.conversationResponderSet", "teamrun.conversationMove", "teamrun.conversationPlace", "teamrun.chatSessionReset", "teamrun.conversationDelete", "teamrun.conversationFolderCount", "teamrun.chatFolderAttach", "teamrun.chatFolderDetach", "teamrun.chatFolderAdd", "teamrun.chatFolderRemove", "teamrun.chatFolderCheck", "teamrun.conversationRewind", "teamrun.chatRewindScope",
       "teamrun.conversationSearch", "teamrun.messageList", "teamrun.messageListOpen", "teamrun.messagePage", "teamrun.messageActivityPage",
       "teamrun.messageChangesPage", "teamrun.messagePlanPage", "teamrun.messageSubAgentsPage", "teamrun.messageSummary", "teamrun.messageDetails", "teamrun.messageSend", "teamrun.messageCancel", "teamrun.messageApprovePlan",
       "teamrun.conversationCancel", "teamrun.approvalList", "teamrun.approvalListPending", "teamrun.approvalDecide", "teamrun.planUsageList",
@@ -58,7 +58,7 @@
       "teamrun_list_projects", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_approvals", "teamrun_list_providers",
       "teamrun_check_provider", "teamrun_list_teammates", "teamrun_open_panel", "teamrun_close_panel", "teamrun_open_project",
       "teamrun_forget_project", "teamrun_create_chat", "teamrun_rename_chat", "teamrun_move_chat", "teamrun_delete_chat", "teamrun_add_teammate_to_chat",
-      "teamrun_remove_teammate_from_chat", "teamrun_attach_chat_folder", "teamrun_add_chat_folder", "teamrun_remove_chat_folder", "teamrun_send_message", "teamrun_message_report", "teamrun_organization_place", "teamrun_read_organization", "teamrun_start_sub_agent", "teamrun_wait_sub_agents", "teamrun_stop_sub_agent", "teamrun_run_in_background", "teamrun_cancel_replies", "teamrun_create_teammate", "teamrun_update_teammate",
+      "teamrun_remove_teammate_from_chat", "teamrun_attach_chat_folder", "teamrun_add_chat_folder", "teamrun_remove_chat_folder", "teamrun_send_message", "teamrun_message_report", "teamrun_reset_session", "teamrun_organization_place", "teamrun_read_organization", "teamrun_start_sub_agent", "teamrun_wait_sub_agents", "teamrun_stop_sub_agent", "teamrun_run_in_background", "teamrun_cancel_replies", "teamrun_create_teammate", "teamrun_update_teammate",
       "teamrun_delete_teammate", "teamrun_create_organization", "teamrun_rename_organization", "teamrun_move_organization",
       "teamrun_delete_organization", "teamrun_create_unit_type", "teamrun_rename_unit_type", "teamrun_delete_unit_type", "teamrun_create_unit", "teamrun_update_unit", "teamrun_move_unit", "teamrun_delete_unit", "teamrun_place_teammate",
       "teamrun_remove_teammate_from_organization", "teamrun_show_page", "teamrun_list_pages", "teamrun_read_page", "teamrun_edit_page",
@@ -66,7 +66,7 @@
     ],
     "cliCommands": [
       "teamrun.listProjects", "teamrun.openFolder", "teamrun.forgetProject", "teamrun.listChats", "teamrun.newChat", "teamrun.renameChat",
-      "teamrun.deleteChat", "teamrun.moveChat", "teamrun.search", "teamrun.listMessages", "teamrun.readCut", "teamrun.send", "teamrun.cancel", "teamrun.rewind", "teamrun.listApprovals", "teamrun.listProviders", "teamrun.checkProvider",
+      "teamrun.deleteChat", "teamrun.moveChat", "teamrun.search", "teamrun.listMessages", "teamrun.readCut", "teamrun.send", "teamrun.chat", "teamrun.cancel", "teamrun.rewind", "teamrun.listApprovals", "teamrun.listProviders", "teamrun.checkProvider",
       "teamrun.addProvider", "teamrun.removeProvider", "teamrun.listModels", "teamrun.liveCheck", "teamrun.listTeammates"
     ]
   }

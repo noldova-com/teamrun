@@ -340,6 +340,28 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async withdrawsAPermissionCardWhoseRequestIsCancelledWhileItWaitsAndAsksNoneCancelledBeforeItArrives(): Promise<void> {
+    const listener = new class extends RecordingTurnListener {
+      public override onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
+        this.asks.push(ask);
+        return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(new Error("Withdrawn")), { once: true }));
+      }
+    }();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const request = JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "t", title: "Run" }, options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] });
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    const pending = turn.onRequest("7", "session/request_permission", request);
+    await turn.onNotificationAsync("$/cancel_request", JsonReader.fromValue({ requestId: 8 }));
+    await turn.onNotificationAsync("$/cancel_request", JsonReader.fromValue({ requestId: 7 }));
+    const withdrawn = await pending;
+    const early = await turn.onRequest("8", "session/request_permission", request);
+
+    Assert.areEqual(JSON.stringify([{ outcome: { outcome: "cancelled" } }, { outcome: { outcome: "cancelled" } }]), JSON.stringify([withdrawn, early]));
+    Assert.areEqual(1, listener.asks.length);
+  }
+
+  @TestMethod
   public async asksAPermissionRequestAlsoAfterItsTurnEndedUnlessASubAgentMadeItAndCancelsItOnceTheReplyTakesNoMore(): Promise<void> {
     const listener = new RecordingTurnListener();
     const controller = new AbortController();

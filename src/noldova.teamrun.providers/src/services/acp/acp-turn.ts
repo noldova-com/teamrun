@@ -449,14 +449,18 @@ export class AcpTurn implements IAcpClientListener {
     const command = kind === Resources.acpExecuteKind ? AcpTurn.commandOf(tool) : null;
     const summary = AcpTurn.cleaned(Object.isNull(command) || title === command || title === Resources.formatGrokExecuteTitle(command) ? title
       : Resources.formatToolWithCommand(title, command));
+    if (this.cancelled.delete(id))
+      return { outcome: { outcome: Resources.acpCancelled } };
+    const cancel = new AbortController();
+    this.asking.set(id, cancel);
     const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`,
       kind === Resources.acpExecuteKind ? ApprovalKind.Command : ApprovalKind.Tool, kind, summary, Object.isUndefined(asking) ? params.toJson()
-        : { ...params.toJson(), [Resources.subAgentField]: asking?.agent.description ?? Resources.acpUnnamedSubAgent }, options)).catch((error: unknown) => {
-      if (FailureDescriber.isClosedRun(error))
+        : { ...params.toJson(), [Resources.subAgentField]: asking?.agent.description ?? Resources.acpUnnamedSubAgent }, options), cancel.signal).catch((error: unknown) => {
+      if (FailureDescriber.isClosedRun(error) || cancel.signal.aborted)
         return null;
       throw error;
-    });
-    if (!options.some(t => t.id === choice))
+    }).finally(() => this.asking.delete(id));
+    if (cancel.signal.aborted || !options.some(t => t.id === choice))
       return { outcome: { outcome: Resources.acpCancelled } };
     const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
     if (options.some(t => t.id === choice && t.outcome === ApprovalOutcome.Denied) && !Object.isUndefined(toolCallId))
