@@ -203,6 +203,7 @@ describe("FirstTeammateComponent", () => {
     PartReads.buttonOf(PartReads.one(part.teammateDialog, ".nol-teamrun-cancel")).click();
     await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
 
-    expect([shown, part.closed, part.context.count(MethodName.TeammateCreate), part.root.isConnected]).toEqual([[Resources.firstTeammateTitle, Resources.notNowLabel], 0, 0, true]);
+    expect([shown, part.closed, part.context.count(MethodName.TeammateCreate), part.root.isConnected])
+      .toEqual([[Resources.firstTeammateTitle, Resources.notNowLabel], 0, 0, true]);
   });
 });

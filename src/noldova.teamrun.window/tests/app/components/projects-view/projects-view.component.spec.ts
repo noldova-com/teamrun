@@ -517,7 +517,8 @@ describe("ProjectsViewComponent", () => {
 
     await store.openProject(SampleData.otherProject.rootPath);
     const history = PartReads.elementOf(tab.nativeElement).querySelector(".history");
-    expect([history?.dispatchEvent(new FocusEvent("focusin", { bubbles: true })), history?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))]).toEqual([true, true]);
+    expect([history?.dispatchEvent(new FocusEvent("focusin", { bubbles: true })), history?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))])
+      .toEqual([true, true]);
     await settle();
 
     expect(selectedRows()).toEqual([projectRow(SampleData.otherProject.name)]);
@@ -590,7 +591,8 @@ describe("ProjectsViewComponent", () => {
     expect(part(missing, ".nol-teamrun-folder-missing").getAttribute("aria-label")).toBe(Resources.folderMissingLabel);
     expect(part(missing, ".nol-teamrun-project-name").classList).toContain("nol-teamrun-muted");
     expect(part(present, ".nol-teamrun-project-name").classList).not.toContain("nol-teamrun-muted");
-    expect([RowTooltip.of(fixture.debugElement, missing), RowTooltip.of(fixture.debugElement, present)]).toEqual([Resources.formatProjectFolderMissing(SampleData.otherProject.rootPath), SampleData.project.rootPath]);
+    expect([RowTooltip.of(fixture.debugElement, missing), RowTooltip.of(fixture.debugElement, present)])
+      .toEqual([Resources.formatProjectFolderMissing(SampleData.otherProject.rootPath), SampleData.project.rootPath]);
 
     context.emit(EventName.ProjectFolderChanged, new ProjectFolderChange(SampleData.otherProject.id, false).toJson());
     await fixture.whenStable();
@@ -690,7 +692,8 @@ describe("ProjectsViewComponent", () => {
     await settle();
     await choose(projectRow(SampleData.otherProject.name), Resources.newConversationLabel);
 
-    expect(context.requests.filter(t => t.method === "teamrun.chatCreate").map(t => ConversationCreateParams.fromJson(t.parameters).projectId)).toEqual(["p1", "p2"]);
+    expect(context.requests.filter(t => t.method === "teamrun.chatCreate").map(t => ConversationCreateParams.fromJson(t.parameters).projectId))
+      .toEqual(["p1", "p2"]);
     expect(ConversationCreateParams.fromJson(requestOf(MethodName.ChatCreate)).title).toBeNull();
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c5", "c6"]);
     expect(context.keptDocuments.map(t => t.instance)).toEqual(["c5", "c6"]);
@@ -709,7 +712,8 @@ describe("ProjectsViewComponent", () => {
     await settle();
     await choose(projectRow(SampleData.project.name), Resources.newConversationLabel);
 
-    expect(context.requests.filter(t => t.method === "teamrun.chatCreate").map(t => ConversationCreateParams.fromJson(t.parameters).projectId)).toEqual(["p1", "p2"]);
+    expect(context.requests.filter(t => t.method === "teamrun.chatCreate").map(t => ConversationCreateParams.fromJson(t.parameters).projectId))
+      .toEqual(["p1", "p2"]);
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c5", "c6", "c6", "c5"]);
   });
 
@@ -842,10 +846,12 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBeNull());
 
     expect(inProject.filter(t => [Resources.attachFolderLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel].includes(t))).toEqual([]);
-    expect(own.slice(-4)).toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
+    expect(own.slice(-4))
+      .toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
     expect(inProject.slice(-2)).toEqual([Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
     expect(unchosen).toEqual([1, 0]);
-    expect(withFolder.slice(-5)).toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.addExtraFolderLabel,
+    expect(withFolder.slice(-5))
+      .toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.addExtraFolderLabel,
       Resources.deleteConversationLabel]);
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
@@ -1151,7 +1157,8 @@ describe("ProjectsViewComponent", () => {
     await create();
     const [newChat, openFolder, next] = [...part(element(), ".nol-teamrun-projects").children];
 
-    expect([newChat, openFolder].map(t => t?.querySelector(".nol-teamrun-label")?.textContent?.trim())).toEqual([Resources.newConversationLabel, Resources.openProjectLabel]);
+    expect([newChat, openFolder].map(t => t?.querySelector(".nol-teamrun-label")?.textContent?.trim()))
+      .toEqual([Resources.newConversationLabel, Resources.openProjectLabel]);
     expect(next?.tagName.toLowerCase()).toBe("nol-section-header");
     expect(next?.querySelector(".nol-section-header-label")?.textContent?.trim()).toBe(Resources.organizationsTitle);
     expect(element().textContent).not.toContain(Resources.teammatesTitle);
@@ -1235,7 +1242,8 @@ describe("ProjectsViewComponent", () => {
     const row = (): HTMLElement => projectRow(SampleData.project.name);
     const twistie = (): HTMLElement => part(row(), ".nol-teamrun-twistie");
 
-    expect([row().getAttribute("aria-expanded"), row().getAttribute("aria-owns"), twistie().getAttribute("aria-hidden")]).toEqual(["true", `${Resources.conversationListIdPrefix}p1`, "true"]);
+    expect([row().getAttribute("aria-expanded"), row().getAttribute("aria-owns"), twistie().getAttribute("aria-hidden")])
+      .toEqual(["true", `${Resources.conversationListIdPrefix}p1`, "true"]);
     twistie().click();
     await settle();
     expect([row().getAttribute("aria-expanded"), row().getAttribute("aria-owns")]).toEqual(["false", null]);
@@ -1308,7 +1316,8 @@ describe("ProjectsViewComponent", () => {
       await userEvent.click(toggle(Resources.projectsViewTitle));
       await settle();
       expect([states(), projectNames(), nested(), chats()]).toEqual([["true", "false", "true"], [], [], [scratch.title]]);
-      expect([controlled(Resources.projectsViewTitle) === part(element(), ".nol-teamrun-project-list"), controlled(Resources.projectsViewTitle)?.childElementCount]).toEqual([true, 0]);
+      expect([controlled(Resources.projectsViewTitle) === part(element(), ".nol-teamrun-project-list"), controlled(Resources.projectsViewTitle)?.childElementCount])
+        .toEqual([true, 0]);
 
       await userEvent.click(toggle(Resources.chatsTitle));
       await settle();
@@ -1408,7 +1417,8 @@ describe("ProjectsViewComponent", () => {
     expect(layout.layout().conversationOrderOf(Resources.chatsOrderKey)).toEqual(moved);
     expect(layout.layout().conversationOrderOf("p1")).toEqual([]);
     expect(context.count(MethodName.ChatMove)).toBe(0);
-    expect(ProjectsLayoutSaveParams.fromJson(requestOf(MethodName.ProjectsLayoutSave)).layout[Resources.chatOrderField]).toEqual({ [Resources.chatsOrderKey]: moved });
+    expect(ProjectsLayoutSaveParams.fromJson(requestOf(MethodName.ProjectsLayoutSave)).layout[Resources.chatOrderField])
+      .toEqual({ [Resources.chatsOrderKey]: moved });
     expect(texts(".nol-teamrun-chat-list .nol-teamrun-show-more")).toEqual([Resources.formatShowMore(2)]);
 
     find<HTMLElement>(".nol-teamrun-chat-list .nol-teamrun-show-more", Resources.formatShowMore(2)).click();
@@ -1729,7 +1739,8 @@ describe("ProjectsViewComponent", () => {
     action(Resources.openProjectLabel).click();
     await Wait.until(() => expect(context.noticeText()).toBe("Open refused."));
     expect(projectNames()).toEqual([SampleData.project.name, SampleData.otherProject.name]);
-    expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.title)).toEqual([ChatAction.StartChat, ChatAction.RenameChat, ChatAction.DeleteChat,
+    expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.title))
+      .toEqual([ChatAction.StartChat, ChatAction.RenameChat, ChatAction.DeleteChat,
       ChatAction.ForgetProject, ChatAction.OpenProject].map(t => Resources.chatActionTitles[t]));
     expect(element().querySelector(".nol-teamrun-error")).toBeNull();
   });
@@ -1778,7 +1789,8 @@ describe("ProjectsViewComponent", () => {
         .toEqual([[conversationRow(other.title)], [conversationRow(second.title)], [conversationRow(scratch.title)]]);
       expect(items(projects)).toEqual([projectRow(SampleData.project.name), conversationRow(second.title), conversationRow(SampleData.conversation.title),
         projectRow(SampleData.otherProject.name)]);
-      expect(items(projects).map(t => [t.getAttribute("aria-level"), t.getAttribute("aria-expanded")])).toEqual([["1", "true"], ["2", null], ["2", null], ["1", "true"]]);
+      expect(items(projects).map(t => [t.getAttribute("aria-level"), t.getAttribute("aria-expanded")]))
+        .toEqual([["1", "true"], ["2", null], ["2", null], ["1", "true"]]);
       expect(part(projects, "[role='group']").id).toBe(`${Resources.conversationListIdPrefix}p1`);
       expect([...element().querySelectorAll(".nol-teamrun-drag-item")].every(t => t.getAttribute("role") === "none")).toBe(true);
       expect([...element().querySelectorAll(".nol-teamrun-row-actions")].map(t => [t.getAttribute("tabindex"), t.getAttribute("aria-hidden")]))
@@ -2006,7 +2018,8 @@ describe("ProjectsViewComponent", () => {
       await Wait.until(() => expect(document.activeElement).toBe(conversationRow(second.title)));
       await focusOn(projectRow(SampleData.project.name));
       await press("F10", { shiftKey: true });
-      expect([menuItems().length, document.activeElement]).toEqual([2, find<HTMLButtonElement>("button[nol-menu-item]", Resources.newConversationLabel, document)]);
+      expect([menuItems().length, document.activeElement])
+        .toEqual([2, find<HTMLButtonElement>("button[nol-menu-item]", Resources.newConversationLabel, document)]);
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(document.activeElement).toBe(projectRow(SampleData.project.name)));
     });
@@ -2058,7 +2071,8 @@ describe("ProjectsViewComponent", () => {
       expect([pinned(), document.activeElement]).toEqual([[fourth.title, other.title], conversationRow(other.title)]);
       await focusOn(projectRow(SampleData.otherProject.name));
       expect(await up()).toBe(true);
-      expect([projectNames(), document.activeElement]).toEqual([[SampleData.otherProject.name, SampleData.project.name], projectRow(SampleData.otherProject.name)]);
+      expect([projectNames(), document.activeElement])
+        .toEqual([[SampleData.otherProject.name, SampleData.project.name], projectRow(SampleData.otherProject.name)]);
       await focusOn(conversationRow(SampleData.conversation.title));
       expect(await up()).toBe(true);
       expect([nested(), document.activeElement]).toEqual([[SampleData.conversation.title, second.title], conversationRow(SampleData.conversation.title)]);
@@ -2082,7 +2096,8 @@ describe("ProjectsViewComponent", () => {
       expect(await down()).toBe(true);
       await settle();
 
-      expect(moved).toEqual([organizationRow(labs.name), navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macTreeMoveShortcuts : Resources.treeMoveShortcuts]);
+      expect(moved)
+        .toEqual([organizationRow(labs.name), navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macTreeMoveShortcuts : Resources.treeMoveShortcuts]);
       expect([topOrganizations(), moves.map(t => [t.organizationId, t.order])]).toEqual([[labs.name, organization.name], [[labs.id, 0]]]);
       expect(said(announce)).toEqual([Resources.formatRowMoved(labs.name, 1, 2), Resources.formatRowMoveRefused(labs.name, true),
         Resources.formatRowMoveRefused(organization.name, false)]);
@@ -2110,7 +2125,8 @@ describe("ProjectsViewComponent", () => {
       expect(moved).toEqual([[organization.name, "Opus 1", "Grok", "Zed"], true]);
       expect(names().slice(4, 10)).toEqual(["DevOps", "Sol", "Agy", infra, "Marketing", "Labs"]);
       expect(sent).toEqual(["opus@0", "marketing@1"]);
-      expect(said(announce)).toEqual([Resources.formatRowMoved("Opus 1", 1, 2), Resources.formatRowMoveRefused("Zed", true), Resources.formatRowMoved("Marketing", 2, 2),
+      expect(said(announce))
+        .toEqual([Resources.formatRowMoved("Opus 1", 1, 2), Resources.formatRowMoveRefused("Zed", true), Resources.formatRowMoved("Marketing", 2, 2),
         Resources.formatRowMoveRefused(infra, false)]);
     });
 
@@ -2366,7 +2382,8 @@ describe("ProjectsViewComponent", () => {
       }
       expect(nestedBelow.classList).toContain("nol-teamrun-selected");
       if (forcedColors === "none")
-        expect(colors).toEqual([AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected")]);
+        expect(colors)
+          .toEqual([AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected")]);
     });
 
     it("stands a project's Show more the tabs' gap below its last shown chat", async () => {
@@ -2428,7 +2445,8 @@ describe("ProjectsViewComponent", () => {
           step(Resources.chatsTitle, header(Resources.projectsViewTitle))];
 
         expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-        expect([rows.every(t => t > 0), element().querySelector(".nol-teamrun-organization-row, .nol-teamrun-project-row, .nol-teamrun-conversation-row")]).toEqual([true, null]);
+        expect([rows.every(t => t > 0), element().querySelector(".nol-teamrun-organization-row, .nol-teamrun-project-row, .nol-teamrun-conversation-row")])
+          .toEqual([true, null]);
         for (const gap of [...expanded, ...collapsed])
           AppearanceFixture.expectPixels(gap, actionGap);
         for (const distance of [...expandedSteps, ...collapsedSteps])
@@ -3005,7 +3023,8 @@ describe("ProjectsViewComponent", () => {
       const levels = [...element().querySelectorAll(".nol-teamrun-organization-list [role='treeitem']")].map(t => t.getAttribute("aria-level"));
 
       expect(headers()).toEqual([Resources.organizationsTitle, Resources.projectsViewTitle, Resources.chatsTitle]);
-      expect(names()).toEqual([organization.name, "Grok", "Opus 1", "Marketing", "DevOps", "Sol", "Agy", "Builder", "DevOps \u203a Infra", "Mia", "Labs", "Research", "Nova"]);
+      expect(names())
+        .toEqual([organization.name, "Grok", "Opus 1", "Marketing", "DevOps", "Sol", "Agy", "Builder", "DevOps \u203a Infra", "Mia", "Labs", "Research", "Nova"]);
       expect(levels).toEqual(["1", "2", "2", "2", "2", "3", "3", "3", "2", "3", "1", "2", "3"]);
       expect(chats()).toEqual([scratch.title]);
       expect(/no department/iu.test(element().querySelector(".nol-teamrun-organization-list")?.textContent ?? "")).toBe(false);
@@ -3023,7 +3042,8 @@ describe("ProjectsViewComponent", () => {
       const rows = texts(`${list} .nol-teamrun-organization-name, ${list} .nol-teamrun-teammate-name, ${list} .nol-teamrun-conversation-title`);
       const levels = [...element().querySelectorAll(`${list} [role='treeitem']`)].map(t => t.getAttribute("aria-level"));
 
-      expect(rows).toEqual([organization.name, "Grok", "Grok review", "Grok plan", "Opus 1", "Marketing", "Launch", "DevOps", "Sol", "Agy", "Agy fix", "Builder", "Ops sync",
+      expect(rows)
+        .toEqual([organization.name, "Grok", "Grok review", "Grok plan", "Opus 1", "Marketing", "Launch", "DevOps", "Sol", "Agy", "Agy fix", "Builder", "Ops sync",
         infra, "Mia", "Labs", "Research", "Nova"]);
       expect(levels).toEqual(["1", "2", "3", "3", "2", "2", "3", "2", "3", "3", "4", "3", "3", "2", "3", "1", "2", "3"]);
       expect([chats(), texts(".nol-teamrun-project-list .nol-teamrun-conversation-title")]).toEqual([[scratch.title], [SampleData.conversation.title]]);
@@ -3039,7 +3059,8 @@ describe("ProjectsViewComponent", () => {
       await dropFinished();
       await settle();
 
-      expect([opened(), context.count(MethodName.ChatMove), context.count(MethodName.TeammatePlace)]).toEqual([[`${Resources.conversationDocumentName} g1`], 0, 0]);
+      expect([opened(), context.count(MethodName.ChatMove), context.count(MethodName.TeammatePlace)])
+        .toEqual([[`${Resources.conversationDocumentName} g1`], 0, 0]);
       expect(names().slice(0, 3)).toEqual([organization.name, "Grok", "Opus 1"]);
     });
 
@@ -3102,7 +3123,8 @@ describe("ProjectsViewComponent", () => {
 
       expect(icon.getBoundingClientRect().right).toBeLessThanOrEqual(name.getBoundingClientRect().left);
       AppearanceFixture.expectPixels(middle(icon), middle(name));
-      expect([getComputedStyle(icon).color, organizationRow("Marketing").querySelector("nol-teamrun-organization-type-icon .material-symbols-rounded")]).toEqual([getComputedStyle(probe).color, null]);
+      expect([getComputedStyle(icon).color, organizationRow("Marketing").querySelector("nol-teamrun-organization-type-icon .material-symbols-rounded")])
+        .toEqual([getComputedStyle(probe).color, null]);
       probe.remove();
     });
 
@@ -3115,7 +3137,8 @@ describe("ProjectsViewComponent", () => {
         [SampleData.departmentType], labs.departments, []).toJson());
       await Wait.until(() => expect(names().includes("Nova")).toBe(false));
 
-      expect([before, names().slice(-2), context.requests.filter(t => t.method.toLowerCase().includes("delete"))]).toEqual([["Labs", "Research", "Nova"], ["Labs", "Research"], []]);
+      expect([before, names().slice(-2), context.requests.filter(t => t.method.toLowerCase().includes("delete"))])
+        .toEqual([["Labs", "Research", "Nova"], ["Labs", "Research"], []]);
     });
 
     it("collapses the group from its title, saving it", async () => {
@@ -3149,7 +3172,8 @@ describe("ProjectsViewComponent", () => {
       await Wait.until(() => expect(context.count(MethodName.OrganizationChatOpen)).toBe(1));
       await settle();
 
-      expect([opened(), context.lines.filter(t => t === Resources.formatOrganizationChatNotOpened("RuntimeRequestException: No chat."))]).toEqual([[], [Resources.formatOrganizationChatNotOpened("RuntimeRequestException: No chat.")]]);
+      expect([opened(), context.lines.filter(t => t === Resources.formatOrganizationChatNotOpened("RuntimeRequestException: No chat."))])
+        .toEqual([[], [Resources.formatOrganizationChatNotOpened("RuntimeRequestException: No chat.")]]);
     });
 
     it("lists a teammate placed in two organizations under each, and opens from each row that organization's own Organization chat for it", async () => {
@@ -3211,7 +3235,8 @@ describe("ProjectsViewComponent", () => {
       await settle();
       probe.remove();
 
-      expect([before, shown, store.organizationInView(), organizationRow(organization.name).getAttribute("aria-selected")]).toEqual([["false", "false", "true", "false"],
+      expect([before, shown, store.organizationInView(), organizationRow(organization.name).getAttribute("aria-selected")])
+        .toEqual([["false", "false", "true", "false"],
         ["true", "false", "false", "false", true, true], null, "false"]);
     });
 
@@ -3305,7 +3330,8 @@ describe("ProjectsViewComponent", () => {
       await settle();
       await answerDialog("nol-teamrun-rename-dialog .nol-teamrun-save");
       await Wait.until(() => expect(creates()).toEqual([new OrganizationCreateParams("Studio", null)]));
-      context.emit(EventName.OrganizationChanged, new Organization("studio", "Studio", null, 2, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson());
+      context
+        .emit(EventName.OrganizationChanged, new Organization("studio", "Studio", null, 2, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson());
       await settle();
 
       expect([add.getAttribute("aria-label"), add.hasAttribute("nolsectionheaderaction")]).toEqual([Resources.newOrganizationTitle, true]);
@@ -3402,10 +3428,12 @@ describe("ProjectsViewComponent", () => {
       await choose(organizationRow(organization.name), Resources.clearOrganizationFolderLabel);
       await Wait.until(() => expect(updates()).toHaveLength(3));
 
-      expect(before).toEqual([[Resources.openOrganizationLabel, Resources.renameConversationLabel, Resources.setOrganizationFolderLabel, Resources.organizationDeleteLabel],
+      expect(before)
+        .toEqual([[Resources.openOrganizationLabel, Resources.renameConversationLabel, Resources.setOrganizationFolderLabel, Resources.organizationDeleteLabel],
         organization.name]);
       expect(unchosen).toEqual([1, 0]);
-      expect(after).toEqual([[Resources.openOrganizationLabel, Resources.renameConversationLabel, Resources.changeOrganizationFolderLabel, Resources.clearOrganizationFolderLabel,
+      expect(after)
+        .toEqual([[Resources.openOrganizationLabel, Resources.renameConversationLabel, Resources.changeOrganizationFolderLabel, Resources.clearOrganizationFolderLabel,
         Resources.organizationDeleteLabel], "D:/studio"]);
       expect(updates()).toEqual([new OrganizationUpdateParams(organization.id, undefined, "D:/studio"),
         new OrganizationUpdateParams(organization.id, undefined, "E:/other"), new OrganizationUpdateParams(organization.id, undefined, null)]);
@@ -3442,7 +3470,8 @@ describe("ProjectsViewComponent", () => {
       context.emit(EventName.OrganizationRemoved, new OrganizationIdParams(organization.id).toJson());
       await settle();
       const emptied = [headers().includes(Resources.organizationsTitle), names()];
-      context.emit(EventName.OrganizationChanged, new Organization("studio", "Studio", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson());
+      context
+        .emit(EventName.OrganizationChanged, new Organization("studio", "Studio", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson());
       await Wait.until(() => expect(names()).toEqual(["Studio"]));
 
       expect([names().includes(labs.name), lastMenu])

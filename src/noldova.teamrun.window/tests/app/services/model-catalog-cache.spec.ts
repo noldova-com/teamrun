@@ -55,7 +55,8 @@ describe("ModelCatalogCache", () => {
     const read = await Promise.all([cache.load("codex", "a"), cache.load("claude", "a")]);
     const again = await cache.load("codex", "a");
 
-    expect([held, read.map(t => t.models[0]?.id), again.models[0]?.id, fetchModels.mock.calls.length]).toEqual(["codex-1", ["codex-3", "claude-4"], "codex-3", 4]);
+    expect([held, read.map(t => t.models[0]?.id), again.models[0]?.id, fetchModels.mock.calls.length])
+      .toEqual(["codex-1", ["codex-3", "claude-4"], "codex-3", 4]);
   });
 
   it("asks again rather than joining a read that was out when the lists expired, and keeps the new answer when the old one comes after it", async () => {
@@ -77,7 +78,8 @@ describe("ModelCatalogCache", () => {
   });
 
   it("keeps a list for each folder apart, and asks for it with its folder", async () => {
-    const fetchModels = vi.fn((_kind: string, _providerId: string | null, _refresh: boolean, _workingDirectory: string | null) => Promise.resolve(new ProviderModelList([], null)));
+    const fetchModels = vi
+      .fn((_kind: string, _providerId: string | null, _refresh: boolean, _workingDirectory: string | null) => Promise.resolve(new ProviderModelList([], null)));
     const cache = new ModelCatalogCache(fetchModels, () => 0);
 
     await cache.load("codex", "a", false, "/one");

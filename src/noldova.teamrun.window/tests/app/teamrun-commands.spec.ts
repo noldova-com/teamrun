@@ -118,7 +118,8 @@ describe("TeamRun's commands", () => {
     await expect(newConversation.runAsync(null)).resolves.toBeNull();
 
     expect(context.parametersOf(MethodName.ChatCreate)).toEqual({ projectId: "p1", title: null, teammateId: null });
-    expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c9", title: created.title, options: { preview: true, breadcrumb: ["repo"] } }]);
+    expect(context.openedDocuments)
+      .toEqual([{ name: "teamrun.conversation", instance: "c9", title: created.title, options: { preview: true, breadcrumb: ["repo"] } }]);
     expect(context.keptDocuments).toEqual([{ name: "teamrun.conversation", instance: "c9" }]);
   });
 
@@ -325,7 +326,8 @@ describe("TeamRun's commands", () => {
     const open = command(Resources.openChatPageCommand);
     await store.conversationInView("c1");
     const held = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === older.id ? held.promise : SampleData.page([], false, false).toJson());
+    context
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === older.id ? held.promise : SampleData.page([], false, false).toJson());
 
     const selected = store.conversationInView(older.id);
     await open.runAsync(null);

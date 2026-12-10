@@ -63,7 +63,8 @@ describe("ContextGaugeComponent", () => {
     expect([gauge.fullWidth(), getComputedStyle(part(fixture, "text")!).visibility, getComputedStyle(track).visibility, gauge.labelElement, meter.getAttribute("aria-label"),
       meter.getAttribute("aria-valuetext")]).toEqual([expect.closeTo(whole, 1), "hidden", "visible", part(fixture, "text"),
       "Context 86%. Ada's session holds 172,000 of 200,000 tokens. It compacts at 90%.", "Context 86%"]);
-    expect([meter.getBoundingClientRect().width, gauge.trackWidth()]).toEqual([expect.closeTo(track.getBoundingClientRect().width + inset * 2, 1), expect.closeTo(alone, 1)]);
+    expect([meter.getBoundingClientRect().width, gauge.trackWidth()])
+      .toEqual([expect.closeTo(track.getBoundingClientRect().width + inset * 2, 1), expect.closeTo(alone, 1)]);
     expect(alone).toBeCloseTo(meter.getBoundingClientRect().width, 1);
   });
 

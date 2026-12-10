@@ -121,8 +121,10 @@ describe("PageDocumentComponent", () => {
     const own = new URL(PagesWindow.addressOf(null));
 
     opened.emit(WebViewEventKind.State, { address: "https://cdn.jsdelivr.net/elsewhere", title: "", isLoading: true, canGoBack: true, canGoForward: false });
-    opened.emit(WebViewEventKind.State, { address: PagesWindow.addressOf(null), title: "Onboarding options", isLoading: false, canGoBack: true, canGoForward: false });
-    opened.emit(WebViewEventKind.State, { address: `${PagesWindow.addressOf(null)}#costs`, title: "Onboarding options", isLoading: false, canGoBack: true, canGoForward: false });
+    opened
+      .emit(WebViewEventKind.State, { address: PagesWindow.addressOf(null), title: "Onboarding options", isLoading: false, canGoBack: true, canGoForward: false });
+    opened
+      .emit(WebViewEventKind.State, { address: `${PagesWindow.addressOf(null)}#costs`, title: "Onboarding options", isLoading: false, canGoBack: true, canGoForward: false });
     opened.emit(WebViewEventKind.State, { address: `${own.origin}${own.pathname}?tab=costs`, title: "Onboarding options", isLoading: false, canGoBack: true,
       canGoForward: false });
     opened.emit(WebViewEventKind.State, { address: `${own.origin}/pages/other`, title: "", isLoading: true, canGoBack: true, canGoForward: false });

@@ -179,7 +179,8 @@ describe("ImageViewerService", () => {
     context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("chart.png", "image/png", 4, pixels()).toJson());
     expect(await viewer.readAsync(written)).toBe(`data:image/png;base64,${pixels()}`);
     expect(await viewer.readAsync(ViewedImage.written("c1", "m4", "D:/work/app/chart.png"))).toBe(`data:image/png;base64,${pixels()}`);
-    expect(WrittenImageReadParams.fromJson(context.parametersOf(MethodName.WrittenImageRead)!)).toEqual(new WrittenImageReadParams("c1", "m4", "D:/work/app/chart.png"));
+    expect(WrittenImageReadParams.fromJson(context.parametersOf(MethodName.WrittenImageRead)!))
+      .toEqual(new WrittenImageReadParams("c1", "m4", "D:/work/app/chart.png"));
     expect(context.count(MethodName.WrittenImageRead)).toBe(2);
     expect([context.count(MethodName.AttachmentRead), context.count(MethodName.AttachmentShare)]).toEqual([0, 0]);
   });

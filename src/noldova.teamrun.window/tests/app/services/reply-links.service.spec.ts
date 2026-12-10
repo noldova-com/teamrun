@@ -57,7 +57,8 @@ describe("ReplyLinksService", () => {
     links.openLink(`${Resources.chatLinkPrefix}c1`, LinkGesture.Plain);
     links.openLink(`${Resources.chatLinkPrefix}missing`, LinkGesture.Plain);
 
-    expect([context.links, context.openedDocuments.map(t => [t.name, t.instance])]).toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
+    expect([context.links, context.openedDocuments.map(t => [t.name, t.instance])])
+      .toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
   });
 
   it("shows a chat's page in the browser under the chat's project", async () => {

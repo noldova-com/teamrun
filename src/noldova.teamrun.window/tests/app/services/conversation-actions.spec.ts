@@ -80,7 +80,8 @@ describe("ConversationActions", () => {
   });
 
   it("names a folder by its last part on either separator, keeping a folder with none", () => {
-    expect(["D:\\docs\\notes", "/home/ann/notes", "/home/ann/", "notes"].map(t => ConversationActions.folderNameOf(t))).toEqual(["notes", "notes", "/home/ann/", "notes"]);
+    expect(["D:\\docs\\notes", "/home/ann/notes", "/home/ann/", "notes"].map(t => ConversationActions.folderNameOf(t)))
+      .toEqual(["notes", "notes", "/home/ann/", "notes"]);
   });
 
   it("opens a chat as a preview document with its place, or kept when asked, marking it as the chat being opened", () => {

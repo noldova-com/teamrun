@@ -91,7 +91,8 @@ describe("OrganizationCardComponent", () => {
     const confirmed = await part.confirmAsync(".remove-from-organization");
     await Wait.until(() => expect(part.context.count(MethodName.TeammatePlace)).toBe(1));
 
-    expect([label, confirmed, part.context.parametersOf(MethodName.TeammatePlace)]).toEqual(["Remove Alice from the organization", ["Remove teammate", "Remove"],
+    expect([label, confirmed, part.context.parametersOf(MethodName.TeammatePlace)])
+      .toEqual(["Remove Alice from the organization", ["Remove teammate", "Remove"],
       { organizationId: "my-organization", teammateId: "alice", parent: null, order: Number.MAX_SAFE_INTEGER }]);
   });
 

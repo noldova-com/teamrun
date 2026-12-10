@@ -65,7 +65,8 @@ describe("OrganizationUnitEditorComponent", () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect([store.loaded(), store.teammates().length]).toEqual([true, 3]));
     fixture = TestBed.createComponent(OrganizationUnitEditorComponent);
-    fixture.componentRef.setInput("node", Required.of(OrganizationNode.walk(OrganizationNode.treeOf(organization, store.teammates())).find(t => t.department?.id === departmentId)));
+    fixture.componentRef
+      .setInput("node", Required.of(OrganizationNode.walk(OrganizationNode.treeOf(organization, store.teammates())).find(t => t.department?.id === departmentId)));
     fixture.componentInstance.closed.subscribe(() => closes++);
     element().style.width = "22rem";
     fixture.autoDetectChanges();

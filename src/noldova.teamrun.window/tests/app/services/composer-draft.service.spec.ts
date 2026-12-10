@@ -102,7 +102,8 @@ describe("ComposerDraftService", () => {
     expect(context.count(MethodName.AttachmentDiscard)).toBe(2);
     const first = saved()[0];
     const second = saved()[1];
-    expect(first?.attachments.map(t => [t.data, t.path])).toEqual([[null, "D:/data/attachments/drafts/notes.txt"], [null, "D:/data/attachments/drafts/more.txt"]]);
+    expect(first?.attachments.map(t => [t.data, t.path]))
+      .toEqual([[null, "D:/data/attachments/drafts/notes.txt"], [null, "D:/data/attachments/drafts/more.txt"]]);
     expect(second?.attachments.map(t => [t.data, t.path]))
       .toEqual([[null, "D:/data/attachments/drafts/c1/notes.txt"], [null, "D:/data/attachments/drafts/c1/more.txt"]]);
   });
@@ -154,7 +155,8 @@ describe("ComposerDraftService", () => {
     await Wait.until(() => expect(context.noticeText()).toBe(Resources.formatDraftNotSaved(Resources.attachmentLinkRefused)));
     expect(saved()).toEqual([]);
 
-    context.answer(MethodName.AttachmentPrepare, t => new MessageAttachment(AttachmentInput.fromJson(t).name, "text/plain", 1, "D:/data/attachments/drafts/notes.txt").toJson());
+    context
+      .answer(MethodName.AttachmentPrepare, t => new MessageAttachment(AttachmentInput.fromJson(t).name, "text/plain", 1, "D:/data/attachments/drafts/notes.txt").toJson());
     drafts.schedule(draft("Keep me", "c1", files));
     clock.advance(Resources.draftSaveInterval);
 
@@ -382,7 +384,8 @@ describe("ComposerDraftService", () => {
     drafts.onStale(t => refusedOver.push(t));
     context.disconnect(MethodName.DraftRead, "unreadable");
 
-    await expect(drafts.restore("c1")).rejects.toStrictEqual(new DraftUnreadableException("c1", new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
+    await expect(drafts.restore("c1"))
+      .rejects.toStrictEqual(new DraftUnreadableException("c1", new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
     drafts.schedule(draft("hello"));
     await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
     expect([context.noticeText(), saved(), context.count(MethodName.DraftRead), refusedOver]).toEqual([null, [], 2, []]);

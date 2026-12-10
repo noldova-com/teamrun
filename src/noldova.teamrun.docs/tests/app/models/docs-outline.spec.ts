@@ -33,7 +33,8 @@ describe("DocsOutline", () => {
   it("lists the page's second- and third-level headings in order, as sections and their subsections, and leaves out the rest", () => {
     const root = render(`${heading(2, "First")}${heading(3, "Inner part")}${heading(4, "Too deep")}<p class="nol-markdown-heading">Not a heading</p>${heading(2, "Second")}`);
 
-    expect(DocsOutline.read(root).map(t => [t.title, t.id, t.depth])).toEqual([["First", "first", 0], ["Inner part", "inner-part", 1], ["Second", "second", 0]]);
+    expect(DocsOutline.read(root).map(t => [t.title, t.id, t.depth]))
+      .toEqual([["First", "first", 0], ["Inner part", "inner-part", 1], ["Second", "second", 0]]);
     expect(DocsFixture.byText(root, "p", "Inner part").id).toBe("inner-part");
   });
 
