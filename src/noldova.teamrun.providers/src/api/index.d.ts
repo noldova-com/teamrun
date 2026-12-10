@@ -52,7 +52,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
-import type { MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
  * How a shell quotes its words and joins its commands.
@@ -3484,7 +3484,7 @@ export declare class Resources {
   public static readonly claudeKeylessServerToken: string;
   /**
    * The variable that tells Claude Code its host chooses the model provider, so the provider, endpoint and credential variables in the person's
-   * settings files can't send a model server's turn elsewhere; a model server's turn sets it.
+   * settings files can't send a model server's turn elsewhere; a model server's turn without a key sets it, as it also turns off every apiKeyHelper.
    */
   public static readonly claudeHostManagedVariable: string;
   /**
@@ -3495,6 +3495,11 @@ export declare class Resources {
   public static readonly claudeNoProxyVariables: readonly string[];
   /** The separator between the hosts of `claudeNoProxyVariables`. */
   public static readonly claudeNoProxySeparator: string;
+  /**
+   * The proxy and TLS variables a keyed model server's turn pins in its `settings.env` to the person's own value, from TeamRun's environment and the
+   * person's user settings, or empty, so a project's or local settings can't send its key through another proxy or trust another certificate.
+   */
+  public static readonly claudeKeyedNetworkVariables: readonly string[];
   /**
    * The variables a model server's turn sets empty, as unset: the switches and endpoints of Bedrock, Vertex, Foundry and Anthropic's cloud
    * offerings, their keys and tokens, custom headers, a sign-in token and a client certificate, so nothing inherited sends the turn to another
@@ -7633,6 +7638,12 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatClaudeTrustUnread(error: string): string;
+  /**
+   * Formats the log line for the `env` of the person's Claude user settings not read for a model server turn, which then goes on without it.
+   * @param error The reason.
+   * @returns The text.
+   */
+  public static formatClaudeUserEnvironmentUnread(error: string): string;
 
   /**
    * Formats the log line for an MCP server Claude couldn't set.
@@ -8934,9 +8945,22 @@ export declare class ClaudeKeyServer {
    * Reads the provider's key and, when it has one, starts listening the first time, then grants one process a new random token for that
    * provider's key and writes the token to an owner-only file; a failed read throws, and nothing is granted.
    * @param provider The provider whose key the process may read; `null` for none.
-   * @returns The grant, or `null` when there are no API keys, no provider or the provider has no key.
+   * @param vendor The vendor whose key the provider runs on now: `ApiKeyVendor.Anthropic`, or `ApiKeyVendor.ModelServer` for a provider with a
+   * server address; `null` for none.
+   * @returns The grant, or `null` when there are no API keys, no provider or vendor, or the provider has no key.
+   * @throws ServiceException when the provider's key is gone, of another vendor or unreadable.
    */
-  public issueAsync(provider: Provider | null): Promise<ClaudeKeyGrant | null>;
+  public issueAsync(provider: Provider | null, vendor: ApiKeyVendor | null): Promise<ClaudeKeyGrant | null>;
+
+  /**
+   * Reads the value of the provider's key in this process, for TeamRun's own requests to the provider's model server; it goes in no
+   * environment, argument or log.
+   * @param provider The provider.
+   * @param vendor The vendor whose key the provider runs on now.
+   * @returns The value, or `null` when there are no API keys or the provider has no key.
+   * @throws ServiceException when the provider's key is gone, of another vendor or unreadable.
+   */
+  public readAsync(provider: Provider, vendor: ApiKeyVendor): Promise<string | null>;
 
   /**
    * Drops the grant's token, so it reads nothing more, and removes its token folder; called when its process ends.
@@ -9049,6 +9073,16 @@ export declare class ClaudeCompactionReader {
    * entry; it rejects when the projects folder or the file can't be read, the entry isn't JSON with a message and content, or its content isn't text.
    */
   public static read(configDir: string, sessionId: string): Promise<string | null>;
+}
+
+/** Reads the `env` of the person's Claude Code user settings, which a keyed model server's turn keeps for its network variables. */
+export declare class ClaudeUserEnvironment {
+  /**
+   * Reads the string values of `env` in the profile's `settings.json`; a missing file or `env` gives none.
+   * @param profileFolder The provider's Claude Code profile folder.
+   * @throws ConfigurationUnreadableException When the file can't be read or isn't JSON with an object `env`.
+   */
+  public static readAsync(profileFolder: string): Promise<Readonly<Record<string, string>>>;
 }
 
 /**

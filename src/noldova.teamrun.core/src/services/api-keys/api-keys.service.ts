@@ -9,8 +9,8 @@
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ApiKey, type ApiKeyCreateParams, type ApiKeyIdParams, type ApiKeyRenameParams, ErrorCode, Event, EventName, type Provider,
-  type ProviderApiKeySetParams } from "@noldova/teamrun.protocol";
+import { ApiKey, type ApiKeyCreateParams, type ApiKeyIdParams, type ApiKeyRenameParams, type ApiKeyVendor, ErrorCode, Event, EventName, type Provider,
+  type ProviderApiKeySetParams, type ProviderKind } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
@@ -97,15 +97,24 @@ export class ApiKeysService implements IApiKeysService {
     if (!Object.isNull(params.apiKeyId)) {
       const stored = await this.store.requireAsync(params.apiKeyId);
       const descriptor = this.registry.get(provider.kind).descriptor;
-      if (descriptor.apiKeyVendor !== stored.key.vendor)
-        throw new ServiceException(ErrorCode.InvalidParams, Object.isNull(descriptor.apiKeyVendor) ? Resources.formatApiKeysUnsupported(descriptor.displayName)
-          : Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, descriptor.apiKeyVendor, stored.key.label), [stored.id]);
+      const vendor = descriptor.keyVendorOf(provider.serverAddress);
+      if (vendor !== stored.key.vendor)
+        throw new ServiceException(ErrorCode.InvalidParams, ApiKeysService.refusalOf(descriptor, provider, vendor, stored.key.label), [stored.id]);
+      if (provider.sendsUnencrypted)
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.serverKeyUnencrypted, [stored.id]);
     }
     return this.providers.setApiKeyAsync(provider.id, params.apiKeyId);
   }
 
   private publishChanged(): void {
     this.events.publish(new Event(EventName.ApiKeysChanged, null));
+  }
+
+  private static refusalOf(descriptor: ProviderKind, provider: Provider, vendor: ApiKeyVendor | null, label: string): string {
+    if (!Object.isNull(vendor))
+      return Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, vendor, label);
+    return Object.isNull(provider.serverAddress) ? Resources.formatApiKeysUnsupported(descriptor.displayName)
+      : Resources.formatServerKeysUnsupported(descriptor.displayName);
   }
 
   private static describe(error: unknown): string {

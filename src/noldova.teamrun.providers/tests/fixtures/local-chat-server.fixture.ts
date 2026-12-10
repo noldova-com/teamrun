@@ -20,7 +20,9 @@ export class LocalChatServer implements AsyncDisposable {
 
   public readonly bodies: Record<string, unknown>[] = [];
   public readonly facts: Map<string, string> = new Map();
+  public readonly authorizations: (string | null)[] = [];
   public models: readonly string[] = [LocalChatServer.MODEL];
+  public key: string | null = null;
   public movedTo: string | null = null;
 
   private constructor() {
@@ -78,6 +80,10 @@ export class LocalChatServer implements AsyncDisposable {
   private async answerAsync(request: IncomingMessage): Promise<[number, string, string]> {
     if (!Object.isNull(this.movedTo))
       return [307, "text/plain", "moved"];
+    const authorization = request.headers.authorization ?? null;
+    this.authorizations.push(authorization);
+    if (!Object.isNull(this.key) && authorization !== `Bearer ${this.key}`)
+      return [401, "application/json", JSON.stringify({ error: { message: "unauthorized" } })];
     if (request.url === "/v1/models")
       return [200, "application/json", JSON.stringify({ data: this.models.map(t => ({ id: t })) })];
     const fact = this.facts.get(`${String(request.method)} ${String(request.url)}`);

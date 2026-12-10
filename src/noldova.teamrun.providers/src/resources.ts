@@ -2509,6 +2509,8 @@ export class Resources {
   public static readonly claudeKeylessServerToken: string = "local";
   public static readonly claudeHostManagedVariable: string = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
   public static readonly claudeNoProxyVariables: readonly string[] = ["NO_PROXY", "no_proxy"];
+  public static readonly claudeKeyedNetworkVariables: readonly string[] = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NODE_EXTRA_CA_CERTS",
+    "NODE_TLS_REJECT_UNAUTHORIZED"];
   public static readonly claudeNoProxySeparator: string = ",";
   public static readonly claudeServerClearedVariables: readonly string[] = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
     "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "ANTHROPIC_BEDROCK_BASE_URL",
@@ -3235,6 +3237,10 @@ export class Resources {
 
   public static formatClaudeTrustUnread(error: string): string {
     return `Claude's folder trust wasn't read, so this chat starts with only the person's user settings: ${error}`;
+  }
+
+  public static formatClaudeUserEnvironmentUnread(error: string): string {
+    return `The env of the person's Claude settings wasn't read, so this model server turn keeps only TeamRun's own environment: ${error}`;
   }
 
   public static formatClaudeServerNotSet(name: string, error: string): string {

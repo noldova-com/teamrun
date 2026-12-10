@@ -9,8 +9,8 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApiKeyStore, ApiKeysService } from "@noldova/teamrun.core";
-import { ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, ErrorCode, EventName, ProviderApiKeySetParams, ProviderCreateParams }
-  from "@noldova/teamrun.protocol";
+import { ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, ErrorCode, EventName, ProviderApiKeySetParams, ProviderCreateParams,
+  ProviderUpdateParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -65,8 +65,8 @@ export class ApiKeysServiceTests {
     const chosen = await keys.setProviderKeyAsync(new ProviderApiKeySetParams(keyed.id, key.id));
 
     Assert.areEqual(key.id, chosen.apiKeyId);
-    Assert.areEqual(ApiKeysServiceTests.value, await ApiKeysServiceTests.store(host).readAsync(chosen));
-    Assert.isNull(await ApiKeysServiceTests.store(host).readAsync(other));
+    Assert.areEqual(ApiKeysServiceTests.value, await ApiKeysServiceTests.store(host).readAsync(chosen, ApiKeyVendor.Anthropic));
+    Assert.isNull(await ApiKeysServiceTests.store(host).readAsync(other, ApiKeyVendor.Anthropic));
     Assert.areEqual(JSON.stringify(["Work", null, null]), JSON.stringify(await Promise.all([chosen, other, chosen.withApiKey("gone")]
       .map(t => ApiKeysServiceTests.store(host).readLabelAsync(t)))));
     Assert.isNull((await keys.setProviderKeyAsync(new ProviderApiKeySetParams(keyed.id, null))).apiKeyId);
@@ -94,6 +94,61 @@ export class ApiKeysServiceTests {
       [ErrorCode.InvalidParams, "Fake provider doesn't run on an API key TeamRun keeps."],
       [ErrorCode.NotFound, "The provider \"gone\" does not exist."],
       [ErrorCode.NotFound, "There's no API key gone."]
+    ]), JSON.stringify(refusals.map(t => [t.info.name, t.info.message])));
+  }
+
+  @TestMethod
+  public async sendsAModelServerKeyOnlyToAnHttpsAddressOrOneOnThisComputer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const keys = ApiKeysServiceTests.keyed(host);
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, ApiKeyVendor.Anthropic, true, true));
+    host.secrets.values.set(ApiKeysServiceTests.home, ApiKeysServiceTests.value);
+    const server = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.ModelServer, "Studio", ApiKeysServiceTests.home));
+    const near = await host.providers.createAsync(new ProviderCreateParams("served", "Near", null, "http://localhost:1234"));
+    const secure = await host.providers.createAsync(new ProviderCreateParams("served", "Secure", null, "https://models.example.com"));
+    const remote = await host.providers.createAsync(new ProviderCreateParams("served", "Remote", null, "http://192.168.1.20:1234"));
+
+    const chosen = [await keys.setProviderKeyAsync(new ProviderApiKeySetParams(near.id, server.id)),
+      await keys.setProviderKeyAsync(new ProviderApiKeySetParams(secure.id, server.id))];
+    const refused = await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(remote.id, server.id)), ServiceException);
+    const moved = await Assert.throwsAsync(() => host.providers.updateAsync(new ProviderUpdateParams(near.id, "Near", near.profileDir, null, null,
+      "http://192.168.1.20:1234")), ServiceException);
+    const kept = await host.providers.updateAsync(new ProviderUpdateParams(secure.id, "Secure", secure.profileDir, null, null, "http://127.0.0.1:8080"));
+    const keyless = await host.providers.updateAsync(new ProviderUpdateParams(remote.id, "Remote", remote.profileDir, null, null, "http://192.168.1.21:1234"));
+
+    Assert.areEqual(JSON.stringify([server.id, server.id]), JSON.stringify(chosen.map(t => t.apiKeyId)));
+    const message = "A model server key goes only to an https:// address or one on this computer, so it never crosses the network in the clear; "
+      + "use https:// or no key.";
+    Assert.areEqual(JSON.stringify([[ErrorCode.InvalidParams, message], [ErrorCode.InvalidParams, message]]),
+      JSON.stringify([refused, moved].map(t => [t.info.name, t.info.message])));
+    Assert.areEqual(JSON.stringify(["http://localhost:1234", server.id, "http://127.0.0.1:8080", "http://192.168.1.21:1234", null]),
+      JSON.stringify([(await host.providers.findAsync(near.id))?.serverAddress, kept.apiKeyId, kept.serverAddress, keyless.serverAddress, keyless.apiKeyId]));
+  }
+
+  @TestMethod
+  public async givesAProviderWithAServerAddressOnlyAModelServerKeyAndRefusesItForAKindThatSendsNoneToItsServer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const keys = ApiKeysServiceTests.keyed(host);
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, ApiKeyVendor.Anthropic, true, true));
+    host.registry.register(new FakeProviderAdapter("keyless", false, false, null, null, false, null, false, false, ApiKeyVendor.OpenAI, true));
+    host.secrets.values.set(ApiKeysServiceTests.home, ApiKeysServiceTests.value);
+    const server = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.ModelServer, "Studio", ApiKeysServiceTests.home));
+    const anthropic = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
+    const served = await host.providers.createAsync(new ProviderCreateParams("served", "Studio", null, "http://127.0.0.1:1234"));
+    const keylessServed = await host.providers.createAsync(new ProviderCreateParams("keyless", "Local", null, "http://127.0.0.1:1234"));
+
+    const chosen = await keys.setProviderKeyAsync(new ProviderApiKeySetParams(served.id, server.id));
+    const refusals = [
+      await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(served.id, anthropic.id)), ServiceException),
+      await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(keylessServed.id, server.id)), ServiceException),
+      await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(chosen, ApiKeyVendor.Anthropic), ServiceException)
+    ];
+
+    Assert.areEqual(ApiKeysServiceTests.value, await ApiKeysServiceTests.store(host).readAsync(chosen, ApiKeyVendor.ModelServer));
+    Assert.areEqual(JSON.stringify([
+      [ErrorCode.InvalidParams, "Fake provider runs on model server API keys, and Work isn't one."],
+      [ErrorCode.InvalidParams, "Fake provider sends no API key to a model server."],
+      [ErrorCode.InvalidParams, "The API key Studio is a model server key, and this provider runs on an Anthropic key. Choose another key for it in Settings."]
     ]), JSON.stringify(refusals.map(t => [t.info.name, t.info.message])));
   }
 
@@ -133,13 +188,15 @@ export class ApiKeysServiceTests {
     const provider = await host.providers.createAsync(new ProviderCreateParams("keyed", "Work", null));
 
     const failures = [
-      await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(provider.withApiKey("gone")), ServiceException),
-      await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(provider.withApiKey(unsaved.id)), ServiceException)
+      await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(provider.withApiKey("gone"), ApiKeyVendor.Anthropic), ServiceException),
+      await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(provider.withApiKey(unsaved.id), ApiKeyVendor.Anthropic), ServiceException)
     ];
     host.secrets.refusal = "The keyring is locked.";
-    failures.push(await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(provider.withApiKey(work.id)), ServiceException));
+    failures.push(await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(provider.withApiKey(work.id), ApiKeyVendor.Anthropic),
+      ServiceException));
     host.secrets.refusesWithText = true;
-    failures.push(await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(provider.withApiKey(work.id)), ServiceException));
+    failures.push(await Assert.throwsAsync(() => ApiKeysServiceTests.store(host).readAsync(provider.withApiKey(work.id), ApiKeyVendor.Anthropic),
+      ServiceException));
 
     Assert.areEqual(JSON.stringify([
       [ErrorCode.NotFound, "There's no API key gone."],

@@ -147,6 +147,8 @@ export class ProvidersService implements IProvidersService {
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
       const pathed = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
       const provider = Object.isNull(params.serverAddress) ? pathed : pathed.withServerAddress(serverAddress);
+      if (!Object.isNull(provider.apiKeyId) && provider.sendsUnencrypted && provider.serverAddress !== current.serverAddress)
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.serverKeyUnencrypted, [current.id]);
       if (provider.profileDir !== current.profileDir || provider.serverAddress !== current.serverAddress)
         await this.chats.resetProviderSessionsAsync(provider.id, transaction);
       if (provider.profileDir !== current.profileDir)

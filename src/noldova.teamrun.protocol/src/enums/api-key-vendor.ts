@@ -9,5 +9,6 @@
 export enum ApiKeyVendor {
   Anthropic = "Anthropic",
   OpenAI = "OpenAI",
-  Google = "Google"
+  Google = "Google",
+  ModelServer = "ModelServer"
 }

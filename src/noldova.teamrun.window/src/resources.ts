@@ -1002,7 +1002,11 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google", [ApiKeyVendor.ModelServer]: "Model server"
+  };
+  public static readonly apiKeyVendorKeys: Readonly<Record<ApiKeyVendor, string>> = {
+    [ApiKeyVendor.Anthropic]: "Anthropic keys", [ApiKeyVendor.OpenAI]: "OpenAI keys", [ApiKeyVendor.Google]: "Google keys",
+    [ApiKeyVendor.ModelServer]: "model server keys"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -1778,6 +1782,8 @@ export class Resources {
   ]);
   public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
   public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";
+  public static readonly unencryptedServerKeyRefusal: string =
+    "A model server key goes only to an https:// address or one on this computer, so it never crosses the network in the clear; use https:// or no key.";
   public static readonly binaryPathHint: string = "Leave it empty to run TeamRun's own copy, or a compatible server on PATH when TeamRun hasn't installed one.";
   public static readonly checkProviderLabel: string = "Check again";
   public static readonly editProviderMenuLabel: string = "Edit…";
@@ -3124,8 +3130,8 @@ export class Resources {
     return `The API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendor: string): string {
-    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  public static formatProviderApiKeyHint(keys: string): string {
+    return `An API key replaces the provider's own sign-in. Add ${keys} under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null): string {

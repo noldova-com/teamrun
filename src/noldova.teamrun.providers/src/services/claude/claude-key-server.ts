@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
-import type { Provider } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { ClaudeKeyGrant } from "../../models/claude-key-grant.js";
@@ -36,16 +36,20 @@ export class ClaudeKeyServer {
     });
   }
 
-  public async issueAsync(provider: Provider | null): Promise<ClaudeKeyGrant | null> {
+  public async issueAsync(provider: Provider | null, vendor: ApiKeyVendor | null): Promise<ClaudeKeyGrant | null> {
     const apiKeys = this.apiKeys;
-    if (Object.isNull(provider) || Object.isNull(apiKeys) || Object.isNull(await apiKeys.readAsync(provider)))
+    if (Object.isNull(provider) || Object.isNull(vendor) || Object.isNull(apiKeys) || Object.isNull(await apiKeys.readAsync(provider, vendor)))
       return null;
     const port = await this.listenAsync();
     const token = randomBytes(Resources.claudeKeyTokenBytes).toString(Resources.hexEncoding);
     const tokenFile = join(await mkdtemp(join(this.folder, Resources.claudeKeyFolderPrefix)), Resources.claudeKeyTokenFile);
     await writeFile(tokenFile, token, { flag: Resources.newFileFlag, mode: Resources.ownerOnlyFileMode });
-    this.readers.set(token, () => apiKeys.readAsync(provider));
+    this.readers.set(token, () => apiKeys.readAsync(provider, vendor));
     return new ClaudeKeyGrant(port, token, tokenFile);
+  }
+
+  public readAsync(provider: Provider, vendor: ApiKeyVendor): Promise<string | null> {
+    return Object.isNull(this.apiKeys) ? Promise.resolve(null) : this.apiKeys.readAsync(provider, vendor);
   }
 
   public async revokeAsync(grant: ClaudeKeyGrant | null): Promise<void> {

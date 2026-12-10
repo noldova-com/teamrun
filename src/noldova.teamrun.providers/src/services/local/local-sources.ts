@@ -12,6 +12,7 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
+import { LocalEndpoint } from "../../models/local-endpoint.js";
 import { ProcessCommand } from "../../models/process-command.js";
 import { GgufHeader } from "./gguf-header.js";
 import { LocalModel } from "./local-model.js";
@@ -49,7 +50,7 @@ export class LocalSources {
   }
 
   public async listAsync(address: string | null, signal: AbortSignal): Promise<readonly LocalModel[]> {
-    return Object.isNull(address) ? this.listManaged() : await LocalSources.listServerAsync(address, signal);
+    return Object.isNull(address) ? this.listManaged() : await LocalSources.listServerAsync(new LocalEndpoint(address, null), signal);
   }
 
   public listManaged(): readonly LocalModel[] {
@@ -79,37 +80,41 @@ export class LocalSources {
         throw new Error(Object.isNull(requested) ? LocalResources.noModels : LocalResources.formatModelMissing(requested));
       return model;
     }
-    const ids = await LocalSources.listIdsAsync(address, signal);
+    const endpoint = new LocalEndpoint(address, null);
+    const ids = await LocalSources.listIdsAsync(endpoint, signal);
     const id = Object.isNull(requested) ? ids.at(0) : ids.find(t => t === requested);
     if (Object.isUndefined(id))
       throw new Error(Object.isNull(requested) ? LocalResources.noModels : LocalResources.formatModelMissing(requested));
-    return await LocalSources.serverModelAsync(address, id, signal);
+    return await LocalSources.serverModelAsync(endpoint, id, signal);
   }
 
-  public static async listServerAsync(address: string, signal: AbortSignal): Promise<readonly LocalModel[]> {
-    const ids = (await LocalSources.listIdsAsync(address, signal)).slice(0, LocalResources.maxServerModels);
+  public static async listServerAsync(endpoint: LocalEndpoint, signal: AbortSignal): Promise<readonly LocalModel[]> {
+    const ids = (await LocalSources.listIdsAsync(endpoint, signal)).slice(0, LocalResources.maxServerModels);
     const models: LocalModel[] = [];
     for (let start = 0; start < ids.length; start += LocalResources.probeBatch) {
       const batch = ids.slice(start, start + LocalResources.probeBatch);
-      models.push(...await Promise.all(batch.map(t => LocalSources.serverModelAsync(address, t, signal))));
+      models.push(...await Promise.all(batch.map(t => LocalSources.serverModelAsync(endpoint, t, signal))));
     }
     return models;
   }
 
-  public static async listIdsAsync(address: string, signal: AbortSignal): Promise<readonly string[]> {
+  public static async listIdsAsync(endpoint: LocalEndpoint, signal: AbortSignal): Promise<readonly string[]> {
     const timed = AbortSignal.any([signal, AbortSignal.timeout(LocalResources.probeTimeout)]);
-    const response = await fetch(`${address}${LocalResources.modelsPath}`, { signal: timed, redirect: LocalResources.noRedirects })
+    const response = await fetch(`${endpoint.address}${LocalResources.modelsPath}`, { headers: endpoint.headers, signal: timed, redirect: LocalResources.noRedirects })
       .catch(LocalSources.unanswered);
+    if (!Object.isNull(response) && LocalResources.keyRefusedStatuses.includes(response.status))
+      throw new Error(Object.isNull(endpoint.key) ? LocalResources.formatServerWantsKey(endpoint.address)
+        : LocalResources.formatServerRefusedKey(endpoint.address));
     if (Object.isNull(response) || !response.ok) {
       signal.throwIfAborted();
-      throw new Error(LocalResources.formatServerDown(address));
+      throw new Error(LocalResources.formatServerDown(endpoint.address));
     }
     return JsonReader.fromValue(await response.json()).readObjectArray(LocalResources.dataField).map(t => t.readNonBlankString(LocalResources.idField));
   }
 
-  private static async serverModelAsync(address: string, id: string, signal: AbortSignal): Promise<LocalModel> {
-    const facts = await LocalModelFacts.readAsync(address, id, signal);
-    return new LocalModel(id, id, LocalResources.formatServerDescription(address), address, id, String.empty, null, facts);
+  private static async serverModelAsync(endpoint: LocalEndpoint, id: string, signal: AbortSignal): Promise<LocalModel> {
+    const facts = await LocalModelFacts.readAsync(endpoint, id, signal);
+    return new LocalModel(id, id, LocalResources.formatServerDescription(endpoint.address), endpoint.address, id, String.empty, null, facts);
   }
 
   private static unanswered(): null {

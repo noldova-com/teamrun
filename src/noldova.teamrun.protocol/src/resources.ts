@@ -464,6 +464,7 @@ export class Resources {
   public static readonly loopbackHostPattern: RegExp = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
   public static readonly versionSuffixPattern: RegExp = /\/v1$/u;
   public static readonly takesServerAddressField: string = "takesServerAddress";
+  public static readonly takesServerKeyField: string = "takesServerKey";
   public static readonly choosesServerPathField: string = "choosesServerPath";
   public static readonly reportsLimitsField: string = "reportsLimits";
   public static readonly carriesSessionsField: string = "carriesSessions";
@@ -832,7 +833,7 @@ export class Resources {
   public static readonly invalidSharedMcpSetting: string = "A teammate's setting is AsProvider, On or Off.";
   public static readonly invalidSharedMcpSecretReference: string = "A saved secret's reference is teamrun.mcpSecret followed by 32 lowercase hexadecimal digits.";
   public static readonly invalidApiKeyReference: string = "An API key's reference is teamrun.apiKey followed by 32 lowercase hexadecimal digits.";
-  public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic, OpenAI or Google.";
+  public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic, OpenAI, Google or ModelServer.";
   public static readonly duplicateSharedMcpSecret: string = "A shared MCP server keeps one saved secret per variable, each under its own reference.";
   public static readonly sharedMcpSecretOfUnnamedVariable: string = "A shared MCP server keeps a saved secret only for a variable it names.";
   public static readonly invalidSharedMcpSignInUrl: string = "A sign-in's address is an http or https address.";

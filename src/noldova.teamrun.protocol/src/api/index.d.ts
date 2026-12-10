@@ -3085,6 +3085,10 @@ export declare class Resources {
    */
   public static readonly takesServerAddressField: string;
   /**
+   * Name of a provider descriptor's flag that a provider of the kind can run on a key for its model server: `takesServerKey`.
+   */
+  public static readonly takesServerKeyField: string;
+  /**
    * Name of a provider descriptor's flag that a provider of the kind can name the server it runs: `choosesServerPath`.
    */
   public static readonly choosesServerPathField: string;
@@ -6889,6 +6893,10 @@ export declare class ProviderKind {
    * Whether a provider of the kind can name a model server by its address, in `Provider.serverAddress`.
    */
   public readonly takesServerAddress: boolean;
+  /**
+   * Whether a provider of the kind with a `Provider.serverAddress` can run on a saved key of `ApiKeyVendor.ModelServer` for that server.
+   */
+  public readonly takesServerKey: boolean;
 
   /**
    * The vendor whose API key the kind's tool can run on, such as `Anthropic` for Claude, or `null` when it takes none.
@@ -6923,6 +6931,7 @@ export declare class ProviderKind {
    * @param sessionsChecked Whether `carriesSessions` was checked rather than assumed; `false` by default.
    * @param apiKeyVendor The vendor whose API key the kind's tool can run on; `null` by default.
    * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
+   * @param takesServerKey Whether a provider of the kind with a server address can run on a model server key; `false` by default.
    * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
    * `apiKeyVendor` isn't an `ApiKeyVendor`.
    */
@@ -6946,7 +6955,8 @@ export declare class ProviderKind {
     carriesSessions?: boolean,
     sessionsChecked?: boolean,
     apiKeyVendor?: ApiKeyVendor | null,
-    takesServerAddress?: boolean);
+    takesServerAddress?: boolean,
+    takesServerKey?: boolean);
 
   /**
    * `true` when a reply can continue an earlier native session: from the Resume cell when the kind has `abilities`, where only can't and
@@ -6982,11 +6992,18 @@ export declare class ProviderKind {
   public reasonAgainst(ability: ProviderAbility): string | null;
 
   /**
+   * Says which vendor's saved key a provider of the kind can run on.
+   * @param serverAddress The provider's `serverAddress`, or `null` when it has none.
+   * @returns `apiKeyVendor` without a server address; with one, `ApiKeyVendor.ModelServer` when `takesServerKey` is `true`, else `null`.
+   */
+  public keyVendorOf(serverAddress: string | null): ApiKeyVendor | null;
+
+  /**
    * Reads a provider descriptor from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `displayName`, `supportsResume`,
    * `supportsSignInCheck`, and optionally `supportsFork`,
    * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `sessionsChecked` and
-   * `takesServerAddress` (each `false` when absent),
+   * `takesServerAddress` and `takesServerKey` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
    * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
    * and `apiKeyVendor` (each `null` when absent).
@@ -7002,7 +7019,7 @@ export declare class ProviderKind {
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
    * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`,
-   * `apiKeyVendor` and `takesServerAddress`.
+   * `apiKeyVendor`, `takesServerAddress` and `takesServerKey`.
    */
   public toJson(): JsonObject;
 }
@@ -7014,7 +7031,9 @@ export declare enum ApiKeyVendor {
   /** OpenAI. */
   OpenAI = "OpenAI",
   /** Google. */
-  Google = "Google"
+  Google = "Google",
+  /** A model server's own key, which a provider with a server address sends it. */
+  ModelServer = "ModelServer"
 }
 
 /**

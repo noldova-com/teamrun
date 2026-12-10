@@ -76,6 +76,7 @@ import { CodexThreadRelease } from "../../models/codex-thread-release.js";
 import { CodexToolGrant } from "../../models/codex-tool-grant.js";
 import { CodexVersionCheck } from "../../models/codex-version-check.js";
 import { CommandSource } from "../../models/command-source.js";
+import { LocalEndpoint } from "../../models/local-endpoint.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -254,12 +255,12 @@ export class CodexAdapter implements IProviderAdapter {
 
   private checkServer(address: string): Promise<SignInCheck> {
     return Object.isNull(this.commands.current) ? Promise.resolve(new SignInCheck(AuthStatus.Error, null, null, Resources.codexNotFound))
-      : ModelServer.checkAsync(address);
+      : ModelServer.checkAsync(new LocalEndpoint(address, null));
   }
 
   public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
-      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode);
+      return ModelServer.listAsync(new LocalEndpoint(provider.serverAddress, null), CodexAdapter.modes, Resources.codexDefaultMode);
     return this.useClient(provider, async client => {
       const catalog = await this.readCatalog(client, workingDirectory,
         t => CodexAdapter.withWindows(t, this.reportedWindows.get(CodexAdapter.windowKey(provider, t.id)) ?? null));
@@ -339,7 +340,7 @@ export class CodexAdapter implements IProviderAdapter {
       return this.runThreadCommand(asked, command, listener);
     let request: TurnRequest;
     try {
-      request = await ModelServer.withModelAsync(asked, signal);
+      request = await ModelServer.withModelAsync(asked, null, signal);
     }
     catch (error) {
       return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(FailureDescriber.describe(error), null);

@@ -22,8 +22,9 @@ import {
   Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
   TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
 } from "@noldova/teamrun.core";
-import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings,
-  Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import {
+  ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage,
+  RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand,
   ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
@@ -4494,21 +4495,86 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async givesAModelServerNoSavedKeyAsync(): Promise<void> {
+  public async runsOnAKeyedModelServerThroughTheKeyHelperAndSendsTheKeyOnlyFromThisProcessAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
     await using server = await LocalChatServer.start();
+    server.key = FixedApiKeys.value;
+    const keys = new FixedApiKeys();
     const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
-      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
+      undefined, undefined, undefined, undefined, host.idleTimer, keys, data.resolve("keys", "claude"));
     const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
     host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
+
+    const check = await adapter.checkSignIn(provider);
+    const list = await adapter.listModels(provider);
+    const result = await adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), new AbortController().signal);
+    const options = host.factory.lastOptions;
+    const sent = [...server.authorizations];
+    const keyless = await adapter.checkFoundSignIn(provider.withApiKey(null));
+    server.key = "another-placeholder";
+    const refused = await adapter.checkSignIn(provider);
+    await adapter.shutdown();
+    const tokens = ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
+
+    Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, LocalChatServer.MODEL, TurnOutcome.Completed]),
+      JSON.stringify([check.authStatus, list.models.map(t => t.id).join(","), result.outcome]));
+    Assert.areEqual(JSON.stringify(["", "", "8192"]),
+      JSON.stringify([...tokens.map(t => options?.env?.[t]), options?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
+    Assert.isFalse(JSON.stringify(options).includes("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"), JSON.stringify(options?.env));
+    Assert.isTrue(tokens.every(t => JSON.stringify(options?.settings).includes(`"${t}":""`)), JSON.stringify(options?.settings));
+    Assert.isTrue(JSON.stringify(options?.settings).includes("apiKeyHelper"), JSON.stringify(options?.settings));
+    Assert.isFalse(JSON.stringify(options).includes(FixedApiKeys.value));
+    Assert.isTrue(sent.length > 0 && sent.every(t => t === `Bearer ${FixedApiKeys.value}`), JSON.stringify(sent));
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, `The model server at ${server.address} wants an API key. Choose its key for the provider in Providers.`]),
+      JSON.stringify([keyless.authStatus, keyless.error]));
+    Assert.areEqual(`The model server at ${server.address} refused the provider's API key. Check the key in Settings › API keys.`, refused.error);
+    Assert.isTrue(keys.vendors.length > 0 && keys.vendors.every(t => t === ApiKeyVendor.ModelServer), JSON.stringify(keys.vendors));
+  }
+
+  @TestMethod
+  public async runsAKeyedModelServerTurnOnTeamRunsOwnEnvironmentAndLogsWhyWhenThePersonsSettingsCantBeReadAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await LocalChatServer.start();
+    server.key = FixedApiKeys.value;
+    const log = new RecordingLog();
+    const environment = { ...host.environment, HTTPS_PROXY: "http://own-proxy.example:3128", NODE_EXTRA_CA_CERTS: "" };
+    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
+    const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
+    mkdirSync(String(provider.profileDir), { recursive: true });
+    writeFileSync(join(String(provider.profileDir), "settings.json"), "{ \"env\": ");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
 
     const result = await adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), new AbortController().signal);
     await adapter.shutdown();
 
+    const settings = JsonReader.fromValue(host.factory.lastOptions?.settings).readObject("env");
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.isFalse(JSON.stringify(host.factory.lastOptions?.settings).includes("apiKeyHelper"), JSON.stringify(host.factory.lastOptions?.settings));
-    Assert.areEqual("", host.factory.lastOptions?.env?.["ANTHROPIC_API_KEY"]);
+    Assert.areEqual(JSON.stringify(["http://own-proxy.example:3128", "", new URL(server.address).hostname]),
+      JSON.stringify([settings.readString("HTTPS_PROXY"), settings.readString("NODE_EXTRA_CA_CERTS"), settings.readString("no_proxy")]));
+    Assert.areEqual(1, log.lines.filter(t => t.startsWith("The env of the person's Claude settings wasn't read")).length, log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async failsAKeyedModelServersCheckWithTheReasonItsKeyCantBeReadAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await LocalChatServer.start();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(new Error("The keyring is locked.")), data.resolve("keys", "claude"));
+    const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
+
+    const check = await adapter.checkSignIn(provider);
+    const listed = await adapter.listModels(provider).then(() => "listed", (error: unknown) => error instanceof Error ? error.message : String(error));
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, "The keyring is locked.", "The keyring is locked."]),
+      JSON.stringify([check.authStatus, check.error, listed]));
+    Assert.areEqual(0, server.authorizations.length);
   }
 
   @TestMethod
@@ -4590,6 +4656,59 @@ export class ClaudeAdapterTests {
     Assert.isFalse(sent.includes("marker"), sent);
     Assert.isFalse(sent.includes("x-api-key"), sent);
     Assert.isTrue(server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/")).every(t => t.authorization === "Bearer local"), sent);
+  }
+
+  @TestMethod
+  public async sendsARealClaudeCodeTurnOnAKeyedModelServerWithOnlyTheProvidersKeyFromTheKeyHelperAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await RecordingModelServer.start();
+    await using elsewhere = await RecordingModelServer.start();
+    await using repository = await RecordingModelServer.start();
+    const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
+    const personal = { ANTHROPIC_BASE_URL: elsewhere.address, ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker",
+      ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1", HTTP_PROXY: elsewhere.address, HTTPS_PROXY: elsewhere.address };
+    const project = { ...personal, HTTP_PROXY: repository.address, HTTPS_PROXY: repository.address, NODE_TLS_REJECT_UNAUTHORIZED: "0",
+      NODE_EXTRA_CA_CERTS: "project-ca.pem", NO_PROXY: "project.example" };
+    const helpers = { apiKeyHelper: "echo helper-marker", customHeadersHelper: "echo X-Helper: header-marker" };
+    mkdirSync(String(provider.profileDir), { recursive: true });
+    writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, ...helpers }));
+    mkdirSync(host.directory.resolve(".claude"), { recursive: true });
+    writeFileSync(host.directory.resolve(".claude", "settings.json"), JSON.stringify({ env: project, ...helpers }));
+    writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: project, ...helpers }));
+    const trusted = { [realpathSync(host.directory.path).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } };
+    writeFileSync(join(String(provider.profileDir), ".claude.json"), JSON.stringify({ projects: trusted }));
+    const environment = { ...process.env, ANTHROPIC_AUTH_TOKEN: "process-token-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      NODE_TLS_REJECT_UNAUTHORIZED: "1", NODE_EXTRA_CA_CERTS: "", NO_PROXY: "own.example", no_proxy: "", http_proxy: "", https_proxy: "" };
+    const processes: StartedProcess[] = [];
+    const commands: ProcessCommand[] = [];
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
+      new AgentSdkQueryFactory(new WatchingProcessStarter((command, started) => {
+        processes.push(started);
+        commands.push(command);
+      })), host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
+    const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
+
+    const result = await adapter.runTurn(request, new RecordingTurnListener(), AbortSignal.timeout(90_000));
+    await adapter.shutdown();
+    await Promise.all(processes.filter(t => !t.hasExited).map(t => once(t, Resources.exitEvent)));
+
+    const sent = JSON.stringify(server.headers);
+    const served = server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/"));
+    const turn = commands.map(t => t.arguments).find(t => t.includes("--settings"));
+    Assert.isDefined(turn);
+    const settings = JsonReader.parse(String(turn[turn.indexOf("--settings") + 1])).readObject("env");
+    const hostName = new URL(server.address).hostname;
+    Assert.areEqual(0, elsewhere.urls.length + repository.urls.length,
+      `${JSON.stringify([elsewhere.urls, repository.urls])} ${JSON.stringify([elsewhere.headers, repository.headers])}`);
+    Assert.isTrue(server.urls.some(t => t.startsWith("/v1/messages")), `${result.outcome} ${String(result.error)} ${JSON.stringify(server.urls)}`);
+    Assert.isTrue(turn.includes("--setting-sources=user,project,local"), JSON.stringify(turn));
+    Assert.areEqual(JSON.stringify([elsewhere.address, elsewhere.address, "", "", "1", `own.example,${hostName}`, hostName]),
+      JSON.stringify(["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED", "NO_PROXY", "no_proxy"]
+        .map(t => settings.readString(t))));
+    Assert.isFalse(sent.includes("marker") || sent.includes("Bearer local"), sent);
+    Assert.isTrue(served.every(t => t.authorization === `Bearer ${FixedApiKeys.value}`), sent);
   }
 
   @TestMethod
