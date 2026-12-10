@@ -452,10 +452,14 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(sender) || sender.outside ? null : Resources.formatSenderToggleLabel(this.senderChat()?.title ?? null);
   });
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
+  protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasEarlierDetails);
+  protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isFolded())
       return [new MessageSlot(Resources.foldedSlot)];
-    return this.isPerson() ? this.ownBlocks() : this.replyBlocks();
+    if (this.isPerson())
+      return this.ownBlocks();
+    return this.isReadingRest() ? [new MessageSlot(Resources.readingRestSlot), ...this.replyBlocks()] : this.replyBlocks();
   });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null : this.copyTextOf(this.message()));
@@ -580,6 +584,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected clippedStateOf(sequences: readonly number[]): ToolCallOutputState {
     return this.clipped.stateOf(this.message().id, sequences);
+  }
+
+  protected retryRest(): void {
+    this.store.retryRest(this.message());
   }
 
   protected retryClipped(sequences: readonly number[]): void {

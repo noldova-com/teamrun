@@ -23,7 +23,7 @@ export class ChatPagesRemover implements IEventListener {
   }
 
   public onEvent(event: Event): void {
-    if (event.name !== EventName.ConversationDeleted)
+    if (event.name !== EventName.ChatDeleted)
       return;
     void this.removeAsync(ConversationIdParams.fromJson(event.payload).conversationId);
   }

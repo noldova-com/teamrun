@@ -18,7 +18,8 @@ export class TeamRunToolsTests {
     const tools = [...TeamRunTools.all.map(t => t.descriptor), TeamRunTools.openPanel, TeamRunTools.closePanel];
 
     Assert.areEqual(JSON.stringify([
-      ["teamrun_list_projects", reading], ["teamrun_list_chats", reading], ["teamrun_list_messages", reading], ["teamrun_list_approvals", reading],
+      ["teamrun_list_projects", reading], ["teamrun_list_chats", reading], ["teamrun_list_messages", reading], ["teamrun_read_content", reading], ["teamrun_read_cut", reading],
+      ["teamrun_list_approvals", reading],
       ["teamrun_list_providers", reading], ["teamrun_check_provider", { isReadOnly: false, isDestructive: false, isOpenWorld: true }],
       ["teamrun_list_teammates", reading], ["teamrun_open_panel", panel], ["teamrun_close_panel", panel]
     ]), JSON.stringify(tools.map(t => [t.name, t.hints])));

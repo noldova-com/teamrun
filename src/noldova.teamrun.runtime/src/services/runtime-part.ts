@@ -103,6 +103,7 @@ import { RuntimeToolSessions } from "./runtime-tool-sessions.js";
 import { OrganizationPlaceTool } from "./organization-place-tool.js";
 import { OrganizationReadTool } from "./organization-read-tool.js";
 import { ReportTool } from "./report-tool.js";
+import { ChatSettingsTool } from "./chat-settings-tool.js";
 import { SessionResetTool } from "./session-reset-tool.js";
 import { SendTool } from "./send-tool.js";
 import { ServedCalls } from "./served-calls.js";
@@ -121,17 +122,17 @@ import { WorkingMethod } from "./working-method.js";
 
 export class RuntimePart implements IRuntimePart {
   private static readonly WORK: ReadonlyMap<string, string> = new Map([
-    [MethodName.ConversationRewind, Resources.rewindWork],
-    [MethodName.ConversationMove, Resources.moveWork],
+    [MethodName.ChatRewind, Resources.rewindWork],
+    [MethodName.ChatMove, Resources.moveWork],
     [MethodName.ProviderKindInstall, Resources.installWork],
     [MethodName.ProviderSignIn, Resources.signInWork],
     [MethodName.ProviderProfileDiscover, Resources.discoverWork]
   ]);
-  private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ConversationRewind, MethodName.ConversationMove]);
+  private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove]);
   private static readonly OUTSIDE: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
-    MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ConversationSetMemberMode, MethodName.ConversationSetPlanFirst, MethodName.MessageApprovePlan,
-    MethodName.DefaultTeammateSet, MethodName.ConversationResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd, MethodName.SharedMcpServerCreate,
+    MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
+    MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd, MethodName.SharedMcpServerCreate,
     MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet]);
   private static readonly MODE_SETTING: ReadonlySet<string> = new Set([MethodName.TeammateCreate, MethodName.TeammateUpdate]);
 
@@ -271,7 +272,7 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, conversations);
     const calls = new ServedCalls();
@@ -364,6 +365,8 @@ export class RuntimePart implements IRuntimePart {
     context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
     context.tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, conversations,
       teammates));
+    context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
+      conversations, teammates));
     context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     context.tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)

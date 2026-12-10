@@ -52,11 +52,11 @@ describe("FirstTeammateComponent", () => {
 
     part.start.click();
     await Wait.until(() => expect(part.closed).toBe(1));
-    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ChatCreate)).toBe(1));
 
     expect([TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).name,
       TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
-      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ConversationCreate))])
+      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
       .toEqual(["Coder", "a1", new ConversationCreateParams(null, null, "t1")]);
   });
 
@@ -128,12 +128,12 @@ describe("FirstTeammateComponent", () => {
     await Wait.until(() => expect(part.teammateDialogSave.disabled).toBe(false));
     part.teammateDialogSave.click();
     await Wait.until(() => expect(part.closed).toBe(1));
-    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ChatCreate)).toBe(1));
     await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
 
     expect([drafted, TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).name,
       TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
-      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ConversationCreate))])
+      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
       .toEqual([ProviderChoice.ofProvider(lab, [SampleData.codex, SampleData.claude]).fullLabel, "Coder", "a2", new ConversationCreateParams(null, null, "t1")]);
   });
 
@@ -161,7 +161,7 @@ describe("FirstTeammateComponent", () => {
       part.button(".nol-teamrun-not-now").disabled, part.root.querySelector(".nol-teamrun-dialog-error"), part.nameField.getAttribute("aria-invalid"), part.closed];
     creation.resolve(new Teammate("t1", "Codex", null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson());
     await Wait.until(() => expect(part.closed).toBe(1));
-    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ChatCreate)).toBe(1));
 
     expect([held, part.context.count(MethodName.TeammateCreate)]).toEqual([[true, "true", true, true, null, null, 0], 2]);
   });
@@ -189,7 +189,7 @@ describe("FirstTeammateComponent", () => {
 
     const kept = !part.one("form").dispatchEvent(new Event("submit", { cancelable: true }));
     await Wait.until(() => expect(part.closed).toBe(1));
-    await Wait.until(() => expect(part.context.count(MethodName.ConversationCreate)).toBe(1));
+    await Wait.until(() => expect(part.context.count(MethodName.ChatCreate)).toBe(1));
 
     expect([kept, part.context.count(MethodName.TeammateCreate)]).toEqual([true, 1]);
   });

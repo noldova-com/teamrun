@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ICliPartContext } from "@noldova/desktop.cli";
+import { KeyText } from "@noldova/desktop.protocol";
 import * as api from "@noldova/teamrun/runtime";
 import * as cli from "@noldova/teamrun/cli";
 import { CliPart } from "@noldova/teamrun.cli";
@@ -18,6 +19,8 @@ import { RuntimePart } from "@noldova/teamrun.runtime";
 
 @TestClass
 export class TeamRunApiTests {
+  private static readonly PLATFORMS: readonly string[] = ["darwin", "linux"];
+
   @TestMethod
   public exportsTheRuntimePartAtItsPartsName(): void {
     Assert.areEqual("RuntimePart", Object.keys(api).join(","));
@@ -99,7 +102,7 @@ export class TeamRunApiTests {
 
     await new cli.CliPart().activateAsync(context);
 
-    Assert.areEqual(23, defined.commands.length);
+    Assert.areEqual(24, defined.commands.length);
     Assert.areEqual(declared, defined.commands.map(t => t.name).join(","));
     Assert.areEqual(declared, registered.join(","));
   }
@@ -159,6 +162,19 @@ export class TeamRunApiTests {
       JSON.stringify([memory?.kind, memory?.options.map(t => [t.value, t.title]), ...of("teamrun.claudeMemory")]));
     Assert.areEqual(JSON.stringify([[false, "Shared", "TeamRun", "Outside sessions"], [47391, "Shared", "TeamRun", "Outside sessions"]]),
       JSON.stringify([of("teamrun.outsideSessions"), of("teamrun.outsidePort")]));
+  }
+
+  @TestMethod
+  public namesEveryKeyInItsSettingsTextsWithAKeyTokenSoEachPlatformShowsOnlyItsOwnForm(): void {
+    const texts = TeamRunApiTests.textsOf(TeamRunApiTests.read("settings.json"));
+    const untokened = texts.filter(t => /\b(?:Ctrl|Cmd|Alt|Option|Shift)\+/u.test(t.replaceAll(/\{key:[^{}]*\}/gu, "")));
+
+    Assert.areEqual("", untokened.join(" | "));
+    Assert.areEqual("", texts.filter(t => t.includes("macOS")).join(" | "));
+    Assert.areEqual("{key:Mod+Enter}", texts.find(t => t.startsWith("{key:")));
+    Assert.areEqual("", TeamRunApiTests.PLATFORMS.flatMap(t => texts.map(u => KeyText.format(u, t))).filter(t => t.includes("{key:")).join(" | "));
+    Assert.areEqual("Cmd+Enter | Ctrl+Enter",
+      TeamRunApiTests.PLATFORMS.flatMap(t => texts.filter(u => u.startsWith("{key:")).map(u => KeyText.format(u, t))).join(" | "));
   }
 
   private static declarationTexts(): readonly string[] {

@@ -10,6 +10,7 @@ import type { ProviderAbility } from "@noldova/teamrun.protocol";
 
 export class AbilityRow {
   public constructor(public readonly ability: ProviderAbility, public readonly settingId: string, public readonly name: string, public readonly answer: string,
-    public readonly works: boolean, public readonly description: string | null) {
+    public readonly works: boolean, public readonly description: string | null,
+    public readonly platforms: readonly string[] = []) {
   }
 }

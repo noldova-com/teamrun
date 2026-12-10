@@ -20,7 +20,7 @@ export class RewindCommandTests {
       new ConversationRewindResult(SampleData.release, ["m3", "m4"], null, false, "No files were restored: the files changed since.")];
     const answers = [...results];
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationRewind", () => (answers.shift() as ConversationRewindResult).toJson());
+    context.answer("teamrun.chatRewind", () => (answers.shift() as ConversationRewindResult).toJson());
 
     const kept = await context.runAsync("teamrun.rewind", { chatId: "c1", messageId: "m3", restoreFiles: true });
     const restarted = await context.runAsync("teamrun.rewind", { chatId: "c1", messageId: "m3", restoreFiles: true });
@@ -30,7 +30,7 @@ export class RewindCommandTests {
     Assert.areEqual("Removed 2 messages; 3 files restored. The next reply starts a fresh provider session.", restarted.text);
     Assert.areEqual("Removed 2 messages; no files restored. The next reply starts a fresh provider session.\nNo files were restored: the files changed since.", refused.text);
     Assert.areEqual(JSON.stringify(results[0]?.toJson()), JSON.stringify(kept.value));
-    const [first, , last] = context.payloadsOf("teamrun.conversationRewind").map(t => ConversationRewindParams.fromJson(t));
+    const [first, , last] = context.payloadsOf("teamrun.chatRewind").map(t => ConversationRewindParams.fromJson(t));
     Assert.areEqual("c1 m3 true|c1 m3 false", [first, last].map(t => `${t?.chatId} ${t?.messageId} ${t?.restoreFiles}`).join("|"));
   }
 }

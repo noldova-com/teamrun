@@ -10,7 +10,7 @@ import { Component, type Signal, type WritableSignal, computed, inject, signal }
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { AbilityAnswer, ProviderAbilities, type ProviderAbility, type ProviderKind } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, AbilityCell, AbilityPlatform, ProviderAbilities, type ProviderAbility, type ProviderKind } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, SelectComponent, SelectOption } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -56,10 +56,19 @@ export class AbilitiesPageComponent {
   }
 
   private static rowOf(abilities: ProviderAbilities, ability: ProviderAbility, displayName: string): AbilityRow {
-    const cell = abilities.cellOf(ability);
+    const cell = abilities.cells[ability];
     const works = cell.answer === AbilityAnswer.Works;
-    const reason = cell.reasonFor(displayName);
     return new AbilityRow(ability, Resources.formatAbilitySettingId(ability), ProviderAbilities.names[ability], cell.answerLabel, works,
-      works || Object.isNull(reason) ? cell.sourceNote : Resources.formatAbilityReason(reason));
+      AbilitiesPageComponent.noteOf(cell, displayName), Object.values(AbilityPlatform).flatMap(t => {
+        const platformCell = cell.platforms[t];
+        return Object.isUndefined(platformCell) ? []
+          : [Resources.formatAbilityOnPlatform(AbilityCell.platformNames[t], platformCell.answerLabel,
+            AbilitiesPageComponent.noteOf(platformCell, displayName))];
+      }));
+  }
+
+  private static noteOf(cell: AbilityCell, displayName: string): string | null {
+    const reason = cell.reasonFor(displayName);
+    return cell.answer === AbilityAnswer.Works || Object.isNull(reason) ? cell.sourceNote : Resources.formatAbilityReason(reason);
   }
 }

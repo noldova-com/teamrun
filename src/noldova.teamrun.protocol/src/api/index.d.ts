@@ -668,30 +668,33 @@ export declare enum MethodName {
   /**
    * Adds a teammate to a chat. Parameters: `ChatMemberParams`. Result: `ChatMember`.
    */
-  ConversationAddMember = "ConversationAddMember",
+  ChatAddMember = "ChatAddMember",
   /**
    * Removes a teammate from a chat. Parameters: `ChatMemberParams`. Result: `null`.
    */
-  ConversationRemoveMember = "ConversationRemoveMember",
+  ChatRemoveMember = "ChatRemoveMember",
   /**
    * Lists chat memberships. Parameters: `ChatIdParams`. Result: an array of `ChatMember`.
    */
-  ConversationListMembers = "ConversationListMembers",
+  ChatListMembers = "ChatListMembers",
   /**
    * Sets a teammate's permission mode in one chat, or `null` to follow the teammate's own; it applies from the teammate's next reply in the chat.
    * Parameters: `ChatMemberModeParams`. Result: `ChatMember`.
    */
-  ConversationSetMemberMode = "ConversationSetMemberMode",
+  ChatSetMemberMode = "ChatSetMemberMode",
   /**
    * Sets a teammate's model, effort and speed in one chat, or `null` to follow the teammate's own; it applies from the teammate's next reply in the chat.
+   * A value the teammate's provider doesn't offer is refused with `invalidParams`, naming it and what the provider offers; the chat gets a line,
+   * a note whose `source` is `memberSettingsSource`, saying who set what. With a `senderToken`, the teammate whose turn holds it sets them, in
+   * that turn's chat only.
    * Parameters: `ChatMemberSettingsParams`. Result: `ChatMember`.
    */
-  ConversationSetMemberSettings = "ConversationSetMemberSettings",
+  ChatSetMemberSettings = "ChatSetMemberSettings",
   /**
    * Turns a chat's Plan first on or off for every member; while on, each member's replies start in its provider's plan mode until its own plan is approved.
    * Parameters: `ChatPlanFirstParams`. Result: `Chat`.
    */
-  ConversationSetPlanFirst = "ConversationSetPlanFirst",
+  ChatSetPlanFirst = "ChatSetPlanFirst",
   /** Prepares one bounded file for a subsequent message; AttachmentInput in, MessageAttachment out. */
   AttachmentPrepare = "AttachmentPrepare",
   /** Discards a prepared MessageAttachment; refuses committed message assets. */
@@ -783,9 +786,9 @@ export declare enum MethodName {
    */
   MessageDetailsAfter = "MessageDetailsAfter",
   /**
-   * Reads one message with its details, of every kind, after a sequence or from the first, using MessageDetailsPageParams, or null
-   * after deletion; a reply over 1 MB keeps its details from the oldest and sets `hasLaterDetails`, so a reader asks again after
-   * the last sequence it got.
+   * Reads one message with its latest details, of every kind, before a sequence or from the last, using MessageDetailsPageParams, or
+   * null after deletion; a reply over 1 MB keeps its latest details and sets `hasEarlierDetails`, so a reader asks again before
+   * the first sequence it got.
    */
   MessageDetailsPage = "MessageDetailsPage",
   /**
@@ -960,35 +963,35 @@ export declare enum MethodName {
    * Lists a project's chats, or the chats without a project. Parameters: `ChatListParams`. Result:
    * an array of `Chat`.
    */
-  ConversationList = "ConversationList",
+  ChatList = "ChatList",
   /**
    * Lists a project's empty chats, or the empty ones without a project: no message, and no draft text, attachment or missing
    * file. Parameters: `ChatListParams`. Result: an array of `Chat`.
    */
-  ConversationListEmpty = "ConversationListEmpty",
+  ChatListEmpty = "ChatListEmpty",
   /**
    * Creates a chat in a project. With a place, the chat sits under that unit or teammate: a unit's chat starts with its lead and
    * direct members and its lead as the responder, and a teammate's chat with that teammate as the responder. Parameters: `ChatCreateParams`.
    * Result: `Chat`.
    * @throws ServiceException `NotFound` when the place's organization or unit doesn't exist, or its teammate isn't placed there.
    */
-  ConversationCreate = "ConversationCreate",
+  ChatCreate = "ChatCreate",
   /**
    * Renames a chat. Parameters: `ChatRenameParams`. Result: `Chat`.
    */
-  ConversationRename = "ConversationRename",
+  ChatRename = "ChatRename",
   /**
    * Marks a chat as just used, so it lists first among the newest. Parameters: `ChatIdParams`. Result:
    * `Chat`.
    */
-  ConversationTouch = "ConversationTouch",
+  ChatTouch = "ChatTouch",
   /**
    * Sets or clears the responder chosen in a chat's composer, a teammate or the default teammate's settings and provider, to
    * answer a teammate's message that mentions no one, keeping the chat's update time. With `start`, it sets the responder
    * only when the chat holds none and otherwise changes nothing. Parameters: `ChatResponderParams`. Result: `Chat`, as stored
    * after the request.
    */
-  ConversationResponderSet = "ConversationResponderSet",
+  ChatResponderSet = "ChatResponderSet",
   /**
    * Reads the default teammate set in Settings, which a new chat starts from. Parameters: none.
    * Result: `DefaultTeammate`, or `null` when none is set.
@@ -1016,13 +1019,13 @@ export declare enum MethodName {
    * chat still runs. With `expectedFiles`, refused with `Conflict` when the chat's own folder no longer holds that many files.
    * Parameters: `ChatMoveParams`. Result: the `Chat`.
    */
-  ConversationMove = "ConversationMove",
+  ChatMove = "ChatMove",
   /**
    * Places a chat under a unit or a teammate of an organization, or with no place takes it back to Chats. Parameters: `ChatPlaceParams`.
    * Result: the `Chat`.
    * @throws ServiceException `NotFound` when the chat, the place's organization or unit doesn't exist, or its teammate isn't placed there.
    */
-  ConversationPlace = "ConversationPlace",
+  ChatPlace = "ChatPlace",
   /**
    * Resets a teammate's session in a chat, or the chat's default teammate's with no teammate: its next turn starts a new provider session
    * that carries nothing from before, neither the chat's messages nor a summary, and a divider posted in the chat, whose note's `source` is
@@ -1039,12 +1042,12 @@ export declare enum MethodName {
    * folder's checkpoints. With `expectedFiles`, refused with `Conflict` when that folder no longer holds that many files.
    * Parameters: `ChatDeleteParams`. Result: none, `null` on the wire.
    */
-  ConversationDelete = "ConversationDelete",
+  ChatDelete = "ChatDelete",
   /**
    * Counts the files in a chat's own folder, without its `.git`; 0 for a chat in a project. Parameters:
    * `ChatIdParams`. Result: the count, a number.
    */
-  ConversationFolderCount = "ConversationFolderCount",
+  ChatFolderCount = "ChatFolderCount",
   /**
    * Attaches an existing folder to a chat without a project, or replaces the one attached: its teammates work in it, in place, from the
    * next turn, and nothing is copied; the chat's own folder stays for a detach. Refused with `Conflict` while a reply runs in the chat or
@@ -1089,9 +1092,9 @@ export declare enum MethodName {
    * `ChatRewindResult`. Fails with `Conflict` while a reply is open, `NotFound` for an unknown chat
    * or message, and `Internal` when the messages can't be removed; after files were restored, that refusal says so, with the error's message.
    */
-  ConversationRewind = "ConversationRewind",
+  ChatRewind = "ChatRewind",
   /**
-   * Answers what a `ConversationRewind` with the same parameters would restore, without restoring or removing anything:
+   * Answers what a `ChatRewind` with the same parameters would restore, without restoring or removing anything:
    * why it would put back the whole folder rather than only the files the removed replies changed, or `null` when it would restore
    * only those files, none, or refuse. Parameters: `ChatRewindParams`. Result: `ChatRewindScope`. Fails with `NotFound` for an
    * unknown chat or message.
@@ -1102,7 +1105,7 @@ export declare enum MethodName {
    * chat (the title when it matches, else the latest matching message with a snippet), the latest first.
    * Parameters: `ChatSearchParams`. Result: `ChatSearchResult`.
    */
-  ConversationSearch = "ConversationSearch",
+  ChatSearch = "ChatSearch",
   /**
    * Finds chats for the window's search: with a blank query the latest updated, else those whose title contains it,
    * case-insensitively for ASCII, the latest updated first, each with its teammates' names, and how many there are in all.
@@ -1147,7 +1150,7 @@ export declare enum MethodName {
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
    */
-  ConversationCancel = "ConversationCancel",
+  ChatCancel = "ChatCancel",
   /**
    * Lists a chat's pending approvals and its `Question` approvals of any status, so an
    * answered question stays in the reply. Parameters: `ApprovalListParams`, whose `afterId` reads on after the last id a reader got,
@@ -1450,12 +1453,12 @@ export declare enum EventName {
   /**
    * A chat was cut: every message from a sequence on is gone. Payload: `ChatRewoundPayload`.
    */
-  ConversationRewound = "ConversationRewound",
+  ChatRewound = "ChatRewound",
   /**
    * A chat was deleted, on its own or with its project; every window drops it, closes its
    * documents and forgets what it kept of it. Payload: `ChatIdParams`.
    */
-  ConversationDeleted = "ConversationDeleted",
+  ChatDeleted = "ChatDeleted",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -1951,6 +1954,12 @@ export declare class Resources {
    * The wakeReceivedSource protocol value: the `source` of the note at the top of a reply that a chat's wake started, which names the chat and its replies for the person.
    */
   public static readonly wakeReceivedSource: string;
+  /**
+   * The memberSettingsSource protocol value: the `source` of the note a chat's model, effort and speed for a teammate posts as the chat's line,
+   * whose payload names the teammate by `teammateId` and `teammateName`, the teammate that set them by `byTeammateId` and `byName`, both `null`
+   * for the person, and the values set as `settings`, `null` when they were cleared.
+   */
+  public static readonly memberSettingsSource: string;
   /**
    * The sessionResetSource protocol value: the `source` of the note a session reset posts as the chat's divider, whose payload names the
    * teammate whose session was reset by `teammateId`, `null` for the chat's default teammate, and `teammateName`, and the teammate that reset it
@@ -5222,7 +5231,7 @@ export declare class Message {
    * some sequence, and `MessageDetailsPage` reads the rest after the last one it holds. False for a whole message; omitted from
    * JSON when false.
    */
-  public readonly hasLaterDetails: boolean;
+  public readonly hasEarlierDetails: boolean;
   /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
@@ -5290,7 +5299,7 @@ export declare class Message {
    * waiting for its turn, and for one that ended before it ran.
    * @param endedAt ISO 8601 timestamp when the message reached an ended status, `null` while open.
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
-   * @param hasLaterDetails Whether the runtime cut the message's later details off; false by default.
+   * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5317,7 +5326,7 @@ export declare class Message {
     teammateName?: string | null,
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
-    hasLaterDetails?: boolean);
+    hasEarlierDetails?: boolean);
 
   /**
    * The chat's id, by its earlier name.
@@ -5375,10 +5384,10 @@ export declare class Message {
   /**
    * A copy with these details in place of the message's own.
    * @param details The details.
-   * @param hasLaterDetails Whether details after these were cut off; false by default.
+   * @param hasEarlierDetails Whether details before these were cut off; false by default.
    * @returns The copy.
    */
-  public withDetails(details: readonly MessageDetail[], hasLaterDetails?: boolean): Message;
+  public withDetails(details: readonly MessageDetail[], hasEarlierDetails?: boolean): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -6692,8 +6701,11 @@ export declare class ProviderKind {
   public readonly signOutEndsWithCommand: boolean;
   /**
    * Why this computer takes only one provider of the kind, such as a sign-in every profile shares; `null` when it takes several.
+   * @remarks
+   * A kind with a table reads its "Several accounts" answer for this computer's platform: the note it was given, or the answer's reason, where that
+   * answer says it can't or isn't built; `null` otherwise. A kind without a table gives the note it was given.
    */
-  public readonly singleAccount: string | null;
+  public get singleAccount(): string | null;
   /**
    * Whether the provider's own configuration names its default model and effort, which can change outside TeamRun, and a resumed thread keeps its own.
    */
@@ -6944,6 +6956,16 @@ export declare enum AbilityAnswer {
   NotChecked = "NotChecked"
 }
 
+/** A platform whose answer for an ability can differ from the others'. */
+export declare enum AbilityPlatform {
+  /** macOS. */
+  Mac = "Mac",
+  /** Linux. */
+  Linux = "Linux",
+  /** Windows. */
+  Windows = "Windows"
+}
+
 /** Where an ability that works comes from. */
 export declare enum AbilitySource {
   /** ACP's own methods and updates, which any ACP agent can offer. */
@@ -6967,16 +6989,23 @@ export declare class AbilityCell {
   public readonly source: AbilitySource | null;
   /** Why it can't, isn't built or isn't checked, or, when it works, what it uses or when; `null` when it works with nothing to add. */
   public readonly detail: string | null;
+  /** The answers for platforms where it differs, each without platforms of its own; empty when every platform shares this one. */
+  public readonly platforms: Readonly<Partial<Record<AbilityPlatform, AbilityCell>>>;
+  /** Each platform's name, as the Settings page and ARCHITECTURE.md show it, such as `macOS`. */
+  public static readonly platformNames: Readonly<Record<AbilityPlatform, string>>;
 
   /**
    * Initializes an answer.
    * @param answer Whether it works, the provider can't, TeamRun hasn't built it, or it isn't checked.
    * @param source Where it comes from: given exactly when it works.
    * @param detail Why it can't, isn't built or isn't checked, required for those answers; or what a working one uses; `null` by default.
+   * @param platforms The answers for platforms where it differs; none by default.
    * @throws ArgumentException when `answer` or `source` aren't their enums' values, `source` is given for an answer other than `Works` or
-   * missing for `Works`, or `detail` is blank or missing for an answer other than `Works`.
+   * missing for `Works`, `detail` is blank or missing for an answer other than `Works`, a key of `platforms` isn't an `AbilityPlatform`, or one of
+   * its answers isn't an `AbilityCell` or has platforms of its own.
    */
-  public constructor(answer: AbilityAnswer, source: AbilitySource | null, detail?: string | null);
+  public constructor(answer: AbilityAnswer, source: AbilitySource | null, detail?: string | null,
+    platforms?: Readonly<Partial<Record<AbilityPlatform, AbilityCell>>>);
 
   /**
    * An ability that works.
@@ -7012,6 +7041,21 @@ export declare class AbilityCell {
   public static notChecked(reason: string): AbilityCell;
 
   /**
+   * The same answer, differing on some platforms.
+   * @param platforms The answers for platforms where it differs, each without platforms of its own.
+   * @returns The answer.
+   * @throws ArgumentException when a key isn't an `AbilityPlatform`, or an answer has platforms of its own.
+   */
+  public except(platforms: Readonly<Partial<Record<AbilityPlatform, AbilityCell>>>): AbilityCell;
+
+  /**
+   * The answer on one platform.
+   * @param platform The platform; `null` for the answer every platform shares.
+   * @returns The platform's own answer, or this one where it has none.
+   */
+  public on(platform: AbilityPlatform | null): AbilityCell;
+
+  /**
    * The answer alone, as the Settings page shows it at a row's end.
    * @returns `Works`, `Can't`, `Not built yet` or `Not checked yet`.
    */
@@ -7028,6 +7072,12 @@ export declare class AbilityCell {
    * @returns `detail` without a leading `Resources.abilityNotBuiltLead` and the mark that joins it; `null` when nothing is left or there is no detail.
    */
   public get reasonAlone(): string | null;
+
+  /**
+   * The answer with every platform's own, as ARCHITECTURE.md's table shows it.
+   * @returns `label`, then `<platform>: <label>` for each platform with its own answer, in `AbilityPlatform`'s order, joined by `; `.
+   */
+  public get labelEverywhere(): string;
 
   /**
    * The reason alone with the provider named, as the Settings page shows it under an ability's name.
@@ -7050,7 +7100,7 @@ export declare class AbilityCell {
 
   /**
    * Reads an answer from untrusted JSON.
-   * @param value The untrusted value, carrying `answer`, `source` and `detail`.
+   * @param value The untrusted value, carrying `answer`, `source` and `detail`, and an optional `platforms`, an object of answers by platform.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The answer.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -7060,7 +7110,7 @@ export declare class AbilityCell {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `answer`, `source` and `detail`.
+   * @returns The object with `answer`, `source` and `detail`, and `platforms` when some platform has its own answer.
    */
   public toJson(): JsonObject;
 }
@@ -7077,36 +7127,47 @@ export declare class ProviderAbilities {
   /** The abilities that are `/` commands, in their order, which the Settings page and ARCHITECTURE.md show as a table of their own. */
   public static readonly commands: readonly ProviderAbility[];
 
-  /** The answer for each ability. */
+  /** The answer for each ability, with the answers that differ by platform. */
   public readonly cells: Readonly<Record<ProviderAbility, AbilityCell>>;
+  /** The platform `cellOf` answers for, this computer's; `null` for the answers every platform shares. */
+  public readonly platform: AbilityPlatform | null;
 
   /**
    * Initializes the answers.
    * @param cells An answer for every ability.
-   * @throws ArgumentException when an ability has no answer or a key isn't an ability.
+   * @param platform The platform `cellOf` answers for; `null` by default.
+   * @throws ArgumentException when an ability has no answer, a key isn't an ability, or `platform` isn't an `AbilityPlatform`.
    */
-  public constructor(cells: Readonly<Record<ProviderAbility, AbilityCell>>);
+  public constructor(cells: Readonly<Record<ProviderAbility, AbilityCell>>, platform?: AbilityPlatform | null);
 
   /**
-   * The answer for one ability.
+   * The answer for one ability on `platform`.
    * @param ability The ability.
-   * @returns Its answer.
+   * @returns Its answer for `platform`, or the one every platform shares.
    */
   public cellOf(ability: ProviderAbility): AbilityCell;
 
   /**
+   * The same answers for a platform.
+   * @param platform A Node.js platform, such as `process.platform`.
+   * @returns The answers, whose `cellOf` answers for `platform`'s `AbilityPlatform`: `darwin` is `Mac`, `linux` `Linux` and `win32` `Windows`; for none
+   *   for another platform.
+   */
+  public forPlatform(platform: string): ProviderAbilities;
+
+  /**
    * Reads the answers from untrusted JSON.
-   * @param value The untrusted value, carrying `cells`, an object with an answer for each ability.
+   * @param value The untrusted value, carrying `cells`, an object with an answer for each ability, and an optional `platform`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The answers.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
-   * @throws ArgumentException when an ability has no answer or a key isn't an ability.
+   * @throws ArgumentException when an ability has no answer, a key isn't an ability, or `platform` isn't an `AbilityPlatform`.
    */
   public static fromJson(value: unknown, path?: string): ProviderAbilities;
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `cells`.
+   * @returns The object with `cells` and `platform`.
    */
   public toJson(): JsonObject;
 }
@@ -7469,7 +7530,7 @@ export declare class BackgroundTaskIdParams {
 }
 
 /**
- * Parameters of `ConversationCreate`.
+ * Parameters of `ChatCreate`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -7531,7 +7592,7 @@ export declare const ConversationCreateParams: typeof ChatCreateParams;
 export type ConversationCreateParams = ChatCreateParams;
 
 /**
- * Parameters of `ConversationDelete`: the chat, and how many files the caller counted in its own folder.
+ * Parameters of `ChatDelete`: the chat, and how many files the caller counted in its own folder.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -7573,7 +7634,7 @@ export declare class ChatDeleteParams {
 }
 
 /**
- * Parameters of the methods that address one chat, such as `ConversationTouch` and `ConversationListMembers`.
+ * Parameters of the methods that address one chat, such as `ChatTouch` and `ChatListMembers`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -8995,7 +9056,7 @@ export declare class ComposerDefaultSaveParams {
 }
 
 /**
- * The parameters of `ConversationResponderSet`: a chat and the responder its composer chose to answer a teammate's
+ * The parameters of `ChatResponderSet`: a chat and the responder its composer chose to answer a teammate's
  * message that mentions no one.
  */
 export declare class ChatResponderParams {
@@ -9062,7 +9123,7 @@ export declare const ConversationResponderParams: typeof ChatResponderParams;
 export type ConversationResponderParams = ChatResponderParams;
 
 /**
- * Parameters of `ConversationRename`.
+ * Parameters of `ChatRename`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9118,7 +9179,7 @@ export declare const ConversationRenameParams: typeof ChatRenameParams;
 export type ConversationRenameParams = ChatRenameParams;
 
 /**
- * Parameters of `ConversationList` and `ConversationListEmpty`: one project's chats, or the chats without a project.
+ * Parameters of `ChatList` and `ChatListEmpty`: one project's chats, or the chats without a project.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9163,7 +9224,7 @@ export declare const ConversationListParams: typeof ChatListParams;
 export type ConversationListParams = ChatListParams;
 
 /**
- * Parameters of `ConversationMove`: the chat and the project it moves to.
+ * Parameters of `ChatMove`: the chat and the project it moves to.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9265,7 +9326,7 @@ export declare const ConversationMoveParams: typeof ChatMoveParams;
 export type ConversationMoveParams = ChatMoveParams;
 
 /**
- * Parameters of `ConversationPlace`: the chat and the unit or teammate to place it under, or `null` to take it back to Chats.
+ * Parameters of `ChatPlace`: the chat and the unit or teammate to place it under, or `null` to take it back to Chats.
  */
 export declare class ChatPlaceParams {
   /** The chat's id. */
@@ -9344,7 +9405,7 @@ export declare class ChatSessionResetParams {
  * path; `toJson` renders the canonical wire shape.
  */
 /**
- * Parameters of `ConversationSearch`: the text to find and how many hits at most.
+ * Parameters of `ChatSearch`: the text to find and how many hits at most.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9393,7 +9454,7 @@ export declare const ConversationSearchParams: typeof ChatSearchParams;
 export type ConversationSearchParams = ChatSearchParams;
 
 /**
- * One hit of `ConversationSearch`: the chat, and the message that matched when the title did not.
+ * One hit of `ChatSearch`: the chat, and the message that matched when the title did not.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9474,7 +9535,7 @@ export declare const ConversationSearchHit: typeof ChatSearchHit;
 export type ConversationSearchHit = ChatSearchHit;
 
 /**
- * Result of `ConversationSearch`: the hits, the latest chat first.
+ * Result of `ChatSearch`: the hits, the latest chat first.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9726,7 +9787,7 @@ export declare class MessageSearchResult {
 }
 
 /**
- * Parameters of `ConversationRewind`: the message to remove together with everything after it, and whether to restore
+ * Parameters of `ChatRewind`: the message to remove together with everything after it, and whether to restore
  * the project's files to the snapshot taken before the removed reply started.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -9788,7 +9849,7 @@ export declare const ConversationRewindParams: typeof ChatRewindParams;
 export type ConversationRewindParams = ChatRewindParams;
 
 /**
- * Result of `ConversationRewind`: the chat as it stands, the ids of the messages removed, how many files
+ * Result of `ChatRewind`: the chat as it stands, the ids of the messages removed, how many files
  * the restore changed (`null` when no files were restored), and, when a restore was asked for and changed nothing, why.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -9975,7 +10036,7 @@ export declare class ChatWrittenFolders {
 }
 
 /**
- * Payload of `ConversationRewound`: which chat was cut and from which sequence on.
+ * Payload of `ChatRewound`: which chat was cut and from which sequence on.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -10609,7 +10670,7 @@ export declare class ApprovalPendingParams {
 }
 
 /**
- * Parameters of `MessageDetailsPage`: where to read on in a message the runtime cut by its details.
+ * Parameters of `MessageDetailsPage`: where to read back in a message the runtime cut by its details.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -10621,33 +10682,33 @@ export declare class MessageDetailsPageParams {
   public readonly messageId: string;
 
   /**
-   * The last detail sequence the reader holds, whose later details are read, or `null` to read from the first.
+   * The first detail sequence the reader holds, whose earlier details are read, or `null` to read from the last.
    */
-  public readonly afterSequence: number | null;
+  public readonly beforeSequence: number | null;
 
   /**
    * Initializes the parameters.
    * @param messageId The `Message` id.
-   * @param afterSequence The last detail sequence the reader holds, or `null`.
+   * @param beforeSequence The first detail sequence the reader holds, or `null`.
    * @throws ArgumentException when `messageId` is blank.
-   * @throws ArgumentOutOfRangeException when `afterSequence` is not null and not a non-negative integer.
+   * @throws ArgumentOutOfRangeException when `beforeSequence` is not null and not a non-negative integer.
    */
-  public constructor(messageId: string, afterSequence: number | null);
+  public constructor(messageId: string, beforeSequence: number | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `messageId` and `afterSequence`.
+   * @param value The untrusted value, expected to carry `messageId` and `beforeSequence`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type; the exception names the
    * field's path.
-   * @throws ArgumentOutOfRangeException when `afterSequence` is out of range.
+   * @throws ArgumentOutOfRangeException when `beforeSequence` is out of range.
    */
   public static fromJson(value: unknown, path?: string): MessageDetailsPageParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `messageId` and `afterSequence`.
+   * @returns The object with `messageId` and `beforeSequence`.
    */
   public toJson(): JsonObject;
 }
@@ -14149,11 +14210,13 @@ export declare class ChatMemberSettingsParams {
   public readonly teammateId: string;
   /** The chat's own model, effort and speed for the teammate, or `null` to follow the teammate's own. */
   public readonly settings: ChatMemberSettings | null;
+  /** The sending turn's token when a teammate's turn sets them, naming it in the chat's line, or `null` when the person does. */
+  public readonly senderToken: string | null;
   /**
    * Creates a validated immutable value.
-   * @throws ArgumentException when an id is blank.
+   * @throws ArgumentException when an id or a given token is blank.
    */
-  public constructor(chatId: string, teammateId: string, settings: ChatMemberSettings | null);
+  public constructor(chatId: string, teammateId: string, settings: ChatMemberSettings | null, senderToken?: string | null);
 
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberSettingsParams;

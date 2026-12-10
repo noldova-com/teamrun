@@ -42,6 +42,7 @@ import type {
   ConversationMember,
   Chat,
   ChatMemberModeParams,
+  ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
   ConversationMemberParams,
@@ -137,6 +138,7 @@ import type {
   ContentRange,
   CutRange,
   MessageContentReadParams,
+  MessageDetailsPageParams,
   Request,
   RequestedSettings,
   Response,
@@ -1139,8 +1141,11 @@ export interface ILog {
 export interface IPermissionAsker {
   /**
    * Answers a Noldova Desktop permission request by asking the person on the reply whose turn opened the session, unless the turn runs in an
-   * unrestricted permission mode, which asks for nothing: then a request below High risk is allowed without asking, except one whose allowing
-   * the base remembers for the chat, which always asks the person.
+   * unrestricted permission mode, which asks for nothing: then a request below High risk, or a High-risk one whose module marks its
+   * resource as the session's own inside the session's folder (`isSessionOwned`), is allowed without asking, except one whose allowing the
+   * base remembers for the chat or that offers no Allow once, which always asks the person, and a High-risk one that offers Take over,
+   * which asks even on the session's own resource; such an ask in an unrestricted mode carries a "Why you're asked" detail that says what
+   * the mode doesn't cover.
    * @param session The id of the Noldova Desktop session the request's call is in.
    * @param module The id of the module that raised it.
    * @param ask The request; its payload is a `PermissionPayload`.
@@ -1656,8 +1661,19 @@ export interface IMessagesService {
    */
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
   /**
+   * Reads a message with its details before a sequence, or from the last, straight from the stored row, so each page of a large reply
+   * reads only its own details: the latest whose stored JSON after them totals under `Resources.messagePageLength` (protocol), at least
+   * one, with `hasEarlierDetails` set when more precede them.
+   * @param params The message id and the first detail sequence the reader holds, or `null`.
+   * @param transaction The transaction to read in, or the connection.
+   * @returns The message with that page of its details, or `null` when it does not exist.
+   */
+  readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null>;
+  /**
    * Reads one range of a detail's value, at most `Resources.contentRangeLength` characters from the offset, straight from the stored
-   * row, so a clipped value is read whole in ranges without loading the message.
+   * row, so a clipped value is read whole in ranges without loading the message; the last value longer than a range is kept until its message, or any
+   * message, is written again, so reading it to its end takes the stored row once rather than once per range; a value read while a message
+   * was written isn't kept, since that write's time can match the time the read began with.
    * @param params The message id, the detail's sequence, the value's path in the detail and the offset.
    * @param transaction The transaction to read in, or the connection.
    * @returns The range, where the next one starts, and whether it reaches the end.
@@ -2627,6 +2643,15 @@ export interface IConversationEngine {
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
 
   /**
+   * Sets a teammate's model, effort and speed in a chat, or clears them, as `MethodName.ChatSetMemberSettings` describes it.
+   * @param params The chat, the teammate, the settings or `null` to clear them, and the setting turn's token or `null` for the person.
+   * @returns The teammate's membership in the chat.
+   * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat, the
+   * sender's turn runs in another chat, or the teammate's provider doesn't offer a value; `Unauthorized` when the sender's turn has ended.
+   */
+  setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember>;
+
+  /**
    * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
    * @param teammateId The teammate's id.
    * @returns One object per organization.
@@ -2950,6 +2975,26 @@ export declare class Resources {
    * The module a send's ask names.
    */
   public static readonly sendMessageModule: string;
+  /**
+   * The label of the detail an ask in an unrestricted mode adds to say why the mode doesn't cover it.
+   */
+  public static readonly unrestrictedAskReasonLabel: string;
+  /**
+   * Why an unrestricted mode asks at High risk: the request doesn't act only in what the session owns.
+   */
+  public static readonly unrestrictedAskOutsideSession: string;
+  /**
+   * Why an unrestricted mode asks for an answer the base remembers for the chat.
+   */
+  public static readonly unrestrictedAskForChat: string;
+  /**
+   * Why an unrestricted mode asks for a request that offers no Allow once.
+   */
+  public static readonly unrestrictedAskLasting: string;
+  /**
+   * Why an unrestricted mode asks for a request that offers the person to take over.
+   */
+  public static readonly unrestrictedAskTakeOver: string;
   /**
    * The action a send's ask names, `teamrun.sendMessage`.
    */
@@ -4231,6 +4276,15 @@ export declare class Resources {
    * Selects a message's JSON: `id`.
    */
   public static readonly selectMessageById: string;
+  /**
+   * Selects when a message was last written: `id`.
+   */
+  public static readonly selectMessageUpdatedAt: string;
+  /**
+   * Selects part of a value in a message's detail, as `text`, and the value's `length`: the first character, the count, the value's path,
+   * the detail's sequence path, `id` and the sequence.
+   */
+  public static readonly selectMessageContent: string;
   /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order: `conversationId`, `sequence`.
    */
@@ -5816,6 +5870,21 @@ export declare class Resources {
    */
   public static formatSessionReset(name: string | null, by: string | null): string;
 
+  /** Formats the chat's line for a teammate's model, effort and speed set or cleared in a chat, by a teammate or `null` for the person. */
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string;
+
+  /** Formats the refusal of a teammate's turn setting a teammate's model and effort in another chat. */
+  public static formatMemberSettingsOutsideChat(chatId: string): string;
+
+  /** Formats the refusal of a model the teammate's provider doesn't offer, naming the ones it does. */
+  public static formatModelNotOffered(provider: string, model: string, offered: readonly string[]): string;
+
+  /** Formats the refusal of an effort the model doesn't offer, naming the ones it does. */
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string;
+
+  /** Formats the refusal of a speed the model doesn't offer, naming the ones it does. */
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string;
+
   /**
    * The refusal of a teammate's session reset in a chat other than its turn's.
    * @param chatId The chat it asked for.
@@ -6668,6 +6737,13 @@ export declare class PermissionAsk {
   public readonly offersAllowOnce: boolean;
 
   /**
+   * Whether the module marks the request's resource as one the session opened itself, acting inside the folder the app bound to the session,
+   * such as the chat's own terminal whose current folder lies there, as Noldova Desktop's `isSessionOwned` says; it says nothing about what
+   * the action may read or change. False by default.
+   */
+  public readonly isSessionOwned: boolean;
+
+  /**
    * Initializes the ask.
    * @param action The action; must not be blank.
    * @param title The title; must not be blank.
@@ -6677,11 +6753,12 @@ export declare class PermissionAsk {
    * @param takeOverLabel The module's take-over label, or `null`; must not be blank.
    * @param id The request's id; a new id by default.
    * @param offersAllowOnce Whether the card offers Allow once; true, the default.
+   * @param isSessionOwned Whether the module marks the request's resource as the session's own inside its folder; false, the default.
    * @throws ArgumentException when a text or a label is blank, or when the ask offers no way to allow: no Allow once, no allowing in the
    * chat and no allow-always label.
    */
   public constructor(action: string, title: string, payload: JsonValue, remembersInChat: boolean, allowAlwaysLabel?: string | null,
-    takeOverLabel?: string | null, id?: string, offersAllowOnce?: boolean);
+    takeOverLabel?: string | null, id?: string, offersAllowOnce?: boolean, isSessionOwned?: boolean);
 }
 
 /**
@@ -8801,6 +8878,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
    * @inheritdoc
@@ -11154,6 +11236,11 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   public resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
 
   /**
+   * See {@link IConversationEngine.setMemberSettingsAsync}.
+   */
+  public setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember>;
+
+  /**
    * See {@link IConversationEngine.readOrganizationPlaceAsync}.
    */
   public readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
@@ -11239,7 +11326,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
  * the info: a `ServiceException`'s own info, `ErrorCode.InvalidParams` for a `JsonException` or an
  * `ArgumentException`, `ErrorCode.UnknownMethod` for a method outside the catalog, and
  * `ErrorCode.Internal` for anything else, with the error's message. A deleted conversation, on its
- * own or with its project, publishes `ConversationDeleted` for each, then a catalog change publishes
+ * own or with its project, publishes `ChatDeleted` for each, then a catalog change publishes
  * `StateInvalidated`; once the deletion is committed, each cleanup step after it runs on its own, and a step that fails is
  * logged rather than failing the request. A teammate created with a context window, or updated so that its provider, model or window changes while it has one,
  * is first checked against the windows its provider's model catalog offers for the model, and refused with `ErrorCode.InvalidParams`
@@ -13321,6 +13408,23 @@ export declare class ReplyWork {
    * Marks the reply as ended and settles `ended`; ending it again changes nothing.
    */
   public end(): void;
+}
+
+/**
+ * Checks a teammate's chat settings against what its provider's model list offers.
+ */
+export declare class OfferedSettings {
+  /**
+   * Gives the reason a provider doesn't take the settings, or `null` when it does or its list can't tell: a model the list doesn't name, an effort
+   * that model's levels don't name, or a speed it doesn't offer, where the model is the one set, else the teammate's own, else the list's default.
+   * A partial or empty list, and a teammate's own model the list doesn't name, check nothing.
+   * @param provider The provider's label, for the reason.
+   * @param list The provider's model list.
+   * @param ownModel The teammate's own model, or `null` for the provider's default.
+   * @param settings The settings to check.
+   * @returns The reason, which names what the provider offers, or `null`.
+   */
+  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): string | null;
 }
 
 /**

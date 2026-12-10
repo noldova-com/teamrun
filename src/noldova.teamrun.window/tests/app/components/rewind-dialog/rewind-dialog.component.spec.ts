@@ -103,7 +103,7 @@ describe("RewindDialogComponent", () => {
   });
 
   it("says what a rewind removes, restores the files by default, then rewinds from the message, closes, and only then offers the message back", async () => {
-    await create(t => t.answer(MethodName.ConversationRewind, () => rewound().toJson()));
+    await create(t => t.answer(MethodName.ChatRewind, () => rewound().toJson()));
 
     expect(element().querySelector(".nol-dialog-title")?.textContent).toBe(Resources.rewindTitle);
     expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`);
@@ -114,7 +114,7 @@ describe("RewindDialogComponent", () => {
 
     await submit();
 
-    expect(context.parametersOf(MethodName.ConversationRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
     expect(ids()).toEqual([]);
     expect([closes, draftsAtClose, store.rewoundDraft()?.conversationId]).toEqual([1, [null], "c1"]);
   });
@@ -228,7 +228,7 @@ describe("RewindDialogComponent", () => {
   });
 
   it("keeps the files as they are when the person clears the box", async () => {
-    await create(t => t.answer(MethodName.ConversationRewind, () => rewound().toJson()));
+    await create(t => t.answer(MethodName.ChatRewind, () => rewound().toJson()));
 
     box().click();
     await settle();
@@ -237,12 +237,12 @@ describe("RewindDialogComponent", () => {
 
     await submit();
 
-    expect(ConversationRewindParams.fromJson(context.parametersOf(MethodName.ConversationRewind)).restoreFiles).toBe(false);
+    expect(ConversationRewindParams.fromJson(context.parametersOf(MethodName.ChatRewind)).restoreFiles).toBe(false);
     expect(closes).toBe(1);
   });
 
   it("stays open on a refusal and shows it in the dialog only, the conversation unchanged", async () => {
-    await create(t => t.fail(MethodName.ConversationRewind, "A reply in this conversation is in progress."));
+    await create(t => t.fail(MethodName.ChatRewind, "A reply in this conversation is in progress."));
 
     await submit();
 
@@ -256,7 +256,7 @@ describe("RewindDialogComponent", () => {
   it("says the kept reply's provider can't fork for the chat on screen while an opened project sets it aside and no chat is selected", async () => {
     await create(t => {
       showing([reply(1, "copilot"), asked(2)])(t);
-      t.answer(MethodName.ConversationList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
+      t.answer(MethodName.ChatList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
         .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
     }, false, asked(2));
     store.showConversation(SampleData.conversation.id);
@@ -272,17 +272,17 @@ describe("RewindDialogComponent", () => {
   it("rewinds the message's own conversation, whichever conversation is selected", async () => {
     const elsewhere = new Message("m9", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "there")], null,
       SampleData.timestamp, null, SampleData.timestamp);
-    await create(t => t.answer(MethodName.ConversationRewind, () => rewound().toJson()), false, elsewhere);
+    await create(t => t.answer(MethodName.ChatRewind, () => rewound().toJson()), false, elsewhere);
 
     await submit();
 
-    expect(context.parametersOf(MethodName.ConversationRewind)).toEqual(new ConversationRewindParams("c2", "m9", true).toJson());
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ConversationRewindParams("c2", "m9", true).toJson());
     expect(closes).toBe(1);
   });
 
   it("clears an earlier refusal when the person tries again", async () => {
     let refuse = true;
-    await create(t => t.answer(MethodName.ConversationRewind, () => {
+    await create(t => t.answer(MethodName.ChatRewind, () => {
       if (refuse)
         throw new Error("A reply in this conversation is in progress.");
       return rewound().toJson();
@@ -300,7 +300,7 @@ describe("RewindDialogComponent", () => {
 
   it("closes from Close or Escape, but not while it rewinds, with its controls held", async () => {
     const answer = new DeferredResponse();
-    await create(t => t.answer(MethodName.ConversationRewind, () => answer.promise));
+    await create(t => t.answer(MethodName.ChatRewind, () => answer.promise));
     const dialog = fixture.debugElement.query(By.css("nol-dialog"));
 
     field<HTMLButtonElement>(".nol-teamrun-cancel").click();
@@ -317,7 +317,7 @@ describe("RewindDialogComponent", () => {
     expect(field<HTMLButtonElement>(".nol-teamrun-confirm").disabled).toBe(true);
     expect(field<HTMLButtonElement>(".nol-teamrun-cancel").disabled).toBe(true);
     expect(isDisabled(box())).toBe(true);
-    expect(context.count(MethodName.ConversationRewind)).toBe(1);
+    expect(context.count(MethodName.ChatRewind)).toBe(1);
     expect(closes).toBe(2);
 
     answer.resolve(rewound().toJson());
@@ -375,7 +375,7 @@ describe("RewindDialogComponent", () => {
     });
 
     it("puts the box a form gap under the text, and a refusal below them a step away, each from the form's start edge", async () => {
-      await create(t => t.fail(MethodName.ConversationRewind, "A reply in this conversation is in progress."));
+      await create(t => t.fail(MethodName.ChatRewind, "A reply in this conversation is in progress."));
       await submit();
       const form = rect(field("form"));
       const text = rect(field(".nol-teamrun-rewind-text"));

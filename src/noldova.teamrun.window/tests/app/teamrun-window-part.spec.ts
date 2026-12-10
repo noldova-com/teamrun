@@ -565,8 +565,8 @@ describe("TeamRun's window part", () => {
       const context = SampleData.createContext()
         .answer(MethodName.ProviderKindList, () => [])
         .answer(MethodName.ProviderList, () => [])
-        .answer(MethodName.ConversationList, () => [])
-        .answer(MethodName.ConversationCreate, () => created.toJson())
+        .answer(MethodName.ChatList, () => [])
+        .answer(MethodName.ChatCreate, () => created.toJson())
         .answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
       const open = context.openDocument.bind(context);
       context.openDocument = (name: string, instance: string, title: string, options?: IDocumentOptions): void => {
@@ -802,7 +802,7 @@ describe("TeamRun's window part", () => {
       const other = new Conversation("c3", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
       const context = SampleData.createContext()
         .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-        .answer(MethodName.ConversationList, t => [(ConversationListParams.fromJson(t).projectId === SampleData.project.id ? SampleData.conversation : other).toJson()]);
+        .answer(MethodName.ChatList, t => [(ConversationListParams.fromJson(t).projectId === SampleData.project.id ? SampleData.conversation : other).toJson()]);
       await createPart().activateAsync(context);
       const store = ChatStoreService.of(context);
       await Wait.until(() => expect(store.loaded()).toBe(true));
@@ -826,7 +826,7 @@ describe("TeamRun's window part", () => {
   it("starts a terminal in the folder of its own of a shown chat without a project", async () => {
     const scratch = new Conversation("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
     const context = SampleData.createContext()
-      .answer(MethodName.ConversationList, t => [(Object.isNull(ConversationListParams.fromJson(t).projectId) ? scratch : SampleData.conversation).toJson()]);
+      .answer(MethodName.ChatList, t => [(Object.isNull(ConversationListParams.fromJson(t).projectId) ? scratch : SampleData.conversation).toJson()]);
     await createPart().activateAsync(context);
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));

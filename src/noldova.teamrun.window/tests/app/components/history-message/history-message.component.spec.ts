@@ -107,6 +107,7 @@ import { OutsideLinkCase } from "../../../fixtures/outside-link-case.fixture";
 import { PaceCase } from "../../../fixtures/pace-case.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
 import { PlanFirstCase } from "../../../fixtures/plan-first-case.fixture";
 import { PlanStepShown } from "../../../fixtures/plan-step-shown.fixture";
@@ -173,12 +174,7 @@ describe("HistoryMessageComponent", () => {
   let shown: WritableSignal<boolean>;
   let fixture: ComponentFixture<HistoryMessageComponent>;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const store = (): ChatStoreService => TestBed.inject(ChatStoreService);
   const render = (message: Message): void => {
     fixture = TestBed.createComponent(HistoryMessageComponent);
@@ -210,12 +206,7 @@ describe("HistoryMessageComponent", () => {
       throw new PartReadError(`Nothing matches ${selector}.`);
     return found;
   };
-  const hostOf = <T>(component: ComponentFixture<T>): HTMLElement => {
-    const native: unknown = component.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The component has no element.");
-    return native;
-  };
+  const hostOf = <T>(component: ComponentFixture<T>): HTMLElement => PartReads.elementOf(component.nativeElement);
   const messageView = (): MessageComponent => {
     const view: unknown = fixture.debugElement.query(By.directive(MessageComponent)).componentInstance;
     if (!(view instanceof MessageComponent))
@@ -234,7 +225,7 @@ describe("HistoryMessageComponent", () => {
     new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
     SampleData.timestamp);
   const planningChat = async (planFirst: boolean = true, messages: readonly Message[] = [SampleData.userMessage, awaitingPlan()]): Promise<void> => {
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
+    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
       ? [SampleData.conversation.withPlanFirst(planFirst).toJson()] : [])
       .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -1711,12 +1702,7 @@ describe("HistoryMessageComponent", () => {
       render(running);
       await Wait.until(() => expect(store().loaded()).toBe(true));
       fixture.detectChanges();
-      const stop = (): HTMLButtonElement => {
-        const found = element().querySelector(".nol-message-footer .cancel");
-        if (!(found instanceof HTMLButtonElement))
-          throw new PartReadError("Stop is not shown.");
-        return found;
-      };
+      const stop = (): HTMLButtonElement => PartReads.buttonOf(element().querySelector(".nol-message-footer .cancel"));
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
       await frames(() => !Object.isNull(element().querySelector(".activity-step")));
       const before = [box(".nol-message-footer .cancel"), box(".activity-line")];
@@ -3425,7 +3411,7 @@ describe("HistoryMessageComponent", () => {
 
     beforeEach(async () => {
       const release = new Conversation(id, null, "Release plan", SampleData.timestamp, SampleData.timestamp);
-      context.answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+      context.answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
       await Wait.until(() => expect(store().loaded()).toBe(true));
     });
 
@@ -3470,13 +3456,13 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("follows the chat's rename after the reply shows, and shows the raw id once the chat is deleted", async () => {
-      context.answer(MethodName.ConversationRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
+      context.answer(MethodName.ChatRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
       render(replyWith(MessageStatus.Completed, text));
       await Wait.until(() => expect(links()).toEqual(["Release plan"]), MarkdownWait.coldImport);
 
       await store().renameConversation(id, "Ship plan");
       await Wait.until(() => expect(links()).toEqual(["Ship plan"]));
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams(id).toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams(id).toJson());
       await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe(text));
       expect(links()).toEqual([]);
     });
@@ -3492,7 +3478,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("offers Rewind to here before Copy under the person's own message, and rewinds from it in its dialog", async () => {
-    context.answer(MethodName.ConversationRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
+    context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
     render(SampleData.userMessage);
@@ -3510,7 +3496,7 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-confirm")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
 
-    expect(context.parametersOf(MethodName.ConversationRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
     expect(store().history()?.held).toEqual([]);
   });
 
@@ -3521,7 +3507,7 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
 
-    expect(context.count(MethodName.ConversationRewind)).toBe(0);
+    expect(context.count(MethodName.ChatRewind)).toBe(0);
   });
 
   it.each([
@@ -3974,10 +3960,7 @@ describe("HistoryMessageComponent", () => {
     render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the file.")], null,
       SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment(name, "application/octet-stream", 2048, saved)]));
     await Wait.until(() => expect(element().querySelector(".nol-message-attachment")).not.toBeNull(), MarkdownWait.coldImport);
-    const button = element().querySelector(".nol-message-attachment");
-    if (!(button instanceof HTMLButtonElement))
-      throw new PartReadError("The attached file shows no button.");
-    return button;
+    return PartReads.buttonOf(element().querySelector(".nol-message-attachment"));
   };
   for (const file of [
     new AttachedFileCase("opens a message's attached file with the system's default app when its button is clicked", "notes.txt", stored, null, null, true, [], null),
@@ -4011,7 +3994,7 @@ describe("HistoryMessageComponent", () => {
     let asked = 0;
     context.answer(MethodName.AttachmentExists, () => {
       asked++;
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
       throw new RefusedError("No chat c1.", ErrorCode.NotFound, "c1");
     });
     const button = await attached("notes.txt", stored);
@@ -4077,7 +4060,7 @@ describe("HistoryMessageComponent", () => {
     context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
     context.openFileFailure = "The file's kind isn't opened.";
     const shown = vi.spyOn(context, "showInFolderAsync").mockImplementation(() => {
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
       return Promise.reject(new Error("The file is gone."));
     });
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -4269,7 +4252,7 @@ describe("HistoryMessageComponent", () => {
   it("opens a file a reply of a chat without a project links to from that chat's own folder", async () => {
     const scratch = new Conversation("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
     context.answer(MethodName.ProjectList, () => [])
-      .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : [])
+      .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : [])
       .answer(MethodName.MessagePage, () => new MessagePage([], false, false, 0).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c5");
@@ -4328,6 +4311,40 @@ describe("HistoryMessageComponent", () => {
 
     expect([...partialShown, oneShown, element().querySelectorAll("nol-teamrun-image-preview").length, note(), context.count(MethodName.WrittenImageRead)])
       .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
+  });
+
+  it("shows a cut reply's answer, which it copies, under a line that reads its earlier steps until whole, and a working one as it streams", async () => {
+    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null);
+    const finished = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]);
+
+    render(finished.withDetails([answer], true));
+    const writer = clipboard();
+    await frames(() => !Object.isNull(element().querySelector(".reading-rest-note")));
+    const cut = [textOf(".reading-rest-note"), String(element().textContent).includes("The first part")];
+    await click(one(".nol-message-copy"));
+    await show(finished);
+    await frames(() => Object.isNull(element().querySelector(".reading-rest-note")));
+    const whole = String(element().textContent).includes("The first part");
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [answer]).withDetails([answer], true));
+    await frames(() => String(element().textContent).includes("The first part"));
+
+    expect([...cut, writer.texts.some(t => t.includes("The first part")), whole, textOf(".reading-rest-note")])
+      .toEqual([Resources.readingRestNote, true, true, true, null]);
+  });
+
+  it("shows a cut reply whose earlier steps failed to read as a line that says so, with a Retry that asks the store to read them again", async () => {
+    const clip = new ContentClip(ContentClip.pathOf(["text"]), 30);
+    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null, [clip]);
+    const cut = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]).withDetails([answer], true);
+    vi.spyOn(store(), "hasUnreadRest").mockReturnValue(true);
+    const retried = vi.spyOn(store(), "retryRest").mockReturnValue();
+
+    render(cut);
+    await frames(() => !Object.isNull(element().querySelector(".reading-rest-retry")));
+    const shown = [textOf(".reading-rest-note .nol-teamrun-note-line-text"), textOf(".reading-rest-retry")];
+    await click(one(".reading-rest-retry"));
+
+    expect([...shown, retried.mock.calls.map(t => t[0].id)]).toEqual([Resources.unreadRestNote, Resources.retryLabel, [cut.id]]);
   });
 
   it("keeps out a reply's written images when no project is open", async () => {
@@ -6293,7 +6310,7 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("hands the person's own message to the composer with its GitHub links as typed when they rewind to it", async () => {
-      context.answer(MethodName.ConversationRewind, () => new ConversationRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
+      context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
       await Wait.until(() => expect(store().loaded()).toBe(true));
       await store().selectConversation("c1");
       render(own());
@@ -6478,9 +6495,7 @@ describe("HistoryMessageComponent", () => {
         await userEvent.hover(pullChip);
         await Wait.until(() => expect(cardText(".nol-link-reference-card-author")).toEqual(["monalisa"]), MarkdownWait.coldImport);
         const pictured = avatarOf();
-        const image = one("img.nol-avatar-image", pictured);
-        if (!(image instanceof HTMLImageElement))
-          throw new PartReadError("The author's avatar has no image.");
+        const image = PartReads.imageOf(one("img.nol-avatar-image", pictured));
         await image.decode();
         const border = Number.parseFloat(getComputedStyle(pictured).borderLeftWidth);
         const box = pictured.getBoundingClientRect();

@@ -49,12 +49,12 @@ export class RunningWorkTests {
     Assert.isDefined(command);
 
     const refused = [
-      await RunningWorkTests.refusalAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()),
+      await RunningWorkTests.refusalAsync(host, MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson()),
       await RunningWorkTests.refusalAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, site).toJson())
     ];
     command.end(0);
     await host.engine.waitForIdle();
-    const moved = await RunningWorkTests.dispatchAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson());
+    const moved = await RunningWorkTests.dispatchAsync(host, MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson());
 
     const running = [Resources.formatRunningCommand("npm test")];
     Assert.areEqual(JSON.stringify([

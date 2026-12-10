@@ -31,6 +31,7 @@ import {
   ObservedSettings,
   MessageSendParams,
   MessageStatus,
+  PermissionPayload,
   ProviderEnabledParams,
   ProviderIdParams,
   QuestionAnswer,
@@ -57,6 +58,8 @@ export class PermissionAsksTests {
     { module: "computer-use", subject: "notepad", risk: "Medium", details: [] }, true);
   private static readonly lowAsk: PermissionAsk = new PermissionAsk("notes.addItem", "Add the note Groceries",
     { module: "notes", subject: null, risk: "Low", details: [] }, false);
+  private static readonly ownedAsk: PermissionAsk = new PermissionAsk("terminal.run", "Run a command in a terminal",
+    { module: "terminal", subject: "run-1", risk: "High", details: [] }, false, null, null, undefined, true, true);
   private static readonly sendAsk: PermissionAsk = new PermissionAsk("teamrun.sendMessage", "Send a message to the chat \"Bugs\"",
     { module: "teamrun", subject: "c2", risk: "Medium", details: [] }, false);
 
@@ -258,6 +261,64 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async allowsAHighRiskRequestOnTheSessionsOwnResourceInsideItsFolderWithoutAskingInAModeThatAsksForNothing(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+
+    const owned = await host.engine.askPermissionAsync("session-1", "terminal", PermissionAsksTests.ownedAsk, new AbortController().signal);
+    const cards = (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.AllowedOnce, owned);
+    Assert.areEqual(0, cards);
+  }
+
+  @TestMethod
+  public async asksForAHighRiskRequestOnTheSessionsOwnResourceInsideItsFolderInAModeThatAsksAndSaysNoReason(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "ask");
+
+    const asking = host.engine.askPermissionAsync("session-1", "terminal", PermissionAsksTests.ownedAsk, new AbortController().signal);
+    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
+    const allowed = await asking;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify({ module: "terminal", subject: "run-1", risk: "High", details: [] }), JSON.stringify(asked.payload));
+    Assert.areEqual(PermissionAnswer.AllowedOnce, allowed);
+  }
+
+  @TestMethod
+  public async saysWhyAModeThatAsksForNothingStillAsksAtHighRiskOffTheSessionsOwnResourceInsideItsFolder(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+
+    const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, new AbortController().signal);
+    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
+    const allowed = await asking;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify({ module: "notes", subject: "item-1", risk: "High", details: [{ label: "Why you're asked", kind: "Text",
+      value: "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them." }] }),
+    JSON.stringify(asked.payload));
+    Assert.areEqual("allowOnce,deny", asked.options.map(t => t.id).join(","));
+    Assert.areEqual(PermissionAnswer.AllowedOnce, allowed);
+  }
+
+  @TestMethod
   public async asksBeforeASendInAModeThatAsks(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.allowsSends = false;
@@ -295,6 +356,59 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async asksForARequestOnTheSessionsOwnResourceThatOffersTakeOverOrIsRememberedForTheChatOrOffersNoAllowOnceInAModeThatAsksForNothing(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const payload = { module: "terminal", subject: "run-1", risk: "High", details: [] };
+    const asks = [
+      new PermissionAsk("terminal.run", "Run a command in a terminal", payload, false, null, "I'll type it myself", undefined, true, true),
+      new PermissionAsk("terminal.run", "Run a command in a terminal", payload, true, null, null, undefined, true, true),
+      new PermissionAsk("terminal.run", "Run a command in a terminal", payload, false, "Allow for this terminal", null, undefined, false, true)
+    ];
+
+    const reasons: (string | null)[] = [];
+    const answers: PermissionAnswer[] = [];
+    for (const ask of asks) {
+      const asking = host.engine.askPermissionAsync("session-1", "terminal", ask, new AbortController().signal);
+      const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+      reasons.push(PermissionAsksTests.reasonOf(asked.payload));
+      await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "deny"));
+      answers.push(await asking);
+    }
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([
+      "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.",
+      "The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.",
+      "The teammate's mode asks for nothing, but this answer would outlast this one call, so only you can give it."
+    ].join("|"), reasons.join("|"));
+    Assert.areEqual("Denied,Denied,Denied", answers.join(","));
+  }
+
+  @TestMethod
+  public async allowsARequestBelowHighRiskThatOffersTakeOverWithoutAskingInAModeThatAsksForNothing(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const payload = { module: "terminal", subject: "write-1", risk: "Medium", details: [] };
+    const ask = new PermissionAsk("terminal.write", "Type into a terminal", payload, false, null, "I'll type it myself", undefined, true, false);
+
+    const answer = await host.engine.askPermissionAsync("session-1", "terminal", ask, new AbortController().signal);
+    const unasked = (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.AllowedOnce, answer);
+    Assert.areEqual(0, unasked);
+  }
+
+  @TestMethod
   public async asksThePersonForAnAskWithoutAllowOnceEvenInAModeThatAsksForNothing(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
@@ -312,6 +426,8 @@ export class PermissionAsksTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("allowAlways,deny", asked.options.map(t => t.id).join(","));
+    Assert.areEqual("The teammate's mode asks for nothing, but this answer would outlast this one call, so only you can give it.",
+      PermissionAsksTests.reasonOf(asked.payload));
     Assert.areEqual(PermissionAnswer.AllowedAlways, allowed);
   }
 
@@ -331,6 +447,8 @@ export class PermissionAsksTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("allowInChat,deny", asked.options.map(t => t.id).join(","));
+    Assert.areEqual("The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.",
+      PermissionAsksTests.reasonOf(asked.payload));
     Assert.areEqual(PermissionAnswer.Denied, answer);
   }
 
@@ -894,7 +1012,7 @@ export class PermissionAsksTests {
   }
 
   private static async chooseAsync(host: CoreHost, conversationId: string, responder: ConversationResponder): Promise<void> {
-    const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ConversationResponderSet,
+    const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ChatResponderSet,
       new ConversationResponderParams(conversationId, responder, true).toJson()));
     Assert.isFalse(response.hasErrors);
   }
@@ -921,6 +1039,11 @@ export class PermissionAsksTests {
     const pending = await PermissionAsksTests.findPendingAsync(host, conversationId);
     Assert.isDefined(pending);
     return pending;
+  }
+
+  private static reasonOf(payload: Approval["payload"]): string | null {
+    const reason = PermissionPayload.fromJson(payload).details.find(t => t.label === "Why you're asked");
+    return Object.isUndefined(reason) ? null : reason.value;
   }
 
   private static cards(host: CoreHost): number {

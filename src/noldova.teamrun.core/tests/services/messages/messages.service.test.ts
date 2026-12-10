@@ -9,6 +9,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { mock } from "node:test";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ChangeOperation } from "@noldova/context.data";
@@ -24,6 +25,7 @@ import {
   ConversationCreateParams,
   ConversationMemberParams,
   ContentClip,
+  type ContentRange,
   type CutRange,
   DetailKind,
   ErrorCode,
@@ -33,6 +35,7 @@ import {
   MessageAuthor,
   MessageContentReadParams,
   MessageDetail,
+  MessageDetailsPageParams,
   MessageListParams,
   MessagePageParams,
   Resources as ProtocolResources,
@@ -49,6 +52,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 import { PlanReplies } from "../../fixtures/plan-replies.fixture.js";
 
 @TestClass
@@ -220,6 +224,33 @@ export class MessagesServiceTests {
     Assert.areEqual(messages.length, reads.size);
     Assert.areEqual("reply-1", await plans.idsAsync(chat.id));
     Assert.areEqual(989, (await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50))).messages.at(-1)?.sequence);
+  }
+
+  @TestMethod
+  public async readsALargeReplysDetailsInPagesOfOnlyTheirOwnStepsEachWithinAFrameAndAtLeastOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const large = PlanReplies.reply(chat.id, 1, MessageStatus.Completed, Array.from({ length: 771 }, (_, t) => new MessageDetail(t, DetailKind.Command, "x".repeat(4_500), null, "t")));
+    const huge = PlanReplies.reply(chat.id, 3, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Started.", null, "t"),
+      new MessageDetail(1, DetailKind.Text, "y".repeat(2 * ProtocolResources.messagePageLength), null, "t")]);
+    await host.messages.insertAsync(large);
+    await host.messages.insertAsync(huge);
+
+    const pages: Message[] = [];
+    for (let page = await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(large.id, null)); !Object.isNull(page);
+      page = page.hasEarlierDetails
+        ? await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(large.id, Listed.at(page.details, 0).sequence))
+        : null)
+      pages.push(page);
+    const after = pages.map(t => t.details.slice(1).reduce((all, detail) => all + JSON.stringify(detail.toJson()).length, 0));
+    const hugePages = [null, 1].map(async t =>
+      MessagesServiceTests.detailsOf(await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(huge.id, t))));
+
+    Assert.areEqual(large.details.map(t => t.sequence).join(","), pages.toReversed().flatMap(t => t.details.map(u => u.sequence)).join(","));
+    Assert.isTrue(pages.length > 1 && after.every(t => t < ProtocolResources.messagePageLength));
+    Assert.areEqual([...pages.slice(0, -1).map(() => true), false].join(","), pages.map(t => t.hasEarlierDetails).join(","));
+    Assert.areEqual("true [1];false [0]", (await Promise.all(hugePages)).join(";"));
+    Assert.isNull(await host.messages.readDetailsPageAsync(new MessageDetailsPageParams("missing", null)));
   }
 
   @TestMethod
@@ -842,6 +873,10 @@ export class MessagesServiceTests {
       "t", "t2", [], teammateId, teammateId.toUpperCase());
   }
 
+  private static detailsOf(message: Message | null): string {
+    return `${String(message?.hasEarlierDetails)} [${message?.details.map(t => t.sequence).join(",") ?? String.empty}]`;
+  }
+
   private static userMessage(conversationId: string, sequence: number, text: string): Message {
     const detail = new MessageDetail(0, DetailKind.Text, text, null, "t");
     return new Message(`msg-${sequence}`, conversationId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [detail], null, "t", null, "t");
@@ -872,6 +907,64 @@ export class MessagesServiceTests {
     Assert.areEqual(JSON.stringify([1, 2, 3].map(t => Math.min(output.length, t * ProtocolResources.contentRangeLength))), JSON.stringify(nexts));
     Assert.isTrue(parts.every(t => t.length <= ProtocolResources.contentRangeLength));
     Assert.areEqual("answer", (await host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, "$.\"text\"", 0))).text);
+  }
+
+  @TestMethod
+  public async readsALongValueToItsEndTakingItFromTheStoredRowOnceAndAgainOnceAMessageIsWritten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 2);
+    const changed = "abcdefghij".repeat(ProtocolResources.contentRangeLength / 2);
+    const reply = MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output }, "t")]);
+    await host.messages.insertAsync(reply);
+    const query = mock.method(host.context.database.connection, "queryAsync");
+    const taken = (): number => query.mock.calls.filter(t => t.arguments[0].text === Resources.selectMessageContent).length;
+    const read = (offset: number): Promise<ContentRange> => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, "$.\"payload\".\"output\"", offset));
+
+    const first = await read(0);
+    const second = await read(first.next);
+    const before = taken();
+    await host.messages.updateAsync(reply.withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output: changed }, "t")]));
+    const third = await read(second.next);
+    const fourth = await read(third.next);
+    const after = taken();
+    query.mock.restore();
+
+    Assert.isTrue(first.text + second.text === output.slice(0, 2 * ProtocolResources.contentRangeLength));
+    Assert.isTrue(third.text + fourth.text === changed.slice(2 * ProtocolResources.contentRangeLength, 4 * ProtocolResources.contentRangeLength));
+    Assert.areEqual(JSON.stringify([1, 2, false]), JSON.stringify([before, after, fourth.isEnd]));
+  }
+
+  @TestMethod
+  public async keepsNoValueItReadWhileTheMessageWasWrittenInTheSameMillisecond(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 5);
+    const changed = "abcdefghij".repeat(ProtocolResources.contentRangeLength / 5);
+    const reply = MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output }, "t")]);
+    await host.messages.insertAsync(reply);
+    const connection = host.context.database.connection;
+    const stamp = new SqlQuery("UPDATE messages SET updatedAt = ? WHERE id = ?", ["2026-12-10T03:00:00.000Z", reply.id]);
+    await connection.executeAsync(stamp);
+    const original = connection.queryAsync.bind(connection);
+    let isWritten = false;
+    const query = mock.method(connection, "queryAsync", async (sql: SqlQuery) => {
+      const rows = await original(sql);
+      if (sql.text === Resources.selectMessageContent && !isWritten) {
+        isWritten = true;
+        await host.messages.updateAsync(reply.withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output: changed }, "t")]));
+        await connection.executeAsync(stamp);
+      }
+      return rows;
+    });
+    const read = (offset: number): Promise<ContentRange> => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, "$.\"payload\".\"output\"", offset));
+
+    const first = await read(0);
+    const second = await read(first.next);
+    query.mock.restore();
+
+    Assert.isTrue(first.text === output.slice(0, ProtocolResources.contentRangeLength));
+    Assert.isTrue(second.text === changed.slice(ProtocolResources.contentRangeLength, 2 * ProtocolResources.contentRangeLength));
   }
 
   @TestMethod

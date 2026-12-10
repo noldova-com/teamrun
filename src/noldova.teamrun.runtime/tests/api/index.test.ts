@@ -18,7 +18,7 @@ export class RuntimeApiTests {
       "HostedMigrations", "InProcessCliContext", "LastingWorkReport", "MainProcessMethod", "McpHttpEndpoint", "McpHttpTransport", "MethodFailures", "MethodTool", "ModuleDatabaseConnection", "OutsideConnectionMethod", "OutsideSessions", "PermissionTitle",
       "ModuleDatabaseProvider", "ModuleDatabaseSession", "PanelTool", "PermissionAnswerer", "ProviderCreateMethod", "ProviderKindRegistryFactory", "ProviderUpdateMethod", "ReplyFailureNotices", "ReplyWork", "RequestedModeMethod", "Resources", "RuntimeAppDescriptions",
       "GitHubRepositoryQuery",
-      "RuntimeCommandStarter", "RuntimePart", "RuntimeException", "RuntimePartException", "ProcessNotStartedException", "RuntimeProcessStarter", "RuntimeRememberedAppGrants", "RuntimeToolSession", "RuntimeToolSessions", "SendTool", "SessionResetTool", "OrganizationPlaceTool", "OrganizationReadTool", "ReportTool", "ServedCall", "ServedCalls", "SharedMcpAccounts", "SharedMcpSavedSignIn", "SharedMcpOauth", "SubAgentTool",
+      "RuntimeCommandStarter", "RuntimePart", "RuntimeException", "RuntimePartException", "ProcessNotStartedException", "RuntimeProcessStarter", "RuntimeRememberedAppGrants", "RuntimeToolSession", "RuntimeToolSessions", "SendTool", "SessionResetTool", "ChatSettingsTool", "OrganizationPlaceTool", "OrganizationReadTool", "ReportTool", "ServedCall", "ServedCalls", "SharedMcpAccounts", "SharedMcpSavedSignIn", "SharedMcpOauth", "SubAgentTool",
       "SubAgentMethod", "SubAgentTools", "CommandTools", "TeammateCommandFolder",
       "TeamRunChange", "TeamRunChanges", "TeamRunTool", "TeamRunTools", "ToolUpdateChecks", "WindowClient", "WindowClients", "WireContent", "WorkingMethod",
       "Pages", "TeamRunPagesHost"

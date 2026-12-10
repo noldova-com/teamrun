@@ -20,20 +20,20 @@ export class SearchCommandTests {
     const hits = [new ConversationSearchHit("c1", "p1", "Release notes", null, "Release notes", SampleData.time),
       new ConversationSearchHit("c2", "p2", "Notes", "m4", "…the release notes are ready", SampleData.time, 4)];
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationSearch", () => new ConversationSearchResult(hits).toJson());
+    context.answer("teamrun.chatSearch", () => new ConversationSearchResult(hits).toJson());
 
     const result = await context.runAsync("teamrun.search", { text: ["release", "notes"], limit: 5 });
 
     Assert.areEqual("c1  Release notes  in the title\nc2  Notes  #4: …the release notes are ready", result.text);
     Assert.areEqual(JSON.stringify(hits.map(t => t.toJson())), JSON.stringify(result.value));
-    const params = ConversationSearchParams.fromJson(context.payloadsOf("teamrun.conversationSearch")[0]);
+    const params = ConversationSearchParams.fromJson(context.payloadsOf("teamrun.chatSearch")[0]);
     Assert.areEqual("release notes 5", `${params.query} ${params.limit}`);
   }
 
   @TestMethod
   public async printsNoneWhenNoChatHoldsTheText(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationSearch", () => new ConversationSearchResult([]).toJson());
+    context.answer("teamrun.chatSearch", () => new ConversationSearchResult([]).toJson());
 
     const result = await context.runAsync("teamrun.search", { text: ["missing"], limit: 20 });
 

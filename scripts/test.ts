@@ -50,7 +50,8 @@ import { NpmCommand } from "./toolchain/npm-command.ts";
 import { RunnerTotals } from "./totals/runner-totals.ts";
 
 export class Test {
-  private static readonly USAGE: string = "Usage: npm test [-- documents | angular | [--filter <text>]... [--repeat <count>] [--rerun-failed] [--skip-test-details] [--skip-coverage-details]]\n";
+  private static readonly USAGE: string = "Usage: npm test [-- documents | angular [--shard=<part>/<parts> | --merge <folder>] "
+    + "| [--filter <text>]... [--repeat <count>] [--rerun-failed] [--skip-test-details] [--skip-coverage-details]]\n";
   private static readonly SEPARATE_VARIABLE: string = "NOLDOVA_SEPARATE_TEST";
   private static readonly ANGULAR: string = "angular";
   private static readonly USAGE_EXIT_CODE: number = 2;
@@ -96,7 +97,7 @@ export class Test {
     if (options.isDocuments)
       return await this.runChecksAsync([this.createDocumentChecks()], Test.DOCUMENTS_NOTICE, null, null);
     if (options.isAngular)
-      return await this.runChecksAsync([this.createAngularChecks(null)], null, null, null);
+      return await this.runChecksAsync([this.createAngularChecks(null, options)], null, null, null);
 
     const flaky = options.isRerunningFailed ? new FlakyRecord(this.root, this.environment) : null;
     await flaky?.clearAsync();
@@ -228,9 +229,13 @@ export class Test {
     return counts;
   }
 
-  private createAngularChecks(flaky: FlakyRecord | null): readonly ICheck[] {
+  private createAngularChecks(flaky: FlakyRecord | null, options: TestOptions): readonly ICheck[] {
     const project = new AngularProject(this.root, this.runner);
-    return [new FailureScreenshotCheck(this.root, this.runner, project), new AngularTestCheck(project, flaky)];
+    const check = new AngularTestCheck(project, flaky, options.angularPart, options.mergedParts);
+    const part = options.angularPart;
+    if (!Object.isNull(options.mergedParts) || (!Object.isNull(part) && !part.isFirst))
+      return [check];
+    return [new FailureScreenshotCheck(this.root, this.runner, project), check];
   }
 
   private createDocumentChecks(): readonly ICheck[] {
@@ -247,7 +252,7 @@ export class Test {
       new CopyListCheck(this.root, async () => await new NpmCommand(this.runner, this.environment).runAsync(CopyListCheck.LIST_ARGUMENTS, this.root),
         async () => await build.readArchivesAsync()),
       new PackageTestCheck(this.root, build, this.runner, this.environment, flaky, options),
-      ...this.environment[Test.SEPARATE_VARIABLE] === Test.ANGULAR ? [] : this.createAngularChecks(flaky),
+      ...this.environment[Test.SEPARATE_VARIABLE] === Test.ANGULAR ? [] : this.createAngularChecks(flaky, options),
       new TypeCheck(this.root, this.runner),
       new ScriptTestCheck(this.root, this.runner)
     ];

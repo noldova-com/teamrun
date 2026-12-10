@@ -8,7 +8,7 @@
 
 import { type IToolDescriptor, ToolRisk } from "@noldova/desktop.runtime";
 import type { JsonObject } from "@noldova/context.json";
-import { PanelName } from "@noldova/teamrun.protocol";
+import { PanelName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { TeamRunTool } from "../models/teamrun-tool.js";
 import { Resources } from "../resources.js";
@@ -32,6 +32,25 @@ export class TeamRunTools {
     }, [Resources.chatIdArgument]), Resources.listMessagesCommand, new Map([
       [Resources.chatIdArgument, Resources.chatIdValue], [Resources.beforeArgument, Resources.beforeValue], [Resources.limitArgument, Resources.limitValue]
     ]), { [Resources.limitValue]: TeamRunTools.MESSAGE_LIMIT }),
+    new TeamRunTool(TeamRunTools.reading(Resources.readContentTool, Resources.readContentTitle, Resources.readContentDescription, {
+      [Resources.messageIdArgument]: TeamRunTools.text(Resources.messageIdDescription),
+      [Resources.pathArgument]: TeamRunTools.text(Resources.contentPathDescription),
+      [Resources.detailArgument]: TeamRunTools.integer(Resources.detailDescription, 0),
+      [Resources.offsetArgument]: TeamRunTools.integer(Resources.contentOffsetDescription, 0),
+      [Resources.lengthArgument]: { ...TeamRunTools.integer(Resources.lengthDescription, 1), maximum: ProtocolResources.contentRangeLength, default: Resources.readContentLength }
+    }, [Resources.messageIdArgument, Resources.pathArgument, Resources.detailArgument]), Resources.readContentCommand, new Map([
+      [Resources.messageIdArgument, Resources.messageIdValue], [Resources.pathArgument, Resources.pathValue], [Resources.detailArgument, Resources.detailValue],
+      [Resources.offsetArgument, Resources.offsetValue], [Resources.lengthArgument, Resources.lengthValue]
+    ]), { [Resources.lengthValue]: Resources.readContentLength }),
+    new TeamRunTool(TeamRunTools.reading(Resources.readCutTool, Resources.readCutTitle, Resources.readCutDescription, {
+      [Resources.messageIdArgument]: TeamRunTools.text(Resources.messageIdDescription),
+      [Resources.pathArgument]: TeamRunTools.text(Resources.cutPathDescription),
+      [Resources.detailArgument]: TeamRunTools.integer(Resources.detailDescription, 0),
+      [Resources.offsetArgument]: TeamRunTools.integer(Resources.cutOffsetDescription, 0)
+    }, [Resources.messageIdArgument, Resources.pathArgument, Resources.detailArgument]), Resources.readCutCommand, new Map([
+      [Resources.messageIdArgument, Resources.messageIdValue], [Resources.pathArgument, Resources.pathValue], [Resources.detailArgument, Resources.detailValue],
+      [Resources.offsetArgument, Resources.offsetValue]
+    ])),
     new TeamRunTool(TeamRunTools.reading(Resources.listApprovalsTool, Resources.listApprovalsTitle, Resources.listApprovalsDescription, {
       [Resources.chatIdArgument]: TeamRunTools.text(Resources.chatIdDescription),
       [Resources.pendingArgument]: { type: "boolean", description: Resources.pendingDescription }

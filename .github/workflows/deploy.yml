@@ -53,6 +53,7 @@ jobs:
     outputs:
       digest: ${{ steps.find.outputs.digest }}
       commit: ${{ steps.source.outputs.commit }}
+      version: ${{ steps.source.outputs.version }}
     env:
       CRANE_VERSION: v0.22.1
       CRANE_SHA256: 0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
@@ -98,6 +99,7 @@ jobs:
             exit 1
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#teamrun-}" >> "$GITHUB_OUTPUT"
 
       - name: Download crane
         run: |
@@ -110,30 +112,81 @@ jobs:
           tar --extract --gzip --file "$folder/crane.tar.gz" --directory "$folder" crane
           echo "$folder" >> "$GITHUB_PATH"
 
-      - name: Find the image tagged with the commit
+      - name: Find the image tagged with the release
         id: find
         env:
           OWNER: ${{ github.repository_owner }}
           REGISTRY_TOKEN: ${{ github.token }}
           DOCS_IMAGE: teamrun-angular-docs
-          COMMIT: ${{ steps.source.outputs.commit }}
+          TAG: ${{ inputs.tag }}
+          ENVIRONMENT: ${{ inputs.environment }}
         run: |
           set -euo pipefail
           image="ghcr.io/${OWNER,,}/$DOCS_IMAGE"
           echo "$REGISTRY_TOKEN" | crane auth login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          if ! digest=$(crane digest "$image:$COMMIT"); then
-            echo "::error::$image has no image tagged $COMMIT; the Docs workflow builds one for each commit pushed to main."
+          wanted="$TAG"
+          if [ "$ENVIRONMENT" != staging ]; then
+            wanted="$TAG-approved"
+          fi
+          tags=$(crane ls "$image")
+          if ! grep -qxF "$wanted" <<< "$tags"; then
+            if [ "$ENVIRONMENT" != staging ]; then
+              echo "::error::$image has no image tagged $wanted; deploy $TAG to staging and approve it first, which tags the image production then serves."
+              exit 1
+            fi
+            echo "$image has no image tagged $TAG yet, so the next job builds the release's docs."
+            exit 0
+          fi
+          digest=$(crane digest "$image:$wanted")
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The registry gave no digest for $image:$wanted, \"$digest\"."
             exit 1
           fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  docs:
+    name: Build the release's docs
+    needs: find
+    if: needs.find.outputs.digest == '' && inputs.environment == 'staging'
+    uses: noldova-com/.github/.github/workflows/docs-image.yml@bb6244017aada4b26a454a3555f4350f32a7a904 # v2.63.5
+    permissions:
+      contents: read
+      packages: write
+    with:
+      build: npm ci --no-audit --no-fund && npm run set-version -- ${{ needs.find.outputs.version }} && npm run build:docs
+      output: _build/docs/browser
+      image: teamrun-angular-docs
+      ref: ${{ needs.find.outputs.commit }}
+      tag: ${{ inputs.tag }}
+
+  image:
+    name: Take the release's image
+    needs: [find, docs]
+    if: ${{ !cancelled() && needs.find.result == 'success' && (needs.docs.result == 'success' || needs.docs.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      digest: ${{ steps.take.outputs.digest }}
+    steps:
+      - name: Take the found or the built digest
+        id: take
+        env:
+          FOUND: ${{ needs.find.outputs.digest }}
+          BUILT: ${{ needs.docs.outputs.digest }}
+        run: |
+          set -euo pipefail
+          digest="${FOUND:-$BUILT}"
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::The registry gave no digest for $image:$COMMIT, \"$digest\"."
+            echo "::error::Neither the registry nor the build gave the release's image a digest, \"$digest\"."
             exit 1
           fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
   approve:
     name: Approve the deploy
-    needs: find
+    needs: [find, image]
+    if: ${{ !cancelled() && needs.find.result == 'success' && needs.image.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: deploy-${{ inputs.environment }}
@@ -143,24 +196,38 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           COMMIT: ${{ needs.find.outputs.commit }}
-          DIGEST: ${{ needs.find.outputs.digest }}
+          DIGEST: ${{ needs.image.outputs.digest }}
           ENVIRONMENT: ${{ inputs.environment }}
         run: echo "Approved $TAG, $COMMIT, $DIGEST, for $ENVIRONMENT."
 
   move:
     name: Move the environment's label
-    needs: [find, approve]
-    uses: noldova-com/.github/.github/workflows/move-image-label.yml@533bc386e1bff6ef088cfa1d52473f1973a6e4eb # v2.63.4
+    needs: [image, approve]
+    if: ${{ !cancelled() && needs.image.result == 'success' && needs.approve.result == 'success' }}
+    uses: noldova-com/.github/.github/workflows/move-image-label.yml@bb6244017aada4b26a454a3555f4350f32a7a904 # v2.63.5
     permissions:
       packages: write
     with:
       image: teamrun-angular-docs
-      digest: ${{ needs.find.outputs.digest }}
+      digest: ${{ needs.image.outputs.digest }}
       label: ${{ inputs.environment }}
+
+  approved:
+    name: Mark the image staging approved
+    needs: [image, move]
+    if: ${{ !cancelled() && inputs.environment == 'staging' && needs.move.result == 'success' }}
+    uses: noldova-com/.github/.github/workflows/move-image-label.yml@bb6244017aada4b26a454a3555f4350f32a7a904 # v2.63.5
+    permissions:
+      packages: write
+    with:
+      image: teamrun-angular-docs
+      digest: ${{ needs.image.outputs.digest }}
+      label: ${{ inputs.tag }}-approved
 
   summary:
     name: Record the deploy
-    needs: [find, move]
+    needs: [find, image, move]
+    if: ${{ !cancelled() && needs.move.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -169,7 +236,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           COMMIT: ${{ needs.find.outputs.commit }}
-          DIGEST: ${{ needs.find.outputs.digest }}
+          DIGEST: ${{ needs.image.outputs.digest }}
           ENVIRONMENT: ${{ inputs.environment }}
         run: |
           {

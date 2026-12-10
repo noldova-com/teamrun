@@ -56,7 +56,7 @@ export class TeamRunChanges {
       [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.newChatOrganizationIdDescription),
       [Resources.unitIdArgument]: TeamRunChanges.text(Resources.newChatUnitIdDescription),
       [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.newChatTeammateIdDescription)
-    }, []), MethodName.ConversationCreate, new Map([
+    }, []), MethodName.ChatCreate, new Map([
       [Resources.projectIdArgument, Resources.projectIdField], [Resources.titleArgument, Resources.titleField],
       [Resources.organizationIdArgument, Resources.organizationIdField], [Resources.unitIdArgument, Resources.departmentIdField],
       [Resources.teammateIdArgument, Resources.placeTeammateIdField]
@@ -64,31 +64,31 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.renameChatTool, Resources.renameChatTitle, Resources.renameChatDescription, {
       [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription),
       [Resources.titleArgument]: TeamRunChanges.text(Resources.chatTitleDescription)
-    }, [Resources.chatIdArgument, Resources.titleArgument]), MethodName.ConversationRename, new Map([
+    }, [Resources.chatIdArgument, Resources.titleArgument]), MethodName.ChatRename, new Map([
       [Resources.chatIdArgument, Resources.conversationIdField], [Resources.titleArgument, Resources.titleField]
     ])),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.moveChatTool, Resources.moveChatTitle, Resources.moveChatDescription, {
       [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription),
       [Resources.projectIdArgument]: TeamRunChanges.text(Resources.targetProjectIdDescription)
-    }, [Resources.chatIdArgument, Resources.projectIdArgument]), MethodName.ConversationMove, new Map([
+    }, [Resources.chatIdArgument, Resources.projectIdArgument]), MethodName.ChatMove, new Map([
       [Resources.chatIdArgument, Resources.conversationIdField], [Resources.projectIdArgument, Resources.projectIdField]
     ]), false, ChangeGuard.ChatFiles),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.deleteChatTool, Resources.deleteChatTitle, Resources.deleteChatDescription,
       { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument], ToolRisk.High),
-    MethodName.ConversationDelete, TeamRunChanges.CHAT, true, ChangeGuard.OwnChat),
+    MethodName.ChatDelete, TeamRunChanges.CHAT, true, ChangeGuard.OwnChat),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.addTeammateToChatTool,
       Resources.addTeammateToChatTitle, Resources.addTeammateToChatDescription,
-      TeamRunChanges.member(), [Resources.chatIdArgument, Resources.teammateIdArgument]), MethodName.ConversationAddMember, TeamRunChanges.MEMBER),
+      TeamRunChanges.member(), [Resources.chatIdArgument, Resources.teammateIdArgument]), MethodName.ChatAddMember, TeamRunChanges.MEMBER),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.removeTeammateFromChatTool, Resources.removeTeammateFromChatTitle,
       Resources.removeTeammateFromChatDescription, TeamRunChanges.member(), [Resources.chatIdArgument, Resources.teammateIdArgument], ToolRisk.Medium),
-    MethodName.ConversationRemoveMember, TeamRunChanges.MEMBER, true, ChangeGuard.OwnMembership),
+    MethodName.ChatRemoveMember, TeamRunChanges.MEMBER, true, ChangeGuard.OwnMembership),
     TeamRunChanges.folder(Resources.attachChatFolderTool, Resources.attachChatFolderTitle, Resources.attachChatFolderDescription, MethodName.ChatFolderAttach),
     TeamRunChanges.folder(Resources.addChatFolderTool, Resources.addChatFolderTitle, Resources.addChatFolderDescription, MethodName.ChatFolderAdd),
     TeamRunChanges.folder(Resources.removeChatFolderTool, Resources.removeChatFolderTitle, Resources.removeChatFolderDescription, MethodName.ChatFolderRemove),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.cancelRepliesTool,
       Resources.cancelRepliesTitle, Resources.cancelRepliesDescription,
       { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument], ToolRisk.Medium),
-    MethodName.ConversationCancel, TeamRunChanges.CHAT, true, ChangeGuard.None, {}, false),
+    MethodName.ChatCancel, TeamRunChanges.CHAT, true, ChangeGuard.None, {}, false),
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.createTeammateTool,
       Resources.createTeammateTitle, Resources.createTeammateDescription,
       TeamRunChanges.teammate({}), [Resources.nameArgument, Resources.providerIdArgument], ToolRisk.Medium),
@@ -179,6 +179,15 @@ export class TeamRunChanges {
   public static readonly resetSession: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.resetSessionTool,
       Resources.resetSessionTitle, Resources.resetSessionDescription, {
     [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.resetTeammateIdDescription)
+  }, [], ToolRisk.Medium);
+
+  public static readonly setChatSettings: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.setChatSettingsTool,
+      Resources.setChatSettingsTitle, Resources.setChatSettingsDescription, {
+    [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.settingsTeammateIdDescription),
+    [Resources.modelArgument]: TeamRunChanges.text(Resources.chatModelDescription),
+    [Resources.effortArgument]: TeamRunChanges.text(Resources.chatEffortDescription),
+    [Resources.speedArgument]: TeamRunChanges.text(Resources.chatSpeedDescription),
+    [Resources.clearArgument]: { type: "boolean", description: Resources.clearSettingsDescription }
   }, [], ToolRisk.Medium);
 
   private static changing(nextTool: string, name: string, title: string, description: string, properties: JsonObject, required: readonly string[],

@@ -29,7 +29,7 @@ export class ReplyFailureNotices implements IEventListener, Disposable {
   }
 
   public onEvent(event: Event): void {
-    if (event.name === EventName.ConversationDeleted)
+    if (event.name === EventName.ChatDeleted)
       this.dismiss(ConversationIdParams.fromJson(event.payload).conversationId);
     if (event.name !== EventName.MessageUpdated)
       return;

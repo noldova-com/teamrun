@@ -21,9 +21,11 @@ export class PermissionAsk {
   public readonly takeOverLabel: string | null;
   public readonly id: string;
   public readonly offersAllowOnce: boolean;
+  public readonly isSessionOwned: boolean;
 
   public constructor(action: string, title: string, payload: JsonValue, remembersInChat: boolean, allowAlwaysLabel: string | null = null,
-    takeOverLabel: string | null = null, id: string = Guid.createVersion7().toString(), offersAllowOnce: boolean = true) {
+    takeOverLabel: string | null = null, id: string = Guid.createVersion7().toString(), offersAllowOnce: boolean = true,
+    isSessionOwned: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(action, Resources.actionParameterName);
     ArgumentException.throwIfNullOrWhitespace(title, Resources.titleParameterName);
     if (!Object.isNull(allowAlwaysLabel))
@@ -42,5 +44,6 @@ export class PermissionAsk {
     this.takeOverLabel = takeOverLabel;
     this.id = id;
     this.offersAllowOnce = offersAllowOnce;
+    this.isSessionOwned = isSessionOwned;
   }
 }

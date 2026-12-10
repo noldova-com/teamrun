@@ -32,6 +32,7 @@ import { OrganizationStoreService } from "../../../../src/app/services/organizat
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
@@ -57,12 +58,7 @@ describe("OrganizationChatComponent", () => {
   let openAnswer: (teammateId: string) => JsonValue | Promise<JsonValue>;
   let listing: Promise<void>;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const sent = (): MessageSendParams[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageSend))
     .map(t => MessageSendParams.fromJson(t.parameters));
   const scopeOf = (id: string): OrganizationScope => {
@@ -86,7 +82,7 @@ describe("OrganizationChatComponent", () => {
         const params = WaitingMessageAddParams.fromJson(t);
         return new WaitingMessage(`w${context.count(MethodName.WaitingMessageAdd)}`, params.delivery, params.message, SampleData.timestamp).toJson();
       })
-      .answer(MethodName.ConversationList, async t => {
+      .answer(MethodName.ChatList, async t => {
         await listing;
         return Object.isNull(ConversationListParams.fromJson(t).projectId) ? kept.map(u => u.toJson()) : [SampleData.conversation.toJson()];
       })
@@ -258,7 +254,7 @@ describe("OrganizationChatComponent", () => {
 
       await Wait.until(() => expect(sent().map(t => [t.chatId, t.responderTeammateId, t.text])).toEqual([["org-alice", "alice", "Hello"]]));
       await Wait.until(() => expect(box()?.value).toBe(""));
-      expect([whileOpening, context.count(MethodName.ConversationList) > 1]).toEqual([null, true]);
+      expect([whileOpening, context.count(MethodName.ChatList) > 1]).toEqual([null, true]);
       release();
     });
 
@@ -585,9 +581,7 @@ describe("OrganizationChatComponent", () => {
     single.componentRef.setInput("conversationId", SampleData.conversation.id);
     single.autoDetectChanges();
     await single.whenStable();
-    const root: unknown = single.nativeElement;
-    if (!(root instanceof HTMLElement))
-      throw new Error("The composer has no element.");
+    const root = PartReads.elementOf(single.nativeElement);
     await typeAndSettle(root, "@");
     const toOne = shown();
     single.destroy();
@@ -705,11 +699,11 @@ describe("OrganizationChatComponent", () => {
 
   describe("Stop", () => {
     const stopButton = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
-    const cancelled = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationCancel))
+    const cancelled = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatCancel))
       .map(t => ConversationIdParams.fromJson(t.parameters).conversationId);
     const answerReplies = (): void => {
       context.answer(MethodName.MessageSend, t => new MessageSendResult(SampleData.userMessage, [reply(MessageSendParams.fromJson(t).chatId, MessageStatus.Running)]).toJson())
-        .answer(MethodName.ConversationCancel, t => [reply(ConversationIdParams.fromJson(t).conversationId, MessageStatus.Cancelled).toJson()]);
+        .answer(MethodName.ChatCancel, t => [reply(ConversationIdParams.fromJson(t).conversationId, MessageStatus.Cancelled).toJson()]);
     };
     const stop = async (): Promise<void> => {
       await Wait.until(() => expect(stopButton()?.disabled).toBe(false));
@@ -753,7 +747,7 @@ describe("OrganizationChatComponent", () => {
         context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", []).toJson());
         return null;
       });
-      const order = (): string[] => context.requests.map(t => t.method).filter(t => [MethodName.WaitingMessageRemove, MethodName.ConversationCancel]
+      const order = (): string[] => context.requests.map(t => t.method).filter(t => [MethodName.WaitingMessageRemove, MethodName.ChatCancel]
         .some(u => t === FakeWindowPartContext.qualify(u)));
       await type("Status?");
       await sendNow();

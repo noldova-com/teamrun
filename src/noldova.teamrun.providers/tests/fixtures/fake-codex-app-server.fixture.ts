@@ -1010,6 +1010,11 @@ export class FakeCodexAppServer {
         this.notify("item/agentMessage/delta", { ...turn, itemId: "last", delta: "Last words" });
         process.stdout.write(String.empty, () => process.exit(1));
         break;
+      case "streamFlood":
+        this.notify("item/started", { ...turn, item: { id: "last", type: "agentMessage", text: "" } });
+        this.notify("item/agentMessage/delta", { ...turn, itemId: "last", delta: "Last words" });
+        process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
+        break;
       case "streamDuringFlush":
       case "streamOnInterrupt":
         this.holding.set(threadId, turnId);

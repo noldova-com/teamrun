@@ -21,6 +21,7 @@ import {
   ApprovalOutcome,
   ApprovalScope,
   AuthStatus,
+  type Conversation,
   ConversationIdParams,
   ConversationMemberParams,
   DetailKind,
@@ -28,10 +29,13 @@ import {
   EventName,
   Harness,
   Message,
+  MessageAuthor,
   MessageIdParams,
   MessageListParams,
   MessageSendParams,
   MessageStatus,
+  OrganizationChat,
+  OrganizationParent,
   ProviderEnabledParams,
   ProviderIdParams,
   RequestedSettings,
@@ -39,6 +43,7 @@ import {
   type Teammate,
   TeammateCreateParams,
   TeammateIdParams,
+  TeammatePlaceParams,
   TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
@@ -945,6 +950,22 @@ export class TeammateHandOffsTests {
     Assert.areEqual("null,null,null", quiet.map(String).join(","));
   }
 
+  @TestMethod
+  public async handsOffToTheTeammateAnAtNameInATeammatesOwnReplyNamesInAnOrganizationChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await TeammateHandOffsTests.placedTeammateAsync(host, "Builder");
+    const reviewer = await TeammateHandOffsTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await TeammateHandOffsTests.organizationChatAsync(host, builder);
+    host.adapter.turnTexts = [["@Reviewer please look, done."]];
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Make the change.", null, null, [], [], builder.id));
+    await host.engine.waitForIdle();
+    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual(`${builder.id}:${reviewer.id}|${reviewer.id}:`,
+      replies.map(t => `${t.teammateId ?? "none"}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
+  }
+
   private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
     const provider = await host.createProviderAsync();
     const team: Teammate[] = [];
@@ -959,5 +980,15 @@ export class TeammateHandOffsTests {
 
   private static chatAsync(host: CoreHost, conversationId: string): Promise<readonly Message[]> {
     return host.messages.listAsync(new MessageListParams(conversationId, null));
+  }
+
+  private static async placedTeammateAsync(host: CoreHost, name: string): Promise<Teammate> {
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams(name, null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, teammate.id, OrganizationParent.person, 0));
+    return teammate;
+  }
+
+  private static async organizationChatAsync(host: CoreHost, teammate: Teammate): Promise<Conversation> {
+    return await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, teammate.id));
   }
 }

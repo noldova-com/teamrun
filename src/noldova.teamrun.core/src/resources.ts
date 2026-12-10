@@ -101,6 +101,15 @@ export class Resources {
   public static readonly toolScopeSeparator: string = "/";
   public static readonly senderTurnEnded: string = "This send names a teammate's turn that has ended or never ran, so it can't be sent as that teammate.";
   public static readonly sendMessageModule: string = "teamrun";
+  public static readonly unrestrictedAskReasonLabel: string = "Why you're asked";
+  public static readonly unrestrictedAskOutsideSession: string =
+    "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them.";
+  public static readonly unrestrictedAskForChat: string =
+    "The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.";
+  public static readonly unrestrictedAskLasting: string =
+    "The teammate's mode asks for nothing, but this answer would outlast this one call, so only you can give it.";
+  public static readonly unrestrictedAskTakeOver: string =
+    "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.";
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";
@@ -772,6 +781,12 @@ export class Resources {
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
+  public static readonly selectMessageDetailsBefore: string = "SELECT json_set(m.json, '$.details', "
+    + "json((SELECT json_group_array(json(value) ORDER BY key) FROM "
+    + "(SELECT d.key, d.value, sum(length(d.value)) OVER (ORDER BY d.key DESC) - length(d.value) AS later FROM json_each(m.json, '$.details') d "
+    + "WHERE d.value ->> '$.sequence' < ?) WHERE later < ?))) AS json, "
+    + "(SELECT count(*) FROM json_each(m.json, '$.details') d WHERE d.value ->> '$.sequence' < ?) AS count FROM messages m WHERE m.id = ?";
+  public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
   public static readonly selectMessageCut: string = "SELECT value AS text FROM (SELECT json_extract(json, ?) AS value, json_type(json, ?) AS type, "
@@ -2541,6 +2556,31 @@ export class Resources {
   public static formatSessionReset(name: string | null, by: string | null): string {
     const whose = Object.isNull(name) ? "the default teammate" : name;
     return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
+  }
+
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string {
+    const who = Object.isNull(by) ? "You" : by;
+    if (cleared)
+      return `${who} cleared ${name}'s model and effort for this chat.`;
+    const parts = [Object.isNull(model) ? null : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`, Object.isNull(speed) ? null : `speed ${speed}`]
+      .filter(t => !Object.isNull(t));
+    return `${who} set ${name}'s ${parts.join(", ")} for this chat.`;
+  }
+
+  public static formatMemberSettingsOutsideChat(chatId: string): string {
+    return `A teammate can set a teammate's model and effort only in the chat its turn runs in, not in chat ${chatId}.`;
+  }
+
+  public static formatModelNotOffered(provider: string, model: string, offered: readonly string[]): string {
+    return `${provider} doesn't offer the model ${model}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string {
+    return offered.length === 0 ? `${model} takes no effort, so not ${effort}.` : `${model} doesn't offer the effort ${effort}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string {
+    return offered.length === 0 ? `${model} has no speeds, so not ${speed}.` : `${model} doesn't offer the speed ${speed}; it offers ${offered.join(", ")}.`;
   }
 
   public static formatSessionResetOutsideChat(chatId: string): string {
