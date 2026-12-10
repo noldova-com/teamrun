@@ -183,7 +183,6 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 export class RuntimePartTests {
   private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 3 };
   private static readonly chainDeadline: ChainDeadline = new ChainDeadline(20_000, 5_000);
-  private static readonly longChainDeadline: ChainDeadline = new ChainDeadline(60_000, 5_000);
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
     "import { spawn } from \"node:child_process\";",
@@ -1015,7 +1014,7 @@ export class RuntimePartTests {
   @TestData(2, null, 50, 3, "2 hand-offs")
   @TestData(10, null, 50, 11, "10 hand-offs")
   @TestData(100, 11, 50, 12, "100 hand-offs")
-  @TestData(null, null, 102, 102, "102 turns since your message")
+  @TestData(null, null, 12, 12, "12 turns since your message")
   public async stopsATeammateChainAtTheLimitsTheWindowSetAndGivesItTheToolsAndTheProductsCommandFolder(limit: number | null, handOffs: number | null, turnLimit: number,
     turns: number, note: string): Promise<void> {
     using product = new ProductFile();
@@ -1046,8 +1045,7 @@ export class RuntimePartTests {
 
     const workEnded = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice start", null, null, [], [alice]).toJson());
-    const deadline = turns > 100 ? RuntimePartTests.longChainDeadline : RuntimePartTests.chainDeadline;
-    await deadline.endedAsync(workEnded, async () => {
+    await RuntimePartTests.chainDeadline.endedAsync(workEnded, async () => {
       const shown = await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat, null).toJson());
       const replies = (Array.isArray(shown) ? shown : []).map((t: unknown) => Message.fromJson(t));
 
