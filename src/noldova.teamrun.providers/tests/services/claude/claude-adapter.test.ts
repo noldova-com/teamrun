@@ -4610,4 +4610,26 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([1_000_000, "1000000", "2000000"]), JSON.stringify([settings.readInteger("autoCompactWindow"),
       settings.readObject("env").readString("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), options?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
   }
+
+  @TestMethod
+  public async fillsOnlyTheModelAServerTurnLeavesOpenAndSendsNoWindowTheServerDoesntReportAsync(): Promise<void> {
+    using unknown = new ClaudeTestHost();
+    using chosen = new ClaudeTestHost();
+    await using server = await LocalChatServer.start();
+    unknown.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    chosen.factory.next = new FakeClaudeQuery([SdkMessages.init("s-2", "none", null, []), SdkMessages.success("s-2", "done")]);
+    const open = new RequestedSettings("claude", null, null, null, null, false, null);
+    const sized = new RequestedSettings("claude", null, null, null, null, false, 4096);
+    const [unknownAdapter, chosenAdapter] = [unknown.createAdapter(), chosen.createAdapter()];
+
+    await unknownAdapter.runTurn(unknown.createRequest("Hello", unknown.createProvider().withServerAddress(server.address)).withRequested(open),
+      new RecordingTurnListener(), new AbortController().signal);
+    await chosenAdapter.runTurn(chosen.createRequest("Hello", chosen.createProvider().withServerAddress(server.address)).withRequested(sized),
+      new RecordingTurnListener(), new AbortController().signal);
+    await Promise.all([unknownAdapter.shutdown(), chosenAdapter.shutdown()]);
+
+    const [first, second] = [unknown.factory.lastOptions, chosen.factory.lastOptions];
+    Assert.areEqual(JSON.stringify([LocalChatServer.MODEL, null, LocalChatServer.MODEL, "4096"]), JSON.stringify([first?.model,
+      first?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] ?? null, second?.model, second?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
+  }
 }

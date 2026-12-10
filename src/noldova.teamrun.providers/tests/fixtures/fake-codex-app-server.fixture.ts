@@ -438,7 +438,9 @@ export class FakeCodexAppServer {
     if (provider === null)
       return {};
     const own = JSON.parse(process.env["TEAMRUN_FAKE_CODEX_OWN_PROVIDER"] ?? "{}") as Json;
-    return { model_provider: process.env["TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER"] ?? provider, model_providers: { "teamrun-server": { ...own, ...entry } } };
+    const chosen = process.env["TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER"] ?? provider;
+    const providers = { "teamrun-server": { ...own, ...entry } };
+    return chosen === "" ? { model_providers: providers } : { model_provider: chosen, model_providers: providers };
   }
 
   private static threadProvider(): string {

@@ -4262,7 +4262,7 @@ export class CodexAdapterTests {
     const provider = host.createProvider().withServerAddress(server.address);
     const own = JSON.stringify({ env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" } });
     const cases: readonly NodeJS.ProcessEnv[] = [{ TEAMRUN_FAKE_CODEX_OWN_PROVIDER: own }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "openai" },
-      { TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "managed" }];
+      { TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "managed" }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "" }];
     const results: string[] = [];
     const texts: number[] = [];
 
@@ -4281,9 +4281,9 @@ export class CodexAdapterTests {
 
     Assert.areEqual(JSON.stringify([`${TurnOutcome.Failed} ${Resources.formatCodexServerProviderTaken(["env_key", "http_headers"])}`,
       `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("openai")}`,
-      `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("managed")}`]),
+      `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("managed")}`, `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden(null)}`]),
     JSON.stringify(results));
-    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify(texts));
+    Assert.areEqual(JSON.stringify([0, 0, 0, 0]), JSON.stringify(texts));
   }
 
   @TestMethod
