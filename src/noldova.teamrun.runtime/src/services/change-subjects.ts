@@ -76,10 +76,12 @@ export class ChangeSubjects {
     if (change.method !== MethodName.TeammateUpdate)
       return {};
 
-    const changesProvider = Object.hasOwn(input, Resources.providerIdArgument);
-    const changesModel = changesProvider || Object.hasOwn(input, Resources.modelArgument);
-    const bound = changesModel || [Resources.effortArgument, Resources.contextWindowArgument].some(t => Object.hasOwn(input, t));
-    const teammate = bound ? await this.teammates.findAsync(JsonReader.fromValue(input).readString(Resources.teammateIdArgument)) : null;
+    const reader = JsonReader.fromValue(input);
+    const namesProvider = reader.hasField(Resources.providerIdArgument);
+    const bound = namesProvider || [Resources.modelArgument, Resources.effortArgument, Resources.contextWindowArgument].some(t => reader.hasField(t));
+    const teammate = bound ? await this.teammates.findAsync(reader.readString(Resources.teammateIdArgument)) : null;
+    const changesProvider = namesProvider && (Object.isNull(teammate) || reader.readNullableString(Resources.providerIdArgument) !== teammate.providerId);
+    const changesModel = changesProvider || reader.hasField(Resources.modelArgument);
     return {
       ...changesModel ? { [Resources.speedField]: null } : {},
       ...changesProvider ? { [Resources.modeField]: null, [Resources.contextWindowField]: null } : {},
@@ -307,6 +309,8 @@ export class ChangeSubjects {
       ChangeSubjects.detail(Resources.providerLabel, provider?.label ?? Resources.noProviderValue),
       ...shown(Resources.modelLabel, Resources.modelField, teammate.model),
       ...shown(Resources.effortLabel, Resources.effortField, teammate.effort),
+      ...reader.hasField(Resources.modeField) && Object.isNull(reader.readNullableString(Resources.modeField)) && !Object.isNull(teammate.mode)
+        ? [ChangeSubjects.detail(Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText)] : [],
       ...ChangeSubjects.optional(Resources.contextWindowLabel, ChangeSubjects.windowOf(window),
         window === teammate.contextWindow ? PermissionDetailKind.Text : PermissionDetailKind.AgentText)
     ], ChangeSubjects.stateOf(teammate));
