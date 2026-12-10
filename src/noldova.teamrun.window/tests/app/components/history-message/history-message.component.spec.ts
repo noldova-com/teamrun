@@ -2580,7 +2580,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(woken("c1"));
 
-    expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Received a message from", "First", "false"]);
+    expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Bob, Carol", "from First", "false"]);
     expect(element().querySelector(".wake-replies")).toBeNull();
     await click(one(".wake-toggle"));
     expect(one(".wake-toggle").getAttribute("aria-expanded")).toBe("true");
@@ -2596,7 +2596,7 @@ describe("HistoryMessageComponent", () => {
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(woken("c-gone"));
-    expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Received a message from", "a deleted chat", null]);
+    expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Bob, Carol", "from a deleted chat", null]);
     expect(shown()).not.toContain("c-gone");
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "No wake")]));
@@ -5198,6 +5198,25 @@ describe("HistoryMessageComponent", () => {
       finally {
         probe.remove();
       }
+    });
+
+    it("draws a chat's wake's header as a sent message's: the names, the chat's link one header gap on, then the chevron, in the header's size and colours", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const look = (name: string, link: string, chevron: string): (string | number)[] => {
+        const [shownName, shownLink, shownChevron] = [name, link, chevron].map(t => one(t));
+        const style = (view: HTMLElement): CSSStyleDeclaration => getComputedStyle(view);
+        return [Math.round(shownLink.getBoundingClientRect().left - shownName.getBoundingClientRect().right), style(shownName).fontSize, style(shownName).color,
+          style(shownLink).fontSize, style(shownLink).color, style(shownChevron).color];
+      };
+      const sent = look(".nol-message-author", ".sender-chat", ".sender-toggle");
+
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, "Received.", { source: "wakeReceived", wakeChatId: "c1", wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Done." }] }),
+        detail(1, DetailKind.Text, "Thanks.")
+      ]));
+
+      expect(look(".wake-toggle", ".wake-chat", ".wake-chevron")).toEqual(sent);
     });
 
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {

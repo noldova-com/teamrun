@@ -728,14 +728,15 @@ export class Resources {
   public static readonly organizationRemovedTeammate: string = "Removed teammate";
   public static readonly organizationGroupIcon: IconName = "forum";
   public static readonly senderChatGone: string = "from a deleted chat";
-  public static readonly wakeReceivedLabel: string = "Received a message from";
-  public static readonly wakeEndedLabel: string = "No reply came back from";
+  public static readonly wakeNamesSeparator: string = ", ";
+  public static readonly wakeNoReplyName: string = "No reply";
+  public static readonly wakeTeammateName: string = "A teammate";
+  public static readonly wakeMessageWord: string = "Message";
   public static readonly wakeLostText: string = "TeamRun restarted before the work sent there ended.";
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
   public static readonly wakeCommandLostText: string = "TeamRun restarted before it ended, so it was stopped.";
   public static readonly wakeOldTaskLabel: string = "A sub-agent or background command of this chat ended";
-  public static readonly wakeChatGone: string = "a deleted chat";
   public static readonly wakeRepliesLabel: string = "The message received";
   public static readonly wakeNoReplyLabel: string = "Why no reply came back";
   public static readonly wakeCommandOutputLabel: string = "The command's last lines";
@@ -2160,7 +2161,7 @@ export class Resources {
   }
 
   public static formatSenderToggleLabel(title: string): string {
-    return `Message ${Resources.formatSenderChat(title)}`;
+    return `${Resources.wakeMessageWord} ${Resources.formatSenderChat(title)}`;
   }
 
   public static formatSenderChat(title: string): string {

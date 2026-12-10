@@ -71,7 +71,17 @@ export class WakeLineComponent {
       return Resources.formatTaskWakeLabel(task.kind, task.name, task.ending);
     if (Object.isNull(chatId))
       return Resources.wakeOldTaskLabel;
-    return Object.isNull(end) ? Resources.wakeReceivedLabel : Resources.wakeEndedLabel;
+    const names = [...new Set(this.received().replies.map(t => t.name))];
+    if (names.length > 0)
+      return names.join(Resources.wakeNamesSeparator);
+    return Object.isNull(end) ? this.message().sender?.name ?? Resources.wakeTeammateName : Resources.wakeNoReplyName;
+  });
+  protected readonly isFromChat: Signal<boolean> = computed(() => !Object.isNull(this.received().chatId) && Object.isNull(this.received().task));
+  protected readonly toggleLabel: Signal<string | null> = computed(() => {
+    if (!this.isFromChat())
+      return null;
+    const chat = this.chat();
+    return Object.isNull(chat) ? `${Resources.wakeMessageWord} ${Resources.senderChatGone}` : Resources.formatSenderToggleLabel(chat.title);
   });
   protected readonly regionLabel: Signal<string> = computed(() => {
     const { end, task } = this.received();
