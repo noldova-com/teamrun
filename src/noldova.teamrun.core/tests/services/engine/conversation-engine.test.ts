@@ -82,6 +82,7 @@ import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixtur
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { ImagePayload } from "../../fixtures/image-payload.fixture.js";
 import { TreeChanges } from "../../fixtures/tree-changes.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class ConversationEngineTests {
@@ -361,8 +362,8 @@ export class ConversationEngineTests {
     Assert.areEqual(MessageAuthor.User, result.sent.author);
     Assert.areEqual(0, result.sent.sequence);
     Assert.areEqual("Hello", result.sent.details[0]?.text);
-    Assert.areEqual(MessageStatus.Pending, ConversationEngineTests.at(result.replies, 0).status);
-    Assert.areEqual(result.sent.id, ConversationEngineTests.at(result.replies, 0).inReplyTo);
+    Assert.areEqual(MessageStatus.Pending, Listed.at(result.replies, 0).status);
+    Assert.areEqual(result.sent.id, Listed.at(result.replies, 0).inReplyTo);
     Assert.areEqual(MessageStatus.Completed, reply?.status);
     Assert.areEqual("Working", reply?.details[0]?.text);
     Assert.areEqual("fake-large", reply?.provenance?.observed.model);
@@ -928,7 +929,7 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.until("the approval", async () => (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length === 1, host.runs());
-    const approval = ConversationEngineTests.at(await host.approvals.listAsync(new ConversationIdParams(conversation.id)), 0);
+    const approval = Listed.at(await host.approvals.listAsync(new ConversationIdParams(conversation.id)), 0);
     const refused = async (optionId: string, answers: readonly QuestionAnswer[] | null): Promise<string> =>
       (await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(approval.id, optionId, answers)), ServiceException)).info.name;
     const answers = [new QuestionAnswer("platform", ["Desktop app"], null), new QuestionAnswer("parts", ["Attachments", "Slash commands"], null),
@@ -939,7 +940,7 @@ export class ConversationEngineTests {
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.skipOptionId, answers));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [new QuestionAnswer("size", ["Big"], null)]));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId,
-      [ConversationEngineTests.at(answers, 0), new QuestionAnswer("platform", ["Web"], null)]));
+      [Listed.at(answers, 0), new QuestionAnswer("platform", ["Web"], null)]));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [new QuestionAnswer("platform", ["Phone"], null)]));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [new QuestionAnswer("platform", ["Desktop app", "Web"], null)]));
     Assert.areEqual(ErrorCode.InvalidParams, await refused(Resources.answerOptionId, [new QuestionAnswer("platform", [], "Phone")]));
@@ -969,14 +970,14 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 2);
-    const first = ConversationEngineTests.at(posted, 0);
-    const second = ConversationEngineTests.at(posted, 1);
+    const first = Listed.at(posted, 0);
+    const second = Listed.at(posted, 1);
 
     Assert.areEqual(ApprovalKind.Question, first.kind);
     Assert.areEqual("request_user_input_async", first.nativeKind);
     Assert.areEqual("Which platform?\nPick one", first.summary);
     Assert.areEqual(JSON.stringify([{ replyTo: "msg-1" }, { replyTo: "msg-2" }]), JSON.stringify([first.payload, second.payload]));
-    Assert.areEqual(MessageStatus.Running, (await host.messages.findAsync(ConversationEngineTests.at(result.replies, 0).id))?.status);
+    Assert.areEqual(MessageStatus.Running, (await host.messages.findAsync(Listed.at(result.replies, 0).id))?.status);
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(first.id, Resources.answerOptionId,
       [new QuestionAnswer("0", ["Desktop app"], "and the web"), new QuestionAnswer("1", [], "Nothing")]));
     await host.engine.decideAsync(new ApprovalDecideParams(second.id, Resources.answerOptionId, [new QuestionAnswer("1", [], "Later")]));
@@ -1011,9 +1012,9 @@ export class ConversationEngineTests {
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
 
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(ConversationEngineTests.at(result.replies, 0).id))?.status);
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(Listed.at(result.replies, 0).id))?.status);
     Assert.areEqual(ApprovalStatus.Pending, approval.status);
     host.adapter.questionPosts = [];
     await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
@@ -1037,7 +1038,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(new MessageSendParams(conversation.id, "Ask me", null, null, [], [], alice.id));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
     host.adapter.questionPosts = [];
 
     await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
@@ -1058,7 +1059,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
 
     const skipped = await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.skipOptionId));
     await host.engine.waitForIdle();
@@ -1079,13 +1080,13 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 2);
-    const answered = ConversationEngineTests.at(posted, 0);
-    const open = ConversationEngineTests.at(posted, 1);
+    const answered = Listed.at(posted, 0);
+    const open = Listed.at(posted, 1);
     await host.engine.decideAsync(new ApprovalDecideParams(answered.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
     host.adapter.questionPosts = [];
     host.adapter.holdUntilAbort = false;
 
-    await host.engine.cancelAsync(new MessageIdParams(ConversationEngineTests.at(result.replies, 0).id));
+    await host.engine.cancelAsync(new MessageIdParams(Listed.at(result.replies, 0).id));
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
     const messages = await host.messages.listAsync(ConversationEngineTests.list(conversation.id));
@@ -1105,7 +1106,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
 
     await host.conversations.deleteAsync(new ConversationIdParams(conversation.id));
 
@@ -1124,7 +1125,7 @@ export class ConversationEngineTests {
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     await host.engine.waitForIdle();
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
     await host.providers.setEnabledAsync(new ProviderEnabledParams((await host.providerOfAsync()).id, false));
     const logged = Resources.formatQuestionReplyNotSent(conversation.id, "ServiceException");
 
@@ -1146,8 +1147,8 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 2);
-    const first = ConversationEngineTests.at(posted, 0);
-    const second = ConversationEngineTests.at(posted, 1);
+    const first = Listed.at(posted, 0);
+    const second = Listed.at(posted, 1);
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(first.id, Resources.answerOptionId,
       [new QuestionAnswer("0", ["Web"], null), new QuestionAnswer("1", [], "hunter2")]));
     const secretOnly = await host.engine.decideAsync(new ApprovalDecideParams(second.id, Resources.answerOptionId, [new QuestionAnswer("1", [], "hunter2")]));
@@ -1176,7 +1177,7 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(approval.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
     host.adapter.questionPosts = [];
     host.adapter.holdUntilAbort = false;
@@ -1209,9 +1210,9 @@ export class ConversationEngineTests {
     const conversation = await host.createConversationAsync();
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Ask me"));
     const posted = await ConversationEngineTests.postsAsync(host, conversation.id, 1);
-    const approval = ConversationEngineTests.at(posted, 0);
+    const approval = Listed.at(posted, 0);
     const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
-    const reply = ConversationEngineTests.at(result.replies, 0);
+    const reply = Listed.at(result.replies, 0);
 
     await engine.reconcileAsync();
 
@@ -1253,7 +1254,7 @@ export class ConversationEngineTests {
     host.adapter.approvalAsk = new ApprovalAsk("r1", ApprovalKind.Command, "exec", "run", null, [ConversationEngineTests.accept]);
     const result = await host.engine.sendAsync(await ConversationEngineTests.paramsAsync(host, conversation.id, "Hold"));
     await host.until("the approval", async () => (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length === 1, host.runs());
-    const pendingApproval = ConversationEngineTests.at(await host.approvals.listAsync(new ConversationIdParams(conversation.id)), 0);
+    const pendingApproval = Listed.at(await host.approvals.listAsync(new ConversationIdParams(conversation.id)), 0);
     const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
 
     const interrupted = await engine.reconcileAsync();
@@ -2175,9 +2176,9 @@ export class ConversationEngineTests {
       detailedLists++;
       return list(params, transaction);
     };
-    const checkpoint = await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(ConversationEngineTests.at(sent, 0)));
+    const checkpoint = await host.messages.findCheckpointAsync(ConversationEngineTests.replyId(Listed.at(sent, 0)));
 
-    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, ConversationEngineTests.at(sent, 0).sent.id, true));
+    await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, Listed.at(sent, 0).sent.id, true));
 
     Assert.areEqual(0, detailedLists);
     Assert.areEqual(1, host.checkpoints.previews.length);
@@ -2488,10 +2489,10 @@ export class ConversationEngineTests {
     const sent = (await host.messages.listAsync(new MessageListParams(conversation.id, null))).filter(t => t.author === MessageAuthor.User);
     host.checkpoints.previewOutcome = PreviewOutcome.HeldUp;
 
-    const held = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, ConversationEngineTests.at(sent, 1).id, true));
+    const held = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, Listed.at(sent, 1).id, true));
     host.checkpoints.previewOutcome = null;
     rmSync(folder, { recursive: true });
-    const gone = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, ConversationEngineTests.at(sent, 0).id, true));
+    const gone = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, Listed.at(sent, 0).id, true));
 
     Assert.isNull(held.restoredFiles);
     Assert.areEqual(Resources.formatRestoreRefusal(PreviewOutcome.HeldUp.value), held.restoreRefusal);
@@ -2781,13 +2782,6 @@ export class ConversationEngineTests {
     return [...await host.approvals.listAsync(new ConversationIdParams(conversationId))].sort((a, b) => JSON.stringify(a.payload).localeCompare(JSON.stringify(b.payload)));
   }
 
-  private static at<T>(items: readonly T[], index: number): T {
-    const item = items[index];
-    if (Object.isUndefined(item))
-      throw new Error(`Nothing is at ${index}.`);
-    return item;
-  }
-
   private static async replyOfAsync(host: CoreHost, sent: MessageSendResult): Promise<Message> {
     const reply = await host.messages.findAsync(sent.replies.at(0)?.id ?? String.empty);
     if (Object.isNull(reply))
@@ -2796,7 +2790,7 @@ export class ConversationEngineTests {
   }
 
   private static replyId(sent: MessageSendResult): string {
-    return ConversationEngineTests.at(sent.replies, 0).id;
+    return Listed.at(sent.replies, 0).id;
   }
 
   private static async messageAsync(host: CoreHost, id: string): Promise<Message> {

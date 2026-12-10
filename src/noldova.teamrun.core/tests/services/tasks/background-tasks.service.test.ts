@@ -18,6 +18,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { RecordingEventListener } from "../../fixtures/recording-event-listener.fixture.js";
 import { RecordedTasksService } from "../../fixtures/recorded-tasks-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class BackgroundTasksServiceTests {
@@ -34,12 +35,12 @@ export class BackgroundTasksServiceTests {
     Assert.areEqual(JSON.stringify([started?.id]), JSON.stringify(tasks.map(t => t.id)));
     Assert.isNull(again);
     Assert.isNull(forgotten);
-    Assert.areEqual("npm run dev", BackgroundTasksServiceTests.at(tasks, 0).command);
-    Assert.areEqual("msg-1", BackgroundTasksServiceTests.at(tasks, 0).messageId);
-    Assert.areEqual("codex", BackgroundTasksServiceTests.at(tasks, 0).kind);
-    Assert.areEqual(BackgroundTaskStatus.Running, BackgroundTasksServiceTests.at(tasks, 0).status);
+    Assert.areEqual("npm run dev", Listed.at(tasks, 0).command);
+    Assert.areEqual("msg-1", Listed.at(tasks, 0).messageId);
+    Assert.areEqual("codex", Listed.at(tasks, 0).kind);
+    Assert.areEqual(BackgroundTaskStatus.Running, Listed.at(tasks, 0).status);
     Assert.areEqual(1, listener.count(EventName.BackgroundTaskUpdated));
-    Assert.areEqual(BackgroundTasksServiceTests.at(tasks, 0).id, BackgroundTask.fromJson(BackgroundTasksServiceTests.at(listener.events, 0).payload).id);
+    Assert.areEqual(Listed.at(tasks, 0).id, BackgroundTask.fromJson(Listed.at(listener.events, 0).payload).id);
   }
 
   @TestMethod
@@ -153,7 +154,7 @@ export class BackgroundTasksServiceTests {
     const commandsOf = (page: BackgroundTaskPage): string => `${page.tasks.map(t => t.command).join(",")}:${page.hasLater}:${page.count}`;
 
     const first = await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 2));
-    const second = await service.pageAsync(new BackgroundTaskListParams("conv-1", BackgroundTasksServiceTests.at(first.tasks, -1).id, 2));
+    const second = await service.pageAsync(new BackgroundTaskListParams("conv-1", Listed.at(first.tasks, -1).id, 2));
     const all = await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 3));
     const gone = await service.pageAsync(new BackgroundTaskListParams("conv-1", "gone", 2));
     const running = await service.pageAsync(new BackgroundTaskListParams("conv-1", (await BackgroundTasksServiceTests.firstAsync(service)).id, 2));
@@ -179,7 +180,7 @@ export class BackgroundTasksServiceTests {
     await service.endAsync("msg-1", new TaskEnd("a", BackgroundTaskStatus.Stopped));
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("f", "run f", () => Promise.resolve()));
     await service.endAsync("msg-1", new TaskEnd("f", BackgroundTaskStatus.Completed, 0));
-    const second = await service.pageAsync(new BackgroundTaskListParams("conv-1", BackgroundTasksServiceTests.at(first.tasks, -1).id, 2));
+    const second = await service.pageAsync(new BackgroundTaskListParams("conv-1", Listed.at(first.tasks, -1).id, 2));
     const fresh = await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 2));
 
     Assert.areEqual("run a,run e,run d:true:4", commandsOf(first));
@@ -201,17 +202,17 @@ export class BackgroundTasksServiceTests {
     let page = await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 500));
     const pages = [page];
     while (page.hasLater) {
-      page = await service.pageAsync(new BackgroundTaskListParams("conv-1", BackgroundTasksServiceTests.at(page.tasks, -1).id, 500));
+      page = await service.pageAsync(new BackgroundTaskListParams("conv-1", Listed.at(page.tasks, -1).id, 500));
       pages.push(page);
     }
 
     const tasks = pages.flatMap(t => t.tasks);
     const finished = tasks.filter(t => !t.isRunning);
-    const earliest = BackgroundTasksServiceTests.at(finished, 0);
+    const earliest = Listed.at(finished, 0);
     Assert.isTrue(JSON.stringify((await service.listAsync(new ConversationIdParams("conv-1"))).map(t => t.toJson())).length > frame);
     Assert.isTrue(pages.every(t => JSON.stringify(t.toJson()).length < frame / 2));
     Assert.areEqual(`4:${count + 1}:${count}:${count}`, [pages.length, new Set(tasks.map(t => t.id)).size, finished.length,
-      BackgroundTasksServiceTests.at(pages, 0).count].join(":"));
+      Listed.at(pages, 0).count].join(":"));
     Assert.isTrue(finished.every(t => t.commandCut && t.command.length === Resources.maximumListedCommand && Object.isNull(t.output)));
     Assert.areEqual(`${count - 1} ${"x".repeat(10_000)}`, (await service.readAsync(new BackgroundTaskIdParams(earliest.id))).command);
 
@@ -343,7 +344,7 @@ export class BackgroundTasksServiceTests {
     Assert.areEqual(0, again.count);
     const published = listener.events.filter(t => t.name === EventName.BackgroundTasksCleared).map(t => BackgroundTasksClearedPayload.fromJson(t.payload));
     Assert.areEqual(1, published.length);
-    Assert.areEqual(JSON.stringify(cleared.toJson()), JSON.stringify(BackgroundTasksServiceTests.at(published, 0).toJson()));
+    Assert.areEqual(JSON.stringify(cleared.toJson()), JSON.stringify(Listed.at(published, 0).toJson()));
   }
 
   @TestMethod
@@ -360,7 +361,7 @@ export class BackgroundTasksServiceTests {
       await service.endAsync("msg-1", new TaskEnd("item-2", BackgroundTaskStatus.Completed, 0));
 
       const updates = listener.events.filter(t => t.name === EventName.BackgroundTaskUpdated);
-      const ended = BackgroundTask.fromJson(BackgroundTasksServiceTests.at(updates, -1).payload);
+      const ended = BackgroundTask.fromJson(Listed.at(updates, -1).payload);
       Assert.areEqual(late?.id, ended.id);
       Assert.isNotNull(ended.endedAt);
       Assert.isTrue(ended.endedAt > cleared.clearedAt);
@@ -799,13 +800,7 @@ export class BackgroundTasksServiceTests {
   }
 
   private static async firstAsync(service: BackgroundTasksService): Promise<BackgroundTask> {
-    return BackgroundTasksServiceTests.at(await service.listAsync(new ConversationIdParams("conv-1")), 0);
-  }
-
-  private static at<T>(items: readonly T[], index: number): T {
-    const item = items.at(index);
-    Assert.isDefined(item);
-    return item;
+    return Listed.at(await service.listAsync(new ConversationIdParams("conv-1")), 0);
   }
 
   private static async startAsync(tasks: BackgroundTasksService, chatId: string, taskId: string, command: string): Promise<BackgroundTask> {

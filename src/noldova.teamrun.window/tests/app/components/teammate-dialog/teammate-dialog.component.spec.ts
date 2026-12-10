@@ -70,7 +70,7 @@ describe("TeammateDialogComponent", () => {
   let fixture: ComponentFixture<TeammateDialogComponent>;
   let closes: number;
 
-  const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const refusing = new ProviderKind("codex", "Codex", true, false, null, SampleData.codex.profile, false, null, false, null, false, null,
     SampleData.abilities({ [ProviderAbility.ChooseEffort]: AbilityCell.cannot("its models each have one fixed setting"),
       [ProviderAbility.ChooseSpeed]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet"),
@@ -83,7 +83,7 @@ describe("TeammateDialogComponent", () => {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     await fixture.whenStable();
   };
-  const select = (name: string): SelectComponent => fixture.debugElement.query(By.css(`nol-select.nol-teamrun-${name}`)).componentInstance as SelectComponent;
+  const select = (name: string): SelectComponent => fixture.debugElement.query(By.css(`nol-select.nol-teamrun-${name}`)).injector.get(SelectComponent);
   const optionsOf = (name: string): SelectOption[] => SelectChoices.optionsOf(select(name).options());
   const titles = (name: string): string[] => optionsOf(name).map(t => t.title);
   const choose = async (name: string, value: string): Promise<void> => {
@@ -888,7 +888,7 @@ describe("TeammateDialogComponent", () => {
     expect(modeField.querySelector(".nol-teamrun-field-label")?.textContent?.trim()).toBe(Resources.permissionModeLabel);
     expect(modeField.previousElementSibling).toBe(field("nol-select.nol-teamrun-effort").closest(".nol-teamrun-field"));
     expect([modeHint()?.parentElement, modeHint()?.textContent?.trim(), select("mode").describedBy()])
-      .toEqual([modeField, modes.at(0)?.description, "nol-teamrun-mode-hint"]);
+      .toEqual([modeField, nth(modes, 0).description, "nol-teamrun-mode-hint"]);
   });
 
   it("lists each mode the provider's rows refuse as a disabled option after its modes, with the rows' reasons in a note the select reads after its description", async () => {
@@ -934,7 +934,7 @@ describe("TeammateDialogComponent", () => {
     await choose("mode", "read-only");
 
     expect(confirmTitle()).toBeUndefined();
-    expect([select("mode").value(), modeHint()?.textContent?.trim()]).toEqual(["read-only", modes.at(1)?.description]);
+    expect([select("mode").value(), modeHint()?.textContent?.trim()]).toEqual(["read-only", nth(modes, 1).description]);
     await submit();
     expect(stored().mode).toBe("read-only");
   });
@@ -959,7 +959,7 @@ describe("TeammateDialogComponent", () => {
 
     expect(confirmTitle()).toBe(Resources.formatUnrestrictedModeTitle("Full Access"));
     expect(document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim())
-      .toBe(Resources.formatUnrestrictedModeText("Codex", modes.at(2)?.description ?? null));
+      .toBe(Resources.formatUnrestrictedModeText("Codex", nth(modes, 2).description));
     expect(document.querySelector("nol-teamrun-confirm-dialog .nol-teamrun-confirm")?.textContent?.trim()).toBe(Resources.formatUseMode("Full Access"));
     expect(select("mode").value()).toBe("auto");
     document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${button}`)?.click();
@@ -1799,7 +1799,7 @@ describe("TeammateDialogComponent", () => {
       const found = fixture.debugElement.queryAll(By.css("nol-select.nol-teamrun-usage-hand-off-teammate")).at(index);
       if (Object.isUndefined(found))
         throw new Error(`Hand off to shows no row ${index + 1}.`);
-      return found.componentInstance as SelectComponent;
+      return found.injector.get(SelectComponent);
     };
     const values = (): string[] => rows().map((_, index) => rowSelect(index).value());
     const click = async (selector: string, index: number = 0): Promise<void> => {
