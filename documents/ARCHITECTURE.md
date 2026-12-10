@@ -766,6 +766,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So a TeamRun started inside a Claude Code session passes none of that session's ids, account, email, executable, process or mode switches to a chat turn; a title session, a sign-in, a sign-out and a model listing keep none of them.
   A program already running keeps the environment it started with: Codex's one app-server per provider, or a Claude chat's open query, sees a change only once it starts again.
 - While any reply runs, the part holds one Noldova Desktop work item.
+  While `teamrun.preventSleep`, Prevent sleeping, is on, as it is by default, `ReplyAwake` also holds one ask to keep the computer from idle sleep through `keepAwake`, apart from the work item, so it never holds up a quit.
+  A reply waiting for the person's answer to a permission card still runs, so it keeps the ask; the ask ends when the last reply ends, and at once when the person turns the setting off.
+  Closing the lid or a sleep the person chooses still sleeps.
   Each rewind, move, install and sign-in request holds its own work item while it runs, so Noldova Desktop asks the person before quitting during one.
   On deactivation the part first refuses a new rewind or move as `Unavailable`, waits for the rewinds and the moves still running, then ends the replies and the providers' programs, and only then closes its connection; an install or a sign-in ends when its provider stops.
 - Work that runs apart from a reply holds a work item of its own, named for the teammate it belongs to, so Noldova Desktop's quit and update ask about it too: a background task still running, a sub-agent whose reply has ended, a chat wake still Waiting, and a wake held until its chat's folder is free, named by that folder.

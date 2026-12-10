@@ -52,6 +52,7 @@ export class Resources {
   public static readonly usualClaudeMemory: string = "Usual";
   public static readonly outsideSessionsSetting: string = "teamrun.outsideSessions";
   public static readonly outsidePortSetting: string = "teamrun.outsidePort";
+  public static readonly preventSleepSetting: string = "teamrun.preventSleep";
   public static readonly outsideDefaultPort: number = 47391;
   public static readonly outsideTokenSecret: string = "teamrun.outsideToken";
   public static readonly outsideTokenBytes: number = 32;
@@ -145,6 +146,7 @@ export class Resources {
   public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
+  public static readonly replyAwake: string = "Teammates are replying.";
   public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ChatDeleted]);
   public static readonly replyFailedNotice: string = "replyFailed";
   public static readonly openChatCommand: string = "openChat";

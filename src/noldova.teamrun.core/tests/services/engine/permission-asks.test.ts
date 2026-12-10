@@ -239,6 +239,26 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async countsAReplyWaitingForThePersonsAnswerToAPermissionCardAsRunning(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+
+    const allowing = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, new AbortController().signal);
+    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const waiting = host.engine.activeRunCount;
+    await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
+    await allowing;
+    const answered = host.engine.activeRunCount;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, waiting);
+    Assert.areEqual(1, answered);
+    Assert.areEqual(0, host.engine.activeRunCount);
+  }
+
+  @TestMethod
   public async allowsARequestBelowHighRiskWithoutAskingInAModeThatAsksForNothingAndStillAsksAtHighRisk(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];

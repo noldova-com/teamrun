@@ -458,6 +458,18 @@ export interface IWorkContext {
 }
 
 /**
+ * Keeps the computer from idle sleep for the module.
+ */
+export interface IAwakeContext {
+  /**
+   * Asks to keep the computer from idle sleep.
+   * @param reason Why, as the person sees it.
+   * @returns The ask, which ends when disposed.
+   */
+  keepAwake(reason: string): WorkItem;
+}
+
+/**
  * The runtime part's canonical values.
  */
 export declare class Resources {
@@ -498,6 +510,8 @@ export declare class Resources {
   public static readonly outsideSessionsSetting: string;
   /** The setting that names the outside endpoint's port, `teamrun.outsidePort`. */
   public static readonly outsidePortSetting: string;
+  /** The setting that keeps the computer from idle sleep while teammates reply, `teamrun.preventSleep`, on unless set to `false`. */
+  public static readonly preventSleepSetting: string;
   /** The outside endpoint's port when the setting names none, 47391. */
   public static readonly outsideDefaultPort: number;
   /** The secret that keeps the outside token, `teamrun.outsideToken`. */
@@ -1426,6 +1440,7 @@ export declare class Resources {
   public static readonly argumentsField: string;
   public static readonly rejectedStatus: string;
   public static readonly replyWork: string;
+  public static readonly replyAwake: string;
   /** The events after which the lasting work is read again: a background task's update, and a deleted chat, whose tasks and wakes go with it. */
   public static readonly lastingWorkEvents: ReadonlySet<string>;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
@@ -3688,6 +3703,31 @@ export declare class ReplyWork implements IEventListener, Disposable {
 
   /**
    * Ends the work.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Keeps the computer from idle sleep while the chat engine runs a reply, including one that waits for the person to answer a
+ * permission card, when the `teamrun.preventSleep` setting is on.
+ */
+export declare class ReplyAwake implements IEventListener, Disposable {
+  /**
+   * Initializes the ask and follows the setting, taking or ending the ask as it changes.
+   * @param context The part's context, which keeps the computer awake.
+   * @param settings The module's settings, whose `teamrun.preventSleep` it reads.
+   * @param engine The chat engine, whose running replies it counts and waits for.
+   */
+  public constructor(context: IAwakeContext, settings: IModuleSettings, engine: IReplyRuns);
+
+  /**
+   * Asks to stay awake when a reply runs and the setting is on, and ends the ask when none runs or the setting is off. Once
+   * asked, the ask also ends when the engine's replies have all ended, completed, failed or stopped, without waiting for another event.
+   */
+  public onEvent(): void;
+
+  /**
+   * Ends the ask, and takes none again.
    */
   public [Symbol.dispose](): void;
 }
