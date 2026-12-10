@@ -1051,6 +1051,7 @@ export class PiAdapterTests {
   @TestData("unknown-model", "Failed")
   @TestData("error", "Failed")
   @TestData("exit", "Failed")
+  @TestData("flood", "Failed")
   @TestData("refuse-prompt", "Failed")
   @TestData("handled", "Completed")
   @TestData("no-stats", "Completed")
@@ -1067,7 +1068,8 @@ export class PiAdapterTests {
     const errors: Readonly<Record<string, string>> = {
       "unknown-model": Resources.formatModelUnavailable("Pi", "anthropic/none (Pi refused set_model: Model not found: anthropic/none.)"),
       "error": "The provider failed.",
-      "refuse-prompt": "Pi refused prompt: Agent is busy."
+      "refuse-prompt": "Pi refused prompt: Agent is busy.",
+      "flood": Resources.piMessageTooLarge
     };
     Assert.areEqual(outcome, result.outcome);
     Assert.areEqual(scenario === "exit" ? "exited" : errors[scenario] ?? null, exited ? "exited" : result.error);

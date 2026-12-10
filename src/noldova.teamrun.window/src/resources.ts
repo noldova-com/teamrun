@@ -623,6 +623,9 @@ export class Resources {
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly writtenImagesSlot: string = "writtenImages";
+  public static readonly readingRestSlot: string = "readingRest";
+  public static readonly readingRestNote: string = "Reading the rest of this reply…";
+  public static readonly unreadRestNote: string = "The rest of this reply couldn't be read.";
   public static readonly attachedImagesSlot: string = "attachedImages";
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
@@ -2102,6 +2105,10 @@ export class Resources {
     browser_click: "the page changed before the click, so nothing was clicked",
     browser_type: "the page changed before the typing, so nothing was typed"
   };
+
+  public static formatAbilityOnPlatform(platform: string, answer: string, note: string | null): string {
+    return Object.isNull(note) ? `${platform}: ${answer}` : `${platform}: ${answer}. ${note}`;
+  }
 
   public static formatAbilityReason(reason: string): string {
     const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;

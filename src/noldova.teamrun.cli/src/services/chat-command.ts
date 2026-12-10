@@ -34,16 +34,25 @@ export class ChatCommand extends TeamRunCommand {
     const printer = new ReplyPrinter(console, chatId, t => this.readRestAsync(t, signal));
     const hear = (payload: JsonValue): void => printer.take(Message.fromJson(payload));
     const listeners = [EventName.MessageCreated, EventName.MessageUpdated].map(t => console.onEvent(Resources.formatQualifiedName(t), hear));
+    let result: CliCommandResult;
     try {
-      return await this.chatAsync(chatId, values, printer, signal, console);
+      result = await this.chatAsync(values, printer, signal, console);
+    }
+    catch (error) {
+      if (signal.aborted)
+        await this.stopAsync(chatId).catch((stop: unknown) => console.writeLine(Resources.formatStopFailed(stop)));
+      throw error;
     }
     finally {
       for (const listener of listeners)
         listener[Symbol.dispose]();
     }
+    if (signal.aborted)
+      await this.stopAsync(chatId);
+    return result;
   }
 
-  private async chatAsync(chatId: string, values: CommandValues, printer: ReplyPrinter, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
+  private async chatAsync(values: CommandValues, printer: ReplyPrinter, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
     const results: JsonValue[] = [];
     for (;;) {
       const line = await console.askAsync(Resources.chatPrompt);
@@ -56,8 +65,6 @@ export class ChatCommand extends TeamRunCommand {
       const replies = await printer.printAsync(sent.replies.map(t => t.id), signal);
       results.push(new MessageSendResult(sent.sent, replies, sent.wakeId).toJson());
     }
-    if (signal.aborted)
-      await this.stopAsync(chatId);
     return new CliCommandResult(results, Resources.formatChatEnded(results.length));
   }
 

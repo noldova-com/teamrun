@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AbilityCell, AbilitySource, ProviderAbilities, ProviderAbility } from "@noldova/teamrun.protocol";
+import { AbilityCell, AbilityPlatform, AbilitySource, ProviderAbilities, ProviderAbility } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
@@ -267,7 +267,8 @@ export class ProviderAbilityTable {
     [ProviderAbility.OwnServersList]: AbilityCell.works(AbilitySource.Outside, Resources.cursorOwnServersListAbility),
     [ProviderAbility.SignIn]: AbilityCell.works(AbilitySource.Outside, Resources.claudeSignInAbility),
     [ProviderAbility.SignOut]: AbilityCell.works(AbilitySource.Outside),
-    [ProviderAbility.SeveralAccounts]: AbilityCell.works(AbilitySource.Outside, Resources.cursorSeveralAccountsAbility),
+    [ProviderAbility.SeveralAccounts]: AbilityCell.works(AbilitySource.Outside, Resources.cursorSeveralAccountsAbility)
+      .except({ [AbilityPlatform.Mac]: AbilityCell.cannot(Resources.cursorMacSeveralAccountsAbility) }),
     [ProviderAbility.Account]: AbilityCell.works(AbilitySource.Outside, Resources.cursorAccountAbility),
     [ProviderAbility.Install]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.ListedCommands]: AbilityCell.works(AbilitySource.Acp, Resources.acpListedCommandsAbility),
@@ -443,7 +444,8 @@ export class ProviderAbilityTable {
     [ProviderAbility.OwnServersList]: AbilityCell.works(AbilitySource.Outside, Resources.museOwnServersListAbility),
     [ProviderAbility.SignIn]: AbilityCell.notChecked(Resources.museSignInAbility),
     [ProviderAbility.SignOut]: AbilityCell.notChecked(Resources.museSignOutAbility),
-    [ProviderAbility.SeveralAccounts]: AbilityCell.notChecked(Resources.museSeveralAccountsAbility),
+    [ProviderAbility.SeveralAccounts]: AbilityCell.notChecked(Resources.museSeveralAccountsAbility)
+      .except({ [AbilityPlatform.Mac]: AbilityCell.cannot(Resources.museMacSeveralAccountsAbility) }),
     [ProviderAbility.Account]: AbilityCell.cannot(Resources.museAccountAbility),
     [ProviderAbility.Install]: AbilityCell.notChecked(Resources.museInstallAbility),
     [ProviderAbility.ListedCommands]: AbilityCell.notChecked(Resources.museCommandsAbility),

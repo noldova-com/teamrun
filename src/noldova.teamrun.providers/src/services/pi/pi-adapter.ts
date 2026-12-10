@@ -248,7 +248,7 @@ export class PiAdapter implements IProviderAdapter {
         else
           listener.onSteerable?.(t => running ? this.steer(current, t) : Promise.resolve(false));
       })]);
-      current.listenForExit(exit => turn.settle(TurnOutcome.Failed, Resources.formatPiExited(exit.code, exit.signal, current.stderr)));
+      current.listenForExit(exit => turn.settle(TurnOutcome.Failed, current.stopReason ?? Resources.formatPiExited(exit.code, exit.signal, current.stderr)));
       await turn.waitForSettled();
       await turn.drainAsync();
       const stats = await client.request(Resources.piGetStatsCommand, {}, this.timings.requestTimeout).catch(() => null);

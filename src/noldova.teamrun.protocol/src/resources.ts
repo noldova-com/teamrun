@@ -441,6 +441,8 @@ export class Resources {
   public static readonly followsOwnConfigField: string = "followsOwnConfig";
   public static readonly abilitiesField: string = "abilities";
   public static readonly cellsField: string = "cells";
+  public static readonly platformsField: string = "platforms";
+  public static readonly abilityPlatformField: string = "platform";
   public static readonly answerField: string = "answer";
   public static readonly namesChatsField: string = "namesChats";
   public static readonly partialField: string = "partial";
@@ -655,6 +657,8 @@ export class Resources {
   public static readonly abilitySourceOnlyWhenWorks: string = "An ability that works names where it comes from, and only one that works does.";
   public static readonly abilityDetailRequired: string = "An ability that can't work or isn't built says why, and a detail is never blank.";
   public static readonly unknownAbility: string = "A provider's abilities name only known abilities.";
+  public static readonly invalidAbilityPlatform: string = "An ability's platform is Mac, Linux or Windows.";
+  public static readonly abilityPlatformNested: string = "An answer for one platform holds no answers for other platforms.";
   public static readonly abilityRunTurnName: string = "Run and stop a turn";
   public static readonly abilityResumeName: string = "Resume a chat";
   public static readonly abilityForkName: string = "Rewind within the provider's session";
@@ -712,6 +716,13 @@ export class Resources {
   public static readonly abilityAcpNote: string = "Through ACP";
   public static readonly abilityAcpAdditionNote: string = "Through the provider's addition to ACP";
   public static readonly abilityOutsideNote: string = "Outside ACP, through the provider's own tools";
+  public static readonly abilityMacName: string = "macOS";
+  public static readonly abilityLinuxName: string = "Linux";
+  public static readonly abilityWindowsName: string = "Windows";
+  public static readonly nodeMacPlatform: string = "darwin";
+  public static readonly nodeLinuxPlatform: string = "linux";
+  public static readonly nodeWindowsPlatform: string = "win32";
+  public static readonly abilityPlatformSeparator: string = "; ";
   public static readonly questionWithoutAnswer: string = "A question offers options or takes the person's own text.";
   public static readonly answerChoiceInvalid: string = "An answer's choices are distinct and not blank.";
   public static readonly answerWithoutChoice: string = "An answer chooses at least one option or carries text.";
@@ -838,6 +849,7 @@ export class Resources {
   public static readonly mcpInternalErrorCode: number = -32603;
   public static readonly mcpInvalidRequest: string = "The message is not a JSON-RPC 2.0 request or notification.";
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
+  public static readonly severalAccountsAction: string = "take more than one provider here";
 
   public static formatContentPathKey(key: string): string {
     return `."${key.replace(Resources.contentPathSpecialPattern, `${Resources.contentPathEscape}$&`)}"`;
@@ -873,6 +885,10 @@ export class Resources {
 
   public static formatAbilityWorks(source: string): string {
     return `${Resources.abilityWorksLabel}, ${source}`;
+  }
+
+  public static formatAbilityOnPlatform(platform: string, label: string): string {
+    return `${platform}: ${label}`;
   }
 
   public static formatAbilityMissing(ability: string): string {

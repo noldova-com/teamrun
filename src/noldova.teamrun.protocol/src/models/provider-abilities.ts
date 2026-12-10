@@ -9,6 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { AbilityPlatform } from "../enums/ability-platform.js";
 import { ProviderAbility } from "../enums/provider-ability.js";
 import { Resources } from "../resources.js";
 import { AbilityCell } from "./ability-cell.js";
@@ -62,31 +63,48 @@ export class ProviderAbilities {
 
   public static readonly commands: readonly ProviderAbility[] = [ProviderAbility.CompactCommand, ProviderAbility.ListedCommands, ProviderAbility.BuiltInCommands, ProviderAbility.CustomCommands, ProviderAbility.LogoutCommand];
 
-  public readonly cells: Readonly<Record<ProviderAbility, AbilityCell>>;
+  private static readonly nodePlatforms: ReadonlyMap<string, AbilityPlatform> = new Map([[Resources.nodeMacPlatform, AbilityPlatform.Mac],
+    [Resources.nodeLinuxPlatform, AbilityPlatform.Linux], [Resources.nodeWindowsPlatform, AbilityPlatform.Windows]]);
 
-  public constructor(cells: Readonly<Record<ProviderAbility, AbilityCell>>) {
+  public readonly cells: Readonly<Record<ProviderAbility, AbilityCell>>;
+  public readonly platform: AbilityPlatform | null;
+
+  public constructor(cells: Readonly<Record<ProviderAbility, AbilityCell>>, platform: AbilityPlatform | null = null) {
     for (const ability of Object.values(ProviderAbility))
       if (!(cells[ability] instanceof AbilityCell))
         throw new ArgumentException(Resources.formatAbilityMissing(ability), Resources.cellsField);
     if (Object.keys(cells).length !== Object.values(ProviderAbility).length)
       throw new ArgumentException(Resources.unknownAbility, Resources.cellsField);
+    if (!Object.isNull(platform) && !Object.values(AbilityPlatform).includes(platform))
+      throw new ArgumentException(Resources.invalidAbilityPlatform, Resources.abilityPlatformField);
 
     this.cells = Object.freeze({ ...cells });
+    this.platform = platform;
   }
 
   public cellOf(ability: ProviderAbility): AbilityCell {
-    return this.cells[ability];
+    return this.cells[ability].on(this.platform);
+  }
+
+  public forPlatform(platform: string): ProviderAbilities {
+    return new ProviderAbilities(this.cells, ProviderAbilities.nodePlatforms.get(platform) ?? null);
   }
 
   public static fromJson(value: unknown, path?: string): ProviderAbilities {
-    const cells = JsonReader.fromValue(value, path).readObject(Resources.cellsField);
+    const reader = JsonReader.fromValue(value, path);
+    const cells = reader.readObject(Resources.cellsField);
     return new ProviderAbilities(Object.fromEntries(Object.keys(cells.toJson()).map(t => {
       const cell = cells.readObject(t);
       return [t, AbilityCell.fromJson(cell.toJson(), cell.path)];
-    })) as Record<ProviderAbility, AbilityCell>);
+    })) as Record<ProviderAbility, AbilityCell>,
+    reader.hasField(Resources.abilityPlatformField) && !Object.isNull(reader.readNullableString(Resources.abilityPlatformField))
+      ? reader.readOneOf(Resources.abilityPlatformField, Object.values(AbilityPlatform)) : null);
   }
 
   public toJson(): JsonObject {
-    return { [Resources.cellsField]: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, this.cells[t].toJson()])) };
+    return {
+      [Resources.cellsField]: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, this.cells[t].toJson()])),
+      [Resources.abilityPlatformField]: this.platform
+    };
   }
 }
