@@ -49,7 +49,7 @@ import {
   ChatMemberSettings,
   ChatMemberSettingsParams,
   type ConversationMember,
-  type OrganizationChat,
+  OrganizationChat,
   type OrganizationReportParams,
   Provenance,
   type ProviderMode,
@@ -151,6 +151,7 @@ import { StoppedReply } from "../../models/stopped-reply.js";
 import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
 import { WakeStart } from "../../models/wake-start.js";
 import { WrittenImageFolder } from "../../models/written-image-folder.js";
+import { TurnDetail } from "../../models/turn-detail.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
@@ -1023,60 +1024,32 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   private async executeRepliesAsync(work: ReplyWork[], folder: WorkFolder): Promise<void> {
     const context = new ParticipantContext(this.messages, this.teammates, this.conversations);
-    let checked: Promise<FolderState> | null = null;
+    const checks: Map<string, Promise<FolderState>> = new Map();
     const failures: unknown[] = [];
+    const started: Set<ReplyWork> = new Set();
+    const asking: Map<ReplyWork, Promise<void>> = new Map();
+    const told: Set<ReplyWork> = new Set();
     try {
-      for (const [index, item] of work.entries()) {
-        const reply = item.message;
-        try {
-          if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
-            const conversation = await this.conversations.findAsync(reply.conversationId);
-            checked ??= Object.isNullOrUndefined(conversation?.attachedFolder) ? this.projects.checkFolderAsync(folder.path, conversation?.projectId ?? null)
-              : this.projects.checkAttachedFolderAsync(folder.path);
-            await this.replyTurns.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(conversation?.attachedFolder));
-          }
-          if (item.run.isCancelled)
-            await this.replyStops.stopAsync(item);
-          if (item.isEnded) {
-            this.releaseWake(item);
-            continue;
-          }
-          this.replyHops.set(reply.conversationId, (this.replyHops.get(reply.conversationId) ?? new Map<string, ReplyStep>())
-            .set(reply.id, new ReplyStep(item.hop, item.turns)));
-          item.start();
-          if (!Object.isNull(item.wake)) {
-            await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
-            this.followed.delete(item);
-            this.releaseWake(item);
-            await this.teammateHandOffs.handOffAsync(item, work);
-            item.end();
-            continue;
-          }
-          if (await this.usageHandOffs.handOffUsageAsync(item, work, index))
-            continue;
-          await this.replyTurns.runTurnAsync(item, work, index, folder, context);
+      for (;;) {
+        const item = work.find(t => !started.has(t) && ![...asking.keys()].some(u => u.message.teammateId === t.message.teammateId));
+        if (Object.isUndefined(item)) {
+          if (asking.size === 0)
+            break;
+          const joined = Promise.withResolvers<void>();
+          this.state.groupJoins.set(work, joined.resolve);
+          await Promise.race([...asking.values(), joined.promise]);
+          this.state.groupJoins.delete(work);
+          continue;
         }
-        catch (error) {
-          const wasContinuing = this.state.continuing.delete(reply.id);
-          this.followed.delete(item);
-          this.releaseWake(item);
-          failures.push(error);
-          try {
-            if (wasContinuing)
-              await this.replyTurns.republishFailedAsync(reply.id);
-          }
-          catch (unpublished) {
-            failures.push(unpublished);
-          }
-          try {
-            await this.failPendingRepliesAsync([item], error);
-          }
-          catch (unwritten) {
-            failures.push(unwritten);
-          }
-          finally {
-            item.end();
-          }
+        for (const waiting of [...asking.keys()].filter(t => !told.has(t))) {
+          told.add(waiting);
+          await this.noteWentAheadAsync(waiting);
+        }
+        started.add(item);
+        const running = this.runReplyAsync(item, work, folder, context, checks, failures);
+        if (await Promise.race([running.then(() => false), item.run.asked.then(() => true)])) {
+          asking.set(item, running.finally(() => asking.delete(item)));
+          await this.tellManagerAsync(item);
         }
       }
       if (failures.length > 0)
@@ -1084,6 +1057,105 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     }
     finally {
       this.closeGroup(work);
+    }
+  }
+
+  private async noteWentAheadAsync(item: ReplyWork): Promise<void> {
+    const run = this.state.replyRuns.get(item);
+    try {
+      if (!Object.isUndefined(run))
+        await run.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.wentAheadNote, { source: Resources.wentAheadSource }, null));
+    }
+    catch (error) {
+      this.log?.write(Resources.formatWaitingNotTold(item.message.conversationId, Resources.formatFailureKind(error)));
+    }
+  }
+
+  private async tellManagerAsync(item: ReplyWork): Promise<void> {
+    try {
+      const teammateId = item.message.teammateId;
+      const name = item.message.teammateName;
+      const conversation = await this.requireConversationAsync(item.message.conversationId);
+      const chat = conversation.organizationChat;
+      if (Object.isNull(teammateId) || Object.isNull(name) || Object.isNull(chat))
+        return;
+      const [managerId] = (await this.organization.listAsync()).filter(t => t.id === chat.organizationId).map(t => t.managerOf(teammateId));
+      if (Object.isNullOrUndefined(managerId) || managerId === chat.teammateId)
+        return;
+      const now = new Date().toISOString();
+      const text = Resources.formatWaitingOnPerson(name, conversation.title, conversation.id);
+      const note = await this.context.database.connection.runInTransactionAsync(async transaction => {
+        const managerChat = await this.conversations.findOrganizationChatAsync(new OrganizationChat(chat.organizationId, managerId), transaction);
+        if (Object.isNull(managerChat))
+          return null;
+        const message = new Message(Guid.createVersion7().toString(), managerChat.id, await this.messages.nextSequenceAsync(managerChat.id, transaction),
+          MessageAuthor.TeamRun, null, MessageStatus.Completed,
+          [new MessageDetail(0, DetailKind.Note, text, { source: Resources.wentAheadSource, [Resources.chatIdField]: conversation.id }, now)],
+          null, now, null, now);
+        await this.messages.insertAsync(message, transaction);
+        return message;
+      });
+      if (!Object.isNull(note))
+        this.events.publish(new Event(EventName.MessageCreated, note.toJson()));
+    }
+    catch (error) {
+      this.log?.write(Resources.formatWaitingNotTold(item.message.conversationId, Resources.formatFailureKind(error)));
+    }
+  }
+
+  private async runReplyAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext, checks: Map<string, Promise<FolderState>>,
+    failures: unknown[]): Promise<void> {
+    const reply = item.message;
+    try {
+      if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
+        const conversation = await this.conversations.findAsync(reply.conversationId);
+        const checked = checks.get(folder.path) ?? (Object.isNullOrUndefined(conversation?.attachedFolder)
+          ? this.projects.checkFolderAsync(folder.path, conversation?.projectId ?? null) : this.projects.checkAttachedFolderAsync(folder.path));
+        checks.set(folder.path, checked);
+        await this.replyTurns.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(conversation?.attachedFolder));
+      }
+      if (item.run.isCancelled)
+        await this.replyStops.stopAsync(item);
+      if (item.isEnded) {
+        this.releaseWake(item);
+        return;
+      }
+      this.replyHops.set(reply.conversationId, (this.replyHops.get(reply.conversationId) ?? new Map<string, ReplyStep>())
+        .set(reply.id, new ReplyStep(item.hop, item.turns)));
+      item.start();
+      if (!Object.isNull(item.wake)) {
+        await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
+        this.followed.delete(item);
+        this.releaseWake(item);
+        await this.teammateHandOffs.handOffAsync(item, work);
+        item.end();
+        return;
+      }
+      if (await this.usageHandOffs.handOffUsageAsync(item, work, work.indexOf(item)))
+        return;
+      await this.replyTurns.runTurnAsync(item, work, folder, context);
+    }
+    catch (error) {
+      const wasContinuing = this.state.continuing.delete(reply.id);
+      this.followed.delete(item);
+      this.releaseWake(item);
+      failures.push(error);
+      try {
+        if (wasContinuing)
+          await this.replyTurns.republishFailedAsync(reply.id);
+      }
+      catch (unpublished) {
+        failures.push(unpublished);
+      }
+      try {
+        await this.failPendingRepliesAsync([item], error);
+      }
+      catch (unwritten) {
+        failures.push(unwritten);
+      }
+      finally {
+        item.end();
+      }
     }
   }
 

@@ -228,7 +228,7 @@ export class SendPlanner {
       work = pending;
       const into = Object.isNull(joining) ? null : this.findGroup(conversation.id);
       if (!Object.isNull(into))
-        into.push(...pending);
+        this.state.join(into, pending);
       origin?.recordSend([...mentions, ...participants].map(t => t.id));
       if (Object.isNull(into) && pending.length > 0) {
         this.state.groups.set(message.id, pending);

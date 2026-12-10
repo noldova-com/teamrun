@@ -1647,6 +1647,16 @@ export interface IMessagesService {
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
 
   /**
+   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
+   * @param conversationId The conversation's id.
+   * @param beforeSequence The sequence the messages come before.
+   * @param endedAfter The ISO time the messages ended after.
+   * @param transaction The transaction to read in, or none.
+   * @returns The messages, oldest first.
+   */
+  listEndedAfterAsync(conversationId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
    * @param params Conversation, optional exclusive cursor, and page limit.
    * @param panel The panel whose replies to select.
@@ -4642,6 +4652,22 @@ export declare class Resources {
    */
   public static readonly wakeSource: string;
   /**
+   * The `source` of the note that tells a reply waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadSource: string;
+  /**
+   * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadNote: string;
+  /**
+   * The note in a manager's organization chat that the manager's report waits on the person's answer in another chat.
+   */
+  public static formatWaitingOnPerson(name: string, title: string, chatId: string): string;
+  /**
+   * The log line when telling that a chat's reply waits on the person's answer failed.
+   */
+  public static formatWaitingNotTold(chatId: string, kind: string): string;
+  /**
    * The payload field, `true`, that marks a wake note as a provider's compaction of an idle chat.
    */
   public static readonly idleCompactionField: string;
@@ -6684,6 +6710,11 @@ export declare class ActiveRun {
    * Settles once the run's decisions close.
    */
   public get released(): Promise<void>;
+
+  /**
+   * Settles once the run first waits on a decision, so the replies queued behind it in its chat need not wait for the person's answer.
+   */
+  public get asked(): Promise<void>;
 
   /**
    * Registers one independently addressable approval decision.
@@ -8930,6 +8961,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+
+  /**
+   * @inheritdoc
+   */
+  public listEndedAfterAsync(conversationId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.

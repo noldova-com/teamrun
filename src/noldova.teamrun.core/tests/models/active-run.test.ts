@@ -31,6 +31,22 @@ export class ActiveRunTests {
   }
 
   @TestMethod
+  public async settlesAskedOnlyOnceADecisionIsAwaited(): Promise<void> {
+    const run = new ActiveRun("msg-1");
+    let asked = false;
+    void run.asked.then(() => {
+      asked = true;
+    });
+    await Promise.resolve();
+    Assert.isFalse(asked);
+
+    void run.awaitDecision("a").catch(() => undefined);
+    await run.asked;
+
+    Assert.isTrue(asked);
+  }
+
+  @TestMethod
   public async rejectsAPendingDecisionWhenCancelled(): Promise<void> {
     const run = new ActiveRun("msg-1");
     const decision = run.awaitDecision("a");
