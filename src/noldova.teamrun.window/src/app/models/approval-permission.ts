@@ -87,10 +87,10 @@ export class ApprovalPermission {
 
   private static commandOf(payload: JsonValue): string | null {
     const toolCall = ApprovalPermission.isJsonObject(payload) ? payload[Resources.approvalToolCallField] : undefined;
-    const places = ApprovalPermission.isJsonObject(payload) ? [payload, payload[Resources.approvalInputField],
-      ApprovalPermission.isJsonObject(toolCall) ? toolCall[Resources.approvalRawInputField] : undefined] : [];
-    const command = places.filter(t => ApprovalPermission.isJsonObject(t))
-      .flatMap(t => Resources.approvalCommandFields.map(u => t[u])).find(t => Object.isString(t));
+    const rawInput = ApprovalPermission.isJsonObject(toolCall) ? toolCall[Resources.approvalRawInputField] : undefined;
+    const places = ApprovalPermission.isJsonObject(payload) ? [payload, payload[Resources.approvalInputField]] : [];
+    const command = [...places.filter(t => ApprovalPermission.isJsonObject(t)).map(t => t[Resources.approvalCommandField]),
+      ...ApprovalPermission.isJsonObject(rawInput) ? Resources.approvalRawCommandFields.map(t => rawInput[t]) : []].find(t => Object.isString(t));
     return Object.isString(command) ? command : null;
   }
 

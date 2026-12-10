@@ -143,6 +143,18 @@ describe("ApprovalPermission", () => {
     expect(ApprovalPermission.toRequest(bare, "Alice", null, "Grok").details).toBe("Run: rm x…\nKind: execute");
   });
 
+  it("keeps a cut summary when a Claude or Pi tool's input names its value an ACP agent's command field, outside a tool call's raw input", () => {
+    const summary = `mcp__x__run (command_line: ${"x".repeat(199)}…, mode: fast)`;
+    const cut = ["CommandLine", "command_line"].map(t => new Approval("ap1", "m2", ApprovalKind.Tool, "mcp__x__run", summary,
+      { tool: "mcp__x__run", input: { [t]: "y".repeat(600), mode: "fast" } }, SampleData.approval.options, ApprovalStatus.Pending, null,
+      SampleData.timestamp, null));
+    const top = new Approval("ap2", "m2", ApprovalKind.Tool, "run", summary, { command_line: "y".repeat(600) }, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+
+    expect([...cut, top].map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code").details))
+      .toEqual([`${summary}\nKind: mcp__x__run`, `${summary}\nKind: mcp__x__run`, `${summary}\nKind: run`]);
+  });
+
   it("escapes unseen characters in the native kind line and in each option's label", () => {
     const flip = String.fromCodePoint(0x202e);
     const approval = new Approval("ap1", "m2", ApprovalKind.Tool, `read${flip}`, "Read a.ts", null, [
