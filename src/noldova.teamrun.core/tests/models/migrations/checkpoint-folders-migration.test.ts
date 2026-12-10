@@ -22,7 +22,7 @@ export class CheckpointFoldersMigrationTests {
     const builder = new MigrationBuilder();
     migration.apply(builder);
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const conversation = await host.createChatAsync();
     for (const id of ["m1", "m2", "m3"])
       await host.messages.insertAsync(new Message(id, conversation.id, Number(id.slice(1)), MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET checkpointId = 'earlier' WHERE id = 'm1'", []));

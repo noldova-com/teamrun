@@ -266,7 +266,7 @@ describe("TeammateWorkReader", () => {
     expect(reads()).toEqual([7, 3]);
   });
 
-  it.each([EventName.ConversationRewound, EventName.ConversationDeleted, EventName.ProjectFolderChanged])(
+  it.each([EventName.ChatRewound, EventName.ChatDeleted, EventName.ProjectFolderChanged])(
     "reads its work and its artifacts again on %s, as its folders or documents may have changed", async name => {
       const work = start();
       await Wait.until(() => expect(work.pullRequests().state).toBe(TeammateSourceState.Shown));
@@ -290,7 +290,8 @@ describe("TeammateWorkReader", () => {
     artifacts.stop();
 
     expect([workMethod, editedMethod, statusMethod, watchMethod, signInMethod, pullRequestMethod].map(count)).toEqual([1, 1, 0, 0, 0, 0]);
-    expect([documents.git().state, documents.pullRequests().state, documents.artifacts()]).toEqual([TeammateSourceState.Reading, TeammateSourceState.Reading, []]);
+    expect([documents.git().state, documents.pullRequests().state, documents.artifacts()])
+      .toEqual([TeammateSourceState.Reading, TeammateSourceState.Reading, []]);
   });
 
   it("asks GitHub about the newest ten of its folders", async () => {

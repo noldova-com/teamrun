@@ -7,7 +7,7 @@
  */
 
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { Conversation, ConversationRenameParams, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatRenameParams, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -22,8 +22,8 @@ export class RenameChatCommand extends TeamRunCommand {
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
-    const params = new ConversationRenameParams(values.readText(Resources.chatIdValue), values.readWords(Resources.titleValue));
-    const chat = Conversation.fromJson(await this.client.requestAsync(MethodName.ConversationRename, params.toJson(), signal));
+    const params = new ChatRenameParams(values.readText(Resources.chatIdValue), values.readWords(Resources.titleValue));
+    const chat = Chat.fromJson(await this.client.requestAsync(MethodName.ChatRename, params.toJson(), signal));
     return new CliCommandResult(chat.toJson(), Resources.formatChatRenamed(chat));
   }
 }

@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ChatFolderAttachParams, Conversation, ConversationListParams, ConversationMoveParams, MethodName, OrganizationChat, ProjectOpenParams,
+import { ChatFolderAttachParams, Chat, ChatListParams, ChatMoveParams, MethodName, OrganizationChat, ProjectOpenParams,
   TeammateIdParams } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
@@ -27,11 +27,11 @@ import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("OrganizationCardComponent's folder", () => {
-  const chat = new Conversation("org-alice", null, "Organization · Alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [],
+  const chat = new Chat("org-alice", null, "Organization · Alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [],
     false, false, null, new OrganizationChat("my-organization", "alice"));
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<OrganizationCardComponent>;
-  let kept: readonly Conversation[];
+  let kept: readonly Chat[];
   let opened: string[];
   let attachAnswer: (folder: string) => JsonValue | Promise<JsonValue>;
 
@@ -64,11 +64,11 @@ describe("OrganizationCardComponent's folder", () => {
     menuItem(label).click();
     await settle();
   };
-  const placeOf = (): Conversation | null => ChatStoreService.of(context).organizationChatOf("my-organization", "alice");
+  const placeOf = (): Chat | null => ChatStoreService.of(context).organizationChatOf("my-organization", "alice");
   const create = async (answer: (context: FakeWindowPartContext) => void = () => undefined): Promise<void> => {
     context = SampleData.createContext();
     const data = new TeammateFixture(context);
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()]
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()]
       : kept.map(u => u.toJson()))
       .answer(MethodName.OrganizationChatOpen, t => {
         opened.push(TeammateIdParams.fromJson(t).teammateId);
@@ -76,8 +76,8 @@ describe("OrganizationCardComponent's folder", () => {
       })
       .answer(MethodName.ChatFolderAttach, t => attachAnswer(ChatFolderAttachParams.fromJson(t).folder))
       .answer(MethodName.ChatFolderDetach, () => chat.toJson())
-      .answer(MethodName.ConversationFolderCount, () => 0)
-      .answer(MethodName.ConversationMove, t => chat.withProjectId(ConversationMoveParams.fromJson(t).projectId, SampleData.timestamp).toJson());
+      .answer(MethodName.ChatFolderCount, () => 0)
+      .answer(MethodName.ChatMove, t => chat.withProjectId(ChatMoveParams.fromJson(t).projectId, SampleData.timestamp).toJson());
     answer(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     fixture = TestBed.createComponent(OrganizationCardComponent);
@@ -127,12 +127,12 @@ describe("OrganizationCardComponent's folder", () => {
     await choose(Resources.moveToProjectLabel);
     await Wait.until(() => expect(labels()).toContain(SampleData.project.name));
     menuItem(SampleData.project.name).click();
-    await Wait.until(() => expect(context.count(MethodName.ConversationMove)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.ChatMove)).toBe(1));
     await Wait.until(() => expect(placeOf()?.projectId).toBe(SampleData.project.id));
     await openMenu();
 
-    expect([opened, ConversationMoveParams.fromJson(context.parametersOf(MethodName.ConversationMove)), worksIn(), labels().slice(-1)]).toEqual([
-      ["alice"], new ConversationMoveParams("org-alice", SampleData.project.id), `Alice works in ${SampleData.project.name}`, [Resources.moveToAnotherProjectLabel]]);
+    expect([opened, ChatMoveParams.fromJson(context.parametersOf(MethodName.ChatMove)), worksIn(), labels().slice(-1)]).toEqual([
+      ["alice"], new ChatMoveParams("org-alice", SampleData.project.id), `Alice works in ${SampleData.project.name}`, [Resources.moveToAnotherProjectLabel]]);
   });
 
   it("moves the teammate's Organization chat into the folder the person picks, opening that folder as a project first", async () => {
@@ -144,8 +144,8 @@ describe("OrganizationCardComponent's folder", () => {
     menuItem(Resources.moveToFolderLabel).click();
     await Wait.until(() => expect(placeOf()?.projectId).toBe(SampleData.otherProject.id));
 
-    expect([ProjectOpenParams.fromJson(context.parametersOf(MethodName.ProjectOpen)), ConversationMoveParams.fromJson(context.parametersOf(MethodName.ConversationMove))])
-      .toEqual([new ProjectOpenParams("D:/work/site"), new ConversationMoveParams("org-alice", SampleData.otherProject.id)]);
+    expect([ProjectOpenParams.fromJson(context.parametersOf(MethodName.ProjectOpen)), ChatMoveParams.fromJson(context.parametersOf(MethodName.ChatMove))])
+      .toEqual([new ProjectOpenParams("D:/work/site"), new ChatMoveParams("org-alice", SampleData.otherProject.id)]);
   });
 
   it("says the chat works in its own folder once it moves into a project the window doesn't list", async () => {
@@ -171,7 +171,7 @@ describe("OrganizationCardComponent's folder", () => {
     menuItem(Resources.moveToFolderLabel).click();
     await settle();
 
-    expect([context.count(MethodName.OrganizationChatOpen), context.count(MethodName.ChatFolderAttach), context.count(MethodName.ConversationMove),
+    expect([context.count(MethodName.OrganizationChatOpen), context.count(MethodName.ChatFolderAttach), context.count(MethodName.ChatMove),
       context.count(MethodName.ProjectOpen), placeOf()]).toEqual([3, 0, 0, 0, null]);
   });
 

@@ -15,13 +15,13 @@ import { MessageDetailsPageParams } from "@noldova/teamrun.protocol";
 @TestClass
 export class MessageDetailsPageParamsTests {
   @TestMethod
-  public roundTripsASequenceAndTheStart(): void {
-    const after = { messageId: "m1", afterSequence: 4 };
-    const start = { messageId: "m1", afterSequence: null };
+  public roundTripsASequenceAndTheEnd(): void {
+    const before = { messageId: "m1", beforeSequence: 4 };
+    const end = { messageId: "m1", beforeSequence: null };
 
-    Assert.areEqual(JSON.stringify(after), JSON.stringify(MessageDetailsPageParams.fromJson(after).toJson()));
-    Assert.areEqual(JSON.stringify(start), JSON.stringify(MessageDetailsPageParams.fromJson(start).toJson()));
-    Assert.isNull(new MessageDetailsPageParams("m1", null).afterSequence);
+    Assert.areEqual(JSON.stringify(before), JSON.stringify(MessageDetailsPageParams.fromJson(before).toJson()));
+    Assert.areEqual(JSON.stringify(end), JSON.stringify(MessageDetailsPageParams.fromJson(end).toJson()));
+    Assert.isNull(new MessageDetailsPageParams("m1", null).beforeSequence);
   }
 
   @TestMethod

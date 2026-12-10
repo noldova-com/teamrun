@@ -30,7 +30,7 @@ export class ReplyAnnouncements {
     const asking: (readonly [Message, Approval])[] = [];
     for (const approval of approvals) {
       const reply = working.get(approval.messageId) ?? find(approval.messageId);
-      if (reply?.conversationId === conversationId)
+      if (reply?.chatId === conversationId)
         asking.push([reply, approval]);
     }
     const asked = this.asked;
@@ -47,7 +47,7 @@ export class ReplyAnnouncements {
   }
 
   public ended(reply: Message): void {
-    if (this.onScreen && reply.conversationId === this.conversationId && reply.status === MessageStatus.Completed)
+    if (this.onScreen && reply.chatId === this.conversationId && reply.status === MessageStatus.Completed)
       this.announce(Resources.formatReplied(this.nameOf(reply)), `${Resources.replyEndedKeyPrefix}${reply.id}`);
   }
 

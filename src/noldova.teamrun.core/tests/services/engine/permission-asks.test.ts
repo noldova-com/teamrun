@@ -17,10 +17,10 @@ import {
   ApprovalStatus,
   AuthStatus,
   ChatMemberModeParams,
-  ConversationIdParams,
-  ConversationMemberParams,
-  ConversationResponder,
-  ConversationResponderParams,
+  ChatIdParams,
+  ChatMemberParams,
+  ChatResponder,
+  ChatResponderParams,
   ErrorCode,
   EventName,
   Harness,
@@ -66,17 +66,17 @@ export class PermissionAsksTests {
   @TestMethod
   public async asksThePersonOnTheReplyWhoseTurnOpenedTheSessionAndAllowsOnlyOnAllowOnce(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
     const signal = new AbortController().signal;
 
     const allowing = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     const awaiting = (await host.messages.findAsync(reply))?.status;
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
     const allowed = await allowing;
     const denying = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, signal);
-    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, conversation.id)).id, "deny"));
+    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "deny"));
     const denied = await denying;
     const running = (await host.messages.findAsync(reply))?.status;
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -97,16 +97,16 @@ export class PermissionAsksTests {
   @TestMethod
   public async offersAllowInThisChatForAnAskTheBaseRemembersForTheChatAndAllowsOnlyOnIt(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
     const signal = new AbortController().signal;
 
     const allowing = host.engine.askPermissionAsync("session-1", "computer-use", PermissionAsksTests.chatAsk, signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowInChat"));
     const allowed = await allowing;
     const denying = host.engine.askPermissionAsync("session-1", "computer-use", PermissionAsksTests.chatAsk, signal);
-    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, conversation.id)).id, "deny"));
+    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "deny"));
     const denied = await denying;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
@@ -120,13 +120,13 @@ export class PermissionAsksTests {
   @TestMethod
   public async offersTheModulesAllowAlwaysLabelBetweenAllowOnceAndDenyAndAnswersItAllowedAlways(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
     const ask = new PermissionAsk("browser.open", "Open docs.example.com", { module: "browser", subject: "docs.example.com", risk: "Medium", details: [] },
       false, "Allow this site for the project");
 
     const allowing = host.engine.askPermissionAsync("session-1", "browser", ask, new AbortController().signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowAlways"));
     const allowed = await allowing;
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -140,13 +140,13 @@ export class PermissionAsksTests {
   @TestMethod
   public async offersOnlyTheModulesAllowAlwaysLabelAndDenyForAnAskWithoutAllowOnce(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
     const ask = new PermissionAsk("browser.navigate", "Open status.example.net", { module: "browser", subject: "status.example.net", risk: "Medium", details: [] },
       false, "Allow this site for the project", null, undefined, false);
 
     const allowing = host.engine.askPermissionAsync("session-1", "browser", ask, new AbortController().signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowAlways"));
     const allowed = await allowing;
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -160,13 +160,13 @@ export class PermissionAsksTests {
   @TestMethod
   public async offersTheModulesTakeOverLabelAfterDenyAndAnswersItTakenOverAsADenial(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
     const ask = new PermissionAsk("browser.type", "Type into Password", { module: "browser", subject: "Password", risk: "High", details: [] },
       false, null, "I'll type it myself");
 
     const asking = host.engine.askPermissionAsync("session-1", "browser", ask, new AbortController().signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "takeOver"));
     const answer = await asking;
     const decided = await host.approvals.findAsync(asked.id);
@@ -182,8 +182,8 @@ export class PermissionAsksTests {
   @TestMethod
   public async deniesARequestFromASessionNoRunningTurnOpenedAndLogsIt(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
 
     const foreign = await host.engine.askPermissionAsync("session-9", "notes", PermissionAsksTests.ask, new AbortController().signal);
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -192,25 +192,25 @@ export class PermissionAsksTests {
 
     Assert.areEqual(PermissionAnswer.Denied, foreign);
     Assert.areEqual(PermissionAnswer.Denied, ended);
-    Assert.areEqual(0, (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length);
+    Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
     Assert.areEqual(2, host.log.lines.filter(t => t === "A permission request for notes.deleteItem from notes came from no running turn, so TeamRun denied it.").length);
   }
 
   @TestMethod
   public async withdrawsTheApprovalWhenTheRequestEndsAndALateAnswerCountsForNothing(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
     const expiry = new AbortController();
 
     const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, expiry.signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     expiry.abort();
     const answer = await asking;
     const late = await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce")), ServiceException);
     const running = (await host.messages.findAsync(reply))?.status;
     const aborted = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, expiry.signal);
-    const pending = (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length;
+    const pending = (await host.approvals.listAsync(new ChatIdParams(chat.id))).length;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
@@ -225,11 +225,11 @@ export class PermissionAsksTests {
   @TestMethod
   public async deniesARequestWhoseReplyStopsBeforeThePersonAnswers(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
 
     const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, new AbortController().signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.cancelAsync(new MessageIdParams(reply));
     const answer = await asking;
     await host.engine.waitForIdle();
@@ -243,14 +243,14 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
     const signal = new AbortController().signal;
 
     const low = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    const unasked = (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length;
+    const unasked = (await host.approvals.listAsync(new ChatIdParams(chat.id))).length;
     const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, signal);
-    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, conversation.id)).id, "deny"));
+    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "deny"));
     const high = await asking;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
@@ -265,11 +265,11 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
 
     const owned = await host.engine.askPermissionAsync("session-1", "terminal", PermissionAsksTests.ownedAsk, new AbortController().signal);
-    const cards = (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length;
+    const cards = (await host.approvals.listAsync(new ChatIdParams(chat.id))).length;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
@@ -282,11 +282,11 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "ask");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "ask");
 
     const asking = host.engine.askPermissionAsync("session-1", "terminal", PermissionAsksTests.ownedAsk, new AbortController().signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
     const allowed = await asking;
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -301,11 +301,11 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
 
     const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.ask, new AbortController().signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
     const allowed = await asking;
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -324,11 +324,11 @@ export class PermissionAsksTests {
     host.allowsSends = false;
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "ask");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "ask");
 
     const asking = host.engine.askPermissionAsync("session-1", "teamrun", PermissionAsksTests.sendAsk, new AbortController().signal);
-    const card = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const card = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, "allowOnce"));
     const allowed = await asking;
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -343,11 +343,11 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
 
     const allowed = await host.engine.askPermissionAsync("session-1", "teamrun", PermissionAsksTests.sendAsk, new AbortController().signal);
-    const cards = (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length;
+    const cards = (await host.approvals.listAsync(new ChatIdParams(chat.id))).length;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
@@ -360,8 +360,8 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
     const payload = { module: "terminal", subject: "run-1", risk: "High", details: [] };
     const asks = [
       new PermissionAsk("terminal.run", "Run a command in a terminal", payload, false, null, "I'll type it myself", undefined, true, true),
@@ -373,7 +373,7 @@ export class PermissionAsksTests {
     const answers: PermissionAnswer[] = [];
     for (const ask of asks) {
       const asking = host.engine.askPermissionAsync("session-1", "terminal", ask, new AbortController().signal);
-      const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+      const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
       reasons.push(PermissionAsksTests.reasonOf(asked.payload));
       await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "deny"));
       answers.push(await asking);
@@ -394,13 +394,13 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
     const payload = { module: "terminal", subject: "write-1", risk: "Medium", details: [] };
     const ask = new PermissionAsk("terminal.write", "Type into a terminal", payload, false, null, "I'll type it myself", undefined, true, false);
 
     const answer = await host.engine.askPermissionAsync("session-1", "terminal", ask, new AbortController().signal);
-    const unasked = (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length;
+    const unasked = (await host.approvals.listAsync(new ChatIdParams(chat.id))).length;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
@@ -413,13 +413,13 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
     const ask = new PermissionAsk("browser.navigate", "Open status.example.net", { module: "browser", subject: "status.example.net", risk: "Medium", details: [] },
       false, "Allow this site for the workspace", null, undefined, false);
 
     const allowing = host.engine.askPermissionAsync("session-1", "browser", ask, new AbortController().signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowAlways"));
     const allowed = await allowing;
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -436,11 +436,11 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
 
     const asking = host.engine.askPermissionAsync("session-1", "computer-use", PermissionAsksTests.chatAsk, new AbortController().signal);
-    const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "deny"));
     const answer = await asking;
     await host.engine.cancelAsync(new MessageIdParams(reply));
@@ -458,18 +458,18 @@ export class PermissionAsksTests {
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     host.adapter.holdUntilAbort = true;
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
-    await host.conversations.addMemberAsync(new ConversationMemberParams(conversation.id, ada.id));
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(conversation.id, ada.id, "bypass"));
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ada tidy the notes", null, null, [], [ada.id]));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "bypass"));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada tidy the notes", null, null, [], [ada.id]));
     await host.adapter.requested(1);
     const signal = new AbortController().signal;
 
     const before = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(conversation.id, ada.id, "ask"));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "ask"));
     const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, conversation.id)).id, "deny"));
+    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "deny"));
     const after = await asking;
     const reply = sent.replies[0];
     Assert.isDefined(reply);
@@ -490,19 +490,19 @@ export class PermissionAsksTests {
     other.modeIds = ["ask", "bypass"];
     other.unrestrictedModes = ["bypass"];
     host.registry.register(other);
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const choose = (kind: string, mode: string): Promise<void> =>
-      PermissionAsksTests.chooseAsync(host, conversation.id, new ConversationResponder(null, new RequestedSettings(kind, null, null, null, mode)));
+      PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(null, new RequestedSettings(kind, null, null, null, mode)));
     await choose("fake", "bypass");
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
     const signal = new AbortController().signal;
 
     const before = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
     await choose("other", "ask");
-    const otherKind = await PermissionAsksTests.askDenyingAsync(host, conversation.id, "session-1");
+    const otherKind = await PermissionAsksTests.askDenyingAsync(host, chat.id, "session-1");
     await choose("fake", "ask");
     const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, conversation.id)).id, "deny"));
+    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "deny"));
     const after = await asking;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
@@ -518,25 +518,25 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
     const choose = (mode: string): Promise<void> =>
-      PermissionAsksTests.chooseAsync(host, conversation.id, new ConversationResponder(null, new RequestedSettings("fake", null, null, null, mode)));
+      PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode)));
     await choose("bypass");
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
     const signal = new AbortController().signal;
 
     await choose("ask");
-    await PermissionAsksTests.chooseAsync(host, conversation.id, new ConversationResponder(ada.id));
+    await PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(ada.id));
     const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    const pending = await PermissionAsksTests.pendingAsync(host, conversation.id);
+    const pending = await PermissionAsksTests.pendingAsync(host, chat.id);
     if (!Object.isUndefined(pending))
       await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "deny"));
     const answer = await asking;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(ada.id, (await host.conversations.findAsync(conversation.id))?.responder?.teammateId);
+    Assert.areEqual(ada.id, (await host.chats.findAsync(chat.id))?.responder?.teammateId);
     Assert.isNotNull(pending ?? null);
     Assert.areEqual(PermissionAnswer.Denied, answer);
   }
@@ -547,18 +547,18 @@ export class PermissionAsksTests {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, tools);
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
     const choose = (mode: string): Promise<void> =>
-      PermissionAsksTests.chooseAsync(host, conversation.id, new ConversationResponder(null, new RequestedSettings("fake", null, null, null, mode)));
+      PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode)));
     const turn = Promise.withResolvers<void>();
     host.adapter.holdTurn = () => turn.promise;
     await choose("bypass");
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Watch it", new RequestedSettings("fake", null, null, null, "bypass"), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null, null, "bypass"), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
 
     await choose("ask");
-    await PermissionAsksTests.chooseAsync(host, conversation.id, new ConversationResponder(ada.id));
+    await PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(ada.id));
     turn.resolve();
     await host.engine.waitForIdle();
     const listener = host.adapter.lastListener;
@@ -568,7 +568,7 @@ export class PermissionAsksTests {
     await host.until("the wake tools", () => tools.opened.length === 2);
     const session = tools.opened[1];
     Assert.isDefined(session);
-    const answer = await PermissionAsksTests.askDenyingAsync(host, conversation.id, session.id);
+    const answer = await PermissionAsksTests.askDenyingAsync(host, chat.id, session.id);
     wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
 
@@ -582,17 +582,17 @@ export class PermissionAsksTests {
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     host.adapter.holdUntilAbort = true;
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
-    await host.conversations.addMemberAsync(new ConversationMemberParams(conversation.id, ada.id));
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(conversation.id, ada.id, "bypass"));
-    await PermissionAsksTests.chooseAsync(host, conversation.id, new ConversationResponder(null, new RequestedSettings("fake", null, null, null, "ask")));
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ada tidy the notes", null, null, [], [ada.id]));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "bypass"));
+    await PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "ask")));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada tidy the notes", null, null, [], [ada.id]));
     await host.adapter.requested(1);
     const reply = sent.replies[0];
     Assert.isDefined(reply);
 
-    const answer = await PermissionAsksTests.askDenyingAsync(host, conversation.id, "session-1");
+    const answer = await PermissionAsksTests.askDenyingAsync(host, chat.id, "session-1");
     await host.engine.cancelAsync(new MessageIdParams(reply.id));
     await host.engine.waitForIdle();
 
@@ -606,15 +606,15 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const choose = (mode: string): Promise<void> =>
-      PermissionAsksTests.chooseAsync(host, conversation.id, new ConversationResponder(null, new RequestedSettings("fake", null, null, null, mode)));
+      PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode)));
     await choose("bypass");
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
 
     await choose("ask");
-    await host.engine.forgetAsync([conversation.id]);
-    const answer = await PermissionAsksTests.askDenyingAsync(host, conversation.id, "session-1");
+    await host.engine.forgetAsync([chat.id]);
+    const answer = await PermissionAsksTests.askDenyingAsync(host, chat.id, "session-1");
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
@@ -626,14 +626,14 @@ export class PermissionAsksTests {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const answers: PermissionAnswer[] = [];
     const asked = new Set<string>();
     for (const mode of ["ask", null, "unlisted"]) {
-      const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, mode);
+      const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, mode);
       const session = `session-${host.adapter.requests.length}`;
       const asking = host.engine.askPermissionAsync(session, "notes", PermissionAsksTests.lowAsk, new AbortController().signal);
-      const approval = (await PermissionAsksTests.pendingAsync(host, conversation.id)).id;
+      const approval = (await PermissionAsksTests.pendingAsync(host, chat.id)).id;
       asked.add(approval);
       await host.engine.decideAsync(new ApprovalDecideParams(approval, "allowOnce"));
       answers.push(await asking);
@@ -648,18 +648,18 @@ export class PermissionAsksTests {
   @TestMethod
   public async keepsTheServedCallThatAskedOnItsPendingApprovalAndNoneOnAnAskThatNamesNone(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id);
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
     const payloads = [
-      { module: "browser", subject: conversation.id, risk: "Medium", details: [], servedTool: "browser_click", servedInput: { ref: "e5", element: "Choose Team" } },
-      { module: "browser", subject: conversation.id, risk: "Medium", details: [], servedTool: "browser_click", servedInput: { ref: "e7", element: "Cancel" } },
-      { module: "browser", subject: conversation.id, risk: "Medium", details: [] }
+      { module: "browser", subject: chat.id, risk: "Medium", details: [], servedTool: "browser_click", servedInput: { ref: "e5", element: "Choose Team" } },
+      { module: "browser", subject: chat.id, risk: "Medium", details: [], servedTool: "browser_click", servedInput: { ref: "e7", element: "Cancel" } },
+      { module: "browser", subject: chat.id, risk: "Medium", details: [] }
     ];
 
     const pending: unknown[] = [];
     for (const payload of payloads) {
       const asking = host.engine.askPermissionAsync("session-1", "browser", new PermissionAsk("browser.click", "Click", payload, false), new AbortController().signal);
-      const asked = await PermissionAsksTests.pendingAsync(host, conversation.id);
+      const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
       pending.push(asked.payload);
       await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
       await asking;
@@ -675,8 +675,8 @@ export class PermissionAsksTests {
     await using host = await CoreHost.createAsync();
     host.allowsSends = false;
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project, "Release plan");
-    const second = await host.createConversationAsync(project, "Bugs");
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Bugs");
     const [bob] = await PermissionAsksTests.teamAsync(host, "Bob");
     Assert.isDefined(bob);
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
@@ -690,6 +690,7 @@ export class PermissionAsksTests {
 
     Assert.areEqual(JSON.stringify(["teamrun.sendMessage", "Send a message to the chat \"Bugs\"", { module: "teamrun", subject: second.id, risk: "Medium",
       details: [{ label: "Chat", kind: "Text", value: "Bugs" }, { label: "Starts", kind: "Text", value: "Bob" },
+        { label: "Folder", kind: "Code", value: project.rootPath },
         { label: "Message", kind: "AgentText", value: "@Bob what changed?" }] }, ["allowOnce", "deny"]]),
     JSON.stringify([card.nativeKind, card.summary, card.payload, card.options.map(t => t.id)]));
     Assert.areEqual(0, before.length);
@@ -701,8 +702,8 @@ export class PermissionAsksTests {
     await using host = await CoreHost.createAsync();
     host.allowsSends = false;
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project, "Bugs");
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
     const [bob] = await PermissionAsksTests.teamAsync(host, "Bob");
     Assert.isDefined(bob);
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
@@ -735,14 +736,14 @@ export class PermissionAsksTests {
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project, "Bugs");
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
     const [bob] = await PermissionAsksTests.teamAsync(host, "Bob");
     Assert.isDefined(bob);
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id, "bypass");
 
     const sent = await host.engine.sendAsync(PermissionAsksTests.from(host, second.id, "@Bob what changed?", [bob]));
-    const cards = (await host.approvals.listAsync(new ConversationIdParams(first.id))).length;
+    const cards = (await host.approvals.listAsync(new ChatIdParams(first.id))).length;
     await PermissionAsksTests.endAsync(host, turn, ...sent.replies.map(t => t.id));
 
     Assert.areEqual(0, cards);
@@ -753,10 +754,10 @@ export class PermissionAsksTests {
   public async describesWhoATokenSendStartsAsTheSendPicksItWithoutSendingOrAsking(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project, "Bugs");
-    const third = await host.createConversationAsync(project, "Docs");
-    const fourth = await host.createConversationAsync(project, "Notes");
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    const third = await host.createChatAsync(project, "Docs");
+    const fourth = await host.createChatAsync(project, "Notes");
     const [bob, carol] = await PermissionAsksTests.teamAsync(host, "Bob", "Carol");
     Assert.isDefined(bob);
     Assert.isDefined(carol);
@@ -772,11 +773,11 @@ export class PermissionAsksTests {
     host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
     await host.providers.checkAsync(new ProviderIdParams(out.providerId));
     host.adapter.signInCheck = usual;
-    const chosen = new ConversationResponder(null, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
-    await host.conversations.setResponderAsync(new ConversationResponderParams(third.id, chosen));
-    await host.conversations.setResponderAsync(new ConversationResponderParams(first.id, chosen));
-    await host.conversations.addMemberAsync(new ConversationMemberParams(fourth.id, carol.id));
-    await host.conversations.setResponderAsync(new ConversationResponderParams(fourth.id, new ConversationResponder(carol.id, null, null)));
+    const chosen = new ChatResponder(null, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    await host.chats.setResponderAsync(new ChatResponderParams(third.id, chosen));
+    await host.chats.setResponderAsync(new ChatResponderParams(first.id, chosen));
+    await host.chats.addMemberAsync(new ChatMemberParams(fourth.id, carol.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(fourth.id, new ChatResponder(carol.id, null, null)));
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
     const cases: readonly [string, string, readonly Teammate[]][] = [[second.id, "@Bob look", [bob]], [second.id, "@Bob and @Carol look", [bob, carol]],
       [second.id, "@Bob, @Off, @Gone and @Out look", [bob, off, gone, out]], [second.id, "@Off look", [off]], [second.id, "Look", []],
@@ -786,7 +787,7 @@ export class PermissionAsksTests {
     for (const [chat, text, mentioned] of cases)
       described.push(await host.engine.describeSendAsync(PermissionAsksTests.from(host, chat, text, mentioned)));
     const messages = await Promise.all([first.id, second.id, third.id, fourth.id].map(async t => (await PermissionAsksTests.chatAsync(host, t)).length));
-    const cards = (await host.approvals.listAsync(new ConversationIdParams(first.id))).length;
+    const cards = (await host.approvals.listAsync(new ChatIdParams(first.id))).length;
     await PermissionAsksTests.endAsync(host, turn);
 
     const none = "No reply: the message only joins the chat";
@@ -802,8 +803,8 @@ export class PermissionAsksTests {
     await using host = await CoreHost.createAsync(false, false, undefined, () => 0);
     host.allowsSends = false;
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project, "Bugs");
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
     const [bob] = await PermissionAsksTests.teamAsync(host, "Bob");
     Assert.isDefined(bob);
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
@@ -825,8 +826,8 @@ export class PermissionAsksTests {
     await using host = await CoreHost.createAsync();
     host.allowsSends = false;
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project, "Bugs");
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
     const [carol] = await PermissionAsksTests.teamAsync(host, "Carol");
     Assert.isDefined(carol);
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
@@ -834,8 +835,8 @@ export class PermissionAsksTests {
 
     const sending = host.engine.sendAsync(params);
     const card = await PermissionAsksTests.pendingAsync(host, first.id);
-    await host.conversations.addMemberAsync(new ConversationMemberParams(second.id, carol.id));
-    await host.conversations.setResponderAsync(new ConversationResponderParams(second.id, new ConversationResponder(carol.id, null, null)));
+    await host.chats.addMemberAsync(new ChatMemberParams(second.id, carol.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(carol.id, null, null)));
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
     const stale = await Assert.throwsAsync(() => sending, ServiceException);
     const shown = await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, "No reply: the message only joins the chat"), ServiceException);
@@ -856,8 +857,8 @@ export class PermissionAsksTests {
   public async asksForASendFromAProvidersOwnWakeOnceItsQueuedReplyStartsAndSendsNothingForOneWhoseRequestEndsFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob, carol] = await PermissionAsksTests.teamAsync(host, "Alice", "Bob", "Carol");
     Assert.isDefined(alice);
     Assert.isDefined(bob);
@@ -907,8 +908,8 @@ export class PermissionAsksTests {
       throw new Error("The settings can't be read.");
     });
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project, "Bugs");
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
 
     const failure = await Assert.throwsAsync(() => host.engine.describeSendAsync(PermissionAsksTests.from(host, second.id, "Look", [])), Error);
@@ -920,18 +921,18 @@ export class PermissionAsksTests {
   @TestMethod
   public async sendsTheAnswersToTwoQuestionsDecidedAtOnceAfterTheirReplyEndedOneAfterTheOther(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ask = (id: string): QuestionAsk => new QuestionAsk(id, "request_user_input_async",
       [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption("Web", "")], false, true, false)]);
     const gate = Promise.withResolvers<void>();
     host.adapter.questionPosts = [ask("msg-1"), ask("msg-2")];
     host.adapter.holdTurn = () => host.adapter.requests.length === 1 ? gate.promise : Promise.resolve();
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Ask me", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
-    await host.until("the posted questions", async () => (await host.approvals.listAsync(new ConversationIdParams(chat.id))).length === 2);
+    await host.until("the posted questions", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 2);
     host.adapter.questionPosts = [];
     gate.resolve();
     await host.engine.waitForIdle();
-    const questions = await host.approvals.listAsync(new ConversationIdParams(chat.id));
+    const questions = await host.approvals.listAsync(new ChatIdParams(chat.id));
     const notSent = Resources.formatQuestionReplyNotSent(chat.id, "ServiceException");
 
     await Promise.all(questions.map(t => host.engine.decideAsync(new ApprovalDecideParams(t.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]))));
@@ -948,16 +949,16 @@ export class PermissionAsksTests {
   @TestMethod
   public async sendsAnAnswerHeldBehindASendThatFailsOnceThatSendsRepliesAreFailed(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const send = async (text: string): Promise<MessageSendParams> =>
       new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     host.adapter.questionPosts = [new QuestionAsk("msg-1", "request_user_input_async",
       [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption("Web", "")], false, true, false)])];
     await host.engine.sendAsync(await send("Ask me"));
-    await host.until("the posted question", async () => (await host.approvals.listAsync(new ConversationIdParams(chat.id))).length === 1);
+    await host.until("the posted question", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1);
     await host.engine.waitForIdle();
     host.adapter.questionPosts = [];
-    const questions = await host.approvals.listAsync(new ConversationIdParams(chat.id));
+    const questions = await host.approvals.listAsync(new ChatIdParams(chat.id));
     const failure = new RangeError("The window is gone.");
     const answered: Approval[] = [];
     let breaking = true;
@@ -1000,10 +1001,10 @@ export class PermissionAsksTests {
     return CoreHost.createAsync(false, false, undefined, undefined, undefined, new FakeTurnToolSessions());
   }
 
-  private static async startTurnAsync(host: CoreHost, conversationId: string, mode: string | null = null): Promise<string> {
+  private static async startTurnAsync(host: CoreHost, chatId: string, mode: string | null = null): Promise<string> {
     host.adapter.holdUntilAbort = true;
     const before = host.adapter.requests.length;
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversationId, "Tidy the notes", new RequestedSettings("fake", null, null, null, mode),
+    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Tidy the notes", new RequestedSettings("fake", null, null, null, mode),
       (await host.providerOfAsync()).id));
     await host.adapter.requested(before + 1);
     const reply = sent.replies[0];
@@ -1011,32 +1012,32 @@ export class PermissionAsksTests {
     return reply.id;
   }
 
-  private static async chooseAsync(host: CoreHost, conversationId: string, responder: ConversationResponder): Promise<void> {
-    const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ConversationResponderSet,
-      new ConversationResponderParams(conversationId, responder, true).toJson()));
+  private static async chooseAsync(host: CoreHost, chatId: string, responder: ChatResponder): Promise<void> {
+    const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ChatResponderSet,
+      new ChatResponderParams(chatId, responder, true).toJson()));
     Assert.isFalse(response.hasErrors);
   }
 
-  private static async askDenyingAsync(host: CoreHost, conversationId: string, session: string): Promise<PermissionAnswer> {
+  private static async askDenyingAsync(host: CoreHost, chatId: string, session: string): Promise<PermissionAnswer> {
     const answered = { done: false };
     const asking = host.engine.askPermissionAsync(session, "notes", PermissionAsksTests.lowAsk, new AbortController().signal).finally(() => {
       answered.done = true;
       ChangeSignal.notify();
     });
-    await host.until("the ask's card or answer", async () => !Object.isUndefined(await PermissionAsksTests.findPendingAsync(host, conversationId)) || answered.done);
-    const pending = await PermissionAsksTests.findPendingAsync(host, conversationId);
+    await host.until("the ask's card or answer", async () => !Object.isUndefined(await PermissionAsksTests.findPendingAsync(host, chatId)) || answered.done);
+    const pending = await PermissionAsksTests.findPendingAsync(host, chatId);
     if (!Object.isUndefined(pending))
       await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "deny"));
     return await asking;
   }
 
-  private static async findPendingAsync(host: CoreHost, conversationId: string): Promise<Approval | undefined> {
-    return (await host.approvals.listAsync(new ConversationIdParams(conversationId))).find(t => t.status === ApprovalStatus.Pending);
+  private static async findPendingAsync(host: CoreHost, chatId: string): Promise<Approval | undefined> {
+    return (await host.approvals.listAsync(new ChatIdParams(chatId))).find(t => t.status === ApprovalStatus.Pending);
   }
 
-  private static async pendingAsync(host: CoreHost, conversationId: string): Promise<Approval> {
-    await host.until("the pending approval", async () => !Object.isUndefined(await PermissionAsksTests.findPendingAsync(host, conversationId)));
-    const pending = await PermissionAsksTests.findPendingAsync(host, conversationId);
+  private static async pendingAsync(host: CoreHost, chatId: string): Promise<Approval> {
+    await host.until("the pending approval", async () => !Object.isUndefined(await PermissionAsksTests.findPendingAsync(host, chatId)));
+    const pending = await PermissionAsksTests.findPendingAsync(host, chatId);
     Assert.isDefined(pending);
     return pending;
   }
@@ -1063,8 +1064,8 @@ export class PermissionAsksTests {
     return new MessageSendParams(targetId, text, null, null, [], mentioned.map(t => t.id), null, token);
   }
 
-  private static async chatAsync(host: CoreHost, conversationId: string): Promise<readonly unknown[]> {
-    return await host.messages.listAsync(new MessageListParams(conversationId, null));
+  private static async chatAsync(host: CoreHost, chatId: string): Promise<readonly unknown[]> {
+    return await host.messages.listAsync(new MessageListParams(chatId, null));
   }
 
   private static async endAsync(host: CoreHost, ...replies: string[]): Promise<void> {

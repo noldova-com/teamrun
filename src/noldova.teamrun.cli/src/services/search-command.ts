@@ -7,7 +7,7 @@
  */
 
 import { CliCommandResult, UsageException } from "@noldova/desktop.cli";
-import { ConversationSearchParams, ConversationSearchResult, MethodName } from "@noldova/teamrun.protocol";
+import { ChatSearchParams, ChatSearchResult, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -25,8 +25,8 @@ export class SearchCommand extends TeamRunCommand {
     const limit = values.readInteger(Resources.limitValue);
     if (limit < 1 || limit > Resources.maximumSearchLimit)
       throw new UsageException(Resources.searchLimitOutOfRange);
-    const params = new ConversationSearchParams(values.readWords(Resources.textValue), limit);
-    const hits = ConversationSearchResult.fromJson(await this.client.requestAsync(MethodName.ConversationSearch, params.toJson(), signal)).hits;
+    const params = new ChatSearchParams(values.readWords(Resources.textValue), limit);
+    const hits = ChatSearchResult.fromJson(await this.client.requestAsync(MethodName.ChatSearch, params.toJson(), signal)).hits;
     return new CliCommandResult(hits.map(t => t.toJson()), Resources.formatList(hits.map(t => Resources.formatSearchHit(t))));
   }
 }

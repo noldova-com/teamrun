@@ -9,7 +9,7 @@
 import type { JsonValue } from "@noldova/context.json";
 import { CliCommandResult, type ICliCommandConsole } from "@noldova/desktop.cli";
 import {
-  ConversationIdParams, DetailKind, EventName, Message, MessageDetailsPageParams, MessageSendResult, MethodName
+  ChatIdParams, DetailKind, EventName, Message, MessageDetailsPageParams, MessageSendResult, MethodName
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
@@ -30,7 +30,7 @@ export class ChatCommand extends TeamRunCommand {
 
   protected async runAsync(values: CommandValues, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
     const chatId = values.readText(Resources.chatIdValue);
-    await this.client.requestAsync(MethodName.ConversationListMembers, new ConversationIdParams(chatId).toJson(), signal);
+    await this.client.requestAsync(MethodName.ChatListMembers, new ChatIdParams(chatId).toJson(), signal);
     const printer = new ReplyPrinter(console, chatId, t => this.readRestAsync(t, signal));
     const hear = (payload: JsonValue): void => printer.take(Message.fromJson(payload));
     const listeners = [EventName.MessageCreated, EventName.MessageUpdated].map(t => console.onEvent(Resources.formatQualifiedName(t), hear));
@@ -70,20 +70,21 @@ export class ChatCommand extends TeamRunCommand {
 
   private async readRestAsync(message: Message, signal: AbortSignal): Promise<Message> {
     let details = message.details;
-    for (let read = message; read.hasLaterDetails;) {
-      const params = new MessageDetailsPageParams(message.id, details.at(-1)?.sequence ?? null);
+    for (let read = message; read.hasEarlierDetails;) {
+      const first = details.at(0);
+      const params = new MessageDetailsPageParams(message.id, Object.isUndefined(first) ? null : first.sequence);
       const page = await this.client.requestAsync(MethodName.MessageDetailsPage, params.toJson(), signal);
       if (Object.isNull(page))
         break;
       read = Message.fromJson(page);
-      details = [...details, ...read.details];
+      details = [...read.details, ...details];
     }
     return message.withDetails(details);
   }
 
   private async stopAsync(chatId: string): Promise<void> {
     try {
-      await this.client.requestAsync(MethodName.ConversationCancel, new ConversationIdParams(chatId).toJson(), AbortSignal.timeout(Resources.stopMilliseconds));
+      await this.client.requestAsync(MethodName.ChatCancel, new ChatIdParams(chatId).toJson(), AbortSignal.timeout(Resources.stopMilliseconds));
     }
     catch (error) {
       if (!RuntimeClient.isConflict(error))

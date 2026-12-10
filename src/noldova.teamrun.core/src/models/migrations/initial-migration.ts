@@ -25,14 +25,14 @@ export class InitialMigration extends SqlMigration {
       },
       constraints => constraints.addPrimaryKey(t => t.id));
     builder.createUniqueIndex<Project>(Resources.projectsTable, t => t.rootPath);
-    builder.createTable<{ readonly id: string; readonly projectId: string; readonly createdAt: string }>(Resources.legacyConversationsTable,
+    builder.createTable<{ readonly id: string; readonly projectId: string; readonly createdAt: string }>(Resources.legacyChatsTable,
       table => {
         table.addColumn(t => t.id, Resources.textColumnType);
         table.addColumn(t => t.projectId, Resources.textColumnType);
         InitialMigration.addRecordColumns(table);
       },
       constraints => constraints.addPrimaryKey(t => t.id).addForeignKey<Project>(t => t.projectId, Resources.projectsTable, t => t.id));
-    builder.createIndex<{ readonly projectId: string }>(Resources.legacyConversationsTable, t => t.projectId);
+    builder.createIndex<{ readonly projectId: string }>(Resources.legacyChatsTable, t => t.projectId);
     builder.createTable<{ readonly id: string; readonly conversationId: string; readonly sequence: number; readonly status: string; readonly createdAt: string }>(Resources.messagesTable,
       table => {
         table.addColumn(t => t.id, Resources.textColumnType);
@@ -42,7 +42,7 @@ export class InitialMigration extends SqlMigration {
         InitialMigration.addRecordColumns(table);
       },
       constraints => constraints.addPrimaryKey(t => t.id).addForeignKey<{ readonly id: string }>(t => t.conversationId,
-        Resources.legacyConversationsTable, t => t.id));
+        Resources.legacyChatsTable, t => t.id));
     builder.createUniqueIndex<{ readonly conversationId: string; readonly sequence: number }>(Resources.messagesTable, t => t.conversationId, t => t.sequence);
     builder.createIndex<{ readonly conversationId: string; readonly status: string }>(Resources.messagesTable, t => t.conversationId, t => t.status);
     builder.createTable<Approval>(Resources.approvalsTable,

@@ -24,7 +24,7 @@ export class WaitingMessagesMigration extends SqlMigration {
         table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id)
-        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));
+        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.chatsTable, t => t.id));
     builder.createIndex<{ readonly chatId: string }>(Resources.waitingMessagesTable, t => t.chatId);
   }
 }

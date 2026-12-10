@@ -175,7 +175,8 @@ describe("ActivityBlockComponent", () => {
     const cards = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>("nol-tool-call")];
     const toggles = (): HTMLElement[] => cards().map(t => t.querySelector<HTMLElement>(".nol-tool-call-toggle") as HTMLElement);
 
-    expect(cards().map(t => t.querySelector(".nol-tool-call-title")?.textContent)).toEqual(["Weighing a temporary project.", "ToolSearch (query, max_results)", "> ls"]);
+    expect(cards().map(t => t.querySelector(".nol-tool-call-title")?.textContent))
+      .toEqual(["Weighing a temporary project.", "ToolSearch (query, max_results)", "> ls"]);
     expect(cards().map(t => t.classList.contains("nol-tool-call-static"))).toEqual([true, true, false]);
     expect(cards().map(t => getComputedStyle(t.querySelector(".nol-tool-call-twistie") as Element).visibility)).toEqual(["hidden", "hidden", "visible"]);
     expect(toggles().map(t => [t.localName, t.getAttribute("aria-expanded")])).toEqual([["span", null], ["span", null], ["button", "false"]]);
@@ -260,7 +261,8 @@ describe("ActivityBlockComponent", () => {
     const clipped: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp, null, [clip])
     ]);
-    const context = SampleData.createContext().answer(MethodName.MessageContentRead, () => new ContentRange("> ls\nfile.txt\nmore.txt", 300_000, true).toJson());
+    const context = SampleData.createContext()
+      .answer(MethodName.MessageContentRead, () => new ContentRange("> ls\nfile.txt\nmore.txt", 300_000, true).toJson());
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     const expansion = new ReplyExpansion();
     expansion.activity.set(new Set([0]));
@@ -268,7 +270,9 @@ describe("ActivityBlockComponent", () => {
     render(expansion, clipped);
 
     await Wait.until(() => expect(context.count(MethodName.MessageContentRead)).toBe(1));
-    const read = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead)).map(t => MessageContentReadParams.fromJson(t.parameters));
+    const read = context.requests
+      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters));
     expect(read.map(t => [t.messageId, t.sequence, t.path, t.offset])).toEqual([[clipped.id, 0, clip.path, 0]]);
   });
 
@@ -281,7 +285,8 @@ describe("ActivityBlockComponent", () => {
         new SubAgent("a1", "Explore", "Explore the lexer", "claude-haiku-5", SubAgentStatus.Completed, false, 1, 100).toJson(), SampleData.timestamp, 0),
       new MessageDetail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp, 1, [clip])
     ]);
-    const context = SampleData.createContext().answer(MethodName.MessageContentRead, () => new ContentRange("> ls\nfile.txt\nmore.txt", 300_000, true).toJson());
+    const context = SampleData.createContext()
+      .answer(MethodName.MessageContentRead, () => new ContentRange("> ls\nfile.txt\nmore.txt", 300_000, true).toJson());
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     const expansion = new ReplyExpansion();
     expansion.activity.set(new Set([0, 1]));
@@ -293,7 +298,9 @@ describe("ActivityBlockComponent", () => {
     await click(fixture, element.querySelector<HTMLButtonElement>("nol-tool-call nol-tool-call nol-tool-call .nol-tool-call-toggle"));
 
     await Wait.until(() => expect(context.count(MethodName.MessageContentRead)).toBe(1));
-    const read = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead)).map(t => MessageContentReadParams.fromJson(t.parameters));
+    const read = context.requests
+      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters));
     expect(before).toBe(0);
     expect(read.map(t => [t.messageId, t.sequence, t.path])).toEqual([[nested.id, 2, clip.path]]);
     expect([...expansion.activity()]).toEqual([0, 1, 2]);
@@ -495,7 +502,8 @@ describe("ActivityBlockComponent", () => {
 
     PartReads.one(root, ".step-thought a").click();
 
-    expect([PartReads.text(root, ".step-thought"), opened]).toEqual(["Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
+    expect([PartReads.text(root, ".step-thought"), opened])
+      .toEqual(["Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
   });
 
   it("renders a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks and a chat id it has no title for as written", async () => {
@@ -1180,7 +1188,8 @@ describe("ActivityBlockComponent", () => {
           [await AccessibilityFixture.focusRingsAsync(element), FocusRing.colorOf(element, isForced ? "Highlight" : "var(--nol-accent)")];
         const [rings, color] = isForced ? await AccessibilityFixture.forcedAsync(read) : await read();
         const unit = FocusRing.borderWidthOf(element);
-        const named = rings.map(t => [Object.keys(offsets).find(u => t.element.classList.contains(u)) ?? t.element.localName, t.style, t.width, t.color, t.offset]);
+        const named = rings
+          .map(t => [Object.keys(offsets).find(u => t.element.classList.contains(u)) ?? t.element.localName, t.style, t.width, t.color, t.offset]);
 
         expect(new Set(named.map(([name]) => name))).toEqual(new Set(Object.keys(offsets)));
         expect(named).toEqual(named.map(([name]) => [name, "solid", (isForced ? 2 : 1) * unit, color, (offsets[String(name)] ?? 0) * unit]));

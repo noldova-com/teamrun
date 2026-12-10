@@ -19,10 +19,10 @@ export class ChatNamesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     for (const statement of [...Resources.renameChatTables, ...Resources.renameChatIdColumns, ...Resources.dropLegacyChatIndexes])
       builder.executeSql(statement);
-    builder.createIndex<Chat>(Resources.conversationsTable, t => t.projectId);
+    builder.createIndex<Chat>(Resources.chatsTable, t => t.projectId);
     builder.createUniqueIndex<Message>(Resources.messagesTable, t => t.chatId, t => t.sequence);
     builder.createIndex<Message>(Resources.messagesTable, t => t.chatId, t => t.status);
-    builder.createIndex<ChatMember>(Resources.conversationTeammatesTable, t => t.teammateId);
+    builder.createIndex<ChatMember>(Resources.chatTeammatesTable, t => t.teammateId);
     builder.executeSql(Resources.createChangesTable);
     for (const statement of Resources.renameChatEntities)
       builder.executeSql(statement);

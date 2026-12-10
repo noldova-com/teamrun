@@ -9,11 +9,11 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ConversationEngine, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ChatEngine, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   CommandStartParams,
-  ConversationIdParams,
-  ConversationRewindParams,
+  ChatIdParams,
+  ChatRewindParams,
   Harness,
   type Message,
   MessageListParams,
@@ -33,7 +33,7 @@ export class LastingWorksTests {
   @TestMethod
   public async reportsACommandThatOutlivesItsTurnAndItsWakeNamingTheTeammateAndStopsItThroughItsWork(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ada = await LastingWorksTests.teammateAsync(host, "Ada");
     host.adapter.turnTexts = [["Started."]];
     host.adapter.holdTurn = async request => {
@@ -42,7 +42,7 @@ export class LastingWorksTests {
         await host.engine.startCommandAsync(new CommandStartParams(token, "npm run dev", "Serve"));
     };
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ada serve it", null, null, [], [ada.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada serve it", null, null, [], [ada.id]));
     await host.engine.waitForIdle();
     const during = await host.engine.readLastingWorkAsync();
     await during.find(t => t.key.startsWith(Resources.lastingTaskKey))?.stop?.();
@@ -56,7 +56,7 @@ export class LastingWorksTests {
   @TestMethod
   public async reportsASubAgentThatOutlivesItsTurnAndItsWakeUntilItsWorkStopsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ada = await LastingWorksTests.teammateAsync(host, "Ada");
     host.adapter.turnTexts = [["Started."], ["Stopped."]];
     let started = false;
@@ -73,7 +73,7 @@ export class LastingWorksTests {
     let changes = 0;
     const unsubscribe = host.engine.onLastingWorkChanged(() => changes++);
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ada check it", null, null, [], [ada.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada check it", null, null, [], [ada.id]));
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
     const during = (await host.engine.readLastingWorkAsync()).filter(t => !t.key.startsWith(Resources.lastingTaskKey));
@@ -93,8 +93,8 @@ export class LastingWorksTests {
   public async reportsAWakeWaitingForAnotherChatsRepliesUntilItIsSettledNamingThatChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project, "Release plan");
-    const other = await host.createConversationAsync(project, "Fixes");
+    const chat = await host.createChatAsync(project, "Release plan");
+    const other = await host.createChatAsync(project, "Fixes");
     const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
     await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Waiting");
 
@@ -113,8 +113,8 @@ export class LastingWorksTests {
   public async reportsAWakeHeldForItsFolderUntilTheHoldEndsOrItsChatIsDeletedAndSaysWhenItChanges(deletesChat: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
-    const other = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
+    const other = await host.createChatAsync(project);
     await LastingWorksTests.askDefaultAsync(host, other.id);
     await LastingWorksTests.askDefaultAsync(host, chat.id);
     const activity = host.context.projectActivity;
@@ -125,7 +125,7 @@ export class LastingWorksTests {
       return release.promise;
     };
     const firstOfOther = (await LastingWorksTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
-    const rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true));
+    const rewind = host.engine.rewindAsync(new ChatRewindParams(other.id, firstOfOther, true));
     await previewing.promise;
     const waiting = Promise.withResolvers<void>();
     const whenReleased = activity.whenReleasedAsync.bind(activity);
@@ -164,8 +164,8 @@ export class LastingWorksTests {
   public async reportsAReadyWakeHeldForItsBusyFolderUntilTheFolderIsFreeAndTheWakeIsSent(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
-    const other = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
+    const other = await host.createChatAsync(project);
     await LastingWorksTests.askDefaultAsync(host, other.id);
     const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
     const previewing = Promise.withResolvers<void>();
@@ -175,7 +175,7 @@ export class LastingWorksTests {
       return release.promise;
     };
     const firstOfOther = (await LastingWorksTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
-    const rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true));
+    const rewind = host.engine.rewindAsync(new ChatRewindParams(other.id, firstOfOther, true));
     await previewing.promise;
     await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
     const requests = host.adapter.requests.length;
@@ -199,8 +199,8 @@ export class LastingWorksTests {
   public async listsNoWakeHeldForAChatDeletedWhileTheWakeWasFindingItsFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
-    const other = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
+    const other = await host.createChatAsync(project);
     await LastingWorksTests.askDefaultAsync(host, other.id);
     const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
     await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
@@ -217,9 +217,9 @@ export class LastingWorksTests {
     projects.findAsync = async (...args: Parameters<typeof find>): ReturnType<typeof find> => {
       projects.findAsync = find;
       const found = await find(...args);
-      await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+      await host.chats.deleteAsync(new ChatIdParams(chat.id));
       await host.engine.forgetAsync([chat.id]);
-      rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true)).then(() => undefined);
+      rewind = host.engine.rewindAsync(new ChatRewindParams(other.id, firstOfOther, true)).then(() => undefined);
       await previewing.promise;
       return found;
     };
@@ -246,9 +246,9 @@ export class LastingWorksTests {
   @TestMethod
   public async namesAWakeWhoseReplyAndWatchedChatAreGoneAndListsNoTasksWithoutTheTasksService(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     await LastingWorksTests.insertWakeAsync(host, chat.id, "gone", "gone-chat", "Waiting");
-    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
 
     const work = await engine.readLastingWorkAsync();
 
@@ -263,8 +263,8 @@ export class LastingWorksTests {
     return host.providerOfAsync().then(t => host.teammates.createAsync(new TeammateCreateParams(name, `${name}'s role`, t.id, Harness.Provider, null, null)));
   }
 
-  private static async askDefaultAsync(host: CoreHost, conversationId: string): Promise<Message> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversationId, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+  private static async askDefaultAsync(host: CoreHost, chatId: string): Promise<Message> {
+    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const [reply] = sent.replies;
     Assert.isDefined(reply);
@@ -278,7 +278,7 @@ export class LastingWorksTests {
       ["w1", chatId, state, JSON.stringify(json)]));
   }
 
-  private static chatAsync(host: CoreHost, conversationId: string): Promise<readonly Message[]> {
-    return host.messages.listAsync(new MessageListParams(conversationId, null));
+  private static chatAsync(host: CoreHost, chatId: string): Promise<readonly Message[]> {
+    return host.messages.listAsync(new MessageListParams(chatId, null));
   }
 }

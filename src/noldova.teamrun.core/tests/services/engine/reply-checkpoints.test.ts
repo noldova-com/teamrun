@@ -16,11 +16,11 @@ import { JsonReader } from "@noldova/context.json";
 import { type CheckpointRestore, Resources, TimeoutException, TurnOutcome, TurnResult, TurnWake, WorkFolder } from "@noldova/teamrun.core";
 import {
   ChatFolderAttachParams,
-  Conversation,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationRewindParams,
-  type ConversationRewindResult,
+  Chat,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatRewindParams,
+  type ChatRewindResult,
   MessageAuthor,
   MessageIdParams,
   MessageSendParams,
@@ -165,7 +165,7 @@ export class ReplyCheckpointsTests {
   @TestMethod
   public async restoresARewoundRepliesFilesInTheAttachedFolderThroughItsOwnCheckpoints(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = ReplyCheckpointsTests.folder(join(host.directory.path, "site"), { "base.txt": "one\n" });
     await ReplyCheckpointsTests.attachAsync(host, chat.id, site);
     host.adapter.writeFiles = { "base.txt": "two\n" };
@@ -175,7 +175,7 @@ export class ReplyCheckpointsTests {
     const second = await host.engine.sendAsync(await ReplyCheckpointsTests.paramsAsync(host, chat.id, "Second"));
     await host.engine.waitForIdle();
 
-    const result = await host.engine.rewindAsync(new ConversationRewindParams(chat.id, second.sent.id, true));
+    const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, true));
 
     Assert.areEqual(2, result.restoredFiles);
     Assert.areEqual("two\n", readFileSync(join(site, "base.txt"), "utf8"));
@@ -188,9 +188,9 @@ export class ReplyCheckpointsTests {
   @TestMethod
   public async restoresARepliesFilesOnceTheChatWorksAgainInTheFolderItsCheckpointWasTakenOf(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const returned = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const replaced = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const same = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const returned = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const replaced = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const same = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = ReplyCheckpointsTests.folder(join(host.directory.path, "site"), { "base.txt": "site" });
     const docs = ReplyCheckpointsTests.folder(join(host.directory.path, "docs"), { "base.txt": "docs" });
     const notes = ReplyCheckpointsTests.folder(join(host.directory.path, "notes"), { "base.txt": "notes" });
@@ -204,15 +204,15 @@ export class ReplyCheckpointsTests {
       firsts.push(await host.engine.sendAsync(await ReplyCheckpointsTests.paramsAsync(host, chat.id, "First")));
       await host.engine.waitForIdle();
     }
-    await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(returned.id).toJson());
+    await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(returned.id).toJson());
     await ReplyCheckpointsTests.attachAsync(host, returned.id, notes);
     await ReplyCheckpointsTests.attachAsync(host, replaced.id, docs);
     await ReplyCheckpointsTests.attachAsync(host, replaced.id, site);
     await ReplyCheckpointsTests.attachAsync(host, same.id, home);
 
-    const rewinds: ConversationRewindResult[] = [];
+    const rewinds: ChatRewindResult[] = [];
     for (const [index, chat] of [returned, replaced, same].entries())
-      rewinds.push(await host.engine.rewindAsync(new ConversationRewindParams(chat.id, firsts[index]?.sent.id ?? String.empty, true)));
+      rewinds.push(await host.engine.rewindAsync(new ChatRewindParams(chat.id, firsts[index]?.sent.id ?? String.empty, true)));
 
     Assert.areEqual("1 null,1 null,1 null", rewinds.map(t => `${t.restoredFiles} ${t.restoreRefusal}`).join(","));
     Assert.areEqual("notes,site,docs,home", [notes, site, docs, home].map(t => readFileSync(join(t, "base.txt"), "utf8")).join(","));
@@ -222,8 +222,8 @@ export class ReplyCheckpointsTests {
   @TestMethod
   public async restoresNoFilesWhenRewindingToAReplyCheckpointedInAFolderTheChatNoLongerWorksIn(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const replaced = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const detached = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const replaced = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const detached = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = ReplyCheckpointsTests.folder(join(host.directory.path, "site"), { "base.txt": "one" });
     const docs = ReplyCheckpointsTests.folder(join(host.directory.path, "docs"), { "base.txt": "docs" });
     const notes = ReplyCheckpointsTests.folder(join(host.directory.path, "notes"), { "base.txt": "notes" });
@@ -235,11 +235,11 @@ export class ReplyCheckpointsTests {
     const other = await host.engine.sendAsync(await ReplyCheckpointsTests.paramsAsync(host, detached.id, "Other"));
     await host.engine.waitForIdle();
     await ReplyCheckpointsTests.attachAsync(host, replaced.id, docs);
-    await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(detached.id).toJson());
+    await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(detached.id).toJson());
 
-    const scope = await host.engine.rewindScopeAsync(new ConversationRewindParams(replaced.id, first.sent.id, true));
-    const afterReplace = await host.engine.rewindAsync(new ConversationRewindParams(replaced.id, first.sent.id, true));
-    const afterDetach = await host.engine.rewindAsync(new ConversationRewindParams(detached.id, other.sent.id, true));
+    const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(replaced.id, first.sent.id, true));
+    const afterReplace = await host.engine.rewindAsync(new ChatRewindParams(replaced.id, first.sent.id, true));
+    const afterDetach = await host.engine.rewindAsync(new ChatRewindParams(detached.id, other.sent.id, true));
 
     Assert.isNull(scope.wholeFolderReason);
     Assert.areEqual(2, host.checkpoints.captures.length);
@@ -282,7 +282,7 @@ export class ReplyCheckpointsTests {
     const results: string[] = [];
     for (const during of elsewhere) {
       await using host = await CoreHost.createAsync();
-      const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+      const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
       const site = ReplyCheckpointsTests.folder(join(host.directory.path, "site"), { "base.txt": "one" });
       const docs = ReplyCheckpointsTests.folder(join(host.directory.path, "docs"), {});
       await ReplyCheckpointsTests.attachAsync(host, chat.id, site);
@@ -298,7 +298,7 @@ export class ReplyCheckpointsTests {
       await ReplyCheckpointsTests.attachAsync(host, chat.id, site);
       writeFileSync(join(site, "other.txt"), "mine");
 
-      const result = await host.engine.rewindAsync(new ConversationRewindParams(chat.id, first.sent.id, true));
+      const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
 
       results.push(`${result.restoredFiles} ${result.restoreRefusal} ${[join(site, "base.txt"), join(site, "other.txt"), join(docs, "other.txt")]
         .map(t => existsSync(t) ? readFileSync(t, "utf8") : "none").join(",")} ${host.checkpoints.previews[0]?.paths?.join(",") ?? "whole"} ${replies}`);
@@ -311,7 +311,7 @@ export class ReplyCheckpointsTests {
   @TestMethod
   public async saysTheFolderHasChangedRatherThanThatNoCheckpointWasTakenForAReplyWhoseCheckpointFailedInAnotherFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = ReplyCheckpointsTests.folder(join(host.directory.path, "site"), { "base.txt": "one" });
     const docs = ReplyCheckpointsTests.folder(join(host.directory.path, "docs"), {});
     await ReplyCheckpointsTests.attachAsync(host, chat.id, site);
@@ -323,7 +323,7 @@ export class ReplyCheckpointsTests {
     const reply = first.replies[0]?.id ?? String.empty;
     const stored = `${await host.messages.findCheckpointAsync(reply)} ${await host.messages.findCheckpointFolderAsync(reply)}`;
 
-    const result = await host.engine.rewindAsync(new ConversationRewindParams(chat.id, first.sent.id, true));
+    const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
 
     Assert.areEqual(`null ${WorkFolder.attached(site).id}`, stored);
     Assert.areEqual(`null ${Resources.checkpointFolderChangedRefusal}`, `${result.restoredFiles} ${result.restoreRefusal}`);
@@ -366,12 +366,12 @@ export class ReplyCheckpointsTests {
     return path;
   }
 
-  private static async attachAsync(host: CoreHost, chatId: string, folder: string): Promise<Conversation> {
-    return Conversation.fromJson(await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chatId, folder).toJson()));
+  private static async attachAsync(host: CoreHost, chatId: string, folder: string): Promise<Chat> {
+    return Chat.fromJson(await ReplyCheckpointsTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chatId, folder).toJson()));
   }
 
-  private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(conversationId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+  private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
+    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static async succeedAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {

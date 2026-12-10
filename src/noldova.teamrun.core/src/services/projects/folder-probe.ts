@@ -8,6 +8,9 @@
 
 import "@noldova/context.core";
 
+import { lstat } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+
 import { FolderState } from "../../enums/folder-state.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import type { FolderCheckTimings } from "../../models/folder-check-timings.js";
@@ -15,6 +18,7 @@ import { Resources } from "../../resources.js";
 
 export class FolderProbe {
   private readonly statAsync: (path: string) => Promise<{ isDirectory(): boolean }>;
+  private readonly lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>;
   private readonly timings: FolderCheckTimings;
   private readonly timer: ITimer;
   private readonly stuck: Map<string, Promise<FolderState>> = new Map();
@@ -22,8 +26,10 @@ export class FolderProbe {
   private linkedRunning: number = 0;
   private linkedStuck: number = 0;
 
-  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer) {
+  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
+    lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }> = lstat) {
     this.statAsync = statAsync;
+    this.lstatAsync = lstatAsync;
     this.timings = timings;
     this.timer = timer;
   }
@@ -38,7 +44,7 @@ export class FolderProbe {
     return FolderState.Unreachable;
   }
 
-  public async checkLinkedAsync(path: string): Promise<FolderState> {
+  public async checkLinkedAsync(path: string, within: string | null = null): Promise<FolderState> {
     const held = this.stuck.get(path);
     if (!Object.isUndefined(held))
       return await this.withinAsync(held, this.timings.deadline, FolderState.Unreachable);
@@ -46,7 +52,7 @@ export class FolderProbe {
       return FolderState.Unreachable;
     const turn: { read: Promise<FolderState> | null; isLate: boolean } = { read: null, isLate: false };
     const read = (): Promise<FolderState> => {
-      turn.read = this.readAsync(path).finally(() => this.passLinkedTurn());
+      turn.read = (Object.isNull(within) ? this.readAsync(path) : this.readWithinAsync(path, within)).finally(() => this.passLinkedTurn());
       return turn.read;
     };
     const check = this.takeLinkedTurn() ? read() : this.waitLinkedTurnAsync().then(() => {
@@ -75,6 +81,17 @@ export class FolderProbe {
 
   private readAsync(path: string): Promise<FolderState> {
     return this.statAsync(path).then(t => t.isDirectory() ? FolderState.Present : FolderState.Missing, () => FolderState.Missing);
+  }
+
+  private async readWithinAsync(path: string, root: string): Promise<FolderState> {
+    let current = root;
+    for (const part of relative(root, path).split(sep).filter(t => t.length > 0)) {
+      current = join(current, part);
+      const entry = await this.lstatAsync(current).catch(() => null);
+      if (Object.isNull(entry) || entry.isSymbolicLink() || !entry.isDirectory())
+        return FolderState.Missing;
+    }
+    return current === root ? this.readAsync(root) : FolderState.Present;
   }
 
   private takeLinkedTurn(): boolean {

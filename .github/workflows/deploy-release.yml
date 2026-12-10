@@ -7,10 +7,17 @@
 name: Deploy the release
 
 # Release TeamRun in noldova-com/releases sends this dispatch once it has published a release, with its tag, such as
-# teamrun-0.0.12. The docs move to it on staging, then on production only once staging has.
+# teamrun-0.0.12. The docs move to it on staging, then on production only once staging has. Started by hand with the
+# same tag, it does both again, as for a release whose first deploy failed.
 on:
   repository_dispatch:
     types: [teamrun-released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The TeamRun release whose docs move to staging, then to production once staging has, such as teamrun-0.0.12
+        required: true
+        type: string
 
 permissions: {}
 
@@ -28,7 +35,7 @@ jobs:
       packages: write
     with:
       environment: staging
-      tag: ${{ github.event.client_payload.tag }}
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.client_payload.tag }}
 
   production:
     name: Deploy the docs to production
@@ -40,4 +47,4 @@ jobs:
       packages: write
     with:
       environment: production
-      tag: ${{ github.event.client_payload.tag }}
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.client_payload.tag }}

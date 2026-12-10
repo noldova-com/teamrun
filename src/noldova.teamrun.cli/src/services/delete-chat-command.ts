@@ -7,7 +7,7 @@
  */
 
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { ConversationIdParams, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -23,7 +23,7 @@ export class DeleteChatCommand extends TeamRunCommand {
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const chatId = values.readText(Resources.chatIdValue);
-    await this.client.requestAsync(MethodName.ConversationDelete, new ConversationIdParams(chatId).toJson(), signal);
+    await this.client.requestAsync(MethodName.ChatDelete, new ChatIdParams(chatId).toJson(), signal);
     return new CliCommandResult(null, Resources.formatChatDeleted(chatId));
   }
 }

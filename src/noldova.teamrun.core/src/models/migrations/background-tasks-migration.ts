@@ -24,7 +24,7 @@ export class BackgroundTasksMigration extends SqlMigration {
         table.addColumn(Resources.outputColumn, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id)
-        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));
+        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.chatsTable, t => t.id));
     builder.createIndex<{ readonly chatId: string }>(Resources.backgroundTasksTable, t => t.chatId);
   }
 }

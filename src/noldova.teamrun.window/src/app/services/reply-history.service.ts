@@ -12,14 +12,16 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ConversationIdParams,
-  ConversationRewoundPayload,
+  ChatIdParams,
+  ChatRewoundPayload,
   DetailEventPayload,
   DetailKind,
   EventName,
   Message,
   MessageAuthor,
+  type MessageDetail,
   MessageDetailsAfterParams,
+  MessageDetailsPageParams,
   MessageIdParams,
   MessagePageParams,
   MessageStatus,
@@ -71,7 +73,7 @@ export class ReplyHistoryService {
   public readonly clearError: Signal<string | null> = this.clearErrorSignal.asReadonly();
 
   public constructor() {
-    const names = [EventName.MessageCreated, EventName.MessageUpdated, EventName.DetailAppended, EventName.DetailUpdated, EventName.ConversationRewound,
+    const names = [EventName.MessageCreated, EventName.MessageUpdated, EventName.DetailAppended, EventName.DetailUpdated, EventName.ChatRewound,
       EventName.PlansCleared];
     this.subscriptions = names.map(t => this.context.onEvent(Resources.formatQualifiedName(t), u => this.apply(t, u)));
     inject(DestroyRef).onDestroy(() => {
@@ -109,7 +111,7 @@ export class ReplyHistoryService {
     this.clearingSignal.set(true);
     this.clearErrorSignal.set(null);
     try {
-      const cleared = PlansClearedPayload.fromJson(await this.request(MethodName.PlanClearFinished, new ConversationIdParams(conversationId).toJson()));
+      const cleared = PlansClearedPayload.fromJson(await this.request(MethodName.PlanClearFinished, new ChatIdParams(conversationId).toJson()));
       if (generation === this.generation)
         this.removeCleared(cleared);
     }
@@ -128,7 +130,7 @@ export class ReplyHistoryService {
     const oldest = source?.oldest;
     if (Object.isNull(source) || Object.isNullOrUndefined(oldest) || !this.hasMoreSignal() || this.loadingSignal())
       return;
-    const page = await this.readPage(oldest.preview.conversationId, oldest.preview.sequence);
+    const page = await this.readPage(oldest.preview.chatId, oldest.preview.sequence);
     if (Object.isNull(page))
       return;
     this.hasMoreSignal.set(page.hasEarlier);
@@ -163,25 +165,26 @@ export class ReplyHistoryService {
 
   public async readDetails(messageId: string): Promise<Message | null> {
     const value = await this.request(MethodName.MessageDetails, new MessageIdParams(messageId).toJson());
-    return Object.isNull(value) ? null : this.readOnAsync(Message.fromJson(value));
+    return Object.isNull(value) ? null : this.readOnAsync(Message.fromJson(value), -1, new Set());
   }
 
   public async readDetailsAfter(messageId: string, afterSequence: number, sequences: readonly number[]): Promise<Message | null> {
     const value = await this.request(MethodName.MessageDetailsAfter, new MessageDetailsAfterParams(messageId, afterSequence, sequences).toJson());
-    return Object.isNull(value) ? null : this.readOnAsync(Message.fromJson(value));
+    return Object.isNull(value) ? null : this.readOnAsync(Message.fromJson(value), afterSequence, new Set(sequences));
   }
 
-  private async readOnAsync(message: Message): Promise<Message | null> {
+  private async readOnAsync(message: Message, afterSequence: number, changed: ReadonlySet<number>): Promise<Message | null> {
+    const lowest = Math.min(afterSequence, ...[...changed].map(t => t - 1));
     let details = message.details;
-    for (let read = message; read.hasLaterDetails;) {
-      const last = details.reduce((sequence, t) => Math.max(sequence, t.sequence), 0);
-      const value = await this.request(MethodName.MessageDetailsAfter, new MessageDetailsAfterParams(message.id, last, []).toJson());
+    for (let read = message, first = details.at(0); ReplyHistoryService.readsBack(read, first, lowest); first = read.details.at(0)) {
+      const value = await this.request(MethodName.MessageDetailsPage,
+        new MessageDetailsPageParams(message.id, Object.isUndefined(first) ? null : first.sequence).toJson());
       if (Object.isNull(value))
         return null;
       read = Message.fromJson(value);
-      details = [...details, ...read.details];
+      details = [...read.details.filter(t => t.kind !== DetailKind.Text && (t.sequence > afterSequence || changed.has(t.sequence))), ...details];
     }
-    return message.hasLaterDetails ? message.withDetails(details) : message;
+    return message.hasEarlierDetails ? message.withDetails(details) : message;
   }
 
   public takeChanged(messageId: string): ReadonlySet<number> {
@@ -209,6 +212,10 @@ export class ReplyHistoryService {
     const expansion = new ReplyExpansion();
     this.expansions.set(messageId, expansion);
     return expansion;
+  }
+
+  private static readsBack(read: Message, first: MessageDetail | undefined, lowest: number): boolean {
+    return read.hasEarlierDetails && (Object.isUndefined(first) || first.sequence > lowest + 1);
   }
 
   private static removeSuperseded(source: ReplyHistorySource, newer: ReplySummary): void {
@@ -257,7 +264,7 @@ export class ReplyHistoryService {
       case EventName.MessageCreated:
       case EventName.MessageUpdated: {
         const message = Message.fromJson(payload);
-        if (message.conversationId === this.conversationId && message.author === MessageAuthor.Provider) {
+        if (message.chatId === this.conversationId && message.author === MessageAuthor.Provider) {
           this.replies.add(message.id);
           this.touch(message.id);
         }
@@ -274,9 +281,9 @@ export class ReplyHistoryService {
         }
         break;
       }
-      case EventName.ConversationRewound: {
-        const rewind = ConversationRewoundPayload.fromJson(payload);
-        if (rewind.conversationId === this.conversationId)
+      case EventName.ChatRewound: {
+        const rewind = ChatRewoundPayload.fromJson(payload);
+        if (rewind.chatId === this.conversationId)
           this.retry();
         break;
       }

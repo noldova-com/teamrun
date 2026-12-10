@@ -151,6 +151,8 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/conversation-placeholder/conversation-placeholder.component").then(t => t.ConversationPlaceholderComponent), ContentPadding.None));
     context.registerSettingsPage(new SettingsPageContribution(Resources.abilitiesPageName,
       () => import("./components/abilities-page/abilities-page.component").then(t => t.AbilitiesPageComponent)));
+    context.registerSettingsPage(new SettingsPageContribution(Resources.apiKeysPageName,
+      () => import("./components/api-keys-page/api-keys-page.component").then(t => t.ApiKeysPageComponent)));
     return Promise.resolve();
   }
 

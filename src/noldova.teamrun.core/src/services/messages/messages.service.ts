@@ -39,14 +39,14 @@ export class MessagesService implements IMessagesService {
   public async listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]> {
     const after = Object.isNull(params.afterSequence) ? -1 : params.afterSequence;
     const query = params.kinds.length === 0
-      ? new SqlQuery(Resources.selectMessagesByConversation, [params.conversationId, after])
-      : new SqlQuery(Resources.selectMessageDigest, [JSON.stringify(params.kinds), params.conversationId, after]);
+      ? new SqlQuery(Resources.selectMessagesByChat, [params.chatId, after])
+      : new SqlQuery(Resources.selectMessageDigest, [JSON.stringify(params.kinds), params.chatId, after]);
     return (await (transaction ?? this.context.database.connection).queryAsync(query)).map(t => MessagesService.read(t));
   }
 
-  public async listOutlinesAsync(conversationId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]> {
+  public async listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]> {
     const after = Object.isNull(afterSequence) ? -1 : afterSequence;
-    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageOutlinesByConversation, [conversationId, after])))
+    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageOutlinesByChat, [chatId, after])))
       .map(t => MessagesService.read(t));
   }
 
@@ -54,20 +54,27 @@ export class MessagesService implements IMessagesService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.pageAsync(params, t));
     const records = Object.isNull(params.beforeSequence) && Object.isNull(params.afterSequence)
-      ? (await transaction.queryAsync(new SqlQuery(Resources.selectNewestMessagesByConversation, [params.conversationId, params.limit]))).toReversed()
+      ? (await transaction.queryAsync(new SqlQuery(Resources.selectNewestMessagesByChat, [params.chatId, params.limit]))).toReversed()
       : Object.isNull(params.afterSequence)
-        ? (await transaction.queryAsync(new SqlQuery(Resources.selectMessagesBeforeSequence, [params.conversationId, params.beforeSequence, params.limit]))).toReversed()
-        : await transaction.queryAsync(new SqlQuery(Resources.selectMessagesAfterSequenceLimited, [params.conversationId, params.afterSequence, params.limit]));
+        ? (await transaction.queryAsync(new SqlQuery(Resources.selectMessagesBeforeSequence, [params.chatId, params.beforeSequence, params.limit]))).toReversed()
+        : await transaction.queryAsync(new SqlQuery(Resources.selectMessagesAfterSequenceLimited, [params.chatId, params.afterSequence, params.limit]));
     const messages = records.map(t => MessagesService.read(t));
     const first = messages[0];
     const last = messages.at(-1);
-    const hasEarlier = !Object.isUndefined(first) && await this.existsAsync(Resources.selectEarlierMessageExists, params.conversationId, first.sequence, transaction);
-    const hasLater = !Object.isUndefined(last) && await this.existsAsync(Resources.selectLaterMessageExists, params.conversationId, last.sequence, transaction);
-    return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.conversationId, transaction));
+    const hasEarlier = !Object.isUndefined(first) && await this.existsAsync(Resources.selectEarlierMessageExists, params.chatId, first.sequence, transaction);
+    const hasLater = !Object.isUndefined(last) && await this.existsAsync(Resources.selectLaterMessageExists, params.chatId, last.sequence, transaction);
+    return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.chatId, transaction));
   }
 
-  private async existsAsync(statement: string, conversationId: string, sequence: number, transaction: SqlTransaction): Promise<boolean> {
-    return (await transaction.queryAsync(new SqlQuery(statement, [conversationId, sequence]))).length > 0;
+  public async listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string,
+    transaction?: SqlTransaction): Promise<readonly Message[]> {
+    const records = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectEarlierMessagesEndedAfter,
+      [chatId, beforeSequence, endedAfter, Resources.contextPageSize]));
+    return records.toReversed().map(t => MessagesService.read(t));
+  }
+
+  private async existsAsync(statement: string, chatId: string, sequence: number, transaction: SqlTransaction): Promise<boolean> {
+    return (await transaction.queryAsync(new SqlQuery(statement, [chatId, sequence]))).length > 0;
   }
 
   public async findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null> {
@@ -75,9 +82,9 @@ export class MessagesService implements IMessagesService {
   }
 
   public async readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null> {
-    const after = params.afterSequence ?? -1;
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageDetailsAfter,
-      [after, ProtocolResources.messagePageLength, after, params.messageId]));
+    const before = params.beforeSequence ?? Number.MAX_SAFE_INTEGER;
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageDetailsBefore,
+      [before, ProtocolResources.messagePageLength, before, params.messageId]));
     if (Object.isUndefined(record))
       return null;
     const message = MessagesService.read(record);
@@ -176,7 +183,7 @@ export class MessagesService implements IMessagesService {
     const ascending = !Object.isNull(params.afterSequence);
     const query = Resources.formatReplyPageQuery(panel, ascending);
     const records = await transaction.queryAsync(new SqlQuery(query,
-      [params.conversationId, params.beforeSequence ?? Resources.maximumReplySequence, params.afterSequence ?? -1, params.limit + 1]));
+      [params.chatId, params.beforeSequence ?? Resources.maximumReplySequence, params.afterSequence ?? -1, params.limit + 1]));
     const more = records.length > params.limit;
     const replies = records.slice(0, params.limit).map(t => ReplySummary.fromMessage(MessagesService.read(t)));
     if (ascending)
@@ -184,22 +191,22 @@ export class MessagesService implements IMessagesService {
     const newest = replies[0]?.preview.sequence;
     const oldest = replies.at(-1)?.preview.sequence;
     const ranCommands = panel === ReplyPanel.Changes
-      && (await transaction.queryAsync(new SqlQuery(Resources.selectCommandReply, [params.conversationId]))).length > 0;
+      && (await transaction.queryAsync(new SqlQuery(Resources.selectCommandReply, [params.chatId]))).length > 0;
     if (Object.isUndefined(newest) || Object.isUndefined(oldest))
       return new ReplyPage([], false, false, ranCommands);
     const existsAsync = async (before: number, after: number): Promise<boolean> => (await transaction.queryAsync(new SqlQuery(query,
-      [params.conversationId, before, after, 1]))).length > 0;
+      [params.chatId, before, after, 1]))).length > 0;
     return new ReplyPage(replies, ascending ? await existsAsync(oldest, -1) : more,
       ascending ? more : await existsAsync(Resources.maximumReplySequence, newest), ranCommands);
   }
 
-  public async findOpenReplyAsync(conversationId: string, transaction?: SqlTransaction): Promise<Message | null> {
-    return this.findOneAsync(Resources.selectOpenReplyByConversation, conversationId, transaction);
+  public async findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null> {
+    return this.findOneAsync(Resources.selectOpenReplyByChat, chatId, transaction);
   }
 
-  public async findResumableSessionAsync(conversationId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null> {
+  public async findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectResumableSession,
-      [conversationId, kind, providerId, providerId]));
+      [chatId, kind, providerId, providerId]));
     return Object.isUndefined(record) ? null : record.readString(Resources.nativeSessionIdColumn);
   }
 
@@ -208,8 +215,8 @@ export class MessagesService implements IMessagesService {
     return Object.isUndefined(record) ? null : record.readInteger(Resources.windowTokensColumn);
   }
 
-  public async findAttachmentAsync(conversationId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null> {
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageAttachment, [conversationId, path]));
+  public async findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageAttachment, [chatId, path]));
     return Object.isUndefined(record) ? null : MessageAttachment.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
   }
 
@@ -230,7 +237,7 @@ export class MessagesService implements IMessagesService {
 
   public async listTeammateUsageAsync(): Promise<readonly TeammateUsage[]> {
     return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectTeammateUsage, []))).map(t => new TeammateUsage(
-      t.readString(Resources.teammateIdColumn), t.readString(Resources.conversationIdColumn), t.readString(Resources.idColumn),
+      t.readString(Resources.teammateIdColumn), t.readString(Resources.chatIdColumn), t.readString(Resources.idColumn),
       t.readNullableString(Resources.startedAtColumn), t.readNullableString(Resources.endedAtColumn),
       ReplyUsage.fromJson(JsonReader.parse(t.readString(Resources.usageColumn)).toJson())));
   }
@@ -238,7 +245,7 @@ export class MessagesService implements IMessagesService {
   public async listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]> {
     const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectTeammateLastReplies, [Resources.textBlanks]));
     return rows.map(t => new TeammateLastReply(
-      t.readString(Resources.teammateIdColumn), t.readString(Resources.conversationIdColumn), t.readString(Resources.idColumn), t.readString(Resources.textColumn),
+      t.readString(Resources.teammateIdColumn), t.readString(Resources.chatIdColumn), t.readString(Resources.idColumn), t.readString(Resources.textColumn),
       t.readString(Resources.endedAtColumn)));
   }
 
@@ -297,8 +304,8 @@ export class MessagesService implements IMessagesService {
       .map(t => MessagesService.read(t));
   }
 
-  public async nextSequenceAsync(conversationId: string, transaction?: SqlTransaction): Promise<number> {
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectLastSequenceByConversation, [conversationId]));
+  public async nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectLastSequenceByChat, [chatId]));
     if (Object.isUndefined(record))
       return 0;
 
@@ -311,7 +318,7 @@ export class MessagesService implements IMessagesService {
     this.held = null;
     this.writes++;
     const json = JSON.stringify(message.toJson());
-    const parameters = [message.id, message.conversationId, message.sequence, message.status, json, message.createdAt, message.createdAt];
+    const parameters = [message.id, message.chatId, message.sequence, message.status, json, message.createdAt, message.createdAt];
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage, parameters));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, message.id, ChangeOperation.Insert, json, transaction);
   }
@@ -343,7 +350,7 @@ export class MessagesService implements IMessagesService {
     return MessagesService.read(record);
   }
 
-  private folderOf(record: DataRecord, chatId: string = record.readString(Resources.conversationIdColumn)): string {
+  private folderOf(record: DataRecord, chatId: string = record.readString(Resources.chatIdColumn)): string {
     return record.readNullableString(Resources.folderColumn) ?? this.context.chatFolders.pathOf(chatId);
   }
 

@@ -181,7 +181,7 @@ describe("TeammateStatusStoreService", () => {
       ApprovalStatus.Pending, null, earlier, null).toJson());
     context.emit(EventName.MessageUpdated, reply("r1", "c1", "alice", MessageStatus.Completed).toJson());
     const outlived = statuses();
-    context.emit(EventName.ConversationDeleted, new ChatIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
 
     expect(outlived).toEqual([TeammateStatus.WaitingForYou, TeammateStatus.WaitingForYou]);
     await Wait.until(() => expect(statuses()).toEqual([TeammateStatus.Idle, TeammateStatus.WaitingForYou]));
@@ -228,7 +228,8 @@ describe("TeammateStatusStoreService", () => {
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn, "codex", false).toJson());
     expect(stop("alice")).toEqual([TeammateStatus.Stopped, TeammateStopReason.ProviderTurnedOff]);
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut).toJson());
-    expect([stop("alice"), stop("bob")]).toEqual([[TeammateStatus.Stopped, TeammateStopReason.SignedOut], [TeammateStatus.Stopped, TeammateStopReason.SignedOut]]);
+    expect([stop("alice"), stop("bob")])
+      .toEqual([[TeammateStatus.Stopped, TeammateStopReason.SignedOut], [TeammateStatus.Stopped, TeammateStopReason.SignedOut]]);
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn, "retired").toJson());
     expect(stop("alice")).toEqual([TeammateStatus.Stopped, TeammateStopReason.KindMissing]);
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn).toJson());
@@ -305,14 +306,14 @@ describe("TeammateStatusStoreService", () => {
     await create();
     await Wait.until(() => expect(lastSaid("alice")).toBe("Done."));
 
-    context.emit(EventName.ConversationRewound, new ChatRewoundPayload("c2", 1).toJson());
-    context.emit(EventName.ConversationDeleted, new ChatIdParams("c2").toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 1).toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
     expect(reads()).toBe(1);
     answer = [new TeammateLastReply("alice", "c3", "r0", "Earlier.", earlier)];
-    context.emit(EventName.ConversationRewound, new ChatRewoundPayload("c1", 1).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 1).toJson());
     await Wait.until(() => expect(lastSaid("alice")).toBe("Earlier."));
     answer = [];
-    context.emit(EventName.ConversationDeleted, new ChatIdParams("c3").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c3").toJson());
     await Wait.until(() => expect(lastSaid("alice")).toBeNull());
     answer = [new TeammateLastReply("bob", "c1", "r2", "Hi.", later)];
     context.emit(EventName.StateResyncRequested, null);
@@ -356,12 +357,12 @@ describe("TeammateStatusStoreService", () => {
     await create();
     await Wait.until(() => expect(readings).toHaveLength(1));
 
-    context.emit(EventName.ConversationDeleted, new ChatIdParams("c1").toJson());
-    context.emit(EventName.ConversationRewound, new ChatRewoundPayload("c2", 1).toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 1).toJson());
     readings[0]?.([new TeammateLastReply("alice", "c1", "r1", "Gone.", later).toJson(), new TeammateLastReply("bob", "c3", "r2", "Kept.", later).toJson()]);
     await Wait.until(() => expect(readings).toHaveLength(2));
     expect([lastSaid("alice"), lastSaid("bob")]).toEqual([null, null]);
-    context.emit(EventName.ConversationDeleted, new ChatIdParams("c9").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c9").toJson());
     readings[1]?.([new TeammateLastReply("alice", "c4", "r0", "Earlier.", earlier).toJson(), new TeammateLastReply("bob", "c3", "r2", "Kept.", later).toJson()]);
 
     await Wait.until(() => expect([lastSaid("alice"), lastSaid("bob")]).toEqual(["Earlier.", "Kept."]));

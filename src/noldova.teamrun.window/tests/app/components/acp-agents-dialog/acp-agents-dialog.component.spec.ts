@@ -187,7 +187,8 @@ describe("AcpAgentsDialogComponent", () => {
     about.dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true }));
     await settle();
 
-    expect([context.links, context.linkGestures]).toEqual([Array(3).fill("https://example.com/droid"), [LinkGesture.Plain, LinkGesture.Modified, LinkGesture.Middle]]);
+    expect([context.links, context.linkGestures])
+      .toEqual([Array(3).fill("https://example.com/droid"), [LinkGesture.Plain, LinkGesture.Modified, LinkGesture.Middle]]);
   });
 
   it("narrows the list by name or description, ignoring case, and says when nothing matches", async () => {
@@ -268,7 +269,8 @@ describe("AcpAgentsDialogComponent", () => {
 
     await Wait.until(() => expect(texts(".nol-teamrun-acp-error")).toEqual(["Droid can't be installed."]));
     await Wait.until(() => expect(part(".nol-teamrun-acp-add", row("droid")).getAttribute("aria-busy")).toBeNull());
-    context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
+    context
+      .emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
     await Wait.until(() => expect(part(".nol-teamrun-acp-add", row("droid")).getAttribute("aria-busy")).toBe("true"));
     context.emit(EventName.ProviderKindInstallationChanged,
       new ProviderKindInstallation(droid.id, ProviderKindInstallState.NotInstalled, "The download stopped.").toJson());
@@ -288,7 +290,8 @@ describe("AcpAgentsDialogComponent", () => {
 
     await click(".nol-teamrun-acp-add", row("droid"));
     expect([add.getAttribute("aria-busy"), document.activeElement === add]).toEqual(["true", true]);
-    context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
+    context
+      .emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
     adding.resolve(null);
     await Wait.until(() => expect(context.count(MethodName.AcpAgentList)).toBe(2));
     await settle();
@@ -550,7 +553,8 @@ describe("AcpAgentsDialogComponent", () => {
     expect(element().querySelector(".nol-teamrun-acp-local-open")).not.toBeNull();
     expect(closes).toBe(0);
     await click(".nol-teamrun-acp-local-open");
-    expect([".nol-teamrun-acp-local-name", ".nol-teamrun-acp-local-command", ".nol-teamrun-acp-local-arguments"].map(t => part<HTMLInputElement>(t).value)).toEqual(["", "", ""]);
+    expect([".nol-teamrun-acp-local-name", ".nol-teamrun-acp-local-command", ".nol-teamrun-acp-local-arguments"].map(t => part<HTMLInputElement>(t).value))
+      .toEqual(["", "", ""]);
     expect(element().querySelectorAll(".nol-teamrun-acp-variable")).toHaveLength(0);
     await click(".nol-teamrun-acp-local-cancel");
 
@@ -561,7 +565,8 @@ describe("AcpAgentsDialogComponent", () => {
   it("shows an added agent's install as its busy Add with the progress beside it and Cancel in Remove's place while it can be cancelled, and asks the runtime to stop it",
     async () => {
     await create(t => t.answer(MethodName.ProviderKindInstallCancel, () => null));
-    context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(devin.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
+    context
+      .emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(devin.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
     await Wait.until(() => expect(row("devin").querySelector(".nol-teamrun-acp-cancel-install")).not.toBeNull());
     const cancel = part<HTMLButtonElement>(".nol-teamrun-acp-cancel-install", row("devin"));
 
@@ -599,7 +604,8 @@ describe("AcpAgentsDialogComponent", () => {
 
   it("shows a cancel that fails in the error line", async () => {
     await create(t => t.fail(MethodName.ProviderKindInstallCancel, "The install had already ended."));
-    context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(devin.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
+    context
+      .emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(devin.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
     await Wait.until(() => expect(row("devin").querySelector(".nol-teamrun-acp-cancel-install")).not.toBeNull());
 
     await click(".nol-teamrun-acp-cancel-install", row("devin"));
@@ -620,7 +626,8 @@ describe("AcpAgentsDialogComponent", () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       await create();
       const idle = box(part(".nol-teamrun-acp-add", row("droid")));
-      context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
+      context
+        .emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 25, 100).toJson());
       await Wait.until(() => expect(row("droid").querySelector(".nol-teamrun-acp-progress")).not.toBeNull());
       const progress = part(".nol-teamrun-acp-progress", row("droid"));
       const add = part(".nol-teamrun-acp-add", row("droid"));
@@ -737,7 +744,8 @@ describe("AcpAgentsDialogComponent", () => {
       const heading = part<HTMLElement>(".nol-teamrun-acp-heading");
       expect(box(heading).top - box(heading.previousElementSibling!).bottom).toBeGreaterThan(2 * (box(heading.nextElementSibling!).top - box(heading).bottom));
       expect(getComputedStyle(heading).fontSize).toBe(getComputedStyle(part(".nol-dialog-title")).fontSize);
-      expect(getComputedStyle(part(".nol-teamrun-acp-not-checked", row("devin"))).color).not.toBe(getComputedStyle(part(".nol-teamrun-acp-name", row("devin"))).color);
+      expect(getComputedStyle(part(".nol-teamrun-acp-not-checked", row("devin"))).color)
+        .not.toBe(getComputedStyle(part(".nol-teamrun-acp-name", row("devin"))).color);
     });
   }
 

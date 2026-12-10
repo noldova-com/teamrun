@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BackgroundTasksService, EventHub, TaskEnd, TaskStart } from "@noldova/teamrun.core";
 import { BackgroundTask, BackgroundTaskIdParams, BackgroundTaskListParams, BackgroundTaskOutputPayload, BackgroundTaskPage, BackgroundTasksClearedPayload,
-  BackgroundTaskStatus, ConversationIdParams, ErrorCode, EventName, MethodName, Request, Resources } from "@noldova/teamrun.protocol";
+  BackgroundTaskStatus, ChatIdParams, ErrorCode, EventName, MethodName, Request, Resources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -31,7 +31,7 @@ export class BackgroundTasksServiceTests {
     service.forget(["conv-2"]);
     const forgotten = await service.startAsync("conv-2", "msg-2", "codex", new TaskStart("item-2", "npm test", () => Promise.resolve()));
 
-    const tasks = await service.listAsync(new ConversationIdParams("conv-1"));
+    const tasks = await service.listAsync(new ChatIdParams("conv-1"));
     Assert.areEqual(JSON.stringify([started?.id]), JSON.stringify(tasks.map(t => t.id)));
     Assert.isNull(again);
     Assert.isNull(forgotten);
@@ -64,7 +64,7 @@ export class BackgroundTasksServiceTests {
     await service.startAsync("conv-1", "msg-1", "claude", new TaskStart("task-2", "npm test", () => Promise.resolve(), " "));
     await service.endAsync("msg-1", new TaskEnd("task-1", BackgroundTaskStatus.Stopped));
 
-    Assert.areEqual(JSON.stringify([null, "toolu_1"]), JSON.stringify((await service.listAsync(new ConversationIdParams("conv-1"))).map(t => t.subAgentId)));
+    Assert.areEqual(JSON.stringify([null, "toolu_1"]), JSON.stringify((await service.listAsync(new ChatIdParams("conv-1"))).map(t => t.subAgentId)));
     Assert.areEqual("toolu_1", BackgroundTask.fromJson(listener.last().payload).subAgentId);
   }
 
@@ -119,7 +119,7 @@ export class BackgroundTasksServiceTests {
     service.write("msg-1", "bash-3", "live");
     await listener.next(EventName.BackgroundTaskOutput);
 
-    const task = (await service.listAsync(new ConversationIdParams("conv-1"))).find(t => t.command === "sleep 5");
+    const task = (await service.listAsync(new ChatIdParams("conv-1"))).find(t => t.command === "sleep 5");
     Assert.isDefined(task);
     Assert.areEqual(BackgroundTaskStatus.Completed, task.status);
     Assert.isNull(task.exitCode);
@@ -137,7 +137,7 @@ export class BackgroundTasksServiceTests {
     await service.endAsync("msg-1", new TaskEnd("b", BackgroundTaskStatus.Completed, 0));
     await service.endAsync("msg-1", new TaskEnd("a", BackgroundTaskStatus.Stopped));
 
-    const commands = (await service.listAsync(new ConversationIdParams("conv-1"))).map(t => t.command);
+    const commands = (await service.listAsync(new ChatIdParams("conv-1"))).map(t => t.command);
 
     Assert.areEqual(JSON.stringify(["run d", "run c", "run a", "run b"]), JSON.stringify(commands));
   }
@@ -209,14 +209,14 @@ export class BackgroundTasksServiceTests {
     const tasks = pages.flatMap(t => t.tasks);
     const finished = tasks.filter(t => !t.isRunning);
     const earliest = Listed.at(finished, 0);
-    Assert.isTrue(JSON.stringify((await service.listAsync(new ConversationIdParams("conv-1"))).map(t => t.toJson())).length > frame);
+    Assert.isTrue(JSON.stringify((await service.listAsync(new ChatIdParams("conv-1"))).map(t => t.toJson())).length > frame);
     Assert.isTrue(pages.every(t => JSON.stringify(t.toJson()).length < frame / 2));
     Assert.areEqual(`4:${count + 1}:${count}:${count}`, [pages.length, new Set(tasks.map(t => t.id)).size, finished.length,
       Listed.at(pages, 0).count].join(":"));
     Assert.isTrue(finished.every(t => t.commandCut && t.command.length === Resources.maximumListedCommand && Object.isNull(t.output)));
     Assert.areEqual(`${count - 1} ${"x".repeat(10_000)}`, (await service.readAsync(new BackgroundTaskIdParams(earliest.id))).command);
 
-    const cleared = await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
+    const cleared = await service.clearFinishedAsync(new ChatIdParams("conv-1"));
 
     Assert.areEqual(count, cleared.count);
     Assert.areEqual("npm run dev:false:0", [(await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 500))).tasks.map(t => t.command).join(","),
@@ -285,14 +285,14 @@ export class BackgroundTasksServiceTests {
     const { service } = BackgroundTasksServiceTests.create();
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("item-1", "npm run dev", async () => {
       await service.endAsync("msg-1", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
-      await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
+      await service.clearFinishedAsync(new ChatIdParams("conv-1"));
     }));
     const id = (await BackgroundTasksServiceTests.firstAsync(service)).id;
 
     const exception = await Assert.throwsAsync(() => service.stop(new BackgroundTaskIdParams(id)), ServiceException);
 
     Assert.areEqual(ErrorCode.NotFound, exception.info.name);
-    Assert.areEqual(0, (await service.listAsync(new ConversationIdParams("conv-1"))).length);
+    Assert.areEqual(0, (await service.listAsync(new ChatIdParams("conv-1"))).length);
   }
 
   @TestMethod
@@ -308,7 +308,7 @@ export class BackgroundTasksServiceTests {
 
     Assert.areEqual(id, answered.id);
     Assert.areEqual(BackgroundTaskStatus.Running, answered.status);
-    Assert.areEqual(0, (await service.listAsync(new ConversationIdParams("conv-1"))).length);
+    Assert.areEqual(0, (await service.listAsync(new ChatIdParams("conv-1"))).length);
   }
 
   @TestMethod
@@ -330,17 +330,17 @@ export class BackgroundTasksServiceTests {
     await service.endAsync("msg-1", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
     await service.endAsync("msg-1", new TaskEnd("item-2", BackgroundTaskStatus.Failed, 1));
     await service.endAsync("msg-2", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
-    const finished = (await service.listAsync(new ConversationIdParams("conv-1"))).filter(t => !t.isRunning).map(t => t.id).sort();
+    const finished = (await service.listAsync(new ChatIdParams("conv-1"))).filter(t => !t.isRunning).map(t => t.id).sort();
 
-    const cleared = await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
+    const cleared = await service.clearFinishedAsync(new ChatIdParams("conv-1"));
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("item-1", "npm test", () => Promise.resolve()));
     service.write("msg-1", "item-2", "late\n");
-    const again = await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
+    const again = await service.clearFinishedAsync(new ChatIdParams("conv-1"));
 
-    Assert.areEqual("conv-1", cleared.conversationId);
+    Assert.areEqual("conv-1", cleared.chatId);
     Assert.areEqual(finished.length, cleared.count);
-    Assert.areEqual("npm run dev", (await service.listAsync(new ConversationIdParams("conv-1"))).map(t => t.command).join(","));
-    Assert.areEqual(1, (await service.listAsync(new ConversationIdParams("conv-2"))).length);
+    Assert.areEqual("npm run dev", (await service.listAsync(new ChatIdParams("conv-1"))).map(t => t.command).join(","));
+    Assert.areEqual(1, (await service.listAsync(new ChatIdParams("conv-2"))).length);
     Assert.areEqual(0, again.count);
     const published = listener.events.filter(t => t.name === EventName.BackgroundTasksCleared).map(t => BackgroundTasksClearedPayload.fromJson(t.payload));
     Assert.areEqual(1, published.length);
@@ -357,7 +357,7 @@ export class BackgroundTasksServiceTests {
       const late = await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("item-2", "npm run dev", () => Promise.resolve()));
       await service.endAsync("msg-1", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
 
-      const cleared = await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
+      const cleared = await service.clearFinishedAsync(new ChatIdParams("conv-1"));
       await service.endAsync("msg-1", new TaskEnd("item-2", BackgroundTaskStatus.Completed, 0));
 
       const updates = listener.events.filter(t => t.name === EventName.BackgroundTaskUpdated);
@@ -365,7 +365,7 @@ export class BackgroundTasksServiceTests {
       Assert.areEqual(late?.id, ended.id);
       Assert.isNotNull(ended.endedAt);
       Assert.isTrue(ended.endedAt > cleared.clearedAt);
-      Assert.areEqual(JSON.stringify([[late?.id, "Completed"]]), JSON.stringify((await service.listAsync(new ConversationIdParams("conv-1"))).map(t => [t.id, t.status])));
+      Assert.areEqual(JSON.stringify([[late?.id, "Completed"]]), JSON.stringify((await service.listAsync(new ChatIdParams("conv-1"))).map(t => [t.id, t.status])));
     }
     finally {
       Date.now = now;
@@ -378,16 +378,16 @@ export class BackgroundTasksServiceTests {
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("item-1", "npm test", () => Promise.resolve()));
     await service.startAsync("conv-2", "msg-2", "codex", new TaskStart("item-1", "npm test", () => Promise.resolve()));
     await service.endAsync("msg-1", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
-    await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
+    await service.clearFinishedAsync(new ChatIdParams("conv-1"));
 
     service.forget(["conv-2"]);
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("item-1", "npm test", () => Promise.resolve()));
 
-    Assert.areEqual(0, (await service.listAsync(new ConversationIdParams("conv-1"))).length);
+    Assert.areEqual(0, (await service.listAsync(new ChatIdParams("conv-1"))).length);
   }
 
   @TestMethod
-  public async forgetsTheTasksOfDeletedConversations(): Promise<void> {
+  public async forgetsTheTasksOfDeletedChats(): Promise<void> {
     const { service, listener } = BackgroundTasksServiceTests.create();
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("item-1", "npm run dev", () => Promise.resolve()));
     await service.startAsync("conv-2", "msg-2", "codex", new TaskStart("item-1", "npm run dev", () => Promise.resolve()));
@@ -395,8 +395,8 @@ export class BackgroundTasksServiceTests {
     service.forget(["conv-1"]);
     await service.endAsync("msg-1", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
 
-    Assert.areEqual(0, (await service.listAsync(new ConversationIdParams("conv-1"))).length);
-    Assert.areEqual(1, (await service.listAsync(new ConversationIdParams("conv-2"))).length);
+    Assert.areEqual(0, (await service.listAsync(new ChatIdParams("conv-1"))).length);
+    Assert.areEqual(1, (await service.listAsync(new ChatIdParams("conv-2"))).length);
     Assert.areEqual(2, listener.count(EventName.BackgroundTaskUpdated));
   }
 
@@ -404,8 +404,8 @@ export class BackgroundTasksServiceTests {
   public async stopsADeletedChatsRunningTasksAndATaskItStartsAfterTheDelete(): Promise<void> {
     const { service, listener } = BackgroundTasksServiceTests.create();
     const stopped: string[] = [];
-    const start = (messageId: string, id: string, conversationId: string = "conv-1"): Promise<BackgroundTask | null> =>
-      service.startAsync(conversationId, messageId, "codex", new TaskStart(id, `run ${id}`, () => {
+    const start = (messageId: string, id: string, chatId: string = "conv-1"): Promise<BackgroundTask | null> =>
+      service.startAsync(chatId, messageId, "codex", new TaskStart(id, `run ${id}`, () => {
         stopped.push(id);
         return ["b", "late"].includes(id) ? Promise.reject(new Error("No such task.")) : Promise.resolve();
       }));
@@ -420,8 +420,8 @@ export class BackgroundTasksServiceTests {
     await Promise.resolve();
 
     Assert.areEqual(JSON.stringify(["a", "b", "late"]), JSON.stringify(stopped));
-    Assert.areEqual(0, (await service.listAsync(new ConversationIdParams("conv-1"))).length);
-    Assert.areEqual(1, (await service.listAsync(new ConversationIdParams("conv-2"))).length);
+    Assert.areEqual(0, (await service.listAsync(new ChatIdParams("conv-1"))).length);
+    Assert.areEqual(1, (await service.listAsync(new ChatIdParams("conv-2"))).length);
     Assert.areEqual(5, listener.count(EventName.BackgroundTaskUpdated));
   }
 
@@ -429,8 +429,8 @@ export class BackgroundTasksServiceTests {
   public async stopsATeammatesRunningTasksInOneChatOrEveryChatAndLeavesTheRest(): Promise<void> {
     const { service } = BackgroundTasksServiceTests.create();
     const stopped: string[] = [];
-    const start = (conversationId: string, id: string, teammateId: string | null): Promise<BackgroundTask | null> =>
-      service.startAsync(conversationId, `msg-${id}`, "codex", new TaskStart(id, `run ${id}`, () => {
+    const start = (chatId: string, id: string, teammateId: string | null): Promise<BackgroundTask | null> =>
+      service.startAsync(chatId, `msg-${id}`, "codex", new TaskStart(id, `run ${id}`, () => {
         stopped.push(id);
         return id === "refused" ? Promise.reject(new Error("No such task.")) : Promise.resolve();
       }), teammateId);
@@ -451,7 +451,7 @@ export class BackgroundTasksServiceTests {
 
     Assert.areEqual(JSON.stringify(["ada-1", "refused"]), JSON.stringify(left));
     Assert.areEqual(JSON.stringify(["ada-1", "refused", "bob-1", "bob-2"]), JSON.stringify(stopped));
-    Assert.areEqual(4, (await service.listAsync(new ConversationIdParams("conv-1"))).filter(t => t.isRunning).length);
+    Assert.areEqual(4, (await service.listAsync(new ChatIdParams("conv-1"))).filter(t => t.isRunning).length);
   }
 
   @TestMethod
@@ -493,8 +493,8 @@ export class BackgroundTasksServiceTests {
   @TestMethod
   public async listsAChatsFinishedTasksAndOneTheCloseStoppedWithTheirStateExitCodeAndOutputAfterARestart(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
-    const other = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
     const built = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm run build");
     host.tasks.write("m1", "t1", "built\n");
     await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
@@ -509,24 +509,24 @@ export class BackgroundTasksServiceTests {
     await host.tasks.closeAsync();
     await host.tasks.endAsync("m1", new TaskEnd("t4", BackgroundTaskStatus.Completed, 0));
     const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
-    const listed = await restarted.listAsync(new ConversationIdParams(chat.id));
+    const listed = await restarted.listAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(JSON.stringify([[serving.id, "Stopped", null, "serving\n"], [stopped.id, "Stopped", null, ""], [failed.id, "Failed", 2, ""],
       [built.id, "Completed", 0, "built\n"]]), JSON.stringify(await Promise.all(listed.map(async t => [t.id, t.status, t.exitCode, (await restarted.readAsync(new BackgroundTaskIdParams(t.id))).output]))));
     Assert.areEqual("npm run dev,npm run lint,npm test,npm run build", listed.map(t => t.command).join());
     Assert.isTrue(listed.every(t => !Object.isNull(t.endedAt) && t.endedAt >= t.startedAt));
-    Assert.areEqual("npm run e2e Stopped", (await restarted.listAsync(new ConversationIdParams(other.id))).map(t => `${t.command} ${t.status}`).join());
+    Assert.areEqual("npm run e2e Stopped", (await restarted.listAsync(new ChatIdParams(other.id))).map(t => `${t.command} ${t.status}`).join());
   }
 
   @TestMethod
   public async readsATaskStillRunningWhenTeamRunEndedWithoutClosingAsStoppedWithNoDuration(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const running = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm run dev");
     host.tasks.write("m1", "t1", "serving\n");
 
     const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
-    const [listed] = await restarted.listAsync(new ConversationIdParams(chat.id));
+    const [listed] = await restarted.listAsync(new ChatIdParams(chat.id));
     const stopped = await restarted.stop(new BackgroundTaskIdParams(running.id));
 
     Assert.isDefined(listed);
@@ -534,13 +534,13 @@ export class BackgroundTasksServiceTests {
       listed.startedAt]));
     Assert.areEqual(listed.startedAt, listed.endedAt);
     Assert.areEqual(listed.status, stopped.status);
-    Assert.areEqual(BackgroundTaskStatus.Running, (await host.tasks.listAsync(new ConversationIdParams(chat.id)))[0]?.status);
+    Assert.areEqual(BackgroundTaskStatus.Running, (await host.tasks.listAsync(new ChatIdParams(chat.id)))[0]?.status);
   }
 
   @TestMethod
   public async listsTheTasksAnEarlierRunSavedBehindTheOnesThisRunStartedBeforeTheChatIsListed(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const earlier = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm test");
     await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
     const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
@@ -550,27 +550,27 @@ export class BackgroundTasksServiceTests {
     const running = await BackgroundTasksServiceTests.startAsync(restarted, chat.id, "t3", "npm run dev");
 
     Assert.areEqual(JSON.stringify([`${running.id} Running`, `${ended.id} Failed`, `${earlier.id} Completed`]),
-      JSON.stringify((await restarted.listAsync(new ConversationIdParams(chat.id))).map(t => `${t.id} ${t.status}`)));
+      JSON.stringify((await restarted.listAsync(new ChatIdParams(chat.id))).map(t => `${t.id} ${t.status}`)));
   }
 
   @TestMethod
   public async keepsATaskThatEndsAfterAClearWhenTheClockWentBackSinceTheChatsSavedTasksEnded(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const now = Date.now;
     try {
       Date.now = () => Date.parse("2026-11-02T12:00:00.000Z");
       await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm test");
       await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
-      const earlierEnd = (await host.tasks.listAsync(new ConversationIdParams(chat.id)))[0]?.endedAt;
+      const earlierEnd = (await host.tasks.listAsync(new ChatIdParams(chat.id)))[0]?.endedAt;
       Date.now = () => Date.parse("2026-11-02T11:00:00.000Z");
       const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
       const late = await BackgroundTasksServiceTests.startAsync(restarted, chat.id, "t2", "npm run dev");
 
-      const cleared = await restarted.clearFinishedAsync(new ConversationIdParams(chat.id));
+      const cleared = await restarted.clearFinishedAsync(new ChatIdParams(chat.id));
       await restarted.endAsync("m1", new TaskEnd("t2", BackgroundTaskStatus.Completed, 0));
 
-      const ended = await restarted.listAsync(new ConversationIdParams(chat.id));
+      const ended = await restarted.listAsync(new ChatIdParams(chat.id));
       Assert.areEqual(1, cleared.count);
       Assert.isTrue(cleared.clearedAt > (earlierEnd ?? cleared.clearedAt));
       Assert.areEqual(late.id, ended.map(t => t.id).join());
@@ -584,35 +584,35 @@ export class BackgroundTasksServiceTests {
   @TestMethod
   public async dropsClearedTasksFromTheStoreAndADeletedChatsTasksWithTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const cleared = await host.createConversationAsync();
-    const deleted = await host.createConversationAsync();
+    const cleared = await host.createChatAsync();
+    const deleted = await host.createChatAsync();
     await BackgroundTasksServiceTests.startAsync(host.tasks, cleared.id, "t1", "npm test");
     await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
     const running = await BackgroundTasksServiceTests.startAsync(host.tasks, cleared.id, "t2", "npm run dev");
     await BackgroundTasksServiceTests.startAsync(host.tasks, deleted.id, "t3", "npm run build");
     await host.tasks.endAsync("m1", new TaskEnd("t3", BackgroundTaskStatus.Failed, 1));
 
-    const payload = await host.tasks.clearFinishedAsync(new ConversationIdParams(cleared.id));
-    const removed = await host.dispatcher.dispatch(new Request("r1", MethodName.ConversationDelete, new ConversationIdParams(deleted.id).toJson()));
+    const payload = await host.tasks.clearFinishedAsync(new ChatIdParams(cleared.id));
+    const removed = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(deleted.id).toJson()));
 
     Assert.areEqual(1, payload.count);
     Assert.isFalse(removed.hasErrors);
-    Assert.areEqual(running.id, (await new BackgroundTasksService(host.events, 0, 50, null, host.context).listAsync(new ConversationIdParams(cleared.id))).map(t => t.id).join());
+    Assert.areEqual(running.id, (await new BackgroundTasksService(host.events, 0, 50, null, host.context).listAsync(new ChatIdParams(cleared.id))).map(t => t.id).join());
     Assert.areEqual(0, await BackgroundTasksServiceTests.rowsAsync(host, deleted.id));
   }
 
   @TestMethod
   public async skipsAndLogsASavedTaskItCantReadOnceAndListsTheRest(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const kept = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm test");
     await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO backgroundTasks (id, chatId, json, output) VALUES ('bad', ?, '{}', '')", [chat.id]));
 
     const restarted = new BackgroundTasksService(host.events, 0, 50, host.log, host.context);
-    const listed = await restarted.listAsync(new ConversationIdParams(chat.id));
-    await restarted.listAsync(new ConversationIdParams(chat.id));
-    const unlogged = await new BackgroundTasksService(host.events, 0, 50, null, host.context).listAsync(new ConversationIdParams(chat.id));
+    const listed = await restarted.listAsync(new ChatIdParams(chat.id));
+    await restarted.listAsync(new ChatIdParams(chat.id));
+    const unlogged = await new BackgroundTasksService(host.events, 0, 50, null, host.context).listAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(kept.id, listed.map(t => t.id).join());
     Assert.areEqual(kept.id, unlogged.map(t => t.id).join());
@@ -622,7 +622,7 @@ export class BackgroundTasksServiceTests {
   @TestMethod
   public async listsReadsAndClearsAChatPastOneFramesWorthOfOutput(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const frame = 16 * 1024 * 1024;
     const output = "x".repeat(Resources.maximumBackgroundTaskOutput);
     const rows = Math.ceil(frame / output.length) + 1;
@@ -636,16 +636,16 @@ export class BackgroundTasksServiceTests {
     });
     const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
 
-    const listed = await restarted.listAsync(new ConversationIdParams(chat.id));
+    const listed = await restarted.listAsync(new ChatIdParams(chat.id));
     const read = await restarted.readAsync(new BackgroundTaskIdParams("t0"));
-    const cleared = await restarted.clearFinishedAsync(new ConversationIdParams(chat.id));
+    const cleared = await restarted.clearFinishedAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(rows, listed.length);
     Assert.isTrue(rows * output.length > frame);
     Assert.isTrue(JSON.stringify(listed.map(t => t.toJson())).length < frame / 100);
     Assert.areEqual(output, read.output);
     Assert.areEqual(rows, cleared.count);
-    Assert.areEqual(0, (await restarted.listAsync(new ConversationIdParams(chat.id))).length);
+    Assert.areEqual(0, (await restarted.listAsync(new ChatIdParams(chat.id))).length);
     Assert.areEqual(0, await BackgroundTasksServiceTests.rowsAsync(host, chat.id));
     await Assert.throwsAsync(() => restarted.readAsync(new BackgroundTaskIdParams("t0")), ServiceException);
   }
@@ -653,7 +653,7 @@ export class BackgroundTasksServiceTests {
   @TestMethod
   public async clearsAChatWhoseClearedIdsAreMoreThanOneFrameHoldsInAnAnswerAndAnEventOfTheSameSmallSize(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const frame = 16 * 1024 * 1024;
     const suffix = "x".repeat(4096);
     const rows = Math.ceil(frame / suffix.length) + 1;
@@ -666,25 +666,25 @@ export class BackgroundTasksServiceTests {
       }
     });
     const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
-    const ids = (await restarted.listAsync(new ConversationIdParams(chat.id))).map(t => t.id);
+    const ids = (await restarted.listAsync(new ChatIdParams(chat.id))).map(t => t.id);
 
-    const cleared = await restarted.clearFinishedAsync(new ConversationIdParams(chat.id));
+    const cleared = await restarted.clearFinishedAsync(new ChatIdParams(chat.id));
 
     const published = host.listener.events.filter(t => t.name === EventName.BackgroundTasksCleared).map(t => JSON.stringify(t.payload));
     Assert.isTrue(JSON.stringify(ids).length > frame);
     Assert.areEqual(`${rows}:${chat.id}:true`, [cleared.count, cleared.chatId, cleared.clearedAt >= at].join(":"));
     Assert.isTrue(JSON.stringify(cleared.toJson()).length < 200);
     Assert.areEqual(JSON.stringify([cleared.toJson()]), `[${published.join()}]`);
-    Assert.areEqual(0, (await restarted.listAsync(new ConversationIdParams(chat.id))).length);
+    Assert.areEqual(0, (await restarted.listAsync(new ChatIdParams(chat.id))).length);
     Assert.areEqual(0, await BackgroundTasksServiceTests.rowsAsync(host, chat.id));
   }
 
   @TestMethod
   public async keepsTheTasksInMemoryAndLogsWhenTheStoreThrowsAtStartEndCloseAndClear(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const service = new BackgroundTasksService(host.events, 0, 60000, host.log, host.context);
-    await service.listAsync(new ConversationIdParams(chat.id));
+    await service.listAsync(new ChatIdParams(chat.id));
     await host.context.database.connection.executeAsync(new SqlQuery("DROP TABLE backgroundTasks"));
 
     const stopped = await BackgroundTasksServiceTests.startAsync(service, chat.id, "t1", "npm test");
@@ -694,14 +694,14 @@ export class BackgroundTasksServiceTests {
     await service.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Stopped));
     const ended = await stopping;
     const read = await service.readAsync(new BackgroundTaskIdParams(stopped.id));
-    const cleared = await service.clearFinishedAsync(new ConversationIdParams(chat.id));
+    const cleared = await service.clearFinishedAsync(new ChatIdParams(chat.id));
     await service.closeAsync();
     const notSaved = host.log.lines.filter(t => t.includes("couldn't be saved"));
 
     Assert.areEqual(BackgroundTaskStatus.Stopped, ended.status);
     Assert.areEqual("done\n", read.output);
     Assert.areEqual(1, cleared.count);
-    Assert.areEqual(`${running.id} Running`, (await service.listAsync(new ConversationIdParams(chat.id))).map(t => `${t.id} ${t.status}`).join());
+    Assert.areEqual(`${running.id} Running`, (await service.listAsync(new ChatIdParams(chat.id))).map(t => `${t.id} ${t.status}`).join());
     Assert.areEqual(JSON.stringify([stopped.id, running.id, stopped.id, running.id]), JSON.stringify(notSaved.map(t => /task (\S+) couldn't/.exec(t)?.[1])));
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("A chat's cleared background tasks couldn't be deleted, so they return after a restart: ")).length);
   }
@@ -709,7 +709,7 @@ export class BackgroundTasksServiceTests {
   @TestMethod
   public async keepsEveryRowOfAClearThatFailsPartway(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const service = new BackgroundTasksService(host.events, 0, 50, host.log, host.context);
     await BackgroundTasksServiceTests.startAsync(service, chat.id, "t1", "npm test");
     await service.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
@@ -718,7 +718,7 @@ export class BackgroundTasksServiceTests {
     await host.context.database.connection.executeAsync(new SqlQuery(
       `CREATE TRIGGER keepLast BEFORE DELETE ON backgroundTasks WHEN OLD.id = '${last.id}' BEGIN SELECT RAISE(ABORT, 'kept'); END`));
 
-    const cleared = await service.clearFinishedAsync(new ConversationIdParams(chat.id));
+    const cleared = await service.clearFinishedAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(2, cleared.count);
     Assert.areEqual(2, await BackgroundTasksServiceTests.rowsAsync(host, chat.id));
@@ -728,22 +728,22 @@ export class BackgroundTasksServiceTests {
   @TestMethod
   public async readsAChatsSavedTasksAgainAfterAReadThatFailed(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const earlier = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm test");
     await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
     const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
 
     await host.context.database.connection.executeAsync(new SqlQuery("ALTER TABLE backgroundTasks RENAME TO backgroundTasksAway"));
-    await Assert.throwsAsync(() => restarted.listAsync(new ConversationIdParams(chat.id)), Error);
+    await Assert.throwsAsync(() => restarted.listAsync(new ChatIdParams(chat.id)), Error);
     await host.context.database.connection.executeAsync(new SqlQuery("ALTER TABLE backgroundTasksAway RENAME TO backgroundTasks"));
 
-    Assert.areEqual(earlier.id, (await restarted.listAsync(new ConversationIdParams(chat.id))).map(t => t.id).join());
+    Assert.areEqual(earlier.id, (await restarted.listAsync(new ChatIdParams(chat.id))).map(t => t.id).join());
   }
 
   @TestMethod
   public async leavesOutTheSavedTasksOfAChatForgottenWhileTheyAreRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const earlier = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm test");
     await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
     const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
@@ -755,7 +755,7 @@ export class BackgroundTasksServiceTests {
     });
     await entered.promise;
 
-    const listing = restarted.listAsync(new ConversationIdParams(chat.id));
+    const listing = restarted.listAsync(new ChatIdParams(chat.id));
     restarted.forget([chat.id]);
     held.resolve();
     await holding;
@@ -768,7 +768,7 @@ export class BackgroundTasksServiceTests {
   @TestMethod
   public async readsAnEarlierTasksOutputFromItsColumnOnlyWhenAsked(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const earlier = await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm test");
     host.tasks.write("m1", "t1", "built\n");
     await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
@@ -776,7 +776,7 @@ export class BackgroundTasksServiceTests {
     const restarted = new BackgroundTasksService(host.events, 0, 50, null, host.context);
     const params = new BackgroundTaskIdParams(earlier.id);
 
-    await restarted.listAsync(new ConversationIdParams(chat.id));
+    await restarted.listAsync(new ChatIdParams(chat.id));
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE backgroundTasks SET output = 'changed' WHERE id = ?", [earlier.id]));
     const changed = (await restarted.readAsync(params)).output;
     await host.context.database.connection.executeAsync(new SqlQuery("ALTER TABLE backgroundTasks RENAME TO backgroundTasksAway"));
@@ -800,7 +800,7 @@ export class BackgroundTasksServiceTests {
   }
 
   private static async firstAsync(service: BackgroundTasksService): Promise<BackgroundTask> {
-    return Listed.at(await service.listAsync(new ConversationIdParams("conv-1")), 0);
+    return Listed.at(await service.listAsync(new ChatIdParams("conv-1")), 0);
   }
 
   private static async startAsync(tasks: BackgroundTasksService, chatId: string, taskId: string, command: string): Promise<BackgroundTask> {

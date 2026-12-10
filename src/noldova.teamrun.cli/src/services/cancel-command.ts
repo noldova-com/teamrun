@@ -7,7 +7,7 @@
  */
 
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { ConversationIdParams, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -29,7 +29,7 @@ export class CancelCommand extends TeamRunCommand {
 
   private async cancelAsync(chatId: string, signal: AbortSignal): Promise<readonly Message[]> {
     try {
-      const answered = await this.client.listAsync(MethodName.ConversationCancel, new ConversationIdParams(chatId).toJson(), signal, t => Message.fromJson(t));
+      const answered = await this.client.listAsync(MethodName.ChatCancel, new ChatIdParams(chatId).toJson(), signal, t => Message.fromJson(t));
       return answered.filter(t => t.status === MessageStatus.Cancelled);
     }
     catch (error) {

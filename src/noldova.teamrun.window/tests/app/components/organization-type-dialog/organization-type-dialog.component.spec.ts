@@ -128,7 +128,8 @@ describe("OrganizationTypeDialogComponent", () => {
     save().click();
     await Wait.until(() => expect(closes).toBe(1));
 
-    expect([chosen, context.parametersOf(MethodName.NodeTypeUpdate)]).toEqual([["No icon"], { organizationId: "my-organization", typeId: "old", name: "Older" }]);
+    expect([chosen, context.parametersOf(MethodName.NodeTypeUpdate)])
+      .toEqual([["No icon"], { organizationId: "my-organization", typeId: "old", name: "Older" }]);
   });
 
   it("sends only the icon given to a type with no icon or color, and stays open saying why when the runtime refuses it", async () => {

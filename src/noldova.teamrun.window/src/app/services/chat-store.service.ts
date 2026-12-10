@@ -14,6 +14,11 @@ import { CommandRun, NotificationAction, NotificationSeverity, QualifiedName } f
 import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type LaunchedTerminal, TerminalLaunch, TerminalLauncher, type TerminalShellKind } from "@noldova/terminal.window";
 import {
+  ApiKey,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
+  type ApiKeyVendor,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -37,23 +42,22 @@ import {
   ChatSessionResetParams,
   ComputerUseGrant,
   ComputerUseGrantIdParams,
-  Conversation,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMember,
-  ConversationMemberParams,
-  ConversationMoveParams,
-  ConversationPosition,
-  ConversationRenameParams,
-  type ConversationResponder,
-  ConversationResponderParams,
-  ConversationRewindParams,
-  ConversationRewindResult,
+  Chat,
+  ChatCreateParams,
+  ChatListParams,
+  ChatMember,
+  ChatMemberParams,
+  ChatMoveParams,
+  ChatPosition,
+  ChatRenameParams,
+  type ChatResponder,
+  ChatResponderParams,
+  ChatRewindParams,
+  ChatRewindResult,
   ChatRewindScope,
-  ConversationRewoundPayload,
-  type ConversationSearchHit,
-  ConversationSearchParams,
+  ChatRewoundPayload,
+  type ChatSearchHit,
+  ChatSearchParams,
   ChatFindParams,
   ChatFindResult,
   MessageSearchResult,
@@ -69,6 +73,7 @@ import {
   ErrorCode,
   EventName,
   FirstLaunch,
+  LinkedFolderListParams,
   LinkedPaths,
   Message,
   MessageAttachment,
@@ -100,6 +105,7 @@ import {
   ProviderIdParams,
   ProviderSignIns,
   ProviderMcpServerList,
+  ProviderApiKeySetParams,
   ProviderUpdateParams,
   ProviderKind,
   ProviderKindParams,
@@ -211,6 +217,7 @@ export class ChatStoreService {
   private readonly welcomingSignal: WritableSignal<boolean> = signal(false);
   private readonly firstTeammateStepSignal: WritableSignal<boolean> = signal(false);
   private readonly providersSignal: WritableSignal<readonly Provider[]> = signal([]);
+  private readonly apiKeysSignal: WritableSignal<readonly ApiKey[] | null> = signal(null);
   private readonly signingInSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly signInLinksSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly terminalSessionsSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
@@ -241,7 +248,7 @@ export class ChatStoreService {
   private readonly chatThreadsSignal: WritableSignal<readonly ChatThread[]> = signal([]);
   private readonly steersSignal: WritableSignal<readonly Message[]> = signal([]);
   private readonly planReads: Set<string> = new Set();
-  private readonly membersSignal: WritableSignal<readonly ConversationMember[]> = signal([]);
+  private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly projectsSignal: WritableSignal<readonly Project[]> = signal([]);
   private readonly missingFoldersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -251,7 +258,7 @@ export class ChatStoreService {
   private readonly organizationInViewSignal: WritableSignal<string | null> = signal(null);
   private readonly teammateColors: Signal<ReadonlyMap<string, number>> = computed(() => TeammateColor.byCreation(this.teammatesSignal()),
     { equal: (t, u) => t.size === u.size && [...t.keys()].every(id => u.get(id) === t.get(id)) });
-  private readonly conversationsByProjectSignal: WritableSignal<ReadonlyMap<string | null, readonly Conversation[]>> = signal(new Map());
+  private readonly conversationsByProjectSignal: WritableSignal<ReadonlyMap<string | null, readonly Chat[]>> = signal(new Map());
   private readonly windowsSignal: WritableSignal<ReadonlyMap<string, ConversationWindow>> = signal(new Map());
   private readonly messageIndexes: Map<string, MessageIndex> = new Map();
   private readonly positions: Map<string, ReadingPosition> = new Map();
@@ -259,7 +266,7 @@ export class ChatStoreService {
   private readonly droppedPositions: Map<string, ReadingPosition> = new Map();
   private readonly forgottenPositions: Set<string> = new Set();
   private savingPositions: Promise<void> | null = null;
-  private readonly responderWrites: Map<string, Promise<ConversationResponder | null>> = new Map();
+  private readonly responderWrites: Map<string, Promise<ChatResponder | null>> = new Map();
   private readonly deletionWatchers: Set<(conversationId: string) => void> = new Set();
   private readonly replyEndWatchers: Set<(message: Message) => void> = new Set();
   private readonly shownWatchers: Set<(conversationId: string | null) => void> = new Set();
@@ -338,6 +345,10 @@ export class ChatStoreService {
   public readonly loadingKinds: Signal<boolean> = computed(() => this.kindLoadsSignal() > 0);
   public readonly providers: Signal<readonly Provider[]> = computed(() => NameOrder.sort(this.providersSignal(), t => t.label));
   public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providers().filter(t => t.enabled));
+  public readonly apiKeys: Signal<readonly ApiKey[] | null> = computed(() => {
+    const keys = this.apiKeysSignal();
+    return Object.isNull(keys) ? null : NameOrder.sort(keys, t => t.label);
+  });
   public readonly signingIn: Signal<ReadonlySet<string>> = computed(() => new Set([...this.signingInSignal(), ...this.runningSignInsSignal()]));
   public readonly installations: Signal<ReadonlyMap<string, ProviderKindInstallation>> = this.installationsSignal.asReadonly();
   public readonly tools: Signal<ReadonlyMap<string, ProviderTool>> = this.toolsSignal.asReadonly();
@@ -360,7 +371,7 @@ export class ChatStoreService {
   });
   public readonly defaultTeammateAsked: Signal<boolean> = this.defaultTeammateAskedSignal.asReadonly();
   public readonly projects: Signal<readonly Project[]> = this.projectsSignal.asReadonly();
-  public readonly conversations: Signal<readonly Conversation[]> = computed(() => this.conversationsOf(this.selectedProjectId()));
+  public readonly conversations: Signal<readonly Chat[]> = computed(() => this.conversationsOf(this.selectedProjectId()));
   public readonly history: Signal<ConversationHistorySource | null> = computed(() => this.historyOf(this.selectedConversationId()));
   public readonly messageIndex: Signal<readonly MessageIndexEntry[]> = computed(() => this.messageIndexOf(this.selectedConversationId()));
   public readonly pendingPosition: Signal<ReadingPosition | null> = computed(() => this.pendingPositionOf(this.selectedConversationId()));
@@ -393,9 +404,9 @@ export class ChatStoreService {
   public readonly isBusy: Signal<boolean> = computed(() => this.busySignal() > 0 || this.reloadsSignal() > 0);
   public readonly isActing: Signal<boolean> = computed(() => this.busySignal() > 0);
   public readonly selectedProject: Signal<Project | null> = computed(() => this.projects().find(t => t.id === this.selectedProjectId()) ?? null);
-  public readonly selectedConversation: Signal<Conversation | null> = computed(() => this.findConversation(this.selectedConversationId()));
-  public readonly screenConversation: Signal<Conversation | null> = computed(() => this.findConversation(this.screenConversationId()));
-  public readonly recentConversations: Signal<readonly Conversation[]> = computed(() =>
+  public readonly selectedConversation: Signal<Chat | null> = computed(() => this.findConversation(this.selectedConversationId()));
+  public readonly screenConversation: Signal<Chat | null> = computed(() => this.findConversation(this.screenConversationId()));
+  public readonly recentConversations: Signal<readonly Chat[]> = computed(() =>
     ChatStoreService.newestFirst([...this.conversationsByProjectSignal().values()].flat()).slice(0, Resources.recentCount));
   public readonly pendingApprovals: Signal<readonly Approval[]> = computed(() => this.approvalsSignal().filter(t => t.status === ApprovalStatus.Pending));
   public readonly waitingTeammates: Signal<ReadonlySet<string>> = computed(() => {
@@ -556,15 +567,16 @@ export class ChatStoreService {
   }
 
   public async isLinkedFolderAsync(message: Message, path: string): Promise<boolean> {
-    return (await this.linkedFoldersAsync(message, [path])).has(path);
+    return (await this.linkedFoldersAsync(message, [path], true)).has(path);
   }
 
-  public async linkedFoldersAsync(message: Message, paths: readonly string[]): Promise<ReadonlySet<string>> {
-    const known = this.linkedFolders.get(message.conversationId) ?? new Map<string, Promise<boolean>>();
-    this.linkedFolders.set(message.conversationId, known);
+  public async linkedFoldersAsync(message: Message, paths: readonly string[], clicked: boolean = false): Promise<ReadonlySet<string>> {
+    const known = this.linkedFolders.get(message.chatId) ?? new Map<string, Promise<boolean>>();
+    this.linkedFolders.set(message.chatId, known);
     const unknown = [...new Set(paths.filter(t => !known.has(t)))];
     if (unknown.length > 0) {
-      const asked = this.request(MethodName.LinkedFolderList, new LinkedPaths(unknown).toJson()).then(t => LinkedPaths.fromJson(t).paths, (): readonly string[] => []);
+      const asked = this.request(MethodName.LinkedFolderList, new LinkedFolderListParams(message.chatId, unknown, clicked).toJson())
+        .then(t => LinkedPaths.fromJson(t).paths, (): readonly string[] => []);
       for (const path of unknown)
         known.set(path, asked.then(t => {
           const isFolder = t.includes(path);
@@ -586,7 +598,7 @@ export class ChatStoreService {
   }
 
   public async readDraft(conversationId: string): Promise<Draft | null> {
-    const payload = await this.request(MethodName.DraftRead, new ConversationIdParams(conversationId).toJson());
+    const payload = await this.request(MethodName.DraftRead, new ChatIdParams(conversationId).toJson());
     return Object.isNull(payload) ? null : Draft.fromJson(payload);
   }
 
@@ -599,12 +611,12 @@ export class ChatStoreService {
         draft = Draft.fromJson(await this.request(MethodName.DraftSave, saving.toJson()));
       }
       catch (error) {
-        stale = ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, saving.conversationId);
+        stale = ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, saving.chatId);
         if (stale)
           return;
-        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, saving.conversationId))
+        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, saving.chatId))
           throw error;
-        this.applyDeleted(saving.conversationId);
+        this.applyDeleted(saving.chatId);
       }
     }, (t, error) => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(
       Resources.formatDraftNotSaved(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t)));
@@ -640,7 +652,7 @@ export class ChatStoreService {
     return !Object.isNull(this.findConversation(conversationId));
   }
 
-  public conversation(conversationId: string): Conversation | null {
+  public conversation(conversationId: string): Chat | null {
     return this.findConversation(conversationId);
   }
 
@@ -653,24 +665,24 @@ export class ChatStoreService {
     return this.missingFoldersSignal().has(projectId);
   }
 
-  public isAttachedFolderMissing(conversation: Conversation): boolean {
+  public isAttachedFolderMissing(conversation: Chat): boolean {
     return !Object.isNull(conversation.attachedFolder) && this.missingAttachedFoldersSignal().has(conversation.attachedFolder);
   }
 
-  public conversationsOf(projectId: string | null): readonly Conversation[] {
+  public conversationsOf(projectId: string | null): readonly Chat[] {
     return this.conversationsByProjectSignal().get(projectId) ?? [];
   }
 
-  public organizationChatOf(organizationId: string, teammateId: string): Conversation | null {
+  public organizationChatOf(organizationId: string, teammateId: string): Chat | null {
     return this.organizationChatsByTeammate(organizationId).get(teammateId) ?? null;
   }
 
-  public placedChats(organizationId: string): readonly (Conversation & { readonly place: ChatPlace })[] {
+  public placedChats(organizationId: string): readonly (Chat & { readonly place: ChatPlace })[] {
     return ChatStoreService.newestFirst([...this.conversationsByProjectSignal().values()]
-      .flatMap(t => t.filter((u): u is Conversation & { readonly place: ChatPlace } => u.place?.organizationId === organizationId)));
+      .flatMap(t => t.filter((u): u is Chat & { readonly place: ChatPlace } => u.place?.organizationId === organizationId)));
   }
 
-  public organizationChats(organizationId: string): readonly Conversation[] {
+  public organizationChats(organizationId: string): readonly Chat[] {
     return [...this.conversationsByProjectSignal().values()].flatMap(t => t.filter(u => u.organizationChat?.organizationId === organizationId));
   }
 
@@ -693,8 +705,8 @@ export class ChatStoreService {
     return TeammateColor.ofTeammate(teammateId, this.teammateColors());
   }
 
-  public organizationChatsByTeammate(organizationId: string): ReadonlyMap<string, Conversation> {
-    const chats = new Map<string, Conversation>();
+  public organizationChatsByTeammate(organizationId: string): ReadonlyMap<string, Chat> {
+    const chats = new Map<string, Chat>();
     for (const chat of [...this.conversationsByProjectSignal().values()].flat())
       if (chat.organizationChat?.organizationId === organizationId)
         chats.set(chat.organizationChat.teammateId, chat);
@@ -705,12 +717,12 @@ export class ChatStoreService {
     return (await this.fetchPage(conversationId, null, null, 1)).messages.at(-1) ?? null;
   }
 
-  public newestConversationsOf(projectId: string | null): readonly Conversation[] {
+  public newestConversationsOf(projectId: string | null): readonly Chat[] {
     return ChatStoreService.newestFirst(this.conversationsOf(projectId));
   }
 
   public runningReplyOf(conversationId: string | null): Message | null {
-    const replies = [...this.workingSignal().values()].filter(t => t.conversationId === conversationId).sort((a, b) => a.sequence - b.sequence);
+    const replies = [...this.workingSignal().values()].filter(t => t.chatId === conversationId).sort((a, b) => a.sequence - b.sequence);
     return replies.find(t => t.status !== MessageStatus.Pending) ?? replies[0] ?? null;
   }
 
@@ -719,7 +731,7 @@ export class ChatStoreService {
   }
 
   public isWorking(conversationId: string): boolean {
-    return [...this.workingSignal().values()].some(t => t.conversationId === conversationId);
+    return [...this.workingSignal().values()].some(t => t.chatId === conversationId);
   }
 
   public isAwaitingApproval(conversationId: string): boolean {
@@ -737,7 +749,7 @@ export class ChatStoreService {
   }
 
   public focusPlan(message: Message): void {
-    this.planFocusSignal.set(new MessageFocus(message.conversationId, message.id, message.sequence));
+    this.planFocusSignal.set(new MessageFocus(message.chatId, message.id, message.sequence));
   }
 
   public showPlan(focus: MessageFocus): void {
@@ -845,10 +857,10 @@ export class ChatStoreService {
       this.indexFor(conversationId).keep(message, controls);
   }
 
-  public async showMessage(hit: ConversationSearchHit, text: string | null = null): Promise<void> {
-    await this.selectConversation(hit.conversationId);
-    if (!Object.isNull(hit.messageId) && !Object.isNull(hit.sequence) && hit.conversationId === this.selectedConversationId() && this.isHistoryLoaded(hit.conversationId))
-      this.focusMessage(new MessageFocus(hit.conversationId, hit.messageId, hit.sequence, false, null, text));
+  public async showMessage(hit: ChatSearchHit, text: string | null = null): Promise<void> {
+    await this.selectConversation(hit.chatId);
+    if (!Object.isNull(hit.messageId) && !Object.isNull(hit.sequence) && hit.chatId === this.selectedConversationId() && this.isHistoryLoaded(hit.chatId))
+      this.focusMessage(new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text));
   }
 
   public rememberPosition(conversationId: string, position: ReadingPosition | null): void {
@@ -957,12 +969,12 @@ export class ChatStoreService {
   }
 
   public async createConversation(title: string | null, projectId: string | null = this.selectedProjectId(),
-    teammateId: string | null = null, report: (message: string) => void = this.actionFailed(ChatAction.StartChat, projectId ?? String.empty)): Promise<Conversation | null> {
+    teammateId: string | null = null, report: (message: string) => void = this.actionFailed(ChatAction.StartChat, projectId ?? String.empty)): Promise<Chat | null> {
     this.shownOpenTicket = this.openTicket;
-    let created: Conversation | null = null;
+    let created: Chat | null = null;
     await this.perform(async () => {
-      const params = new ConversationCreateParams(projectId, title, teammateId);
-      const conversation = Conversation.fromJson(await this.request(MethodName.ConversationCreate, params.toJson()));
+      const params = new ChatCreateParams(projectId, title, teammateId);
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatCreate, params.toJson()));
       this.storeConversation(conversation);
       this.selectedProjectIdSignal.set(projectId);
       await this.loadMessages(conversation.id);
@@ -1033,8 +1045,8 @@ export class ChatStoreService {
     }
   }
 
-  public membersOf(conversationId: string | null): readonly ConversationMember[] {
-    return this.membersSignal().filter(t => t.conversationId === conversationId);
+  public membersOf(conversationId: string | null): readonly ChatMember[] {
+    return this.membersSignal().filter(t => t.chatId === conversationId);
   }
 
   public areMembersLoaded(conversationId: string | null): boolean {
@@ -1191,10 +1203,10 @@ export class ChatStoreService {
   }
 
   public async touchConversation(conversationId: string,
-    report: (message: string) => void = this.actionFailed(ChatAction.StartChat, conversationId)): Promise<Conversation | null> {
-    let touched: Conversation | null = null;
+    report: (message: string) => void = this.actionFailed(ChatAction.StartChat, conversationId)): Promise<Chat | null> {
+    let touched: Chat | null = null;
     await this.attempt(async () => {
-      const conversation = Conversation.fromJson(await this.request(MethodName.ConversationTouch, new ConversationIdParams(conversationId).toJson()));
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatTouch, new ChatIdParams(conversationId).toJson()));
       this.storeConversation(conversation);
       touched = conversation;
     }, report);
@@ -1205,18 +1217,18 @@ export class ChatStoreService {
     report: (message: string) => void = this.actionFailed(ChatAction.StartChat, projectId ?? String.empty)): Promise<readonly string[] | null> {
     let ids: readonly string[] | null = null;
     await this.attempt(async () => {
-      const listed = await this.request(MethodName.ConversationListEmpty, new ConversationListParams(projectId).toJson());
-      ids = ChatStoreService.readArray(listed, Conversation.fromJson).map(t => t.id);
+      const listed = await this.request(MethodName.ChatListEmpty, new ChatListParams(projectId).toJson());
+      ids = ChatStoreService.readArray(listed, Chat.fromJson).map(t => t.id);
     }, report);
     return ids;
   }
 
   public async listMembers(conversationId: string,
-    report: (message: string) => void = this.actionFailed(ChatAction.StartChat, conversationId)): Promise<readonly ConversationMember[] | null> {
-    let members: readonly ConversationMember[] | null = null;
+    report: (message: string) => void = this.actionFailed(ChatAction.StartChat, conversationId)): Promise<readonly ChatMember[] | null> {
+    let members: readonly ChatMember[] | null = null;
     await this.attempt(async () => {
-      const listed = await this.request(MethodName.ConversationListMembers, new ConversationIdParams(conversationId).toJson());
-      members = ChatStoreService.readArray(listed, ConversationMember.fromJson).filter(t => t.conversationId === conversationId);
+      const listed = await this.request(MethodName.ChatListMembers, new ChatIdParams(conversationId).toJson());
+      members = ChatStoreService.readArray(listed, ChatMember.fromJson).filter(t => t.chatId === conversationId);
     }, report);
     return members;
   }
@@ -1224,21 +1236,21 @@ export class ChatStoreService {
   public async addMember(conversationId: string, teammateId: string,
     report: (message: string) => void = this.actionFailed(ChatAction.AddMember, Resources.formatNoticeKey(conversationId, teammateId), conversationId)): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.ConversationAddMember, new ConversationMemberParams(conversationId, teammateId).toJson());
+      await this.request(MethodName.ChatAddMember, new ChatMemberParams(conversationId, teammateId).toJson());
       await this.loadMembers(conversationId);
     }, report);
   }
 
   public async setMemberMode(conversationId: string, teammateId: string, mode: string | null): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.ConversationSetMemberMode, new ChatMemberModeParams(conversationId, teammateId, mode).toJson());
+      await this.request(MethodName.ChatSetMemberMode, new ChatMemberModeParams(conversationId, teammateId, mode).toJson());
       await this.loadMembers(conversationId);
     }, this.actionFailed(ChatAction.SetMemberMode, Resources.formatNoticeKey(conversationId, teammateId), conversationId));
   }
 
   public async setMemberSettings(conversationId: string, teammateId: string, settings: ChatMemberSettings | null): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.ConversationSetMemberSettings, new ChatMemberSettingsParams(conversationId, teammateId, settings).toJson());
+      await this.request(MethodName.ChatSetMemberSettings, new ChatMemberSettingsParams(conversationId, teammateId, settings).toJson());
       await this.loadMembers(conversationId);
     }, this.actionFailed(ChatAction.SetMemberSettings, Resources.formatNoticeKey(conversationId, teammateId), conversationId));
   }
@@ -1246,7 +1258,7 @@ export class ChatStoreService {
   public async setPlanFirst(conversationId: string, planFirst: boolean): Promise<boolean> {
     return this.perform(async () => {
       const params = new ChatPlanFirstParams(conversationId, planFirst);
-      this.storeConversation(Conversation.fromJson(await this.request(MethodName.ConversationSetPlanFirst, params.toJson())));
+      this.storeConversation(Chat.fromJson(await this.request(MethodName.ChatSetPlanFirst, params.toJson())));
     }, this.actionFailed(ChatAction.SetPlanFirst, conversationId, conversationId));
   }
 
@@ -1259,7 +1271,7 @@ export class ChatStoreService {
 
   public async removeMember(conversationId: string, teammateId: string): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.ConversationRemoveMember, new ConversationMemberParams(conversationId, teammateId).toJson());
+      await this.request(MethodName.ChatRemoveMember, new ChatMemberParams(conversationId, teammateId).toJson());
       await this.loadMembers(conversationId);
     }, this.actionFailed(ChatAction.RemoveMember, Resources.formatNoticeKey(conversationId, teammateId), conversationId));
   }
@@ -1321,7 +1333,7 @@ export class ChatStoreService {
     this.holdSelected(null);
   }
 
-  public async stepConversation(offset: number): Promise<Conversation | null> {
+  public async stepConversation(offset: number): Promise<Chat | null> {
     const recents = this.recentConversations();
     const current = this.requestedConversationId ?? this.selectedConversationId();
     const index = recents.findIndex(t => t.id === current);
@@ -1335,48 +1347,48 @@ export class ChatStoreService {
 
   public moveConversation(conversationId: string, projectId: string): Promise<boolean> {
     return this.perform(async () => {
-      const params = new ConversationMoveParams(conversationId, projectId);
-      const conversation = Conversation.fromJson(await this.request(MethodName.ConversationMove, params.toJson()));
+      const params = new ChatMoveParams(conversationId, projectId);
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatMove, params.toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.MoveChat, conversationId, conversationId));
   }
 
   public attachFolder(conversationId: string, folder: string): Promise<boolean> {
     return this.perform(async () => {
-      const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderAttach, new ChatFolderAttachParams(conversationId, folder).toJson()));
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderAttach, new ChatFolderAttachParams(conversationId, folder).toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.AttachFolder, conversationId, conversationId));
   }
 
   public addFolder(conversationId: string, folder: string): Promise<boolean> {
     return this.perform(async () => {
-      const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderAdd, new ChatFolderAttachParams(conversationId, folder).toJson()));
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderAdd, new ChatFolderAttachParams(conversationId, folder).toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.AddFolder, conversationId, conversationId));
   }
 
   public removeFolder(conversationId: string, folder: string): Promise<boolean> {
     return this.perform(async () => {
-      const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderRemove, new ChatFolderAttachParams(conversationId, folder).toJson()));
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderRemove, new ChatFolderAttachParams(conversationId, folder).toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.RemoveFolder, conversationId, conversationId));
   }
 
   public async missingFoldersAsync(conversationId: string): Promise<readonly string[]> {
-    return ChatMissingFolders.fromJson(await this.request(MethodName.ChatFolderCheck, new ConversationIdParams(conversationId).toJson())).missing;
+    return ChatMissingFolders.fromJson(await this.request(MethodName.ChatFolderCheck, new ChatIdParams(conversationId).toJson())).missing;
   }
 
   public detachFolder(conversationId: string): Promise<boolean> {
     return this.perform(async () => {
-      const conversation = Conversation.fromJson(await this.request(MethodName.ChatFolderDetach, new ConversationIdParams(conversationId).toJson()));
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderDetach, new ChatIdParams(conversationId).toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.DetachFolder, conversationId, conversationId));
   }
 
   public async renameConversation(conversationId: string, title: string): Promise<void> {
     await this.perform(async () => {
-      const params = new ConversationRenameParams(conversationId, title);
-      const conversation = Conversation.fromJson(await this.request(MethodName.ConversationRename, params.toJson()));
+      const params = new ChatRenameParams(conversationId, title);
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatRename, params.toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.RenameChat, conversationId, conversationId));
   }
@@ -1385,17 +1397,17 @@ export class ChatStoreService {
     await Promise.all(this.responderWrites.values());
   }
 
-  public async setResponder(conversationId: string, responder: ConversationResponder, chosen: boolean = false, start: boolean = false): Promise<void> {
+  public async setResponder(conversationId: string, responder: ChatResponder, chosen: boolean = false, start: boolean = false): Promise<void> {
     const previous = this.findConversation(conversationId);
     if (Object.isNull(previous))
       return;
     this.storeConversation(previous.withResponder(responder));
     const write = (this.responderWrites.get(conversationId) ?? Promise.resolve(previous.responder)).then(async held => {
-      let stored: ConversationResponder | null = responder;
+      let stored: ChatResponder | null = responder;
       const kept = await this.attempt(async () => {
-        const chat = await this.request(MethodName.ConversationResponderSet, new ConversationResponderParams(conversationId, responder, chosen, start).toJson());
+        const chat = await this.request(MethodName.ChatResponderSet, new ChatResponderParams(conversationId, responder, chosen, start).toJson());
         if (!chosen)
-          stored = Conversation.fromJson(chat).responder;
+          stored = Chat.fromJson(chat).responder;
       }, this.actionFailed(ChatAction.SetResponder, conversationId, conversationId));
       return kept ? stored : held;
     });
@@ -1412,14 +1424,14 @@ export class ChatStoreService {
   public async countFolderFilesAsync(conversationId: string, action: ChatAction): Promise<number | null> {
     let count: number | null = null;
     await this.perform(async () => {
-      count = Number(await this.request(MethodName.ConversationFolderCount, new ConversationIdParams(conversationId).toJson()));
+      count = Number(await this.request(MethodName.ChatFolderCount, new ChatIdParams(conversationId).toJson()));
     }, this.actionFailed(action, conversationId, conversationId));
     return count;
   }
 
   public async deleteConversation(conversationId: string): Promise<void> {
     await this.perform(async () => {
-      await this.request(MethodName.ConversationDelete, new ConversationIdParams(conversationId).toJson());
+      await this.request(MethodName.ChatDelete, new ChatIdParams(conversationId).toJson());
       this.applyDeleted(conversationId);
     }, this.actionFailed(ChatAction.DeleteChat, conversationId, conversationId));
   }
@@ -1484,16 +1496,16 @@ export class ChatStoreService {
   }
 
   public awaitsPlanApproval(message: Message): boolean {
-    const history = this.windowOf(message.conversationId)?.history() ?? null;
+    const history = this.windowOf(message.chatId)?.history() ?? null;
     if (Object.isNull(history))
       return false;
-    return message.sequence === history.length() - 1 && message.awaitsPlanApproval(this.findConversation(message.conversationId));
+    return message.sequence === history.length() - 1 && message.awaitsPlanApproval(this.findConversation(message.chatId));
   }
 
   public async approvePlan(message: Message): Promise<boolean> {
     return this.perform(async () => {
       await this.sendThrough(MethodName.MessageApprovePlan, new MessageIdParams(message.id).toJson());
-    }, this.actionFailed(ChatAction.ApprovePlan, message.id, message.conversationId));
+    }, this.actionFailed(ChatAction.ApprovePlan, message.id, message.chatId));
   }
 
   public async findChats(query: string): Promise<ChatFindResult> {
@@ -1504,22 +1516,22 @@ export class ChatStoreService {
   }
 
   public async searchMessages(query: string): Promise<MessageSearchResult> {
-    const params = new ConversationSearchParams(query, Resources.searchLimit);
+    const params = new ChatSearchParams(query, Resources.searchLimit);
     const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson()));
     const hits = found.hits.filter(t => !this.deletedIds.has(t.chatId));
     return new MessageSearchResult(hits, found.total - (found.hits.length - hits.length), found.capped);
   }
 
   public async rewind(target: Message, restoreFiles: boolean,
-    report: (message: string) => void = this.actionFailed(ChatAction.Rewind, target.id, target.conversationId)): Promise<ConversationRewindResult | null> {
-    const conversationId = target.conversationId;
+    report: (message: string) => void = this.actionFailed(ChatAction.Rewind, target.id, target.chatId)): Promise<ChatRewindResult | null> {
+    const conversationId = target.chatId;
     const fromSequence = this.messageIndexes.get(conversationId)?.find(target.id)?.sequence ?? target.sequence;
-    let result: ConversationRewindResult | null = null;
+    let result: ChatRewindResult | null = null;
     await this.perform(async () => {
-      const params = new ConversationRewindParams(conversationId, target.id, restoreFiles);
-      result = ConversationRewindResult.fromJson(await this.request(MethodName.ConversationRewind, params.toJson()));
-      this.storeConversation(result.conversation);
-      this.applyRewound(new ConversationRewoundPayload(conversationId, fromSequence));
+      const params = new ChatRewindParams(conversationId, target.id, restoreFiles);
+      result = ChatRewindResult.fromJson(await this.request(MethodName.ChatRewind, params.toJson()));
+      this.storeConversation(result.chat);
+      this.applyRewound(new ChatRewoundPayload(conversationId, fromSequence));
       const removed = new Set(result.removedMessageIds);
       this.approvalsSignal.update(t => t.filter(u => !removed.has(u.messageId)));
       if (!Object.isNull(result.restoreRefusal))
@@ -1530,7 +1542,7 @@ export class ChatStoreService {
   }
 
   public async readWholeFolderReason(target: Message): Promise<string | null> {
-    const params = new ConversationRewindParams(target.conversationId, target.id, true);
+    const params = new ChatRewindParams(target.chatId, target.id, true);
     try {
       return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson())).wholeFolderReason;
     }
@@ -1549,7 +1561,7 @@ export class ChatStoreService {
   }
 
   public isCancelling(messageId: string): boolean {
-    const conversationId = this.workingSignal().get(messageId)?.conversationId;
+    const conversationId = this.workingSignal().get(messageId)?.chatId;
     return this.cancellingSignal().has(messageId) || (!Object.isUndefined(conversationId) && this.isStopping(conversationId));
   }
 
@@ -1588,7 +1600,7 @@ export class ChatStoreService {
     this.stoppingSignal.update(t => new Set([...t, conversationId]));
     try {
       return await this.perform(() => ChatStoreService.unlessRefused(async () => {
-        const replies = ChatStoreService.readArray(await this.request(MethodName.ConversationCancel, new ConversationIdParams(conversationId).toJson()),
+        const replies = ChatStoreService.readArray(await this.request(MethodName.ChatCancel, new ChatIdParams(conversationId).toJson()),
           Message.fromJson);
         for (const reply of replies) {
           this.trackWorking(reply);
@@ -1801,6 +1813,49 @@ export class ChatStoreService {
   public async setSharedMcpTeammate(serverId: string, teammateId: string, setting: SharedMcpSetting, report: (message: string) => void): Promise<boolean> {
     return this.perform(async () => {
       await this.request(MethodName.SharedMcpTeammateSet, new SharedMcpTeammateSetParams(serverId, teammateId, setting).toJson());
+    }, report);
+  }
+
+  public async listApiKeys(): Promise<readonly ApiKey[]> {
+    const keys = ChatStoreService.readArray(await this.request(MethodName.ApiKeyList, null), ApiKey.fromJson);
+    this.apiKeysSignal.set(keys);
+    return keys;
+  }
+
+  public async createApiKey(vendor: ApiKeyVendor, label: string, value: string, report: (message: string) => void): Promise<boolean> {
+    const reference = `${Resources.apiKeyReferencePrefix}${crypto.randomUUID().replaceAll("-", String.empty)}`;
+    return this.perform(async () => {
+      await this.context.secrets.saveAsync(reference, value);
+      let created: ApiKey;
+      try {
+        created = ApiKey.fromJson(await this.request(MethodName.ApiKeyCreate, new ApiKeyCreateParams(vendor, label, reference).toJson()));
+      }
+      catch (error) {
+        await this.context.secrets.removeAsync(reference).catch((cleanup: unknown) => ChatStoreService.rethrowUnlessRequest(cleanup));
+        throw error;
+      }
+      this.apiKeysSignal.update(t => ChatStoreService.upsert(t ?? [], created));
+    }, report);
+  }
+
+  public async renameApiKey(apiKeyId: string, label: string, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      const renamed = ApiKey.fromJson(await this.request(MethodName.ApiKeyRename, new ApiKeyRenameParams(apiKeyId, label).toJson()));
+      this.apiKeysSignal.update(t => ChatStoreService.upsert(t ?? [], renamed));
+    }, report);
+  }
+
+  public async removeApiKey(apiKeyId: string, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      await this.request(MethodName.ApiKeyRemove, new ApiKeyIdParams(apiKeyId).toJson());
+      this.apiKeysSignal.update(t => Object.isNull(t) ? t : t.filter(u => u.id !== apiKeyId));
+    }, report);
+  }
+
+  public async setProviderApiKey(providerId: string, apiKeyId: string | null, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      const provider = Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, new ProviderApiKeySetParams(providerId, apiKeyId).toJson()));
+      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
     }, report);
   }
 
@@ -2129,7 +2184,7 @@ export class ChatStoreService {
     let exists = true;
     const isAsked = await this.attempt(async () => {
       try {
-        await this.request(MethodName.ConversationListMembers, new ConversationIdParams(conversationId).toJson());
+        await this.request(MethodName.ChatListMembers, new ChatIdParams(conversationId).toJson());
       }
       catch (error) {
         if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, conversationId))
@@ -2145,9 +2200,9 @@ export class ChatStoreService {
 
   private async loadPositions(): Promise<void> {
     try {
-      for (const stored of ChatStoreService.readArray(await this.request(MethodName.ReadingPositionList, null), ConversationPosition.fromJson))
-        if (!this.positions.has(stored.conversationId))
-          this.positions.set(stored.conversationId, new ReadingPosition(stored.messageId, stored.sequence, stored.distance));
+      for (const stored of ChatStoreService.readArray(await this.request(MethodName.ReadingPositionList, null), ChatPosition.fromJson))
+        if (!this.positions.has(stored.chatId))
+          this.positions.set(stored.chatId, new ReadingPosition(stored.messageId, stored.sequence, stored.distance));
     }
     catch (error) {
       ChatStoreService.rethrowUnlessRead(error);
@@ -2157,19 +2212,19 @@ export class ChatStoreService {
   private async writePositions(): Promise<void> {
     const ids = [...this.unsavedPositions];
     const dropped = ChatStoreService.where(this.droppedPositions, (_, id) => !this.unsavedPositions.has(id));
-    const droppedPositions: ConversationPosition[] = [];
-    dropped.forEach((position, id) => droppedPositions.push(new ConversationPosition(id, position.messageId, position.sequence, position.distance)));
+    const droppedPositions: ChatPosition[] = [];
+    dropped.forEach((position, id) => droppedPositions.push(new ChatPosition(id, position.messageId, position.sequence, position.distance)));
     this.unsavedPositions.clear();
     this.droppedPositions.clear();
     this.forgottenPositions.clear();
-    const positions: ConversationPosition[] = [];
+    const positions: ChatPosition[] = [];
     const cleared: string[] = [];
     for (const id of ids) {
       const position = this.positions.get(id);
       if (Object.isUndefined(position) || position.isFollowing)
         cleared.push(id);
       else
-        positions.push(new ConversationPosition(id, position.messageId, position.sequence, position.distance));
+        positions.push(new ChatPosition(id, position.messageId, position.sequence, position.distance));
     }
     try {
       await this.request(MethodName.ReadingPositionSave, new ReadingPositionSaveParams(positions, cleared, droppedPositions).toJson());
@@ -2240,9 +2295,9 @@ export class ChatStoreService {
         const message = this.withHeldDetails(Message.fromJson(event.payload));
         this.captureEvent(event, JSON.stringify([EventName.MessageUpdated, message.id]));
         if (event.name === EventName.MessageCreated && message.author === MessageAuthor.User)
-          this.dismissUnsent(t => t === message.conversationId);
-        if (event.name === EventName.MessageCreated && this.conversationsInViewSignal().includes(message.conversationId))
-          this.arrivedMessages.set(message.id, message.conversationId);
+          this.dismissUnsent(t => t === message.chatId);
+        if (event.name === EventName.MessageCreated && this.conversationsInViewSignal().includes(message.chatId))
+          this.arrivedMessages.set(message.id, message.chatId);
         this.trackWorking(message);
         this.upsertMessage(message);
         this.chatContextsSignal.update(t => ChatContext.merge(t, ChatContext.ofMessage(message)));
@@ -2324,6 +2379,11 @@ export class ChatStoreService {
         this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
         break;
       }
+      case EventName.ApiKeysChanged: {
+        if (!Object.isNull(this.apiKeysSignal()))
+          void this.listApiKeys().catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
+        break;
+      }
       case EventName.ProviderSignInsChanged: {
         const signIns = ProviderSignIns.fromJson(event.payload);
         this.captureEvent(event, JSON.stringify([EventName.ProviderSignInsChanged]));
@@ -2350,9 +2410,9 @@ export class ChatStoreService {
         }
         break;
       }
-      case EventName.ConversationRewound:
-        this.captureEvent(event, JSON.stringify([EventName.ConversationRewound, event.payload]));
-        this.applyRewound(ConversationRewoundPayload.fromJson(event.payload));
+      case EventName.ChatRewound:
+        this.captureEvent(event, JSON.stringify([EventName.ChatRewound, event.payload]));
+        this.applyRewound(ChatRewoundPayload.fromJson(event.payload));
         break;
       case EventName.ProjectFolderChanged: {
         const change = ProjectFolderChange.fromJson(event.payload);
@@ -2366,9 +2426,9 @@ export class ChatStoreService {
         ChatStoreService.mark(this.missingAttachedFoldersSignal, change.folder, change.folderMissing);
         break;
       }
-      case EventName.ConversationDeleted: {
-        const conversationId = ConversationIdParams.fromJson(event.payload).conversationId;
-        this.captureEvent(event, JSON.stringify([EventName.ConversationDeleted, conversationId]));
+      case EventName.ChatDeleted: {
+        const conversationId = ChatIdParams.fromJson(event.payload).chatId;
+        this.captureEvent(event, JSON.stringify([EventName.ChatDeleted, conversationId]));
         this.applyDeleted(conversationId);
         break;
       }
@@ -2493,13 +2553,13 @@ export class ChatStoreService {
     const generation = this.selectionGeneration;
     const ticket = ++this.membersGeneration;
     this.membersTickets.set(conversationId, ticket);
-    const result = await this.request(MethodName.ConversationListMembers, new ConversationIdParams(conversationId).toJson());
+    const result = await this.request(MethodName.ChatListMembers, new ChatIdParams(conversationId).toJson());
     const isSetAside = conversationId === this.setAsideConversationIdSignal();
     if (this.disposed || ticket !== this.membersTickets.get(conversationId)
       || (!isSetAside && (generation !== this.selectionGeneration || conversationId !== this.requestedConversationId)))
       return;
-    const loaded = ChatStoreService.readArray(result, ConversationMember.fromJson);
-    this.membersSignal.update(t => [...t.filter(u => u.conversationId !== conversationId && this.holdsMembers(u.conversationId)), ...loaded]);
+    const loaded = ChatStoreService.readArray(result, ChatMember.fromJson);
+    this.membersSignal.update(t => [...t.filter(u => u.chatId !== conversationId && this.holdsMembers(u.chatId)), ...loaded]);
     this.membersLoadedSignal.update(t => new Set([...t].filter(u => this.holdsMembers(u)).concat(conversationId)));
   }
 
@@ -2508,8 +2568,8 @@ export class ChatStoreService {
   }
 
   private async loadConversations(projectId: string): Promise<void> {
-    const listed = await this.request(MethodName.ConversationList, new ConversationListParams(projectId).toJson());
-    const conversations = ChatStoreService.readArray(listed, Conversation.fromJson);
+    const listed = await this.request(MethodName.ChatList, new ChatListParams(projectId).toJson());
+    const conversations = ChatStoreService.readArray(listed, Chat.fromJson);
     this.conversationsByProjectSignal.update(t => new Map(t).set(projectId, conversations));
   }
 
@@ -2593,10 +2653,10 @@ export class ChatStoreService {
       const listings = ChatStoreService.readArray(listed, ProjectListing.fromJson);
       const attached = ChatStoreService.readArray(listedAttached, AttachedFolderState.fromJson);
       const projects = listings.map(t => t.project);
-      const conversations = new Map<string | null, readonly Conversation[]>();
+      const conversations = new Map<string | null, readonly Chat[]>();
       await Promise.all([...projects.map(t => t.id), null].map(async t => {
-        const listed = await this.request(MethodName.ConversationList, new ConversationListParams(t).toJson());
-        conversations.set(t, ChatStoreService.readArray(listed, Conversation.fromJson).filter(u => u.projectId === t));
+        const listed = await this.request(MethodName.ChatList, new ChatListParams(t).toJson());
+        conversations.set(t, ChatStoreService.readArray(listed, Chat.fromJson).filter(u => u.projectId === t));
       }));
       const open = ChatStoreService.readArray(await this.request(MethodName.MessageListOpen, null), Message.fromJson);
       const approvals = await this.readApprovals(MethodName.ApprovalListPending, t => new ApprovalPendingParams(t).toJson(), []);
@@ -2791,7 +2851,7 @@ export class ChatStoreService {
         if (Object.isNull(value))
           return;
         const preview = ReplySummary.fromJson(value).preview;
-        this.learnChats(new Map<string, string>().set(messageId, preview.conversationId));
+        this.learnChats(new Map<string, string>().set(messageId, preview.chatId));
         this.learnTeammates([preview]);
       }, (error: unknown) => ChatStoreService.rethrowUnlessRead(error))
       .finally(() => this.resolvingChats.delete(messageId));
@@ -2818,10 +2878,10 @@ export class ChatStoreService {
   }
 
   private setWorking(working: ReadonlyMap<string, Message>): void {
-    this.learnChats(ChatStoreService.mapped([...working.values()], t => t.id, t => t.conversationId));
+    this.learnChats(ChatStoreService.mapped([...working.values()], t => t.id, t => t.chatId));
     this.learnTeammates([...working.values()]);
     this.workingSignal.set(working);
-    const conversationIds = new Set([...working.values()].map(t => t.conversationId));
+    const conversationIds = new Set([...working.values()].map(t => t.chatId));
     this.workingTabs.forEach((clear, conversationId) => {
       if (conversationIds.has(conversationId))
         return;
@@ -2864,7 +2924,7 @@ export class ChatStoreService {
     this.watchSubscriptions = [];
   }
 
-  private storeConversation(conversation: Conversation): void {
+  private storeConversation(conversation: Chat): void {
     this.conversationsByProjectSignal.update(t => {
       const next = new Map(t);
       next.forEach((listed, projectId) => {
@@ -2878,7 +2938,7 @@ export class ChatStoreService {
       this.selectedProjectIdSignal.set(conversation.projectId);
   }
 
-  private findConversation(conversationId: string | null): Conversation | null {
+  private findConversation(conversationId: string | null): Chat | null {
     if (Object.isNull(conversationId))
       return null;
     for (const conversations of this.conversationsByProjectSignal().values()) {
@@ -3068,35 +3128,35 @@ export class ChatStoreService {
 
   private async readRestAsync(message: Message): Promise<Message> {
     let details = message.details;
-    let after = ChatStoreService.contiguousEndOf(details);
-    for (let read = message; read.hasLaterDetails;) {
-      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, after).toJson());
+    let before = ChatStoreService.contiguousStartOf(details);
+    for (let read = message; read.hasEarlierDetails;) {
+      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, before).toJson());
       if (Object.isNull(value))
         break;
       read = Message.fromJson(value);
       details = ChatStoreService.mergedDetails(read.details, details);
-      const last = read.details.at(-1);
-      after = Object.isUndefined(last) ? after : last.sequence;
+      const first = read.details.at(0);
+      before = Object.isUndefined(first) ? before : first.sequence;
     }
     return message.withDetails(details);
   }
 
   private withHeldDetails(message: Message): Message {
-    const held = message.hasLaterDetails ? this.heldMessage(message) : null;
+    const held = message.hasEarlierDetails ? this.heldMessage(message) : null;
     return Object.isNull(held) ? message : message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true);
   }
 
   private heldMessage(message: Message): Message | null {
-    return this.windowOf(message.conversationId)?.history()?.find(message.id) ?? this.workingSignal().get(message.id) ?? null;
+    return this.windowOf(message.chatId)?.history()?.find(message.id) ?? this.workingSignal().get(message.id) ?? null;
   }
 
   private completeRests(messages: readonly Message[]): void {
-    for (const message of messages.filter(t => t.hasLaterDetails))
+    for (const message of messages.filter(t => t.hasEarlierDetails))
       this.readRestLater(message, message);
   }
 
   private completeLater(message: Message): void {
-    const start = message.hasLaterDetails ? this.heldMessage(message) : null;
+    const start = message.hasEarlierDetails ? this.heldMessage(message) : null;
     if (!Object.isNull(start))
       this.readRestLater(message, start);
   }
@@ -3110,7 +3170,7 @@ export class ChatStoreService {
     void this.readRestAsync(start)
       .then(read => {
         const held = this.heldMessage(read);
-        if (Object.isNull(held) || !held.hasLaterDetails)
+        if (Object.isNull(held) || !held.hasEarlierDetails)
           return;
         const whole = held.withDetails(ChatStoreService.mergedDetails(read.details, held.details), this.recompletingMessages.has(message.id));
         this.trackWorking(whole);
@@ -3170,12 +3230,12 @@ export class ChatStoreService {
   }
 
   private upsertMessage(message: Message): void {
-    const window = this.windowOf(message.conversationId);
+    const window = this.windowOf(message.chatId);
     const history = window?.history() ?? null;
     if (Object.isNull(window) || Object.isNull(history))
       return;
 
-    const index = this.indexFor(message.conversationId);
+    const index = this.indexFor(message.chatId);
     if (message.sequence === (index.entries.at(-1)?.sequence ?? -1) + 1) {
       index.rememberMessage(message);
       window.index.set(index.entries);
@@ -3195,7 +3255,7 @@ export class ChatStoreService {
     this.forgetContexts(conversationId);
     const chats = this.replyChatsSignal();
     this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending || chats.get(u.messageId) !== conversationId));
-    this.steersSignal.update(t => t.filter(u => u.conversationId !== conversationId));
+    this.steersSignal.update(t => t.filter(u => u.chatId !== conversationId));
     this.conversationsByProjectSignal.update(t => {
       const next = new Map(t);
       t.forEach((conversations, projectId) => next.set(projectId, conversations.filter(u => u.id !== conversationId)));
@@ -3214,7 +3274,7 @@ export class ChatStoreService {
 
   private async confirmDropped(conversationId: string): Promise<void> {
     try {
-      await this.request(MethodName.ConversationListMembers, new ConversationIdParams(conversationId).toJson());
+      await this.request(MethodName.ChatListMembers, new ChatIdParams(conversationId).toJson());
     }
     catch (error) {
       if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, conversationId))
@@ -3232,20 +3292,20 @@ export class ChatStoreService {
     this.context.forgetDocument(Resources.conversationDocumentName, conversationId);
   }
 
-  private applyRewound(payload: ConversationRewoundPayload): void {
-    this.forgetContexts(payload.conversationId);
-    this.steersSignal.update(t => t.filter(u => u.conversationId !== payload.conversationId || u.sequence < payload.fromSequence));
-    this.linkedFolders.delete(payload.conversationId);
-    const index = this.messageIndexes.get(payload.conversationId);
+  private applyRewound(payload: ChatRewoundPayload): void {
+    this.forgetContexts(payload.chatId);
+    this.steersSignal.update(t => t.filter(u => u.chatId !== payload.chatId || u.sequence < payload.fromSequence));
+    this.linkedFolders.delete(payload.chatId);
+    const index = this.messageIndexes.get(payload.chatId);
     index?.removeFrom(payload.fromSequence);
-    const position = this.positions.get(payload.conversationId);
+    const position = this.positions.get(payload.chatId);
     if (!Object.isUndefined(position) && position.sequence >= payload.fromSequence) {
-      this.positions.delete(payload.conversationId);
-      this.unsavedPositions.delete(payload.conversationId);
-      this.droppedPositions.delete(payload.conversationId);
-      this.forgottenPositions.add(payload.conversationId);
+      this.positions.delete(payload.chatId);
+      this.unsavedPositions.delete(payload.chatId);
+      this.droppedPositions.delete(payload.chatId);
+      this.forgottenPositions.add(payload.chatId);
     }
-    const window = this.windowOf(payload.conversationId);
+    const window = this.windowOf(payload.chatId);
     if (Object.isNull(window))
       return;
     window.index.set(index?.entries ?? []);
@@ -3709,7 +3769,7 @@ export class ChatStoreService {
     return grouped;
   }
 
-  private static newestFirst<T extends Conversation>(conversations: readonly T[]): readonly T[] {
+  private static newestFirst<T extends Chat>(conversations: readonly T[]): readonly T[] {
     return conversations.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
@@ -3720,24 +3780,24 @@ export class ChatStoreService {
     return [...byId.values()].toSorted((a, b) => a.sequence - b.sequence);
   }
 
-  private static mergedDetails(older: readonly MessageDetail[], newer: readonly MessageDetail[]): readonly MessageDetail[] {
-    const kept = new Set(newer.map(t => t.sequence));
-    return [...older.filter(t => !kept.has(t.sequence)), ...newer].toSorted((a, b) => a.sequence - b.sequence);
-  }
-
-  private static contiguousEndOf(details: readonly MessageDetail[]): number | null {
-    let end: number | null = null;
-    for (const detail of details) {
-      if (!Object.isNull(end) && detail.sequence !== end + 1)
-        break;
-      end = detail.sequence;
-    }
-    return end;
-  }
-
   private static withAppliedDetail(message: Message, detail: MessageDetail): Message {
     return message.withDetails(message.details.filter(t => t.sequence !== detail.sequence).concat(detail).toSorted((a, b) => a.sequence - b.sequence),
-      message.hasLaterDetails);
+      message.hasEarlierDetails);
+  }
+
+  private static mergedDetails(older: readonly MessageDetail[], newer: readonly MessageDetail[]): readonly MessageDetail[] {
+    const held = new Set(newer.map(t => t.sequence));
+    return [...older.filter(t => !held.has(t.sequence)), ...newer].toSorted((a, b) => a.sequence - b.sequence);
+  }
+
+  private static contiguousStartOf(details: readonly MessageDetail[]): number | null {
+    let start: number | null = null;
+    for (const detail of details.toReversed()) {
+      if (!Object.isNull(start) && detail.sequence !== start - 1)
+        break;
+      start = detail.sequence;
+    }
+    return start;
   }
 
   private static planReadKey(kind: string, providerId: string | null): string {

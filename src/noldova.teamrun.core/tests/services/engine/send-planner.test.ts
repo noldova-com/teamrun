@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, SignInCheck, TeammateCommand, TurnOutcome } from "@noldova/teamrun.core";
-import { AuthStatus, type Conversation, ConversationIdParams, ConversationMemberParams, ConversationResponder, ConversationResponderParams, DefaultTeammate,
+import { AuthStatus, type Chat, ChatIdParams, ChatMemberParams, ChatResponder, ChatResponderParams, DefaultTeammate,
   DefaultTeammateSetParams, DetailKind, ErrorCode, EventName, Harness, MentionToken, Message, MessageAuthor, MessageIdParams, MessageListParams,
   MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, Provenance, ProviderCreateParams,
   ProviderEnabledParams, ProviderIdParams,
@@ -27,8 +27,8 @@ export class SendPlannerTests {
   public async sendsAsTheTeammateWhoseRunningTurnGaveTheTokenAndStartsTheTargetChatsTeammate(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, () => Promise.resolve(new TeammateCommand("acme teamrun", { PATH: "/command" })));
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project, "Release plan");
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
@@ -45,7 +45,7 @@ export class SendPlannerTests {
     Assert.isNull(asked.sent.sender);
     const sent = (await host.messages.findAsync(result.sent.id))!;
     Assert.areEqual(MessageAuthor.User, sent.author);
-    Assert.areEqual([first.id, alice!.id, "Alice"].join(","), [sent.sender?.conversationId, sent.sender?.teammateId, sent.sender?.name].join(","));
+    Assert.areEqual([first.id, alice!.id, "Alice"].join(","), [sent.sender?.chatId, sent.sender?.teammateId, sent.sender?.name].join(","));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(result.replies[0]!.id))!.status);
     Assert.areEqual(bob!.id, result.replies[0]!.teammateId);
     Assert.isTrue(host.adapter.requests[1]!.prompt.endsWith(`From @Alice in chat "Release plan" (${first.id}): @Bob what changed?`));
@@ -56,15 +56,15 @@ export class SendPlannerTests {
     Assert.areNotEqual(tokens[0], tokens[1]);
     Assert.areEqual(Resources.formatTeammateInstructions("Bob's role", "acme teamrun", false, null, host.adapter.requests.at(1)?.scratchDirectory ?? null), host.adapter.requests.at(1)?.instructions);
     Assert.isTrue(host.listener.events.some(t => t.name === EventName.MessageCreated && Message.fromJson(t.payload).sender?.teammateId === alice!.id));
-    Assert.isNotNull(await host.conversations.findMemberAsync(new ConversationMemberParams(second.id, bob!.id)));
+    Assert.isNotNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, bob!.id)));
   }
 
   @TestMethod
   public async readsATeammatesSendByTheQuoteRuleSoAQuotedNameStartsNoOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob, opus] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Opus");
     const text = "In her \"@Opus hi\" chat, @Bob what changed?";
     const crossed: Promise<MessageSendResult>[] = [];
@@ -86,17 +86,17 @@ export class SendPlannerTests {
     Assert.areEqual(ErrorCode.Conflict, (refusals[0] as ServiceException).info.name);
     Assert.areEqual(bob!.id, (await host.messages.findAsync(result.sent.id))!.mentions.map(t => t.teammateId).join(","));
     Assert.areEqual(bob!.id, result.replies.map(t => t.teammateId).join(","));
-    Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(second.id, opus!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, opus!.id)));
   }
 
   @TestMethod
   public async neverStartsTheTeammateASendNamesAsItsSenderOrGivesAsItsResponderAndLetsTheGivenResponderAnswerWhenNoOneElseIsNamed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob, carol] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
-    await host.conversations.addMemberAsync(new ConversationMemberParams(second.id, carol!.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(second.id, carol!.id));
     const results: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length !== 1)
@@ -122,7 +122,7 @@ export class SendPlannerTests {
     Assert.isNotNull(await host.messages.findAsync(alone!.sent.id));
     Assert.areEqual(0, itself!.replies.length);
     Assert.isNotNull(await host.messages.findAsync(itself!.sent.id));
-    Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(second.id, alice!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice!.id)));
     Assert.isFalse((await SendPlannerTests.chatAsync(host, second.id)).some(t => t.teammateId === alice!.id));
   }
 
@@ -130,17 +130,17 @@ export class SendPlannerTests {
   public async answersATeammatesSendNamingNoOneByTheTeammateOrDefaultTeammateTheTargetChatChoseAndPostsItForNoOneOtherwise(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
     const [alice, bob, carol, dave] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol", "Dave");
     const spare = await host.createProviderAsync("fake", "Spare");
     const lost = await host.createProviderAsync("fake", "Lost");
     const off = await host.createProviderAsync("fake", "Off");
-    const chat = async (members: readonly Teammate[], chosen: Teammate | ConversationResponder | null): Promise<string> => {
-      const target = await host.createConversationAsync(project);
+    const chat = async (members: readonly Teammate[], chosen: Teammate | ChatResponder | null): Promise<string> => {
+      const target = await host.createChatAsync(project);
       for (const member of members)
-        await host.conversations.addMemberAsync(new ConversationMemberParams(target.id, member.id));
-      const responder = Object.isNull(chosen) || chosen instanceof ConversationResponder ? chosen : new ConversationResponder(chosen.id);
-      await host.conversations.setResponderAsync(new ConversationResponderParams(target.id, responder));
+        await host.chats.addMemberAsync(new ChatMemberParams(target.id, member.id));
+      const responder = Object.isNull(chosen) || chosen instanceof ChatResponder ? chosen : new ChatResponder(chosen.id);
+      await host.chats.setResponderAsync(new ChatResponderParams(target.id, responder));
       return target.id;
     };
     const chosenBob = await chat([bob!, carol!], bob!);
@@ -149,11 +149,11 @@ export class SendPlannerTests {
     const chosenOutside = await chat([bob!], carol!);
     const unchosen = await chat([bob!], null);
     const overridden = await chat([bob!, carol!], bob!);
-    const chosenDefault = await chat([], new ConversationResponder(null, new RequestedSettings("fake", "m2", "high"), spare.id));
-    const chosenUnknown = await chat([], new ConversationResponder(null, new RequestedSettings("missing", null, null)));
-    const chosenProviderGone = await chat([], new ConversationResponder(null, new RequestedSettings("fake", null, null), lost.id));
-    const chosenNoProvider = await chat([], new ConversationResponder(null, new RequestedSettings("fake", null, null)));
-    const chosenProviderDisabled = await chat([], new ConversationResponder(null, new RequestedSettings("fake", null, null), off.id));
+    const chosenDefault = await chat([], new ChatResponder(null, new RequestedSettings("fake", "m2", "high"), spare.id));
+    const chosenUnknown = await chat([], new ChatResponder(null, new RequestedSettings("missing", null, null)));
+    const chosenProviderGone = await chat([], new ChatResponder(null, new RequestedSettings("fake", null, null), lost.id));
+    const chosenNoProvider = await chat([], new ChatResponder(null, new RequestedSettings("fake", null, null)));
+    const chosenProviderDisabled = await chat([], new ChatResponder(null, new RequestedSettings("fake", null, null), off.id));
     await host.providers.setEnabledAsync(new ProviderEnabledParams(off.id, false));
     await host.teammates.deleteAsync(new TeammateIdParams(dave!.id));
     await host.providers.deleteAsync(new ProviderIdParams(lost.id));
@@ -177,7 +177,7 @@ export class SendPlannerTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual([bob!.id, "", "", "", "", "default", "", "", "", "", carol!.id, bob!.id].join(","), answered.join(","));
-    Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(chosenOutside, carol!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(chosenOutside, carol!.id)));
     const fallback = (await host.messages.findAsync(sent[5]!.replies[0]!.id))!.provenance!;
     Assert.areEqual(`fake m2 high ${spare.id}`, `${fallback.requested.kind} ${fallback.requested.model} ${fallback.requested.effort} ${fallback.providerId}`);
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(sent[5]!.replies[0]!.id))!.status);
@@ -186,10 +186,10 @@ export class SendPlannerTests {
   @TestMethod
   public async givesTheDefaultTeammateTheNoteAndATokenThatItsTurnsEndRevokes(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, () => Promise.resolve(new TeammateCommand("acme teamrun", { PATH: "/command" })));
-    const conversation = await host.createConversationAsync(await host.openProjectAsync());
-    const target = await host.createConversationAsync(await host.openProjectAsync());
+    const chat = await host.createChatAsync(await host.openProjectAsync());
+    const target = await host.createChatAsync(await host.openProjectAsync());
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const ended = await Assert.throwsAsync(() => host.engine.sendAsync(SendPlannerTests.from(host, target.id, "Hi", [])), ServiceException);
 
@@ -204,10 +204,10 @@ export class SendPlannerTests {
   public async answersADefaultTeammatesSendNamingNoOneByTheOtherChatsChosenDefaultTeammateWithThatChatsSettingsAndProvider(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project, "Release plan");
-    const second = await host.createConversationAsync(project, "Fixes");
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
     const provider = await host.createProviderAsync("fake", "Fixes");
-    await host.conversations.setResponderAsync(new ConversationResponderParams(second.id, new ConversationResponder(null, new RequestedSettings("fake", "m2", "high"), provider.id)));
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(null, new RequestedSettings("fake", "m2", "high"), provider.id)));
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 1)
@@ -222,10 +222,10 @@ export class SendPlannerTests {
     await host.engine.waitForIdle();
 
     const sender = (await host.messages.findAsync(asked!.sent.id))!.sender;
-    Assert.areEqual([first.id, "null", "Fake provider · fake"].join(","), [sender?.conversationId, String(sender?.teammateId), sender?.name].join(","));
+    Assert.areEqual([first.id, "null", "Fake provider · fake"].join(","), [sender?.chatId, String(sender?.teammateId), sender?.name].join(","));
     Assert.areEqual(1, asked!.replies.length);
     const reply = (await host.messages.findAsync(asked!.replies[0]!.id))!;
-    Assert.areEqual(`${second.id} null fake m2 high ${provider.id}`, [reply.conversationId, String(reply.teammateId), reply.provenance?.requested.kind,
+    Assert.areEqual(`${second.id} null fake m2 high ${provider.id}`, [reply.chatId, String(reply.teammateId), reply.provenance?.requested.kind,
       reply.provenance?.requested.model, reply.provenance?.requested.effort, reply.provenance?.providerId].join(" "));
     Assert.areEqual(MessageStatus.Completed, reply.status);
     Assert.isTrue(host.adapter.requests[1]?.prompt.endsWith(`From the default teammate (Fake provider · fake) in chat "Release plan" (${first.id}): What changed?`) === true);
@@ -235,7 +235,7 @@ export class SendPlannerTests {
   public async namesEachDefaultTeammatesSendByItsProviderAsTheWindowNamesItsRepliesAndByTheKindForAGoneOrOwnNamedProviderOrOneTooLong(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const inbox = await host.createConversationAsync(project, "Inbox");
+    const inbox = await host.createChatAsync(project, "Inbox");
     const gone = await host.createProviderAsync("fake", "Gone");
     const providers = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Personal"),
       await host.createProviderAsync("fake", "Fake provider"),
@@ -252,7 +252,7 @@ export class SendPlannerTests {
     };
 
     for (const [index, providerId] of runs.entries()) {
-      const chat = await host.createConversationAsync(project, `Chat ${index}`);
+      const chat = await host.createChatAsync(project, `Chat ${index}`);
       await host.engine.sendAsync(new MessageSendParams(chat.id, "Tell the inbox", new RequestedSettings("fake", null, null), providerId));
       await host.engine.waitForIdle();
     }
@@ -267,11 +267,11 @@ export class SendPlannerTests {
   public async sendsAsTheChatsDefaultTeammateUnderItsProvidersNameAndTheAnswerReachesItsChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project, "Release plan");
-    const second = await host.createConversationAsync(project, "Fixes");
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
     const [bob] = await SendPlannerTests.teamAsync(host, "Bob");
     const provider = await host.createProviderAsync("fake", "Home");
-    await host.conversations.setResponderAsync(new ConversationResponderParams(first.id, new ConversationResponder(null, new RequestedSettings("fake", "m3", null), provider.id)));
+    await host.chats.setResponderAsync(new ChatResponderParams(first.id, new ChatResponder(null, new RequestedSettings("fake", "m3", null), provider.id)));
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 1) {
@@ -291,7 +291,7 @@ export class SendPlannerTests {
     await host.engine.waitForIdle();
 
     const sent = (await host.messages.findAsync(asked!.sent.id))!;
-    Assert.areEqual([first.id, "null", "Fake provider · fake"].join(","), [sent.sender?.conversationId, String(sent.sender?.teammateId), sent.sender?.name].join(","));
+    Assert.areEqual([first.id, "null", "Fake provider · fake"].join(","), [sent.sender?.chatId, String(sent.sender?.teammateId), sent.sender?.name].join(","));
     Assert.isTrue(host.adapter.requests[1]?.prompt.endsWith(`From the default teammate (Fake provider · fake) in chat "Release plan" (${first.id}): @Bob what changed?`) === true);
     Assert.areEqual(0, own!.replies.length);
     Assert.areEqual(bob!.id, (await host.messages.findAsync(answer!.sent.id))!.sender?.teammateId);
@@ -303,13 +303,13 @@ export class SendPlannerTests {
   @TestMethod
   public async givesATeammateOnlyItsRoleThePlanToolLineAndTokenWhenTheAppHasNoCommandForIt(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, () => Promise.resolve(null));
-    const conversation = await host.createConversationAsync(await host.openProjectAsync());
+    const chat = await host.createChatAsync(await host.openProjectAsync());
     const [alice] = await SendPlannerTests.teamAsync(host, "Alice");
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice hi", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice hi", null, null, [], [alice!.id]));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(`Alice's role\n\n${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(conversation.id))}`,
+    Assert.areEqual(`Alice's role\n\n${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(chat.id))}`,
       host.adapter.requests.at(0)?.instructions);
     Assert.areEqual("TEAMRUN_SENDER_TOKEN", Object.keys(host.adapter.requests[0]!.environment).join(","));
   }
@@ -318,8 +318,8 @@ export class SendPlannerTests {
   public async listsAReplyAnotherChatsTeammateSendsBetweenTwoStopsInOnlyOneOfThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project, "Plans");
-    const second = await host.createConversationAsync(project, "Fixes");
+    const first = await host.createChatAsync(project, "Plans");
+    const second = await host.createChatAsync(project, "Fixes");
     const [bob, carol, dana] = await SendPlannerTests.teamAsync(host, "Bob", "Carol", "Dana");
     const bobHeld = Promise.withResolvers<void>();
     host.adapter.holdTurn = request => request === host.adapter.requests[0] ? bobHeld.promise : Promise.resolve();
@@ -328,7 +328,7 @@ export class SendPlannerTests {
     host.adapter.afterDetails = () => {
       if (host.adapter.requests.length === 2 && crossed.length === 0)
         crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Carol help Bob", [carol!])).then(t => {
-          stops.push(host.engine.cancelConversationAsync(new ConversationIdParams(second.id)));
+          stops.push(host.engine.cancelChatAsync(new ChatIdParams(second.id)));
           return t;
         }));
       return crossed[0];
@@ -336,7 +336,7 @@ export class SendPlannerTests {
 
     const started = await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob start", null, null, [], [bob!.id]));
     await host.adapter.requested(1);
-    stops.push(host.engine.cancelConversationAsync(new ConversationIdParams(second.id)));
+    stops.push(host.engine.cancelChatAsync(new ChatIdParams(second.id)));
     await host.engine.sendAsync(new MessageSendParams(first.id, "@Dana ask Carol", null, null, [], [dana!.id]));
     await host.until("the second Stop", () => stops.length === 2, host.runs());
     const carolReply = (await crossed[0]!).replies[0]!;
@@ -352,7 +352,7 @@ export class SendPlannerTests {
   public async queuesATeammatesMessageToItsBusyChatAfterTheRunningReplyAndStillRefusesThePersons(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const second = await host.createConversationAsync(project, "Fixes");
+    const second = await host.createChatAsync(project, "Fixes");
     const [bob, carol] = await SendPlannerTests.teamAsync(host, "Bob", "Carol");
     const providerId = (await host.providerOfAsync()).id;
     const crossed: Promise<MessageSendResult>[] = [];
@@ -387,8 +387,8 @@ export class SendPlannerTests {
   public async refusesAForgedTokenOrOneWhoseTurnEndedAndAMissingOrBusyChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     await host.messages.insertAsync(new Message("open", second.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, [],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", null));
@@ -418,9 +418,9 @@ export class SendPlannerTests {
   public async refusesATeammatesSendThatAsksForAnUnrestrictedModeAndSendsOneThatAsksForAnotherMode(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
-    const third = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
+    const third = await host.createChatAsync(project);
     const [alice] = await SendPlannerTests.teamAsync(host, "Alice");
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
@@ -430,8 +430,8 @@ export class SendPlannerTests {
       if (host.adapter.requests.length !== 1)
         return;
       const token = SenderEnvironment.read(host.adapter.requests[0]!.environment);
-      const asking = (conversationId: string, mode: string): MessageSendParams =>
-        new MessageSendParams(conversationId, "Check the build", new RequestedSettings("fake", null, null, null, mode), providerId, [], [], null, token);
+      const asking = (chatId: string, mode: string): MessageSendParams =>
+        new MessageSendParams(chatId, "Check the build", new RequestedSettings("fake", null, null, null, mode), providerId, [], [], null, token);
       during.push(Assert.throwsAsync(() => host.engine.sendAsync(asking(second.id, "bypass")), ServiceException));
       during.push(host.engine.sendAsync(asking(third.id, "default")));
       await Promise.allSettled(during);
@@ -452,18 +452,18 @@ export class SendPlannerTests {
   @TestMethod
   public async refusesAModeNoOneChoseWithNoTokenAndPassesTheChatsChosenModeTheDefaultTeammatesOrNone(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
-    const other = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
-    const asking = (conversationId: string, mode: string | null): MessageSendParams =>
-      new MessageSendParams(conversationId, "Check the build", new RequestedSettings("fake", null, null, null, mode), providerId);
+    const asking = (chatId: string, mode: string | null): MessageSendParams =>
+      new MessageSendParams(chatId, "Check the build", new RequestedSettings("fake", null, null, null, mode), providerId);
     const passes = (params: MessageSendParams): Promise<boolean> => host.engine.refuseRaisedModeAsync(params).then(() => true, () => false);
 
     const refused = await Assert.throwsAsync(() => host.engine.refuseRaisedModeAsync(asking(chat.id, "bypass")), ServiceException);
     const restricted = [await passes(asking(chat.id, "default")), await passes(asking(chat.id, null))];
-    await host.conversations.setResponderAsync(new ConversationResponderParams(chat.id, new ConversationResponder(null, new RequestedSettings("fake", null, null, null, "bypass"),
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "bypass"),
       providerId), true));
     const chosen = [await passes(asking(chat.id, "bypass")), await passes(asking(other.id, "bypass"))];
     await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("fake", null, null, null, "bypass"), providerId)));
@@ -479,12 +479,12 @@ export class SendPlannerTests {
   @TestMethod
   public async refusesAModeThatActsWithoutAskingWhenThePersonChoseOneThatAsks(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "acceptEdits", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const manual = new RequestedSettings("fake", null, null, null, "default");
-    await host.conversations.setResponderAsync(new ConversationResponderParams(chat.id, new ConversationResponder(null, manual, providerId), true));
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, manual, providerId), true));
     await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(manual, providerId)));
 
     const refused = await Assert.throwsAsync(() => host.engine.refuseRaisedModeAsync(
@@ -496,12 +496,12 @@ export class SendPlannerTests {
   @TestMethod
   public async refusesAnUnrestrictedModeTheChatsChosenOrTheDefaultTeammatesModeNamesOnlyUnderAnotherKind(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const elsewhere = new RequestedSettings("other", null, null, null, "bypass");
-    await host.conversations.setResponderAsync(new ConversationResponderParams(chat.id, new ConversationResponder(null, elsewhere, null), true));
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, elsewhere, null), true));
     await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(elsewhere, null)));
 
     const refused = await Assert.throwsAsync(() => host.engine.refuseRaisedModeAsync(
@@ -514,8 +514,8 @@ export class SendPlannerTests {
   public async runsATeammatesSendInANewGroupWhenTheChatsGroupEndsDuringItsModeCheck(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
@@ -549,8 +549,8 @@ export class SendPlannerTests {
   public async queuesATeammatesSecondSendBehindItsFirstWhenBothArriveDuringTheirModeChecks(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice] = await SendPlannerTests.teamAsync(host, "Alice");
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
@@ -586,7 +586,7 @@ export class SendPlannerTests {
   public async refusesTheTokenOfATurnThatFailedOrWasStopped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     const ended: ServiceException[] = [];
     const endTurn = async (end: () => Promise<unknown>): Promise<void> => {
@@ -619,8 +619,8 @@ export class SendPlannerTests {
   public async stopsALoopOfMessagesBetweenTwoChatsAtTheHandOffLimit(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => 2);
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
@@ -655,8 +655,8 @@ export class SendPlannerTests {
   public async letsAnUnlimitedLoopOfMessagesBetweenTwoChatsRunPastAHundredHandOffsAndStopsItAtTheTurnLimit(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => Number.POSITIVE_INFINITY, undefined, null, true, undefined, undefined, () => 102);
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
     Assert.isDefined(bob);
@@ -692,8 +692,8 @@ export class SendPlannerTests {
   public async startsNoOneInEitherChatWhenEachReplyNamesTheTeammateOfTheOtherChatInPassing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     host.adapter.turnTexts = [["I sent its teammate, @Bob, a message."], ["Done, as @Alice asked."]];
     const crossed: Promise<MessageSendResult>[] = [];
@@ -712,11 +712,11 @@ export class SendPlannerTests {
     const [, reported, ...firstRest] = await SendPlannerTests.chatAsync(host, first.id);
     Assert.areEqual(bob!.id, reported!.mentions.map(t => t.teammateId).join(","));
     Assert.areEqual(0, firstRest.length);
-    Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(first.id, bob!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(first.id, bob!.id)));
     const [, answered, ...secondRest] = await SendPlannerTests.chatAsync(host, second.id);
     Assert.areEqual(alice!.id, answered!.mentions.map(t => t.teammateId).join(","));
     Assert.areEqual(0, secondRest.length);
-    Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(second.id, alice!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice!.id)));
     Assert.isFalse([reported!, answered!].some(t => t.details.some(detail => detail.kind === DetailKind.Note)));
   }
 
@@ -724,8 +724,8 @@ export class SendPlannerTests {
   public async startsNoOneWhenAReplyAddressesTheTeammateItsTurnSentToOrTheTeammateWhoseMessageItAnswers(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     host.adapter.turnTexts = [["Sent.\n@Bob has the request now."], ["@Alice, done."]];
     const crossed: Promise<MessageSendResult>[] = [];
@@ -745,19 +745,19 @@ export class SendPlannerTests {
     Assert.areEqual(bob!.id, reported!.mentions.map(t => t.teammateId).join(","));
     Assert.areEqual(alice!.id, (await host.messages.findAsync((await crossed[0]!).sent.id))!.sender?.teammateId);
     Assert.areEqual(0, firstRest.length);
-    Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(first.id, bob!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(first.id, bob!.id)));
     const [, answered, ...secondRest] = await SendPlannerTests.chatAsync(host, second.id);
     Assert.areEqual(alice!.id, answered!.mentions.map(t => t.teammateId).join(","));
     Assert.areEqual(0, secondRest.length);
-    Assert.isNull(await host.conversations.findMemberAsync(new ConversationMemberParams(second.id, alice!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice!.id)));
   }
 
   @TestMethod
   public async tellsATeammateThatAnAnswerToAnotherChatHandsWorkToThatTheMessageWasSentToTheAnswererAndWhatTheHandOffAsks(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project, "Release plan");
-    const second = await host.createConversationAsync(project, "Fixes");
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
     host.adapter.turnTexts = [["Asked."], ["The login fix is in.\n@Carol please check it."], ["Checked."]];
     const crossed: Promise<MessageSendResult>[] = [];
@@ -786,8 +786,8 @@ export class SendPlannerTests {
   public async startsATeammateThatAMessageFromAnotherChatAndAHandOffFromAnAnswerToItBothAddressOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project, "Release plan");
-    const second = await host.createConversationAsync(project, "Fixes");
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
     const [alice, bob, carol] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
     host.adapter.turnTexts = [["Asked."], ["The login fix is in.\n@Carol please check it."], ["Checked."]];
     const crossed: Promise<MessageSendResult>[] = [];
@@ -816,44 +816,44 @@ export class SendPlannerTests {
   @TestMethod
   public async checksTheMentionedIdsAgainstTokensAndEveryTeammatesName(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
-    const chat = await host.teammates.createAsync(new TeammateCreateParams("Chat GPT", null, provider.id, Harness.Provider, null, null));
+    const chatGpt = await host.teammates.createAsync(new TeammateCreateParams("Chat GPT", null, provider.id, Harness.Provider, null, null));
     await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
     host.adapter.turnTexts = [["From the token"], ["From the first word"]];
 
-    const byToken = await host.engine.sendAsync(new MessageSendParams(conversation.id, `${MentionToken.format(chat.id, "Chat")} look`, null, null, [], [chat.id]));
+    const byToken = await host.engine.sendAsync(new MessageSendParams(chat.id, `${MentionToken.format(chatGpt.id, "Chat")} look`, null, null, [], [chatGpt.id]));
     await host.engine.waitForIdle();
-    Assert.areEqual(chat.id, byToken.replies[0]!.teammateId);
+    Assert.areEqual(chatGpt.id, byToken.replies[0]!.teammateId);
     Assert.areEqual("Chat GPT", (await host.messages.findAsync(byToken.sent.id))!.mentions.map(t => t.name).join(","));
     Assert.isTrue(host.adapter.requests[0]!.prompt.includes("@Chat GPT look"));
 
-    const byFirstWord = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Chat again", null, null, [], [chat.id]));
+    const byFirstWord = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Chat again", null, null, [], [chatGpt.id]));
     await host.engine.waitForIdle();
-    Assert.areEqual(chat.id, byFirstWord.replies[0]!.teammateId);
-    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob too", null, null, [], [], chat.id)),
+    Assert.areEqual(chatGpt.id, byFirstWord.replies[0]!.teammateId);
+    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob too", null, null, [], [], chatGpt.id)),
       ServiceException);
-    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(conversation.id, `${MentionToken.format(chat.id, "Chat")} @Bob`, null, null, [],
-      [chat.id])), ServiceException);
+    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, `${MentionToken.format(chatGpt.id, "Chat")} @Bob`, null, null, [],
+      [chatGpt.id])), ServiceException);
     Assert.areEqual(2, host.adapter.requests.length);
   }
 
   @TestMethod
   public async storesZeroReplyMessagesForUnavailableMentionsAndRejectsStaleSelections(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(conversation.id, "go", null, null, [], [], alice.id)), ServiceException);
-    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(conversation.id, "@missing", null, null, [], ["missing"])), ServiceException);
-    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(conversation.id, "stale name", null, null, [], [alice.id])), ServiceException);
+    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "go", null, null, [], [], alice.id)), ServiceException);
+    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "@missing", null, null, [], ["missing"])), ServiceException);
+    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "stale name", null, null, [], [alice.id])), ServiceException);
     host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
     await host.providers.checkAsync(new ProviderIdParams(provider.id));
-    const signedOut = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice go", null, null, [], [alice.id]));
+    const signedOut = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
     Assert.areEqual(0, signedOut.replies.length);
     Assert.areEqual(alice.id, (await host.messages.findAsync(signedOut.sent.id))?.mentions[0]?.teammateId);
     await host.providers.deleteAsync(new ProviderIdParams(provider.id));
-    const missing = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice retry", null, null, [], [alice.id]));
+    const missing = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice retry", null, null, [], [alice.id]));
     Assert.areEqual(0, missing.replies.length);
     await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(missing.sent.id)), ServiceException);
     Assert.areEqual(0, host.adapter.requests.length);
@@ -863,31 +863,31 @@ export class SendPlannerTests {
   @TestMethod
   public async refusesASendToADisabledProviderAndStoresNothingUntilItIsEnabled(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
     const other = await host.createProviderAsync("fake", "Other");
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, other.id, Harness.Provider, null, null));
-    await host.conversations.addMemberAsync(new ConversationMemberParams(conversation.id, alice.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
     await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
     const direct = new RequestedSettings("fake", null, null);
     const refusal = (params: MessageSendParams): Promise<ServiceException> => Assert.throwsAsync(() => host.engine.sendAsync(params), ServiceException);
 
-    const mentioned = await refusal(new MessageSendParams(conversation.id, "@Bob @Alice go", null, null, [], [bob.id, alice.id]));
-    const responder = await refusal(new MessageSendParams(conversation.id, "go", null, null, [], [], alice.id));
-    const chosen = await refusal(new MessageSendParams(conversation.id, "go", direct, provider.id));
+    const mentioned = await refusal(new MessageSendParams(chat.id, "@Bob @Alice go", null, null, [], [bob.id, alice.id]));
+    const responder = await refusal(new MessageSendParams(chat.id, "go", null, null, [], [], alice.id));
+    const chosen = await refusal(new MessageSendParams(chat.id, "go", direct, provider.id));
 
     Assert.areEqual("@Alice can't reply while its provider \"Work\" is disabled. Enable the provider, or give @Alice another one.", mentioned.info.message);
     Assert.areEqual(JSON.stringify([alice.id, provider.id]), JSON.stringify(mentioned.info.arguments));
     Assert.areEqual(Resources.formatTeammateProviderDisabled("Alice", "Work"), responder.info.message);
     Assert.areEqual(Resources.formatProviderDisabled("Work"), chosen.info.message);
     Assert.areEqual([ErrorCode.Unavailable, ErrorCode.Unavailable, ErrorCode.Unavailable].join(), [mentioned, responder, chosen].map(t => t.info.name).join());
-    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(conversation.id, null))).length);
-    Assert.areEqual(0, (await host.conversations.listMembersAsync(new ConversationIdParams(conversation.id))).filter(t => t.teammateId === bob.id).length);
-    Assert.areEqual(1, (await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Bob go", null, null, [], [bob.id]))).replies.length);
+    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(chat.id, null))).length);
+    Assert.areEqual(0, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).filter(t => t.teammateId === bob.id).length);
+    Assert.areEqual(1, (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]))).replies.length);
     await host.engine.waitForIdle();
     await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
-    Assert.areEqual(1, (await host.engine.sendAsync(new MessageSendParams(conversation.id, "go", direct, provider.id))).replies.length);
+    Assert.areEqual(1, (await host.engine.sendAsync(new MessageSendParams(chat.id, "go", direct, provider.id))).replies.length);
     await host.engine.waitForIdle();
     Assert.areEqual(2, host.adapter.requests.length);
   }
@@ -896,8 +896,8 @@ export class SendPlannerTests {
   public async refusesATeammatesSendNamingADisabledProviderAndASendWithoutAProviderWhoseUsualProviderIsDisabled(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const first = await host.createConversationAsync(project);
-    const second = await host.createConversationAsync(project);
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
     const provider = await host.createProviderAsync();
     const off = await host.createProviderAsync("fake", "Off");
     const usual = new FakeProviderAdapter("usual", false, false, join(host.directory.path, "profiles", "Home"));
@@ -956,7 +956,7 @@ export class SendPlannerTests {
   public async keepsRefusingAnUnmentionedAtNameInAnOrdinaryChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await SendPlannerTests.placedTeammateAsync(host, "Reviewer");
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
 
     const refused = await host.engine.sendAsync(new MessageSendParams(chat.id, "Hand it to @Reviewer.", new RequestedSettings("fake", null, null),
       (await host.providerOfAsync()).id)).then(() => null, (error: unknown) => error);
@@ -980,8 +980,8 @@ export class SendPlannerTests {
     return team;
   }
 
-  private static chatAsync(host: CoreHost, conversationId: string): Promise<readonly Message[]> {
-    return host.messages.listAsync(new MessageListParams(conversationId, null));
+  private static chatAsync(host: CoreHost, chatId: string): Promise<readonly Message[]> {
+    return host.messages.listAsync(new MessageListParams(chatId, null));
   }
 
   private static async placedTeammateAsync(host: CoreHost, name: string): Promise<Teammate> {
@@ -990,7 +990,7 @@ export class SendPlannerTests {
     return teammate;
   }
 
-  private static async organizationChatAsync(host: CoreHost, teammate: Teammate): Promise<Conversation> {
+  private static async organizationChatAsync(host: CoreHost, teammate: Teammate): Promise<Chat> {
     return await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, teammate.id));
   }
 }

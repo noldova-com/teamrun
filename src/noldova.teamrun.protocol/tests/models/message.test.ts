@@ -89,17 +89,17 @@ export class MessageTests {
   }
 
   @TestMethod
-  public keepsLaterDetailsCutAcrossCopiesUntilItsDetailsAreReplaced(): void {
+  public keepsEarlierDetailsCutAcrossCopiesUntilItsDetailsAreReplaced(): void {
     const whole = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [MessageTests.text], null, "t", null, "t");
     const cut = whole.withDetails(whole.details, true);
 
     for (const copy of [cut.withStatus(MessageStatus.Completed, "end"), cut.withDetail(MessageTests.text), cut.withMentions([]), Message.fromJson(cut.toJson())])
-      Assert.isTrue(copy.hasLaterDetails);
-    Assert.isTrue(cut.toJson()["hasLaterDetails"] === true);
-    Assert.isFalse(cut.withDetails(cut.details).hasLaterDetails);
-    Assert.isFalse(whole.hasLaterDetails);
-    Assert.isFalse("hasLaterDetails" in whole.toJson());
-    Assert.isFalse(Message.fromJson(whole.toJson()).hasLaterDetails);
+      Assert.isTrue(copy.hasEarlierDetails);
+    Assert.isTrue(cut.toJson()["hasEarlierDetails"] === true);
+    Assert.isFalse(cut.withDetails(cut.details).hasEarlierDetails);
+    Assert.isFalse(whole.hasEarlierDetails);
+    Assert.isFalse("hasEarlierDetails" in whole.toJson());
+    Assert.isFalse(Message.fromJson(whole.toJson()).hasEarlierDetails);
   }
 
   @TestMethod
@@ -184,8 +184,8 @@ export class MessageTests {
 
   @TestMethod
   public rejectsBlankRequiredText(): void {
-    const create = (id: string, conversationId: string, inReplyTo: string | null, createdAt: string): Message =>
-      new Message(id, conversationId, 0, MessageAuthor.User, inReplyTo, MessageStatus.Completed, [], null, createdAt, null, createdAt);
+    const create = (id: string, chatId: string, inReplyTo: string | null, createdAt: string): Message =>
+      new Message(id, chatId, 0, MessageAuthor.User, inReplyTo, MessageStatus.Completed, [], null, createdAt, null, createdAt);
 
     Assert.throws(() => create(String.empty, "conv", null, "t"), ArgumentException);
     Assert.throws(() => create("msg", String.empty, null, "t"), ArgumentException);

@@ -67,7 +67,7 @@ export class TeamRunTools {
       deadline: { default: TeamRunTools.CHECK_DEADLINE, maximum: TeamRunTools.MAXIMUM_DEADLINE }
     }, Resources.checkProviderCommand, new Map([[Resources.providerIdArgument, Resources.providerIdValue]])),
     new TeamRunTool(TeamRunTools.reading(Resources.listTeammatesTool, Resources.listTeammatesTitle, Resources.listTeammatesDescription, {}),
-      Resources.listTeammatesCommand)
+      Resources.listTeammatesCommand, new Map(), {}, Resources.callerValue)
   ];
 
   public static readonly openPanel: IToolDescriptor = TeamRunTools.panel(Resources.openPanelTool, Resources.openPanelTitle, Resources.openPanelDescription);
