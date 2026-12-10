@@ -258,7 +258,7 @@ export class ClaudeTurn {
   }
 
   private handleRetry(message: SDKAPIRetryMessage, query: IClaudeQuery): void {
-    if (message.error_status === Resources.unauthorizedStatus || message.error === Resources.authenticationFailedError) {
+    if (!Object.isNull(this.keyLabel) && (message.error_status === Resources.unauthorizedStatus || message.error === Resources.authenticationFailedError)) {
       this.refuse();
       void query.interrupt().catch(() => undefined);
       return;
