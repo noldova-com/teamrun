@@ -138,6 +138,7 @@ export { ToolCallImage } from "../models/tool-call-image.js";
 export { ToolCallPermission } from "../models/tool-call-permission.js";
 export { ToolCallRecord } from "../models/tool-call-record.js";
 export { TurnDetail } from "../models/turn-detail.js";
+export { TurnMemory } from "../models/turn-memory.js";
 export { TurnRequest } from "../models/turn-request.js";
 export { TurnTools } from "../models/turn-tools.js";
 export { McpEndpoint } from "../models/mcp-endpoint.js";

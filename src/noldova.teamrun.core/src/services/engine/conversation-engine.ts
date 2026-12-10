@@ -167,6 +167,7 @@ import { OutsideMessages } from "./outside-messages.js";
 import { PermissionAsks } from "./permission-asks.js";
 import { ChatTitles } from "./chat-titles.js";
 import { ReplyRun } from "./reply-run.js";
+import { TurnMemories } from "./turn-memories.js";
 import { TurnState } from "./turn-state.js";
 import { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { StoppedCommands } from "./stopped-commands.js";
@@ -246,7 +247,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     readTitleModel: () => string = () => String.empty,
     readIdleCompaction: () => boolean = () => true,
     timer: ITimer = new NodeTimer(),
-    readTurnLimit: () => number = () => Resources.defaultTurnLimit) {
+    readTurnLimit: () => number = () => Resources.defaultTurnLimit,
+    readMemoryFollowsTeammate: () => boolean = () => true) {
     this.context = context;
     this.projects = projects;
     this.conversations = conversations;
@@ -276,7 +278,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     this.checkpoints = Object.isNull(checkpoints) ? null : new ReplyCheckpoints(checkpoints, timer);
     this.titles = new ChatTitles(conversations, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel, log);
     const services = new EngineServices(context, projects, conversations, messages, approvals, providers, teammates, registry, events, tools, log,
-      this.checkpoints, this.attachments);
+      this.checkpoints, this.attachments, new TurnMemories(context.dataDirectory, providers, readMemoryFollowsTeammate));
     const callbacks: IEngineCallbacks = {
       requireConversationAsync: (id, transaction) => this.requireConversationAsync(id, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),

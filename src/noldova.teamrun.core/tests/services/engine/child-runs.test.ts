@@ -823,9 +823,10 @@ export class ChildRunsTests {
     const failed = Resources.formatSharedMcpServerFailed(new SharedMcpFailure("p-fake", "Work", "docs", SharedMcpFailureKind.Connection));
     Assert.areEqual(JSON.stringify([[failed, null]]),
       JSON.stringify(stored.details.filter(t => t.text.includes("shared MCP server docs")).map(t => [t.text, t.parentSequence])));
-    Assert.areEqual(JSON.stringify(["Run the tests.", Resources.formatSubAgentInstructions(null, scratch), {}, null, null, "fake-small", project.rootPath, scratch]),
+    Assert.areEqual(JSON.stringify(["Run the tests.", Resources.formatSubAgentInstructions(null, scratch), {}, null, null, "fake-small", project.rootPath, scratch,
+      join(host.context.dataDirectory, "memory", "default"), true]),
       JSON.stringify([child.prompt, child.instructions, child.environment, child.tools, child.resumeNativeSessionId, child.requested.model,
-        child.workingDirectory, child.scratchDirectory]));
+        child.workingDirectory, child.scratchDirectory, child.memory?.ownFolder, child.memory?.followsTeammate]));
     Assert.areEqual(JSON.stringify([[started.toolUseId, "Check the tests", BackgroundTaskStatus.Completed]]),
       JSON.stringify((await host.tasks.listAsync(new ConversationIdParams(conversation.id))).map(t => [t.subAgentId, t.command, t.status])));
     Assert.areEqual("2026-10-29T18:00:00.000Z", usage.readAt);
