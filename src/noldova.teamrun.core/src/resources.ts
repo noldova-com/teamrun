@@ -781,10 +781,11 @@ export class Resources {
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
-  public static readonly selectMessageDetailsAfter: string = "SELECT json_set(m.json, '$.details', json((SELECT json_group_array(json(value) ORDER BY key) FROM "
-    + "(SELECT d.key, d.value, sum(length(d.value)) OVER (ORDER BY d.key) - length(d.value) AS before FROM json_each(m.json, '$.details') d "
-    + "WHERE d.value ->> '$.sequence' > ?) WHERE before < ?))) AS json, "
-    + "(SELECT count(*) FROM json_each(m.json, '$.details') d WHERE d.value ->> '$.sequence' > ?) AS count FROM messages m WHERE m.id = ?";
+  public static readonly selectMessageDetailsBefore: string = "SELECT json_set(m.json, '$.details', "
+    + "json((SELECT json_group_array(json(value) ORDER BY key) FROM "
+    + "(SELECT d.key, d.value, sum(length(d.value)) OVER (ORDER BY d.key DESC) - length(d.value) AS later FROM json_each(m.json, '$.details') d "
+    + "WHERE d.value ->> '$.sequence' < ?) WHERE later < ?))) AS json, "
+    + "(SELECT count(*) FROM json_each(m.json, '$.details') d WHERE d.value ->> '$.sequence' < ?) AS count FROM messages m WHERE m.id = ?";
   public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";

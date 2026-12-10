@@ -3068,21 +3068,21 @@ export class ChatStoreService {
 
   private async readRestAsync(message: Message): Promise<Message> {
     let details = message.details;
-    let after = ChatStoreService.contiguousEndOf(details);
-    for (let read = message; read.hasLaterDetails;) {
-      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, after).toJson());
+    let before = ChatStoreService.contiguousStartOf(details);
+    for (let read = message; read.hasEarlierDetails;) {
+      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, before).toJson());
       if (Object.isNull(value))
         break;
       read = Message.fromJson(value);
       details = ChatStoreService.mergedDetails(read.details, details);
-      const last = read.details.at(-1);
-      after = Object.isUndefined(last) ? after : last.sequence;
+      const first = read.details.at(0);
+      before = Object.isUndefined(first) ? before : first.sequence;
     }
     return message.withDetails(details);
   }
 
   private withHeldDetails(message: Message): Message {
-    const held = message.hasLaterDetails ? this.heldMessage(message) : null;
+    const held = message.hasEarlierDetails ? this.heldMessage(message) : null;
     return Object.isNull(held) ? message : message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true);
   }
 
@@ -3091,12 +3091,12 @@ export class ChatStoreService {
   }
 
   private completeRests(messages: readonly Message[]): void {
-    for (const message of messages.filter(t => t.hasLaterDetails))
+    for (const message of messages.filter(t => t.hasEarlierDetails))
       this.readRestLater(message, message);
   }
 
   private completeLater(message: Message): void {
-    const start = message.hasLaterDetails ? this.heldMessage(message) : null;
+    const start = message.hasEarlierDetails ? this.heldMessage(message) : null;
     if (!Object.isNull(start))
       this.readRestLater(message, start);
   }
@@ -3110,7 +3110,7 @@ export class ChatStoreService {
     void this.readRestAsync(start)
       .then(read => {
         const held = this.heldMessage(read);
-        if (Object.isNull(held) || !held.hasLaterDetails)
+        if (Object.isNull(held) || !held.hasEarlierDetails)
           return;
         const whole = held.withDetails(ChatStoreService.mergedDetails(read.details, held.details), this.recompletingMessages.has(message.id));
         this.trackWorking(whole);
@@ -3720,24 +3720,24 @@ export class ChatStoreService {
     return [...byId.values()].toSorted((a, b) => a.sequence - b.sequence);
   }
 
-  private static mergedDetails(older: readonly MessageDetail[], newer: readonly MessageDetail[]): readonly MessageDetail[] {
-    const kept = new Set(newer.map(t => t.sequence));
-    return [...older.filter(t => !kept.has(t.sequence)), ...newer].toSorted((a, b) => a.sequence - b.sequence);
-  }
-
-  private static contiguousEndOf(details: readonly MessageDetail[]): number | null {
-    let end: number | null = null;
-    for (const detail of details) {
-      if (!Object.isNull(end) && detail.sequence !== end + 1)
-        break;
-      end = detail.sequence;
-    }
-    return end;
-  }
-
   private static withAppliedDetail(message: Message, detail: MessageDetail): Message {
     return message.withDetails(message.details.filter(t => t.sequence !== detail.sequence).concat(detail).toSorted((a, b) => a.sequence - b.sequence),
-      message.hasLaterDetails);
+      message.hasEarlierDetails);
+  }
+
+  private static mergedDetails(older: readonly MessageDetail[], newer: readonly MessageDetail[]): readonly MessageDetail[] {
+    const held = new Set(newer.map(t => t.sequence));
+    return [...older.filter(t => !held.has(t.sequence)), ...newer].toSorted((a, b) => a.sequence - b.sequence);
+  }
+
+  private static contiguousStartOf(details: readonly MessageDetail[]): number | null {
+    let start: number | null = null;
+    for (const detail of details.toReversed()) {
+      if (!Object.isNull(start) && detail.sequence !== start - 1)
+        break;
+      start = detail.sequence;
+    }
+    return start;
   }
 
   private static planReadKey(kind: string, providerId: string | null): string {
