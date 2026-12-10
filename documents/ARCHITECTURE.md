@@ -2550,7 +2550,9 @@ The technical detail behind each one follows, by provider, where the person's te
 - Pi, "Show the signed-in account": `pi auth check` names only the provider and the kind of sign-in, and RPC has no account command.
 - Pi, "Follow and stop background commands": its PR read Pi 1.4.0's source.
 - Pi, "TeamRun's tools in a turn": TeamRun's extension adds TeamRun's MCP server over HTTP with `pi.registerMcpServer`, as a `direct` server.
-  It reads the address and token from `TEAMRUN_PI_TOOLS_URL` and `TEAMRUN_PI_TOOLS_TOKEN` in the environment of `pi --mode rpc`.
+  It reads the address and token from `TEAMRUN_PI_TOOLS_URL` and `TEAMRUN_PI_TOOLS_TOKEN` in the environment of `pi --mode rpc`, then deletes both from Pi's `process.env`.
+  So Pi's shell, the processes it starts and the person's own MCP servers can't call TeamRun's tools past Pi's `tool_call` gate.
+  `TEAMRUN_SENDER_TOKEN` stays, as in every provider's shell, since the `teamrun` command line sends as the turn with it.
   Every Pi TeamRun starts gets both, empty for a turn without TeamRun's tools, so a Pi never takes the server of a TeamRun whose turn started this one.
   A kept Pi keeps its kept token, which the chat's next turn adopts, and the token is revoked when that Pi closes or fails to start.
   Its tool calls go through the extension's `tool_call` gate like any other tool.
