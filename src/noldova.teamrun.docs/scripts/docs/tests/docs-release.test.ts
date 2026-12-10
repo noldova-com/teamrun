@@ -37,7 +37,7 @@ class DocsReleaseFixture {
   public async releasedVersionAsync(): Promise<string> {
     await new DocsPageGenerator(this.root).writeReleaseAsync();
     const module = await readFile(path.join(this.root, DocsReleaseFixture.RELEASE_FILE), "utf8");
-    const found = /export const releasedVersion = "([^"]+)";/u.exec(module);
+    const found = /export const releasedVersion = "(.+)";/u.exec(module);
     assert.ok(!Object.isNull(found), `release.ts names no version:\n${module}`);
     return String(found[1]);
   }
