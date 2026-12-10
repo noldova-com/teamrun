@@ -233,7 +233,7 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => {
       expect([texts(".top .title"), texts(".top .headcount"), texts(".owner .name"), texts(".owner .role"), one(".chart > nol-canvas").getAttribute("aria-label"),
         all(".chart [nolCanvasItem]").filter(t => t.matches(".owner, .department, nol-teamrun-organization-card")).length])
-        .toEqual([["My organization"], ["4 teammates · 3 units"], ["You"], ["Owner · 1 direct report"], "Organization structure", 8]);
+        .toEqual([["My organization"], ["4 teammates · 3 units"], ["You"], ["Owner · 2 direct reports"], "Organization structure", 8]);
       expect(tree()).toEqual([
         ["Design", "2", "2 idle", ["Alice"], ["Bob"], [["UI", "1", "1 idle", ["Code Reviewer"], [], [], []]], []],
         ["Build", "1", "1 stopped", [], ["Offline"], [], []]
@@ -335,6 +335,17 @@ describe("OrganizationViewComponent", () => {
 
     await Wait.until(() => expect([tree(), reports(), texts(".top .headcount"), texts(".owner .role")]).toEqual([[], [], ["0 teammates · 0 units"],
       ["Owner · 0 direct reports"]]));
+  });
+
+  it("counts as your direct reports the members of a unit with no leader under you and the leader of a unit inside it, but not that leader's members", async () => {
+    await create(() => {
+      organization = SampleData.organizationOf([new Department("design", "Design", "department", OrganizationParent.person, null, 0, "c", "u"),
+        new Department("ui", "UI", "department", OrganizationParent.department("design"), "reviewer", 0, "c", "u")],
+        [new TeammatePlacement("alice", OrganizationParent.department("design"), 0), new TeammatePlacement("bob", OrganizationParent.department("design"), 1),
+          new TeammatePlacement("reviewer", OrganizationParent.department("ui"), 0), new TeammatePlacement("offline", OrganizationParent.department("ui"), 1)]);
+    });
+
+    await Wait.until(() => expect([texts(".top .headcount"), texts(".owner .role")]).toEqual([["4 teammates · 2 units"], ["Owner · 3 direct reports"]]));
   });
 
   it("leaves a teammate with no placement out of the organization: no card, no direct report and no place in the headcount", async () => {

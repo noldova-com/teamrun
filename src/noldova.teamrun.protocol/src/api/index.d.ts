@@ -13445,10 +13445,18 @@ export declare class Organization {
    * @param target The target.
    * @param teammateIds Every teammate's id, in the order to list everyone.
    * @returns The ids of the teammates in the organization, never an unplaced one: the teammate; a department's leader,
-   * then every other teammate whose `departmentOf` is that department; the leaders, as `leaders` lists them, then each
-   * teammate placed directly under the person; or every placed teammate.
+   * then every other teammate whose `departmentOf` is that department, and for a department with no leader also every
+   * teammate inside it whose manager is outside it; the leaders, as `leaders` lists them, then each teammate that
+   * reports to the person, as `reportsOf` gives them; or every placed teammate.
    */
   public recipientsOf(target: OrganizationTarget, teammateIds: readonly string[]): readonly string[];
+  /**
+   * Returns the placed teammates whose manager, as `managerOf` gives it, is the given one.
+   * @param managerId The manager's id, or null for the person.
+   * @param teammateIds The teammates to choose from, in the order to list them.
+   * @returns The ids of those teammates, never an unplaced one.
+   */
+  public reportsOf(managerId: string | null, teammateIds: readonly string[]): readonly string[];
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): Organization;
   /** Returns the wire representation. */

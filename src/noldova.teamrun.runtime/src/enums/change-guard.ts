@@ -14,5 +14,6 @@ export enum ChangeGuard {
   Caller = "Caller",
   ChatFiles = "ChatFiles",
   Place = "Place",
-  Organization = "Organization"
+  Organization = "Organization",
+  ChatFolder = "ChatFolder"
 }

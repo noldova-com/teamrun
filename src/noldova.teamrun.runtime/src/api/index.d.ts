@@ -715,6 +715,12 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly removeTeammateFromChatTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly attachChatFolderTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly addChatFolderTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly removeChatFolderTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly sendMessageTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly cancelRepliesTool: string;
@@ -772,6 +778,12 @@ export declare class Resources {
   public static readonly addTeammateToChatTitle: string;
   /** A tool's title. */
   public static readonly removeTeammateFromChatTitle: string;
+  /** A tool's title. */
+  public static readonly attachChatFolderTitle: string;
+  /** A tool's title. */
+  public static readonly addChatFolderTitle: string;
+  /** A tool's title. */
+  public static readonly removeChatFolderTitle: string;
   /** A tool's title. */
   public static readonly sendMessageTitle: string;
   /** A tool's title. */
@@ -834,6 +846,12 @@ export declare class Resources {
   public static readonly addTeammateToChatDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly removeTeammateFromChatDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly attachChatFolderDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly addChatFolderDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly removeChatFolderDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly sendMessageDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -928,6 +946,12 @@ export declare class Resources {
   public static readonly newChatTeammateIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly reportIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly folderChatIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly folderReportIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly chatFolderDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly organizationIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
@@ -1048,6 +1072,10 @@ export declare class Resources {
   public static readonly projectLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly folderLabel: string;
+  /** A permission request detail's label, which the person sees: the main folder an attached one replaces. */
+  public static readonly replacesLabel: string;
+  /** A permission request detail's label, which the person sees: a chat folder change's path as the teammate gave it, when it isn't the folder. */
+  public static readonly givenLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly chatsLabel: string;
   /** A permission request detail's label, which the person sees: how many files a chat without a project holds. */
@@ -1122,6 +1150,8 @@ export declare class Resources {
   public static readonly placeIncomplete: string;
   /** The refusal of `teamrun_create_chat` placing a chat in an organization the caller isn't placed in. */
   public static readonly placeOutsideRefused: string;
+  /** The refusal of a chat folder change naming neither or both of `chat_id` and `teammate_id`, or `organization_id` beside `chat_id`. */
+  public static readonly folderChatIncomplete: string;
   /** The refusal of an organization change in an organization the caller isn't placed in, or from the default teammate. */
   public static readonly organizationOutsideRefused: string;
   /** The refusal of a call naming both `under_unit_id` and `under_teammate_id`. */
@@ -1489,6 +1519,63 @@ export declare class Resources {
   public static formatCancelRepliesRequest(title: string): string;
 
   /**
+   * The title of the request to attach a chat's main folder.
+   * @param title The chat's title.
+   * @returns The title.
+   */
+  public static formatAttachFolderRequest(title: string): string;
+
+  /**
+   * The title of the request to add a chat's extra folder.
+   * @param title The chat's title.
+   * @returns The title.
+   */
+  public static formatAddFolderRequest(title: string): string;
+
+  /**
+   * The title of the request to remove a chat's extra folder.
+   * @param title The chat's title.
+   * @returns The title.
+   */
+  public static formatRemoveFolderRequest(title: string): string;
+
+  /**
+   * The refusal of a chat folder change whose folder isn't a full path.
+   * @param folder The folder as the call names it.
+   * @returns The refusal.
+   */
+  public static formatFolderNotAbsolute(folder: string): string;
+
+  /**
+   * The refusal of attaching or adding a folder that doesn't exist.
+   * @param folder The folder.
+   * @returns The refusal.
+   */
+  public static formatFolderMissing(folder: string): string;
+
+  /**
+   * The refusal of attaching or adding a folder that can't be read or didn't answer in time.
+   * @param folder The folder.
+   * @returns The refusal.
+   */
+  public static formatFolderUnreachable(folder: string): string;
+
+  /**
+   * The refusal of attaching a main folder to a chat in a project, whose folder is the chat's.
+   * @param title The chat's title.
+   * @returns The refusal.
+   */
+  public static formatChatInProject(title: string): string;
+
+  /**
+   * The refusal of removing a folder that isn't one of the chat's extra folders.
+   * @param folder The folder as the call names it.
+   * @param title The chat's title.
+   * @returns The refusal.
+   */
+  public static formatNotExtraFolder(folder: string, title: string): string;
+
+  /**
    * The title of the request to add a teammate.
    * @param name The new teammate's name.
    * @returns The title.
@@ -1781,7 +1868,13 @@ export declare enum ChangeGuard {
   /** A new chat's place, which must be complete and in an organization the caller is placed in. */
   Place = "Place",
   /** An organization change, which must be in an organization the caller is placed in. */
-  Organization = "Organization"
+  Organization = "Organization",
+  /**
+   * A chat folder change, naming its chat by `chat_id`, or by `teammate_id` for the caller's direct report's Organization chat, which opens when
+   * it doesn't exist yet; the folder must be a full path, present for an attach or an add, one of the chat's extra folders for a remove, and an
+   * attach's chat must have no project.
+   */
+  ChatFolder = "ChatFolder"
 }
 
 /**
@@ -1798,6 +1891,11 @@ export declare class ChangeView {
   public readonly state: string;
   /** The files counted in a chat's own folder that the request names, which the change then expects; `null` when it counts none. */
   public readonly files: number | null;
+  /**
+   * The folder a chat folder change attaches or adds: the given path resolved, `..` worked out and links followed, which the card shows and the
+   * change sends in place of the given path; `null` when the change names none to send.
+   */
+  public readonly folder: string | null;
 
   /**
    * Initializes the view.
@@ -1806,8 +1904,9 @@ export declare class ChangeView {
    * @param details The details.
    * @param state The state as JSON.
    * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
+   * @param folder The folder to send in place of the given path; `null`, the default, when the change names none.
    */
-  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null);
+  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null);
 }
 
 /**
@@ -1866,7 +1965,7 @@ export declare class TeamRunChange {
  * TeamRun's change tools, which teammates reach over MCP: each marks the point it sends, has a deadline of 30 seconds and at most 120,
  * and offers the person only Allow once and Deny. `teamrun_forget_project`, `teamrun_delete_chat`, `teamrun_delete_teammate`,
  * `teamrun_delete_organization`, `teamrun_delete_unit_type` and `teamrun_delete_unit` are high risk, `teamrun_remove_teammate_from_chat`, `teamrun_cancel_replies`,
- * `teamrun_create_teammate`, `teamrun_update_teammate` and the other organization tools medium, and the rest low; the medium and high ones ask
+ * `teamrun_attach_chat_folder`, `teamrun_add_chat_folder`, `teamrun_remove_chat_folder`, `teamrun_create_teammate`, `teamrun_update_teammate` and the other organization tools medium, and the rest low; the medium and high ones ask
  * the person first, `teamrun_cancel_replies` only for another chat than the caller's.
  */
 export declare class TeamRunChanges {
@@ -1940,7 +2039,8 @@ export declare class ChangeSubjects {
    * @param change The change.
    * @param payload The method's payload.
    * @returns The view, or `null` when what it acts on isn't found, which the method then refuses.
-   * @throws {ToolFailureException} `Refused` when it can't count the files of a deleted chat without a project.
+   * @throws {ToolFailureException} `Refused` when it can't count the files of a deleted chat without a project, or when a chat folder change's
+   * folder isn't a full path, is missing or can't be reached, isn't one of the chat's extra folders for a remove, or is attached to a chat in a project.
    */
   public viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null>;
 
@@ -1995,9 +2095,11 @@ export declare class MethodTool implements IToolHandler {
    * @param conversations The chats, which give the caller's project.
    * @param placer The handler of `MethodName.TeammatePlace`, which places the calling teammate at the top of the organization the change creates;
    * `null` by default, for a change that creates none.
+   * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
+   * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
    */
   public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, conversations: IConversationsService,
-    placer?: IMethodHandler | null);
+    placer?: IMethodHandler | null, opener?: IMethodHandler | null);
 
   /**
    * Makes the change for the caller its scope names.

@@ -12,11 +12,18 @@ The pull request that then names the version here on `main` also adds the releas
 - **Claude memory:** Settings › TeamRun › Teammates and providers chooses where Claude Code keeps a teammate's memory, which Claude Code otherwise keeps in each Claude provider's folder, so a teammate moved to another provider didn't find it (#736).
   Follow the teammate, the default, keeps each teammate's memory in its own folder in TeamRun's data folder whichever provider runs it; The usual folder keeps it in `~/.claude`, shared with your own Claude Code.
   The first time a teammate's memory for a project goes to a place, the memory the providers' folders and the other place hold for it is copied in, and nothing is moved or deleted.
+- **Chat folders from a chat:** a teammate attaches a chat's main folder with `teamrun_attach_chat_folder`, and adds or removes its extra folders with `teamrun_add_chat_folder` and `teamrun_remove_chat_folder`, each after you allow it, so a lead can set up a new teammate's folders before its first message; with `teammate_id` they change a direct report's Organization chat, opening it when it doesn't exist yet.
+  The card shows the folder the change attaches, with `..` worked out and links followed, and a folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked.
+  `teamrun_list_chats` names each chat's main and extra folders (#740).
 
 ### Changed
 
 - **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.
   The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).
+
+### Fixed
+
+- **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
 
 ## 0.0.19
 

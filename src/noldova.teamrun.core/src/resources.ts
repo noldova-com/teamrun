@@ -193,6 +193,8 @@ export class Resources {
   public static readonly outsideTeammateOrChatRequired: string = "An outside message names a teammate, a chat, or both.";
   public static readonly outsideTitleField: string = "title";
   public static readonly outsideProjectField: string = "project";
+  public static readonly outsideMainFolderField: string = "mainFolder";
+  public static readonly outsideExtraFoldersField: string = "extraFolders";
   public static readonly outsideTeammateField: string = "teammate";
   public static readonly outsideTeammatesField: string = "teammates";
   public static readonly outsideTagIdBytes: number = 12;
