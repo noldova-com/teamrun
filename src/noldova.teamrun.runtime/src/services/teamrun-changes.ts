@@ -44,8 +44,8 @@ export class TeamRunChanges {
   public static readonly all: readonly TeamRunChange[] = [
     new TeamRunChange(TeamRunChanges.changing(Resources.listProjectsTool, Resources.openProjectTool,
       Resources.openProjectTitle, Resources.openProjectDescription,
-      { [Resources.folderArgument]: TeamRunChanges.text(Resources.folderDescription) }, [Resources.folderArgument]),
-    MethodName.ProjectOpen, new Map([[Resources.folderArgument, Resources.rootPathField]])),
+      { [Resources.folderArgument]: TeamRunChanges.text(Resources.folderDescription) }, [Resources.folderArgument], ToolRisk.Medium),
+    MethodName.ProjectOpen, new Map([[Resources.folderArgument, Resources.rootPathField]]), true),
     new TeamRunChange(TeamRunChanges.changing(Resources.listProjectsTool, Resources.forgetProjectTool,
       Resources.forgetProjectTitle, Resources.forgetProjectDescription,
       { [Resources.projectIdArgument]: TeamRunChanges.text(Resources.changedProjectIdDescription) }, [Resources.projectIdArgument], ToolRisk.High),
@@ -70,9 +70,9 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.moveChatTool, Resources.moveChatTitle, Resources.moveChatDescription, {
       [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription),
       [Resources.projectIdArgument]: TeamRunChanges.text(Resources.targetProjectIdDescription)
-    }, [Resources.chatIdArgument, Resources.projectIdArgument]), MethodName.ChatMove, new Map([
+    }, [Resources.chatIdArgument, Resources.projectIdArgument], ToolRisk.Medium), MethodName.ChatMove, new Map([
       [Resources.chatIdArgument, Resources.conversationIdField], [Resources.projectIdArgument, Resources.projectIdField]
-    ]), false, ChangeGuard.ChatFiles),
+    ]), true, ChangeGuard.ChatFiles),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.deleteChatTool, Resources.deleteChatTitle, Resources.deleteChatDescription,
       { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument], ToolRisk.High),
     MethodName.ChatDelete, TeamRunChanges.CHAT, true, ChangeGuard.OwnChat),

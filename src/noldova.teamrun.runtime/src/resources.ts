@@ -767,6 +767,14 @@ export class Resources {
     return `${moduleId}${Resources.nameSeparator}${words[0]}${words.slice(1).map(t => t.charAt(0).toUpperCase() + t.slice(1)).join("")}`;
   }
 
+  public static formatOpenProjectRequest(name: string): string {
+    return `Open the folder "${name}" as a project`;
+  }
+
+  public static formatMoveChatRequest(title: string, project: string): string {
+    return `Move the chat "${title}" to the project "${project}"`;
+  }
+
   public static formatForgetProjectRequest(name: string, chats: number): string {
     return `Forget the project "${name}" and delete its ${chats === 1 ? "chat" : `${chats} chats`}`;
   }

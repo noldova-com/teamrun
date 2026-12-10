@@ -3024,6 +3024,10 @@ export declare class Resources {
    */
   public static readonly sendStartsLabel: string;
   /**
+   * The label of the folder a send's chat runs its replies in on its ask.
+   */
+  public static readonly sendFolderLabel: string;
+  /**
    * The label of a send's text on its ask.
    */
   public static readonly sendMessageLabel: string;
@@ -7727,6 +7731,10 @@ export declare class SendAsk {
    * Whose reply the send starts, as `ISenderSends.describeSendAsync` says.
    */
   public readonly starts: string;
+  /**
+   * The folder the chat's replies run in: its project's, its attached one or its own.
+   */
+  public readonly folder: string;
 
   /**
    * Creates the ask.
@@ -7734,8 +7742,9 @@ export declare class SendAsk {
    * @param chatTitle The chat's title.
    * @param title The ask's title.
    * @param starts Whose reply the send starts.
+   * @param folder The folder the chat's replies run in.
    */
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string);
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string);
 }
 
 /**
