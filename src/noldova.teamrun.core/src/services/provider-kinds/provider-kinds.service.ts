@@ -25,6 +25,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
@@ -52,6 +53,7 @@ export class ProviderKindsService implements IProviderKindsService {
   private readonly failures: Map<string, string> = new Map();
   private readonly versions: Map<string, ProviderKindVersions> = new Map();
   private readonly reads: Map<string, ProviderKindsRead> = new Map();
+  private readonly refreshes: Set<string> = new Set();
   private listed: boolean = false;
 
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
@@ -70,10 +72,10 @@ export class ProviderKindsService implements IProviderKindsService {
     return this.registry.all().map(t => t.descriptor.withNamesChats(!Object.isUndefined(t.askIsolated)));
   }
 
-  public async listAsync(): Promise<readonly ProviderKind[]> {
-    await Promise.all(this.registry.all().map(t => t.refreshDescriptorAsync?.().catch((error: unknown) =>
-      this.log?.write(Resources.formatDescriptorNotRefreshed(t.descriptor.id, error instanceof Error ? error.name : typeof error)))));
-    return this.list();
+  public listAsync(): Promise<readonly ProviderKind[]> {
+    for (const adapter of this.registry.all())
+      this.refreshDescriptor(adapter);
+    return Promise.resolve(this.list());
   }
 
   public async listModelsAsync(params: ProviderListModelsParams): Promise<readonly string[]> {
@@ -179,6 +181,19 @@ export class ProviderKindsService implements IProviderKindsService {
       void this.readVersions(kind, installation, this.updateChecks.takeCheck());
     }
     return this.describe(kind, installation);
+  }
+
+  private refreshDescriptor(adapter: IProviderAdapter): void {
+    const kind = adapter.descriptor.id;
+    if (Object.isUndefined(adapter.refreshDescriptorAsync) || this.refreshes.has(kind))
+      return;
+    this.refreshes.add(kind);
+    const before = JSON.stringify(adapter.descriptor.toJson());
+    void adapter.refreshDescriptorAsync().then(() => {
+      if (JSON.stringify(adapter.descriptor.toJson()) !== before)
+        this.events.publish(new Event(EventName.ProviderKindsChanged, null));
+    }, (t: unknown) => this.log?.write(Resources.formatDescriptorNotRefreshed(kind, t instanceof Error ? t.name : typeof t)))
+      .finally(() => this.refreshes.delete(kind));
   }
 
   private installed(): readonly InstalledKind[] {
