@@ -8,6 +8,7 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ChangeOperation } from "@noldova/context.data";
@@ -177,6 +178,48 @@ export class MessagesServiceTests {
     Assert.areEqual("reply-5", await ids(ReplyPanel.Activity));
     Assert.areEqual("Move the cache", ReplyPlan.ofDetails((await host.messages.replyPageAsync(new MessagePageParams(conversation.id, 3, null, 1), ReplyPanel.Plan))
       .replies[0]!.preview.details)?.title);
+  }
+
+  @TestMethod
+  public async readsEachMessageOfAChatWithHundredsOfLargeRepliesWithoutPlansAtMostTwiceForItsPlanPage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    const plans = new PlanReplies(host);
+    const steps = (count: number, length: number): MessageDetail[] => Array.from({ length: count }, (_, t) => new MessageDetail(t, DetailKind.Command, "x".repeat(length), null, "t"));
+    const big = new Set([97, 195, 293, 391, 489, 587, 685, 783, 881, 961, 975, 989]);
+    const messages = Array.from({ length: 990 }, (_, t) => t % 2 === 0
+      ? MessagesServiceTests.userMessage(chat.id, t, "Go on.")
+      : t === 1
+        ? PlanReplies.reply(chat.id, t, MessageStatus.Cancelled, [PlanReplies.checklist(0, [PlanStepStatus.InProgress])], "ada")
+        : PlanReplies.reply(chat.id, t, MessageStatus.Completed, big.has(t) ? steps(771, 4_500) : steps(13, 3_000), "ada"));
+    await host.context.database.connection.runInTransactionAsync(async t => {
+      for (const message of messages)
+        await host.messages.insertAsync(message, t);
+    });
+
+    const reads = new Map<string, number>();
+    const database = new DatabaseSync(join(host.directory.path, Resources.databaseFileName));
+    let planned: string;
+    try {
+      database.function("countRead", { deterministic: false }, (id: SQLOutputValue): number => {
+        const count = (reads.get(String(id)) ?? 0) + 1;
+        reads.set(String(id), count);
+        if (count > 2)
+          throw new Error(`The Plan page read ${String(id)} a third time.`);
+        return 1;
+      });
+      database.exec("CREATE TEMP VIEW messages AS SELECT * FROM main.messages WHERE countRead(id)");
+      planned = database.prepare(Resources.formatReplyPageQuery(ReplyPanel.Plan, false)).all(chat.id, Resources.maximumReplySequence, -1, 51)
+        .map(t => String(JSON.parse(String(t["json"])).id)).join(",");
+    }
+    finally {
+      database.close();
+    }
+
+    Assert.areEqual("reply-1", planned);
+    Assert.areEqual(messages.length, reads.size);
+    Assert.areEqual("reply-1", await plans.idsAsync(chat.id));
+    Assert.areEqual(989, (await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50))).messages.at(-1)?.sequence);
   }
 
   @TestMethod

@@ -23,6 +23,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Fixed
 
+- **Large chats open quickly:** a chat with hundreds of long replies no longer waits several seconds for its Plan tab, which held the chat's history and its other tabs until it ended (#756).
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
 
 ## 0.0.19
