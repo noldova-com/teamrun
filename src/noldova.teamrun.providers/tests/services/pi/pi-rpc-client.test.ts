@@ -128,7 +128,7 @@ export class PiRpcClientTests {
   }
 
   @TestMethod
-  public async failsWhatItWaitsForWhenAPisLineOutgrowsTheMessageSizeLimitAndIgnoresItsLaterOutputThoughItsStopFails(): Promise<void> {
+  public async joinsALineSplitAcrossChunksAndFailsWhatItWaitsForWhenAPisLineOutgrowsTheMessageSizeLimitThoughItsStopFails(): Promise<void> {
     using host = new PiTestHost();
     const started = new StartedProcess();
     const output = new PassThrough();
@@ -139,14 +139,21 @@ export class PiRpcClientTests {
       stops.push("stop");
       return Promise.reject(new Error("The stop failed."));
     });
+    const answered = client.request("get_state", {}, 5000);
+    const answer = JSON.stringify({ id: "teamrun-1", type: "response", command: "get_state", success: true, data: { thinkingLevel: "low" } });
+    output.write(answer.slice(0, 10));
+    await new Promise(resolve => setImmediate(resolve));
+    output.write(`${answer.slice(10)}\n`);
+    const state = await answered;
     const waiting = Assert.throwsAsync(() => client.request("get_state", {}, 5000), PiRpcException);
 
     output.write("x".repeat(16 * 1024 * 1024 + 1));
     const failure = await waiting;
-    output.write(`${JSON.stringify({ id: "teamrun-1", type: "response", command: "get_state", success: true, data: {} })}\n`);
+    output.write(`${JSON.stringify({ id: "teamrun-2", type: "response", command: "get_state", success: true, data: {} })}\n`);
     await Wait.until(() => stops.length === 1, "Pi was not stopped.");
     const refused = await Assert.throwsAsync(() => client.request("get_state", {}, 5000), PiRpcException);
 
+    Assert.areEqual("low", state.readString("thinkingLevel"));
     Assert.areEqual(Resources.piMessageTooLarge, failure.message);
     Assert.areEqual(Resources.formatPiNotRunning("get_state"), refused.message);
   }
