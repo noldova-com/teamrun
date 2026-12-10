@@ -104,6 +104,8 @@ export class CodexDouble {
   public static readonly SIGN_IN_AWAY: string = "http://new-site.invalid/";
   public static readonly BROWSER_DENIED: string = "The person didn't allow it.";
   public static readonly SOURCE_STARTED: string = "started with app-server --session-source app-server";
+  private static readonly STARTING: string = "terminal.starting";
+  private static readonly RUN_ATTEMPTS: number = 4;
   private static readonly VERSION: string = "0.140.0";
   private static readonly HELP: string = "Usage: codex app-server [OPTIONS]\n\nOptions:\n      --session-source <SOURCE>  Session source recorded for threads this server creates\n";
   private readonly threads: Map<string, JsonReader> = new Map();
@@ -291,8 +293,7 @@ export class CodexDouble {
       await client.startAsync();
       const opened = await this.callAsync(client, turn, "open", "terminal_open", { explanation: "The end-to-end test opens a terminal." });
       const terminalId = String(opened.readObject("structuredContent").readValue("terminal_id"));
-      await this.callAsync(client, turn, "run", "terminal_run", { terminal_id: terminalId, command, explanation: "The end-to-end test runs a command.",
-        yield_ms: 2000 });
+      await this.runOnceStartedAsync(client, turn, { terminal_id: terminalId, command, explanation: "The end-to-end test runs a command.", yield_ms: 2000 });
     }
     finally {
       client.stop();
@@ -519,6 +520,17 @@ export class CodexDouble {
     if (result === null)
       throw new Error(`${tool} failed: ${failure}`);
     return result;
+  }
+
+  private async runOnceStartedAsync(client: IMcpClient, turn: Json, args: Json): Promise<void> {
+    for (let attempt = 1; attempt < CodexDouble.RUN_ATTEMPTS; attempt++) {
+      const [result, failure] = await this.callOrFailAsync(client, turn, `run-${attempt}`, "terminal_run", args);
+      if (result !== null)
+        return;
+      if (!failure.includes(CodexDouble.STARTING))
+        throw new Error(`terminal_run failed: ${failure}`);
+    }
+    await this.callAsync(client, turn, "run", "terminal_run", args);
   }
 
   private async callAfterDenialAsync(client: IMcpClient, turn: Json, itemId: string, tool: string, args: Json): Promise<void> {

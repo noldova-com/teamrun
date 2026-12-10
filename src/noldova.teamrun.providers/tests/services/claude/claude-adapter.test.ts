@@ -2716,7 +2716,8 @@ export class ClaudeAdapterTests {
     const keyFolder = data.resolve("keys", "claude");
     const log = new RecordingLog();
     const environment = { ...host.environment, TEAMRUN_FAKE_CLAUDE_OUTPUT: "env" };
-    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+    const timings = new ProviderTimings(5000, Resources.signInCheckTimeout, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20, 50, 40);
+    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, timings, host.timer,
       undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys(), keyFolder);
     const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
     const other = host.createProvider("acc-2", "other");
@@ -2740,7 +2741,7 @@ export class ClaudeAdapterTests {
     const afterClose = await KeyCommandRun.runAsync(helper);
 
     const value = FixedApiKeys.value;
-    Assert.areEqual(value, keyedCheck.identity?.organization);
+    Assert.areEqual(JSON.stringify([value, null]), JSON.stringify([keyedCheck.identity?.organization, keyedCheck.error]));
     Assert.areEqual("no-key", otherCheck.identity?.organization);
     Assert.isTrue(helper.includes("print-claude-key.js"));
     Assert.isTrue(helper.includes(keyFolder) && listingHelper.includes(keyFolder));

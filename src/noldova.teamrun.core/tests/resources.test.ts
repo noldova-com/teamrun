@@ -211,6 +211,8 @@ export class ResourcesTests {
     Assert.areEqual("The provider \"codex\" is already registered.", Resources.formatKindAlreadyRegistered("codex"));
     Assert.areEqual("The provider \"codex\" is not registered.", Resources.formatKindNotRegistered("codex"));
     Assert.areEqual("The chat \"c\" already has a reply in progress.", Resources.formatReplyInProgress("c"));
+    Assert.areEqual("The teammate \"t\" can't leave the chat \"c\" while its reply \"m\" is in progress.",
+      Resources.formatMemberReplyInProgress("c", "t", "m"));
     Assert.areEqual("The root path \"x\" is not absolute.", Resources.formatRootPathNotAbsolute("x"));
     Assert.areEqual("The provider's turn failed: boom", Resources.formatTurnFailed("boom"));
     Assert.areEqual("The approval \"a\" offers no option \"o\".", Resources.formatUnknownDecisionOption("a", "o"));

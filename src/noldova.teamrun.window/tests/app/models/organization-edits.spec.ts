@@ -5,6 +5,8 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { Department, OrganizationParent } from "@noldova/teamrun.protocol";
+
 import { OrganizationEdits } from "../../../src/app/models/organization-edits";
 
 describe("OrganizationEdits", () => {
@@ -39,5 +41,12 @@ describe("OrganizationEdits", () => {
     });
 
     expect([await renamed(" Ops ", true), asked]).toEqual([[" Ops ", []], []]);
+  });
+
+  it("titles a unit's delete with the unit's own name, never its type's, and says where what it held goes", () => {
+    const devs = new Department("devs", "DEVS", "departments", OrganizationParent.department("build"), null, 0, "c", "u");
+    const request = OrganizationEdits.deleteRequest(devs, [{ id: "build", name: "Build" }]);
+
+    expect([request.title, request.text, request.danger]).toEqual(["Delete DEVS", "Delete DEVS? Its units and members move to Build.", true]);
   });
 });

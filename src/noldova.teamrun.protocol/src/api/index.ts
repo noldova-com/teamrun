@@ -97,6 +97,7 @@ export { AttachmentContent } from "../models/attachment-content.js";
 export { AttachmentShare } from "../models/attachment-share.js";
 export { AttachmentReadParams } from "../models/methods/attachment-read-params.js";
 export { WrittenImageReadParams } from "../models/methods/written-image-read-params.js";
+export { LinkedFolderListParams } from "../models/methods/linked-folder-list-params.js";
 export { LinkedPaths } from "../models/linked-paths.js";
 export { DataFolder } from "../models/data-folder.js";
 export { FirstLaunch } from "../models/first-launch.js";

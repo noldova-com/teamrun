@@ -33,7 +33,7 @@ export class AcpAgentCatalog implements IAcpAgentCatalog {
   private readonly target: string | null;
   private readonly platform: string;
   private readonly environment: NodeJS.ProcessEnv;
-  private readonly homeDirectory: string;
+  private readonly launchDirectory: string;
   private readonly tools: AcpInstallTools;
   private readonly runner: CommandRunner;
   private readonly rename: (from: string, to: string) => void;
@@ -42,7 +42,8 @@ export class AcpAgentCatalog implements IAcpAgentCatalog {
   private readonly adapterOf: (agent: GeneralAcpAgent, installation: IProviderKindInstallation | null) => IProviderAdapter;
 
   public constructor(source: AcpRegistrySource, icons: AcpRegistryIcons, directory: string, target: string | null, platform: string, environment: NodeJS.ProcessEnv,
-    homeDirectory: string, tools: AcpInstallTools, runner: CommandRunner, rename: (from: string, to: string) => void, settle: (from: string, to: string) => Promise<void>,
+    launchDirectory: string, tools: AcpInstallTools, runner: CommandRunner, rename: (from: string, to: string) => void,
+    settle: (from: string, to: string) => Promise<void>,
     secrets: ISharedMcpSecrets, adapterOf: (agent: GeneralAcpAgent, installation: IProviderKindInstallation | null) => IProviderAdapter) {
     this.source = source;
     this.icons = icons;
@@ -50,7 +51,7 @@ export class AcpAgentCatalog implements IAcpAgentCatalog {
     this.target = target;
     this.platform = platform;
     this.environment = environment;
-    this.homeDirectory = homeDirectory;
+    this.launchDirectory = launchDirectory;
     this.tools = tools;
     this.runner = runner;
     this.rename = rename;
@@ -100,12 +101,13 @@ export class AcpAgentCatalog implements IAcpAgentCatalog {
     const reader = JsonReader.fromValue(stored.json);
     if (AcpAgentCatalog.isLocal(stored)) {
       const command = LocalAcpCommand.fromJson(reader);
-      return this.adapterOf(command.toAgent(await this.readValuesAsync(command), this.environment, this.homeDirectory, this.platform), null);
+      return this.adapterOf(command.toAgent(await this.readValuesAsync(command), this.environment, this.launchDirectory, this.platform), null);
     }
     const agent = AcpRegistryAgent.fromJson(reader);
     const installer = new AcpAgentInstaller(agent, join(this.directory, agent.id), this.target, this.platform, this.environment, this.tools, this.runner, this.rename, this.settle,
       () => this.latestOf(agent.id).catch(() => null), next => save(next.toJson()));
-    return this.adapterOf(new GeneralAcpAgent(agent.id, agent.name, null, () => installer.variables, this.environment, this.homeDirectory, () => installer.commandOf(), () => installer.program), installer);
+    return this.adapterOf(new GeneralAcpAgent(agent.id, agent.name, null, () => installer.variables, this.environment, this.launchDirectory,
+      () => installer.commandOf(), () => installer.program), installer);
   }
 
   public referencesOf(stored: AcpStoredAgent): readonly string[] {

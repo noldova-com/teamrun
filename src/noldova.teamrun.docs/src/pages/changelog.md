@@ -5,6 +5,44 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.21
+
+*December 10, 2026*
+
+Replies that no longer wait behind one asking you a question, a canvas tab for a teammate's canvases, API keys kept in the system's secret store, very large replies that open at once, tighter limits on what providers and teammates can see, and more.
+
+- **One question no longer holds up a chat.**
+  While a teammate's reply waits for your answer, the other teammates' replies queued behind it in that chat start instead of waiting.
+  The waiting reply says "Later replies went ahead while this one waited for your answer.", and that teammate's own later replies still wait for it.
+  In an organization, when a report's reply waits for you, its manager's Organization chat names the chat that waits.
+- **A canvas in its own tab.**
+  A canvas a teammate makes opens in its own tab, with each artboard of its first page shown in place, and it reloads as the teammate changes it.
+- **API keys.**
+  Settings › API keys keeps API keys by vendor in the system's secret store, shown only masked.
+  A Claude Code provider can sign in with one of its vendor's keys, handed only to Claude Code on request and never put in its environment, so the commands, hooks and MCP servers it starts don't get it.
+  Providers shows the key a provider runs on, and its sign-in check says when the key can't be read.
+- **Very large replies open at once.**
+  A reply too large to send at once arrives with its latest steps, so its answer shows as soon as its chat opens, and its earlier steps follow.
+- **Fewer macOS folder prompts.**
+  Grok, OpenCode, Muse, fx and the ACP catalog agents no longer start in your home folder, so macOS stops asking whether TeamRun may access Desktop, Documents or Downloads.
+- **Teammates ask before they change folders or providers.**
+  A teammate opening a project or moving a chat to a project now asks you first, and the card names the folder.
+  Moving a teammate to another provider always asks, even in a mode that asks for nothing.
+  Updating a teammate with its own provider no longer puts its permission mode back to the default; a move to another provider still does, and its permission card says so.
+- **Tighter limits on what providers and teammates see.**
+  Pi's shell, the commands it runs and your own Pi MCP servers no longer find the token for TeamRun's tools, so they can't call those tools past Pi's approval.
+  Antigravity no longer gets variables such as `DB_PASS`, `SESSION_COOKIE` or another provider's settings from your environment.
+  A teammate's list of teammates shows units and managers only in the organizations it's placed in.
+- **Organizations.**
+  A lead's place lists the units under it, with each unit's leader or none, and names the unit a direct report comes through.
+  A teammate can remove another, idle teammate from its own chat while its own reply runs.
+  A unit's Delete button names the unit, such as "Delete DEVS".
+- **Usage hand-offs need readable limits.**
+  Saving a teammate's usage hand-offs is refused when its account's limits can't be read, as a change of its account or model already was.
+- **Smaller fixes.**
+  A teammate's terminal steps name the terminal as its tab does, rather than the console's title on Windows.
+  In the Explorer, the first section header is spaced as evenly as the rows.
+
 ## 0.0.20
 
 *December 10, 2026*

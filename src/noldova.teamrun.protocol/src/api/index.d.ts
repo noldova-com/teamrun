@@ -731,9 +731,10 @@ export declare enum MethodName {
    */
   WrittenImageShare = "WrittenImageShare",
   /**
-   * Says which of the given paths a reply links to are folders on this computer; LinkedPaths in, LinkedPaths of the paths that are folders out,
-   * in the order given. A path that isn't absolute, names a network share, or holds a control character is never looked at, and one that
-   * is gone, can't be read, or is a file is left out.
+   * Says which of the given paths a reply links to are folders on this computer; LinkedFolderListParams in, LinkedPaths of the paths that are
+   * folders out, in the order given. A path that isn't absolute, names a network share, or holds a control character is never looked at, and
+   * one that is gone, can't be read, or is a file is left out. Unless the person clicked the link, a path outside the chat's own folder is never
+   * looked at either, and one reached through a symbolic link is left out without following the link.
    */
   LinkedFolderList = "LinkedFolderList",
   /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out. */
@@ -2362,6 +2363,10 @@ export declare class Resources {
    * The pathsField protocol value.
    */
   public static readonly pathsField: string;
+  /**
+   * The clickedField protocol value.
+   */
+  public static readonly clickedField: string;
   /**
    * The changesField protocol value.
    */
@@ -7873,6 +7878,26 @@ export declare class DraftSaveParams {
    * Encodes the parameters.
    * @returns The conversationId, text, attachments and revision wire fields.
    */
+  public toJson(): JsonObject;
+}
+
+/** The paths a chat's reply links to, to learn which are folders, and whether the person clicked the link. */
+export declare class LinkedFolderListParams {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** Paths a reply links to, as the window resolved them. */
+  public readonly paths: readonly string[];
+  /** Whether the person clicked the link; otherwise only paths in the chat's own folder are looked at, without following symbolic links. */
+  public readonly clicked: boolean;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the id or a path is blank.
+   */
+  public constructor(chatId: string, paths: readonly string[], clicked: boolean);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): LinkedFolderListParams;
+  /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
 
@@ -13789,6 +13814,13 @@ export declare class Organization {
    * @returns Its node type, or null when no department has that id.
    */
   public typeOf(departmentId: string): NodeType | null;
+  /**
+   * Gives a department's node type, which every department of the organization has.
+   * @param department The department.
+   * @returns Its node type.
+   * @throws {ArgumentException} When the organization has no node type of the department's type, as for a department from another organization.
+   */
+  public typeOfUnit(department: Department): NodeType;
   /**
    * Returns the departments directly under a parent, in their order.
    * @param parent The parent.
