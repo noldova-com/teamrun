@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AbilityCell, AbilitySource, ProviderAbilities, ProviderAbility, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
+import { AbilityCell, AbilityPlatform, AbilitySource, ProviderAbilities, ProviderAbility, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ProviderKindTests {
@@ -161,6 +161,21 @@ export class ProviderKindTests {
     Assert.isNull(ProviderKind.fromJson({ ...ProviderKindTests.json, singleAccount: undefined }).singleAccount);
     Assert.isNull(new ProviderKind("codex", "Codex", true).singleAccount);
     Assert.throws(() => new ProviderKind("cursor", "Cursor", true, false, null, null, true, null, false, " "), ArgumentException);
+  }
+
+  @TestMethod
+  public readsWhetherThisComputerTakesOnlyOneProviderFromItsTablesSeveralAccountsAnswerForItsPlatform(): void {
+    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Outside)])) as Record<ProviderAbility, AbilityCell>;
+    const table = new ProviderAbilities({ ...cells,
+      [ProviderAbility.SeveralAccounts]: AbilityCell.works(AbilitySource.Outside).except({ [AbilityPlatform.Mac]: AbilityCell.cannot("it keeps one sign-in per Mac") }) });
+    const kindOn = (platform: string, note: string | null): ProviderKind =>
+      new ProviderKind("cursor", "Cursor", true, false, null, null, true, null, false, note, false, null, table.forPlatform(platform));
+    const mac = kindOn("darwin", "One sign-in per Mac.");
+
+    Assert.areEqual(JSON.stringify(["One sign-in per Mac.", null, "Cursor can't take more than one provider here: it keeps one sign-in per Mac.", "One sign-in per Mac.", null]),
+      JSON.stringify([mac.singleAccount, kindOn("linux", "One sign-in per Mac.").singleAccount, kindOn("darwin", null).singleAccount,
+        ProviderKind.fromJson(mac.toJson()).singleAccount, ProviderKind.fromJson(kindOn("win32", "One sign-in per Mac.").toJson()).singleAccount]));
+    Assert.areEqual("One sign-in per Mac.", mac.withNamesChats(true).singleAccount);
   }
 
   @TestMethod

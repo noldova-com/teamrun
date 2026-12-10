@@ -6107,7 +6107,6 @@ export declare class Resources {
   public static readonly museAcpGateVariable: string;
   public static readonly museAcpGateOn: string;
   public static readonly museExcludedEnvironment: RegExp;
-  public static readonly museMacPlatform: string;
   /** Why a Mac takes one Muse Code provider: Muse Code keeps its sign-in in the keychain, which every profile shares. */
   public static readonly museOneAccountPerMac: string;
   /** Muse Code's refusal of a session for a person who isn't signed in, in lowercase, as its ACP guide gives it. */
@@ -8337,6 +8336,7 @@ export declare class Resources {
   public static readonly acpAgentSignOutAbility: string;
   public static readonly copilotSeveralAccountsAbility: string;
   public static readonly cursorSeveralAccountsAbility: string;
+  public static readonly cursorMacSeveralAccountsAbility: string;
   public static readonly acpListedCommandsAbility: string;
   public static readonly acpCommandsItListsAbility: string;
   public static readonly acpCommandsUncheckedAbility: string;
@@ -8436,6 +8436,7 @@ export declare class Resources {
   public static readonly museSignOutAbility: string;
   public static readonly museInstallAbility: string;
   public static readonly museSeveralAccountsAbility: string;
+  public static readonly museMacSeveralAccountsAbility: string;
   public static readonly acpSteerTurnAbility: string;
   public static readonly fxSteerTurnAbility: string;
   public static readonly claudeSteerTurnAbility: string;

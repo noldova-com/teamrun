@@ -2369,9 +2369,11 @@ What TeamRun offers reads the row.
 A kind's `supportsResume`, `supportsFork` and `ownMcpServersUnavailable` come from its resume, fork and own-servers switch rows.
 A kind without a table has them from its constructor's last parameter, which only `ProviderKind.fromJson` gives, from the JSON it reads, and `withNamesChats`, from the kind it copies; any other kind without a table has no resume, no fork and no reason against the switch.
 An ability counts as offered unless its row says it can't or isn't built: one not yet checked is built, so it stays offered.
-Each row is one answer for every platform.
+A cell can hold an answer of its own for a platform, `darwin`, `linux` or `win32` in `AbilityPlatform`, beside the answer the other platforms share: a descriptor passes its row through `forPlatform(platform)`, and the row's `cellOf` then answers for that platform, so what TeamRun offers on a computer reads that computer's answer, while `cells` keeps every platform's for Settings and this table.
 Two abilities are read narrowly: "A background sub-agent outlives its turn" works only where the sub-agent keeps running after the turn ends and wakes the chat with its result, so Copilot's, which holds its turn open until each one ends, can't; and "Tokens and cost of a reply" works only where TeamRun reads the reply's token counts, so a context meter and a cost alone, all TeamRun reads from Muse Code, aren't it.
-An answer that differs by platform stays a flag: `singleAccount` keeps Cursor and Muse Code to one account per Mac and fx to one per computer, and the "Several accounts" cell names the platforms where it can't work, in its reason, or in its note where it works elsewhere, as Cursor's does.
+A kind's `singleAccount` reads its "Several accounts" row as `supportsFork` reads its fork row: where the row's answer for the kind's platform says it can't or isn't built, the kind takes one provider, and says why with the note its descriptor gives, or with the answer's reason; so Cursor and Muse Code take one per Mac, from their macOS answers, and fx and an added ACP agent one per computer.
+A kind without a table gives the note it was given.
+This table shows a platform's own answer after the shared one, as `macOS: Can't`, and the Settings page shows it under the shared answer, naming the platform.
 
 | Ability | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -2410,7 +2412,7 @@ An answer that differs by platform stays a flag: `singleAccount` keeps Cursor an
 | List the person's own servers | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't |
 | Sign in from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Sign out from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Several accounts | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Not checked yet | Can't |
+| Several accounts | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP; macOS: Can't | Can't | Works, outside ACP | Works, outside ACP | Not checked yet; macOS: Can't | Can't |
 | Show the signed-in account | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Not built yet | Works, outside ACP | Can't | Can't | Can't | Can't | Can't |
 | Install and update from TeamRun | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Works, outside ACP |
 

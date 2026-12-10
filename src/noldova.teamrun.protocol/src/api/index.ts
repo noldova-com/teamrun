@@ -163,6 +163,7 @@ export { ProviderKind } from "../models/provider-kind.js";
 export { ProviderAbility } from "../enums/provider-ability.js";
 export { AbilityAnswer } from "../enums/ability-answer.js";
 export { AbilitySource } from "../enums/ability-source.js";
+export { AbilityPlatform } from "../enums/ability-platform.js";
 export { AbilityCell } from "../models/ability-cell.js";
 export { ProviderAbilities } from "../models/provider-abilities.js";
 export { ProviderProfile } from "../models/provider-profile.js";

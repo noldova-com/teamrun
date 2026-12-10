@@ -6663,8 +6663,11 @@ export declare class ProviderKind {
   public readonly signOutEndsWithCommand: boolean;
   /**
    * Why this computer takes only one provider of the kind, such as a sign-in every profile shares; `null` when it takes several.
+   * @remarks
+   * A kind with a table reads its "Several accounts" answer for this computer's platform: the note it was given, or the answer's reason, where that
+   * answer says it can't or isn't built; `null` otherwise. A kind without a table gives the note it was given.
    */
-  public readonly singleAccount: string | null;
+  public get singleAccount(): string | null;
   /**
    * Whether the provider's own configuration names its default model and effort, which can change outside TeamRun, and a resumed thread keeps its own.
    */
@@ -6915,6 +6918,16 @@ export declare enum AbilityAnswer {
   NotChecked = "NotChecked"
 }
 
+/** A platform whose answer for an ability can differ from the others', by its Node.js name. */
+export declare enum AbilityPlatform {
+  /** macOS. */
+  Mac = "darwin",
+  /** Linux. */
+  Linux = "linux",
+  /** Windows. */
+  Windows = "win32"
+}
+
 /** Where an ability that works comes from. */
 export declare enum AbilitySource {
   /** ACP's own methods and updates, which any ACP agent can offer. */
@@ -6938,16 +6951,23 @@ export declare class AbilityCell {
   public readonly source: AbilitySource | null;
   /** Why it can't, isn't built or isn't checked, or, when it works, what it uses or when; `null` when it works with nothing to add. */
   public readonly detail: string | null;
+  /** The answers for platforms where it differs, each without platforms of its own; empty when every platform shares this one. */
+  public readonly platforms: Readonly<Partial<Record<AbilityPlatform, AbilityCell>>>;
+  /** Each platform's name, as the Settings page and ARCHITECTURE.md show it, such as `macOS`. */
+  public static readonly platformNames: Readonly<Record<AbilityPlatform, string>>;
 
   /**
    * Initializes an answer.
    * @param answer Whether it works, the provider can't, TeamRun hasn't built it, or it isn't checked.
    * @param source Where it comes from: given exactly when it works.
    * @param detail Why it can't, isn't built or isn't checked, required for those answers; or what a working one uses; `null` by default.
+   * @param platforms The answers for platforms where it differs; none by default.
    * @throws ArgumentException when `answer` or `source` aren't their enums' values, `source` is given for an answer other than `Works` or
-   * missing for `Works`, or `detail` is blank or missing for an answer other than `Works`.
+   * missing for `Works`, `detail` is blank or missing for an answer other than `Works`, a key of `platforms` isn't an `AbilityPlatform`, or one of
+   * its answers isn't an `AbilityCell` or has platforms of its own.
    */
-  public constructor(answer: AbilityAnswer, source: AbilitySource | null, detail?: string | null);
+  public constructor(answer: AbilityAnswer, source: AbilitySource | null, detail?: string | null,
+    platforms?: Readonly<Partial<Record<AbilityPlatform, AbilityCell>>>);
 
   /**
    * An ability that works.
@@ -6983,6 +7003,21 @@ export declare class AbilityCell {
   public static notChecked(reason: string): AbilityCell;
 
   /**
+   * The same answer, differing on some platforms.
+   * @param platforms The answers for platforms where it differs, each without platforms of its own.
+   * @returns The answer.
+   * @throws ArgumentException when a key isn't an `AbilityPlatform`, or an answer has platforms of its own.
+   */
+  public except(platforms: Readonly<Partial<Record<AbilityPlatform, AbilityCell>>>): AbilityCell;
+
+  /**
+   * The answer on one platform.
+   * @param platform The platform; `null` for the answer every platform shares.
+   * @returns The platform's own answer, or this one where it has none.
+   */
+  public on(platform: AbilityPlatform | null): AbilityCell;
+
+  /**
    * The answer alone, as the Settings page shows it at a row's end.
    * @returns `Works`, `Can't`, `Not built yet` or `Not checked yet`.
    */
@@ -6999,6 +7034,12 @@ export declare class AbilityCell {
    * @returns `detail` without a leading `Resources.abilityNotBuiltLead` and the mark that joins it; `null` when nothing is left or there is no detail.
    */
   public get reasonAlone(): string | null;
+
+  /**
+   * The answer with every platform's own, as ARCHITECTURE.md's table shows it.
+   * @returns `label`, then `<platform>: <label>` for each platform with its own answer, in `AbilityPlatform`'s order, joined by `; `.
+   */
+  public get labelEverywhere(): string;
 
   /**
    * The reason alone with the provider named, as the Settings page shows it under an ability's name.
@@ -7021,7 +7062,7 @@ export declare class AbilityCell {
 
   /**
    * Reads an answer from untrusted JSON.
-   * @param value The untrusted value, carrying `answer`, `source` and `detail`.
+   * @param value The untrusted value, carrying `answer`, `source` and `detail`, and an optional `platforms`, an object of answers by platform.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The answer.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -7031,7 +7072,7 @@ export declare class AbilityCell {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `answer`, `source` and `detail`.
+   * @returns The object with `answer`, `source` and `detail`, and `platforms` when some platform has its own answer.
    */
   public toJson(): JsonObject;
 }
@@ -7048,36 +7089,46 @@ export declare class ProviderAbilities {
   /** The abilities that are `/` commands, in their order, which the Settings page and ARCHITECTURE.md show as a table of their own. */
   public static readonly commands: readonly ProviderAbility[];
 
-  /** The answer for each ability. */
+  /** The answer for each ability, with the answers that differ by platform. */
   public readonly cells: Readonly<Record<ProviderAbility, AbilityCell>>;
+  /** The platform `cellOf` answers for, this computer's; `null` for the answers every platform shares. */
+  public readonly platform: AbilityPlatform | null;
 
   /**
    * Initializes the answers.
    * @param cells An answer for every ability.
-   * @throws ArgumentException when an ability has no answer or a key isn't an ability.
+   * @param platform The platform `cellOf` answers for; `null` by default.
+   * @throws ArgumentException when an ability has no answer, a key isn't an ability, or `platform` isn't an `AbilityPlatform`.
    */
-  public constructor(cells: Readonly<Record<ProviderAbility, AbilityCell>>);
+  public constructor(cells: Readonly<Record<ProviderAbility, AbilityCell>>, platform?: AbilityPlatform | null);
 
   /**
-   * The answer for one ability.
+   * The answer for one ability on `platform`.
    * @param ability The ability.
-   * @returns Its answer.
+   * @returns Its answer for `platform`, or the one every platform shares.
    */
   public cellOf(ability: ProviderAbility): AbilityCell;
 
   /**
+   * The same answers for a platform.
+   * @param platform A Node.js platform, such as `process.platform`.
+   * @returns The answers, whose `cellOf` answers for `platform`, or for none when it isn't an `AbilityPlatform`.
+   */
+  public forPlatform(platform: string): ProviderAbilities;
+
+  /**
    * Reads the answers from untrusted JSON.
-   * @param value The untrusted value, carrying `cells`, an object with an answer for each ability.
+   * @param value The untrusted value, carrying `cells`, an object with an answer for each ability, and an optional `platform`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The answers.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
-   * @throws ArgumentException when an ability has no answer or a key isn't an ability.
+   * @throws ArgumentException when an ability has no answer, a key isn't an ability, or `platform` isn't an `AbilityPlatform`.
    */
   public static fromJson(value: unknown, path?: string): ProviderAbilities;
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `cells`.
+   * @returns The object with `cells` and `platform`.
    */
   public toJson(): JsonObject;
 }

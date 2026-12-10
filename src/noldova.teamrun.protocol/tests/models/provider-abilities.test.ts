@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AbilityAnswer, AbilityCell, AbilitySource, ProviderAbilities, ProviderAbility } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, AbilityCell, AbilityPlatform, AbilitySource, ProviderAbilities, ProviderAbility } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ProviderAbilitiesTests {
@@ -28,6 +28,20 @@ export class ProviderAbilitiesTests {
     Assert.areEqual(JSON.stringify(["/compact", "Commands the provider lists", "Other built-in commands", "Custom commands, prompts and skills", "/logout"]),
       JSON.stringify(ProviderAbilities.commands.map(t => ProviderAbilities.names[t])));
     Assert.areEqual(JSON.stringify(ProviderAbilities.commands), JSON.stringify(Object.values(ProviderAbility).slice(-ProviderAbilities.commands.length)));
+  }
+
+  @TestMethod
+  public answersForItsPlatformAndKeepsEveryPlatformsAnswers(): void {
+    const several = AbilityCell.works(AbilitySource.Outside).except({ [AbilityPlatform.Mac]: AbilityCell.cannot("one per Mac") });
+    const shared = new ProviderAbilities({ ...ProviderAbilitiesTests.cells, [ProviderAbility.SeveralAccounts]: several });
+    const mac = ProviderAbilities.fromJson(shared.forPlatform("darwin").toJson());
+
+    Assert.areEqual(JSON.stringify([AbilityAnswer.Works, AbilityAnswer.Cannot, AbilityAnswer.Works, AbilityAnswer.Works]),
+      JSON.stringify([shared, mac, shared.forPlatform("linux"), shared.forPlatform("aix")].map(t => t.cellOf(ProviderAbility.SeveralAccounts).answer)));
+    Assert.areEqual(JSON.stringify([null, AbilityPlatform.Mac, null]), JSON.stringify([shared.platform, mac.platform, shared.forPlatform("aix").platform]));
+    Assert.areEqual(JSON.stringify(several.toJson()), JSON.stringify(mac.cells[ProviderAbility.SeveralAccounts].toJson()));
+    Assert.isNull(ProviderAbilities.fromJson({ cells: shared.toJson()["cells"] }).platform);
+    Assert.throws(() => new ProviderAbilities(ProviderAbilitiesTests.cells, "aix" as AbilityPlatform), ArgumentException);
   }
 
   @TestMethod
