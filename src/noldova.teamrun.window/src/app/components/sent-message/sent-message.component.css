@@ -1,0 +1,85 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+}
+
+.sent-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nol-space-1) var(--nol-space-3);
+  min-height: var(--nol-pointer-target);
+  margin: 0;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-label);
+}
+
+.sent-toggle,
+.sent-chat,
+.sent-chevron {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--nol-pointer-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sent-toggle,
+.sent-chat {
+  min-width: 0;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.sent-toggle:hover,
+.sent-chevron:hover {
+  color: var(--nol-text);
+}
+
+.sent-chat {
+  color: var(--nol-link);
+}
+
+.sent-chat:hover {
+  text-decoration: underline;
+}
+
+.sent-chevron {
+  flex: none;
+  font-size: var(--nol-icon);
+}
+
+.sent-text {
+  padding-block-end: var(--nol-space-2);
+  color: var(--nol-text);
+  font-size: var(--nol-text-message);
+  line-height: var(--nol-line-message);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+@media (forced-colors: active) {
+  .sent-chat {
+    color: LinkText;
+  }
+
+  .sent-toggle {
+    color: CanvasText;
+  }
+
+  .sent-chevron {
+    color: ButtonText;
+  }
+}

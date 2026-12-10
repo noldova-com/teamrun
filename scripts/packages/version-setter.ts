@@ -7,9 +7,10 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { ChangeEntry } from "./change-entry.ts";
 import { SetVersionException } from "./set-version.exception.ts";
 
 export class VersionSetter {
@@ -23,7 +24,6 @@ export class VersionSetter {
   private static readonly MANIFEST_NAME: string = "package.json";
   private static readonly UNRELEASED: string = "## Unreleased";
   private static readonly SECTION_START: string = "## ";
-  private static readonly GROUP_START: string = "### ";
   private static readonly MODULES_FOLDER: string = "node_modules/";
   private static readonly DEPENDENCY_SECTIONS: readonly string[] = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
   private static readonly INDENT: number = 2;
@@ -34,13 +34,14 @@ export class VersionSetter {
     this.root = root;
   }
 
-  public async setAsync(version: string, released: string | null): Promise<string> {
+  public async setAsync(version: string, released: ReadonlySet<string> | null): Promise<string> {
     if (!VersionSetter.VERSION_PATTERN.test(version))
       throw new SetVersionException(`The version must be major.minor.patch, such as 0.0.3, not "${version}".`);
     const current = VersionSetter.readVersion(await this.readAsync(VersionSetter.VERSION_FILE), VersionSetter.VERSION_FILE);
     if (!VersionSetter.isNewer(version, current))
       throw new SetVersionException(`${version} isn't newer than ${VersionSetter.VERSION_FILE}'s ${current}.`);
-    const changelog = VersionSetter.release(await this.readAsync(VersionSetter.CHANGELOG_FILE), version, released);
+    const entries = await this.readEntriesAsync(released);
+    const changelog = VersionSetter.release(await this.readAsync(VersionSetter.CHANGELOG_FILE), version, entries);
     const own = await this.listOwnAsync();
     const written = new Map<string, string>([[VersionSetter.CHANGELOG_FILE, changelog]]);
     for (const file of VersionSetter.TEXT_FILES)
@@ -51,29 +52,36 @@ export class VersionSetter {
       written.set(file, VersionSetter.format(VersionSetter.setLockfile(VersionSetter.parse(await this.readAsync(file), file), own, current, version)));
     for (const [file, text] of written)
       await writeFile(path.join(this.root, file), text);
+    for (const entry of entries)
+      await rm(path.join(this.root, entry.file));
     return current;
   }
 
-  public static release(changelog: string, version: string, released: string | null): string {
+  public static release(changelog: string, version: string, entries: readonly ChangeEntry[]): string {
     const lines = changelog.split("\n");
     const start = lines.indexOf(VersionSetter.UNRELEASED);
     if (start < 0)
-      throw new SetVersionException(`${VersionSetter.CHANGELOG_FILE} has no "${VersionSetter.UNRELEASED}" section, so ${version} would release nothing it names.`);
+      throw new SetVersionException(`${VersionSetter.CHANGELOG_FILE} has no "${VersionSetter.UNRELEASED}" section to put ${version} under.`);
     const end = VersionSetter.findSectionEnd(lines, start);
-    const section = lines.slice(start + 1, end);
-    const nothing = new SetVersionException(`The "${VersionSetter.UNRELEASED}" section of ${VersionSetter.CHANGELOG_FILE} names nothing ${version} releases.`);
-    if (!section.some(t => t.trim().length > 0 && !t.startsWith(VersionSetter.GROUP_START)))
-      throw nothing;
-    const heading = `${VersionSetter.SECTION_START}${version}`;
-    if (released === null)
-      return [...lines.slice(0, start), VersionSetter.UNRELEASED, String(), heading, ...section, ...lines.slice(end)].join("\n");
-    const shipped = VersionSetter.readShipped(released);
-    const moved = VersionSetter.keep(section, t => shipped.has(t));
-    if (moved.length === 0)
-      throw nothing;
-    const left = VersionSetter.keep(section, t => !shipped.has(t));
-    return [...lines.slice(0, start), VersionSetter.UNRELEASED, String(), ...(left.length === 0 ? [] : [...VersionSetter.trim(left), String()]),
-      heading, String(), ...VersionSetter.trim(moved), String(), ...lines.slice(end)].join("\n");
+    const [stray] = VersionSetter.findUnreleased(changelog);
+    if (stray !== undefined)
+      throw new SetVersionException(stray);
+    if (entries.length === 0)
+      throw new SetVersionException(`${ChangeEntry.FOLDER}/ holds no entry ${version} releases.`);
+    const sections = ChangeEntry.SECTIONS.flatMap(section => {
+      const group = entries.filter(t => t.section === section).toSorted((a, b) => a.issue - b.issue || a.file.localeCompare(b.file));
+      return group.length === 0 ? [] : [`### ${section}`, String(), ...group.flatMap(t => t.lines), String()];
+    });
+    return [...lines.slice(0, start), VersionSetter.UNRELEASED, String(), `${VersionSetter.SECTION_START}${version}`, String(), ...sections, ...lines.slice(end)].join("\n");
+  }
+
+  public static findUnreleased(changelog: string): readonly string[] {
+    const lines = changelog.split("\n");
+    const start = lines.indexOf(VersionSetter.UNRELEASED);
+    if (start < 0)
+      return [];
+    return lines.slice(start + 1, VersionSetter.findSectionEnd(lines, start)).flatMap((t, index) => t.trim().length === 0 ? []
+      : [`${VersionSetter.CHANGELOG_FILE}:${start + index + 2}: sits under "${VersionSetter.UNRELEASED}"; a pull request's entry goes in a file of its own under ${ChangeEntry.FOLDER}/, as ${ChangeEntry.FOLDER}/${ChangeEntry.GUIDE} says.`]);
   }
 
   private static isNewer(version: string, current: string): boolean {
@@ -82,39 +90,22 @@ export class VersionSetter {
     return major !== currentMajor ? major > currentMajor : minor !== currentMinor ? minor > currentMinor : patch > currentPatch;
   }
 
-  private static readShipped(changelog: string): ReadonlySet<string> {
-    const lines = changelog.split("\n");
-    const start = lines.indexOf(VersionSetter.UNRELEASED);
-    return new Set(start < 0 ? [] : lines.slice(start + 1, VersionSetter.findSectionEnd(lines, start)).filter(t => t.length > 0 && !t.startsWith(VersionSetter.GROUP_START)));
-  }
-
   private static findSectionEnd(lines: readonly string[], start: number): number {
     const end = lines.findIndex((t, index) => index > start && t.startsWith(VersionSetter.SECTION_START));
     return end < 0 ? lines.length : end;
   }
 
-  private static keep(section: readonly string[], isKept: (line: string) => boolean): readonly string[] {
-    const kept: string[] = [];
-    let group: string | null = null;
-    for (const line of section) {
-      if (line.startsWith(VersionSetter.GROUP_START)) {
-        group = line;
-        continue;
-      }
-      if (line.length === 0 || !isKept(line))
-        continue;
-      if (group !== null) {
-        kept.push(String(), group, String());
-        group = null;
-      }
-      kept.push(line);
+  private async readEntriesAsync(released: ReadonlySet<string> | null): Promise<readonly ChangeEntry[]> {
+    const folder = path.join(this.root, ChangeEntry.FOLDER);
+    if (!existsSync(folder))
+      return [];
+    const entries: ChangeEntry[] = [];
+    for (const name of (await readdir(folder)).toSorted()) {
+      const file = path.posix.join(ChangeEntry.FOLDER, name);
+      if (ChangeEntry.isEntry(file) && (released === null || released.has(name)))
+        entries.push(ChangeEntry.parse(file, await this.readAsync(file)));
     }
-    return kept;
-  }
-
-  private static trim(lines: readonly string[]): readonly string[] {
-    const first = lines.findIndex(t => t.length > 0);
-    return first < 0 ? [] : lines.slice(first);
+    return entries;
   }
 
   private async listOwnAsync(): Promise<ReadonlySet<string>> {

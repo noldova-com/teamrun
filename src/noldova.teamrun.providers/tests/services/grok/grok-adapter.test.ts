@@ -33,6 +33,7 @@ import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
@@ -90,6 +91,21 @@ class BlockedServer {
 
 @TestClass
 export class GrokAdapterTests {
+  @TestMethod
+  public async startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldOneIsKept(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+
+    const old = await adapter.runTurn(host.request("methods"), first, new AbortController().signal);
+    const reset = await adapter.runTurn(host.request("methods"), second, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${old.outcome} ${reset.outcome}`);
+    Assert.areEqual("session/new session/new", `${OpenedSession.of(first)} ${OpenedSession.of(second)}`);
+    Assert.isFalse(second.starts[0]?.resumedNativeSession ?? true);
+  }
+
   private static readonly hooks: JsonObject = { "x.ai/hooks": { blockingEvents: ["PreToolUse", "Stop", "SubagentStop"], decisions: ["deny", "block"] } };
   private static readonly turnCases: number = 17;
   private static readonly turnAbilities: readonly ProviderAbility[] = [ProviderAbility.RunTurn, ProviderAbility.Resume, ProviderAbility.Fork, ProviderAbility.Compact,

@@ -35,15 +35,17 @@ export class ChatCommand extends TeamRunCommand {
     const hear = (payload: JsonValue): void => printer.take(Message.fromJson(payload));
     const listeners = [EventName.MessageCreated, EventName.MessageUpdated].map(t => console.onEvent(Resources.formatQualifiedName(t), hear));
     try {
-      return await this.chatAsync(chatId, values, printer, signal, console);
+      return await this.chatAsync(values, printer, signal, console);
     }
     finally {
       for (const listener of listeners)
         listener[Symbol.dispose]();
+      if (signal.aborted)
+        await this.stopAsync(chatId);
     }
   }
 
-  private async chatAsync(chatId: string, values: CommandValues, printer: ReplyPrinter, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
+  private async chatAsync(values: CommandValues, printer: ReplyPrinter, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
     const results: JsonValue[] = [];
     for (;;) {
       const line = await console.askAsync(Resources.chatPrompt);
@@ -56,8 +58,6 @@ export class ChatCommand extends TeamRunCommand {
       const replies = await printer.printAsync(sent.replies.map(t => t.id), signal);
       results.push(new MessageSendResult(sent.sent, replies, sent.wakeId).toJson());
     }
-    if (signal.aborted)
-      await this.stopAsync(chatId);
     return new CliCommandResult(results, Resources.formatChatEnded(results.length));
   }
 

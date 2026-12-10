@@ -80,6 +80,7 @@ import { ChatScratchFolders } from "../conversations/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
 import { CommandWrites } from "./command-writes.js";
+import { ParticipantContext } from "./participant-context.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { ToolWindows } from "./tool-windows.js";
 
@@ -835,10 +836,11 @@ export class ReplyRun implements ITurnListener {
     const params = new ConversationMemberParams(this.message.conversationId, this.message.teammateId);
     const current = await this.conversations.findMemberAsync(params);
     const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
-    if (current?.nativeSessionId === this.provenance.nativeSessionId && current.resumedNativeSession === this.provenance.resumedNativeSession
-      && current.sessionProviderId === account)
-      return;
-    await this.conversations.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
+    if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
+      || current.sessionProviderId !== account)
+      await this.conversations.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
+    if (await ParticipantContext.isResetSinceAsync(this.messages, this.message))
+      await this.conversations.setMemberSessionAsync(params, null, false, null);
   }
 
   private async awaitDecisionAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {

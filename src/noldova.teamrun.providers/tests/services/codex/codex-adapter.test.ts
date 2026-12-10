@@ -1647,6 +1647,63 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsANewThreadForATurnThatResumesNothingAfterAResetWhileTheOldThreadIsIdleOrStillRunning(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const held = new RecordingTurnListener();
+    const controller = new AbortController();
+    const resumedOf = (listener: RecordingTurnListener): string => {
+      const echoed = JsonReader.parse(String(listener.texts[0]));
+      return (echoed.hasField("resume") ? echoed.readNullableString("resume") : null) ?? "none";
+    };
+
+    try {
+      const old = await adapter.runTurn(host.createRequest("echo"), new RecordingTurnListener(), new AbortController().signal);
+      const afterIdle = new RecordingTurnListener();
+      const fresh = await adapter.runTurn(host.createRequest("echo"), afterIdle, new AbortController().signal);
+      const running = adapter.runTurn(host.createRequest("hold"), held, controller.signal);
+      await Wait.untilOrSettled(() => held.details.length === 1, running);
+      const duringTurn = new RecordingTurnListener();
+      const reset = await adapter.runTurn(host.createRequest("echo"), duringTurn, new AbortController().signal);
+      controller.abort();
+      const stopped = await running;
+
+      Assert.areEqual(4, new Set([old.nativeSessionId, fresh.nativeSessionId, stopped.nativeSessionId, reset.nativeSessionId]).size);
+      Assert.areEqual("none none", `${resumedOf(afterIdle)} ${resumedOf(duringTurn)}`);
+      Assert.areEqual(TurnOutcome.Completed, reset.outcome);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async startsANewThreadForATurnThatResumesNothingAfterAResetWhileAnotherTurnsThreadIsStillStarting(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_THREAD_START: "hold" });
+    const provider = host.createProvider();
+    const startingListener = new RecordingTurnListener();
+    const resetListener = new RecordingTurnListener();
+    const resumeOf = (listener: RecordingTurnListener): string =>
+      String(JSON.stringify(JsonReader.parse(String(listener.texts.find(t => t.startsWith("{\"thread\"")))).toJson()["resume"]));
+
+    try {
+      const starting = adapter.runTurn(host.createRequest("echo", provider), startingListener, new AbortController().signal);
+      await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "thread-start")), starting);
+      const reset = await adapter.runTurn(host.createRequest("echo", provider), resetListener, new AbortController().signal);
+      const startsBeforeRelease = startingListener.starts.length;
+      writeFileSync(host.directory.resolve("profile", "thread-start-release"), "");
+      const ended = await starting;
+
+      Assert.areEqual(0, startsBeforeRelease);
+      Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, [reset, ended].map(t => t.outcome).join(" "));
+      Assert.areEqual("thread-1 thread-2", [reset, ended].map(t => t.nativeSessionId).join(" "));
+      Assert.areEqual("thread-1:false thread-2:false", [resetListener, startingListener]
+        .map(t => `${String(t.starts[0]?.nativeSessionId)}:${String(t.starts[0]?.resumedNativeSession)}`).join(" "));
+      Assert.areEqual("null null", `${resumeOf(resetListener)} ${resumeOf(startingListener)}`);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async resumesAThreadWithANewlyChosenContextWindowAsItsModelContextWindow(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();
