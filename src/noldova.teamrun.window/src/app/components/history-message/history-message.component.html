@@ -261,11 +261,18 @@ LICENSE file in the root directory of this source tree.
   }
   <ng-template [nolMessageSlot]="resources.writtenImagesSlot">
     @if (areSlotsShown()) {
-      <div class="written-images">
-        @for (image of writtenImages(); track image.key) {
-          <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
-        }
-      </div>
+      @if (writtenImages().length > 0) {
+        <div class="written-images">
+          @for (image of writtenImages(); track image.key) {
+            <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
+          }
+        </div>
+      }
+      @if (unconfirmedImageCount() > 0) {
+        <p class="unconfirmed-images-note nol-teamrun-note-line" role="status">
+          <span class="nol-teamrun-note-line-text">{{ resources.formatUnconfirmedImages(unconfirmedImageCount()) }}</span>
+        </p>
+      }
     }
   </ng-template>
   @for (group of approvalGroups(); track group.key) {
