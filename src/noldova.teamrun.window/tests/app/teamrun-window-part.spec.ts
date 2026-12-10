@@ -355,19 +355,20 @@ describe("TeamRun's window part", () => {
     const context = SampleData.createContext();
     context.changeSetting(Resources.showLiveStepSetting, false);
     const part = createPart();
-    const before = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
+    const before = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.otherChatsOpen()];
 
     await part.activateAsync(context);
-    const active = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
+    const active = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.otherChatsOpen()];
     context.changeSetting(Resources.showWakeReasonSetting, true);
     context.changeSetting(Resources.showTokenCountsSetting, true);
     context.changeSetting(Resources.showLastTextOnlySetting, true);
-    const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.otherChatsOpen()];
     await part.deactivateAsync();
 
-    expect([before, active, changed, [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()],
-      context.watchedSettings.filter(t => t.startsWith("teamrun.show"))])
-      .toEqual([[true, false, false, false], [false, false, false, false], [false, true, true, true], [true, false, false, false], []]);
+    expect([before, active, changed, [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.otherChatsOpen()],
+      context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.otherChatMessagesSetting)])
+      .toEqual([[true, false, false, false, false], [false, false, false, false, false], [false, true, true, true, true], [true, false, false, false, false], []]);
   });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {
@@ -461,6 +462,15 @@ describe("TeamRun's window part", () => {
       .toEqual(["Title model", { kind: "Choice", dynamic: true }, "", "Shared", "TeamRun", "Chats"]);
     expect(title?.description).toContain("first messages also go to its provider");
     expect(declaration.contributes.settings).toContain("teamrun.titleModel");
+  });
+
+  it("declares Messages from other chats on the TeamRun page's Chat details, Folded or Open, Folded by default, for sent messages and wakes' quotes alike", () => {
+    const shown = settings.settings.find(t => t.name === "teamrun.otherChatMessages");
+
+    expect([shown?.title, shown?.type, shown?.default, shown?.locality, shown?.page, shown?.group]).toEqual(["Messages from other chats",
+      { kind: "Choice", options: [{ value: "Folded", title: "Folded" }, { value: "Open", title: "Open" }] }, "Folded", "Shared", "TeamRun", "Chat details"]);
+    expect(shown?.description).toContain("a message another chat's teammate sends, and the replies quoted when work this chat passed on ends");
+    expect(declaration.contributes.settings).toContain("teamrun.otherChatMessages");
   });
 
   it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {

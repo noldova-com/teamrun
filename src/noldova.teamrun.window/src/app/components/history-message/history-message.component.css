@@ -268,6 +268,22 @@
   cursor: pointer;
 }
 
+.sender-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--nol-pointer-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-icon);
+  cursor: pointer;
+}
+
+.sender-toggle:hover {
+  color: var(--nol-text);
+}
+
 .sender-chat:hover {
   text-decoration: underline;
   text-underline-offset: 0.15em;
@@ -277,6 +293,10 @@
   .sender-chat,
   .sustain-handover-toggle {
     color: LinkText;
+  }
+
+  .sender-toggle {
+    color: ButtonText;
   }
 }
 

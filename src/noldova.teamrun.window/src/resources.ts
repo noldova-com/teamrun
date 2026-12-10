@@ -178,6 +178,8 @@ export class Resources {
   public static readonly showLastTextOnlySetting: string = "teamrun.showLastTextOnly";
   public static readonly defaultShowLiveStep: boolean = true;
   public static readonly defaultShowWakeReason: boolean = false;
+  public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
+  public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly defaultShowTokenCounts: boolean = false;
   public static readonly defaultShowLastTextOnly: boolean = false;
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
@@ -2155,6 +2157,10 @@ export class Resources {
     if (status === MessageStatus.Interrupted)
       return `${name}'s reply was interrupted.`;
     return Object.isNull(text) ? `${name} replied without text.` : `${name} replied:`;
+  }
+
+  public static formatSenderToggleLabel(title: string): string {
+    return `Message ${Resources.formatSenderChat(title)}`;
   }
 
   public static formatSenderChat(title: string): string {

@@ -15,6 +15,7 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { ChatLinks } from "../../models/chat-links";
+import { ChatDetails } from "../../services/chat-details";
 import { MessageControlState } from "../../models/message-control-state";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
@@ -88,7 +89,7 @@ export class WakeLineComponent {
     const message = this.message();
     return message.author === MessageAuthor.User ? message.details.filter(t => t.kind === DetailKind.Note).map(t => t.text) : [];
   });
-  protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? false);
+  protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? ChatDetails.otherChatsOpen());
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
 

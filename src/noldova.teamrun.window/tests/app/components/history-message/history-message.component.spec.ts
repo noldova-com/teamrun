@@ -126,6 +126,7 @@ import { SteadyFrame } from "../../../fixtures/steady-frame.fixture";
 import { StepTextCase } from "../../../fixtures/step-text-case.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
+import { HistorySamples } from "../../../fixtures/history-samples.fixture";
 import { SamplePages } from "../../../fixtures/sample-pages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WakeCase } from "../../../fixtures/wake-case.fixture";
@@ -373,6 +374,7 @@ describe("HistoryMessageComponent", () => {
     new MentionCase("a teammate's send, only the name it sends to", MessageAuthor.User, null, new MessageSender("c2", "t1", "Code Reviewer"), ["@Bob"]),
     new MentionCase("the person's message, a quoted name too", MessageAuthor.User, null, null, ["@Alice", "@Bob"])
   ])("marks in $shown", async ({ author, provenance, sender, marked }) => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
     const text = "In her \"@Alice hi\" chat, run `@Alice` and ask @Bob please.";
@@ -2398,6 +2400,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("draws a default teammate's send as its replies are, under its provider's name, and never marks a sender's own name", async () => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
     const look = (): AuthorLook => {
@@ -2426,7 +2429,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c1", [detail(0, DetailKind.Text, "What changed?"), detail(1, DetailKind.Note, note, { source: "handOff" })]));
 
-    expect(header()).toEqual(["CR", "Code Reviewer", "from First"]);
+    expect(header()).toEqual(["CR", "Code Reviewer", "from First", Resources.collapsedIcon]);
     expect(textOf(".hand-off-note")).toBe(note);
     await click(element().querySelector(".sender-chat"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
@@ -2435,6 +2438,53 @@ describe("HistoryMessageComponent", () => {
     expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat"]);
     expect(element().querySelector(".sender-chat")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
+  });
+
+  it("folds a message another chat's teammate sent to its header line by default, and opens and folds it from its chevron with a click or Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    const toggle = one(".sender-toggle");
+    const shown = (): (string | boolean | null)[] => [toggle.getAttribute("aria-expanded"), toggle.textContent?.trim() ?? null,
+      (element().querySelector(".nol-message-bubble")?.textContent ?? String.empty).includes("What changed?")];
+    const folded = shown();
+
+    toggle.click();
+    fixture.detectChanges();
+    await Wait.until(() => expect(textOf(".nol-message-bubble")).toContain("What changed?"), MarkdownWait.coldImport);
+    const opened = shown();
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    fixture.detectChanges();
+
+    expect([folded, opened, shown(), toggle.getAttribute("aria-label")]).toEqual([["false", Resources.collapsedIcon, false], ["true", Resources.expandedIcon, true],
+      ["false", Resources.collapsedIcon, false], "Message from First"]);
+  });
+
+  it("shows a sent message open with Messages from other chats set to Open, follows the setting while its chat is open, and keeps a choice made by hand", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    render(sentFrom("c1"));
+    await Wait.until(() => expect(textOf(".nol-message-bubble")).toContain("What changed?"), MarkdownWait.coldImport);
+    const expanded = (): string | null => one(".sender-toggle").getAttribute("aria-expanded");
+    const open = expanded();
+
+    context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
+    fixture.detectChanges();
+    const followed = expanded();
+    one(".sender-toggle").click();
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
+    fixture.detectChanges();
+
+    expect([open, followed, expanded()]).toEqual(["true", "false", "true"]);
+  });
+
+  it("gives a chat's wake no chevron of a sent message's, only its own line's", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+
+    render(HistorySamples.sentWake("w1", 1, "The work you sent to chat \"First\" (c1) has ended.", HistorySamples.wakeView, [], "c1"));
+
+    expect([element().querySelector(".sender-toggle"), element().querySelectorAll(".wake-toggle").length]).toEqual([null, 1]);
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
@@ -5128,6 +5178,24 @@ describe("HistoryMessageComponent", () => {
       }
       finally {
         await userEvent.unhover(link);
+        probe.remove();
+      }
+    });
+
+    it("puts a sent message's chevron one header gap after the sending chat's link, centred on its line, in the muted text colour", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const link = one(".sender-chat").getBoundingClientRect();
+      const toggle = one(".sender-toggle");
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.color = forcedColors === "active" ? "ButtonText" : "var(--nol-text-muted)";
+
+      try {
+        AppearanceFixture.expectPixels(toggle.getBoundingClientRect().left - link.right, AppearanceFixture.measureLook("space-3"));
+        expect(Math.abs(middleOf(toggle.getBoundingClientRect()) - middleOf(link))).toBeLessThanOrEqual(1);
+        expect([getComputedStyle(toggle).cursor, getComputedStyle(toggle).color]).toEqual(["pointer", getComputedStyle(probe).color]);
+      }
+      finally {
         probe.remove();
       }
     });

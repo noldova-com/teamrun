@@ -441,7 +441,10 @@ export class HistoryMessageComponent implements OnInit {
     const sender = this.message().sender;
     return Object.isNull(sender) || sender.outside ? null : this.store.conversation(sender.conversationId);
   });
-  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => this.isPerson() ? this.ownBlocks() : this.replyBlocks());
+  protected readonly isSenderOpen: Signal<boolean> = computed(() => this.state().wakeChoice() ?? ChatDetails.otherChatsOpen());
+  protected readonly isSentFoldable: Signal<boolean> = computed(() => !Object.isNull(this.senderChat()) && Object.isNull(this.wakeReceived()));
+  protected readonly isFolded: Signal<boolean> = computed(() => this.isSentFoldable() && !this.isSenderOpen());
+  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => this.isFolded() ? [] : this.isPerson() ? this.ownBlocks() : this.replyBlocks());
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null : this.copyTextOf(this.message()));
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
@@ -693,6 +696,10 @@ export class HistoryMessageComponent implements OnInit {
       if (this.filePaths === targets)
         this.folderLinks.set(new Set(located.filter(t => folders.has(t.path)).map(t => t.target)));
     });
+  }
+
+  protected toggleSender(): void {
+    this.state().wakeChoice.set(!this.isSenderOpen());
   }
 
   protected openSenderChat(chat: Conversation): void {

@@ -13,6 +13,7 @@ import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
@@ -199,6 +200,28 @@ describe("WakeLineComponent", () => {
 
     expect([PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded"), part.texts(".wake-reply-text"),
       part.store.messageControlsOf("c1", SampleData.userMessage.id)?.wakeChoice()]).toEqual(["true", ["Done with the review."], true]);
+  });
+
+  it("opens with Messages from other chats set to Open, follows the setting, and keeps a choice made by hand while its chat is open", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    ChatDetails.register(part.context);
+    try {
+      await part.holdHistoryAsync();
+      const expanded = (): string | null => PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded");
+      const folded = expanded();
+      part.context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Done with the review."]));
+      await part.toggleAsync();
+      part.context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
+      part.context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+
+      part = await part.createdAgainAsync();
+
+      expect([folded, expanded(), part.root.querySelector(".wake-replies")]).toEqual(["false", "false", null]);
+    }
+    finally {
+      ChatDetails.release(part.context);
+    }
   });
 
   it("opens from its chevron too, turning the chevron from collapsed to expanded", async () => {
