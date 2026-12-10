@@ -29,6 +29,7 @@ The pull request that then names the version here on `main` also adds the releas
 - **Large chats open quickly:** a chat with hundreds of long replies no longer waits several seconds for its Plan tab, which held the chat's history and its other tabs until it ended (#756).
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
 - **Code block runs:** after a chat moves, or a folder is attached or detached, the next Run of a reply's code block runs in the chat's current folder, not in the terminal an earlier Run left in its old one (#41).
+- **Organization:** a message a lead with a unit of its own sends to one of its reports is drawn from the lead's card down to that report, not from your card around the outside of the chart (#741).
 
 ## 0.0.19
 
