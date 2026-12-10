@@ -5995,12 +5995,7 @@ describe("ComposerComponent", () => {
       await show();
       await type("ship it");
       await send();
-      const stop = (): HTMLButtonElement => {
-        const found = root().querySelector(".nol-teamrun-composer-stop");
-        if (!(found instanceof HTMLButtonElement))
-          throw new PartReadError("Stop is not shown.");
-        return found;
-      };
+      const stop = (): HTMLButtonElement => PartReads.buttonOf(root().querySelector(".nol-teamrun-composer-stop"));
       await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
       const tooltip = (): string => fixture.debugElement.query(By.css(".nol-teamrun-composer-stop")).injector.get(TooltipDirective).text();
       const stopBefore = box(stop());
