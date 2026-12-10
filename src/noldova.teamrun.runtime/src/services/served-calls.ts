@@ -11,12 +11,14 @@ import { randomUUID } from "node:crypto";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 
+import { ServedCall } from "../models/served-call.js";
+
 export class ServedCalls {
-  private readonly calls: Map<string, { readonly tool: string; readonly input: JsonObject }> = new Map();
+  private readonly calls: Map<string, ServedCall> = new Map();
 
   public open(tool: string, input: JsonObject): string {
     const id = randomUUID();
-    this.calls.set(id, { tool, input });
+    this.calls.set(id, new ServedCall(tool, input));
     return id;
   }
 
@@ -24,7 +26,7 @@ export class ServedCalls {
     this.calls.delete(id);
   }
 
-  public find(id: string | null): { readonly tool: string; readonly input: JsonObject } | null {
+  public find(id: string | null): ServedCall | null {
     return Object.isNull(id) ? null : this.calls.get(id) ?? null;
   }
 }

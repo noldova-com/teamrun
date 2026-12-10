@@ -1,0 +1,284 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { ConversationEngine, Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import {
+  CommandStartParams,
+  ConversationIdParams,
+  ConversationRewindParams,
+  Harness,
+  type Message,
+  MessageListParams,
+  MessageSendParams,
+  ObservedSettings,
+  RequestedSettings,
+  SenderEnvironment,
+  SubAgentStartParams,
+  type Teammate,
+  TeammateCreateParams
+} from "@noldova/teamrun.protocol";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+
+@TestClass
+export class LastingWorksTests {
+  @TestMethod
+  public async reportsACommandThatOutlivesItsTurnAndItsWakeNamingTheTeammateAndStopsItThroughItsWork(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const ada = await LastingWorksTests.teammateAsync(host, "Ada");
+    host.adapter.turnTexts = [["Started."]];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (host.commands.started.length === 0 && !Object.isNull(token))
+        await host.engine.startCommandAsync(new CommandStartParams(token, "npm run dev", "Serve"));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ada serve it", null, null, [], [ada.id]));
+    await host.engine.waitForIdle();
+    const during = await host.engine.readLastingWorkAsync();
+    await during.find(t => t.key.startsWith(Resources.lastingTaskKey))?.stop?.();
+    await host.until("the stopped command's end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
+
+    Assert.areEqual(JSON.stringify([["Ada's background task npm run dev is running.", true], ["Ada is waiting for the command Serve to wake it.", false]]),
+      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.areEqual("1", host.commands.started.map(t => t.stops).join());
+  }
+
+  @TestMethod
+  public async reportsASubAgentThatOutlivesItsTurnAndItsWakeUntilItsWorkStopsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const ada = await LastingWorksTests.teammateAsync(host, "Ada");
+    host.adapter.turnTexts = [["Started."], ["Stopped."]];
+    let started = false;
+    host.adapter.holdTurn = async (request, signal) => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return request.prompt === "Slow." ? LastingWorksTests.abortOf(signal) : undefined;
+      if (!started) {
+        started = true;
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Slow", "Slow."));
+      }
+      return undefined;
+    };
+    let changes = 0;
+    const unsubscribe = host.engine.onLastingWorkChanged(() => changes++);
+
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ada check it", null, null, [], [ada.id]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const during = (await host.engine.readLastingWorkAsync()).filter(t => !t.key.startsWith(Resources.lastingTaskKey));
+    const changedDuring = changes;
+    await during.find(t => t.key.startsWith(Resources.lastingSubAgentKey))?.stop?.();
+    await host.until("the stopped sub-agent's work to end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
+    unsubscribe();
+
+    Assert.areEqual(JSON.stringify([["Ada's sub-agent Slow is running.", true], ["Ada is waiting for the sub-agent Slow to wake it.", false]]),
+      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.areEqual(1, changedDuring);
+    Assert.isTrue(changes > changedDuring);
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async reportsAWakeWaitingForAnotherChatsRepliesUntilItIsSettledNamingThatChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createConversationAsync(project, "Release plan");
+    const other = await host.createConversationAsync(project, "Fixes");
+    const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
+    await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Waiting");
+
+    const during = await host.engine.readLastingWorkAsync();
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chatWakes SET state = 'Delivered'"));
+    const after = await host.engine.readLastingWorkAsync();
+
+    Assert.areEqual(JSON.stringify([[`${Resources.lastingWakeKey}w1`, `${asked.teammateName ?? "Fake provider"} is waiting for the replies in the chat Fixes to wake it.`, false]]),
+      JSON.stringify(during.map(t => [t.key, t.description, !Object.isNull(t.stop)])));
+    Assert.areEqual(0, after.length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async reportsAWakeHeldForItsFolderUntilTheHoldEndsOrItsChatIsDeletedAndSaysWhenItChanges(deletesChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createConversationAsync(project);
+    const other = await host.createConversationAsync(project);
+    await LastingWorksTests.askDefaultAsync(host, other.id);
+    await LastingWorksTests.askDefaultAsync(host, chat.id);
+    const activity = host.context.projectActivity;
+    const previewing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    host.checkpoints.previewGate = (): Promise<void> => {
+      previewing.resolve();
+      return release.promise;
+    };
+    const firstOfOther = (await LastingWorksTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
+    const rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true));
+    await previewing.promise;
+    const waiting = Promise.withResolvers<void>();
+    const whenReleased = activity.whenReleasedAsync.bind(activity);
+    activity.whenReleasedAsync = (): Promise<void> => {
+      waiting.resolve();
+      return whenReleased();
+    };
+    let changes = 0;
+    const unsubscribe = host.engine.onLastingWorkChanged(() => changes++);
+
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    const waking = listener.onWakeAsync(new TurnWake("task-1", "npm test"));
+    await Promise.race([waiting.promise, waking]);
+    const during = await host.engine.readLastingWorkAsync();
+    if (deletesChat)
+      await host.engine.forgetAsync([chat.id]);
+    const afterDelete = await host.engine.readLastingWorkAsync();
+    release.resolve();
+    await rewind;
+    const wake = await waking;
+    wake?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    const after = await host.engine.readLastingWorkAsync();
+    unsubscribe();
+
+    Assert.areEqual(JSON.stringify([["Fake provider's wake is waiting for alpha to be free.", false]]),
+      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
+    Assert.areEqual(deletesChat ? 0 : 1, afterDelete.length);
+    Assert.areEqual(2, changes);
+    Assert.areEqual(0, after.length);
+  }
+
+  @TestMethod
+  public async reportsAReadyWakeHeldForItsBusyFolderUntilTheFolderIsFreeAndTheWakeIsSent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createConversationAsync(project);
+    const other = await host.createConversationAsync(project);
+    await LastingWorksTests.askDefaultAsync(host, other.id);
+    const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
+    const previewing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    host.checkpoints.previewGate = (): Promise<void> => {
+      previewing.resolve();
+      return release.promise;
+    };
+    const firstOfOther = (await LastingWorksTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
+    const rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true));
+    await previewing.promise;
+    await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
+    const requests = host.adapter.requests.length;
+
+    await host.engine.reconcileAsync();
+    await host.until("the held wake's work", async () => (await host.engine.readLastingWorkAsync()).length > 0);
+    const during = await host.engine.readLastingWorkAsync();
+    release.resolve();
+    await rewind;
+    await host.adapter.requested(requests + 1);
+    await host.until("the sent wake's work to end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Fake provider's wake is waiting for alpha to be free.", false]]),
+      JSON.stringify(during.map(t => [t.description, !Object.isNull(t.stop)])));
+    Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
+    Assert.isTrue(host.adapter.requests[requests]?.prompt.includes("Bob finished.") ?? false);
+  }
+
+  @TestMethod
+  public async listsNoWakeHeldForAChatDeletedWhileTheWakeWasFindingItsFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createConversationAsync(project);
+    const other = await host.createConversationAsync(project);
+    await LastingWorksTests.askDefaultAsync(host, other.id);
+    const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
+    await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
+    const previewing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    host.checkpoints.previewGate = (): Promise<void> => {
+      previewing.resolve();
+      return release.promise;
+    };
+    const firstOfOther = (await LastingWorksTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
+    let rewind = Promise.resolve();
+    const projects = host.projects;
+    const find = projects.findAsync.bind(projects);
+    projects.findAsync = async (...args: Parameters<typeof find>): ReturnType<typeof find> => {
+      projects.findAsync = find;
+      const found = await find(...args);
+      await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+      await host.engine.forgetAsync([chat.id]);
+      rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true)).then(() => undefined);
+      await previewing.promise;
+      return found;
+    };
+    const activity = host.context.projectActivity;
+    const whenReleased = activity.whenReleasedAsync.bind(activity);
+    const holding = Promise.withResolvers<void>();
+    activity.whenReleasedAsync = (): Promise<void> => {
+      holding.resolve();
+      return whenReleased();
+    };
+
+    await host.engine.reconcileAsync();
+    await holding.promise;
+    const during = await host.engine.readLastingWorkAsync();
+    release.resolve();
+    await rewind;
+    await host.engine.waitForIdle();
+    const after = await host.engine.readLastingWorkAsync();
+
+    Assert.areEqual(0, during.length);
+    Assert.areEqual(0, after.length);
+  }
+
+  @TestMethod
+  public async namesAWakeWhoseReplyAndWatchedChatAreGoneAndListsNoTasksWithoutTheTasksService(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createConversationAsync();
+    await LastingWorksTests.insertWakeAsync(host, chat.id, "gone", "gone-chat", "Waiting");
+    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
+
+    const work = await engine.readLastingWorkAsync();
+
+    Assert.areEqual(JSON.stringify(["A teammate is waiting for the replies in the chat gone-chat to wake it."]), JSON.stringify(work.map(t => t.description)));
+  }
+
+  private static abortOf(signal: AbortSignal): Promise<void> {
+    return signal.aborted ? Promise.resolve() : new Promise(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+  }
+
+  private static teammateAsync(host: CoreHost, name: string): Promise<Teammate> {
+    return host.providerOfAsync().then(t => host.teammates.createAsync(new TeammateCreateParams(name, `${name}'s role`, t.id, Harness.Provider, null, null)));
+  }
+
+  private static async askDefaultAsync(host: CoreHost, conversationId: string): Promise<Message> {
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversationId, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    return reply;
+  }
+
+  private static async insertWakeAsync(host: CoreHost, chatId: string, sourceMessageId: string, watchedChatId: string, state: string, text: string | null = null,
+    hop: number | null = null): Promise<void> {
+    const json = { id: "w1", kind: "Reply", chatId, sourceMessageId, watchedChatId, watchedIds: ["m-watched"], state, text, hop, createdAt: "t" };
+    await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, 't')",
+      ["w1", chatId, state, JSON.stringify(json)]));
+  }
+
+  private static chatAsync(host: CoreHost, conversationId: string): Promise<readonly Message[]> {
+    return host.messages.listAsync(new MessageListParams(conversationId, null));
+  }
+}

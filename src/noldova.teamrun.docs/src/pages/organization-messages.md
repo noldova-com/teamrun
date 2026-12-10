@@ -8,10 +8,11 @@ How to build the organization is on [Build your organization](organization-build
 The panel beside the tree is where you write.
 Its **To** choice says who gets your message:
 
-- **All leaders and your direct reports:** each unit's leader, every teammate someone reports to, and each teammate right under you.
+- **All leaders and your direct reports:** each unit's leader, every teammate someone reports to, and each teammate that reports to you, the members of a unit with no leader right under you included.
 - **Everyone:** every teammate in the organization.
 - **A unit**, such as `App (Team)`: its leader first, then its members.
-  Teammates in units inside it aren't included.
+  Teammates in units inside it aren't included, since its leader passes the message on.
+  A unit with no leader also sends it to the leaders of the units inside it, and to anyone else inside it who reports to someone above it.
 - **One teammate**, such as a leader, shown as `Builder (leads App)`, or a member by name.
 
 You can also choose from the tree itself: click a unit's name, or a teammate's name on its card.
@@ -78,6 +79,10 @@ Everything you send it from the Organization view goes there, as your own messag
   See [Projects and folders](projects.md).
 
 Organization chats don't show under Chats, Pinned or a project in the Explorer; they live under their organization.
+
+A teammate can also start a chat placed under a teammate or a unit of an organization, such as one for a task it hands out.
+Such a chat shows under that teammate or unit in the **Organizations** tree, the newest first, and not under Chats, its project or Pinned.
+Open it from its row there; its menu has no **Pin**.
 When you delete an organization, its chats stay and show in their project, or under Chats.
 
 ## What a teammate is told

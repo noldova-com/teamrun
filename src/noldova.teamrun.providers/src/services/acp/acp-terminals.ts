@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
-import type { JsonReader, JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonReader, type JsonValue } from "@noldova/context.json";
 import { type ITimer, type ITurnListener, TaskEnd, TaskStart } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
@@ -20,6 +20,7 @@ import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProcessOrigin } from "../../models/process-origin.js";
+import { TailOutput } from "../../models/tail-output.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { SavedImageFile } from "../saved-image-file.js";
@@ -70,28 +71,14 @@ export class AcpTerminals {
   }
 
   public async request(method: string, params: JsonReader): Promise<JsonValue> {
-    if (Object.isNull(this.sessionId) || params.readNonBlankString(Resources.sessionIdField) !== this.sessionId)
-      throw new AcpRequestException(Resources.acpTerminalOtherSession, Resources.acpInvalidParamsCode);
-    if (method === Resources.acpTerminalCreate)
-      return this.create(params);
-    const terminalId = params.readNonBlankString(Resources.acpTerminalIdField);
-    const terminal = this.terminals.get(terminalId);
-    if (Object.isUndefined(terminal) || terminal.released)
-      throw new AcpRequestException(Resources.formatAcpTerminalUnknown(terminalId), Resources.acpInvalidParamsCode);
-    if (method === Resources.acpTerminalOutput)
-      return {
-        [Resources.outputField]: terminal.output, [Resources.acpTruncatedField]: terminal.truncated,
-        ...(Object.isNull(terminal.exit) ? {} : { [Resources.acpExitStatusField]: AcpTerminals.exitOf(terminal.exit) })
-      };
-    if (method === Resources.acpTerminalWaitForExit)
-      return AcpTerminals.exitOf(await terminal.exited);
-    if (method === Resources.acpTerminalRelease) {
-      terminal.released = true;
-      if (!terminal.isTask || !Object.isNull(terminal.exit))
-        this.terminals.delete(terminalId);
+    try {
+      return await this.answer(method, params);
     }
-    await this.kill(terminal);
-    return {};
+    catch (error) {
+      if (error instanceof JsonException)
+        throw new AcpRequestException(error.message, Resources.acpInvalidParamsCode);
+      throw error;
+    }
   }
 
   public async noteAsync(method: string, params: JsonReader): Promise<void> {
@@ -121,13 +108,38 @@ export class AcpTerminals {
       void this.kill(terminal).catch(() => undefined);
   }
 
+  private async answer(method: string, params: JsonReader): Promise<JsonValue> {
+    if (Object.isNull(this.sessionId) || params.readNonBlankString(Resources.sessionIdField) !== this.sessionId)
+      throw new AcpRequestException(Resources.acpTerminalOtherSession, Resources.acpInvalidParamsCode);
+    if (method === Resources.acpTerminalCreate)
+      return this.create(params);
+    const terminalId = params.readNonBlankString(Resources.acpTerminalIdField);
+    const terminal = this.terminals.get(terminalId);
+    if (Object.isUndefined(terminal) || terminal.released)
+      throw new AcpRequestException(Resources.formatAcpTerminalUnknown(terminalId), Resources.acpInvalidParamsCode);
+    if (method === Resources.acpTerminalOutput)
+      return {
+        [Resources.outputField]: terminal.output.toString(), [Resources.acpTruncatedField]: terminal.output.truncated,
+        ...(Object.isNull(terminal.exit) ? {} : { [Resources.acpExitStatusField]: AcpTerminals.exitOf(terminal.exit) })
+      };
+    if (method === Resources.acpTerminalWaitForExit)
+      return AcpTerminals.exitOf(await terminal.exited);
+    if (method === Resources.acpTerminalRelease) {
+      terminal.released = true;
+      if (!terminal.isTask || !Object.isNull(terminal.exit))
+        this.terminals.delete(terminalId);
+    }
+    await this.kill(terminal);
+    return {};
+  }
+
   private create(params: JsonReader): JsonValue {
     const executable = params.readNonBlankString(Resources.commandField);
     const fields = params.toJson();
     const args = Object.isNullOrUndefined(fields[Resources.acpArgsField]) ? [] : params.readStringArray(Resources.acpArgsField);
     const cwd = params.hasField(Resources.cwdField) ? params.readNullableString(Resources.cwdField) : null;
     const directory = cwd ?? this.directory;
-    if (!isAbsolute(directory) || !SavedImageFile.isInside(this.directory, directory))
+    if (!isAbsolute(directory) || !this.holds(directory))
       throw new AcpRequestException(Resources.formatAcpTerminalOutside(this.providerName, directory), Resources.acpInvalidParamsCode);
     const variables = Object.isNullOrUndefined(fields[Resources.acpEnvField]) ? {}
       : Object.fromEntries(params.readObjectArray(Resources.acpEnvField).map(t => [t.readNonBlankString(Resources.nameField), t.readString(Resources.acpValueField)]));
@@ -142,7 +154,7 @@ export class AcpTerminals {
     const terminalId = `${Resources.acpTerminalIdPrefix}${randomUUID()}`;
     const terminal: IAcpTerminal = {
       command: [executable, ...args].join(Resources.acpTerminalCommandSeparator), process: started, launched, startedBy: null,
-      limit, exited: exited.promise, output: String.empty, truncated: false, exit: null, isTask: false, stopping: false, released: false
+      exited: exited.promise, output: new TailOutput(limit), exit: null, isTask: false, stopping: false, released: false
     };
     this.terminals.set(terminalId, terminal);
     started.once(Resources.spawnEvent, () => { terminal.startedBy = this.timer.now(); });
@@ -174,7 +186,7 @@ export class AcpTerminals {
     if (Object.isUndefined(terminal) || terminal.isTask || !Object.isNull(terminal.exit))
       return Promise.resolve();
     terminal.isTask = true;
-    const output = terminal.output;
+    const output = terminal.output.toString();
     return this.enqueue(async () => {
       await this.listener.onTaskStartedAsync(new TaskStart(terminalId, terminal.command, () => this.kill(terminal)));
       if (output.length > 0)
@@ -207,9 +219,7 @@ export class AcpTerminals {
   }
 
   private write(terminalId: string, terminal: IAcpTerminal, text: string): void {
-    const kept = AcpTerminals.lastBytesOf(`${terminal.output}${text}`, terminal.limit);
-    terminal.truncated ||= kept.length < terminal.output.length + text.length;
-    terminal.output = kept;
+    terminal.output.append(text);
     if (terminal.isTask && this.queued > 0)
       this.report(() => this.listener.onTaskOutput(terminalId, text));
     else if (terminal.isTask)
@@ -227,17 +237,14 @@ export class AcpTerminals {
     });
   }
 
-  private static exitOf(exit: IAcpTerminalExit): JsonValue {
-    return { [Resources.exitCodeField]: exit.exitCode, [Resources.acpSignalField]: exit.signal };
+
+  private holds(directory: string): boolean {
+    const real = SavedImageFile.realPathOf(directory);
+    return Object.isNull(real) ? SavedImageFile.isInside(this.directory, directory)
+      : SavedImageFile.isInside(SavedImageFile.realPathOf(this.directory) ?? this.directory, real);
   }
 
-  private static lastBytesOf(text: string, limit: number): string {
-    const bytes = Buffer.from(text, Resources.utf8Encoding);
-    if (bytes.length <= limit)
-      return text;
-    let start = bytes.length - limit;
-    while (start < bytes.length && (bytes.readUInt8(start) & Resources.utf8ContinuationMask) === Resources.utf8ContinuationBits)
-      start++;
-    return bytes.subarray(start).toString(Resources.utf8Encoding);
+  private static exitOf(exit: IAcpTerminalExit): JsonValue {
+    return { [Resources.exitCodeField]: exit.exitCode, [Resources.acpSignalField]: exit.signal };
   }
 }

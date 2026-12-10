@@ -10,16 +10,18 @@ import { Component, computed, effect, inject, input, type InputSignal, type Sign
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Conversation, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
+import { type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { ChatLinks } from "../../models/chat-links";
+import { ChatDetails } from "../../services/chat-details";
 import { MessageControlState } from "../../models/message-control-state";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { GitHubReferenceSource } from "../../services/github-reference-source";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
@@ -47,6 +49,8 @@ export class WakeLineComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  protected readonly references: Signal<ILinkReferenceSource | null> =
+    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().conversationId));
   protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
   protected readonly chat: Signal<Conversation | null> = computed(() => {
     const chatId = this.received().chatId;
@@ -70,7 +74,16 @@ export class WakeLineComponent {
       return Resources.formatTaskWakeLabel(task.kind, task.name, task.ending);
     if (Object.isNull(chatId))
       return Resources.wakeOldTaskLabel;
-    return Object.isNull(end) ? Resources.wakeReceivedLabel : Resources.wakeEndedLabel;
+    const names = [...new Set(this.received().replies.map(t => t.name))];
+    if (names.length > 0)
+      return names.join(Resources.wakeNamesSeparator);
+    return Object.isNull(end) ? this.message().sender?.name ?? Resources.wakeTeammateName : Resources.wakeNoReplyName;
+  });
+  protected readonly isFromChat: Signal<boolean> = computed(() => !Object.isNull(this.received().chatId) && Object.isNull(this.received().task));
+  protected readonly toggleLabel: Signal<string | null> = computed(() => {
+    if (!this.isFromChat())
+      return null;
+    return Resources.formatSenderToggleLabel(this.chat()?.title ?? null);
   });
   protected readonly regionLabel: Signal<string> = computed(() => {
     const { end, task } = this.received();
@@ -88,7 +101,7 @@ export class WakeLineComponent {
     const message = this.message();
     return message.author === MessageAuthor.User ? message.details.filter(t => t.kind === DetailKind.Note).map(t => t.text) : [];
   });
-  protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? false);
+  protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? (this.isFromChat() && ChatDetails.otherChatsOpen()));
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
 

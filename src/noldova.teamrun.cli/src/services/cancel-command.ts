@@ -29,7 +29,7 @@ export class CancelCommand extends TeamRunCommand {
 
   private async cancelAsync(chatId: string, signal: AbortSignal): Promise<readonly Message[]> {
     try {
-      const answered = await this.client.listAsync(MethodName.ConversationCancel, new ConversationIdParams(chatId).toJson(), signal, t => Message.fromJson(t));
+      const answered = await this.client.listAsync(MethodName.ChatCancel, new ConversationIdParams(chatId).toJson(), signal, t => Message.fromJson(t));
       return answered.filter(t => t.status === MessageStatus.Cancelled);
     }
     catch (error) {

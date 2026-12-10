@@ -36,21 +36,21 @@ export class MessagesCommand extends TeamRunCommand {
     const titles = new Map<string, string>();
     const projects = await this.client.listAsync(MethodName.ProjectList, null, signal, t => ProjectListing.fromJson(t).project);
     for (const projectId of [...projects.map(t => t.id), null])
-      for (const chat of await this.client.listAsync(MethodName.ConversationList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t)))
+      for (const chat of await this.client.listAsync(MethodName.ChatList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t)))
         titles.set(chat.id, chat.title);
     return titles;
   }
 
   private static describe(message: Message, titles: ReadonlyMap<string, string>): string {
-    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => MessagesCommand.textOf(t)).join(Resources.wordSeparator);
+    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => MessagesCommand.textOf(message.id, t)).join(Resources.wordSeparator);
     const sender = message.sender;
     const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.conversationId) ?? null);
     const cuts = message.details.flatMap(t => t.cuts.map(u => Resources.formatCutNote(message.id, t.sequence, u)));
     return Resources.formatMessage(message, author, [text, ...cuts].filter(t => t.length > 0).join(Resources.wordSeparator));
   }
 
-  private static textOf(detail: MessageDetail): string {
+  private static textOf(messageId: string, detail: MessageDetail): string {
     const clip = detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField]));
-    return Object.isUndefined(clip) ? detail.text : Resources.formatClippedText(detail.text, detail.sequence, clip.length);
+    return Object.isUndefined(clip) ? detail.text : Resources.formatClippedText(detail.text, messageId, detail.sequence, clip);
   }
 }

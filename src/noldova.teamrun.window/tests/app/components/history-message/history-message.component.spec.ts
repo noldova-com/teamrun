@@ -97,6 +97,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
+import { HeaderLook } from "../../../fixtures/header-look.fixture";
 import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
@@ -106,6 +107,7 @@ import { OutsideLinkCase } from "../../../fixtures/outside-link-case.fixture";
 import { PaceCase } from "../../../fixtures/pace-case.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
 import { PlanFirstCase } from "../../../fixtures/plan-first-case.fixture";
 import { PlanStepShown } from "../../../fixtures/plan-step-shown.fixture";
@@ -117,6 +119,8 @@ import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampledFrame } from "../../../fixtures/sampled-frame.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
+import { SenderFold } from "../../../fixtures/sender-fold.fixture";
 import { ShownNotice } from "../../../fixtures/shown-notice.fixture";
 import { ReplyTexts } from "../../../fixtures/reply-texts.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
@@ -170,12 +174,7 @@ describe("HistoryMessageComponent", () => {
   let shown: WritableSignal<boolean>;
   let fixture: ComponentFixture<HistoryMessageComponent>;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const store = (): ChatStoreService => TestBed.inject(ChatStoreService);
   const render = (message: Message): void => {
     fixture = TestBed.createComponent(HistoryMessageComponent);
@@ -207,12 +206,7 @@ describe("HistoryMessageComponent", () => {
       throw new PartReadError(`Nothing matches ${selector}.`);
     return found;
   };
-  const hostOf = <T>(component: ComponentFixture<T>): HTMLElement => {
-    const native: unknown = component.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The component has no element.");
-    return native;
-  };
+  const hostOf = <T>(component: ComponentFixture<T>): HTMLElement => PartReads.elementOf(component.nativeElement);
   const messageView = (): MessageComponent => {
     const view: unknown = fixture.debugElement.query(By.directive(MessageComponent)).componentInstance;
     if (!(view instanceof MessageComponent))
@@ -231,7 +225,7 @@ describe("HistoryMessageComponent", () => {
     new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
     SampleData.timestamp);
   const planningChat = async (planFirst: boolean = true, messages: readonly Message[] = [SampleData.userMessage, awaitingPlan()]): Promise<void> => {
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
+    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
       ? [SampleData.conversation.withPlanFirst(planFirst).toJson()] : [])
       .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -373,6 +367,7 @@ describe("HistoryMessageComponent", () => {
     new MentionCase("a teammate's send, only the name it sends to", MessageAuthor.User, null, new MessageSender("c2", "t1", "Code Reviewer"), ["@Bob"]),
     new MentionCase("the person's message, a quoted name too", MessageAuthor.User, null, null, ["@Alice", "@Bob"])
   ])("marks in $shown", async ({ author, provenance, sender, marked }) => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
     const text = "In her \"@Alice hi\" chat, run `@Alice` and ask @Bob please.";
@@ -1707,12 +1702,7 @@ describe("HistoryMessageComponent", () => {
       render(running);
       await Wait.until(() => expect(store().loaded()).toBe(true));
       fixture.detectChanges();
-      const stop = (): HTMLButtonElement => {
-        const found = element().querySelector(".nol-message-footer .cancel");
-        if (!(found instanceof HTMLButtonElement))
-          throw new PartReadError("Stop is not shown.");
-        return found;
-      };
+      const stop = (): HTMLButtonElement => PartReads.buttonOf(element().querySelector(".nol-message-footer .cancel"));
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
       await frames(() => !Object.isNull(element().querySelector(".activity-step")));
       const before = [box(".nol-message-footer .cancel"), box(".activity-line")];
@@ -2425,6 +2415,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("draws a default teammate's send as its replies are, under its provider's name, and never marks a sender's own name", async () => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
     const look = (): AuthorLook => {
@@ -2453,15 +2444,85 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c1", [detail(0, DetailKind.Text, "What changed?"), detail(1, DetailKind.Note, note, { source: "handOff" })]));
 
-    expect(header()).toEqual(["CR", "Code Reviewer", "from First"]);
+    expect(header()).toEqual(["CR", "Code Reviewer", "from First", Resources.collapsedIcon]);
     expect(textOf(".hand-off-note")).toBe(note);
     await click(element().querySelector(".sender-chat"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(sentFrom("c-gone"));
-    expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat"]);
+    expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat", Resources.collapsedIcon]);
     expect(element().querySelector(".sender-chat")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
+  });
+
+  it("folds a message another chat's teammate sent to its header line by default, and opens and folds it from its chevron with a click or Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    const toggle = one(".sender-toggle");
+    const folded = SenderFold.of(toggle, element(), "What changed?");
+
+    toggle.click();
+    fixture.detectChanges();
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    const opened = SenderFold.of(toggle, element(), "What changed?");
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    fixture.detectChanges();
+
+    expect([folded, opened, SenderFold.of(toggle, element(), "What changed?"), toggle.getAttribute("aria-label")]).toEqual([
+      new SenderFold("false", Resources.collapsedIcon, false, false), new SenderFold("true", Resources.expandedIcon, true, false),
+      new SenderFold("false", Resources.collapsedIcon, false, false), "Message from First"]);
+  });
+
+  it("folds a message sent from a deleted chat as one from a chat still there, and opens it with Messages from other chats set to Open", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c-gone"));
+    const folded = SenderFold.of(one(".sender-toggle"), element(), "What changed?");
+    const label = one(".sender-toggle").getAttribute("aria-label");
+
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    fixture.detectChanges();
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+
+    expect([folded, label, SenderFold.of(one(".sender-toggle"), element(), "What changed?")])
+      .toEqual([new SenderFold("false", Resources.collapsedIcon, false, false), "Message from a deleted chat",
+        new SenderFold("true", Resources.expandedIcon, true, false)]);
+  });
+
+  it("shows a sent message open with Messages from other chats set to Open, follows the setting while its chat is open, and keeps a choice made by hand", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    render(sentFrom("c1"));
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    const open = one(".sender-toggle").getAttribute("aria-expanded");
+
+    context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
+    fixture.detectChanges();
+    const followed = one(".sender-toggle").getAttribute("aria-expanded");
+    one(".sender-toggle").click();
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
+    fixture.detectChanges();
+
+    expect([open, followed, one(".sender-toggle").getAttribute("aria-expanded")]).toEqual(["true", "false", "true"]);
+  });
+
+  it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Sending it on."),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
+      SendSteps.answer(2, 1, result),
+      detail(3, DetailKind.Text, "Sent.")
+    ]));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-sent-message")).not.toBeNull());
+    const order = [...element().querySelectorAll(".nol-markdown-view, .sent-line > *")].map(t => t.textContent?.trim());
+
+    await click(element().querySelector(".run-toggle"));
+    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
+
+    expect([order, element().querySelector(".sent-text")]).toEqual([["Sending it on.", "To Bob", "in First", Resources.collapsedIcon, "Sent."], null]);
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
@@ -2557,7 +2618,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(woken("c1"));
 
-    expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Received a message from", "First", "false"]);
+    expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Bob, Carol", "from First", "false"]);
     expect(element().querySelector(".wake-replies")).toBeNull();
     await click(one(".wake-toggle"));
     expect(one(".wake-toggle").getAttribute("aria-expanded")).toBe("true");
@@ -2573,7 +2634,7 @@ describe("HistoryMessageComponent", () => {
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(woken("c-gone"));
-    expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Received a message from", "a deleted chat", null]);
+    expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Bob, Carol", "from a deleted chat", null]);
     expect(shown()).not.toContain("c-gone");
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "No wake")]));
@@ -3350,7 +3411,7 @@ describe("HistoryMessageComponent", () => {
 
     beforeEach(async () => {
       const release = new Conversation(id, null, "Release plan", SampleData.timestamp, SampleData.timestamp);
-      context.answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+      context.answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
       await Wait.until(() => expect(store().loaded()).toBe(true));
     });
 
@@ -3395,13 +3456,13 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("follows the chat's rename after the reply shows, and shows the raw id once the chat is deleted", async () => {
-      context.answer(MethodName.ConversationRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
+      context.answer(MethodName.ChatRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
       render(replyWith(MessageStatus.Completed, text));
       await Wait.until(() => expect(links()).toEqual(["Release plan"]), MarkdownWait.coldImport);
 
       await store().renameConversation(id, "Ship plan");
       await Wait.until(() => expect(links()).toEqual(["Ship plan"]));
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams(id).toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams(id).toJson());
       await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe(text));
       expect(links()).toEqual([]);
     });
@@ -3417,7 +3478,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("offers Rewind to here before Copy under the person's own message, and rewinds from it in its dialog", async () => {
-    context.answer(MethodName.ConversationRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
+    context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
     render(SampleData.userMessage);
@@ -3435,7 +3496,7 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-confirm")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
 
-    expect(context.parametersOf(MethodName.ConversationRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
     expect(store().history()?.held).toEqual([]);
   });
 
@@ -3446,7 +3507,7 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
 
-    expect(context.count(MethodName.ConversationRewind)).toBe(0);
+    expect(context.count(MethodName.ChatRewind)).toBe(0);
   });
 
   it.each([
@@ -3533,8 +3594,8 @@ describe("HistoryMessageComponent", () => {
     await store().selectConversation("c1");
     const wrote = [
       detail(0, DetailKind.FileChange, "Wrote the charts", { changes: [{ path: "D:\\repo\\out\\chart.png", kind: "add" }, { path: "D:\\repo\\old.png", kind: "delete" },
-        { path: "D:\\repo\\a.ts", kind: "update" }] }),
-      detail(1, DetailKind.Text, "Saved D:\\repo\\out\\graph.png and D:\\elsewhere\\x.png.")
+        { path: "D:\\repo\\a.ts", kind: "update" }, { path: "D:\\repo\\out\\graph.png", kind: "add" }, { path: "D:\\elsewhere\\x.png", kind: "add" }] }),
+      detail(1, DetailKind.Text, "Saved D:\\repo\\out\\graph.png and D:\\elsewhere\\x.png, beside D:\\repo\\out\\earlier.png.")
     ];
 
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, wrote));
@@ -3717,6 +3778,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("draws each image a finished reply's Markdown takes from its project in its place in the text, opening in the viewer among them, and the alt text of any other", async () => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     const png = (width: number, height: number): string => {
       const canvas = document.createElement("canvas");
@@ -3898,10 +3960,7 @@ describe("HistoryMessageComponent", () => {
     render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the file.")], null,
       SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment(name, "application/octet-stream", 2048, saved)]));
     await Wait.until(() => expect(element().querySelector(".nol-message-attachment")).not.toBeNull(), MarkdownWait.coldImport);
-    const button = element().querySelector(".nol-message-attachment");
-    if (!(button instanceof HTMLButtonElement))
-      throw new PartReadError("The attached file shows no button.");
-    return button;
+    return PartReads.buttonOf(element().querySelector(".nol-message-attachment"));
   };
   for (const file of [
     new AttachedFileCase("opens a message's attached file with the system's default app when its button is clicked", "notes.txt", stored, null, null, true, [], null),
@@ -3935,7 +3994,7 @@ describe("HistoryMessageComponent", () => {
     let asked = 0;
     context.answer(MethodName.AttachmentExists, () => {
       asked++;
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
       throw new RefusedError("No chat c1.", ErrorCode.NotFound, "c1");
     });
     const button = await attached("notes.txt", stored);
@@ -4001,7 +4060,7 @@ describe("HistoryMessageComponent", () => {
     context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
     context.openFileFailure = "The file's kind isn't opened.";
     const shown = vi.spyOn(context, "showInFolderAsync").mockImplementation(() => {
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
       return Promise.reject(new Error("The file is gone."));
     });
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -4193,7 +4252,7 @@ describe("HistoryMessageComponent", () => {
   it("opens a file a reply of a chat without a project links to from that chat's own folder", async () => {
     const scratch = new Conversation("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
     context.answer(MethodName.ProjectList, () => [])
-      .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : [])
+      .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : [])
       .answer(MethodName.MessagePage, () => new MessagePage([], false, false, 0).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c5");
@@ -4209,6 +4268,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("opens a reply's linked image in a tab when the setting says so, and shows a person's paths as text", async () => {
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     context.changeSetting(Resources.imageOpenModeSetting, ImageOpenMode.Tab);
     context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
     const linked = [detail(0, DetailKind.Text, "See [the chart](out/chart.png) and [the code](src/a.ts).")];
@@ -4225,6 +4285,66 @@ describe("HistoryMessageComponent", () => {
     render(sentFrom("c1", linked));
     await Wait.until(() => expect(element().textContent).toContain("See the chart and the code."), MarkdownWait.coldImport);
     expect(links()).toHaveLength(0);
+  });
+
+  it("shows no image a finished reply's steps only name when it can't tell whether it wrote them, and says so under the reply", async () => {
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const listed = [
+      detail(0, DetailKind.Command, "$ ls out", { tool: "Bash", toolUseId: "t1" }),
+      detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png\nD:\\repo\\out\\other.png", { toolUseId: "t1", isError: false }),
+      detail(2, DetailKind.Text, "Copied D:\\repo\\out\\third.png.")
+    ];
+    const partial = detail(3, DetailKind.Note, "The checkpoint wasn't taken.", { source: "workingTree", changesNote: true, partialEvidence: true });
+    const note = (): HTMLElement | null => element().querySelector(".unconfirmed-images-note");
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [...listed, partial]));
+    await frames(() => !Object.isNull(note()));
+    const partialShown = [element().querySelectorAll("nol-teamrun-image-preview").length, note()?.textContent?.trim()];
+    const one = [Required.of(listed[0]), detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png", { toolUseId: "t1", isError: false }), partial];
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, one));
+    await frames(() => note()?.textContent?.trim() === Resources.formatUnconfirmedImages(1));
+    const oneShown = note()?.textContent?.trim();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, listed));
+    await frames(() => Object.isNull(note()));
+
+    expect([...partialShown, oneShown, element().querySelectorAll("nol-teamrun-image-preview").length, note(), context.count(MethodName.WrittenImageRead)])
+      .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
+  });
+
+  it("shows a cut reply's answer, which it copies, under a line that reads its earlier steps until whole, and a working one as it streams", async () => {
+    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null);
+    const finished = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]);
+
+    render(finished.withDetails([answer], true));
+    const writer = clipboard();
+    await frames(() => !Object.isNull(element().querySelector(".reading-rest-note")));
+    const cut = [textOf(".reading-rest-note"), String(element().textContent).includes("The first part")];
+    await click(one(".nol-message-copy"));
+    await show(finished);
+    await frames(() => Object.isNull(element().querySelector(".reading-rest-note")));
+    const whole = String(element().textContent).includes("The first part");
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [answer]).withDetails([answer], true));
+    await frames(() => String(element().textContent).includes("The first part"));
+
+    expect([...cut, writer.texts.some(t => t.includes("The first part")), whole, textOf(".reading-rest-note")])
+      .toEqual([Resources.readingRestNote, true, true, true, null]);
+  });
+
+  it("shows a cut reply whose earlier steps failed to read as a line that says so, with a Retry that asks the store to read them again", async () => {
+    const clip = new ContentClip(ContentClip.pathOf(["text"]), 30);
+    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null, [clip]);
+    const cut = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]).withDetails([answer], true);
+    vi.spyOn(store(), "hasUnreadRest").mockReturnValue(true);
+    const retried = vi.spyOn(store(), "retryRest").mockReturnValue();
+
+    render(cut);
+    await frames(() => !Object.isNull(element().querySelector(".reading-rest-retry")));
+    const shown = [textOf(".reading-rest-note .nol-teamrun-note-line-text"), textOf(".reading-rest-retry")];
+    await click(one(".reading-rest-retry"));
+
+    expect([...shown, retried.mock.calls.map(t => t[0].id)]).toEqual([Resources.unreadRestNote, Resources.retryLabel, [cut.id]]);
   });
 
   it("keeps out a reply's written images when no project is open", async () => {
@@ -5159,6 +5279,59 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
+    it("puts a sent message's chevron one header gap after the chat's link, centred on its line, in the muted colour, with the hover fill", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const link = one(".sender-chat").getBoundingClientRect();
+      const toggle = one(".sender-toggle");
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.color = forcedColors === "active" ? "ButtonText" : "var(--nol-text-muted)";
+      probe.style.backgroundColor = "var(--nol-hover)";
+      const resting = getComputedStyle(toggle).backgroundColor;
+
+      try {
+        AppearanceFixture.expectPixels(toggle.getBoundingClientRect().left - link.right, AppearanceFixture.measureLook("space-3"));
+        expect(Math.abs(middleOf(toggle.getBoundingClientRect()) - middleOf(link))).toBeLessThanOrEqual(1);
+        expect([getComputedStyle(toggle).cursor, getComputedStyle(toggle).color]).toEqual(["pointer", getComputedStyle(probe).color]);
+        await userEvent.hover(toggle);
+        const hovered = getComputedStyle(toggle).backgroundColor;
+        expect([hovered === resting, forcedColors === "active" || hovered === getComputedStyle(probe).backgroundColor]).toEqual([false, true]);
+        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(toggle).borderTopLeftRadius), AppearanceFixture.measureLook("radius-hover"));
+      }
+      finally {
+        await userEvent.unhover(toggle);
+        probe.remove();
+      }
+    });
+
+    it("draws a chat's wake's header as a sent message's: the names, the chat's link one header gap on, then the chevron, in the header's size and colours", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const sent = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
+
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, "Received.", { source: "wakeReceived", wakeChatId: "c1", wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Done." }] }),
+        detail(1, DetailKind.Text, "Thanks.")
+      ]));
+
+      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(sent);
+    });
+
+    it("draws a sent message's line in a reply as a received message's header: the names, the chat's link one header gap on, then the chevron", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const received = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
+
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check the release" }),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
+        detail(2, DetailKind.Text, "Sent.")
+      ]));
+      await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
+
+      expect(HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"))).toEqual(received);
+    });
+
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {
       await openConversation();
       render(awaiting());
@@ -5955,6 +6128,74 @@ describe("HistoryMessageComponent", () => {
       expect(context.requests.filter(t => t.method === readMethod).map(t => HostReference.fromJson(t.parameters).number)).toEqual([42, 7]);
     });
 
+    it("draws GitHub links in a reply received from another chat as chips, plain while signed out, and opens them on GitHub", async () => {
+      context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
+          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: replyText }] })
+      ]));
+      await click(one(".wake-toggle"));
+
+      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
+      expect([chips(), context.requests.filter(t => t.method === readMethod)]).toEqual([[], []]);
+      context.emitModule("git-github.signInChanged", signedIn);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
+        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]));
+      expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
+      Required.of(chips()[0]).click();
+
+      await Wait.until(() => expect(context.links).toEqual([pullUrl]));
+    });
+
+    it("draws owner/repo#N and a bare #N of the chat's GitHub repository in a reply received from another chat as chips", async () => {
+      context.answerModule("git.status", () =>
+        new GitStatus("main", null, null, [], false, "f1", null, new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)).toJson());
+      const woken = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
+          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Merged octocat/hello-world#42; fixed #7." }] })
+      ]);
+      await planningChat(false, [woken]);
+      render(woken);
+      await click(one(".wake-toggle"));
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
+        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      expect(chips().map(t => t.getAttribute("href"))).toEqual(["https://github.com/octocat/hello-world/issues/42", issueUrl]);
+    });
+
+    it("draws GitHub links in a finished sub-agent's text that woke the reply as chips, and opens them on GitHub", async () => {
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Note, "Started when the sub-agent Explore ended.", { source: "wakeReceived",
+          wakeTask: { kind: "subAgent", name: "Explore", ending: "ended as completed", text: replyText } })
+      ]));
+      await click(one(".wake-toggle"));
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
+        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
+      Required.of(chips()[1]).click();
+
+      await Wait.until(() => expect(context.links).toEqual([issueUrl]));
+    });
+
+    it("draws GitHub links in a finished sub-agent's result as chips, and opens them on GitHub", async () => {
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.SubAgent, "Explore the parser",
+          new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson()),
+        detail(1, DetailKind.Note, replyText, { toolUseId: "ta" })
+      ]));
+      await click(element().querySelector(".run-toggle"));
+      await click(element().querySelector(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
+        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".sub-agent-output")))]).toEqual([["https://example.com/a"], true]);
+      Required.of(chips()[1]).click();
+
+      await Wait.until(() => expect(context.links).toEqual([issueUrl]));
+    });
+
     it("draws owner/repo#N written in a reply's text as a chip, and leaves a bare #N and one in code as written", async () => {
       render(reply("Merged octocat/hello-world#42; see #7 and `octocat/hello-world#7`."));
 
@@ -6069,7 +6310,7 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("hands the person's own message to the composer with its GitHub links as typed when they rewind to it", async () => {
-      context.answer(MethodName.ConversationRewind, () => new ConversationRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
+      context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
       await Wait.until(() => expect(store().loaded()).toBe(true));
       await store().selectConversation("c1");
       render(own());
@@ -6254,9 +6495,7 @@ describe("HistoryMessageComponent", () => {
         await userEvent.hover(pullChip);
         await Wait.until(() => expect(cardText(".nol-link-reference-card-author")).toEqual(["monalisa"]), MarkdownWait.coldImport);
         const pictured = avatarOf();
-        const image = one("img.nol-avatar-image", pictured);
-        if (!(image instanceof HTMLImageElement))
-          throw new PartReadError("The author's avatar has no image.");
+        const image = PartReads.imageOf(one("img.nol-avatar-image", pictured));
         await image.decode();
         const border = Number.parseFloat(getComputedStyle(pictured).borderLeftWidth);
         const box = pictured.getBoundingClientRect();

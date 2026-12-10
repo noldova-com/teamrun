@@ -18,7 +18,7 @@ import { Resources } from "../resources.js";
 import { WireContent } from "./wire-content.js";
 
 export class DispatchedMethod implements IMethodHandler {
-  private static readonly CODES: readonly string[] = Object.values(FailureCode);
+  private static readonly CODES: readonly FailureCode[] = Object.values(FailureCode);
 
   private readonly method: string;
   private readonly dispatcher: RequestDispatcher;
@@ -46,7 +46,7 @@ export class DispatchedMethod implements IMethodHandler {
   }
 
   private static toFailure(info: ServiceResponseInfo): Failure {
-    const code = DispatchedMethod.CODES.includes(info.name) ? info.name as FailureCode : FailureCode.Internal;
+    const code = DispatchedMethod.CODES.find(t => t === info.name) ?? FailureCode.Internal;
     return new Failure(code, info.message, { [Resources.errorField]: info.name, [Resources.argumentsField]: [...info.arguments] });
   }
 }

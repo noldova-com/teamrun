@@ -20,6 +20,7 @@ import { ClockService } from "../../../../src/app/services/clock.service";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -36,12 +37,7 @@ describe("OutsideConnectionViewComponent", () => {
   let clipboard: ClipboardWriterFixture;
   let clock: FakeClock;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The view has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const part = (selector: string, root: ParentNode = element()): HTMLElement => {
     const found = root.querySelector<HTMLElement>(selector);
     if (Object.isNull(found))

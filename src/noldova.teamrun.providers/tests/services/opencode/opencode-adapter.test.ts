@@ -11,21 +11,39 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type IProviderAdapter, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
-import { AuthStatus, MessageAttachment, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatMemberSettings, MessageAttachment, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { type IProcessStarter, NodeProcessStarter, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
+import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
 import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { OpencodeTestHost } from "../../fixtures/opencode-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
+import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { VerboseMissingStarter } from "../../fixtures/verbose-missing-starter.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
 
 @TestClass
 export class OpencodeAdapterTests {
+  @TestMethod
+  public async startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldOneIsKept(): Promise<void> {
+    await using host = new OpencodeTestHost();
+    const adapter = host.createAdapter();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+
+    const old = await adapter.runTurn(host.request("methods"), first, new AbortController().signal);
+    const reset = await adapter.runTurn(host.request("methods"), second, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${old.outcome} ${reset.outcome}`);
+    Assert.areEqual("session/new session/new", `${OpenedSession.of(first)} ${OpenedSession.of(second)}`);
+    Assert.isFalse(second.starts[0]?.resumedNativeSession ?? true);
+  }
+
   @TestMethod
   public async passesAListedSlashCommandUnwrappedAndAnswersAnyOtherBeforeSendingIt(): Promise<void> {
     await using host = new OpencodeTestHost();
@@ -90,6 +108,27 @@ export class OpencodeAdapterTests {
     Assert.areEqual("build:Build:false:false,plan:Plan:false:true,allowAll:Allow All:true:false",
       listed.modes.map(t => [t.id, t.name, t.unrestricted, t.readOnly].join(":")).join(","));
     Assert.areEqual("build", listed.defaultMode);
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new OpencodeTestHost();
+
+    const label = host.provider.label;
+    const listed = await host.createAdapter().listModels(host.provider);
+    const refusals = [
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("opencode/beam-free", "xhigh")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("openai/gpt-5", null)),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("opencode/beam-free", "ultra")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings(null, "max")),
+      OfferedSettingsCase.refusalOf(label, listed, "opencode/big-pickle", new ChatMemberSettings(null, "low")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("opencode/beam-free", null, "fast"))
+    ];
+
+    Assert.areEqual(["null", "Work doesn't offer the model openai/gpt-5; it offers anthropic/claude-sonnet-4-5, opencode/beam-free, opencode/big-pickle.",
+      "OpenCode Zen/Beam Free doesn't offer the effort ultra; it offers low, medium, high, xhigh, max, default.",
+      "Anthropic/Claude Sonnet 4.5 doesn't offer the effort max; it offers high, low, default.", "OpenCode Zen/Big Pickle takes no effort, so not low.",
+      "OpenCode Zen/Beam Free has no speeds, so not fast."].join("|"), refusals.join("|"));
   }
 
   @TestMethod
@@ -285,6 +324,29 @@ export class OpencodeAdapterTests {
     Assert.isTrue(methods.includes("session/load"), methods.join(","));
     Assert.isFalse(methods.includes("session/resume"), methods.join(","));
     Assert.isFalse(resumed.texts.includes("replayed history"));
+  }
+
+  @TestMethod
+  public async takesAChangedModelAndEffortOnAKeptSessionBySettingThemOnTheLoadedSession(): Promise<void> {
+    await using host = new OpencodeTestHost();
+    const adapter = host.createAdapter();
+    const before = new RecordingTurnListener();
+    const after = new RecordingTurnListener();
+
+    const first = await adapter.runTurn(host.request("methods", null, null, [], "anthropic/claude-sonnet-4-5", "high"), before, new AbortController().signal);
+    const kept = [...host.programs.started];
+    const keptAlive = kept.every(t => !host.programs.ended.includes(t.processId));
+    const second = await adapter.runTurn(host.request("methods", null, first.nativeSessionId, [], "opencode/big-pickle", "low"), after, new AbortController().signal);
+    await Promise.all(kept.map(t => host.programs.endOf(t.processId)));
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${second.outcome}`, second.error ?? first.error ?? "");
+    Assert.isTrue(keptAlive);
+    Assert.areEqual("effort=high", EchoedTurn.setsOf(before));
+    Assert.areEqual(kept.length + 1, host.programs.started.length);
+    Assert.areEqual("session/new session/load", `${OpenedSession.of(before)} ${OpenedSession.of(after)}`);
+    Assert.areEqual("effort=low,model=opencode/big-pickle", EchoedTurn.setsOf(after));
+    Assert.areEqual("grok-session grok-session", `${first.nativeSessionId} ${second.nativeSessionId}`);
+    Assert.areEqual("opencode/big-pickle:low", `${second.observed.model}:${second.observed.effort}`);
   }
 
   @TestMethod

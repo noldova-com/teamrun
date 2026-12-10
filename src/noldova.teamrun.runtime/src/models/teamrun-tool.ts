@@ -25,9 +25,11 @@ export class TeamRunTool {
 
   public toValues(input: JsonObject): Record<string, JsonValue> {
     const values: Record<string, JsonValue> = { ...this.defaults };
-    for (const [argument, value] of this.values)
-      if (Object.hasOwn(input, argument) && input[argument] !== false)
-        values[value] = input[argument]!;
+    for (const [argument, value] of this.values) {
+      const given = input[argument];
+      if (!Object.isUndefined(given) && given !== false)
+        values[value] = given;
+    }
     return values;
   }
 }

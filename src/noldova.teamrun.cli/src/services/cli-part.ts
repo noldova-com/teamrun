@@ -14,6 +14,7 @@ import { ProvidersCommand } from "./providers-command.js";
 import { AddProviderCommand } from "./add-provider-command.js";
 import { ApprovalsCommand } from "./approvals-command.js";
 import { CancelCommand } from "./cancel-command.js";
+import { ChatCommand } from "./chat-command.js";
 import { ChatsCommand } from "./chats-command.js";
 import { CheckProviderCommand } from "./check-provider-command.js";
 import { DeleteChatCommand } from "./delete-chat-command.js";
@@ -25,6 +26,7 @@ import { MoveChatCommand } from "./move-chat-command.js";
 import { NewChatCommand } from "./new-chat-command.js";
 import { OpenFolderCommand } from "./open-folder-command.js";
 import { ProjectsCommand } from "./projects-command.js";
+import { ReadContentCommand } from "./read-content-command.js";
 import { ReadCutCommand } from "./read-cut-command.js";
 import { RemoveProviderCommand } from "./remove-provider-command.js";
 import { RenameChatCommand } from "./rename-chat-command.js";
@@ -46,6 +48,7 @@ export class CliPart implements ICliPart {
 
   public async activateAsync(context: ICliPartContext): Promise<void> {
     const client = new RuntimeClient(context);
+    const sender = new SendCommand(client, this.environment, this.input);
     const commands: readonly TeamRunCommand[] = [
       new ProjectsCommand(client),
       new OpenFolderCommand(client),
@@ -58,7 +61,9 @@ export class CliPart implements ICliPart {
       new SearchCommand(client),
       new MessagesCommand(client),
       new ReadCutCommand(client),
-      new SendCommand(client, this.environment, this.input),
+      new ReadContentCommand(client),
+      sender,
+      new ChatCommand(client, sender),
       new CancelCommand(client),
       new RewindCommand(client),
       new ApprovalsCommand(client),

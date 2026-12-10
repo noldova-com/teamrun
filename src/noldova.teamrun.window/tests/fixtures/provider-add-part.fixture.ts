@@ -53,10 +53,7 @@ export class ProviderAddPart {
   }
 
   public get nameField(): HTMLInputElement {
-    const found = this.one("input.nol-teamrun-add-name");
-    if (!(found instanceof HTMLInputElement))
-      throw new Error("The name field isn't an input.");
-    return found;
+    return PartReads.inputOf(this.one("input.nol-teamrun-add-name"));
   }
 
   public get addressField(): HTMLInputElement {

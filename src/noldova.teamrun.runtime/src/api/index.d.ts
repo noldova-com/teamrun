@@ -8,6 +8,7 @@
 
 import type { Server } from "node:http";
 
+import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
 import type { ICliCommandHandler, ICliPartContext, ICliSecrets } from "@noldova/desktop.cli";
 import type { NotificationPost } from "@noldova/desktop.protocol";
@@ -603,6 +604,10 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly listTeammatesTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly readContentTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly readCutTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly openPanelTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly closePanelTool: string;
@@ -620,6 +625,10 @@ export declare class Resources {
   public static readonly checkProviderCommand: string;
   /** The command-line command the tool of the same name runs. */
   public static readonly listTeammatesCommand: string;
+  /** The command-line command the tool of the same name runs. */
+  public static readonly readContentCommand: string;
+  /** The command-line command the tool of the same name runs. */
+  public static readonly readCutCommand: string;
   /** A tool argument's name, in snake case. */
   public static readonly projectIdArgument: string;
   /** A tool argument's name, in snake case. */
@@ -634,6 +643,16 @@ export declare class Resources {
   public static readonly pendingArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly providerIdArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly messageIdArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly pathArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly detailArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly offsetArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly lengthArgument: string;
   /** The command-line value a tool argument becomes. */
   public static readonly projectValue: string;
   /** The command-line value a tool argument becomes. */
@@ -646,6 +665,18 @@ export declare class Resources {
   public static readonly pendingValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly providerIdValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly messageIdValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly pathValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly detailValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly offsetValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly lengthValue: string;
+  /** How many characters `teamrun_read_content` reads when its `length` is left out: 100,000, a part an agent reads in one go. */
+  public static readonly readContentLength: number;
   /** A tool's title. */
   public static readonly listProjectsTitle: string;
   /** A tool's title. */
@@ -660,6 +691,10 @@ export declare class Resources {
   public static readonly checkProviderTitle: string;
   /** A tool's title. */
   public static readonly listTeammatesTitle: string;
+  /** A tool's title. */
+  public static readonly readContentTitle: string;
+  /** A tool's title. */
+  public static readonly readCutTitle: string;
   /** A tool's title. */
   public static readonly openPanelTitle: string;
   /** A tool's title. */
@@ -678,6 +713,10 @@ export declare class Resources {
   public static readonly checkProviderDescription: string;
   /** A tool's description, for the agent. */
   public static readonly listTeammatesDescription: string;
+  /** A tool's description, for the agent. */
+  public static readonly readContentDescription: string;
+  /** A tool's description, for the agent. */
+  public static readonly readCutDescription: string;
   /** A tool argument's description, for the agent. */
   public static readonly projectIdDescription: string;
   /** A tool argument's description, for the agent. */
@@ -690,6 +729,20 @@ export declare class Resources {
   public static readonly pendingDescription: string;
   /** A tool argument's description, for the agent. */
   public static readonly providerIdDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly messageIdDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly contentPathDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly cutPathDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly detailDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly contentOffsetDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly cutOffsetDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly lengthDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly openPanelDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -715,6 +768,12 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly removeTeammateFromChatTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly attachChatFolderTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly addChatFolderTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly removeChatFolderTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly sendMessageTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly cancelRepliesTool: string;
@@ -728,6 +787,10 @@ export declare class Resources {
   public static readonly organizationPlaceTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly messageReportTool: string;
+  /** The name of the tool that resets a teammate's session in the caller's chat. */
+  public static readonly resetSessionTool: string;
+  /** The name of the tool that sets the model, effort or speed a teammate uses in the caller's chat. */
+  public static readonly setChatSettingsTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly readOrganizationTool: string;
   /** A tool's name, as `module.json` declares it. */
@@ -773,6 +836,12 @@ export declare class Resources {
   /** A tool's title. */
   public static readonly removeTeammateFromChatTitle: string;
   /** A tool's title. */
+  public static readonly attachChatFolderTitle: string;
+  /** A tool's title. */
+  public static readonly addChatFolderTitle: string;
+  /** A tool's title. */
+  public static readonly removeChatFolderTitle: string;
+  /** A tool's title. */
   public static readonly sendMessageTitle: string;
   /** A tool's title. */
   public static readonly cancelRepliesTitle: string;
@@ -786,6 +855,10 @@ export declare class Resources {
   public static readonly organizationPlaceTitle: string;
   /** A tool's title. */
   public static readonly messageReportTitle: string;
+  /** The title of `teamrun_reset_session`. */
+  public static readonly resetSessionTitle: string;
+  /** The title of `teamrun_set_chat_settings`. */
+  public static readonly setChatSettingsTitle: string;
   /** A tool's title. */
   public static readonly readOrganizationTitle: string;
   /** A tool's title. */
@@ -824,6 +897,34 @@ export declare class Resources {
   public static readonly organizationPlaceDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly messageReportDescription: string;
+  /** The description of `teamrun_reset_session`. */
+  public static readonly resetSessionDescription: string;
+  /** The description of `teamrun_reset_session`'s `teammate_id`. */
+  public static readonly resetTeammateIdDescription: string;
+  /** The refusal of `teamrun_reset_session` when its turn has ended. */
+  public static readonly resetNoRunningTurn: string;
+  /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
+  public static readonly resetDefaultTeammate: string;
+  /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
+  public static readonly settingsTeammateIdDescription: string;
+  /** The description of `teamrun_set_chat_settings`'s `model`. */
+  public static readonly chatModelDescription: string;
+  /** The description of `teamrun_set_chat_settings`'s `effort`. */
+  public static readonly chatEffortDescription: string;
+  /** The description of `teamrun_set_chat_settings`'s `speed`. */
+  public static readonly chatSpeedDescription: string;
+  /** The description of `teamrun_set_chat_settings`'s `clear`. */
+  public static readonly clearSettingsDescription: string;
+  /** The description of `teamrun_set_chat_settings`. */
+  public static readonly setChatSettingsDescription: string;
+  /** The refusal of `teamrun_set_chat_settings` from a call whose turn has ended. */
+  public static readonly settingsNoRunningTurn: string;
+  /** The refusal of `teamrun_set_chat_settings` for the chat's default teammate, which isn't a member with settings of its own. */
+  public static readonly settingsDefaultTeammate: string;
+  /** The refusal of `teamrun_set_chat_settings` that names neither a value nor `clear`. */
+  public static readonly settingsNothingToSet: string;
+  /** The refusal of `teamrun_set_chat_settings` that names values and `clear` together. */
+  public static readonly settingsClearWithValues: string;
   /** A tool's description, which the teammate reads. */
   public static readonly renameChatDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -834,6 +935,12 @@ export declare class Resources {
   public static readonly addTeammateToChatDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly removeTeammateFromChatDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly attachChatFolderDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly addChatFolderDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly removeChatFolderDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly sendMessageDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -893,6 +1000,10 @@ export declare class Resources {
   /** A tool argument's name, in snake case. */
   public static readonly effortArgument: string;
   /** A tool argument's name, in snake case. */
+  public static readonly speedArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly clearArgument: string;
+  /** A tool argument's name, in snake case. */
   public static readonly wakeWhenDoneArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly contextWindowArgument: string;
@@ -928,6 +1039,12 @@ export declare class Resources {
   public static readonly newChatTeammateIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly reportIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly folderChatIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly folderReportIdDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly chatFolderDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly organizationIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
@@ -1048,6 +1165,10 @@ export declare class Resources {
   public static readonly projectLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly folderLabel: string;
+  /** A permission request detail's label, which the person sees: the main folder an attached one replaces. */
+  public static readonly replacesLabel: string;
+  /** A permission request detail's label, which the person sees: a chat folder change's path as the teammate gave it, when it isn't the folder. */
+  public static readonly givenLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly chatsLabel: string;
   /** A permission request detail's label, which the person sees: how many files a chat without a project holds. */
@@ -1066,6 +1187,8 @@ export declare class Resources {
   public static readonly modelLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly effortLabel: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly speedLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly contextWindowLabel: string;
   /** A permission request detail's label, which the person sees. */
@@ -1122,6 +1245,8 @@ export declare class Resources {
   public static readonly placeIncomplete: string;
   /** The refusal of `teamrun_create_chat` placing a chat in an organization the caller isn't placed in. */
   public static readonly placeOutsideRefused: string;
+  /** The refusal of a chat folder change naming neither or both of `chat_id` and `teammate_id`, or `organization_id` beside `chat_id`. */
+  public static readonly folderChatIncomplete: string;
   /** The refusal of an organization change in an organization the caller isn't placed in, or from the default teammate. */
   public static readonly organizationOutsideRefused: string;
   /** The refusal of a call naming both `under_unit_id` and `under_teammate_id`. */
@@ -1482,11 +1607,96 @@ export declare class Resources {
   public static formatRemoveTeammateRequest(teammate: string, title: string): string;
 
   /**
+   * The title of the ask before a teammate resets another teammate's session.
+   * @param teammate The name of the teammate whose session it resets.
+   * @param title The chat's title.
+   */
+  public static formatResetSessionRequest(teammate: string, title: string): string;
+
+  /**
+   * The refusal of `teamrun_reset_session` and `teamrun_set_chat_settings` for a teammate that isn't in the caller's chat.
+   * @param teammateId The teammate's id.
+   */
+  public static formatResetTeammateNotInChat(teammateId: string): string;
+
+  /**
+   * The title of the ask before `teamrun_set_chat_settings` sets another teammate's values.
+   * @param teammate The teammate's name.
+   * @param title The chat's title.
+   * @param values The values set, each as its argument's name and value, such as "model opus".
+   */
+  public static formatSetChatSettingsRequest(teammate: string, title: string, values: readonly string[]): string;
+
+  /**
+   * The title of the ask before `teamrun_set_chat_settings` clears another teammate's values.
+   * @param teammate The teammate's name.
+   * @param title The chat's title.
+   */
+  public static formatClearChatSettingsRequest(teammate: string, title: string): string;
+
+  /**
    * The title of the request to stop another chat's replies.
    * @param title The chat's title.
    * @returns The title.
    */
   public static formatCancelRepliesRequest(title: string): string;
+
+  /**
+   * The title of the request to attach a chat's main folder.
+   * @param title The chat's title.
+   * @returns The title.
+   */
+  public static formatAttachFolderRequest(title: string): string;
+
+  /**
+   * The title of the request to add a chat's extra folder.
+   * @param title The chat's title.
+   * @returns The title.
+   */
+  public static formatAddFolderRequest(title: string): string;
+
+  /**
+   * The title of the request to remove a chat's extra folder.
+   * @param title The chat's title.
+   * @returns The title.
+   */
+  public static formatRemoveFolderRequest(title: string): string;
+
+  /**
+   * The refusal of a chat folder change whose folder isn't a full path.
+   * @param folder The folder as the call names it.
+   * @returns The refusal.
+   */
+  public static formatFolderNotAbsolute(folder: string): string;
+
+  /**
+   * The refusal of attaching or adding a folder that doesn't exist.
+   * @param folder The folder.
+   * @returns The refusal.
+   */
+  public static formatFolderMissing(folder: string): string;
+
+  /**
+   * The refusal of attaching or adding a folder that can't be read or didn't answer in time.
+   * @param folder The folder.
+   * @returns The refusal.
+   */
+  public static formatFolderUnreachable(folder: string): string;
+
+  /**
+   * The refusal of attaching a main folder to a chat in a project, whose folder is the chat's.
+   * @param title The chat's title.
+   * @returns The refusal.
+   */
+  public static formatChatInProject(title: string): string;
+
+  /**
+   * The refusal of removing a folder that isn't one of the chat's extra folders.
+   * @param folder The folder as the call names it.
+   * @param title The chat's title.
+   * @returns The refusal.
+   */
+  public static formatNotExtraFolder(folder: string, title: string): string;
 
   /**
    * The title of the request to add a teammate.
@@ -1610,6 +1820,13 @@ export declare class Resources {
    * @returns The title.
    */
   public static formatRemoveTeammateFromOrganizationRequest(name: string, organization: string): string;
+
+  /**
+   * The failure of a question about a change whose method shows no change to ask about.
+   * @param method The method's qualified name.
+   * @returns The failure.
+   */
+  public static formatNoChangeView(method: string): string;
 
   /**
    * The refusal of a tool's request for a method the runtime part doesn't register.
@@ -1781,7 +1998,13 @@ export declare enum ChangeGuard {
   /** A new chat's place, which must be complete and in an organization the caller is placed in. */
   Place = "Place",
   /** An organization change, which must be in an organization the caller is placed in. */
-  Organization = "Organization"
+  Organization = "Organization",
+  /**
+   * A chat folder change, naming its chat by `chat_id`, or by `teammate_id` for the caller's direct report's Organization chat, which opens when
+   * it doesn't exist yet; the folder must be a full path, present for an attach or an add, one of the chat's extra folders for a remove, as typed,
+   * resolved or with links followed, and an attach's chat must have no project.
+   */
+  ChatFolder = "ChatFolder"
 }
 
 /**
@@ -1798,6 +2021,11 @@ export declare class ChangeView {
   public readonly state: string;
   /** The files counted in a chat's own folder that the request names, which the change then expects; `null` when it counts none. */
   public readonly files: number | null;
+  /**
+   * The folder a chat folder change attaches or adds: the given path resolved, `..` worked out and links followed, which the card shows and the
+   * change sends in place of the given path; `null` when the change names none to send.
+   */
+  public readonly folder: string | null;
 
   /**
    * Initializes the view.
@@ -1806,8 +2034,9 @@ export declare class ChangeView {
    * @param details The details.
    * @param state The state as JSON.
    * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
+   * @param folder The folder to send in place of the given path; `null`, the default, when the change names none.
    */
-  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null);
+  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null);
 }
 
 /**
@@ -1866,7 +2095,7 @@ export declare class TeamRunChange {
  * TeamRun's change tools, which teammates reach over MCP: each marks the point it sends, has a deadline of 30 seconds and at most 120,
  * and offers the person only Allow once and Deny. `teamrun_forget_project`, `teamrun_delete_chat`, `teamrun_delete_teammate`,
  * `teamrun_delete_organization`, `teamrun_delete_unit_type` and `teamrun_delete_unit` are high risk, `teamrun_remove_teammate_from_chat`, `teamrun_cancel_replies`,
- * `teamrun_create_teammate`, `teamrun_update_teammate` and the other organization tools medium, and the rest low; the medium and high ones ask
+ * `teamrun_attach_chat_folder`, `teamrun_add_chat_folder`, `teamrun_remove_chat_folder`, `teamrun_create_teammate`, `teamrun_update_teammate` and the other organization tools medium, and the rest low; the medium and high ones ask
  * the person first, `teamrun_cancel_replies` only for another chat than the caller's.
  */
 export declare class TeamRunChanges {
@@ -1883,6 +2112,13 @@ export declare class TeamRunChanges {
    * and always wakes the calling turn with a new turn once the replies, and their hand-offs in that chat, have ended, so it takes no `wake_when_done`.
    */
   public static readonly messageReport: IToolDescriptor;
+  /** `teamrun_reset_session`: resets a teammate's session in the caller's chat, or the caller's own, asking the person first for another's. */
+  public static readonly resetSession: IToolDescriptor;
+  /**
+   * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
+   * first for another's.
+   */
+  public static readonly setChatSettings: IToolDescriptor;
 }
 
 /**
@@ -1940,7 +2176,8 @@ export declare class ChangeSubjects {
    * @param change The change.
    * @param payload The method's payload.
    * @returns The view, or `null` when what it acts on isn't found, which the method then refuses.
-   * @throws {ToolFailureException} `Refused` when it can't count the files of a deleted chat without a project.
+   * @throws {ToolFailureException} `Refused` when it can't count the files of a deleted chat without a project, or when a chat folder change's
+   * folder isn't a full path, is missing or can't be reached, isn't one of the chat's extra folders for a remove, or is attached to a chat in a project.
    */
   public viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null>;
 
@@ -1995,9 +2232,11 @@ export declare class MethodTool implements IToolHandler {
    * @param conversations The chats, which give the caller's project.
    * @param placer The handler of `MethodName.TeammatePlace`, which places the calling teammate at the top of the organization the change creates;
    * `null` by default, for a change that creates none.
+   * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
+   * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
    */
   public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, conversations: IConversationsService,
-    placer?: IMethodHandler | null);
+    placer?: IMethodHandler | null, opener?: IMethodHandler | null);
 
   /**
    * Makes the change for the caller its scope names.
@@ -2120,6 +2359,59 @@ export declare class ReportTool implements IToolHandler {
    * @throws ToolFailureException `Refused` for the default teammate, and for a blank `teammate_id`, `text` or given `organization_id`; the method's
    * failure as `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report; and the send's failures as `SendTool.sendToAsync`
    * gives them.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_reset_session`: resets the session of a teammate in the caller's chat, or the caller's own, through
+ * `MethodName.ChatSessionReset` with the calling turn's token.
+ */
+export declare class SessionResetTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.ChatSessionReset`.
+   * @param senders The source of the calling turn's token.
+   * @param conversations The chats, to name the chat in the ask.
+   * @param teammates The teammates, to name the teammate in the ask.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+
+  /**
+   * Resets the session of `teammate_id`, or the caller's own without it; another teammate's only after the person allows it, in an ask that names the
+   * teammate and the chat.
+   * @param call The call.
+   * @returns The divider the reset posted, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` without a running turn, for a blank `teammate_id`, for the chat's default teammate, or for a teammate that
+   * isn't in the chat; the person's refusal; and the method's failure as `MethodFailures.ofRefusable` gives it.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, through
+ * `MethodName.ChatSetMemberSettings` with the calling turn's token.
+ */
+export declare class ChatSettingsTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.ChatSetMemberSettings`.
+   * @param senders The source of the calling turn's token.
+   * @param conversations The chats, to name the chat in the ask.
+   * @param teammates The teammates, to name the teammate in the ask.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+
+  /**
+   * Sets the given `model`, `effort` and `speed` of `teammate_id`, or the caller's own without it, replacing what was set for it in the chat
+   * before, or clears them with `clear`; another teammate's only after the person allows it, in an ask that names the teammate, the chat and the values.
+   * @param call The call.
+   * @returns The changed member, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank argument, for values with `clear` or neither, without a running turn, for the chat's
+   * default teammate, or for a teammate that isn't in the chat; the person's refusal; and the method's failure, such as a value the provider doesn't
+   * offer, as `MethodFailures.ofRefusable` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
@@ -2617,7 +2909,7 @@ export declare class EventCallback implements IEventListener {
 }
 
 /**
- * Removes a deleted chat's pages through the Pages API when a `ConversationDeleted` event names it, logging a removal that fails for
+ * Removes a deleted chat's pages through the Pages API when a `ChatDeleted` event names it, logging a removal that fails for
  * Pages' sweep at the next start to finish; other events are left out.
  */
 export declare class ChatPagesRemover implements IEventListener {
@@ -2629,7 +2921,7 @@ export declare class ChatPagesRemover implements IEventListener {
   public constructor(pages: IChatPages, log: ILog);
 
   /**
-   * Starts removing the pages of the chat a `ConversationDeleted` event names, without waiting for it; a removal that fails is logged.
+   * Starts removing the pages of the chat a `ChatDeleted` event names, without waiting for it; a removal that fails is logged.
    * @param event The event.
    */
   public onEvent(event: Event): void;
@@ -2675,7 +2967,7 @@ export declare class ChatTerminalsCloser implements IEventListener {
   public constructor(owners: () => RuntimeTerminalOwners, log: ILog);
 
   /**
-   * Closes the terminals of the chat a `ConversationDeleted` event names, without waiting; other events are left out.
+   * Closes the terminals of the chat a `ChatDeleted` event names, without waiting; other events are left out.
    * @param event The event.
    */
   public onEvent(event: Event): void;
@@ -2703,8 +2995,8 @@ export declare class EventForwarder implements IEventListener {
 /**
  * Keeps chat content within one frame on its way to a window: every message and detail in a reply or an event has each string value
  * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
- * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its details from the oldest, at least
- * one, while they fit, and sets `hasLaterDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
+ * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its latest details, at least
+ * one, while they fit, and sets `hasEarlierDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
  * every message even with no details. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
  * fit that length from the end they read from, at least one, and set `hasEarlier` or `hasLater`. A `MessageList`, `ApprovalList` or
  * `ApprovalListPending` reply keeps as many from its first, at least one; an approval list's reader reads on with `afterId` after the last
@@ -2773,12 +3065,26 @@ export declare class IdleCompactionSetting {
 }
 
 /**
+ * Reads `teamrun.claudeMemory`, whether a teammate's Claude Code memory follows the teammate into its own folder, the default, or stays in
+ * Claude Code's usual folder.
+ */
+export declare class ClaudeMemorySetting {
+  /**
+   * Makes a reader of the setting's current value.
+   * @param settings The module's settings.
+   * @returns A function giving `false` only when the person chose the usual folder, and `true` otherwise.
+   */
+  public static readerOf(settings: IModuleSettings): () => boolean;
+}
+
+/**
  * Reads the chain's limits for the chat engine: how deep it goes, `teamrun.chainHopLimit`, and how many turns it takes, `teamrun.chainTurnLimit`.
  */
 export declare class HopLimitSetting {
   /**
-   * Returns a function that reads the limit each time it is called, so a change applies to the next hand-off; it gives 0, no hand-offs,
-   * for a value that isn't a number.
+   * Returns a function that reads the limit each time it is called, so a change applies to the next hand-off; it gives
+   * `Number.POSITIVE_INFINITY`, no limit, for Unlimited, which the setting stores as `null`, and 0, no hand-offs, for any other value that
+   * isn't a number.
    * @param settings The module's settings.
    */
   public static readerOf(settings: IModuleSettings): () => number;
@@ -3054,6 +3360,85 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
 }
 
 /**
+ * A served tool call in flight: its tool and input.
+ */
+export declare class ServedCall {
+  /**
+   * The tool's name.
+   */
+  public readonly tool: string;
+  /**
+   * The call's input.
+   */
+  public readonly input: JsonObject;
+
+  /**
+   * Initializes the call.
+   * @param tool The tool's name.
+   * @param input The call's input.
+   */
+  public constructor(tool: string, input: JsonObject);
+}
+
+/**
+ * A shared MCP server's saved sign-in, as kept in the module's secrets: where the sign-in returns, the server's metadata and scope, the
+ * registered client, its tokens and when the access token expires.
+ */
+export declare class SharedMcpSavedSignIn {
+  /**
+   * The address the sign-in returns to.
+   */
+  public readonly redirectUrl: string;
+  /**
+   * The server's protected resource metadata address, or `null` when it named none.
+   */
+  public readonly resourceMetadataUrl: string | null;
+  /**
+   * The scope asked for, or `null` when the server named none.
+   */
+  public readonly scope: string | null;
+  /**
+   * The client registered with the server's authorization server.
+   */
+  public readonly client: OAuthClientInformationFull;
+  /**
+   * The tokens the sign-in gave.
+   */
+  public readonly tokens: OAuthTokens;
+  /**
+   * When the access token expires, as an ISO time, or `null` when the server didn't say.
+   */
+  public readonly expiresAt: string | null;
+
+  /**
+   * Initializes the saved sign-in.
+   * @param redirectUrl The address the sign-in returns to.
+   * @param resourceMetadataUrl The server's protected resource metadata address, or `null`.
+   * @param scope The scope asked for, or `null`.
+   * @param client The registered client.
+   * @param tokens The tokens.
+   * @param expiresAt When the access token expires, or `null`.
+   */
+  public constructor(redirectUrl: string, resourceMetadataUrl: string | null, scope: string | null, client: OAuthClientInformationFull, tokens: OAuthTokens,
+    expiresAt: string | null);
+
+  /**
+   * Reads a saved sign-in from the text `toText` wrote.
+   * @param text The text.
+   * @returns The saved sign-in.
+   * @throws JsonException when the text isn't JSON, a field is missing or of another type, or the redirect address is blank.
+   * @throws ZodError when the client or the tokens don't match the OAuth schemas.
+   */
+  public static parse(text: string): SharedMcpSavedSignIn;
+
+  /**
+   * Writes the saved sign-in as JSON text.
+   * @returns The text.
+   */
+  public toText(): string;
+}
+
+/**
  * The served tool calls in flight across a part's turn sessions, by the id each call passes to the registry as its `callId`, so a
  * permission request can name the call that asked it.
  */
@@ -3077,7 +3462,7 @@ export declare class ServedCalls {
    * @param id The call's id, or `null`.
    * @returns The call's tool and input, or `null` for no id or one that isn't open.
    */
-  public find(id: string | null): { readonly tool: string; readonly input: JsonObject } | null;
+  public find(id: string | null): ServedCall | null;
 }
 
 /**

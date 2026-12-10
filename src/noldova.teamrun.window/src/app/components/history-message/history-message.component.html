@@ -18,6 +18,10 @@ LICENSE file in the root directory of this source tree.
   } @else if (senderLine(); as line) {
     <span nolMessageHeader class="sender-chat-gone" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
+  @if (senderToggleLabel(); as label) {
+    <button type="button" nolMessageHeader class="sender-toggle material-symbols-rounded" data-nol-resizes-row [attr.aria-expanded]="isSenderOpen()"
+      [attr.aria-label]="label" (click)="toggleSender()">{{ isSenderOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
+  }
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
   }
@@ -54,6 +58,12 @@ LICENSE file in the root directory of this source tree.
       {{ alt }}
     }
   </ng-template>
+  <ng-template [nolMessageSlot]="resources.foldedSlot" />
+  @for (sent of sentMessages(); track sent.sequence) {
+    <ng-template [nolMessageSlot]="resources.formatSentSlot(sent.sequence)">
+      <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
+    </ng-template>
+  }
   <ng-template [nolMessageSlot]="resources.wakeReceivedSlot">
     @if (wakeReceived(); as received) {
       <nol-teamrun-wake-line [message]="message()" [received]="received" [state]="state()" />
@@ -135,7 +145,7 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.stepsSlot">
     @if (areSlotsShown()) {
       <nol-teamrun-activity-block [message]="message()" [entries]="stepEntries()" [rootPath]="rootPath()" [expansion]="state().expansion"
-        [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()"
+        [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
         [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
         (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event)" />
     }
@@ -150,7 +160,7 @@ LICENSE file in the root directory of this source tree.
         @if (isRunOpen(segment.key)) {
           <nol-teamrun-activity-block [message]="message()" [entries]="segment.entries" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
-            [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
+            [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
             (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" />
         }
       }
@@ -254,13 +264,32 @@ LICENSE file in the root directory of this source tree.
       }
     </ng-template>
   }
+  <ng-template [nolMessageSlot]="resources.readingRestSlot">
+    @if (areSlotsShown()) {
+      <p class="reading-rest-note nol-teamrun-note-line" role="status">
+        <span class="nol-teamrun-note-line-text">{{ isRestUnread() ? resources.unreadRestNote : resources.readingRestNote }}</span>
+        @if (isRestUnread()) {
+          <button type="button" nol-button class="reading-rest-retry" [variant]="text" [size]="compact" (click)="retryRest()">
+            {{ resources.retryLabel }}
+          </button>
+        }
+      </p>
+    }
+  </ng-template>
   <ng-template [nolMessageSlot]="resources.writtenImagesSlot">
     @if (areSlotsShown()) {
-      <div class="written-images">
-        @for (image of writtenImages(); track image.key) {
-          <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
-        }
-      </div>
+      @if (writtenImages().length > 0) {
+        <div class="written-images">
+          @for (image of writtenImages(); track image.key) {
+            <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
+          }
+        </div>
+      }
+      @if (unconfirmedImageCount() > 0) {
+        <p class="unconfirmed-images-note nol-teamrun-note-line" role="status">
+          <span class="nol-teamrun-note-line-text">{{ resources.formatUnconfirmedImages(unconfirmedImageCount()) }}</span>
+        </p>
+      }
     }
   </ng-template>
   @for (group of approvalGroups(); track group.key) {

@@ -36,11 +36,13 @@ import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import { SubAgentRun } from "./sub-agent-run.js";
+import type { TurnMemories } from "./turn-memories.js";
 import type { TurnState } from "./turn-state.js";
 
 export class ChildRuns {
   private readonly context: DatabaseContext;
   private readonly registry: ProviderKindRegistry;
+  private readonly memories: TurnMemories;
   private readonly log: ILog | null;
   private readonly state: TurnState;
   private readonly tasks: IBackgroundTasksService | null;
@@ -66,6 +68,7 @@ export class ChildRuns {
     commandStarter: ICommandStarter | null, keptSessions: KeptSessions, wakes: ChatWakes, stoppedCommands: StoppedCommands) {
     this.context = services.context;
     this.registry = services.registry;
+    this.memories = services.memories;
     this.log = services.log;
     this.state = state;
     this.tasks = tasks;
@@ -116,7 +119,8 @@ export class ChildRuns {
       const scratch = this.context.chatScratch.prepare(turn.message.conversationId);
       const extras = await this.extraFoldersOfAsync(conversation, folder.path);
       return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras);
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
+        await this.memories.ofAsync(turn.message.teammateId, requested.kind));
     };
     const child = new SubAgentRun(Guid.createVersion7().toString(), isExplorer ? Resources.explorerType : Resources.helperType, params.description,
       requested.model, turn.message.id, parent, isExplorer);

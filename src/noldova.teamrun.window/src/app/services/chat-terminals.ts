@@ -43,7 +43,7 @@ export class ChatTerminals {
     this.runner = runner ?? this.owners;
     this.inline = inline?.(this.owners, { listAsync: t => this.listKeptAsync(t), save: (owner, run) => this.keepAsync(owner, run) }) ?? null;
     this.unwatch = store.onShownConversationChanged(t => this.show(t));
-    this.unwatchDeleted = context.onEvent(Resources.formatQualifiedName(EventName.ConversationDeleted), t => this.close(ConversationIdParams.fromJson(t).conversationId));
+    this.unwatchDeleted = context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.close(ConversationIdParams.fromJson(t).conversationId));
     this.show(store.shownConversationId());
   }
 

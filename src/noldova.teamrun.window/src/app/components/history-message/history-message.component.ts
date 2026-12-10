@@ -93,6 +93,7 @@ import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
 import type { ReplyStats } from "../../models/reply-stats";
+import { SentMessage } from "../../models/sent-message";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
 import { TitleReveal } from "../../models/title-reveal";
@@ -126,6 +127,7 @@ import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.comp
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
+import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
 
 @Component({
@@ -133,7 +135,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   imports: [
     ActivityBlockComponent, ButtonComponent, ChipComponent, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent,
-    ReplyStatsComponent, ShellRunOutputDirective, SpinnerComponent, TooltipDirective, WakeLineComponent
+    ReplyStatsComponent, SentMessageComponent, ShellRunOutputDirective, SpinnerComponent, TooltipDirective, WakeLineComponent
   ],
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ReplyLinksService],
   host: { "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "(focusin)": "followApproval()" },
@@ -198,11 +200,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly column: MessageLayout = MessageLayout.Column;
   protected readonly footerEnd: MessageFooterPlacement = MessageFooterPlacement.End;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
-  private readonly referenceSource: GitHubReferenceSource | null = GitHubReferenceSource.of(this.context);
-  protected readonly references: Signal<ILinkReferenceSource | null> = computed(() => {
-    const source = this.referenceSource;
-    return Object.isNull(source) ? null : source.readerFor(source.homeOf(this.store.folderOf(this.message().conversationId))());
-  });
+  protected readonly references: Signal<ILinkReferenceSource | null> =
+    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().conversationId));
   protected readonly state: Signal<MessageControlState> = computed(() => this.store.messageControlsOf(this.message().conversationId, this.message().id) ?? this.local);
   protected readonly isPerson: Signal<boolean> = computed(() => this.message().author === MessageAuthor.User);
   protected readonly runsShell: Signal<boolean> = computed(() => !this.isPerson() && !Object.isNull(this.terminals));
@@ -227,6 +226,7 @@ export class HistoryMessageComponent implements OnInit {
     .filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload)));
   protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? [] : this.formatter.segments(this.message()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
+  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => this.activitySegments().flatMap(t => HistoryMessageComponent.sentOf(t)));
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
@@ -297,6 +297,11 @@ export class HistoryMessageComponent implements OnInit {
     const rootPath = this.rootPath();
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
       : new WrittenImageReader().pathsOf(message, rootPath).map(t => ViewedImage.written(message.conversationId, message.id, t));
+  });
+  protected readonly unconfirmedImageCount: Signal<number> = computed(() => {
+    const message = this.message();
+    const rootPath = this.rootPath();
+    return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? 0 : new WrittenImageReader().unconfirmedPathsOf(message, rootPath).length;
   });
   protected readonly markdownImageSources: Signal<readonly MarkdownImageSource[]> = computed(() => {
     const message = this.message();
@@ -441,7 +446,21 @@ export class HistoryMessageComponent implements OnInit {
     const sender = this.message().sender;
     return Object.isNull(sender) || sender.outside ? null : this.store.conversation(sender.conversationId);
   });
-  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => this.isPerson() ? this.ownBlocks() : this.replyBlocks());
+  protected readonly isSenderOpen: Signal<boolean> = computed(() => this.state().wakeChoice() ?? ChatDetails.otherChatsOpen());
+  protected readonly senderToggleLabel: Signal<string | null> = computed(() => {
+    const sender = this.message().sender;
+    return Object.isNull(sender) || sender.outside ? null : Resources.formatSenderToggleLabel(this.senderChat()?.title ?? null);
+  });
+  protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
+  protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasEarlierDetails);
+  protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
+  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
+    if (this.isFolded())
+      return [new MessageSlot(Resources.foldedSlot)];
+    if (this.isPerson())
+      return this.ownBlocks();
+    return this.isReadingRest() ? [new MessageSlot(Resources.readingRestSlot), ...this.replyBlocks()] : this.replyBlocks();
+  });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null : this.copyTextOf(this.message()));
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
@@ -565,6 +584,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected clippedStateOf(sequences: readonly number[]): ToolCallOutputState {
     return this.clipped.stateOf(this.message().id, sequences);
+  }
+
+  protected retryRest(): void {
+    this.store.retryRest(this.message());
   }
 
   protected retryClipped(sequences: readonly number[]): void {
@@ -695,6 +718,10 @@ export class HistoryMessageComponent implements OnInit {
     });
   }
 
+  protected toggleSender(): void {
+    this.state().wakeChoice.set(!this.isSenderOpen());
+  }
+
   protected openSenderChat(chat: Conversation): void {
     ConversationActions.open(this.context, this.store, chat);
   }
@@ -789,7 +816,7 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.filesSlot));
     if (this.edits().length > 0 && this.clippedChanges().length > 0)
       blocks.push(new MessageSlot(Resources.clippedFilesSlot));
-    if (this.writtenImages().length > 0)
+    if (this.writtenImages().length > 0 || this.unconfirmedImageCount() > 0)
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
     if (unplaced.has(latest))
       blocks.push(new MessageSlot(this.approvalsSlotOf(latest)));
@@ -829,7 +856,8 @@ export class HistoryMessageComponent implements OnInit {
     if (this.fold().foldedKeys.has(segment.key))
       return [];
     if (segment.kind === SegmentKind.Activity)
-      return this.fold().isLastTextOnly ? [] : [new MessageSlot(this.runSlotOf(segment.key))];
+      return [...this.fold().isLastTextOnly ? [] : [new MessageSlot(this.runSlotOf(segment.key))],
+        ...HistoryMessageComponent.sentOf(segment).map(t => new MessageSlot(Resources.formatSentSlot(t.sequence)))];
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
@@ -839,6 +867,13 @@ export class HistoryMessageComponent implements OnInit {
     if (this.generatedImages().has(segment.key) || this.missingImages().some(t => t.key === segment.key))
       return [new MessageSlot(this.imageSlotOf(segment.key))];
     return [];
+  }
+
+  private static sentOf(segment: ReplySegment): readonly SentMessage[] {
+    return segment.entries.flatMap(t => {
+      const sent = SentMessage.of(t);
+      return Object.isNull(sent) ? [] : [sent];
+    });
   }
 
   private planBlocks(key: number): readonly MessageBlock[] {

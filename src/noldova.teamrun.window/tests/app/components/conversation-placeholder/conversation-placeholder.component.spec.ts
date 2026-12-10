@@ -21,6 +21,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -31,12 +32,7 @@ describe("ConversationPlaceholderComponent", () => {
   const smallestWindowHeight = "calc(30rem - var(--nol-window-row-height) - var(--nol-status-bar-height))";
 
   const rem = (): number => Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const host = (): HTMLElement => {
-    const found: unknown = fixture.nativeElement;
-    if (!(found instanceof HTMLElement))
-      throw new Error("The placeholder has no element.");
-    return found;
-  };
+  const host = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const one = <T extends Element>(type: abstract new () => T, selector: string, root: ParentNode = host()): T => {
     const found = root.querySelector(selector);
     if (!(found instanceof type))
@@ -279,8 +275,8 @@ describe("ConversationPlaceholderComponent", () => {
 
     one(HTMLButtonElement, ".nol-teamrun-placeholder-new-chat").click();
 
-    await Wait.until(() => expect(context.count(MethodName.ConversationCreate)).toBe(1));
-    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate)))
+    await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
+    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)))
       .toEqual(new ConversationCreateParams(SampleData.otherProject.id, null, null));
   });
 

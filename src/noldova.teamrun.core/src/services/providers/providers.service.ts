@@ -50,8 +50,10 @@ import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import { Guid } from "../../models/guid.js";
 import { SignInCheck } from "../../models/sign-in-check.js";
+import { SignOutFailure } from "../../models/sign-out-failure.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { FileSystemErrors } from "../engine/file-system-errors.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 
 export class ProvidersService implements IProvidersService {
@@ -282,7 +284,7 @@ export class ProvidersService implements IProvidersService {
     this.signOutRuns.set(provider.id, (this.signOutRuns.get(provider.id) ?? 0) + 1);
     const failure = await adapter.signOut(provider).then(() => null, (error: unknown) => {
       this.log?.write(Resources.formatSignOutFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
-      return { error };
+      return new SignOutFailure(error);
     }).finally(() => this.signOuts.delete(provider.id));
     const current = await this.recordUnknownAsync(provider);
     const settled = current.profileDir !== provider.profileDir || !current.enabled ? current
@@ -432,7 +434,7 @@ export class ProvidersService implements IProvidersService {
       mkdirSync(profileDir, { mode: Resources.profileDirectoryMode });
     }
     catch (error) {
-      if ((error as NodeJS.ErrnoException).code === Resources.existsErrorCode)
+      if (FileSystemErrors.isFileSystemError(error) && error.code === Resources.existsErrorCode)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatProfileFolderExists(label, profileDir), [profileDir]);
       throw error;
     }

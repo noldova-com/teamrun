@@ -282,7 +282,7 @@ export class ProviderKindRegistryFactoryTests {
     Assert.isTrue(start >= 0, head);
     const lines = [head, `|${"---|".repeat(columns.length + 1)}`];
     for (const ability of rows)
-      lines.push(`| ${ProviderAbilities.names[ability]} | ${columns.map(t => t.abilities?.cellOf(ability).label ?? "No row").join(" | ")} |`);
+      lines.push(`| ${ProviderAbilities.names[ability]} | ${columns.map(t => t.abilities?.cells[ability].labelEverywhere ?? "No row").join(" | ")} |`);
     Assert.areEqual(`${lines.join("\n")}\n`, document.slice(start, document.indexOf("\n\n", start) + 1));
   }
 

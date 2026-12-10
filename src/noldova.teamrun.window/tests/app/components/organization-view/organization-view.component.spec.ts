@@ -41,6 +41,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { NarrowChatHeights } from "../../../fixtures/narrow-chat-heights.fixture";
 import { NarrowedViewCase } from "../../../fixtures/narrowed-view-case.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -66,12 +67,7 @@ describe("OrganizationViewComponent", () => {
   ], [new TeammatePlacement("alice", OrganizationParent.department("design"), 0), new TeammatePlacement("bob", OrganizationParent.department("design"), 1),
     new TeammatePlacement("offline", OrganizationParent.department("build"), 0),
     new TeammatePlacement("reviewer", OrganizationParent.department("ui"), 0)]);
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const all = (selector: string, root: ParentNode = element()): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(selector)];
   const one = (selector: string, root: ParentNode = element()): HTMLElement => {
     const found = root.querySelector<HTMLElement>(selector);
@@ -233,7 +229,7 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => {
       expect([texts(".top .title"), texts(".top .headcount"), texts(".owner .name"), texts(".owner .role"), one(".chart > nol-canvas").getAttribute("aria-label"),
         all(".chart [nolCanvasItem]").filter(t => t.matches(".owner, .department, nol-teamrun-organization-card")).length])
-        .toEqual([["My organization"], ["4 teammates · 3 units"], ["You"], ["Owner · 1 direct report"], "Organization structure", 8]);
+        .toEqual([["My organization"], ["4 teammates · 3 units"], ["You"], ["Owner · 2 direct reports"], "Organization structure", 8]);
       expect(tree()).toEqual([
         ["Design", "2", "2 idle", ["Alice"], ["Bob"], [["UI", "1", "1 idle", ["Code Reviewer"], [], [], []]], []],
         ["Build", "1", "1 stopped", [], ["Offline"], [], []]
@@ -335,6 +331,17 @@ describe("OrganizationViewComponent", () => {
 
     await Wait.until(() => expect([tree(), reports(), texts(".top .headcount"), texts(".owner .role")]).toEqual([[], [], ["0 teammates · 0 units"],
       ["Owner · 0 direct reports"]]));
+  });
+
+  it("counts as your direct reports the members of a unit with no leader under you and the leader of a unit inside it, but not that leader's members", async () => {
+    await create(() => {
+      organization = SampleData.organizationOf([new Department("design", "Design", "department", OrganizationParent.person, null, 0, "c", "u"),
+        new Department("ui", "UI", "department", OrganizationParent.department("design"), "reviewer", 0, "c", "u")],
+        [new TeammatePlacement("alice", OrganizationParent.department("design"), 0), new TeammatePlacement("bob", OrganizationParent.department("design"), 1),
+          new TeammatePlacement("reviewer", OrganizationParent.department("ui"), 0), new TeammatePlacement("offline", OrganizationParent.department("ui"), 1)]);
+    });
+
+    await Wait.until(() => expect([texts(".top .headcount"), texts(".owner .role")]).toEqual([["4 teammates · 2 units"], ["Owner · 3 direct reports"]]));
   });
 
   it("leaves a teammate with no placement out of the organization: no card, no direct report and no place in the headcount", async () => {
@@ -645,7 +652,7 @@ describe("OrganizationViewComponent", () => {
     const organizationChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
       null, new OrganizationChat("my-organization", "alice"));
     const plain = new Conversation("plain", null, "Plain", SampleData.timestamp, SampleData.timestamp);
-    await create(t => t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [organizationChat.toJson(), plain.toJson()] : []));
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [organizationChat.toJson(), plain.toJson()] : []));
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("plain")).not.toBeNull());
     const sending = async (sendId: string, toChatId: string): Promise<void> => {
       context.emit(EventName.MessageSending, new MessageSendingPayload(sendId, "c7", "bob", toChatId).toJson());
@@ -678,7 +685,7 @@ describe("OrganizationViewComponent", () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     const organizationChat = new Conversation("org-reviewer", null, "reviewer", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
       false, null, new OrganizationChat("my-organization", "reviewer"));
-    await create(t => t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [organizationChat.toJson()] : []));
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [organizationChat.toJson()] : []));
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("org-reviewer")).not.toBeNull());
     const placed = (bob: boolean, designIndex: number): Organization => SampleData.organizationOf([
       new Department("design", "Design", "department", OrganizationParent.person, "alice", designIndex, "c", "u"),
@@ -714,6 +721,52 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => {
       const moved = one(".tree").getBoundingClientRect();
       expect([[moved.width, moved.height], fromBob()]).toEqual([[size.width, size.height], true]);
+    });
+  });
+
+  it.each([false, true])("draws a lead's message to each of its several reports from the lead's card down to that report, and a report's message to another " +
+    "from its sender, with a unit under the lead: %s", async withUnit => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    const chats = ["bob", "offline", "reviewer"].map(t => new Conversation(`org-${t}`, null, t, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null,
+      false, [], false, false, null, new OrganizationChat("my-organization", t)));
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? chats.map(v => v.toJson()) : []));
+    await Wait.until(() => expect(ChatStoreService.of(context).conversation("org-reviewer")).not.toBeNull());
+    const units = withUnit ? [new Department("ops", "Ops", "department", OrganizationParent.teammate("alice"), null, 0, "c", "u")] : [];
+    context.emit(EventName.OrganizationChanged, SampleData.organizationOf(units, [new TeammatePlacement("alice", OrganizationParent.person, 0),
+      new TeammatePlacement("bob", OrganizationParent.teammate("alice"), 0), new TeammatePlacement("offline", OrganizationParent.teammate("alice"), 1),
+      new TeammatePlacement("reviewer", OrganizationParent.teammate("alice"), 2)]).toJson());
+    await Wait.until(() => expect(all("nol-teamrun-organization-card").length).toBe(4));
+    const round = (value: number): number => Math.round(value * 100) / 100;
+    const reports = ["bob", "offline", "reviewer"];
+    for (const report of reports)
+      context.emit(EventName.MessageSending, new MessageSendingPayload(`to-${report}`, "c7", "alice", `org-${report}`).toJson());
+    context.emit(EventName.MessageSending, new MessageSendingPayload("between", "c8", "bob", "org-reviewer").toJson());
+
+    await Wait.until(() => {
+      const tree = one(".tree");
+      const area = tree.getBoundingClientRect();
+      const scale = area.width / FlowFrame.layoutWidthOf(tree);
+      const local = (key: string): DOMRect => {
+        const box = one(`[data-flow-node=${key}]`).getBoundingClientRect();
+        return new DOMRect((box.left - area.left) / scale, (box.top - area.top) / scale, box.width / scale, box.height / scale);
+      };
+      const paths = all(".nol-teamrun-flow-overlay path").map(t => (t.getAttribute("d") ?? "").split(/[ML]/u).map(u => u.trim()).filter(u => !String.isNullOrEmpty(u))
+        .map(u => u.split(" ").map(Number)));
+      const lead = local("alice");
+      const fromLead = paths.slice(0, 3).map((t, i) => {
+        const report = local(reports[i] ?? "");
+        const start = t.at(0) ?? [];
+        const end = t.at(-1) ?? [];
+        return [(start[0] ?? 0) >= lead.left && (start[0] ?? 0) <= lead.right, t.every(u => (u[1] ?? 0) >= round(lead.bottom)),
+          end.join(" ") === `${round(report.left + report.width / 2)} ${round(report.top)}`];
+      });
+      const bob = local("bob");
+      const reviewer = local("reviewer");
+      const between = paths[3] ?? [];
+
+      expect([paths.length, fromLead, (between.at(0) ?? []).join(" "), (between.at(-1) ?? []).join(" "), between.every(t => (t[1] ?? 0) >= round(lead.bottom))])
+        .toEqual([4, [[true, true, true], [true, true, true], [true, true, true]], `${round(bob.left + bob.width / 2)} ${round(bob.top)}`,
+          `${round(reviewer.left + reviewer.width / 2)} ${round(reviewer.top)}`, true]);
     });
   });
 
@@ -2033,7 +2086,7 @@ describe("OrganizationViewComponent", () => {
       const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
         MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
-        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
         .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
       const toggle = (): HTMLElement => one(".top .chat-shown");
@@ -2194,7 +2247,7 @@ describe("OrganizationViewComponent", () => {
       const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
         MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
-        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
         .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
       const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
       one(".name", card("Alice")).click();

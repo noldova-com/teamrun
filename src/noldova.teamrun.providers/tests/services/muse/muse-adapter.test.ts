@@ -12,18 +12,36 @@ import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
-import { AuthStatus, MessageAttachment, ProviderAbility, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatMemberSettings, MessageAttachment, ProviderAbility, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { Resources, SignOutException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
+import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
 import { MuseTestHost } from "../../fixtures/muse-test-host.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
+import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 
 @TestClass
 export class MuseAdapterTests {
+  @TestMethod
+  public async startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldOneIsKept(): Promise<void> {
+    await using host = new MuseTestHost();
+    const adapter = host.createAdapter();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+
+    const old = await adapter.runTurn(host.request("methods"), first, new AbortController().signal);
+    const reset = await adapter.runTurn(host.request("methods"), second, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${old.outcome} ${reset.outcome}`);
+    Assert.areEqual("session/new session/new", `${OpenedSession.of(first)} ${OpenedSession.of(second)}`);
+    Assert.isFalse(second.starts[0]?.resumedNativeSession ?? true);
+  }
+
   @TestMethod
   public async passesAListedSlashCommandUnwrappedAndAnswersAnyOtherBeforeSendingIt(): Promise<void> {
     await using host = new MuseTestHost();
@@ -77,6 +95,26 @@ export class MuseAdapterTests {
   }
 
   @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new MuseTestHost();
+
+    const label = host.provider.label;
+    const listed = await host.createAdapter().listModels(host.provider);
+    const refusals = [
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("muse-2", "low")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("muse-9", null)),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("muse-2", "max")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings(null, "max")),
+      OfferedSettingsCase.refusalOf(label, listed, "muse-2", new ChatMemberSettings(null, "max")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("muse-1", "high", "fast"))
+    ];
+
+    Assert.areEqual(["null", "Work doesn't offer the model muse-9; it offers muse-1, muse-2.", "Muse 2 doesn't offer the effort max; it offers high, low.",
+      "Muse 1 doesn't offer the effort max; it offers high, low.", "Muse 2 doesn't offer the effort max; it offers high, low.",
+      "Muse 1 has no speeds, so not fast."].join("|"), refusals.join("|"));
+  }
+
+  @TestMethod
   public async namesMuseLoginForACheckAndATurnWhenSignedOut(): Promise<void> {
     await using host = new MuseTestHost();
     const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_INIT: "loggedOut" });
@@ -125,6 +163,24 @@ export class MuseAdapterTests {
     Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
     const sets = JsonReader.parse(MuseAdapterTests.textOf(listener, "{\"methods\"")).readStringArray("sets");
     Assert.areEqual("effort=low,mode=allow-all,model=muse-2", [...sets].sort().join(","));
+  }
+
+  @TestMethod
+  public async takesAChangedModelAndEffortOnAKeptSessionBySettingThemOnTheResumedSession(): Promise<void> {
+    await using host = new MuseTestHost();
+    const adapter = host.createAdapter();
+    const before = new RecordingTurnListener();
+    const after = new RecordingTurnListener();
+
+    const first = await adapter.runTurn(host.request("methods", null, [], null, "muse-1", "high"), before, new AbortController().signal);
+    const second = await adapter.runTurn(host.request("methods", first.nativeSessionId, [], null, "muse-2", "low"), after, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${second.outcome}`, second.error ?? first.error ?? "");
+    Assert.areEqual("", EchoedTurn.setsOf(before));
+    Assert.areEqual("session/new session/resume", `${OpenedSession.of(before)} ${OpenedSession.of(after)}`);
+    Assert.areEqual("effort=low,model=muse-2", EchoedTurn.setsOf(after));
+    Assert.areEqual("grok-session grok-session", `${first.nativeSessionId} ${second.nativeSessionId}`);
+    Assert.areEqual("muse-2:low", `${second.observed.model}:${second.observed.effort}`);
   }
 
   @TestMethod

@@ -11,8 +11,9 @@ import { dirname, join } from "node:path";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, type ITimer, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
-import { AuthStatus, Provider, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { ForkRequest, type ITimer, OfferedSettings, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
+import { AuthStatus, ChatMemberSettings, Provider, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport }
+  from "@noldova/teamrun.protocol";
 import { type AcpAdapter, AntigravityAdapter, AntigravityAgent, AntigravityInstallation, AntigravityInstaller, AntigravityProfile, AntigravityServer, CommandRunner,
   ExecutableSource, type IProcessStarter, ProcessCommand, ProviderAbilityTable, type ProviderTimings, Resources,
   UnsupportedVersionException } from "@noldova/teamrun.providers";
@@ -23,6 +24,7 @@ import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { AntigravitySessionModesRecording } from "../../fixtures/antigravity-session-modes.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
@@ -48,6 +50,20 @@ class ServerOnPath {
 
 @TestClass
 export class AntigravityAdapterTests {
+  @TestMethod
+  public startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldOneIsKept(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+      const first = new RecordingTurnListener();
+      const second = new RecordingTurnListener();
+      const old = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods"), first, new AbortController().signal);
+      const reset = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods"), second, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${old.outcome} ${reset.outcome}`);
+      Assert.areEqual("session/new session/new", `${OpenedSession.of(first)} ${OpenedSession.of(second)}`);
+      Assert.isFalse(second.starts[0]?.resumedNativeSession ?? true);
+    });
+  }
+
   @TestMethod
   public async checksAFoundFolderFromItsTokenFileAndAnAgentThatCantTellWithoutStartingAsNotChecked(): Promise<void> {
     await using host = new GrokTestHost();
@@ -210,6 +226,28 @@ export class AntigravityAdapterTests {
       Assert.areEqual(TurnOutcome.Failed, effort.outcome);
       Assert.areEqual(Resources.formatUnknownEffort("high", "Gemini Fast"), effort.error);
     });
+  }
+
+  @TestMethod
+  public takesAnotherModelOnAKeptSessionByResumingItInANewProcessThatSetsIt(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+      const opened = new RecordingTurnListener();
+      const changed = new RecordingTurnListener();
+      const first = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", null, "gemini-pro"), opened, new AbortController().signal);
+      await Wait.until(() => host.idleTimer.pendingWithin(host.timings.idleLimit) === 1, "The session was not kept for the idle limit.");
+      const kept = [host.programs.started.length, host.programs.ended.length];
+      const second = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", first.nativeSessionId, "partner-large"), changed,
+        new AbortController().signal);
+      await host.programs.endedAt(1);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, first.nativeSessionId, "partner-large"]),
+        JSON.stringify([first.outcome, second.outcome, second.nativeSessionId, second.observed.model]));
+      Assert.areEqual(JSON.stringify([[1, 0], 2, [host.programs.started[0]?.processId]]), JSON.stringify([kept, host.programs.started.length, host.programs.ended]));
+      Assert.areEqual("model=gemini-pro|model=partner-large", [opened, changed].map(t => AntigravityAdapterTests.echoed(t).readStringArray("sets").join(",")).join("|"));
+      Assert.areEqual("initialize,authenticate,session/resume,session/set_config_option,session/prompt",
+        AntigravityAdapterTests.echoed(changed).readStringArray("methods").join(","));
+      Assert.isTrue(changed.starts[0]?.resumedNativeSession ?? false);
+    }, {}, process.platform, undefined, t => t.timings, () => ({}), t => t.timer, t => t.idleTimer);
   }
 
   @TestMethod
@@ -460,6 +498,26 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
+  public refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
+      const list = await adapter.listModels(provider);
+      const refusals = [new ChatMemberSettings("gemini-pro", null), new ChatMemberSettings("nope", null), new ChatMemberSettings(null, "high"),
+        new ChatMemberSettings("partner-large", "low"), new ChatMemberSettings("gemini-pro", null, "fast")]
+        .map(t => String(OfferedSettings.refusalOf(provider.label, list, null, t)));
+
+      Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
+      Assert.areEqual([
+        "null",
+        "Work doesn't offer the model nope; it offers gemini-fast, gemini-pro, partner-large.",
+        "Gemini Fast takes no effort, so not high.",
+        "Partner Large takes no effort, so not low.",
+        "Gemini Pro has no speeds, so not fast."
+      ].join("|"), refusals.join("|"));
+    });
+  }
+
+  @TestMethod
   public keepsNoModelsFromAResumedSession(): Promise<void> {
     return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
       const resumed = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete", "old-session"), new RecordingTurnListener(),
@@ -645,7 +703,8 @@ export class AntigravityAdapterTests {
   private static async withAdapter(version: string,
     test: (adapter: AcpAdapter, host: GrokTestHost, provider: Provider) => Promise<void>, extra: NodeJS.ProcessEnv = {},
     platform: string = process.platform, starter?: IProcessStarter, timings: (host: GrokTestHost) => ProviderTimings = t => t.timings,
-    extraOf: (host: GrokTestHost) => NodeJS.ProcessEnv = () => ({}), timer: (host: GrokTestHost) => ITimer = t => t.timer): Promise<void> {
+    extraOf: (host: GrokTestHost) => NodeJS.ProcessEnv = () => ({}), timer: (host: GrokTestHost) => ITimer = t => t.timer,
+    idleTimer: (host: GrokTestHost) => ITimer = t => t.elapsedIdleTimer): Promise<void> {
     await using host = new GrokTestHost();
     const profile = host.directory.resolve("profile");
     const token = join(profile, "antigravity-acp", "acp_token.json");
@@ -658,7 +717,7 @@ export class AntigravityAdapterTests {
     const environment = { ...host.environment, TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([model, mode]), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities),
       TEAMRUN_FAKE_ACP_REQUIRE_AUTH: "1", ...extra, ...extraOf(host) };
     const adapter = host.createAcpAdapter(new AntigravityAgent(() => new AntigravityServer(host.command, host.directory.resolve("harness")), platform, environment,
-      host.directory.resolve("default"), host.directory.resolve("tmp")), starter, timings(host), null, timer(host));
+      host.directory.resolve("default"), host.directory.resolve("tmp")), starter, timings(host), null, timer(host), idleTimer(host));
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     await test(adapter, host, provider);
   }

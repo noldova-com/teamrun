@@ -23,23 +23,23 @@ import { Resources } from "../resources.js";
 import { ServedCalls } from "./served-calls.js";
 
 export class PermissionAnswerer implements IPermissionAnswerer {
-  private static readonly RISKS: ReadonlyMap<ToolRisk, PermissionRisk> = new Map([
-    [ToolRisk.Low, PermissionRisk.Low],
-    [ToolRisk.Medium, PermissionRisk.Medium],
-    [ToolRisk.High, PermissionRisk.High]
-  ]);
+  private static readonly RISKS: Readonly<Record<ToolRisk, PermissionRisk>> = {
+    [ToolRisk.Low]: PermissionRisk.Low,
+    [ToolRisk.Medium]: PermissionRisk.Medium,
+    [ToolRisk.High]: PermissionRisk.High
+  };
   private static readonly DECISIONS: Readonly<Record<PermissionAnswer, PermissionDecision>> = {
     [PermissionAnswer.AllowedOnce]: PermissionDecision.AllowedOnce,
     [PermissionAnswer.AllowedAlways]: PermissionDecision.AllowedAlways,
     [PermissionAnswer.Denied]: PermissionDecision.Denied,
     [PermissionAnswer.TakenOver]: PermissionDecision.TakenOver
   };
-  private static readonly KINDS: ReadonlyMap<DesktopDetailKind, PermissionDetailKind> = new Map([
-    [DesktopDetailKind.Text, PermissionDetailKind.Text],
-    [DesktopDetailKind.Code, PermissionDetailKind.Code],
-    [DesktopDetailKind.Secret, PermissionDetailKind.Secret],
-    [DesktopDetailKind.AgentText, PermissionDetailKind.AgentText]
-  ]);
+  private static readonly KINDS: Readonly<Record<DesktopDetailKind, PermissionDetailKind>> = {
+    [DesktopDetailKind.Text]: PermissionDetailKind.Text,
+    [DesktopDetailKind.Code]: PermissionDetailKind.Code,
+    [DesktopDetailKind.Secret]: PermissionDetailKind.Secret,
+    [DesktopDetailKind.AgentText]: PermissionDetailKind.AgentText
+  };
 
   private readonly asker: IPermissionAsker;
   private readonly calls: ServedCalls;
@@ -59,10 +59,10 @@ export class PermissionAnswerer implements IPermissionAnswerer {
     const allowAlwaysLabel = remembersInChat ? null : PermissionAnswerer.labelOf(request, PermissionOption.AllowAlways);
     if (!remembersInChat && !offersAllowOnce && Object.isNull(allowAlwaysLabel))
       return PermissionDecision.Denied;
-    const payload = new PermissionPayload(question.module, request.subject ?? null, PermissionAnswerer.RISKS.get(request.risk)!,
+    const payload = new PermissionPayload(question.module, request.subject ?? null, PermissionAnswerer.RISKS[request.risk],
       request.details.map(t => PermissionAnswerer.detailOf(t)), this.calls.find(PermissionAnswerer.callIdOf(question)));
     const ask = new PermissionAsk(request.action, request.title, payload.toJson(), remembersInChat, allowAlwaysLabel,
-      PermissionAnswerer.labelOf(request, PermissionOption.TakeOver), question.id, offersAllowOnce);
+      PermissionAnswerer.labelOf(request, PermissionOption.TakeOver), question.id, offersAllowOnce, request.isSessionOwned === true);
     return PermissionAnswerer.DECISIONS[await this.asker.askPermissionAsync(question.session, question.module, ask, signal)];
   }
 
@@ -81,7 +81,7 @@ export class PermissionAnswerer implements IPermissionAnswerer {
   }
 
   private static detailOf(detail: IPermissionDetail): PermissionDetail {
-    const kind = PermissionAnswerer.KINDS.get(detail.kind)!;
+    const kind = PermissionAnswerer.KINDS[detail.kind];
     return new PermissionDetail(detail.label, kind, kind === PermissionDetailKind.Secret ? null : detail.value);
   }
 }

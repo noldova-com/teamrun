@@ -6,14 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
   from "@noldova/teamrun.core";
-import { AuthStatus, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
+import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
 import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
@@ -22,8 +23,10 @@ import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixt
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SteerableTurn } from "../../fixtures/steerable-turn.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -445,6 +448,29 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new PiTestHost();
+    const label = host.createProvider().label;
+    const list = await host.createAdapter().listModels(null);
+
+    Assert.areEqual([
+      "null",
+      "null",
+      "Work doesn't offer the model openai/gpt-11; it offers anthropic/sonnet-9, openai/gpt-9, openai/gpt-10.",
+      "Sonnet 9 doesn't offer the effort xhigh; it offers off, minimal, low, medium, high.",
+      "openai/gpt-10 doesn't offer the effort minimal; it offers off, low, medium, high, xhigh.",
+      "Sonnet 9 has no speeds, so not fast."
+    ].join("|"), [
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("anthropic/sonnet-9", "minimal")),
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("openai/gpt-9", "high")),
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("openai/gpt-11", null)),
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings(null, "xhigh")),
+      OfferedSettingsCase.refusalOf(label, list, "anthropic/sonnet-9", new ChatMemberSettings("openai/gpt-10", "minimal")),
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("anthropic/sonnet-9", null, "fast"))
+    ].join("|"));
+  }
+
+  @TestMethod
   public async listsModelsAndReadsTheStartingModelWithThePersonsMcpServersSkillsAndContextFilesOff(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "text" });
     const adapter = host.createAdapter();
@@ -626,6 +652,81 @@ export class PiAdapterTests {
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(host.records.filter(t => Array.isArray(t["argv"])).map(t => (t["argv"] as string[])
       .includes("--session"))));
     Assert.areEqual(3, host.commands("prompt").length);
+  }
+
+  @TestMethod
+  public async startsANewSessionInANewPiForATurnThatResumesNothingAfterAResetWhileTheOldSessionsPiIsKept(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const turn = (resume: string | null): Promise<TurnResult> => adapter.runTurn(host.createRequest("Hi", provider, resume), new RecordingTurnListener(),
+      new AbortController().signal);
+
+    const old = await turn(null);
+    const reset = await turn(null);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([old.outcome, reset.outcome]));
+    Assert.areNotEqual(old.nativeSessionId, reset.nativeSessionId);
+    Assert.areEqual(JSON.stringify([2, 0]), JSON.stringify([host.programs.started.length, host.programs.ended.length]));
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(host.records.map(t => JsonReader.fromValue(t)).filter(t => t.hasField("argv"))
+      .map(t => t.readStringArray("argv").includes("--session"))));
+  }
+
+  @TestMethod
+  public async startsANewSessionInANewPiForATurnThatResumesNothingAfterAResetWhileAnotherTurnsPiIsStillRunning(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const turn = async (): Promise<{ readonly listener: RecordingTurnListener; readonly finish: () => Promise<TurnResult> }> => {
+      const listener = new RecordingTurnListener();
+      const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+      listener.onSteerable = t => offers.push(t);
+      const running = adapter.runTurn(host.createRequest("Hi", provider), listener, new AbortController().signal);
+      await Wait.untilOrSettled(() => offers.length === 1, running);
+      return { listener, finish: async () => {
+        await offers[0]?.(new TurnSteer("Done", []));
+        return running;
+      } };
+    };
+
+    const running = await turn();
+    const reset = await turn();
+    const resetResult = await reset.finish();
+    const runningResult = await running.finish();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([resetResult.outcome, runningResult.outcome]));
+    Assert.areNotEqual(runningResult.nativeSessionId, resetResult.nativeSessionId);
+    Assert.areEqual(JSON.stringify([resetResult.nativeSessionId, false, runningResult.nativeSessionId, false]), JSON.stringify([
+      reset.listener.starts[0]?.nativeSessionId, reset.listener.starts[0]?.resumedNativeSession, running.listener.starts[0]?.nativeSessionId,
+      running.listener.starts[0]?.resumedNativeSession]));
+    Assert.areEqual(JSON.stringify([2, 0]), JSON.stringify([host.programs.started.length, host.programs.ended.length]));
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(host.records.map(t => JsonReader.fromValue(t)).filter(t => t.hasField("argv"))
+      .map(t => t.readStringArray("argv").includes("--session"))));
+  }
+
+  @TestMethod
+  public async startsANewSessionInANewPiForATurnThatResumesNothingAfterAResetWhileAnotherTurnsPiIsStillStarting(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STATE: "hold" });
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const startingListener = new RecordingTurnListener();
+    const resetListener = new RecordingTurnListener();
+
+    const starting = adapter.runTurn(host.createRequest("Hi", provider), startingListener, new AbortController().signal);
+    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("state-held.txt")), starting);
+    const reset = await adapter.runTurn(host.createRequest("Hi", provider), resetListener, new AbortController().signal);
+    const startsBeforeRelease = startingListener.starts.length;
+    writeFileSync(host.directory.resolve("state-released.txt"), "");
+    const ended = await starting;
+
+    Assert.areEqual(0, startsBeforeRelease);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([reset.outcome, ended.outcome]));
+    Assert.areNotEqual(ended.nativeSessionId, reset.nativeSessionId);
+    Assert.areEqual(JSON.stringify([reset.nativeSessionId, false, ended.nativeSessionId, false]), JSON.stringify([resetListener.starts[0]?.nativeSessionId,
+      resetListener.starts[0]?.resumedNativeSession, startingListener.starts[0]?.nativeSessionId, startingListener.starts[0]?.resumedNativeSession]));
+    Assert.areEqual(JSON.stringify([2, 0]), JSON.stringify([host.programs.started.length, host.programs.ended.length]));
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(host.records.map(t => JsonReader.fromValue(t)).filter(t => t.hasField("argv"))
+      .map(t => t.readStringArray("argv").includes("--session"))));
   }
 
   @TestMethod
@@ -950,6 +1051,7 @@ export class PiAdapterTests {
   @TestData("unknown-model", "Failed")
   @TestData("error", "Failed")
   @TestData("exit", "Failed")
+  @TestData("flood", "Failed")
   @TestData("refuse-prompt", "Failed")
   @TestData("handled", "Completed")
   @TestData("no-stats", "Completed")
@@ -966,7 +1068,8 @@ export class PiAdapterTests {
     const errors: Readonly<Record<string, string>> = {
       "unknown-model": Resources.formatModelUnavailable("Pi", "anthropic/none (Pi refused set_model: Model not found: anthropic/none.)"),
       "error": "The provider failed.",
-      "refuse-prompt": "Pi refused prompt: Agent is busy."
+      "refuse-prompt": "Pi refused prompt: Agent is busy.",
+      "flood": Resources.piMessageTooLarge
     };
     Assert.areEqual(outcome, result.outcome);
     Assert.areEqual(scenario === "exit" ? "exited" : errors[scenario] ?? null, exited ? "exited" : result.error);
@@ -1168,6 +1271,28 @@ export class PiAdapterTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual("true|false", answers.join("|"));
     Assert.areEqual(2, host.commands("steer").length);
+  }
+
+  @TestMethod
+  public async opensASecondPiOnTheSessionWithTheNewModelAndThinkingForATurnThatResumesItWhileItsTurnRunsAndLeavesTheRunningTurnItsOwn(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+
+    const running = await SteerableTurn.startAsync(adapter, host.createRequest("Hi", provider, null, "openai/gpt-10", "high"));
+    const session = String(running.listener.starts[0]?.nativeSessionId);
+    const changed = await SteerableTurn.startAsync(adapter, host.createRequest("Again", provider, session, "openai/gpt-9", "low"));
+    const first = await running.finishAsync();
+    const second = await changed.finishAsync();
+
+    const launches = host.records.map(t => t["argv"]).filter((t): t is string[] => Array.isArray(t));
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Completed, session, "openai/gpt-10", "high"], [TurnOutcome.Completed, session, "openai/gpt-9", "low"]]),
+      JSON.stringify([first, second].map(t => [t.outcome, t.nativeSessionId, t.observed.model, t.observed.effort])));
+    Assert.areEqual(JSON.stringify([null, session]), JSON.stringify(launches.map(t => t.includes("--session") ? t[t.indexOf("--session") + 1] : null)));
+    Assert.areEqual(JSON.stringify(["openai/gpt-10", "openai/gpt-9"]),
+      JSON.stringify(host.commands("set_model").map(t => `${String(t["provider"])}/${String(t["modelId"])}`)));
+    Assert.areEqual(JSON.stringify(["high", "low"]), JSON.stringify(host.commands("set_thinking_level").map(t => t["level"])));
+    Assert.areEqual(JSON.stringify([[false], [true]]), JSON.stringify([running, changed].map(t => t.listener.starts.map(u => u.resumedNativeSession))));
   }
 
   @TestMethod

@@ -173,6 +173,10 @@ export class FakeCodexAppServer {
         this.handleConfigRead(id, params);
         break;
       case "thread/start":
+        if (process.env["TEAMRUN_FAKE_CODEX_THREAD_START"] === "hold" && FakeCodexAppServer.claim(join(String(process.env["CODEX_HOME"]), "thread-start-held"))) {
+          FakeCodexAppServer.holdUntilReleased("thread-start", id, () => this.handleThreadStart(id, params));
+          break;
+        }
         this.handleThreadStart(id, params);
         break;
       case "thread/resume":
@@ -1005,6 +1009,11 @@ export class FakeCodexAppServer {
         this.notify("item/started", { ...turn, item: { id: "last", type: "agentMessage", text: "" } });
         this.notify("item/agentMessage/delta", { ...turn, itemId: "last", delta: "Last words" });
         process.stdout.write(String.empty, () => process.exit(1));
+        break;
+      case "streamFlood":
+        this.notify("item/started", { ...turn, item: { id: "last", type: "agentMessage", text: "" } });
+        this.notify("item/agentMessage/delta", { ...turn, itemId: "last", delta: "Last words" });
+        process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
         break;
       case "streamDuringFlush":
       case "streamOnInterrupt":

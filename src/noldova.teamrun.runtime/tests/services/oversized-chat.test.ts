@@ -45,7 +45,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class OversizedChatTests {
-  private static readonly OUTPUT_LENGTH: number = 32_000_000;
+  private static readonly OUTPUT_LENGTH: number = 100_000_000;
   private static readonly REPLIES: number = 28;
 
   @TestMethod
@@ -191,7 +191,7 @@ export class OversizedChatTests {
 
   private static async createChatAsync(context: RecordingPartContext, rootPath: string): Promise<string> {
     const project = Project.fromJson(await OversizedChatTests.callAsync(context, MethodName.ProjectOpen, { rootPath }));
-    return Chat.fromJson(await OversizedChatTests.callAsync(context, MethodName.ConversationCreate, { projectId: project.id, title: null })).id;
+    return Chat.fromJson(await OversizedChatTests.callAsync(context, MethodName.ChatCreate, { projectId: project.id, title: null })).id;
   }
 
   private static async seedAsync(database: MemoryModuleDatabase, folder: string, messages: readonly Message[]): Promise<void> {

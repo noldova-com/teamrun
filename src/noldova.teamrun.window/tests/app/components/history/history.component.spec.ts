@@ -133,7 +133,7 @@ describe("HistoryComponent", () => {
   beforeEach(() => {
     AppearanceFixture.apply();
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), empty.toJson(), chain.toJson(), ...left.map(t => t.toJson()), far.toJson(), farAgent.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), empty.toJson(), chain.toJson(), ...left.map(t => t.toJson()), far.toJson(), farAgent.toJson()])
       .answer(MethodName.MessagePage, t => listed.pageOf(t));
     ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
@@ -1262,9 +1262,7 @@ describe("HistoryComponent", () => {
     context.emit(EventName.MessageCreated, reply.toJson());
     await Wait.until(() => expect(feed.rowOf(5_000)).toBeDefined());
     await feed.settleAsync();
-    const view = feed.viewport();
-    if (!(view instanceof HTMLElement))
-      throw new Error("The history shows no view.");
+    const view = PartReads.elementOf(feed.viewport());
     const samples = new ReplyEndSamples(feed, view);
 
     try {
@@ -1520,7 +1518,7 @@ describe("HistoryComponent", () => {
     const between = new DeferredResponse();
     context
       .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).beforeSequence === 4_950 ? between.promise : listed.pageOf(t))
-      .answer(MethodName.ConversationSetPlanFirst, () => SampleData.conversation.withPlanFirst(true).toJson());
+      .answer(MethodName.ChatSetPlanFirst, () => SampleData.conversation.withPlanFirst(true).toJson());
     const planned = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.Completed,
       [SampleData.detail(0, DetailKind.Text, "Message 5000"), new MessageDetail(1, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
       new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
@@ -1805,6 +1803,39 @@ describe("HistoryComponent", () => {
       }
     });
 
+    it("draws a session reset as one muted line between two rules on the reply column's edges, in place of a message, with the messages around it as they were", async () => {
+      const at = SampleData.timestamp;
+      const reset = { source: "sessionReset", teammateId: "t1", teammateName: "Bob", byTeammateId: null, byName: null };
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at),
+        new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Capped it.")], SampleData.provenance, at, at, at),
+        new Message("n2", "c3", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, "Context reset for Bob.", reset, at)], null, at, null, at),
+        new Message("q3", "c3", 3, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Start over.")], null, at, null, at),
+        new Message("r4", "c3", 4, MessageAuthor.Provider, "q3", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Started over.")], SampleData.provenance, at, at, at)];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).conversationId === "c3" ? new MessagePage(messages, false, false, 5).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect([rows.sessionResetLines().length, rows.replyOf("Started over.")]).toEqual([1, expect.anything()]));
+      await feed.settleAsync();
+      const reply = ReplyRows.bounds(rows.replyOf("Capped it."));
+      const line = Required.of(Required.of(rows.sessionResetLines()[0]).querySelector<HTMLElement>(".nol-teamrun-session-reset-line"));
+      const text = Required.of(line.querySelector<HTMLElement>(".nol-teamrun-session-reset-text"));
+      const bounds = line.getBoundingClientRect();
+      const before = getComputedStyle(line, "::before");
+      const after = getComputedStyle(line, "::after");
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.color = "CanvasText";
+      const muted = forcedColors === "active" ? getComputedStyle(probe).color : AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted");
+      probe.remove();
+
+      expect(text.textContent?.trim().startsWith("Bob's context reset by you · ")).toBe(true);
+      expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, getComputedStyle(text).color]).toEqual([4, muted]);
+      AppearanceFixture.expectPixels(bounds.left, reply.left);
+      AppearanceFixture.expectPixels(bounds.right, reply.right);
+      for (const rule of [before, after])
+        expect([rule.borderTopStyle, Number.parseFloat(rule.borderTopWidth) > 0]).toEqual(["solid", true]);
+    });
+
     it("draws a chat's wake as one closed row at the top of the reply it started, hiding the wake's own message, and one that started no turn as the row alone, on the reply column's edges", async () => {
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask Bob.")], null, at, null, at),
@@ -1826,7 +1857,8 @@ describe("HistoryComponent", () => {
       expect(alone?.closest("nol-teamrun-history-message")).toBeNull();
       expect(feed.element().textContent).not.toMatch(/has ended|teamrun_list_messages|\(c2\)|n9/);
       for (const line of [inside, alone])
-        expect([line?.querySelector(".wake-toggle")?.textContent?.trim(), line?.querySelector(".wake-chat")?.textContent?.trim()]).toEqual(["Received a message from", "Second"]);
+        expect([line?.querySelector(".wake-toggle")?.textContent?.trim(), line?.querySelector(".wake-chat")?.textContent?.trim()])
+          .toEqual(["Bob", "from Second"]);
       const row = alone?.querySelector(".wake-line")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
       expect(document.getElementById(alone?.closest("[role='article']")?.getAttribute("aria-labelledby") ?? "")).toBe(alone?.querySelector(".wake-line"));
       AppearanceFixture.expectPixels(row.left, reply.left);
@@ -2063,9 +2095,9 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
 
       expect(rows.wakeLines().map(t => [...ReplyRows.textOf(t, ".wake-toggle, .wake-label"), ...ReplyRows.textOf(t, ".wake-chat, .wake-chat-gone")])).toEqual([
-        ["Received a message from", "Second"], ["Received a message from", "Second"], ["No reply came back from", "Second"],
-        ["No reply came back from", "a deleted chat"], ["Received a message from", "Second"], ["A sub-agent or background command of this chat ended"],
-        ["No reply came back from", "Second"], ["No reply came back from", "a deleted chat"], ["Received a message from", "a deleted chat"]]);
+        ["Bob", "from Second"], ["Bob", "from Second"], ["No reply", "from Second"],
+        ["No reply", "from a deleted chat"], ["Bob", "from Second"], ["A sub-agent or background command of this chat ended"],
+        ["No reply", "from Second"], ["No reply", "from a deleted chat"], ["Bob", "from a deleted chat"]]);
       expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-note"))).toEqual([[notWoken], [stopped], [], [], [], [], [], [], []]);
       const lostText = "TeamRun restarted before the work sent there ended.";
       const deletedText = "The chat was deleted before the work sent there ended.";
@@ -2140,7 +2172,7 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
   beforeEach(async () => {
     AppearanceFixture.apply();
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson()])
       .answer(MethodName.MessagePage, t => LongHistory.pageOfAsync(t));
     TestBed.configureTestingModule({
       imports: [HistoryComponent],

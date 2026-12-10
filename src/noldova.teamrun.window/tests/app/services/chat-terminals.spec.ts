@@ -10,7 +10,7 @@ import { EnvironmentInjector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { CommandRun, type NotificationPost, QualifiedName } from "@noldova/desktop.protocol";
-import { Conversation, ConversationIdParams, EventName, MethodName, RunOutput } from "@noldova/teamrun.protocol";
+import { ChatFolderAttachParams, Conversation, ConversationIdParams, EventName, MethodName, RunOutput } from "@noldova/teamrun.protocol";
 import {
   OwnersProvidedException, RunArgumentRefusedException, RunShellKindsMissingException, TerminalOwners, TerminalRunBusy, TerminalRunNotTypedException, TerminalRunOutcome,
   TerminalShellKind
@@ -45,7 +45,7 @@ describe("ChatTerminals", () => {
 
   beforeEach(async () => {
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), third.toJson(), long.toJson()]);
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), third.toJson(), long.toJson()]);
     store = new ChatStoreService(context);
     terminals = null;
     await store.initialize();
@@ -146,6 +146,29 @@ describe("ChatTerminals", () => {
 
     await Wait.until(() => expect(terminals?.inlineTerminals?.places().get("teamrun.chat/c1")).toEqual(atThird));
     expect([runs, starter.runs.map(t => t[1]), notices(), fakes.opened]).toEqual([["panel"], ["ls", "ls"], [], []]);
+  });
+
+  it("runs a block in the chat's attached folder after the attach, not in the terminal its earlier Run left in the chat's own folder", async () => {
+    const own = new Conversation("c5", null, "Site", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
+    context.answer(MethodName.ChatList, () => [own.toJson()]).answer(MethodName.ChatFolderAttach, t => {
+      const folder = ChatFolderAttachParams.fromJson(t).folder;
+      return new Conversation("c5", null, "Site", SampleData.timestamp, SampleData.timestamp, false, null, null, false, folder).withAttachedFolder(folder, SampleData.timestamp)
+        .toJson();
+    });
+    store.dispose();
+    store = new ChatStoreService(context);
+    await store.initialize();
+    const starter = new FakeRunStarter();
+    starter.sessions = ["s1", "s2"];
+    terminals = ChatTerminals.provide(context, store, null, () => new InlineTerminals(starter, (sessionId, _injector, rows) => new FakeInlineTerminals().open(sessionId, rows)));
+
+    terminals.run("c5", new ShellRun("ls", "bash", 0), { messageId: "m1", site: "body", block: 0 });
+    await Wait.until(() => expect(starter.runs).toHaveLength(1));
+    expect(await store.attachFolder("c5", "/work/site")).toBe(true);
+    terminals.run("c5", new ShellRun("ls", "bash", 1), { messageId: "m1", site: "body", block: 1 });
+    await Wait.until(() => expect(starter.runs).toHaveLength(2));
+
+    expect(starter.runs.map(t => [t[2], t[4]])).toEqual([["/data/chats/c5", null], ["/work/site", null]]);
   });
 
   it("posts a failure of the busy question's answer as a failed run of the chat's code, and nothing for a question no Run asked", async () => {
@@ -286,7 +309,7 @@ describe("ChatTerminals", () => {
     provide();
 
     for (const id of ["c2", "c1", "c3"])
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams(id).toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams(id).toJson());
 
     await Wait.until(() => expect(notices().map(t => [t.key, t.title, t.text, t.open])).toEqual([
       [Resources.formatNoticeKey(ChatAction.CloseTerminals, "c1"), Resources.chatActionTitles[ChatAction.CloseTerminals], "The runtime stopped.", null],
@@ -301,7 +324,7 @@ describe("ChatTerminals", () => {
     store = ChatStoreService.watch(context);
     provide();
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c9").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c9").toJson());
 
     await Wait.until(() => expect(context.requests.filter(t => t.method === "terminal.closeOwner").map(t => t.parameters))
       .toEqual([{ owner: "teamrun.chat/c9" }]));
@@ -314,7 +337,7 @@ describe("ChatTerminals", () => {
     await Wait.until(() => expect(TerminalOwners.shown).toBe("teamrun.chat/c1"));
     await first.removeAsync();
     const hidden = TerminalOwners.shown;
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     await store.conversationInView("c2");
     provide();
 
@@ -384,7 +407,7 @@ describe("ChatTerminals", () => {
       terminals.inlineTerminals?.attach(`teamrun.chat/${id}`, place, hosts[index] ?? document.body, TestBed.inject(EnvironmentInjector));
     await store.conversationInView("c2");
     await Wait.until(() => expect(fakes.opened[1]?.events).toContain("shown"));
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     await terminals.removeAsync();
     terminals = null;
 

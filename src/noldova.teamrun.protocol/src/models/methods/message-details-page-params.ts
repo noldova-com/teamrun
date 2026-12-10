@@ -14,26 +14,26 @@ import { Resources } from "../../resources.js";
 
 export class MessageDetailsPageParams {
   public readonly messageId: string;
-  public readonly afterSequence: number | null;
+  public readonly beforeSequence: number | null;
 
-  public constructor(messageId: string, afterSequence: number | null) {
+  public constructor(messageId: string, beforeSequence: number | null) {
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
-    if (!Object.isNull(afterSequence) && (!Number.isInteger(afterSequence) || afterSequence < 0))
-      throw new ArgumentOutOfRangeException(Resources.afterSequenceField, afterSequence);
+    if (!Object.isNull(beforeSequence) && (!Number.isInteger(beforeSequence) || beforeSequence < 0))
+      throw new ArgumentOutOfRangeException(Resources.beforeSequenceField, beforeSequence);
 
     this.messageId = messageId;
-    this.afterSequence = afterSequence;
+    this.beforeSequence = beforeSequence;
   }
 
   public static fromJson(value: unknown, path?: string): MessageDetailsPageParams {
     const reader = JsonReader.fromValue(value, path);
-    return new MessageDetailsPageParams(reader.readNonBlankString(Resources.messageIdField), reader.readNullableInteger(Resources.afterSequenceField));
+    return new MessageDetailsPageParams(reader.readNonBlankString(Resources.messageIdField), reader.readNullableInteger(Resources.beforeSequenceField));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.messageIdField]: this.messageId,
-      [Resources.afterSequenceField]: this.afterSequence
+      [Resources.beforeSequenceField]: this.beforeSequence
     };
   }
 }

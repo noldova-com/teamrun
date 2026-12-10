@@ -3,8 +3,8 @@
     {
       "name": "teamrun.chainHopLimit",
       "title": "Teammate hand-offs",
-      "description": "How deep work may pass from your message: each teammate a reply mentions, or a chat a teammate sends a message to, is one step deeper. A teammate woken when the work it passed on ends stays at its own depth, so a lead can pass work to any number of reports in turn. At 0, a teammate starts no one. Your own messages are never limited.",
-      "type": { "kind": "Number", "minimum": 0, "maximum": 100, "step": 1 },
+      "description": "How deep work may pass from your message: each teammate a reply mentions, or a chat a teammate sends a message to, is one step deeper. A teammate woken when the work it passed on ends stays at its own depth, so a lead can pass work to any number of reports in turn. At 0, a teammate starts no one. Unlimited stops no hand-off for depth, and Teammate turns still ends a chain that runs too long. Your own messages are never limited.",
+      "type": { "kind": "Number", "minimum": 0, "maximum": 100, "step": 1, "unlimited": true },
       "default": 4,
       "locality": "Shared",
       "scopes": [],
@@ -89,14 +89,31 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.otherChatMessages",
+      "title": "Messages from other chats",
+      "description": "How a chat shows text from another chat: a message another chat's teammate sends, and the replies quoted when work this chat passed on ends. Folded shows only their header line, which opens them; Open shows their whole text. A message you open or fold yourself stays that way while its chat is open.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "Folded", "title": "Folded" },
+          { "value": "Open", "title": "Open" }
+        ]
+      },
+      "default": "Folded",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.sendKey",
       "title": "Send a message with",
-      "description": "The key that sends what you type in the composer. With Enter, Shift+Enter starts a new line; with Ctrl+Enter, or Cmd+Enter on macOS, Enter starts a new line.",
+      "description": "The key that sends what you type in the composer. With Enter, {key:Shift+Enter} starts a new line; with {key:Mod+Enter}, Enter starts a new line.",
       "type": {
         "kind": "Choice",
         "options": [
           { "value": "Enter", "title": "Enter" },
-          { "value": "ModEnter", "title": "Ctrl+Enter (Cmd+Enter on macOS)" }
+          { "value": "ModEnter", "title": "{key:Mod+Enter}" }
         ]
       },
       "default": "Enter",
@@ -108,7 +125,7 @@
     {
       "name": "teamrun.whileReplying",
       "title": "While a reply runs, Enter",
-      "description": "What Enter does with a message typed while a teammate's reply runs. Steer puts it into the running reply, or queues it where the reply's provider can't take one; Queue sends it once the replies end; Stop and send stops the replies and sends it. The other two keep their keys: Alt+Enter queues, and Ctrl+Enter, or Cmd+Enter on macOS, stops and sends.",
+      "description": "What Enter does with a message typed while a teammate's reply runs. Steer puts it into the running reply, or queues it where the reply's provider can't take one; Queue sends it once the replies end; Stop and send stops the replies and sends it. The other two keep their keys: {key:Alt+Enter} queues, and {key:Mod+Enter} stops and sends.",
       "type": {
         "kind": "Choice",
         "options": [
@@ -246,6 +263,23 @@
       "description": "Compacts a Claude chat on Claude's one-hour prompt cache with a large context, 150,000 tokens or more, 54 minutes after its last turn, while the cache still holds it, so the next message starts from a summary instead of paying to write the whole chat to the cache again. Never while a turn, background task or sub-agent runs, and the chat shows a row when it happens. Off, no chat is compacted while idle.",
       "type": { "kind": "Boolean" },
       "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Teammates and providers"
+    },
+    {
+      "name": "teamrun.claudeMemory",
+      "title": "Claude memory",
+      "description": "Where Claude Code keeps a teammate's memory. On its own, Claude Code keeps memory in each Claude provider's folder, so a teammate that another Claude provider runs doesn't find what it saved before. Follow the teammate keeps each teammate's memory in its own folder in TeamRun's data folder, memory/<teammate>/projects/<project>/memory, whichever Claude provider runs it. The usual folder keeps it in ~/.claude/projects/<project>/memory, or under the folder your own CLAUDE_CONFIG_DIR names, shared by every Claude provider in TeamRun and by your own Claude Code sessions. The first time a teammate's memory for a project goes to a place, the memory that the Claude providers' folders and the other place hold for that project is copied in: a file the place lacks gets the newest copy, a file the place has is never replaced, and a newer copy with other text is kept beside it as <name>.copy-<hash>.md. MEMORY.md keeps the lines of every copy and isn't shortened: past the first 200 lines or 25 KB, which Claude Code loads at a session's start, the rest isn't loaded until Claude shortens it, as Claude Code asks it to on its next save. Nothing is moved or deleted, so the old memory stays where it was. With Follow the teammate, teammates that work in the same folder keep separate memory. For a project whose path is longer than 200 characters, Claude Code ends the folder's name with a hash TeamRun doesn't match, so The usual folder may not be the one your own Claude Code uses for it, and memory saved under Claude Code's name isn't copied in.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "Teammate", "title": "Follow the teammate" },
+          { "value": "Usual", "title": "The usual folder" }
+        ]
+      },
+      "default": "Teammate",
       "locality": "Shared",
       "scopes": [],
       "page": "TeamRun",

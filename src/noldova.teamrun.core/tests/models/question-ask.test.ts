@@ -17,7 +17,7 @@ export class QuestionAskTests {
     new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Desktop app", "The window")], false, true, false);
 
   @TestMethod
-  public holdsTheProvidersQuestionsAsACopy(): void {
+  public holdsTheProvidersQuestionsAsACopyAndTheFirstQuestionsTextAsItsSummary(): void {
     const questions = [QuestionAskTests.question];
     const ask = new QuestionAsk("req-1", "AskUserQuestion", questions);
     questions.length = 0;
@@ -25,6 +25,7 @@ export class QuestionAskTests {
     Assert.areEqual("req-1", ask.providerRequestId);
     Assert.areEqual("AskUserQuestion", ask.nativeKind);
     Assert.areEqual("platform", ask.questions.map(t => t.id).join(","));
+    Assert.areEqual(QuestionAskTests.question.text, ask.summary);
     Assert.isNull(ask.subAgent);
     Assert.areEqual("Explore the parser", new QuestionAsk("req-2", "AskUserQuestion", [QuestionAskTests.question], "Explore the parser").subAgent);
   }

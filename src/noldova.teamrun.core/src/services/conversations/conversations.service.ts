@@ -46,6 +46,7 @@ import {
   ProfileFolderPath,
   Project,
   Provider,
+  RequestedSettings,
   RunOutput
 } from "@noldova/teamrun.protocol";
 
@@ -188,16 +189,17 @@ export class ConversationsService implements IConversationsService {
       return conversation;
     const teammateId = params.responder?.teammateId ?? null;
     const providerId = params.responder?.providerId ?? null;
+    const requested = params.responder?.requested ?? null;
     if (!Object.isNull(teammateId)) {
       const [teammate] = await transaction.queryAsync(new SqlQuery(Resources.selectTeammateById, [teammateId]));
       if (Object.isUndefined(teammate))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(teammateId), [teammateId]);
     }
-    if (!Object.isNull(providerId)) {
+    if (!Object.isNull(providerId) && !Object.isNull(requested)) {
       const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectProviderById, [providerId]));
       if (Object.isUndefined(record))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatProviderNotFound(providerId), [providerId]);
-      const kind = params.responder!.requested!.kind;
+      const kind = requested.kind;
       if (Provider.fromJson(ConversationsService.parse(record)).kind !== kind)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderMismatch(providerId, kind), [providerId, kind]);
     }
@@ -214,7 +216,7 @@ export class ConversationsService implements IConversationsService {
     const moved: Conversation[] = [];
     for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectProviderlessConversations, []))) {
       const conversation = this.read(record);
-      const requested = conversation.responder!.requested!;
+      const requested = RequestedSettings.fromJson(JsonReader.parse(record.readString(Resources.requestedColumn)).toJson());
       const providerId = providerOf(requested.kind);
       if (Object.isNull(providerId))
         continue;
@@ -600,12 +602,12 @@ export class ConversationsService implements IConversationsService {
       const pattern = Resources.formatLikePattern(params.query);
       const hits = new Map<string, ConversationSearchHit>();
       for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectConversationsByTitle, [pattern]))) {
-        const conversation = Conversation.fromJson(JSON.parse(record.readString(Resources.jsonColumn)));
+        const conversation = Conversation.fromJson(ConversationsService.parse(record));
         const hit = new ConversationSearchHit(conversation.id, conversation.projectId, conversation.title, null, conversation.title, conversation.updatedAt);
         hits.set(conversation.id, hit);
       }
       for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessagesByText, [pattern]))) {
-        const message = Message.fromJson(JSON.parse(record.readString(Resources.jsonColumn)));
+        const message = Message.fromJson(ConversationsService.parse(record));
         if (hits.has(message.conversationId))
           continue;
         const conversation = await this.requireAsync(message.conversationId, transaction);
@@ -643,8 +645,8 @@ export class ConversationsService implements IConversationsService {
       const window = short ? [Resources.shortSearchRows] : [];
       const selected = new SqlQuery(short ? Resources.selectMessagesContaining : Resources.selectMessagesMatching, [...window, pattern, params.limit]);
       const hits = (await transaction.queryAsync(selected)).map(t => {
-        const message = Message.fromJson(JSON.parse(t.readString(Resources.jsonColumn)));
-        const chat = Conversation.fromJson(JSON.parse(t.readString(Resources.chatColumn)));
+        const message = Message.fromJson(ConversationsService.parse(t));
+        const chat = Conversation.fromJson(JsonReader.parse(t.readString(Resources.chatColumn)).toJson());
         const text = message.details.filter(u => u.kind === DetailKind.Text).map(u => u.text).join(Resources.space);
         const provenance = message.provenance;
         return new MessageSearchHit(chat.id, chat.projectId, chat.title, message.id, message.sequence, message.author, message.sender?.name ?? null, message.teammateName,

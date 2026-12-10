@@ -36,8 +36,9 @@ export class TreeFlowLines {
     const box = this.boxOf(element);
     const shape = element.dataset[Resources.flowShapeData];
     const above = element.previousElementSibling;
-    const holder = element.closest(Resources.flowReportsSelector);
     const kid = element.closest(Resources.flowKidSelector);
+    const grid = element.closest(Resources.flowReportsSelector);
+    const holder = Object.isNull(grid) || !Object.isNull(kid) && grid.contains(kid) ? null : grid;
     const kids = element.closest(Resources.flowKidsSelector);
     if (shape === FlowLineShape.Stem && !Object.isNull(above)) {
       const stem = this.boxOf(above);

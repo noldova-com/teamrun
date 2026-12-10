@@ -19,6 +19,7 @@ import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
+import type { TurnMemories } from "./turn-memories.js";
 
 export class EngineServices {
   public readonly context: DatabaseContext;
@@ -34,10 +35,11 @@ export class EngineServices {
   public readonly log: ILog | null;
   public readonly checkpoints: ReplyCheckpoints | null;
   public readonly attachments: AttachmentStore;
+  public readonly memories: TurnMemories;
 
   public constructor(context: DatabaseContext, projects: IProjectsService, conversations: IConversationsService, messages: IMessagesService, approvals: IApprovalsService,
     providers: IProvidersService, teammates: ITeammatesService, registry: ProviderKindRegistry, events: IEventSink, tools: ITurnToolSessions | null,
-    log: ILog | null, checkpoints: ReplyCheckpoints | null, attachments: AttachmentStore) {
+    log: ILog | null, checkpoints: ReplyCheckpoints | null, attachments: AttachmentStore, memories: TurnMemories) {
     this.context = context;
     this.projects = projects;
     this.conversations = conversations;
@@ -51,5 +53,6 @@ export class EngineServices {
     this.log = log;
     this.checkpoints = checkpoints;
     this.attachments = attachments;
+    this.memories = memories;
   }
 }

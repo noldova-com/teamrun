@@ -18,6 +18,8 @@ import { FrameStatistics } from "./frame-statistics.ts";
 import type { IPagePerformance } from "./interfaces/i-page-performance.ts";
 import type { ISourceMap } from "./interfaces/i-source-map.ts";
 import type { ISourceMapModule } from "./interfaces/i-source-map-module.ts";
+import { LayoutTrace } from "./layout-trace.ts";
+import { ProfileException } from "./profile.exception.ts";
 import type { ProfileNode } from "./profile.node.ts";
 import { ProfileSources } from "./profile-sources.ts";
 
@@ -31,6 +33,11 @@ export class ProfileRecorder {
   private static readonly NOT_CODE: RegExp = /^\((idle|program|garbage collector|root)\)/;
   private static readonly SCRIPT_FILE: RegExp = /\.m?js$/;
   private static readonly SOURCE_PREFIX: RegExp = /^.*?(src\/|node_modules\/)/;
+  private static readonly TRACE_CATEGORIES: readonly string[] = ["devtools.timeline", "disabled-by-default-devtools.timeline",
+    "disabled-by-default-devtools.timeline.frame", "disabled-by-default-devtools.timeline.stack"];
+  private static readonly FRAME_BUDGET: number = 16.7;
+  private static readonly TOP_CAUSES: number = 8;
+  private static readonly MOST_COUNTED_LAYOUTS: number = 3;
 
   public readonly results: string[] = [];
   private readonly page: Page;
@@ -40,10 +47,11 @@ export class ProfileRecorder {
   private readonly windowBuild: string;
   private readonly fromSrc: NodeJS.Require;
   private readonly log: (text: string) => void;
+  private readonly trace: boolean;
   private readonly scriptUrls: Map<string, string> = new Map();
   private readonly maps: Map<string, ISourceMap | null> = new Map();
 
-  private constructor(page: Page, frame: Frame, cdp: CDPSession, folder: string, root: string, log: (text: string) => void) {
+  private constructor(page: Page, frame: Frame, cdp: CDPSession, folder: string, root: string, log: (text: string) => void, trace: boolean) {
     this.page = page;
     this.frame = frame;
     this.cdp = cdp;
@@ -51,9 +59,11 @@ export class ProfileRecorder {
     this.windowBuild = path.join(root, "app", "_build", "window");
     this.fromSrc = createRequire(path.join(root, "src", "package.json"));
     this.log = log;
+    this.trace = trace;
   }
 
-  public static async startAsync(page: Page, frame: Frame, folder: string, root: string, log: (text: string) => void): Promise<ProfileRecorder> {
+  public static async startAsync(page: Page, frame: Frame, folder: string, root: string, log: (text: string) => void,
+    trace: boolean = false): Promise<ProfileRecorder> {
     await frame.evaluate(() => {
       window.__perf = { loaf: [], events: [], keys: [], frames: [], sampling: false };
       new PerformanceObserver(list => {
@@ -81,7 +91,7 @@ export class ProfileRecorder {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Profiler.enable");
     await cdp.send("Profiler.setSamplingInterval", { interval: ProfileRecorder.SAMPLING_MICROSECONDS });
-    return new ProfileRecorder(page, frame, cdp, folder, root, log);
+    return new ProfileRecorder(page, frame, cdp, folder, root, log, trace);
   }
 
   public async recordAsync(name: string, work: () => Promise<void>): Promise<boolean> {
@@ -89,25 +99,25 @@ export class ProfileRecorder {
       const perf = window.__perf;
       Object.assign(perf, { loaf: [], events: [], keys: [], frames: [], sampling: true });
     });
-    await this.cdp.send("Profiler.start");
+    if (this.trace)
+      await this.cdp.send("Tracing.start",
+        { transferMode: "ReturnAsStream", traceConfig: { includedCategories: [...ProfileRecorder.TRACE_CATEGORIES] } });
+    else
+      await this.cdp.send("Profiler.start");
     const started = Date.now();
     try {
       await work();
     }
     catch (error) {
-      await this.cdp.send("Profiler.stop").catch(() => undefined);
+      await (this.trace ? this.endTraceAsync() : this.cdp.send("Profiler.stop")).catch(() => undefined);
       await this.stopSamplingAsync().catch(() => undefined);
       await this.failAsync(name, error);
       return false;
     }
     const elapsed = Date.now() - started;
-    const { profile } = await this.cdp.send("Profiler.stop");
+    const profiled = this.trace ? null : (await this.cdp.send("Profiler.stop")).profile;
+    const traced = this.trace ? await this.endTraceAsync() : null;
     const perf = await this.stopSamplingAsync();
-    const text = JSON.stringify(profile);
-    writeFileSync(path.join(this.folder, `${name}.cpuprofile`), text);
-    for (const node of profile.nodes)
-      if (node.callFrame.url.length > 0)
-        this.scriptUrls.set(node.callFrame.scriptId, node.callFrame.url);
     const loafTotal = perf.loaf.reduce((sum, t) => sum + t.duration, 0);
     const blocking = perf.loaf.reduce((sum, t) => sum + t.blocking, 0);
     this.report(`${name}: ${elapsed} ms; keys ${FrameStatistics.format(perf.keys)}; frames ${FrameStatistics.format(perf.frames)}; `
@@ -120,8 +130,37 @@ export class ProfileRecorder {
       }
     for (const [key, milliseconds] of [...scripts].sort((a, b) => b[1] - a[1]).slice(0, ProfileRecorder.TOP_SCRIPTS))
       this.log(`  loaf script ${milliseconds.toFixed(0)} ms: ${key}`);
-    this.summarize(CpuProfile.parse(text), name);
+    if (!Object.isNull(profiled)) {
+      const text = JSON.stringify(profiled);
+      writeFileSync(path.join(this.folder, `${name}.cpuprofile`), text);
+      for (const node of profiled.nodes)
+        if (node.callFrame.url.length > 0)
+          this.scriptUrls.set(node.callFrame.scriptId, node.callFrame.url);
+      this.summarize(CpuProfile.parse(text), name);
+    }
+    if (!Object.isNull(traced)) {
+      writeFileSync(path.join(this.folder, `${name}.trace.json`), traced);
+      this.summarizeLayouts(LayoutTrace.parse(traced), name);
+    }
     return true;
+  }
+
+  public summarizeLayouts(trace: LayoutTrace, name: string): void {
+    const forced = trace.layouts.filter(t => !Object.isNull(t.cause));
+    this.log(`  ${name} layouts: ${trace.layouts.length} in ${ProfileRecorder.sum(trace.layouts.map(t => t.milliseconds))} ms, `
+      + `forced by scripts ${forced.length} in ${ProfileRecorder.sum(forced.map(t => t.milliseconds))} ms`);
+    const long = trace.frames.filter(t => t.milliseconds > ProfileRecorder.FRAME_BUDGET);
+    const counts = [...Array.from({ length: ProfileRecorder.MOST_COUNTED_LAYOUTS }, (_, count) => long.filter(t => t.layouts.length === count).length),
+      long.filter(t => t.layouts.length >= ProfileRecorder.MOST_COUNTED_LAYOUTS).length];
+    this.log(`  ${name} frames: ${trace.frames.length}, over 16.7 ms ${long.length}, of them with 0, 1, 2 and 3 or more layouts: ${counts.join(", ")}`);
+    const causes = new Map<string, number[]>();
+    for (const layout of trace.layouts)
+      if (!Object.isNull(layout.cause)) {
+        const key = this.nameOf(layout.cause);
+        causes.set(key, [...causes.get(key) ?? [], layout.milliseconds]);
+      }
+    for (const [key, times] of [...causes].toSorted((a, b) => b[1].length - a[1].length).slice(0, ProfileRecorder.TOP_CAUSES))
+      this.log(`    ${times.length} layouts in ${ProfileRecorder.sum(times)} ms forced by ${key}`);
   }
 
   public async failAsync(name: string, error: unknown): Promise<void> {
@@ -175,6 +214,23 @@ export class ProfileRecorder {
     this.log(line);
   }
 
+  private async endTraceAsync(): Promise<string> {
+    const complete = new Promise<string | undefined>(resolve => this.cdp.once("Tracing.tracingComplete", event => resolve(event.stream)));
+    await this.cdp.send("Tracing.end");
+    const handle = await complete;
+    if (Object.isUndefined(handle))
+      throw new ProfileException("Chrome ended the trace without a stream to read it from.");
+    const chunks: string[] = [];
+    let isRead = false;
+    while (!isRead) {
+      const read = await this.cdp.send("IO.read", { handle });
+      chunks.push(read.base64Encoded === true ? Buffer.from(read.data, "base64").toString("utf8") : read.data);
+      isRead = read.eof;
+    }
+    await this.cdp.send("IO.close", { handle });
+    return chunks.join(String.empty);
+  }
+
   private stopSamplingAsync(): Promise<Pick<IPagePerformance, "loaf" | "events" | "keys" | "frames">> {
     return this.frame.evaluate(() => {
       const perf = window.__perf;
@@ -207,6 +263,10 @@ export class ProfileRecorder {
       this.maps.set(fileName, map);
     }
     return this.maps.get(fileName) ?? null;
+  }
+
+  private static sum(values: readonly number[]): string {
+    return values.reduce((all, t) => all + t, 0).toFixed(0);
   }
 
   private static find(folder: string, name: string): string | null {

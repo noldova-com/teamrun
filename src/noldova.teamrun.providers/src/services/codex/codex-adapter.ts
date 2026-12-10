@@ -703,7 +703,7 @@ export class CodexAdapter implements IProviderAdapter {
     const subAgentNotifications = client.subscribe(subAgents, listener);
     const subAgentExits = client.subscribeExit(subAgents);
     const notifications = client.subscribe(turn, listener);
-    const exits = client.subscribeExit(CodexAdapter.createExitHandler(turn));
+    const exits = client.subscribeExit(CodexAdapter.createExitHandler(client, turn));
     const grace = new AbortTimer(signal, this.timings.interruptGrace);
     const onAbort = (): void => this.interrupt(client, turn, tasks, subAgents);
     signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
@@ -1541,10 +1541,10 @@ export class CodexAdapter implements IProviderAdapter {
     return Object.isNull(provider) ? Resources.defaultProfileKey : JSON.stringify([provider.id, provider.profileDir]);
   }
 
-  private static createExitHandler(turn: CodexTurn): IExitHandler {
+  private static createExitHandler(client: AppServerClient, turn: CodexTurn): IExitHandler {
     return {
       handleExitAsync: (): Promise<void> => {
-        turn.fail(Resources.appServerExitedDuringTurn);
+        turn.fail(client.stopReason ?? Resources.appServerExitedDuringTurn);
         return Promise.resolve();
       }
     };

@@ -45,7 +45,7 @@ export class MessagesCommandTests {
 
     const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
 
-    Assert.areEqual("#0 Alice (Completed): Start [showing the first 5 of 300,000 characters of detail 0; read the rest with teamrun.messageContentRead]",
+    Assert.areEqual("#0 Alice (Completed): Start [showing the first 5 of 300,000 characters of detail 0; read the rest with teamrun.readContent m1 '$.\"text\"' --detail 0]",
       result.text);
   }
 
@@ -81,7 +81,7 @@ export class MessagesCommandTests {
     const chats = new Map<string | null, readonly Conversation[]>([["p1", [SampleData.release]], ["p2", [SampleData.notes]], [null, [SampleData.scratch]]]);
     context.answer("teamrun.messagePage", () => page.toJson())
       .answer("teamrun.projectList", () => SampleData.listed.map(t => t.toJson()))
-      .answer("teamrun.conversationList", t => (chats.get(ConversationListParams.fromJson(t).projectId) ?? []).map(u => u.toJson()));
+      .answer("teamrun.chatList", t => (chats.get(ConversationListParams.fromJson(t).projectId) ?? []).map(u => u.toJson()));
 
     const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
 

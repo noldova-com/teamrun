@@ -34,6 +34,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -72,12 +73,7 @@ describe("BackgroundTasksViewComponent", () => {
       throw new Error(`The background tasks view shows no ${selector}.`);
     return found;
   };
-  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => {
-    const host: unknown = component.nativeElement;
-    if (!(host instanceof HTMLElement))
-      throw new Error("The component has no host element.");
-    return host;
-  };
+  const hostOf = (component: ComponentFixture<unknown>): HTMLElement => PartReads.elementOf(component.nativeElement);
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -554,7 +550,7 @@ describe("BackgroundTasksViewComponent", () => {
     next = () => late.promise;
     more().click();
     await settle();
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     late.resolve(SampleData.tasks([task("o0", "old 0", BackgroundTaskStatus.Completed, 0, -200, -150)]));
     await settle();
     expect([store.tasksOf(SampleData.conversation.id), store.unlistedOf(SampleData.conversation.id), store.loadErrorOf(SampleData.conversation.id)]).toEqual([[], 0, null]);
@@ -871,7 +867,7 @@ describe("BackgroundTasksViewComponent", () => {
     cancel("npm run dev").click();
     cancel("npm test -- --watch").click();
     await settle();
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     answer.resolve(tasks[0]!.toJson());
     refused.resolve(null);
     await settle();
@@ -941,7 +937,7 @@ describe("BackgroundTasksViewComponent", () => {
 
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(pending.answer).not.toBeNull());
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     expect(store.tasksOf(SampleData.conversation.id)).toEqual([]);
     pending.answer?.();
     await settle();

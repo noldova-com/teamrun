@@ -76,8 +76,12 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 ### Messages to other chats
 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
-When it does, the asking chat shows a row such as **Received a message from** *the other chat's title* **›**: open it to see the replies, or choose the chat's name to go there.
-If the work never came back, the row reads **No reply came back from** *the chat* **›**, and says why.
+When it does, the asking chat shows a row such as *Bob* **from** *the other chat's title* **›**: open it to see the replies, or choose **from** *the chat* to go there.
+If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
+
+A message a teammate sends from another chat shows the same line, *the teammate* **from** *its chat* **›**.
+In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
+**Settings › TeamRun › Messages from other chats** decides whether all of them show folded to that line, the default, or open with their whole text; open or fold one with its **›**, by click or Enter, and it stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 
@@ -130,6 +134,15 @@ You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB p
 
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
+
+## Images in a chat
+
+An image you attach, or one a teammate's reply writes or links, shows in the message.
+Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
+Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
+
+The popup has **Previous image** and **Next image** for the message's other images, **Zoom in**, **Zoom out** and **Fit image**, from 10% to 400%, and **Copy Image** and **Download Image**.
+Its keys are on [Keyboard shortcuts](shortcuts.md#in-an-image).
 
 ## Slash commands
 

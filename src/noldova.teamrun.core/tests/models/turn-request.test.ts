@@ -8,12 +8,13 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, TurnRequest, TurnTools } from "@noldova/teamrun.core";
+import { Resources, TurnMemory, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { MessageAttachment, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class TurnRequestTests {
   private static readonly requested: RequestedSettings = new RequestedSettings("fake", "fake-large", "high");
+  private static readonly memory: TurnMemory = new TurnMemory("D:/data/memory/t1", true, ["D:/profiles/work"]);
 
   @TestMethod
   public holdsWhatAnAdapterNeeds(): void {
@@ -28,6 +29,7 @@ export class TurnRequestTests {
     Assert.isNull(request.resumeAt);
     Assert.isNull(request.command);
     Assert.isNull(request.scratchDirectory);
+    Assert.isNull(request.memory);
   }
 
   @TestMethod
@@ -51,7 +53,8 @@ export class TurnRequestTests {
     const images = [new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png"), new MessageAttachment("b.jpg", "image/jpeg", 4, "D:/data/b.jpg")];
     const shared = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null);
     const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1", [images[0]!, notes, images[1]!], "Role", "Context and look",
-      { TEAMRUN_SENDER_TOKEN: "c1" }, false, null, [shared], "turn-3", () => false, undefined, "Role without tools", false, "/review src", true, "D:/data/scratch/c1");
+      { TEAMRUN_SENDER_TOKEN: "c1" }, false, null, [shared], "turn-3", () => false, undefined, "Role without tools", false, "/review src", true, "D:/data/scratch/c1",
+      [], TurnRequestTests.memory);
 
     const sent = request.withoutImages();
 
@@ -61,6 +64,7 @@ export class TurnRequestTests {
     Assert.areEqual("session-1,turn-3,Role,fake-large,Role without tools,/review src,true,D:/data/scratch/c1", [sent.resumeNativeSessionId, sent.resumeAt,
       sent.instructions, sent.requested.model, sent.instructionsWithoutTools, sent.command, sent.compactsWhenIdle, sent.scratchDirectory].join(","));
     Assert.areEqual(JSON.stringify({ TEAMRUN_SENDER_TOKEN: "c1" }), JSON.stringify(sent.environment));
+    Assert.areEqual(TurnRequestTests.memory, sent.memory);
     Assert.areEqual(JSON.stringify([shared.toJson()]), JSON.stringify(sent.sharedServers.map(t => t.toJson())));
     Assert.areEqual(0, new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null).sharedServers.length);
     Assert.areEqual(0, Object.keys(new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null).environment).length);
@@ -74,7 +78,7 @@ export class TurnRequestTests {
     const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
     const shared = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null);
     const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1", [], "Role", "Context", { TEAMRUN_SENDER_TOKEN: "c1" }, true, tools,
-      [shared], "turn-3", () => false, undefined, "Role without tools", false, "/compact", true, "D:/data/scratch/c1");
+      [shared], "turn-3", () => false, undefined, "Role without tools", false, "/compact", true, "D:/data/scratch/c1", [], TurnRequestTests.memory);
 
     const sent = request.withRequested(new RequestedSettings("fake", "fake-small", "low", "fast"));
 
@@ -84,6 +88,7 @@ export class TurnRequestTests {
     Assert.areEqual(tools, sent.tools);
     Assert.isTrue(sent.compactsWhenIdle);
     Assert.areEqual("D:/data/scratch/c1", sent.scratchDirectory);
+    Assert.areEqual(TurnRequestTests.memory, sent.memory);
     Assert.isFalse(new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null).compactsWhenIdle);
     Assert.areEqual(JSON.stringify([shared.toJson()]), JSON.stringify(sent.sharedServers.map(t => t.toJson())));
   }

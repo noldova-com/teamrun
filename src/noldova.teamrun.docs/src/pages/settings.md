@@ -8,8 +8,9 @@ The others apply wherever you use TeamRun.
 
 ## Replies
 
-**Teammate hand-offs**, 4 by default, from 0 to 100: how many times in a row a teammate may start another reply, either the teammates its reply mentions or a chat it sends a message to.
+**Teammate hand-offs**, 4 by default, from 0 to 100 or **Unlimited**: how many times in a row a teammate may start another reply, either the teammates its reply mentions or a chat it sends a message to.
 At 0, a teammate starts no one.
+With **Unlimited**, no hand-off stops for how deep it goes, so a lead and its reports can keep passing work and questions; **Teammate turns** still bounds how many turns teammates take in a row.
 Your own messages are never limited.
 A change applies from the next hand-off.
 
@@ -40,6 +41,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step by itself, with its input and output.
   Off, a failed step stays folded like any other, with its **Failed** status on its line, until you open it.
   A step you opened or folded yourself keeps that state when you change the switch.
+- **Messages from other chats**, **Folded** by default or **Open**, shows a message a teammate sends from another chat, a message a teammate's reply sent to another chat, and the replies that come back from work sent to another chat, folded to their line naming the teammates and the chat, or open.
+  One you opened or folded yourself keeps that state while its chat is open.
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
 
@@ -97,6 +100,17 @@ The default teammate also answers a message sent from the [command line](command
 Your next message then starts from a summary instead of paying to write the whole chat to the cache again.
 It never happens while a turn, background task or sub-agent runs, and the chat shows a row when it does.
 Off, no chat is compacted while idle.
+
+**Claude memory**, Follow the teammate by default: where Claude Code keeps what a teammate saves to its memory.
+On its own, Claude Code keeps memory in each Claude provider's folder, so a teammate that moves to another provider, as at a usage limit, wouldn't find what it saved.
+- **Follow the teammate** keeps each teammate's memory in its own folder in TeamRun's data folder, `memory/<teammate>/projects/<project>/memory`, whichever provider runs it.
+- **The usual folder** keeps it in `~/.claude/projects/<project>/memory`, or under the folder your own `CLAUDE_CONFIG_DIR` names, shared by every Claude provider and by your own Claude Code sessions.
+
+The first time a teammate's memory for a project goes to a place, the memory the Claude providers' folders and the other place hold for that project is copied in: a file the place lacks gets the newest copy, a file the place has is never replaced, and a newer copy with other text is kept beside it as `<name>.copy-<hash>.md`.
+`MEMORY.md` keeps the lines of every copy and isn't shortened: past the first 200 lines or 25 KB, which Claude Code loads at a session's start, the rest isn't loaded until Claude shortens it, as Claude Code asks it to on its next save.
+Nothing is moved or deleted, so the old memory stays where it was.
+With Follow the teammate, teammates that work in the same folder no longer share its memory: each starts with a copy of what they shared, then keeps its own.
+For a project whose path is longer than 200 characters, Claude Code ends the folder's name with a hash TeamRun doesn't match, so The usual folder may not be the one your own Claude Code uses for it, and memory saved under Claude Code's name isn't copied in.
 
 ## Outside sessions
 

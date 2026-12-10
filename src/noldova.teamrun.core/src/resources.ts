@@ -101,6 +101,15 @@ export class Resources {
   public static readonly toolScopeSeparator: string = "/";
   public static readonly senderTurnEnded: string = "This send names a teammate's turn that has ended or never ran, so it can't be sent as that teammate.";
   public static readonly sendMessageModule: string = "teamrun";
+  public static readonly unrestrictedAskReasonLabel: string = "Why you're asked";
+  public static readonly unrestrictedAskOutsideSession: string =
+    "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them.";
+  public static readonly unrestrictedAskForChat: string =
+    "The teammate's mode asks for nothing, but this answer would stay for the whole chat, so only you can give it.";
+  public static readonly unrestrictedAskLasting: string =
+    "The teammate's mode asks for nothing, but this answer would outlast this one call, so only you can give it.";
+  public static readonly unrestrictedAskTakeOver: string =
+    "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.";
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";
@@ -113,6 +122,7 @@ export class Resources {
   public static readonly sendChangedBeforeAllowed: string = "Who this send starts changed before the person allowed it, so nothing was sent. Send it again.";
   public static readonly chatMovedWhileSent: string = "The chat moved to another project while this message was sent, so nothing was sent. Send it again.";
   public static readonly replyEndedWhileSent: string = "The reply this message was joining ended while it was sent, so nothing was sent. Send it again.";
+  public static readonly wakeSentByItself: string = "The reply sent its own message to this chat, so it wakes no one.";
   public static readonly unrestrictedModeRefused: string = "A teammate's message can't start a turn in an unrestricted mode; only the person can choose one.";
   public static readonly unchosenModeRefused: string = "A message from outside TeamRun's window can only ask for the mode the person chose for the chat or for the default teammate.";
   public static readonly helperAgent: string = "helper";
@@ -193,6 +203,8 @@ export class Resources {
   public static readonly outsideTeammateOrChatRequired: string = "An outside message names a teammate, a chat, or both.";
   public static readonly outsideTitleField: string = "title";
   public static readonly outsideProjectField: string = "project";
+  public static readonly outsideMainFolderField: string = "mainFolder";
+  public static readonly outsideExtraFoldersField: string = "extraFolders";
   public static readonly outsideTeammateField: string = "teammate";
   public static readonly outsideTeammatesField: string = "teammates";
   public static readonly outsideTagIdBytes: number = 12;
@@ -333,6 +345,8 @@ export class Resources {
   public static readonly gitDirectoryName: string = ".git";
   public static readonly chatsDirectoryName: string = "chats";
   public static readonly scratchDirectoryName: string = "scratch";
+  public static readonly memoryDirectoryName: string = "memory";
+  public static readonly defaultTeammateMemoryName: string = "default";
   public static readonly gitHeadFileName: string = "HEAD";
   public static readonly gitConfigFileName: string = "config";
   public static readonly gitObjectsDirectoryName: string = "objects";
@@ -362,6 +376,8 @@ export class Resources {
   public static readonly commandParameterName: string = "command";
   public static readonly scratchDirectoryParameterName: string = "scratchDirectory";
   public static readonly extraDirectoriesParameterName: string = "extraDirectories";
+  public static readonly ownFolderParameterName: string = "ownFolder";
+  public static readonly profileFoldersParameterName: string = "profileFolders";
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
   public static readonly taskKeySeparator: string = "\n";
@@ -663,6 +679,7 @@ export class Resources {
   public static readonly shortSearchRows: number = 2000;
   public static readonly messageSearchCountCap: number = 1000;
   public static readonly chatColumn: string = "chat";
+  public static readonly requestedColumn: string = "requested";
   public static readonly quote: string = "\"";
   public static readonly selectMessageInChat: string = "SELECT 1 AS found FROM messages WHERE id = ? AND chatId = ?";
   public static readonly upsertRunOutput: string =
@@ -732,7 +749,8 @@ export class Resources {
   public static readonly selectRecentConversations: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectProviderlessConversations: string =
-    "SELECT json FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL AND json_extract(json, '$.responder.providerId') IS NULL "
+    "SELECT json, json_extract(json, '$.responder.requested') AS requested FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL "
+    + "AND json_extract(json, '$.responder.providerId') IS NULL "
     + "ORDER BY createdAt, rowid";
   public static readonly selectConversationsWithoutMessagesByProject: string =
     "SELECT json FROM chats c WHERE projectId IS ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";
@@ -763,6 +781,12 @@ export class Resources {
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
+  public static readonly selectMessageDetailsBefore: string = "SELECT json_set(m.json, '$.details', "
+    + "json((SELECT json_group_array(json(value) ORDER BY key) FROM "
+    + "(SELECT d.key, d.value, sum(length(d.value)) OVER (ORDER BY d.key DESC) - length(d.value) AS later FROM json_each(m.json, '$.details') d "
+    + "WHERE d.value ->> '$.sequence' < ?) WHERE later < ?))) AS json, "
+    + "(SELECT count(*) FROM json_each(m.json, '$.details') d WHERE d.value ->> '$.sequence' < ?) AS count FROM messages m WHERE m.id = ?";
+  public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
   public static readonly selectMessageCut: string = "SELECT value AS text FROM (SELECT json_extract(json, ?) AS value, json_type(json, ?) AS type, "
@@ -1014,7 +1038,7 @@ export class Resources {
   public static readonly unnamedToolWindowPrefix: string = "unnamed:";
   public static readonly taskWindowPrefix: string = "task:";
   public static readonly outsideFilesField: string = "outsideFiles";
-  public static readonly partialEvidenceField: string = "partialEvidence";
+  public static readonly partialEvidenceField: string = ProtocolResources.partialEvidenceField;
   public static readonly outsideChangesShown: number = 5;
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
@@ -1112,11 +1136,12 @@ export class Resources {
     `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
-  private static readonly planReplyPredicate: string = Resources.formatHasPlan("m")
-    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
+  private static readonly planReplyPredicate: string = `(CASE WHEN ${Resources.formatHasPlan("m")}`
+    + ` THEN NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
       "json_extract(m.json, '$.provenance.providerId')")}))`
     + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
-    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`;
+    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`
+    + " ELSE 0 END)";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
@@ -2138,6 +2163,10 @@ export class Resources {
     return `Changed while this reply ran, but not by its tools: ${shown}${more > 0 ? ` and ${more} more` : String.empty}`;
   }
 
+  public static formatDatedImages(names: string): string {
+    return `Images this reply's steps name that changed after its turn began: ${names}`;
+  }
+
   public static formatCommandWrites(names: string): string {
     return `Files commands changed outside this chat's folder: ${names}`;
   }
@@ -2531,6 +2560,40 @@ export class Resources {
 
   public static formatContextWindowOutOfBounds(tokens: number, minimum: string, maximum: string): string {
     return `A context window of ${tokens} tokens is outside what this model takes, from ${minimum} to ${maximum}.`;
+  }
+
+  public static formatSessionReset(name: string | null, by: string | null): string {
+    const whose = Object.isNull(name) ? "the default teammate" : name;
+    return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
+  }
+
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string {
+    const who = Object.isNull(by) ? "You" : by;
+    if (cleared)
+      return `${who} cleared ${name}'s model and effort for this chat.`;
+    const parts = [Object.isNull(model) ? null : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`, Object.isNull(speed) ? null : `speed ${speed}`]
+      .filter(t => !Object.isNull(t));
+    return `${who} set ${name}'s ${parts.join(", ")} for this chat.`;
+  }
+
+  public static formatMemberSettingsOutsideChat(chatId: string): string {
+    return `A teammate can set a teammate's model and effort only in the chat its turn runs in, not in chat ${chatId}.`;
+  }
+
+  public static formatModelNotOffered(provider: string, model: string, offered: readonly string[]): string {
+    return `${provider} doesn't offer the model ${model}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string {
+    return offered.length === 0 ? `${model} takes no effort, so not ${effort}.` : `${model} doesn't offer the effort ${effort}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string {
+    return offered.length === 0 ? `${model} has no speeds, so not ${speed}.` : `${model} doesn't offer the speed ${speed}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatSessionResetOutsideChat(chatId: string): string {
+    return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
   }
 
   public static formatMemberNotFound(conversationId: string, teammateId: string): string {

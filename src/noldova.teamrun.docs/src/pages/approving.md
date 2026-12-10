@@ -48,6 +48,16 @@ A figure the provider doesn't report is left out; some providers report none, as
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
 
+## The Activity and Changes panels
+
+The **Activity** panel, in the bottom dock, lists the chat's replies, the newest last, each with who wrote it and when.
+A finished reply also shows its tokens in and out, how long it worked and its cost, where its provider reports them.
+Under each reply are its steps, folded as in the reply; open a line to see its steps.
+Choosing a reply shows it in the chat.
+A chat with no replies yet shows "No activity in this chat."
+
+The **Changes** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
+
 ## Plans and Plan first
 
 ### The plan
@@ -121,6 +131,7 @@ It shows:
 - for a module's request, when it expires: five minutes after it was asked.
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
+A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -165,11 +176,11 @@ A sub-agent's question or request names it on its card.
 ## When work comes back
 
 Some work goes on after a reply ends, and wakes the chat when it's done.
-The new reply then starts with a closed row that says what came back; open it to see more:
+The new reply then starts with a row that says what came back; open it to see more:
 
-- **Received a message from** *a chat* **›**: replies from a chat your teammate sent work to.
-  Choose the chat's name to go there.
-- **No reply came back from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
+- *The teammates who replied* **from** *a chat* **›**: replies from a chat your teammate sent work to, with the same line a message from another chat has.
+  Choose **from** *the chat* to go there.
+- **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
 - **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
 
 ## When a reply fails
