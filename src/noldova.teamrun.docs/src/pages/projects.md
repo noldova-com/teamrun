@@ -54,14 +54,15 @@ A chat can work in more than one folder: beside its main folder, it can have ext
 Teammates read and edit in an extra folder as in the main folder, which stays the folder they start in.
 
 Add one with **Add an extra folder…** in the chat's menu, or from the folder button in the chat's members bar.
-That button shows the main folder's name, and "+2" while the chat has two extra folders; its tooltip names them.
+For a chat with an attached folder, that button shows the folder's name, and "+2" while the chat has two extra folders; its tooltip names them.
+A chat in a project works in the project's folder, so its button shows just the glyph and "+2".
 Its menu lists:
 
-- **Main folder**, with its full path, **Replace the folder…** and **Detach the folder**;
+- **Main folder**, for a chat with an attached folder, with its full path, **Replace the folder…** and **Detach the folder**;
 - **Extra folders**, each with its full path and a button to remove it, such as **Remove clone from chat**;
 - **Add a folder…**.
 
-A folder that is gone shows "(missing)" after its name, and the button turns to the warning color.
+A folder that is gone shows "(missing)" after its name, and a missing extra folder also turns the button to the warning color.
 A provider in the chat that can't work in extra folders is named at the end of the menu, with the reason.
 
 ## Checkpoints
