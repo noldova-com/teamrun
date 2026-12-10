@@ -37,10 +37,7 @@ export class FirstTeammatePart {
   }
 
   public get nameField(): HTMLInputElement {
-    const found = this.one("input.nol-teamrun-teammate-name");
-    if (!(found instanceof HTMLInputElement))
-      throw new Error("The name field isn't an input.");
-    return found;
+    return PartReads.inputOf(this.one("input.nol-teamrun-teammate-name"));
   }
 
   public get start(): HTMLButtonElement {
@@ -56,10 +53,7 @@ export class FirstTeammatePart {
   }
 
   public get teammateDialogName(): HTMLInputElement {
-    const found = PartReads.one(this.teammateDialog, "input.nol-teamrun-teammate-name");
-    if (!(found instanceof HTMLInputElement))
-      throw new Error("The teammate dialog's name field isn't an input.");
-    return found;
+    return PartReads.inputOf(PartReads.one(this.teammateDialog, "input.nol-teamrun-teammate-name"));
   }
 
   public get teammateDialogSave(): HTMLButtonElement {
