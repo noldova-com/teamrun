@@ -91,6 +91,7 @@ import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
+import { ReplyAwake } from "./reply-awake.js";
 import { ReplyWork } from "./reply-work.js";
 import { RequestedModeMethod } from "./requested-mode-method.js";
 import { RuntimeAppDescriptions } from "./runtime-app-descriptions.js";
@@ -151,6 +152,7 @@ export class RuntimePart implements IRuntimePart {
   private pages: Pages | null = null;
   private registry: ProviderKindRegistry | null = null;
   private work: ReplyWork | null = null;
+  private awake: ReplyAwake | null = null;
   private lasting: LastingWorkReport | null = null;
   private failures: ReplyFailureNotices | null = null;
   private planUsage: PlanUsageService | null = null;
@@ -197,6 +199,8 @@ export class RuntimePart implements IRuntimePart {
     this.subscriptions = [];
     this.work?.[Symbol.dispose]();
     this.work = null;
+    this.awake?.[Symbol.dispose]();
+    this.awake = null;
     this.lasting?.[Symbol.dispose]();
     this.lasting = null;
     this.failures?.[Symbol.dispose]();
@@ -337,12 +341,14 @@ export class RuntimePart implements IRuntimePart {
       organization);
     const work = new ReplyWork(context, engine);
     this.work = work;
+    const awake = new ReplyAwake(context, context.settings, engine);
+    this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows);
     this.failures = failures;
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;
-    this.subscriptions.push(events.subscribe(work), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
+    this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
       events.subscribe(new ChatPagesRemover(pages, context.log)));
     void lasting.refresh();
   }

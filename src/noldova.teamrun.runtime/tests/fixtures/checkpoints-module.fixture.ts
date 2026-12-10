@@ -92,6 +92,7 @@ export class CheckpointsPartContext implements IRuntimePartContext {
   public readonly settings: IModuleSettings = new CheckpointsSettings();
   private readonly running: Set<OwnedProcess> = new Set();
   private readonly work: WorkTracker = new WorkTracker(() => undefined);
+  private readonly awake: WorkTracker = new WorkTracker(() => undefined);
 
   public constructor(moduleFolder: string) {
     this.moduleFolder = moduleFolder;
@@ -131,6 +132,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
 
   public beginWork(description: string): WorkItem {
     return this.work.begin(description);
+  }
+
+  public keepAwake(reason: string): WorkItem {
+    return this.awake.begin(reason);
   }
 
   public declareEvent(name: string): EventChannel {
