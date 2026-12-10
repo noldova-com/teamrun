@@ -17,6 +17,7 @@ import { FolderState, type IConversationsService, type IOrganizationService, typ
 import { type Chat, ChatPlace, ConversationIdParams, ConversationMemberParams, MethodName, type Organization, OrganizationNodeKind, OrganizationParent, ProfileFolderPath, ProjectIdParams,
   type Teammate } from "@noldova/teamrun.protocol";
 
+import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 import { ChangeDetail } from "../models/change-detail.js";
 import { ChangeView } from "../models/change-view.js";
 import type { TeamRunChange } from "../models/teamrun-change.js";
@@ -130,7 +131,9 @@ export class ChangeSubjects {
 
   public async viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
     const view = this.views.get(change.method);
-    return Object.isUndefined(view) ? null : await view(payload);
+    if (Object.isUndefined(view))
+      throw new RuntimePartException(Resources.formatNoChangeView(change.method));
+    return await view(payload);
   }
 
   public async placingCreatorAsync(view: ChangeView, teammateId: string): Promise<ChangeView> {

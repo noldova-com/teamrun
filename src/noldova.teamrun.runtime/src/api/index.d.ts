@@ -1700,6 +1700,13 @@ export declare class Resources {
   public static formatRemoveTeammateFromOrganizationRequest(name: string, organization: string): string;
 
   /**
+   * The failure of a question about a change whose method shows no change to ask about.
+   * @param method The method's qualified name.
+   * @returns The failure.
+   */
+  public static formatNoChangeView(method: string): string;
+
+  /**
    * The refusal of a tool's request for a method the runtime part doesn't register.
    * @param method The method's qualified name.
    * @returns The refusal.

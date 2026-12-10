@@ -10,7 +10,7 @@ import { PermissionDetailKind, ToolFailureCode, ToolFailureException } from "@no
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MethodName } from "@noldova/teamrun.protocol";
-import { type ChangeView, Resources, type TeamRunChange, TeamRunChanges } from "@noldova/teamrun.runtime";
+import { type ChangeView, Resources, RuntimePartException, type TeamRunChange, TeamRunChanges } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
 
@@ -32,12 +32,13 @@ export class ChangeSubjectsTests {
   }
 
   @TestMethod
-  public async showsNothingForAChangeThatAsksNoQuestion(): Promise<void> {
+  public async refusesToShowAChangeThatAsksNoQuestion(): Promise<void> {
     const subjects = new ChangeServices().createSubjects();
 
-    const view = await subjects.viewOfAsync(ChangeSubjectsTests.changeOf(MethodName.ConversationRename), { [Resources.conversationIdField]: "c1" });
+    const failure = await Assert.throwsAsync(() => subjects.viewOfAsync(ChangeSubjectsTests.changeOf(MethodName.ConversationRename), { [Resources.conversationIdField]: "c1" }),
+      RuntimePartException);
 
-    Assert.isNull(view);
+    Assert.areEqual(Resources.formatNoChangeView(MethodName.ConversationRename), failure.message);
   }
 
   @TestMethod
