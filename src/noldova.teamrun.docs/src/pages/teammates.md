@@ -74,6 +74,10 @@ It also answers a message that the [command line](command-line.md#send-a-message
 - **Add one without a message:** **Add chat member** (the **+** in the members bar).
 - **Take one out:** open its avatar's menu and choose **Remove from chat**.
   (Not while the chat is working.)
+- **Start one afresh:** open its avatar's menu, or the default teammate's, and choose **Reset session**.
+  The teammate starts a new session in the chat, without what it remembered of it.
+  The chat's history marks the place with a line such as "Reviewer's context reset by you · 10:42".
+  The chat and its history stay; only what the teammate keeps in mind starts over.
 
 ![A chat's members bar: the Default teammate, Builder and Reviewer, and the + to add one](/screenshots/teammates-members-bar.png)
 
