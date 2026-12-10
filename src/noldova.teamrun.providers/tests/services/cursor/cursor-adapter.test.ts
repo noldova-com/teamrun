@@ -327,14 +327,14 @@ export class CursorAdapterTests {
     const second = await adapter.runTurn(host.request("methods", null, first.nativeSessionId, [], "gpt-5"), changed, new AbortController().signal);
     await Promise.all(kept.map(t => host.programs.endOf(t.processId)));
 
-    const echoed = JSON.parse(changed.texts.find(t => t.startsWith("{\"methods\""))!) as { readonly sets: readonly string[] };
+    const echoed = JsonReader.parse(changed.texts.find(t => t.startsWith("{\"methods\"")) ?? "");
     Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${second.outcome}`, second.error ?? first.error ?? "");
     Assert.isTrue(keptAlive);
-    Assert.areEqual("--model,auto,--disable-project-configs,acp", (JSON.parse(launched.texts.find(t => t.startsWith("{\"args\""))!) as { readonly args: readonly string[] })
-      .args.join(","));
+    Assert.areEqual("--model,auto,--disable-project-configs,acp", JsonReader.parse(launched.texts.find(t => t.startsWith("{\"args\"")) ?? "").readStringArray("args")
+      .join(","));
     Assert.areEqual("--model,gpt-5,--disable-project-configs,acp", host.programs.started.slice(kept.length).map(t => t.arguments.slice(1).join(",")).join("|"));
     Assert.areEqual("session/load", OpenedSession.of(changed));
-    Assert.areEqual("", echoed.sets.join(","));
+    Assert.areEqual("", echoed.readStringArray("sets").join(","));
     Assert.areEqual("grok-session grok-session", `${first.nativeSessionId} ${second.nativeSessionId}`);
     Assert.areEqual("gpt-5", second.observed.model);
   }

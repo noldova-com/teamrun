@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type IProviderAdapter, OfferedSettings, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, MessageAttachment, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
@@ -326,7 +327,7 @@ export class OpencodeAdapterTests {
     const before = new RecordingTurnListener();
     const after = new RecordingTurnListener();
     const sets = (listener: RecordingTurnListener): string =>
-      (JSON.parse(listener.texts.find(t => t.startsWith("{\"methods\""))!) as { readonly sets: readonly string[] }).sets.filter(t => !t.startsWith("mode=")).sort()
+      JsonReader.parse(listener.texts.find(t => t.startsWith("{\"methods\"")) ?? "").readStringArray("sets").filter(t => !t.startsWith("mode=")).sort()
         .join(",");
 
     const first = await adapter.runTurn(host.request("methods", null, null, [], "anthropic/claude-sonnet-4-5", "high"), before, new AbortController().signal);

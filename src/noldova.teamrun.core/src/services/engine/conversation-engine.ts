@@ -581,7 +581,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       && Object.isNull(params.settings.speed)) ? null : params.settings;
     if (!Object.isNull(settings))
       await this.refuseUnofferedAsync(teammate, settings);
-    const [member, line] = await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const [member, line] = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<readonly [ConversationMember, Message]> => {
       const chat = await this.requireConversationAsync(params.chatId, transaction);
       if (Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(chat.id, teammate.id), transaction)))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, teammate.id), [chat.id, teammate.id]);
@@ -600,7 +600,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       const message = new Message(Guid.createVersion7().toString(), chat.id, await this.messages.nextSequenceAsync(chat.id, transaction), MessageAuthor.TeamRun, null,
         MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
       await this.messages.insertAsync(message, transaction);
-      return [updated, message] as const;
+      return [updated, message];
     });
     this.events.publish(new Event(EventName.MessageCreated, line.toJson()));
     return member;

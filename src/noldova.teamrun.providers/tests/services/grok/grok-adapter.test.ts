@@ -439,7 +439,10 @@ export class GrokAdapterTests {
     Assert.areEqual(JSON.stringify(host.programs.started.slice(0, 2).map(t => t.processId)), JSON.stringify(host.programs.ended));
     Assert.areEqual("--model grok-test --reasoning-effort low stdio|--model grok-test --reasoning-effort high stdio|--model grok-other stdio",
       host.programs.started.map(t => t.arguments.slice(t.arguments.indexOf("--model")).join(" ")).join("|"));
-    const effortOf = (meta: string): string => String((JSON.parse(meta) as { readonly reasoningEffort?: string } | null)?.reasoningEffort ?? null);
+    const effortOf = (meta: string): string => {
+      const reader = meta === "null" ? null : JsonReader.parse(meta);
+      return String(Object.isNull(reader) || !reader.hasField("reasoningEffort") ? null : reader.readNullableString("reasoningEffort"));
+    };
     Assert.areEqual("session/new low|session/load high|session/load null", readFileSync(host.directory.resolve("person", "session-meta.txt"), "utf8").trim()
       .split("\n").map(t => `${t.slice(0, t.indexOf(" "))} ${effortOf(t.slice(t.indexOf(" ") + 1))}`).join("|"));
     const sessions = ["session/new", "session/load", "session/resume", "session/set_model"];
