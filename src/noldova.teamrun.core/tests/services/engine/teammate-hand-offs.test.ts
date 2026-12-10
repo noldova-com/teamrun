@@ -49,6 +49,7 @@ import {
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
 
 class SentTurn {
   public readonly token: string | null;
@@ -884,6 +885,74 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
+  public async writesNoNoteForAManagerWithoutAnOrganizationChatYet(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await TeammateHandOffsTests.placedTeammateAsync(host, "Lead");
+    const report = await host.teammates.createAsync(new TeammateCreateParams("Report", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, report.id, OrganizationParent.teammate(lead.id), 0));
+    const reportChat = await TeammateHandOffsTests.organizationChatAsync(host, report);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(reportChat.id, "go", null, null, [], [], report.id));
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    await host.until("the report's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+
+    const leadChat = await host.context.database.connection.runInTransactionAsync(async transaction =>
+      await host.conversations.findOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, lead.id), transaction));
+    Assert.isNull(leadChat);
+    Assert.isFalse(host.log.lines.some(t => t.startsWith(`The chat ${reportChat.id} waits for the person's answer`)));
+  }
+
+  @TestMethod
+  public async logsByItsKindWhenTheWaitingRepliesNoteFailsAndRunsTheOtherRepliesAnyway(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
+    Assert.isDefined(alice);
+    Assert.isDefined(bob);
+    TeammateHandOffsTests.failOnce(host, EventName.DetailAppended);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice @Bob go", null, null, [], [alice.id, bob.id]));
+    const [aliceReply, bobReply] = sent.replies;
+    Assert.isDefined(aliceReply);
+    Assert.isDefined(bobReply);
+    await host.until("Alice's ask", async () => (await host.approvals.listPendingAsync(aliceReply.id)).length === 1, host.runs());
+    host.adapter.approvalAsk = null;
+    await host.until("Bob's reply", async () => (await host.messages.findAsync(bobReply.id))?.status === MessageStatus.Completed, host.runs());
+
+    Assert.isTrue(host.log.lines.includes(TeammateHandOffsTests.notTold(conversation.id)));
+    const [ask] = await host.approvals.listPendingAsync(aliceReply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
+  public async logsByItsKindWhenTheManagersNoteFails(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await TeammateHandOffsTests.placedTeammateAsync(host, "Lead");
+    const report = await host.teammates.createAsync(new TeammateCreateParams("Report", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, report.id, OrganizationParent.teammate(lead.id), 0));
+    await TeammateHandOffsTests.organizationChatAsync(host, lead);
+    const reportChat = await TeammateHandOffsTests.organizationChatAsync(host, report);
+    TeammateHandOffsTests.failOnce(host, EventName.MessageCreated);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(reportChat.id, "go", null, null, [], [], report.id));
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    await host.until("the failed note", async () => host.log.lines.includes(TeammateHandOffsTests.notTold(reportChat.id)), host.runs());
+
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
   public async stopsAChainedReplyAloneSoItsMentionsStartNoOneWhileTheRepliesAlreadyWaitingKeepTheirTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
@@ -1058,6 +1127,22 @@ export class TeammateHandOffsTests {
 
     Assert.areEqual(`${builder.id}:${reviewer.id}|${reviewer.id}:`,
       replies.map(t => `${t.teammateId ?? "none"}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
+  }
+
+  private static failOnce(host: CoreHost, name: EventName): void {
+    let failed = false;
+    FailingDelivery.on(host.events, {
+      onEvent: event => {
+        if (failed || event.name !== name || !JSON.stringify(event.payload).includes(Resources.wentAheadSource))
+          return;
+        failed = true;
+        throw new RangeError("The window is gone.");
+      }
+    });
+  }
+
+  private static notTold(chatId: string): string {
+    return Resources.formatWaitingNotTold(chatId, Resources.formatFailureKind(new RangeError("The window is gone.")));
   }
 
   private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {

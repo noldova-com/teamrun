@@ -1056,26 +1056,28 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   private async noteWentAheadAsync(item: ReplyWork): Promise<void> {
     const run = this.state.replyRuns.get(item);
-    if (Object.isUndefined(run))
-      return;
-    await run.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.wentAheadNote, { source: Resources.wentAheadSource }, null)).catch((error: unknown) => {
+    try {
+      if (!Object.isUndefined(run))
+        await run.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.wentAheadNote, { source: Resources.wentAheadSource }, null));
+    }
+    catch (error) {
       this.log?.write(Resources.formatWaitingNotTold(item.message.conversationId, Resources.formatFailureKind(error)));
-    });
+    }
   }
 
   private async tellManagerAsync(item: ReplyWork): Promise<void> {
     try {
       const teammateId = item.message.teammateId;
-      const conversation = await this.conversations.findAsync(item.message.conversationId);
-      const chat = Object.isNull(conversation) ? null : conversation.organizationChat;
-      if (Object.isNull(teammateId) || Object.isNull(conversation) || Object.isNull(chat))
+      const name = item.message.teammateName;
+      const conversation = await this.requireConversationAsync(item.message.conversationId);
+      const chat = conversation.organizationChat;
+      if (Object.isNull(teammateId) || Object.isNull(name) || Object.isNull(chat))
         return;
-      const organization = await this.organization.findAsync(chat.organizationId);
-      const managerId = Object.isNull(organization) ? null : organization.managerOf(teammateId);
-      if (Object.isNull(managerId) || managerId === chat.teammateId)
+      const [managerId] = (await this.organization.listAsync()).filter(t => t.id === chat.organizationId).map(t => t.managerOf(teammateId));
+      if (Object.isNullOrUndefined(managerId) || managerId === chat.teammateId)
         return;
       const now = new Date().toISOString();
-      const text = Resources.formatWaitingOnPerson(item.message.teammateName ?? teammateId, conversation.title, conversation.id);
+      const text = Resources.formatWaitingOnPerson(name, conversation.title, conversation.id);
       const note = await this.context.database.connection.runInTransactionAsync(async transaction => {
         const managerChat = await this.conversations.findOrganizationChatAsync(new OrganizationChat(chat.organizationId, managerId), transaction);
         if (Object.isNull(managerChat))
