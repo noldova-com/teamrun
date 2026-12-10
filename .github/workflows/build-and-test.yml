@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"target":"Linux arm64","part":1,"parts":1},{"target":"Windows x64","part":1,"parts":1},{"target":"Windows arm64","part":1,"parts":1},{"target":"macOS x64","part":1,"parts":3},{"target":"macOS x64","part":2,"parts":3},{"target":"macOS x64","part":3,"parts":3},{"target":"macOS arm64","part":1,"parts":2},{"target":"macOS arm64","part":2,"parts":2}]' || '[{"target":"Windows x64","part":1,"parts":1},{"target":"macOS x64","part":1,"parts":3},{"target":"macOS x64","part":2,"parts":3},{"target":"macOS x64","part":3,"parts":3},{"target":"macOS arm64","part":1,"parts":2},{"target":"macOS arm64","part":2,"parts":2}]') }}
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"target":"Linux arm64","part":1,"parts":1},{"target":"Windows x64","part":1,"parts":1},{"target":"Windows arm64","part":1,"parts":1},{"target":"macOS x64","part":1,"parts":3},{"target":"macOS x64","part":2,"parts":3},{"target":"macOS x64","part":3,"parts":3},{"target":"macOS arm64","part":1,"parts":2},{"target":"macOS arm64","part":2,"parts":2}]' || '[{"target":"Windows x64","part":1,"parts":1},{"target":"macOS arm64","part":1,"parts":2},{"target":"macOS arm64","part":2,"parts":2}]') }}
     runs-on: ${{ fromJSON(matrix.target == 'Linux arm64' && needs.versions.outputs.runs-on-linux-arm64 || matrix.target == 'Windows x64' && needs.versions.outputs.runs-on-windows-x64 || matrix.target == 'Windows arm64' && needs.versions.outputs.runs-on-windows-arm64 || matrix.target == 'macOS x64' && needs.versions.outputs.runs-on-macos-x64 || needs.versions.outputs.runs-on-macos-arm64) }}
     timeout-minutes: 55
     env:
@@ -154,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(github.event_name == 'push' && '["macOS x64", "macOS arm64"]' || '["macOS x64", "macOS arm64"]') }}
+        target: ${{ fromJSON(github.event_name == 'push' && '["macOS x64", "macOS arm64"]' || '["macOS arm64"]') }}
     runs-on: ${{ fromJSON(matrix.target == 'macOS x64' && needs.versions.outputs.runs-on-macos-x64 || needs.versions.outputs.runs-on-macos-arm64) }}
     timeout-minutes: 20
     env:
