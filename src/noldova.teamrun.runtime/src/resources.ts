@@ -293,6 +293,7 @@ export class Resources {
   public static readonly limitValue: string = "limit";
   public static readonly pendingValue: string = "pending";
   public static readonly providerIdValue: string = "providerId";
+  public static readonly callerValue: string = "caller";
   public static readonly messageIdValue: string = "messageId";
   public static readonly pathValue: string = "path";
   public static readonly detailValue: string = "detail";
@@ -318,7 +319,7 @@ export class Resources {
   public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, and how much of its plan is used where the provider reports it.";
   public static readonly checkProviderDescription: string = "Checks a provider's sign-in and gives its status.";
   public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, provider, model, effort, context window (null for the provider's own) and its model's bounds, "
-    + "chats, usage, and its department and manager in each organization.";
+    + "chats, usage, and its department and manager in each organization you are placed in.";
   public static readonly projectIdDescription: string = "The id of the project whose chats to list; every project's and the chats without one when left out.";
   public static readonly chatIdDescription: string = "The id of the chat.";
   public static readonly beforeDescription: string = "Lists only the messages before this sequence number.";

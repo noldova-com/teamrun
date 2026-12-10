@@ -2639,7 +2639,7 @@ export class Resources {
     return [
       Resources.otherChatsHandOffNote(),
       "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization.",
+        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization you are placed in.",
       `\`teamrun_list_messages\` ${Resources.otherChatsMessagesNote()}`,
       "`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` list the projects, a chat's approvals "
         + "and the providers with how much of their plans is used, and check a provider's sign-in.",

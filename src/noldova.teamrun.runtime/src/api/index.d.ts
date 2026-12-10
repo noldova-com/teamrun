@@ -665,6 +665,8 @@ export declare class Resources {
   public static readonly pendingValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly providerIdValue: string;
+  /** The command value that carries the calling teammate's id to `teamrun.listTeammates`: "caller". */
+  public static readonly callerValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly messageIdValue: string;
   /** The command-line value a tool argument becomes. */
@@ -1891,17 +1893,23 @@ export declare class TeamRunTool {
    * @param command The command's name.
    * @param values Which command value each argument becomes, by argument name; none by default.
    * @param defaults The command values given when an argument is left out; none by default.
+   * @param callerValue The command value that carries the calling teammate's id, which the call's scope gives and no argument
+   * can set; none by default.
    */
   public constructor(descriptor: IToolDescriptor, command: string, values?: ReadonlyMap<string, string>,
-    defaults?: Readonly<Record<string, JsonValue>>);
+    defaults?: Readonly<Record<string, JsonValue>>, callerValue?: string | null);
+
+  /** Whether the command takes the calling teammate's id, so a call needs a teammate's scope. */
+  public get takesCaller(): boolean;
 
   /**
    * The command's values for a call's arguments: the defaults, then each argument the call gives, except a `false` flag, which
-   * the command takes as unset.
+   * the command takes as unset, then, when the tool takes a caller, the caller's id, or an empty text for a call with no teammate.
    * @param input The call's checked arguments.
+   * @param caller The calling teammate's id, or `null`; ignored unless the tool takes a caller. `null` by default.
    * @returns The values.
    */
-  public toValues(input: JsonObject): Record<string, JsonValue>;
+  public toValues(input: JsonObject, caller?: string | null): Record<string, JsonValue>;
 }
 
 /**
